@@ -60,6 +60,7 @@ try {
         'coach_name' => 'VARCHAR(255) NULL',
         'coach_email' => 'VARCHAR(255) NULL',
         'college' => 'VARCHAR(255) NULL',
+        'project_id' => 'INT NULL',
     ];
     foreach ($reg_extra_cols as $colName => $colDef) {
         $esc = $conn->real_escape_string($colName);
@@ -110,7 +111,7 @@ try {
     error_log("Package fetch error: " . $e->getMessage());
 }
 
-$conn->query("UPDATE registrations SET coach_access_active = 0 WHERE COALESCE(coach_onboarded, 0) = 0 AND TRIM(COALESCE(coach_email, '')) <> '' AND LOWER(TRIM(COALESCE(category, ''))) IN ('athlete', 'special_athlete')");
+$conn->query("UPDATE registrations SET coach_access_active = 0 WHERE COALESCE(coach_onboarded, 0) = 0 AND TRIM(COALESCE(coach_email, '')) <> '' AND LOWER(TRIM(COALESCE(category, ''))) IN ('athlete', 'special_athlete') AND (project_id IS NULL OR project_id = 0)");
 $has_password_display = $col_disp && $col_disp->num_rows > 0;
 $has_users_active = $col_active && $col_active->num_rows > 0;
 $sel_password = $has_password_display ? ', COALESCE(u_reg.password_display, u_em.password_display) AS password_display' : '';
@@ -177,7 +178,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['deactivate']) && isse
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['resend']) && isset($_POST['registration_id'])) {
     $rid = (int) $_POST['registration_id'];
     if ($rid > 0) {
-        $reg = $conn->prepare("SELECT id, full_name, email, LOWER(TRIM(COALESCE(category,''))) AS cat FROM registrations WHERE id = ? AND LOWER(TRIM(COALESCE(category,''))) IN ('athlete', 'special_athlete', 'visitor')");
+        $reg = $conn->prepare("SELECT id, full_name, email, LOWER(TRIM(COALESCE(category,''))) AS cat FROM registrations WHERE id = ? AND LOWER(TRIM(COALESCE(category,''))) IN ('athlete', 'special_athlete', 'visitor') AND (project_id IS NULL OR project_id = 0)");
         if ($reg) {
             $reg->bind_param("i", $rid);
             $reg->execute();
@@ -231,7 +232,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['onboard']) && isset($
     $onboard_type = trim((string)($_POST['onboard_type'] ?? 'identity'));
     if ($rid > 0) {
         if ($onboard_type === 'coach') {
-            $reg = $conn->prepare("SELECT id, COALESCE(coach_name,''), COALESCE(coach_email,''), COALESCE(college,''), COALESCE(category,'') AS category FROM registrations WHERE id = ? LIMIT 1");
+            $reg = $conn->prepare("SELECT id, COALESCE(coach_name,''), COALESCE(coach_email,''), COALESCE(college,''), COALESCE(category,'') AS category FROM registrations WHERE id = ? AND (project_id IS NULL OR project_id = 0) LIMIT 1");
             if ($reg) {
                 $reg->bind_param("i", $rid);
                 $reg->execute();
@@ -365,7 +366,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['onboard']) && isset($
                         if ($user_ok && function_exists('send_portal_credentials_mail')) {
                             $ok = send_portal_credentials_mail($coach_email, $subject, $body, $coach_email);
                             if ($ok) {
-                                $upd = $conn->prepare("UPDATE registrations SET coach_access_active = 1, coach_onboarded = 1 WHERE LOWER(TRIM(COALESCE(coach_email,''))) = ?");
+                                $upd = $conn->prepare("UPDATE registrations SET coach_access_active = 1, coach_onboarded = 1 WHERE LOWER(TRIM(COALESCE(coach_email,''))) = ? AND (project_id IS NULL OR project_id = 0)");
                                 if ($upd) {
                                     $upd->bind_param("s", $email_norm);
                                     $upd->execute();
@@ -384,7 +385,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['onboard']) && isset($
                 }
             }
         } else {
-            $reg = $conn->prepare("SELECT id, full_name, email, LOWER(TRIM(COALESCE(category,''))) AS cat FROM registrations WHERE id = ? AND LOWER(TRIM(COALESCE(category,''))) IN ('athlete', 'special_athlete', 'visitor')");
+            $reg = $conn->prepare("SELECT id, full_name, email, LOWER(TRIM(COALESCE(category,''))) AS cat FROM registrations WHERE id = ? AND LOWER(TRIM(COALESCE(category,''))) IN ('athlete', 'special_athlete', 'visitor') AND (project_id IS NULL OR project_id = 0)");
             if ($reg) {
                 $reg->bind_param("i", $rid);
                 $reg->execute();
@@ -502,6 +503,7 @@ $query_athlete = "
     FROM registrations r
     $join_users_athlete_visitor
     WHERE LOWER(TRIM(COALESCE(r.category,''))) IN ('athlete', 'special_athlete')
+      AND (r.project_id IS NULL OR r.project_id = 0)
     ORDER BY r.reg_date DESC
 ";
 $list_athlete = $conn->query($query_athlete);
@@ -513,6 +515,7 @@ $query_visitor = "
     FROM registrations r
     $join_users_athlete_visitor
     WHERE LOWER(TRIM(COALESCE(r.category,''))) IN ('visitor')
+      AND (r.project_id IS NULL OR r.project_id = 0)
     ORDER BY r.reg_date DESC
 ";
 $list_visitor = $conn->query($query_visitor);
@@ -539,6 +542,7 @@ $query_college = "
     FROM registrations r
     LEFT JOIN users u ON LOWER(TRIM(u.username)) = LOWER(TRIM(r.coach_email)) AND u.role = 'Coach'
     WHERE COALESCE(TRIM(r.college),'') <> ''
+      AND (r.project_id IS NULL OR r.project_id = 0)
     GROUP BY LOWER(TRIM(COALESCE(r.college,''))), TRIM(COALESCE(r.college,''))
     ORDER BY reg_date DESC
 ";
@@ -559,6 +563,7 @@ $identity_company_base = "
     WHERE COALESCE(TRIM(r.coach_email),'') <> ''
       AND LOWER(TRIM(COALESCE(r.coach_email,''))) LIKE '%@%'
       AND COALESCE(TRIM(r.college),'') <> ''
+      AND (r.project_id IS NULL OR r.project_id = 0)
 ";
 if ($has_internship_colleges_table) {
     $query_company = $identity_company_base . "
@@ -598,6 +603,7 @@ $query_coach = "
     WHERE COALESCE(TRIM(r.coach_email),'') <> ''
       AND LOWER(TRIM(COALESCE(r.coach_email,''))) LIKE '%@%'
       AND COALESCE(TRIM(r.college),'') = ''
+      AND (r.project_id IS NULL OR r.project_id = 0)
     GROUP BY r.coach_email
     ORDER BY reg_date DESC
 ";

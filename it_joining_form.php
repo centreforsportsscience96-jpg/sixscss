@@ -242,7 +242,7 @@ if ($sr && $sr->num_rows > 0) {
 $submissions_list = $conn->query("SELECT id, full_name, joining_date, position_job_title, department, created_at, onboarded_at FROM joining_form_submissions ORDER BY created_at DESC");
 $submission_count = ($submissions_list && $submissions_list->num_rows > 0) ? (int) $submissions_list->num_rows : 0;
 
-$registration_type_rows = $conn->query("SELECT DISTINCT LOWER(TRIM(COALESCE(category, ''))) AS category_key FROM registrations WHERE COALESCE(TRIM(category), '') != '' ORDER BY category_key ASC");
+$registration_type_rows = $conn->query("SELECT DISTINCT LOWER(TRIM(COALESCE(category, ''))) AS category_key FROM registrations WHERE COALESCE(TRIM(category), '') != '' AND (project_id IS NULL OR project_id = 0) ORDER BY category_key ASC");
 $registration_type_options = [];
 if ($registration_type_rows && $registration_type_rows->num_rows > 0) {
     while ($r = $registration_type_rows->fetch_assoc()) {
@@ -259,7 +259,7 @@ $registration_filter_selected = ($registration_type_raw !== '' && in_array($regi
 $registration_submissions = null;
 $registration_submission_count = 0;
 if ($registration_filter_selected) {
-    $registration_submissions_stmt = $conn->prepare("SELECT id, full_name, email, category, reg_date, sport_type, visit_purpose FROM registrations WHERE LOWER(TRIM(COALESCE(category, ''))) = ? ORDER BY reg_date DESC, id DESC");
+    $registration_submissions_stmt = $conn->prepare("SELECT id, full_name, email, category, reg_date, sport_type, visit_purpose FROM registrations WHERE LOWER(TRIM(COALESCE(category, ''))) = ? AND (project_id IS NULL OR project_id = 0) ORDER BY reg_date DESC, id DESC");
     if ($registration_submissions_stmt) {
         $registration_submissions_stmt->bind_param("s", $registration_type_raw);
         $registration_submissions_stmt->execute();

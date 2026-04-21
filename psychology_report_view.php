@@ -30,7 +30,7 @@ if ($conn->connect_error) {
 $conn->set_charset('utf8mb4');
 dept_session_ensure_report_department_column($conn, 'psychology_session_reports');
 
-$stmtReg = $conn->prepare("SELECT r.id, r.full_name FROM registrations r INNER JOIN users u ON LOWER(TRIM(COALESCE(r.email, ''))) = LOWER(TRIM(COALESCE(u.username, ''))) WHERE u.id = ? AND u.role IN ('Athlete', 'Visitor') AND LOWER(TRIM(COALESCE(r.category, ''))) IN ('athlete', 'special_athlete', 'visitor') ORDER BY r.reg_date DESC LIMIT 1");
+$stmtReg = $conn->prepare("SELECT r.id, r.full_name FROM registrations r INNER JOIN users u ON LOWER(TRIM(COALESCE(r.email, ''))) = LOWER(TRIM(COALESCE(u.username, ''))) WHERE u.id = ? AND u.role IN ('Athlete', 'Visitor') AND LOWER(TRIM(COALESCE(r.category, ''))) IN ('athlete', 'special_athlete', 'visitor') AND (r.project_id IS NULL OR r.project_id = 0) ORDER BY r.reg_date DESC LIMIT 1");
 if (!$stmtReg) {
     $conn->close();
     header('Location: athlete_dashboard.php?page=reports');

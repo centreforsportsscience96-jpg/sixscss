@@ -39,7 +39,7 @@ if ($stmt_u) {
         $login_email = strtolower(trim($res_u->fetch_assoc()['username'] ?? ''));
         $stmt_u->close();
         if ($login_email !== '') {
-            $stmt_reg = $conn->prepare("SELECT id FROM registrations WHERE LOWER(TRIM(COALESCE(email,''))) = ? AND LOWER(TRIM(COALESCE(category,''))) IN ('athlete', 'special_athlete') ORDER BY reg_date DESC LIMIT 1");
+            $stmt_reg = $conn->prepare("SELECT id FROM registrations WHERE LOWER(TRIM(COALESCE(email,''))) = ? AND LOWER(TRIM(COALESCE(category,''))) IN ('athlete', 'special_athlete') AND (project_id IS NULL OR project_id = 0) ORDER BY reg_date DESC LIMIT 1");
             if ($stmt_reg) {
                 $stmt_reg->bind_param("s", $login_email);
                 $stmt_reg->execute();
