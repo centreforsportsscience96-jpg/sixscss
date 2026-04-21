@@ -1,28 +1,128 @@
 <?php
 require_once __DIR__ . '/includes/session_init.php';
 require_once __DIR__ . '/includes/department_session_helpers.php';
-
-if (!isset($_SESSION['is_logged_in']) || !rbac_user_is_specialist_equivalent()) {
-    header("Location: login.html");
-    exit;
-}
+require_once __DIR__ . '/includes/biomech_module.php';
 
 $conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
 if ($conn->connect_error) {
     die("Database connection failed.");
 }
 $conn->set_charset('utf8mb4');
+biomech_ensure_tables($conn);
 
+$is_logged_in_specialist = isset($_SESSION['is_logged_in']) && rbac_user_is_specialist_equivalent();
 $user_id = (int)($_SESSION['user_id'] ?? 0);
 $registration_id = (int)($_GET['registration_id'] ?? 0);
+$request_id = (int)($_GET['request_id'] ?? $_POST['request_id'] ?? 0);
+$token = trim((string)($_GET['token'] ?? $_POST['token'] ?? ''));
 
+$mode = 'invalid';
+$readonly = false;
+$notice = '';
+$error = '';
+$request_row = null;
 $ath = null;
-if ($registration_id > 0) {
+$submitted_payload = [];
+
+if ($token !== '') {
+    $rq = $conn->prepare("SELECT brar.*, r.full_name, r.email FROM biomech_runner_assessments brar INNER JOIN registrations r ON r.id = brar.athlete_id WHERE brar.token = ? LIMIT 1");
+    if ($rq) {
+        $rq->bind_param('s', $token);
+        $rq->execute();
+        $request_row = $rq->get_result()->fetch_assoc() ?: null;
+        $rq->close();
+    }
+    if ($request_row) {
+        $mode = 'public';
+        $registration_id = (int)($request_row['athlete_id'] ?? 0);
+        $ath = [
+            'id' => (int)($request_row['athlete_id'] ?? 0),
+            'full_name' => (string)($request_row['full_name'] ?? ''),
+            'email' => (string)($request_row['email'] ?? ''),
+        ];
+        if ((string)($request_row['status'] ?? '') === 'Submitted') {
+            $readonly = true;
+            $notice = 'Your running assessment form has already been submitted.';
+        }
+    }
+}
+
+if ($mode === 'invalid' && $request_id > 0 && $is_logged_in_specialist) {
+    $spec = biomech_resolve_specialist($conn, $user_id);
+    if ($spec) {
+        $staff_id = (int)($spec['staff_id'] ?? 0);
+        $rq = $conn->prepare("SELECT brar.*, r.full_name, r.email FROM biomech_runner_assessments brar INNER JOIN registrations r ON r.id = brar.athlete_id WHERE brar.id = ? AND brar.specialist_id = ? LIMIT 1");
+        if ($rq) {
+            $rq->bind_param('ii', $request_id, $staff_id);
+            $rq->execute();
+            $request_row = $rq->get_result()->fetch_assoc() ?: null;
+            $rq->close();
+        }
+        if ($request_row) {
+            $mode = 'specialist_view';
+            $readonly = true;
+            $registration_id = (int)($request_row['athlete_id'] ?? 0);
+            $ath = [
+                'id' => (int)($request_row['athlete_id'] ?? 0),
+                'full_name' => (string)($request_row['full_name'] ?? ''),
+                'email' => (string)($request_row['email'] ?? ''),
+            ];
+        }
+    }
+}
+
+if ($mode === 'public' && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit_running_assessment']) && !$readonly) {
+    $payload_json = (string)($_POST['assessment_payload'] ?? '');
+    $decoded = json_decode($payload_json, true);
+    if (!is_array($decoded) || empty($decoded)) {
+        $error = 'Please fill the form before submitting.';
+    } else {
+        $save = $conn->prepare("UPDATE biomech_runner_assessments SET form_payload = ?, status = 'Submitted', submitted_at = NOW() WHERE id = ? AND token = ? LIMIT 1");
+        if ($save) {
+            $rid = (int)($request_row['id'] ?? 0);
+            $save->bind_param('sis', $payload_json, $rid, $token);
+            $ok = $save->execute();
+            $save->close();
+            if ($ok) {
+                $notice = 'Thank you. Your running assessment form has been submitted successfully.';
+                $readonly = true;
+                $request_row['status'] = 'Submitted';
+                $request_row['form_payload'] = $payload_json;
+            } else {
+                $error = 'Could not submit the form. Please try again.';
+            }
+        } else {
+            $error = 'Could not prepare form submission.';
+        }
+    }
+}
+
+if ($ath === null && $registration_id > 0) {
     $st = $conn->prepare("SELECT * FROM registrations WHERE id = ? LIMIT 1");
     $st->bind_param("i", $registration_id);
     $st->execute();
     $ath = $st->get_result()->fetch_assoc();
     $st->close();
+}
+
+if ($mode === 'invalid' && $is_logged_in_specialist && $registration_id > 0) {
+    $mode = 'specialist_draft';
+    $readonly = true;
+    $notice = 'Open this page through the View Form button in Biomechanics after athlete submission.';
+}
+
+if (!empty($request_row['form_payload']) && is_string($request_row['form_payload'])) {
+    $tmp_payload = json_decode((string)$request_row['form_payload'], true);
+    if (is_array($tmp_payload)) {
+        $submitted_payload = $tmp_payload;
+    }
+}
+
+if ($mode === 'invalid') {
+    $conn->close();
+    http_response_code(403);
+    echo 'Access denied.';
+    exit;
 }
 
 $injuries = [
@@ -32,6 +132,29 @@ $injuries = [
     ['Ankle pain', 'Achilles tendonitis'],
     ['Foot pain', 'Plantar fasciitis']
 ];
+
+if (!function_exists('flatten_running_assessment_payload')) {
+    /**
+     * @param mixed $value
+     * @param array<string, string> $out
+     */
+    function flatten_running_assessment_payload($value, array &$out, string $prefix = ''): void
+    {
+        if (is_array($value)) {
+            foreach ($value as $k => $v) {
+                $next = $prefix === '' ? (string)$k : ($prefix . ' > ' . $k);
+                flatten_running_assessment_payload($v, $out, $next);
+            }
+            return;
+        }
+        $out[$prefix] = is_scalar($value) ? (string)$value : '';
+    }
+}
+
+$flattened_payload = [];
+if (!empty($submitted_payload)) {
+    flatten_running_assessment_payload($submitted_payload, $flattened_payload);
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -73,30 +196,61 @@ $injuries = [
         }
 
         .check-box-wrapper {
-            @apply flex items-center gap-3 p-3 rounded-2xl border transition-all cursor-pointer;
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            padding: 0.75rem;
+            border-radius: 1rem;
+            border: 1px solid;
+            transition: all 0.2s ease;
+            cursor: pointer;
             border-color: #f1f5f9;
             background: #f8fafc;
         }
 
         .check-box-wrapper:hover {
-            @apply bg-indigo-50 border-indigo-100;
+            background: #eef2ff;
+            border-color: #c7d2fe;
         }
 
         .check-box-wrapper.active {
-            @apply bg-indigo-600 border-indigo-600 text-white shadow-lg shadow-indigo-200;
+            background: #4f46e5;
+            border-color: #4f46e5;
+            color: #ffffff;
+            box-shadow: 0 10px 20px -8px rgba(165, 180, 252, 0.9);
         }
 
         .custom-check {
-            @apply w-5 h-5 rounded-md border-2 border-slate-200 flex items-center justify-center transition-all;
+            width: 1.25rem;
+            height: 1.25rem;
+            border-radius: 0.375rem;
+            border: 2px solid #e2e8f0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s ease;
             background: white;
         }
 
         input:checked + .custom-check {
-            @apply border-white bg-white text-indigo-600;
+            border-color: #ffffff;
+            background: #ffffff;
+            color: #4f46e5;
         }
 
         .section-badge {
-            @apply inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-100 text-[10px] font-black uppercase tracking-widest text-slate-500 mb-6;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.25rem 0.75rem;
+            border-radius: 9999px;
+            background: #f1f5f9;
+            font-size: 10px;
+            font-weight: 900;
+            text-transform: uppercase;
+            letter-spacing: 0.09em;
+            color: #64748b;
+            margin-bottom: 1.5rem;
         }
 
         .shimmer-btn {
@@ -137,9 +291,9 @@ $injuries = [
             
             <!-- Floating Navigation -->
             <nav class="flex justify-between items-center no-print px-4 mb-4">
-                <a href="specialist_dashboard.php" class="flex items-center gap-2 text-slate-500 hover:text-indigo-600 font-bold transition-colors text-sm">
+                <a href="<?php echo ($mode === 'specialist_view' || $mode === 'specialist_draft') ? 'biomech_testing.php?registration_id=' . (int)$registration_id : '#'; ?>" class="flex items-center gap-2 text-slate-500 hover:text-indigo-600 font-bold transition-colors text-sm">
                     <i class="fas fa-arrow-left"></i>
-                    <span>Control Center</span>
+                    <span><?php echo ($mode === 'specialist_view' || $mode === 'specialist_draft') ? 'Back to Biomechanics' : 'Running Assessment'; ?></span>
                 </a>
                 <div class="flex items-center gap-6">
                     <span class="flex items-center gap-2 text-xs font-black text-slate-400 uppercase tracking-widest">
@@ -150,6 +304,13 @@ $injuries = [
                     </button>
                 </div>
             </nav>
+
+            <?php if ($notice !== ''): ?>
+                <div class="px-5 py-3 rounded-2xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-sm font-semibold"><?php echo htmlspecialchars($notice, ENT_QUOTES, 'UTF-8'); ?></div>
+            <?php endif; ?>
+            <?php if ($error !== ''): ?>
+                <div class="px-5 py-3 rounded-2xl border border-rose-200 bg-rose-50 text-rose-700 text-sm font-semibold"><?php echo htmlspecialchars($error, ENT_QUOTES, 'UTF-8'); ?></div>
+            <?php endif; ?>
 
             <!-- Main Form Card -->
             <div class="glass-card rounded-[3.5rem] p-1 shadow-2xl shadow-indigo-100/50">
@@ -193,7 +354,12 @@ $injuries = [
                         </div>
                     </div>
 
-                    <form class="space-y-16" method="POST">
+                    <?php if (!$readonly): ?>
+                    <form id="runningAssessmentForm" class="space-y-16" method="POST">
+                        <input type="hidden" name="token" value="<?php echo htmlspecialchars($token, ENT_QUOTES, 'UTF-8'); ?>">
+                        <input type="hidden" name="request_id" value="<?php echo (int)$request_id; ?>">
+                        <input type="hidden" name="submit_running_assessment" value="1">
+                        <input type="hidden" id="assessmentPayload" name="assessment_payload" value="">
                         
                         <!-- 1. Physical Context -->
                         <section>
@@ -395,6 +561,46 @@ $injuries = [
                         </footer>
 
                     </form>
+                    <?php else: ?>
+                        <div class="space-y-6">
+                            <div class="rounded-3xl border border-slate-100 bg-slate-50 p-6">
+                                <h2 class="text-xl font-black text-[#0a192f] mb-2">Submitted Running Assessment</h2>
+                                <p class="text-sm text-slate-500">Athlete selections and responses captured from the assessment form.</p>
+                                <div class="mt-3 text-xs text-slate-600">
+                                    <p><span class="font-bold text-slate-700">Recipient:</span> <?php echo htmlspecialchars((string)($request_row['recipient_email'] ?? ($ath['email'] ?? '')), ENT_QUOTES, 'UTF-8'); ?></p>
+                                    <p class="mt-1"><span class="font-bold text-slate-700">Submitted at:</span> <?php echo htmlspecialchars((string)($request_row['submitted_at'] ?? '—'), ENT_QUOTES, 'UTF-8'); ?></p>
+                                </div>
+                            </div>
+
+                            <div class="rounded-3xl border border-slate-100 overflow-hidden">
+                                <div class="px-6 py-4 bg-slate-50 border-b border-slate-100">
+                                    <h3 class="text-sm font-black text-slate-700 uppercase tracking-widest">Response Details</h3>
+                                </div>
+                                <div class="max-h-[65vh] overflow-y-auto">
+                                    <?php if (empty($flattened_payload)): ?>
+                                        <p class="p-6 text-sm text-slate-500">No response values were captured.</p>
+                                    <?php else: ?>
+                                        <table class="w-full text-sm">
+                                            <thead>
+                                                <tr class="bg-white border-b border-slate-100">
+                                                    <th class="text-left p-3 font-bold text-slate-600">Field</th>
+                                                    <th class="text-left p-3 font-bold text-slate-600">Selection</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                            <?php foreach ($flattened_payload as $key => $value): ?>
+                                                <tr class="border-b border-slate-100">
+                                                    <td class="p-3 text-slate-600"><?php echo htmlspecialchars((string)$key, ENT_QUOTES, 'UTF-8'); ?></td>
+                                                    <td class="p-3 text-slate-800 font-medium"><?php echo htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8'); ?></td>
+                                                </tr>
+                                            <?php endforeach; ?>
+                                            </tbody>
+                                        </table>
+                                    <?php endif; ?>
+                                </div>
+                            </div>
+                        </div>
+                    <?php endif; ?>
                 </div>
             </div>
             
@@ -404,6 +610,55 @@ $injuries = [
         </div>
     </div>
 
+<script>
+(function () {
+    var form = document.getElementById('runningAssessmentForm');
+    var payloadField = document.getElementById('assessmentPayload');
+    if (!form || !payloadField) return;
+
+    var autoIndex = 0;
+    var elements = form.querySelectorAll('input, textarea, select');
+    elements.forEach(function (el) {
+        if (el.type === 'hidden' || el.name === 'assessment_payload') return;
+        if (!el.name && !el.id) {
+            autoIndex += 1;
+            el.setAttribute('data-auto-key', 'field_' + autoIndex);
+        }
+    });
+
+    form.addEventListener('submit', function () {
+        var payload = {};
+        var grouped = {};
+        var nodes = form.querySelectorAll('input, textarea, select');
+
+        nodes.forEach(function (el) {
+            if (el.type === 'hidden' || el.name === 'assessment_payload') return;
+
+            var key = el.name || el.id || el.getAttribute('data-auto-key');
+            if (!key) return;
+
+            if (el.type === 'radio') {
+                if (el.checked) payload[key] = el.value || 'selected';
+                return;
+            }
+
+            if (el.type === 'checkbox') {
+                if (!grouped[key]) grouped[key] = [];
+                if (el.checked) grouped[key].push(el.value || 'selected');
+                return;
+            }
+
+            payload[key] = el.value || '';
+        });
+
+        Object.keys(grouped).forEach(function (k) {
+            payload[k] = grouped[k];
+        });
+
+        payloadField.value = JSON.stringify(payload);
+    });
+})();
+</script>
 </body>
 </html>
 <?php $conn->close(); ?>

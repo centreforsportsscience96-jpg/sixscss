@@ -903,12 +903,15 @@ if (!function_exists('seed_project_mapping_from_legacy')) {
 
 $action = $_GET['action'] ?? $_POST['action'] ?? '';
 
+$actionHandlers = [];
+
+
 // API Route extension for Global Parameter Search
 if ($_SERVER['REQUEST_METHOD'] === 'GET' && strpos($_SERVER['REQUEST_URI'], '/parameters') !== false && !isset($_GET['action'])) {
     $action = 'search_global_parameters';
 }
 
-if ($action === 'upload_csv') {
+$actionHandlers['upload_csv'] = function() use ($conn, $action) {
     $projectId = (int) ($_POST['project_id'] ?? 0);
     $projectName = trim($_POST['project_name'] ?? '');
     $userId = (int) ($_SESSION['user_id'] ?? 0);
@@ -1226,9 +1229,10 @@ if ($action === 'upload_csv') {
         echo json_encode(['ok' => false, 'message' => 'Could not open file']);
     }
     exit;
-}
+};
 
-if ($action === 'get_all_parameters') {
+
+$actionHandlers['get_all_parameters'] = function() use ($conn, $action) {
     $cat = $_GET['category'] ?? '';
     if (!empty($cat)) {
         $stmt = $conn->prepare("SELECT * FROM Parameters_Dictionary WHERE LOWER(IFNULL(Category, 'physical')) = LOWER(?) ORDER BY ParameterName");
@@ -1263,9 +1267,10 @@ if ($action === 'get_all_parameters') {
 
     echo json_encode(['ok' => true, 'parameters' => $final_list]);
     exit;
-}
+};
 
-if ($action === 'get_categories') {
+
+$actionHandlers['get_categories'] = function() use ($conn, $action) {
     $res = $conn->query("
         SELECT DISTINCT TRIM(Category) AS Category
         FROM Parameters_Dictionary
@@ -1284,9 +1289,10 @@ if ($action === 'get_categories') {
     }
     echo json_encode(['ok' => true, 'categories' => $categories]);
     exit;
-}
+};
 
-if ($action === 'create_manual_project') {
+
+$actionHandlers['create_manual_project'] = function() use ($conn, $action) {
     $name = trim($_POST['project_name'] ?? '');
     $category = trim($_POST['category'] ?? 'General');
     $params = $_POST['params'] ?? []; // Array of parameter IDs
@@ -1328,9 +1334,10 @@ if ($action === 'create_manual_project') {
 
     echo json_encode(['ok' => true, 'message' => 'Project created', 'projectId' => $projectId, 'slug' => $slug]);
     exit;
-}
+};
 
-if ($action === 'update_manual_project') {
+
+$actionHandlers['update_manual_project'] = function() use ($conn, $action) {
     $projectId = (int) ($_POST['projectId'] ?? 0);
     $params = $_POST['params'] ?? []; // Array of parameter IDs
 
@@ -1354,9 +1361,10 @@ if ($action === 'update_manual_project') {
 
     echo json_encode(['ok' => true, 'message' => 'Project schema updated successfully.']);
     exit;
-}
+};
 
-if ($action === 'delete_parameters') {
+
+$actionHandlers['delete_parameters'] = function() use ($conn, $action) {
     $params = $_POST['params'] ?? [];
     if (empty($params)) {
         echo json_encode(['ok' => false, 'message' => 'No parameters provided']);
@@ -1380,9 +1388,10 @@ if ($action === 'delete_parameters') {
 
     echo json_encode(['ok' => true, 'message' => 'Parameters deleted successfully.']);
     exit;
-}
+};
 
-if ($action === 'get_projects') {
+
+$actionHandlers['get_projects'] = function() use ($conn, $action) {
     $res = $conn->query("
         SELECT 
             p.ProjectID, 
@@ -1407,9 +1416,10 @@ if ($action === 'get_projects') {
         $list[] = $row;
     echo json_encode(['ok' => true, 'projects' => $list]);
     exit;
-}
+};
 
-if ($action === 'get_project_categories') {
+
+$actionHandlers['get_project_categories'] = function() use ($conn, $action) {
     $res = $conn->query("SELECT DISTINCT Category FROM Projects WHERE Category IS NOT NULL AND Category <> '' ORDER BY Category ASC");
     $list = [];
     while ($row = $res->fetch_assoc()) {
@@ -1420,9 +1430,10 @@ if ($action === 'get_project_categories') {
         $list = ['General', 'Physical', 'Cognitive', 'Nutritional'];
     echo json_encode(['ok' => true, 'categories' => $list]);
     exit;
-}
+};
 
-if ($action === 'update_project_details') {
+
+$actionHandlers['update_project_details'] = function() use ($conn, $action) {
     $projectIdsRaw = $_POST['project_id'] ?? ''; // Can be a single ID or comma-separated list
     $newName = trim($_POST['project_name'] ?? '');
     $newCategory = trim($_POST['category'] ?? '');
@@ -1478,9 +1489,10 @@ if ($action === 'update_project_details') {
         echo json_encode(['ok' => false, 'message' => 'Update failed: ' . implode(', ', array_unique($dbErrors))]);
     }
     exit;
-}
+};
 
-if ($action === 'get_project_params') {
+
+$actionHandlers['get_project_params'] = function() use ($conn, $action) {
     $projectId = (int) ($_GET['projectId'] ?? 0);
     $category = trim($_GET['category'] ?? '');
     $sql = "
@@ -1510,18 +1522,20 @@ if ($action === 'get_project_params') {
     $stmt->close();
     echo json_encode(['ok' => true, 'parameters' => $list]);
     exit;
-}
+};
 
-if ($action === 'get_athletes') {
+
+$actionHandlers['get_athletes'] = function() use ($conn, $action) {
     $res = $conn->query("SELECT * FROM Athletes ORDER BY AthleteName");
     $list = [];
     while ($row = $res->fetch_assoc())
         $list[] = $row;
     echo json_encode(['ok' => true, 'athletes' => $list]);
     exit;
-}
+};
 
-if ($action === 'save_manual_result') {
+
+$actionHandlers['save_manual_result'] = function() use ($conn, $action) {
     try {
         $projectId = (int) ($_POST['projectId'] ?? 0);
         $athleteId = (int) ($_POST['athleteId'] ?? 0);
@@ -1573,9 +1587,10 @@ if ($action === 'save_manual_result') {
         echo json_encode(['ok' => false, 'message' => 'Save failed: ' . $e->getMessage()]);
     }
     exit;
-}
+};
 
-if ($action === 'get_project_results') {
+
+$actionHandlers['get_project_results'] = function() use ($conn, $action) {
     $projectId = (int) ($_GET['projectId'] ?? 0);
     $fileId = $_GET['fileId'] ?? '';
 
@@ -1619,9 +1634,10 @@ if ($action === 'get_project_results') {
     $stmt->close();
     echo json_encode(['ok' => true, 'results' => $list]);
     exit;
-}
+};
 
-if ($action === 'get_explorer_kpis') {
+
+$actionHandlers['get_explorer_kpis'] = function() use ($conn, $action) {
     $projectId = (int) ($_GET['projectId'] ?? 0);
     $categoryId = $_GET['categoryId'] ?? '';
     $fileId = (int) ($_GET['fileId'] ?? 0);
@@ -1703,9 +1719,10 @@ if ($action === 'get_explorer_kpis') {
 
     echo json_encode(['ok' => true, 'athletes' => $athletes, 'files' => $files, 'rows' => $rows]);
     exit;
-}
+};
 
-if ($action === 'get_project_files') {
+
+$actionHandlers['get_project_files'] = function() use ($conn, $action) {
     $projectId = (int) ($_GET['projectId'] ?? 0);
     $category = trim($_GET['category'] ?? '');
 
@@ -1761,9 +1778,10 @@ if ($action === 'get_project_files') {
     $stmt->close();
     echo json_encode(['ok' => true, 'files' => $list]);
     exit;
-}
+};
 
-if ($action === 'delete_project_file') {
+
+$actionHandlers['delete_project_file'] = function() use ($conn, $action) {
     $projectId = (int) ($_POST['projectId'] ?? 0);
     $fileId = (int) ($_POST['fileId'] ?? 0);
 
@@ -1787,9 +1805,10 @@ if ($action === 'delete_project_file') {
     }
     $stmt->close();
     exit;
-}
+};
 
-if ($action === 'delete_project_data') {
+
+$actionHandlers['delete_project_data'] = function() use ($conn, $action) {
     $projectId = (int) ($_POST['projectId'] ?? 0);
     if ($projectId <= 0) {
         echo json_encode(['ok' => false, 'message' => 'Valid Project ID required']);
@@ -1805,9 +1824,10 @@ if ($action === 'delete_project_data') {
     }
     $stmt->close();
     exit;
-}
+};
 
-if ($action === 'delete_project') {
+
+$actionHandlers['delete_project'] = function() use ($conn, $action) {
     $projectId = (int) ($_POST['projectId'] ?? 0);
     if ($projectId <= 0) {
         echo json_encode(['ok' => false, 'message' => 'Valid Project ID required']);
@@ -1823,9 +1843,10 @@ if ($action === 'delete_project') {
     }
     $stmt->close();
     exit;
-}
+};
 
-if ($action === 'delete_projects_bulk') {
+
+$actionHandlers['delete_projects_bulk'] = function() use ($conn, $action) {
     $idsRaw = $_POST['projectIds'] ?? [];
     $ids = [];
     if (is_array($idsRaw)) {
@@ -1896,9 +1917,10 @@ if ($action === 'delete_projects_bulk') {
         echo json_encode(['ok' => false, 'message' => 'Bulk delete failed: ' . $detail]);
     }
     exit;
-}
+};
 
-if ($action === 'get_project_form_fields') {
+
+$actionHandlers['get_project_form_fields'] = function() use ($conn, $action) {
     $projectId = (int) ($_GET['projectId'] ?? 0);
     if ($projectId <= 0) {
         echo json_encode(['ok' => false, 'message' => 'Valid project required']);
@@ -1933,9 +1955,10 @@ if ($action === 'get_project_form_fields') {
     }, $rows);
     echo json_encode(['ok' => true, 'fields' => $fields]);
     exit;
-}
+};
 
-if ($action === 'save_project_form_fields') {
+
+$actionHandlers['save_project_form_fields'] = function() use ($conn, $action) {
     $projectId = (int) ($_POST['projectId'] ?? 0);
     $fieldsJson = (string) ($_POST['fields_json'] ?? '[]');
     $fields = json_decode($fieldsJson, true);
@@ -1986,9 +2009,10 @@ if ($action === 'save_project_form_fields') {
         echo json_encode(['ok' => false, 'message' => 'Save failed: ' . $e->getMessage()]);
     }
     exit;
-}
+};
 
-if ($action === 'get_project_parameter_mapping') {
+
+$actionHandlers['get_project_parameter_mapping'] = function() use ($conn, $action) {
     $projectId = (int) ($_GET['projectId'] ?? 0);
     if ($projectId <= 0) {
         echo json_encode(['ok' => false, 'message' => 'Valid project required']);
@@ -2053,9 +2077,10 @@ if ($action === 'get_project_parameter_mapping') {
         ],
     ]);
     exit;
-}
+};
 
-if ($action === 'get_project_library_detail') {
+
+$actionHandlers['get_project_library_detail'] = function() use ($conn, $action) {
     $projectId = (int) ($_GET['projectId'] ?? 0);
     if ($projectId <= 0) {
         echo json_encode(['ok' => false, 'message' => 'Valid project required']);
@@ -2154,9 +2179,10 @@ if ($action === 'get_project_library_detail') {
         ],
     ]);
     exit;
-}
+};
 
-if ($action === 'get_project_library_registry') {
+
+$actionHandlers['get_project_library_registry'] = function() use ($conn, $action) {
     $rows = [];
     $sql = "
         SELECT p.ProjectID, p.ProjectName, COALESCE(p.Category, 'General') AS Category,
@@ -2176,9 +2202,10 @@ if ($action === 'get_project_library_registry') {
     }
     echo json_encode(['ok' => true, 'projects' => $rows]);
     exit;
-}
+};
 
-if ($action === 'upsert_project_mapping_field') {
+
+$actionHandlers['upsert_project_mapping_field'] = function() use ($conn, $action) {
     $projectId = (int) ($_POST['projectId'] ?? 0);
     $mappingId = (int) ($_POST['mappingId'] ?? 0);
     $userId = (int) ($_SESSION['user_id'] ?? 0);
@@ -2241,9 +2268,10 @@ if ($action === 'upsert_project_mapping_field') {
         echo json_encode(['ok' => false, 'message' => 'Update failed: ' . $e->getMessage()]);
     }
     exit;
-}
+};
 
-if ($action === 'delete_project_mapping_field') {
+
+$actionHandlers['delete_project_mapping_field'] = function() use ($conn, $action) {
     $projectId = (int) ($_POST['projectId'] ?? 0);
     $mappingId = (int) ($_POST['mappingId'] ?? 0);
     $userId = (int) ($_SESSION['user_id'] ?? 0);
@@ -2267,9 +2295,10 @@ if ($action === 'delete_project_mapping_field') {
     sync_project_compatibility_tables($conn, $projectId);
     echo json_encode(['ok' => true, 'message' => 'Field removed.']);
     exit;
-}
+};
 
-if ($action === 'publish_project_form') {
+
+$actionHandlers['publish_project_form'] = function() use ($conn, $action) {
     $projectId = (int) ($_POST['projectId'] ?? 0);
     if ($projectId <= 0) {
         echo json_encode(['ok' => false, 'message' => 'Valid project required']);
@@ -2309,8 +2338,9 @@ if ($action === 'publish_project_form') {
     $link = 'https://ilitmysport.com/register.php?project=' . rawurlencode($slug);
     echo json_encode(['ok' => true, 'message' => 'Project published.', 'slug' => $slug, 'link' => $link]);
     exit;
-}
-if ($action === 'get_manage_projects_registry') {
+};
+
+$actionHandlers['get_manage_projects_registry'] = function() use ($conn, $action) {
     $categoryFilter = trim($_GET['category'] ?? '');
     $userId = (int) ($_SESSION['user_id'] ?? 0);
 
@@ -2378,9 +2408,10 @@ if ($action === 'get_manage_projects_registry') {
         echo json_encode(['ok' => false, 'message' => 'Registry error: ' . $e->getMessage()]);
     }
     exit;
-}
+};
 
-if ($action === 'get_project_registrations') {
+
+$actionHandlers['get_project_registrations'] = function() use ($conn, $action) {
     $projectId = (int) ($_GET['projectId'] ?? 0);
     if ($projectId <= 0) {
         echo json_encode(['ok' => false, 'message' => 'Valid project required']);
@@ -2443,9 +2474,10 @@ if ($action === 'get_project_registrations') {
     $stmt->close();
     echo json_encode(['ok' => true, 'rows' => $rows, 'registrations' => $rows]);
     exit;
-}
+};
 
-if ($action === 'get_project_testees') {
+
+$actionHandlers['get_project_testees'] = function() use ($conn, $action) {
     $projectId = (int) ($_GET['projectId'] ?? 0);
     if ($projectId <= 0) {
         echo json_encode(['ok' => false, 'message' => 'Valid project required']);
@@ -2519,9 +2551,10 @@ if ($action === 'get_project_testees') {
     $stmt->close();
     echo json_encode(['ok' => true, 'rows' => $rows, 'demographic_fields' => $demographicFields]);
     exit;
-}
+};
 
-if ($action === 'get_project_testing_fields') {
+
+$actionHandlers['get_project_testing_fields'] = function() use ($conn, $action) {
     $projectId = (int) ($_GET['projectId'] ?? 0);
     if ($projectId <= 0) {
         echo json_encode(['ok' => false, 'message' => 'Valid project required']);
@@ -2542,9 +2575,10 @@ if ($action === 'get_project_testing_fields') {
     }
     echo json_encode(['ok' => true, 'fields' => $rows]);
     exit;
-}
+};
 
-if ($action === 'update_project_testee_demographics') {
+
+$actionHandlers['update_project_testee_demographics'] = function() use ($conn, $action) {
     $projectId = (int) ($_POST['projectId'] ?? 0);
     $registrationId = (int) ($_POST['registrationId'] ?? 0);
     $fullName = trim((string) ($_POST['full_name'] ?? ''));
@@ -2577,9 +2611,10 @@ if ($action === 'update_project_testee_demographics') {
     }
     $up->close();
     exit;
-}
+};
 
-if ($action === 'save_project_testee_result') {
+
+$actionHandlers['save_project_testee_result'] = function() use ($conn, $action) {
     $projectId = (int) ($_POST['projectId'] ?? 0);
     $registrationId = (int) ($_POST['registrationId'] ?? 0);
     $metricsJson = (string) ($_POST['metrics_json'] ?? '{}');
@@ -2677,9 +2712,10 @@ if ($action === 'save_project_testee_result') {
         echo json_encode(['ok' => false, 'message' => 'Save failed: ' . $e->getMessage()]);
     }
     exit;
-}
+};
 
-if ($action === 'get_project_testee_results') {
+
+$actionHandlers['get_project_testee_results'] = function() use ($conn, $action) {
     $projectId = (int) ($_GET['projectId'] ?? 0);
     if ($projectId <= 0) {
         echo json_encode(['ok' => false, 'message' => 'Valid project required']);
@@ -2728,9 +2764,10 @@ if ($action === 'get_project_testee_results') {
     $stmt->close();
     echo json_encode(['ok' => true, 'rows' => $rows, 'demographic_fields' => $demographicFields]);
     exit;
-}
+};
 
-if ($action === 'get_assignable_stakeholders') {
+
+$actionHandlers['get_assignable_stakeholders'] = function() use ($conn, $action) {
     try {
         // Return all HODs and Specialists for assignment
         $hods = [];
@@ -2754,9 +2791,10 @@ if ($action === 'get_assignable_stakeholders') {
         echo json_encode(['ok' => false, 'message' => 'Stakeholder fetch error: ' . $e->getMessage()]);
     }
     exit;
-}
+};
 
-if ($action === 'create_new_project') {
+
+$actionHandlers['create_new_project'] = function() use ($conn, $action) {
     if (!rbac_has_centre_head_dashboard() && !rbac_session_has_it_console_access() && !rbac_user_is_specialist_equivalent()) {
         echo json_encode(['ok' => false, 'message' => 'Unauthorized']);
         exit;
@@ -2791,9 +2829,10 @@ if ($action === 'create_new_project') {
     }
     $stmt->close();
     exit;
-}
+};
 
-if ($action === 'assign_project_lead') {
+
+$actionHandlers['assign_project_lead'] = function() use ($conn, $action) {
     if (!rbac_has_centre_head_dashboard()) {
         echo json_encode(['ok' => false, 'message' => 'Only Centre Head can assign leads.']);
         exit;
@@ -2816,9 +2855,10 @@ if ($action === 'assign_project_lead') {
     }
     $stmt->close();
     exit;
-}
+};
 
-if ($action === 'initiate_hod_review') {
+
+$actionHandlers['initiate_hod_review'] = function() use ($conn, $action) {
     $projectId = (int) ($_POST['projectId'] ?? 0);
     $hodId = (int) ($_POST['hodId'] ?? 0);
     $userId = (int) ($_SESSION['user_id'] ?? 0);
@@ -2842,9 +2882,10 @@ if ($action === 'initiate_hod_review') {
     }
     $stmt->close();
     exit;
-}
+};
 
-if ($action === 'submit_hod_params') {
+
+$actionHandlers['submit_hod_params'] = function() use ($conn, $action) {
     $projectId = (int) ($_POST['projectId'] ?? 0);
     if ($projectId <= 0) {
         echo json_encode(['ok' => false, 'message' => 'Invalid project']);
@@ -2867,9 +2908,10 @@ if ($action === 'submit_hod_params') {
     }
     $stmt->close();
     exit;
-}
+};
 
-if ($action === 'submit_lead_refinement') {
+
+$actionHandlers['submit_lead_refinement'] = function() use ($conn, $action) {
     $projectId = (int) ($_POST['projectId'] ?? 0);
     $userId = (int) ($_SESSION['user_id'] ?? 0);
     if ($projectId <= 0) {
@@ -2890,9 +2932,10 @@ if ($action === 'submit_lead_refinement') {
     }
     $stmt->close();
     exit;
-}
+};
 
-if ($action === 'centre_head_approve_parameters') {
+
+$actionHandlers['centre_head_approve_parameters'] = function() use ($conn, $action) {
     $projectId = (int) ($_POST['projectId'] ?? 0);
     if (!rbac_has_centre_head_dashboard() && !rbac_session_has_it_console_access()) {
         echo json_encode(['ok' => false, 'message' => 'Unauthorized: Only Centre Head or IT can approve this project.']);
@@ -2912,9 +2955,10 @@ if ($action === 'centre_head_approve_parameters') {
     }
     $stmt->close();
     exit;
-}
+};
 
-if ($action === 'centre_head_go_live_without_publish') {
+
+$actionHandlers['centre_head_go_live_without_publish'] = function() use ($conn, $action) {
     $projectId = (int) ($_POST['projectId'] ?? 0);
     if (!rbac_has_centre_head_dashboard() && !rbac_session_has_it_console_access()) {
         echo json_encode(['ok' => false, 'message' => 'Unauthorized: Only Centre Head or IT can set LIVE.']);
@@ -2978,9 +3022,10 @@ if ($action === 'centre_head_go_live_without_publish') {
     }
     $stmt->close();
     exit;
-}
+};
 
-if ($action === 'lead_publish_registration_link') {
+
+$actionHandlers['lead_publish_registration_link'] = function() use ($conn, $action) {
     $projectId = (int) ($_POST['projectId'] ?? 0);
     if ($projectId <= 0) {
         echo json_encode(['ok' => false, 'message' => 'Invalid project']);
@@ -3035,9 +3080,10 @@ if ($action === 'lead_publish_registration_link') {
     $up->close();
     echo json_encode(['ok' => false, 'message' => 'Failed to publish registration link.']);
     exit;
-}
+};
 
-if ($action === 'approve_project_workflow') {
+
+$actionHandlers['approve_project_workflow'] = function() use ($conn, $action) {
     $projectId = (int) ($_POST['projectId'] ?? 0);
     if (!rbac_has_centre_head_dashboard() && !rbac_session_has_it_console_access()) {
         echo json_encode(['ok' => false, 'message' => 'Unauthorized: Only Centre Head or IT can approve this project.']);
@@ -3118,9 +3164,10 @@ if ($action === 'approve_project_workflow') {
     }
     $stmt->close();
     exit;
-}
+};
 
-if ($action === 'update_param_visibility') {
+
+$actionHandlers['update_param_visibility'] = function() use ($conn, $action) {
     if (!rbac_has_centre_head_dashboard()) {
         echo json_encode(['ok' => false, 'message' => 'Unauthorized']);
         exit;
@@ -3139,9 +3186,10 @@ if ($action === 'update_param_visibility') {
     }
     $stmt->close();
     exit;
-}
+};
 
-if ($action === 'get_assignable_specialists') {
+
+$actionHandlers['get_assignable_specialists'] = function() use ($conn, $action) {
     $res = $conn->query("
         SELECT u.id, u.username AS name, d.name AS dept_name, u.is_hod
         FROM users u
@@ -3160,9 +3208,10 @@ if ($action === 'get_assignable_specialists') {
     }
     echo json_encode(['ok' => true, 'users' => $list]);
     exit;
-}
+};
 
-if ($action === 'get_hod_for_department') {
+
+$actionHandlers['get_hod_for_department'] = function() use ($conn, $action) {
     $deptId = (int) ($_GET['deptId'] ?? 0);
     if ($deptId <= 0) {
         echo json_encode(['ok' => false, 'message' => 'Invalid department']);
@@ -3180,9 +3229,10 @@ if ($action === 'get_hod_for_department') {
         echo json_encode(['ok' => true, 'hod' => $hod]);
     }
     exit;
-}
+};
 
-if ($action === 'search_parameters_dict') {
+
+$actionHandlers['search_parameters_dict'] = function() use ($conn, $action) {
     $q = trim($_GET['q'] ?? '');
     if (strlen($q) < 2) {
         echo json_encode(['ok' => true, 'results' => []]);
@@ -3199,9 +3249,10 @@ if ($action === 'search_parameters_dict') {
         $data[] = $r;
     echo json_encode(['ok' => true, 'results' => $data]);
     exit;
-}
+};
 
-if ($action === 'save_project_form_fields_bulk') {
+
+$actionHandlers['save_project_form_fields_bulk'] = function() use ($conn, $action) {
     $projectId = (int) ($_POST['projectId'] ?? 0);
     $fields = json_decode($_POST['fields_json'] ?? '[]', true);
 
@@ -3249,9 +3300,10 @@ if ($action === 'save_project_form_fields_bulk') {
         echo json_encode(['ok' => false, 'message' => 'Save failed: ' . $e->getMessage()]);
     }
     exit;
-}
+};
 
-if ($action === 'get_project_form_fields') {
+
+$actionHandlers['get_project_form_fields'] = function() use ($conn, $action) {
     $projectId = (int) ($_GET['projectId'] ?? 0);
     if ($projectId <= 0) {
         echo json_encode(['ok' => false, 'message' => 'Invalid project ID']);
@@ -3270,9 +3322,10 @@ if ($action === 'get_project_form_fields') {
     $stmt->close();
     echo json_encode(['ok' => true, 'fields' => $fields]);
     exit;
-}
+};
 
-if ($action === 'force_live_project') {
+
+$actionHandlers['force_live_project'] = function() use ($conn, $action) {
     if (!rbac_session_has_it_console_access()) {
         echo json_encode(['ok' => false, 'message' => 'Unauthorized']);
         exit;
@@ -3292,9 +3345,10 @@ if ($action === 'force_live_project') {
     $stmt->execute();
     echo json_encode(['ok' => true, 'message' => 'Project status FORCED to LIVE.', 'slug' => $slug]);
     exit;
-}
+};
 
-if ($action === 'get_master_it_dataset') {
+
+$actionHandlers['get_master_it_dataset'] = function() use ($conn, $action) {
     if (!rbac_session_has_it_console_access() && !rbac_has_centre_head_dashboard()) {
         echo json_encode(['ok' => false, 'message' => 'Access Denied']);
         exit;
@@ -3325,9 +3379,10 @@ if ($action === 'get_master_it_dataset') {
         $data[] = $r;
     echo json_encode(['ok' => true, 'dataset' => $data]);
     exit;
-}
+};
 
-if ($action === 'get_project_leads') {
+
+$actionHandlers['get_project_leads'] = function() use ($conn, $action) {
     $projectId = (int) ($_GET['projectId'] ?? 0);
     $res = $conn->query("SELECT UserID FROM project_members WHERE ProjectID = $projectId AND is_lead = 1");
     $list = [];
@@ -3335,9 +3390,10 @@ if ($action === 'get_project_leads') {
         $list[] = (int) $r['UserID'];
     echo json_encode(['ok' => true, 'leads' => $list]);
     exit;
-}
+};
 
-if ($action === 'get_project_registrations') {
+
+$actionHandlers['get_project_registrations'] = function() use ($conn, $action) {
     $projectId = (int) ($_GET['projectId'] ?? 0);
     if ($projectId <= 0) {
         echo json_encode(['ok' => false, 'message' => 'Invalid project ID']);
@@ -3356,9 +3412,10 @@ if ($action === 'get_project_registrations') {
 
     echo json_encode(['ok' => true, 'registrations' => $list]);
     exit;
-}
+};
 
-if ($action === 'get_testee_bridge_data') {
+
+$actionHandlers['get_testee_bridge_data'] = function() use ($conn, $action) {
     $projectId = (int) ($_GET['projectId'] ?? 0);
     $testeeId = trim($_GET['testeeId'] ?? ''); // This is unique_testee_id
 
@@ -3404,9 +3461,10 @@ if ($action === 'get_testee_bridge_data') {
         'testingFields' => $fields
     ]);
     exit;
-}
+};
 
-if ($action === 'submit_bridge_test') {
+
+$actionHandlers['submit_bridge_test'] = function() use ($conn, $action) {
     $projectId = (int) ($_POST['projectId'] ?? 0);
     $registrationId = (int) ($_POST['registrationId'] ?? 0);
     $demographicsJson = $_POST['demographics_json'] ?? '{}';
@@ -3474,16 +3532,24 @@ if ($action === 'submit_bridge_test') {
         echo json_encode(['ok' => false, 'message' => 'Bridge submission failed: ' . $e->getMessage()]);
     }
     exit;
-}
+};
 
-if ($action === 'get_departments') {
+
+$actionHandlers['get_departments'] = function() use ($conn, $action) {
     $res = $conn->query("SELECT id, name FROM departments ORDER BY name ASC");
     $list = [];
     while ($r = $res->fetch_assoc())
         $list[] = $r;
     echo json_encode(['ok' => true, 'departments' => $list]);
     exit;
+};
+
+
+
+if (isset($actionHandlers[$action])) {
+    $actionHandlers[$action]();
+} else {
+    // Default error
+    echo json_encode(['ok' => false, 'message' => 'Unknown action']);
 }
 
-// Default error
-echo json_encode(['ok' => false, 'message' => 'Unknown action']);

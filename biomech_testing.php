@@ -40,7 +40,7 @@ if (strpos($dept, 'biomech') === false) {
 }
 
 $ath = null;
-$sa = $conn->prepare("SELECT id, full_name, sport_type, visit_purpose FROM registrations WHERE id = ? AND allotted_staff_id = ? AND COALESCE(appointment_status,'') IN ('Allotted','Extended') LIMIT 1");
+$sa = $conn->prepare("SELECT id, full_name, email, sport_type, visit_purpose FROM registrations WHERE id = ? AND allotted_staff_id = ? AND COALESCE(appointment_status,'') IN ('Allotted','Extended') LIMIT 1");
 $sa->bind_param("ii", $registration_id, $staff_id);
 $sa->execute();
 $ath = $sa->get_result()->fetch_assoc();
@@ -68,6 +68,7 @@ if (!$case) {
 }
 $case_id = (int)$case['id'];
 $msg = '';
+$err = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_testing_data'])) {
     $selected = isset($_POST['selected_tests']) && is_array($_POST['selected_tests']) ? array_map('intval', $_POST['selected_tests']) : [];
@@ -96,6 +97,53 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['move_to_analysis'])) 
     header("Location: biomech_analysis.php?case_id=" . $case_id);
     exit;
 }
+
+  if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['send_running_assessment'])) {
+    $to_email = trim((string)($_POST['running_assessment_email'] ?? ($ath['email'] ?? '')));
+    if ($to_email === '' || !filter_var($to_email, FILTER_VALIDATE_EMAIL)) {
+      $err = 'Please enter a valid email address to send the running assessment form.';
+    } else {
+      $token = bin2hex(random_bytes(24));
+      $insReq = $conn->prepare("INSERT INTO biomech_runner_assessments (case_id, athlete_id, specialist_id, recipient_email, token, status, sent_at) VALUES (?, ?, ?, ?, ?, 'Sent', NOW())");
+      if ($insReq) {
+        $insReq->bind_param('iiiss', $case_id, $registration_id, $staff_id, $to_email, $token);
+        $savedReq = $insReq->execute();
+        $insReq->close();
+
+        if ($savedReq) {
+          $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+          $host = trim((string)($_SERVER['HTTP_HOST'] ?? ''));
+          $pathPrefix = rtrim(str_replace('\\', '/', dirname((string)($_SERVER['SCRIPT_NAME'] ?? '/biomech_testing.php'))), '/.');
+          $assessmentUrl = $scheme . '://' . $host . ($pathPrefix !== '' ? $pathPrefix : '') . '/ruuning_assessment.php?token=' . urlencode($token);
+
+          $athleteName = (string)($ath['full_name'] ?? 'Athlete');
+          $safeName = htmlspecialchars($athleteName, ENT_QUOTES, 'UTF-8');
+          $safeSpec = htmlspecialchars($spec_name, ENT_QUOTES, 'UTF-8');
+          $safeLink = htmlspecialchars($assessmentUrl, ENT_QUOTES, 'UTF-8');
+          $subject = 'Running Assessment Form - ILitMySport';
+          $body = '<div style="font-family:Segoe UI,Arial,sans-serif;color:#1f2937;line-height:1.5">'
+            . '<p>Hello ' . $safeName . ',</p>'
+            . '<p>Your biomechanics specialist has requested you to complete your running assessment form.</p>'
+            . '<p><a href="' . $safeLink . '" style="display:inline-block;background:#005af5;color:#fff;text-decoration:none;padding:10px 16px;border-radius:8px;font-weight:700">Open Running Assessment Form</a></p>'
+            . '<p>If the button does not work, use this link:<br><a href="' . $safeLink . '">' . $safeLink . '</a></p>'
+            . '<p>Specialist: ' . $safeSpec . '</p>'
+            . '<p style="font-size:12px;color:#64748b">This is an automated message from ILitMySport.</p>'
+            . '</div>';
+
+          require_once __DIR__ . '/includes/send_ilitmysport_mail.php';
+          if (send_ilitmysport_mail($to_email, $subject, $body, 'info', [])) {
+            $msg = 'Running assessment form link sent to ' . $to_email . '.';
+          } else {
+            $err = 'Request saved, but email sending failed. Please verify mail configuration.';
+          }
+        } else {
+          $err = 'Could not save running assessment request.';
+        }
+      } else {
+        $err = 'Could not prepare running assessment request.';
+      }
+    }
+  }
 
 $catalog = [];
 $cr = $conn->query("SELECT id, category, test_name, data_type FROM biomech_test_catalog ORDER BY category, test_name");
@@ -126,6 +174,15 @@ while ($hr && ($row = $hr->fetch_assoc())) {
     $history_cases[] = $row;
 }
 $hq->close();
+
+$latest_running_assessment = null;
+$ra = $conn->prepare("SELECT id, recipient_email, token, status, sent_at, submitted_at FROM biomech_runner_assessments WHERE case_id = ? AND specialist_id = ? ORDER BY id DESC LIMIT 1");
+if ($ra) {
+  $ra->bind_param('ii', $case_id, $staff_id);
+  $ra->execute();
+  $latest_running_assessment = $ra->get_result()->fetch_assoc() ?: null;
+  $ra->close();
+}
 
 $conn->close();
 
@@ -181,6 +238,13 @@ $biomech_view_prefix = ($biomech_script_dir === '' || $biomech_script_dir === '.
     <div class="mb-6 p-4 glass-panel border-emerald-200 rounded-2xl text-emerald-800 flex items-center gap-3 animate-in fade-in slide-in-from-top-4 duration-300">
       <span class="w-8 h-8 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-600">✓</span>
       <span class="font-bold"><?php echo htmlspecialchars($msg); ?></span>
+    </div>
+  <?php endif; ?>
+
+  <?php if ($err !== ''): ?>
+    <div class="mb-6 p-4 glass-panel border-rose-200 rounded-2xl text-rose-700 flex items-center gap-3">
+      <span class="w-8 h-8 rounded-full bg-rose-100 flex items-center justify-center text-rose-600">!</span>
+      <span class="font-bold"><?php echo htmlspecialchars($err); ?></span>
     </div>
   <?php endif; ?>
 
@@ -240,6 +304,43 @@ $biomech_view_prefix = ($biomech_script_dir === '' || $biomech_script_dir === '.
     <!-- Main Content Area -->
     <main class="lg:col-span-9 space-y-6">
       <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <section class="glass-panel rounded-3xl overflow-hidden md:col-span-2">
+          <div class="p-6 border-b border-slate-100 bg-gradient-to-r from-indigo-50/60 to-transparent flex items-center justify-between gap-4">
+            <div>
+              <h2 class="text-xl font-bold text-[#0a192f]">Running Assessment Form</h2>
+              <p class="text-sm text-slate-500 mt-1">Send to athlete email and track submission status.</p>
+            </div>
+            <?php if (!empty($latest_running_assessment) && (string)$latest_running_assessment['status'] === 'Submitted'): ?>
+              <a href="ruuning_assessment.php?request_id=<?php echo (int)$latest_running_assessment['id']; ?>" class="px-5 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-sm">View Form</a>
+            <?php endif; ?>
+          </div>
+          <div class="p-6 grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+            <?php if (!empty($latest_running_assessment) && (string)$latest_running_assessment['status'] === 'Submitted'): ?>
+              <div class="md:col-span-2 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 flex items-center justify-between gap-3">
+                <div>
+                  <p class="text-sm font-bold text-emerald-800">Assessment submitted by athlete</p>
+                  <p class="text-xs text-emerald-700 mt-1">Use View Form to review submitted responses.</p>
+                </div>
+                <a href="ruuning_assessment.php?request_id=<?php echo (int)$latest_running_assessment['id']; ?>" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black">View Form</a>
+              </div>
+            <?php else: ?>
+              <form method="post" class="md:col-span-2 grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+                <input type="hidden" name="registration_id" value="<?php echo (int)$registration_id; ?>">
+                <div class="sm:col-span-2">
+                  <label class="text-[10px] font-bold text-slate-400 uppercase tracking-widest ml-1">Send assessment to email</label>
+                  <input type="email" name="running_assessment_email" value="<?php echo htmlspecialchars((string)($ath['email'] ?? ($latest_running_assessment['recipient_email'] ?? '')), ENT_QUOTES, 'UTF-8'); ?>" class="w-full rounded-2xl border-slate-200 bg-white px-4 py-3 text-sm font-medium focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition outline-none" placeholder="athlete@email.com" required>
+                </div>
+                <button type="submit" name="send_running_assessment" value="1" class="px-5 py-3 rounded-2xl bg-[#005af5] hover:bg-blue-700 text-white text-sm font-black shadow-sm">Send Form</button>
+              </form>
+            <?php endif; ?>
+            <div class="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-600">
+              <p><span class="font-bold text-slate-700">Status:</span> <?php echo htmlspecialchars((string)($latest_running_assessment['status'] ?? 'Not sent')); ?></p>
+              <p class="mt-1"><span class="font-bold text-slate-700">Sent:</span> <?php echo !empty($latest_running_assessment['sent_at']) ? htmlspecialchars((string)$latest_running_assessment['sent_at']) : '—'; ?></p>
+              <p class="mt-1"><span class="font-bold text-slate-700">Submitted:</span> <?php echo !empty($latest_running_assessment['submitted_at']) ? htmlspecialchars((string)$latest_running_assessment['submitted_at']) : '—'; ?></p>
+            </div>
+          </div>
+        </section>
+
         <!-- Test Selection Panel -->
         <section class="glass-panel rounded-3xl overflow-hidden">
           <div class="p-6 border-b border-slate-100 bg-gradient-to-r from-blue-50/50 to-transparent">
