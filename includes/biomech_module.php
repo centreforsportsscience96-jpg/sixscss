@@ -73,7 +73,7 @@ function biomech_ensure_tables(mysqli $conn): void
     $conn->query("CREATE TABLE IF NOT EXISTS biomech_runner_assessments (
         id INT AUTO_INCREMENT PRIMARY KEY,
         case_id INT NOT NULL,
-        athlete_id INT NOT NULL,
+        registration_id INT NOT NULL,
         specialist_id INT NOT NULL,
         recipient_email VARCHAR(255) NOT NULL,
         token VARCHAR(80) NOT NULL,
@@ -85,7 +85,7 @@ function biomech_ensure_tables(mysqli $conn): void
         updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         UNIQUE KEY uq_biomech_running_assessment_token (token),
         INDEX idx_biomech_running_assessment_case (case_id),
-        INDEX idx_biomech_running_assessment_athlete (athlete_id),
+        INDEX idx_biomech_running_assessment_registration (registration_id),
         INDEX idx_biomech_running_assessment_specialist (specialist_id),
         INDEX idx_biomech_running_assessment_status (status)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
@@ -94,7 +94,7 @@ function biomech_ensure_tables(mysqli $conn): void
     if ($runner_tbl_ok && $runner_tbl_ok->num_rows > 0) {
         $required_cols = [
             'case_id' => 'INT NOT NULL',
-            'athlete_id' => 'INT NOT NULL',
+            'registration_id' => 'INT NOT NULL',
             'specialist_id' => 'INT NOT NULL',
             'recipient_email' => 'VARCHAR(255) NOT NULL',
             'token' => 'VARCHAR(80) NOT NULL',
@@ -115,7 +115,7 @@ function biomech_ensure_tables(mysqli $conn): void
         $required_indexes = [
             'uq_biomech_running_assessment_token' => 'UNIQUE KEY uq_biomech_running_assessment_token (token)',
             'idx_biomech_running_assessment_case' => 'INDEX idx_biomech_running_assessment_case (case_id)',
-            'idx_biomech_running_assessment_athlete' => 'INDEX idx_biomech_running_assessment_athlete (athlete_id)',
+            'idx_biomech_running_assessment_registration' => 'INDEX idx_biomech_running_assessment_registration (registration_id)',
             'idx_biomech_running_assessment_specialist' => 'INDEX idx_biomech_running_assessment_specialist (specialist_id)',
             'idx_biomech_running_assessment_status' => 'INDEX idx_biomech_running_assessment_status (status)',
         ];

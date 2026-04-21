@@ -69,6 +69,24 @@ if (!$case) {
 $case_id = (int)$case['id'];
 $msg = '';
 $err = '';
+$generated_running_assessment_url = '';
+
+if (!function_exists('biomech_build_running_assessment_url')) {
+    function biomech_build_running_assessment_url(string $token): string
+    {
+        $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+        $host = trim((string)($_SERVER['HTTP_HOST'] ?? ''));
+        $pathPrefix = rtrim(str_replace('\\', '/', dirname((string)($_SERVER['SCRIPT_NAME'] ?? '/biomech_testing.php'))), '/.');
+        $relativePath = ($pathPrefix !== '' ? $pathPrefix : '') . '/ruuning_assessment.php';
+        $query = '?token=' . urlencode($token);
+
+        if ($host !== '') {
+            return $scheme . '://' . $host . $relativePath . $query;
+        }
+
+        return $relativePath . $query;
+    }
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_testing_data'])) {
     $selected = isset($_POST['selected_tests']) && is_array($_POST['selected_tests']) ? array_map('intval', $_POST['selected_tests']) : [];
@@ -103,19 +121,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['move_to_analysis'])) 
     if ($to_email === '' || !filter_var($to_email, FILTER_VALIDATE_EMAIL)) {
       $err = 'Please enter a valid email address to send the running assessment form.';
     } else {
-      $token = bin2hex(random_bytes(24));
-      $insReq = $conn->prepare("INSERT INTO biomech_runner_assessments (case_id, athlete_id, specialist_id, recipient_email, token, status, sent_at) VALUES (?, ?, ?, ?, ?, 'Sent', NOW())");
+      try {
+        if (function_exists('random_bytes')) {
+            $token = bin2hex(random_bytes(24));
+        } else {
+            $token = bin2hex(hash('sha256', uniqid((string)$registration_id, true) . microtime(true), true));
+        }
+      } catch (\Throwable $e) {
+        $token = bin2hex(hash('sha256', uniqid((string)$registration_id, true) . microtime(true), true));
+      }
+      $assessmentUrl = biomech_build_running_assessment_url($token);
+      $generated_running_assessment_url = $assessmentUrl;
+      $insReq = $conn->prepare("INSERT INTO biomech_runner_assessments (case_id, registration_id, specialist_id, recipient_email, token) VALUES (?, ?, ?, ?, ?)");
       if ($insReq) {
-        $insReq->bind_param('iiiss', $case_id, $registration_id, $staff_id, $to_email, $token);
-        $savedReq = $insReq->execute();
-        $insReq->close();
+        try {
+          $insReq->bind_param('iiiss', $case_id, $registration_id, $staff_id, $to_email, $token);
+          $savedReq = $insReq->execute();
+          if (!$savedReq) {
+            $err = 'Database error: ' . $insReq->error;
+          }
+          $insReq->close();
+        } catch (\Throwable $e) {
+          $savedReq = false;
+          $err = 'System error: ' . $e->getMessage();
+        }
 
         if ($savedReq) {
-          $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
-          $host = trim((string)($_SERVER['HTTP_HOST'] ?? ''));
-          $pathPrefix = rtrim(str_replace('\\', '/', dirname((string)($_SERVER['SCRIPT_NAME'] ?? '/biomech_testing.php'))), '/.');
-          $assessmentUrl = $scheme . '://' . $host . ($pathPrefix !== '' ? $pathPrefix : '') . '/ruuning_assessment.php?token=' . urlencode($token);
-
           $athleteName = (string)($ath['full_name'] ?? 'Athlete');
           $safeName = htmlspecialchars($athleteName, ENT_QUOTES, 'UTF-8');
           $safeSpec = htmlspecialchars($spec_name, ENT_QUOTES, 'UTF-8');
@@ -130,14 +161,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['move_to_analysis'])) 
             . '<p style="font-size:12px;color:#64748b">This is an automated message from ILitMySport.</p>'
             . '</div>';
 
-          require_once __DIR__ . '/includes/send_ilitmysport_mail.php';
-          if (send_ilitmysport_mail($to_email, $subject, $body, 'info', [])) {
+          $mailSent = false;
+          $mailHelperPath = __DIR__ . '/includes/send_ilitmysport_mail.php';
+          try {
+            if (function_exists('send_ilitmysport_mail')) {
+              $mailSent = send_ilitmysport_mail($to_email, $subject, $body, 'reports', []);
+            } elseif (is_file($mailHelperPath)) {
+              require_once $mailHelperPath;
+              if (function_exists('send_ilitmysport_mail')) {
+                $mailSent = send_ilitmysport_mail($to_email, $subject, $body, 'reports', []);
+              }
+            }
+          } catch (\Throwable $e) {
+            $mailSent = false;
+          }
+
+          if ($mailSent) {
             $msg = 'Running assessment form link sent to ' . $to_email . '.';
           } else {
-            $err = 'Request saved, but email sending failed. Please verify mail configuration.';
+            $msg = 'Running assessment form link created for ' . $to_email . '.';
+            if ($err === '') {
+              $err = 'Email could not be confirmed from the app, but the personal form link is ready below and can be opened or copied.';
+            }
           }
         } else {
-          $err = 'Could not save running assessment request.';
+          if ($err === '') {
+            $err = 'Could not save running assessment request.';
+          }
         }
       } else {
         $err = 'Could not prepare running assessment request.';
@@ -176,12 +226,16 @@ while ($hr && ($row = $hr->fetch_assoc())) {
 $hq->close();
 
 $latest_running_assessment = null;
+$latest_running_assessment_url = '';
 $ra = $conn->prepare("SELECT id, recipient_email, token, status, sent_at, submitted_at FROM biomech_runner_assessments WHERE case_id = ? AND specialist_id = ? ORDER BY id DESC LIMIT 1");
 if ($ra) {
   $ra->bind_param('ii', $case_id, $staff_id);
   $ra->execute();
   $latest_running_assessment = $ra->get_result()->fetch_assoc() ?: null;
   $ra->close();
+}
+if (!empty($latest_running_assessment['token'])) {
+  $latest_running_assessment_url = biomech_build_running_assessment_url((string)$latest_running_assessment['token']);
 }
 
 $conn->close();
@@ -338,6 +392,21 @@ $biomech_view_prefix = ($biomech_script_dir === '' || $biomech_script_dir === '.
               <p class="mt-1"><span class="font-bold text-slate-700">Sent:</span> <?php echo !empty($latest_running_assessment['sent_at']) ? htmlspecialchars((string)$latest_running_assessment['sent_at']) : '—'; ?></p>
               <p class="mt-1"><span class="font-bold text-slate-700">Submitted:</span> <?php echo !empty($latest_running_assessment['submitted_at']) ? htmlspecialchars((string)$latest_running_assessment['submitted_at']) : '—'; ?></p>
             </div>
+            <?php if ($latest_running_assessment_url !== ''): ?>
+              <div class="md:col-span-3 rounded-2xl border border-blue-200 bg-blue-50/80 p-4">
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                  <div>
+                    <p class="text-sm font-bold text-blue-900">Personal running assessment link</p>
+                    <p class="text-xs text-blue-700 mt-1">This link opens the athlete form directly and can be shared if email delivery fails.</p>
+                  </div>
+                  <div class="flex gap-2">
+                    <a href="<?php echo htmlspecialchars($latest_running_assessment_url, ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener noreferrer" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black text-center">Open Link</a>
+                    <button type="button" class="px-4 py-2 rounded-xl border border-blue-200 bg-white text-blue-700 text-xs font-black" data-copy-running-link="<?php echo htmlspecialchars($latest_running_assessment_url, ENT_QUOTES, 'UTF-8'); ?>">Copy Link</button>
+                  </div>
+                </div>
+                <p class="mt-3 break-all rounded-xl bg-white/80 px-3 py-2 text-[11px] text-slate-700"><?php echo htmlspecialchars($latest_running_assessment_url, ENT_QUOTES, 'UTF-8'); ?></p>
+              </div>
+            <?php endif; ?>
           </div>
         </section>
 
@@ -559,5 +628,23 @@ function bindUpload(testId){
 }
 
 catSel.addEventListener('change', ()=>buildSelector(catSel.value));
+
+document.querySelectorAll('[data-copy-running-link]').forEach((button) => {
+  button.addEventListener('click', async () => {
+    const link = button.getAttribute('data-copy-running-link') || '';
+    if (!link) return;
+
+    try {
+      await navigator.clipboard.writeText(link);
+      const originalText = button.textContent;
+      button.textContent = 'Copied';
+      setTimeout(() => {
+        button.textContent = originalText;
+      }, 1500);
+    } catch (error) {
+      window.prompt('Copy this running assessment link:', link);
+    }
+  });
+});
 </script>
 </body></html>

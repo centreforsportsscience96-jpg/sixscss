@@ -25,7 +25,7 @@ $ath = null;
 $submitted_payload = [];
 
 if ($token !== '') {
-    $rq = $conn->prepare("SELECT brar.*, r.full_name, r.email FROM biomech_runner_assessments brar INNER JOIN registrations r ON r.id = brar.athlete_id WHERE brar.token = ? LIMIT 1");
+    $rq = $conn->prepare("SELECT brar.*, r.full_name, r.email FROM biomech_runner_assessments brar INNER JOIN registrations r ON r.id = brar.registration_id WHERE brar.token = ? LIMIT 1");
     if ($rq) {
         $rq->bind_param('s', $token);
         $rq->execute();
@@ -34,9 +34,9 @@ if ($token !== '') {
     }
     if ($request_row) {
         $mode = 'public';
-        $registration_id = (int)($request_row['athlete_id'] ?? 0);
+        $registration_id = (int)($request_row['registration_id'] ?? 0);
         $ath = [
-            'id' => (int)($request_row['athlete_id'] ?? 0),
+            'id' => (int)($request_row['registration_id'] ?? 0),
             'full_name' => (string)($request_row['full_name'] ?? ''),
             'email' => (string)($request_row['email'] ?? ''),
         ];
@@ -51,7 +51,7 @@ if ($mode === 'invalid' && $request_id > 0 && $is_logged_in_specialist) {
     $spec = biomech_resolve_specialist($conn, $user_id);
     if ($spec) {
         $staff_id = (int)($spec['staff_id'] ?? 0);
-        $rq = $conn->prepare("SELECT brar.*, r.full_name, r.email FROM biomech_runner_assessments brar INNER JOIN registrations r ON r.id = brar.athlete_id WHERE brar.id = ? AND brar.specialist_id = ? LIMIT 1");
+        $rq = $conn->prepare("SELECT brar.*, r.full_name, r.email FROM biomech_runner_assessments brar INNER JOIN registrations r ON r.id = brar.registration_id WHERE brar.id = ? AND brar.specialist_id = ? LIMIT 1");
         if ($rq) {
             $rq->bind_param('ii', $request_id, $staff_id);
             $rq->execute();
@@ -61,9 +61,9 @@ if ($mode === 'invalid' && $request_id > 0 && $is_logged_in_specialist) {
         if ($request_row) {
             $mode = 'specialist_view';
             $readonly = true;
-            $registration_id = (int)($request_row['athlete_id'] ?? 0);
+            $registration_id = (int)($request_row['registration_id'] ?? 0);
             $ath = [
-                'id' => (int)($request_row['athlete_id'] ?? 0),
+                'id' => (int)($request_row['registration_id'] ?? 0),
                 'full_name' => (string)($request_row['full_name'] ?? ''),
                 'email' => (string)($request_row['email'] ?? ''),
             ];
@@ -371,11 +371,11 @@ if (!empty($submitted_payload)) {
                                 </div>
                                 <div class="space-y-2">
                                     <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Current Weight (kg)</label>
-                                    <input type="text" class="input-elegant" placeholder="00.0">
+                                    <input type="text" name="weight" class="input-elegant" placeholder="00.0">
                                 </div>
                                 <div class="space-y-2">
                                     <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Current Height (cm)</label>
-                                    <input type="text" class="input-elegant" placeholder="000">
+                                    <input type="text" name="height" class="input-elegant" placeholder="000">
                                 </div>
                                 <div class="space-y-2 opacity-60">
                                     <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">System BMI</label>
@@ -390,7 +390,7 @@ if (!empty($submitted_payload)) {
                             <div class="grid grid-cols-1 md:grid-cols-12 gap-10">
                                 <div class="md:col-span-8">
                                     <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1 mb-3 block">Primary Complaint & Chief Concerns</label>
-                                    <textarea rows="4" class="input-elegant" placeholder="Detailed description of symptoms, performance decline, or specific pain points..."></textarea>
+                                    <textarea name="primary_complaint" rows="4" class="input-elegant" placeholder="Detailed description of symptoms, performance decline, or specific pain points..."></textarea>
                                 </div>
                                 <div class="md:col-span-4 space-y-6">
                                     <div class="bg-indigo-50/50 p-6 rounded-3xl border border-indigo-100 flex flex-col justify-between h-full">
@@ -398,15 +398,15 @@ if (!empty($submitted_payload)) {
                                             <div class="flex items-center justify-between">
                                                 <span class="text-xs font-black text-slate-600 uppercase">Running Pain?</span>
                                                 <div class="flex gap-2">
-                                                    <label class="px-3 py-1.5 rounded-xl cursor-pointer text-[10px] font-black transition-all border border-slate-200 hover:border-indigo-600 has-[:checked]:bg-indigo-600 has-[:checked]:text-white"><input type="radio" name="p_run" class="hidden"> YES</label>
-                                                    <label class="px-3 py-1.5 rounded-xl cursor-pointer text-[10px] font-black transition-all border border-slate-200 hover:border-indigo-600 has-[:checked]:bg-indigo-600 has-[:checked]:text-white"><input type="radio" name="p_run" class="hidden"> NO</label>
+                                                    <label class="px-3 py-1.5 rounded-xl cursor-pointer text-[10px] font-black transition-all border border-slate-200 hover:border-indigo-600 has-[:checked]:bg-indigo-600 has-[:checked]:text-white"><input type="radio" name="p_run" value="Yes" class="hidden"> YES</label>
+                                                    <label class="px-3 py-1.5 rounded-xl cursor-pointer text-[10px] font-black transition-all border border-slate-200 hover:border-indigo-600 has-[:checked]:bg-indigo-600 has-[:checked]:text-white"><input type="radio" name="p_run" value="No" class="hidden"> NO</label>
                                                 </div>
                                             </div>
                                             <div class="flex items-center justify-between">
                                                 <span class="text-xs font-black text-slate-600 uppercase">Progression?</span>
                                                 <div class="flex gap-2">
-                                                    <label class="px-3 py-1.5 rounded-xl cursor-pointer text-[10px] font-black transition-all border border-slate-200 hover:border-indigo-600 has-[:checked]:bg-indigo-600 has-[:checked]:text-white"><input type="radio" name="p_prog" class="hidden"> ASC</label>
-                                                    <label class="px-3 py-1.5 rounded-xl cursor-pointer text-[10px] font-black transition-all border border-slate-200 hover:border-indigo-600 has-[:checked]:bg-indigo-600 has-[:checked]:text-white"><input type="radio" name="p_prog" class="hidden"> DESC</label>
+                                                    <label class="px-3 py-1.5 rounded-xl cursor-pointer text-[10px] font-black transition-all border border-slate-200 hover:border-indigo-600 has-[:checked]:bg-indigo-600 has-[:checked]:text-white"><input type="radio" name="p_prog" value="ASC" class="hidden"> ASC</label>
+                                                    <label class="px-3 py-1.5 rounded-xl cursor-pointer text-[10px] font-black transition-all border border-slate-200 hover:border-indigo-600 has-[:checked]:bg-indigo-600 has-[:checked]:text-white"><input type="radio" name="p_prog" value="DESC" class="hidden"> DESC</label>
                                                 </div>
                                             </div>
                                         </div>
@@ -420,19 +420,19 @@ if (!empty($submitted_payload)) {
                         <section class="bg-indigo-600 rounded-[2.5rem] p-10 text-white shadow-2xl shadow-indigo-200">
                             <h2 class="text-xs font-black uppercase tracking-widest opacity-60 mb-8"><i class="fas fa-hand-holding-medical"></i> Mitigation Factors</h2>
                             <div class="grid grid-cols-2 md:grid-cols-5 gap-6">
-                                <?php foreach(['Medication','Rest','Stretching','Heat/Cold','Massage'] as $f): ?>
+                                <?php foreach (['STRETCHING', 'STRENGTH', 'RECOVERY', 'NUTRITION'] as $f): ?>
                                 <label class="group flex flex-col items-center gap-4 cursor-pointer">
                                     <div class="w-14 h-14 rounded-2xl bg-white/10 flex items-center justify-center transition-all group-hover:bg-white/20 group-has-[:checked]:bg-white group-has-[:checked]:text-indigo-600">
                                         <i class="fas fa-check scale-50 opacity-0 group-has-[:checked]:scale-100 group-has-[:checked]:opacity-100 transition-all"></i>
-                                        <input type="checkbox" class="hidden peer">
+                                        <input type="checkbox" name="mitigation_factors[]" value="<?php echo $f; ?>" class="hidden peer">
                                     </div>
                                     <span class="text-[10px] font-black uppercase tracking-widest text-white/80 group-hover:text-white transition-colors"><?php echo $f; ?></span>
                                 </label>
-                                <?php endforeach; ?>
+                            <?php endforeach; ?>
                             </div>
                             <div class="mt-10 border-t border-white/20 pt-8">
                                 <label class="text-[10px] font-black uppercase tracking-widest text-white/50 mb-3 block">Secondary Mitigation Strategies</label>
-                                <input type="text" class="w-full bg-white/10 border-none rounded-2xl px-6 py-4 text-sm font-bold placeholder:text-white/30 focus:bg-white/20 outline-none transition-all" placeholder="Enter other techniques...">
+                                <input type="text" name="secondary_mitigation" class="w-full bg-white/10 border-none rounded-2xl px-6 py-4 text-sm font-bold placeholder:text-white/30 focus:bg-white/20 outline-none transition-all" placeholder="Enter other techniques...">
                             </div>
                         </section>
 
@@ -456,13 +456,15 @@ if (!empty($submitted_payload)) {
                                     'Low back pain','ITB syndrome','Knee pain','Ankle pain','Foot pain',
                                     'Compartment syndrome','Shin splints','Achilles tendonitis','Plantar fasciitis','Hamstring strain'
                                 ];
-                                foreach($all_injuries as $injury): ?>
+                                foreach($all_injuries as $injury): 
+                                    $slug = strtolower(str_replace(' ', '_', $injury));
+                                ?>
                                 <div class="p-6 bg-slate-50 border border-slate-100 rounded-3xl flex items-center justify-between hover:bg-white hover:shadow-xl hover:shadow-slate-100 transition-all duration-300">
                                     <span class="text-sm font-black text-slate-700"><?php echo $injury; ?></span>
                                     <div class="flex gap-3">
-                                        <label class="w-8 h-8 rounded-lg bg-indigo-100 flex items-center justify-center cursor-pointer has-[:checked]:bg-indigo-600 has-[:checked]:text-white transition-colors" title="Right"><input type="checkbox" class="hidden"> <span class="text-[9px] font-black">R</span></label>
-                                        <label class="w-8 h-8 rounded-lg bg-blue-100 flex items-center justify-center cursor-pointer has-[:checked]:bg-blue-600 has-[:checked]:text-white transition-colors" title="Left"><input type="checkbox" class="hidden"> <span class="text-[9px] font-black">L</span></label>
-                                        <label class="w-8 h-8 rounded-lg bg-slate-200 flex items-center justify-center cursor-pointer has-[:checked]:bg-slate-800 has-[:checked]:text-white transition-colors" title="Run Related"><input type="checkbox" class="hidden"> <span class="text-[9px] font-black">RR</span></label>
+                                        <label class="w-8 h-8 rounded-lg bg-indigo-100 flex items-center justify-center cursor-pointer has-[:checked]:bg-indigo-600 has-[:checked]:text-white transition-colors" title="Right"><input type="checkbox" name="injury_<?php echo $slug; ?>[]" value="Right" class="hidden"> <span class="text-[9px] font-black">R</span></label>
+                                        <label class="w-8 h-8 rounded-lg bg-blue-100 flex items-center justify-center cursor-pointer has-[:checked]:bg-blue-600 has-[:checked]:text-white transition-colors" title="Left"><input type="checkbox" name="injury_<?php echo $slug; ?>[]" value="Left" class="hidden"> <span class="text-[9px] font-black">L</span></label>
+                                        <label class="w-8 h-8 rounded-lg bg-slate-200 flex items-center justify-center cursor-pointer has-[:checked]:bg-slate-800 has-[:checked]:text-white transition-colors" title="Run Related"><input type="checkbox" name="injury_<?php echo $slug; ?>[]" value="RunRelated" class="hidden"> <span class="text-[9px] font-black">RR</span></label>
                                     </div>
                                 </div>
                                 <?php endforeach; ?>
@@ -476,26 +478,26 @@ if (!empty($submitted_payload)) {
                                 <div class="grid grid-cols-2 gap-6">
                                     <div class="space-y-2">
                                         <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Volume (km/wk)</label>
-                                        <input type="text" class="input-elegant" placeholder="00">
+                                        <input type="text" name="training_volume" class="input-elegant" placeholder="00">
                                     </div>
-                                    <div class="space-y-2">
-                                        <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Days / Wk</label>
-                                        <input type="text" class="input-elegant" placeholder="0">
-                                    </div>
-                                    <div class="space-y-2">
-                                        <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Months / Yr</label>
-                                        <input type="text" class="input-elegant" placeholder="0">
-                                    </div>
-                                    <div class="space-y-2">
-                                        <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Avg Pace</label>
-                                        <input type="text" class="input-elegant" placeholder="min/km">
-                                    </div>
+                                    <div class="md:col-span-1 p-2 bg-white border border-slate-100 rounded-2xl shadow-sm">
+                                            <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 ml-1">Training Days/Wk</p>
+                                            <input type="number" name="training_days_wk" placeholder="0" class="w-full p-2 bg-slate-50 rounded-xl border-none text-xs font-bold text-slate-700 outline-none">
+                                        </div>
+                                        <div class="md:col-span-1 p-2 bg-white border border-slate-100 rounded-2xl shadow-sm">
+                                            <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 ml-1">Months/Yr</p>
+                                            <input type="number" name="training_months_yr" placeholder="0" class="w-full p-2 bg-slate-50 rounded-xl border-none text-xs font-bold text-slate-700 outline-none">
+                                        </div>
+                                        <div class="md:col-span-1 p-2 bg-white border border-slate-100 rounded-2xl shadow-sm">
+                                            <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 ml-1">Avg Pace</p>
+                                            <input type="text" name="training_avg_pace" placeholder="min/km" class="w-full p-2 bg-slate-50 rounded-xl border-none text-xs font-bold text-slate-700 outline-none">
+                                        </div>
                                 </div>
                                 <div class="pt-4">
                                     <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1 mb-3 block">Athlete Experience Level</label>
-                                    <div class="flex p-1 bg-slate-100 rounded-2xl">
-                                        <label class="flex-1 text-center py-3 rounded-xl cursor-pointer text-xs font-black tracking-tight transition-all has-[:checked]:bg-white has-[:checked]:text-indigo-600 has-[:checked]:shadow-lg select-none uppercase"><input type="radio" name="lvl" class="hidden" checked> Recreational</label>
-                                        <label class="flex-1 text-center py-3 rounded-xl cursor-pointer text-xs font-black tracking-tight transition-all has-[:checked]:bg-white has-[:checked]:text-indigo-600 has-[:checked]:shadow-lg select-none uppercase"><input type="radio" name="lvl" class="hidden"> Competitive</label>
+                                    <div class="md:col-span-2 p-2 bg-slate-50 border border-slate-100 rounded-[1.75rem] flex gap-2">
+                                        <label class="flex-1 text-center py-3 rounded-xl cursor-pointer text-xs font-black tracking-tight transition-all has-[:checked]:bg-white has-[:checked]:text-indigo-600 has-[:checked]:shadow-lg select-none uppercase"><input type="radio" name="athlete_level" value="Recreational" class="hidden" checked> Recreational</label>
+                                        <label class="flex-1 text-center py-3 rounded-xl cursor-pointer text-xs font-black tracking-tight transition-all has-[:checked]:bg-white has-[:checked]:text-indigo-600 has-[:checked]:shadow-lg select-none uppercase"><input type="radio" name="athlete_level" value="Competitive" class="hidden"> Competitive</label>
                                     </div>
                                 </div>
                             </div>
@@ -505,27 +507,41 @@ if (!empty($submitted_payload)) {
                                 <div class="space-y-6">
                                     <div>
                                         <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1 mb-2 block">Current Footwear Selection</label>
-                                        <input type="text" class="input-elegant" placeholder="Manufacturer & Model Details">
+                                        <input type="text" name="footwear" class="input-elegant" placeholder="Manufacturer & Model Details">
                                     </div>
                                     <div class="grid grid-cols-2 gap-6">
                                         <div>
                                             <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1 mb-2 block">Duration (Months)</label>
-                                            <input type="text" class="input-elegant" placeholder="00">
+                                            <input type="text" name="footwear_duration" class="input-elegant" placeholder="00">
                                         </div>
                                         <div>
                                             <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1 mb-2 block">Orthotics?</label>
                                             <div class="flex gap-2">
-                                                <label class="flex-1 text-center py-3 rounded-xl border border-slate-200 cursor-pointer has-[:checked]:bg-slate-800 has-[:checked]:text-white text-[10px] font-black transition-all uppercase"><input type="radio" name="o" class="hidden"> YES</label>
-                                                <label class="flex-1 text-center py-3 rounded-xl border border-slate-200 cursor-pointer has-[:checked]:bg-slate-800 has-[:checked]:text-white text-[10px] font-black transition-all uppercase"><input type="radio" name="o" class="hidden" checked> NO</label>
+                                                <label class="flex-1 text-center py-3 rounded-xl border border-slate-200 cursor-pointer has-[:checked]:bg-slate-800 has-[:checked]:text-white text-[10px] font-black transition-all uppercase"><input type="radio" name="orthotics" value="Yes" class="hidden"> YES</label>
+                                                <label class="flex-1 text-center py-3 rounded-xl border border-slate-200 cursor-pointer has-[:checked]:bg-slate-800 has-[:checked]:text-white text-[10px] font-black transition-all uppercase"><input type="radio" name="orthotics" value="No" class="hidden" checked> NO</label>
                                             </div>
                                         </div>
                                     </div>
                                     <div class="p-6 bg-slate-50 border border-slate-100 rounded-3xl">
+                                    <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4">Current Pain Level (0-10)</p>
+                                    <input type="range" name="pain_level" min="0" max="10" step="1" value="0" class="w-full h-2 bg-indigo-100 rounded-lg appearance-none cursor-pointer accent-indigo-600">
+                                    <div class="flex justify-between mt-2 text-[10px] font-black text-slate-400">
+                                        <span>0 (NONE)</span>
+                                        <span>10 (SEVERE)</span>
+                                    </div>
+                                </div>
+                                    <div class="p-6 bg-slate-50 border border-slate-100 rounded-3xl">
                                         <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4">Comfort Perception</p>
                                         <div class="flex flex-wrap gap-2">
-                                            <button type="button" class="px-4 py-2 rounded-xl bg-white border border-slate-200 text-[10px] font-black text-slate-500 hover:border-indigo-500 hover:text-indigo-600 transition-all uppercase">Exceptional</button>
-                                            <button type="button" class="px-4 py-2 rounded-xl bg-indigo-600 text-[10px] font-black text-white shadow-lg shadow-indigo-200 uppercase">Adequate</button>
-                                            <button type="button" class="px-4 py-2 rounded-xl bg-white border border-slate-200 text-[10px] font-black text-slate-500 hover:border-red-500 hover:text-red-600 transition-all uppercase">Strenuous</button>
+                                            <label class="px-4 py-2 rounded-xl cursor-pointer text-[10px] font-black transition-all border border-slate-200 hover:border-indigo-500 has-[:checked]:bg-indigo-600 has-[:checked]:text-white has-[:checked]:shadow-lg uppercase">
+                                                <input type="radio" name="comfort" value="Exceptional" class="hidden"> Exceptional
+                                            </label>
+                                            <label class="px-4 py-2 rounded-xl cursor-pointer text-[10px] font-black transition-all border border-slate-200 hover:border-indigo-500 has-[:checked]:bg-indigo-600 has-[:checked]:text-white has-[:checked]:shadow-lg uppercase">
+                                                <input type="radio" name="comfort" value="Adequate" class="hidden" checked> Adequate
+                                            </label>
+                                            <label class="px-4 py-2 rounded-xl cursor-pointer text-[10px] font-black transition-all border border-slate-200 hover:border-red-500 has-[:checked]:bg-red-600 has-[:checked]:text-white has-[:checked]:shadow-lg uppercase">
+                                                <input type="radio" name="comfort" value="Strenuous" class="hidden"> Strenuous
+                                            </label>
                                         </div>
                                     </div>
                                 </div>
@@ -537,7 +553,7 @@ if (!empty($submitted_payload)) {
                             <span class="section-badge"><i class="fas fa-comment-medical"></i> 06. Professional Summary</span>
                             <div class="bg-indigo-50/30 p-8 rounded-[2.5rem] border border-dashed border-indigo-200">
                                 <label class="text-[10px] font-black text-indigo-400 uppercase tracking-widest ml-1 mb-4 block">Assessment Narrative & Clinical Advice</label>
-                                <textarea rows="6" class="input-elegant bg-white/80" placeholder="Provide a holistic summary of clinical findings here..."></textarea>
+                                <textarea name="clinical_summary" rows="6" class="input-elegant bg-white/80" placeholder="Provide a holistic summary of clinical findings here..."></textarea>
                             </div>
                         </section>
 
@@ -551,9 +567,6 @@ if (!empty($submitted_payload)) {
                             </div>
                             
                             <div class="flex flex-col sm:flex-row gap-4 w-full md:w-auto">
-                                <button type="button" onclick="window.print()" class="px-10 py-5 rounded-2xl bg-white border-2 border-slate-100 text-slate-500 font-black text-xs uppercase tracking-widest hover:border-slate-300 transition-all flex items-center justify-center gap-3">
-                                    <i class="fas fa-file-pdf text-base"></i> Export Data
-                                </button>
                                 <button type="submit" class="shimmer-btn px-14 py-5 rounded-3xl text-white font-black text-xs uppercase tracking-widest shadow-2xl shadow-indigo-200 transition-all transform hover:-translate-y-1 active:scale-95 flex items-center justify-center gap-3">
                                     Secure Transfer <i class="fas fa-paper-plane text-base"></i>
                                 </button>
