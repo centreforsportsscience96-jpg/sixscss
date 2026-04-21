@@ -9,6 +9,7 @@ if (!isset($_SESSION['is_logged_in'])) {
 }
 
 $athlete_id = (int)($_GET['athlete_id'] ?? 0);
+$specialist_id = (int)($_GET['specialist_id'] ?? 0);
 if ($athlete_id <= 0) {
     echo json_encode(['ok' => false, 'message' => 'Invalid Athlete ID']);
     exit;
@@ -22,13 +23,24 @@ if ($conn->connect_error) {
 
 // Fetch all historical S&C sessions for this athlete
 $query = "
-    SELECT created_at, session_load, session_rpe, performance_metrics, training_type
+    SELECT created_at, session_load, session_rpe, performance_metrics, training_type,
+           total_duration_hours AS duration_mins, sleep_quality, stress_level, muscle_soreness, coach_notes
     FROM snc_session_reports
     WHERE athlete_id = ?
-    ORDER BY created_at ASC
 ";
+
+if ($specialist_id > 0) {
+    $query .= " AND specialist_id = ?";
+}
+
+$query .= " ORDER BY created_at ASC";
+
 $stmt = $conn->prepare($query);
-$stmt->bind_param('i', $athlete_id);
+if ($specialist_id > 0) {
+    $stmt->bind_param('ii', $athlete_id, $specialist_id);
+} else {
+    $stmt->bind_param('i', $athlete_id);
+}
 $stmt->execute();
 $result = $stmt->get_result();
 
@@ -39,6 +51,11 @@ while ($row = $result->fetch_assoc()) {
         'timestamp' => strtotime($row['created_at']),
         'load' => (float)$row['session_load'],
         'rpe' => (float)$row['session_rpe'],
+        'duration_mins' => (int)($row['duration_mins'] ?? 0),
+        'sleep_quality' => (int)($row['sleep_quality'] ?? 0),
+        'stress_level' => (int)($row['stress_level'] ?? 0),
+        'muscle_soreness' => (int)($row['muscle_soreness'] ?? 0),
+        'coach_notes' => (string)($row['coach_notes'] ?? ''),
         'training_type' => $row['training_type'],
         'performance' => json_decode($row['performance_metrics'] ?? '[]', true)
     ];
@@ -72,6 +89,12 @@ foreach ($raw_data as $i => $current) {
 
     $history[] = [
         'date' => $current['date'],
+        'session_load' => round((float)$current['load'], 1),
+        'duration_mins' => (int)$current['duration_mins'],
+        'sleep_quality' => (int)$current['sleep_quality'],
+        'stress_level' => (int)$current['stress_level'],
+        'muscle_soreness' => (int)$current['muscle_soreness'],
+        'coach_notes' => (string)$current['coach_notes'],
         'acute_load' => round($acute_avg, 1),
         'chronic_load' => round($chronic_avg, 1),
         'acwr' => $acwr,

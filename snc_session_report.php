@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/includes/session_init.php';
 require_once __DIR__ . '/includes/department_session_helpers.php';
+require_once __DIR__ . '/includes/report_branding.php';
 
 if (!isset($_SESSION['is_logged_in']) || !rbac_user_is_specialist_equivalent()) {
     header('Location: login.html');
@@ -11,6 +12,7 @@ $user_id = (int)($_SESSION['user_id'] ?? 0);
 $registration_id = (int)($_GET['registration_id'] ?? 0);
 $appointment_id = (int)($_GET['appointment_id'] ?? 0);
 $source = trim((string)($_GET['source'] ?? 'dashboard'));
+$snc_report_branding = report_branding_load();
 
 if ($registration_id <= 0) {
     header('Location: specialist_dashboard.php#specialist');
@@ -197,6 +199,125 @@ $snc_assessment_readonly = false;
 
         @keyframes fade-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
         .animate-fade-in { animation: fade-in 0.3s ease-out forwards; }
+
+        .report-document {
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+        }
+        .report-page {
+            position: relative;
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 1rem;
+            min-height: 1100px;
+            overflow: hidden;
+            box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+        }
+        .report-watermark {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 78px;
+            font-weight: 900;
+            letter-spacing: 0.08em;
+            color: rgba(2, 132, 199, 0.08);
+            transform: rotate(-28deg);
+            white-space: pre-line;
+            text-align: center;
+            user-select: none;
+            pointer-events: none;
+            z-index: 0;
+        }
+        .report-brand-logo {
+            max-height: 54px;
+            max-width: 150px;
+            object-fit: contain;
+            border-radius: 0.25rem;
+        }
+        .report-brand-text {
+            font-size: 12px;
+            line-height: 1.4;
+            color: #0f172a;
+            white-space: pre-line;
+        }
+        .report-brand-footer-text {
+            white-space: pre-line;
+            font-size: 11px;
+            line-height: 1.35;
+        }
+        .report-page-header,
+        .report-page-footer {
+            position: absolute;
+            left: 36px;
+            right: 36px;
+            z-index: 2;
+        }
+        .report-page-header {
+            top: 28px;
+            border-bottom: 1px solid #e2e8f0;
+            padding-bottom: 10px;
+        }
+        .report-page-footer {
+            bottom: 18px;
+            border-top: 1px solid #e2e8f0;
+            padding-top: 10px;
+            font-size: 11px;
+            color: #64748b;
+        }
+        .report-page-content {
+            position: relative;
+            z-index: 1;
+            padding: 110px 36px 72px 36px;
+        }
+
+        @media print {
+            body * {
+                visibility: hidden;
+            }
+            #modalSncFullReport,
+            #modalSncFullReport * {
+                visibility: visible;
+            }
+            #modalSncFullReport {
+                position: static !important;
+                inset: auto !important;
+                background: #fff !important;
+                padding: 0 !important;
+                display: block !important;
+            }
+            #modalSncFullReport > div {
+                width: 100% !important;
+                max-width: none !important;
+                height: auto !important;
+                border: none !important;
+                border-radius: 0 !important;
+                box-shadow: none !important;
+            }
+            #sncReportBuffer {
+                padding: 0 !important;
+                overflow: visible !important;
+                background: #fff !important;
+            }
+            .no-print {
+                display: none !important;
+            }
+            .report-document {
+                gap: 0 !important;
+            }
+            .report-page {
+                border: none !important;
+                border-radius: 0 !important;
+                box-shadow: none !important;
+                min-height: auto !important;
+                page-break-after: always;
+            }
+            .report-page:last-child {
+                page-break-after: auto;
+            }
+        }
     </style>
 </head>
 <body class="bg-slate-50 antialiased text-slate-900 min-h-screen">
@@ -371,6 +492,25 @@ $snc_assessment_readonly = false;
         const closeFullReport = document.getElementById('closeFullReport');
         const reportBuffer = document.getElementById('sncReportBuffer');
         const printBtn = document.getElementById('printFullReport');
+        const reportBranding = {
+            logoUrl: <?php echo json_encode((string)($snc_report_branding['logo_url'] ?? ''), JSON_UNESCAPED_UNICODE); ?>,
+            header: <?php echo json_encode((string)($snc_report_branding['header'] ?? ''), JSON_UNESCAPED_UNICODE); ?>,
+            footer: <?php echo json_encode((string)($snc_report_branding['footer'] ?? ''), JSON_UNESCAPED_UNICODE); ?>,
+            watermark: <?php echo json_encode((string)($snc_report_branding['watermark'] ?? ''), JSON_UNESCAPED_UNICODE); ?>
+        };
+
+        function escapeHtml(value) {
+            return String(value ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        function multilineHtml(value) {
+            return escapeHtml(value).replace(/\n/g, '<br>');
+        }
 
         if (btnCompleteGenerate) {
             btnCompleteGenerate.addEventListener('click', () => {
@@ -383,94 +523,142 @@ $snc_assessment_readonly = false;
 
         function renderFullReport() {
             const athleteId = <?php echo (int)$registration_id; ?>;
+            const specialistId = <?php echo (int)$staff_id; ?>;
             reportBuffer.innerHTML = '<div class="flex items-center justify-center h-full"><div class="animate-spin rounded-full h-8 w-8 border-b-2 border-sky-600"></div></div>';
             
-            fetch(`ajax_get_snc_analytics.php?athlete_id=${athleteId}`)
+            fetch(`ajax_get_snc_analytics.php?athlete_id=${athleteId}&specialist_id=${specialistId}`)
                 .then(r => r.json())
                 .then(data => {
                     if (!data.ok) {
                         reportBuffer.innerHTML = '<p class="text-red-500 p-4">Error loading data.</p>';
                         return;
                     }
-                    
-                    let html = `
-                        <div class="bg-white p-8 rounded-2xl shadow-sm border border-slate-200">
-                            <div class="flex justify-between border-b pb-6 mb-8 border-slate-100">
+
+                    const orderedHistory = Array.isArray(data.history)
+                        ? [...data.history].sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')))
+                        : [];
+                    const latestEntry = orderedHistory.length ? orderedHistory[orderedHistory.length - 1] : null;
+                    const rowsPerPage = 12;
+                    const historyChunks = [];
+                    for (let i = 0; i < orderedHistory.length; i += rowsPerPage) {
+                        historyChunks.push(orderedHistory.slice(i, i + rowsPerPage));
+                    }
+                    const safeChunks = historyChunks.length ? historyChunks : [[]];
+                    const generatedAt = new Date().toLocaleString();
+                    const brandingHeaderText = (reportBranding.header || '').trim();
+                    const brandingFooterText = (reportBranding.footer || '').trim();
+                    const brandingWatermarkText = (reportBranding.watermark || '').trim();
+                    const brandingLogoUrl = (reportBranding.logoUrl || '').trim();
+
+                    const buildHeader = (pageNo, totalPages) => `
+                        <div class="report-page-header flex items-center justify-between">
+                            <div class="flex items-center gap-3">
+                                ${brandingLogoUrl ? `<img src="${escapeHtml(brandingLogoUrl)}" alt="" class="report-brand-logo">` : ''}
                                 <div>
-                                    <h1 class="text-2xl font-black text-slate-900 uppercase">Training Summary Report</h1>
-                                    <p class="text-sm text-slate-500 mt-1">S&C Performance & Workload Analytics</p>
-                                </div>
-                                <div class="text-right">
-                                    <p class="text-sm font-bold text-slate-900">Athlete: ${data.history[0]?.athlete_name || '<?php echo addslashes($athlete['full_name']); ?>'}</p>
-                                    <p class="text-xs text-slate-500">ID: <?php echo (int)$registration_id; ?></p>
-                                    <p class="text-xs text-slate-500">Date: ${new Date().toLocaleDateString()}</p>
+                                    ${brandingHeaderText ? `<p class="report-brand-text">${multilineHtml(brandingHeaderText)}</p>` : `<p class="text-[11px] font-black uppercase tracking-widest text-sky-700">ILit My Sport</p><p class="text-sm font-bold text-slate-900">Strength & Conditioning Full Report</p>`}
                                 </div>
                             </div>
-
-                            <div class="space-y-10">
-                                <section>
-                                    <h2 class="text-sm font-black text-sky-700 uppercase tracking-widest mb-4">Historical Session Log</h2>
-                                    <div class="overflow-x-auto">
-                                        <table class="w-full text-sm">
-                                            <thead>
-                                                <tr class="bg-slate-50">
-                                                    <th class="p-3 text-left">Date</th>
-                                                    <th class="p-3 text-left">Type</th>
-                                                    <th class="p-3 text-center">RPE</th>
-                                                    <th class="p-3 text-center">ACWR</th>
-                                                    <th class="p-3 text-left">Performance Highlight</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                ${data.history.reverse().map(h => {
-                                                    const perf = (h.performance?.exercises || []).map(ex => `${ex.exercise_name}: ${ex.onerm}kg`).join(', ');
-                                                    return `
-                                                        <tr class="border-b border-slate-50">
-                                                            <td class="p-3 font-semibold">${h.date}</td>
-                                                            <td class="p-3 text-slate-600">${h.training_type || 'Training'}</td>
-                                                            <td class="p-3 text-center">${h.session_rpe}/10</td>
-                                                            <td class="p-3 text-center font-bold ${h.acwr > 1.3 ? 'text-red-600' : 'text-emerald-600'}">${h.acwr}</td>
-                                                            <td class="p-3 text-xs text-slate-500 max-w-xs truncate">${perf || '—'}</td>
-                                                        </tr>
-                                                    `;
-                                                }).join('')}
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                </section>
-
-                                <section>
-                                    <h2 class="text-sm font-black text-sky-700 uppercase tracking-widest mb-4">Workload Metrics Summary</h2>
-                                    <div class="grid grid-cols-3 gap-6">
-                                        <div class="p-4 bg-slate-50 rounded-xl">
-                                            <p class="text-xs text-slate-500 uppercase font-black">Latest Acute Load</p>
-                                            <p class="text-xl font-bold text-slate-900">${data.history[0]?.acute_load || 0}</p>
-                                        </div>
-                                        <div class="p-4 bg-slate-50 rounded-xl">
-                                            <p class="text-xs text-slate-500 uppercase font-black">Latest Chronic Load</p>
-                                            <p class="text-xl font-bold text-slate-900">${data.history[0]?.chronic_load || 0}</p>
-                                        </div>
-                                        <div class="p-4 bg-slate-50 rounded-xl">
-                                            <p class="text-xs text-slate-500 uppercase font-black">Final ACWR Ratio</p>
-                                            <p class="text-xl font-bold ${data.history[0]?.acwr > 1.3 ? 'text-red-600' : 'text-emerald-600'}">${data.history[0]?.acwr || 0}</p>
-                                        </div>
-                                    </div>
-                                </section>
-                            </div>
-
-                            <div class="mt-12 pt-8 border-t border-slate-100 flex justify-between">
-                                <div class="text-center w-48">
-                                    <div class="h-10 border-b border-slate-300 mb-2"></div>
-                                    <p class="text-[10px] text-slate-500 uppercase font-bold">Specialist Signature</p>
-                                    <p class="text-xs font-bold text-slate-900"><?php echo addslashes($specialist_name); ?></p>
-                                </div>
-                                <div class="text-center w-48">
-                                    <div class="h-10 border-b border-slate-300 mb-2"></div>
-                                    <p class="text-[10px] text-slate-500 uppercase font-bold">Athlete Acknowledgment</p>
-                                </div>
+                            <div class="text-right">
+                                <p class="text-xs font-semibold text-slate-700">Athlete: <?php echo addslashes($athlete['full_name']); ?></p>
+                                <p class="text-[11px] text-slate-500">ID: <?php echo (int)$registration_id; ?></p>
+                                <p class="text-[11px] text-slate-500">Page ${pageNo} of ${totalPages}</p>
                             </div>
                         </div>
                     `;
+
+                    const buildFooter = (pageNo, totalPages) => `
+                        <div class="report-page-footer flex items-center justify-between">
+                            <div class="report-brand-footer-text">${brandingFooterText ? multilineHtml(brandingFooterText) : `Generated: ${escapeHtml(generatedAt)}`}</div>
+                            <p>Specialist: <?php echo addslashes($specialist_name); ?></p>
+                            <p>Page ${pageNo}/${totalPages}</p>
+                        </div>
+                    `;
+
+                    const pagesHtml = safeChunks.map((chunk, idx) => {
+                        const pageNo = idx + 1;
+                        const totalPages = safeChunks.length;
+                        const tableRows = chunk.map(h => {
+                            const perf = (h.performance?.exercises || [])
+                                .map(ex => {
+                                    const name = ex?.exercise_name || 'Exercise';
+                                    const oneRm = ex?.onerm;
+                                    return (oneRm !== undefined && oneRm !== null && String(oneRm).trim() !== '')
+                                        ? `${name}: ${oneRm}kg`
+                                        : name;
+                                })
+                                .join(', ');
+                            return `
+                                <tr class="border-b border-slate-100 align-top">
+                                    <td class="p-2.5 text-xs font-semibold text-slate-800">${h.date || '—'}</td>
+                                    <td class="p-2.5 text-xs text-slate-600">${h.training_type || 'Training'}</td>
+                                    <td class="p-2.5 text-xs text-center text-slate-700">${h.session_load ?? 0}</td>
+                                    <td class="p-2.5 text-xs text-center text-slate-700">${h.duration_mins ?? 0}m</td>
+                                    <td class="p-2.5 text-xs text-center text-slate-700">${h.session_rpe ?? 0}/10</td>
+                                    <td class="p-2.5 text-xs text-center text-slate-700">${h.acute_load ?? 0}</td>
+                                    <td class="p-2.5 text-xs text-center text-slate-700">${h.chronic_load ?? 0}</td>
+                                    <td class="p-2.5 text-xs text-center font-bold ${h.acwr > 1.3 ? 'text-red-600' : 'text-emerald-600'}">${h.acwr ?? 0}</td>
+                                    <td class="p-2.5 text-[11px] text-slate-500 break-words">${perf || '—'}</td>
+                                </tr>
+                            `;
+                        }).join('');
+
+                        return `
+                            <section class="report-page">
+                                ${brandingWatermarkText ? `<div class="report-watermark">${multilineHtml(brandingWatermarkText)}</div>` : ''}
+                                ${buildHeader(pageNo, totalPages)}
+                                <div class="report-page-content">
+                                    ${idx === 0 ? `
+                                        <div class="mb-6 pb-4 border-b border-slate-100">
+                                            <h1 class="text-xl font-black text-slate-900 uppercase">Training Summary Report</h1>
+                                            <p class="text-xs text-slate-500 mt-1">Historical log and workload analytics snapshot up to the latest saved report.</p>
+                                        </div>
+                                        <div class="grid grid-cols-3 gap-3 mb-6">
+                                            <div class="p-3 bg-slate-50 rounded-lg border border-slate-100">
+                                                <p class="text-[11px] text-slate-500 uppercase font-black">Latest Acute Load</p>
+                                                <p class="text-lg font-bold text-slate-900">${latestEntry?.acute_load || 0}</p>
+                                            </div>
+                                            <div class="p-3 bg-slate-50 rounded-lg border border-slate-100">
+                                                <p class="text-[11px] text-slate-500 uppercase font-black">Latest Chronic Load</p>
+                                                <p class="text-lg font-bold text-slate-900">${latestEntry?.chronic_load || 0}</p>
+                                            </div>
+                                            <div class="p-3 bg-slate-50 rounded-lg border border-slate-100">
+                                                <p class="text-[11px] text-slate-500 uppercase font-black">Final ACWR Ratio</p>
+                                                <p class="text-lg font-bold ${latestEntry?.acwr > 1.3 ? 'text-red-600' : 'text-emerald-600'}">${latestEntry?.acwr || 0}</p>
+                                            </div>
+                                        </div>
+                                    ` : `
+                                        <div class="mb-4">
+                                            <h2 class="text-sm font-black text-sky-700 uppercase tracking-widest">Historical Session Log (Continued)</h2>
+                                        </div>
+                                    `}
+
+                                    <div class="overflow-hidden rounded-lg border border-slate-100">
+                                        <table class="w-full table-fixed border-collapse">
+                                            <thead>
+                                                <tr class="bg-slate-50">
+                                                    <th class="p-2.5 text-left text-[11px] uppercase tracking-wide text-slate-600">Date</th>
+                                                    <th class="p-2.5 text-left text-[11px] uppercase tracking-wide text-slate-600">Type</th>
+                                                    <th class="p-2.5 text-center text-[11px] uppercase tracking-wide text-slate-600">Load</th>
+                                                    <th class="p-2.5 text-center text-[11px] uppercase tracking-wide text-slate-600">Duration</th>
+                                                    <th class="p-2.5 text-center text-[11px] uppercase tracking-wide text-slate-600">RPE</th>
+                                                    <th class="p-2.5 text-center text-[11px] uppercase tracking-wide text-slate-600">Acute</th>
+                                                    <th class="p-2.5 text-center text-[11px] uppercase tracking-wide text-slate-600">Chronic</th>
+                                                    <th class="p-2.5 text-center text-[11px] uppercase tracking-wide text-slate-600">ACWR</th>
+                                                    <th class="p-2.5 text-left text-[11px] uppercase tracking-wide text-slate-600">Performance Highlight</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                ${tableRows || '<tr><td colspan="9" class="p-4 text-center text-sm text-slate-500">No saved reports found.</td></tr>'}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                                ${buildFooter(pageNo, totalPages)}
+                            </section>
+                        `;
+                    }).join('');
+                    
+                    let html = `<div class="report-document">${pagesHtml}</div>`;
                     reportBuffer.innerHTML = html;
                 })
                 .catch(err => {
@@ -542,7 +730,7 @@ $snc_assessment_readonly = false;
             const fromDate = document.getElementById('analytics-from-date')?.value || '';
             const toDate = document.getElementById('analytics-to-date')?.value || '';
 
-            fetch(`ajax_get_snc_analytics.php?athlete_id=${athleteId}`)
+            fetch(`ajax_get_snc_analytics.php?athlete_id=${athleteId}&specialist_id=${specialistId}`)
                 .then(r => r.json())
                 .then(data => {
                     if (!data.ok) return;

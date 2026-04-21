@@ -69,6 +69,63 @@ function biomech_ensure_tables(mysqli $conn): void
         UNIQUE KEY uq_biomech_flag_case (case_id),
         INDEX idx_biomech_flag_due (due_on, flag_status)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+    $conn->query("CREATE TABLE IF NOT EXISTS biomech_runner_assessments (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        case_id INT NOT NULL,
+        athlete_id INT NOT NULL,
+        specialist_id INT NOT NULL,
+        recipient_email VARCHAR(255) NOT NULL,
+        token VARCHAR(80) NOT NULL,
+        status ENUM('Sent', 'Submitted', 'Expired') NOT NULL DEFAULT 'Sent',
+        form_payload LONGTEXT NULL,
+        sent_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        submitted_at DATETIME NULL,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY uq_biomech_running_assessment_token (token),
+        INDEX idx_biomech_running_assessment_case (case_id),
+        INDEX idx_biomech_running_assessment_athlete (athlete_id),
+        INDEX idx_biomech_running_assessment_specialist (specialist_id),
+        INDEX idx_biomech_running_assessment_status (status)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+    $runner_tbl_ok = $conn->query("SHOW TABLES LIKE 'biomech_runner_assessments'");
+    if ($runner_tbl_ok && $runner_tbl_ok->num_rows > 0) {
+        $required_cols = [
+            'case_id' => 'INT NOT NULL',
+            'athlete_id' => 'INT NOT NULL',
+            'specialist_id' => 'INT NOT NULL',
+            'recipient_email' => 'VARCHAR(255) NOT NULL',
+            'token' => 'VARCHAR(80) NOT NULL',
+            'status' => "ENUM('Sent', 'Submitted', 'Expired') NOT NULL DEFAULT 'Sent'",
+            'form_payload' => 'LONGTEXT NULL',
+            'sent_at' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+            'submitted_at' => 'DATETIME NULL',
+            'created_at' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+            'updated_at' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP',
+        ];
+        foreach ($required_cols as $col_name => $col_def) {
+            $col_check = $conn->query("SHOW COLUMNS FROM biomech_runner_assessments LIKE '$col_name'");
+            if (!$col_check || $col_check->num_rows === 0) {
+                @$conn->query("ALTER TABLE biomech_runner_assessments ADD COLUMN $col_name $col_def");
+            }
+        }
+
+        $required_indexes = [
+            'uq_biomech_running_assessment_token' => 'UNIQUE KEY uq_biomech_running_assessment_token (token)',
+            'idx_biomech_running_assessment_case' => 'INDEX idx_biomech_running_assessment_case (case_id)',
+            'idx_biomech_running_assessment_athlete' => 'INDEX idx_biomech_running_assessment_athlete (athlete_id)',
+            'idx_biomech_running_assessment_specialist' => 'INDEX idx_biomech_running_assessment_specialist (specialist_id)',
+            'idx_biomech_running_assessment_status' => 'INDEX idx_biomech_running_assessment_status (status)',
+        ];
+        foreach ($required_indexes as $index_name => $index_def) {
+            $idx_check = $conn->query("SHOW INDEX FROM biomech_runner_assessments WHERE Key_name = '$index_name'");
+            if ($idx_check && $idx_check->num_rows === 0) {
+                $conn->query("ALTER TABLE biomech_runner_assessments ADD $index_def");
+            }
+        }
+    }
 }
 
 function biomech_seed_catalog(mysqli $conn): void
