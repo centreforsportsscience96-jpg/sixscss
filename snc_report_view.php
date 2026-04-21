@@ -751,6 +751,95 @@ document.addEventListener('DOMContentLoaded', function () {
                 el.setAttribute('disabled', 'disabled');
             });
         }
+
+        // Logic to hide fields with no data
+        const hideEmptySncFields = () => {
+            const root = document.getElementById('snc-assessment-root');
+            if (!root) return;
+
+            const isEmpty = (val) => {
+                if (val === null || val === undefined) return true;
+                const s = String(val).trim();
+                // Relaxed check: 0 and 0.00 are considered data
+                return s === '' || s === '-- Select --';
+            };
+
+            // 1. Hide empty input/select/textarea containers (non-table fields)
+            root.querySelectorAll('input, select, textarea').forEach(el => {
+                if (el.type === 'hidden' || el.id === 'snc-report-payload-field' || el.classList.contains('sr-only')) return;
+                if (el.closest('table')) return;
+
+                let val = el.value;
+                if (el.tagName === 'SELECT' && (el.selectedIndex === 0 || el.selectedIndex === -1)) val = '';
+                
+                if (isEmpty(val)) {
+                    // Find the closest grid cell or wrapper div to hide
+                    const container = el.closest('div');
+                    if (container && container !== root && !container.classList.contains('card-base') && !container.id.includes('section-')) {
+                        container.classList.add('hidden');
+                    }
+                }
+            });
+
+            // 2. Hide empty table rows
+            root.querySelectorAll('tr').forEach(tr => {
+                const inputs = tr.querySelectorAll('input, select, textarea');
+                if (inputs.length > 0) {
+                    const hasData = Array.from(inputs).some(inp => {
+                        let val = inp.value;
+                        if (inp.tagName === 'SELECT' && (inp.selectedIndex === 0 || inp.selectedIndex === -1)) val = '';
+                        return !isEmpty(val);
+                    });
+                    if (!hasData) {
+                        tr.classList.add('hidden');
+                    }
+                }
+            });
+
+            // 3. Hide empty cards/sections
+            root.querySelectorAll('.card-base').forEach(card => {
+                // Check if card has any visible data-carrying elements
+                const visibleInputs = card.querySelectorAll('input:not(.hidden), select:not(.hidden), textarea:not(.hidden)');
+                const visibleRows = card.querySelectorAll('tr:not(.hidden)');
+                let hasVisibleData = false;
+
+                visibleInputs.forEach(el => {
+                    if (el.classList.contains('sr-only')) return;
+                    let val = el.value;
+                    if (el.tagName === 'SELECT' && (el.selectedIndex === 0 || el.selectedIndex === -1)) val = '';
+                    if (!isEmpty(val)) hasVisibleData = true;
+                });
+                
+                if (visibleRows.length > 0) hasVisibleData = true;
+
+                // Special check for PDF label
+                const pdfLabel = card.querySelector('#snc-pdf-label');
+                if (pdfLabel && !pdfLabel.textContent.includes('No PDF uploaded')) hasVisibleData = true;
+
+                // Check for canvas (charts)
+                const canvas = card.querySelector('canvas');
+                if (canvas) {
+                    // Wellness chart: if any values are > 0, it has data
+                    const sd = parseFloat(document.getElementById('wellness-sleep-duration')?.value) || 0;
+                    const sq = parseFloat(document.getElementById('wellness-sleep-quality')?.value) || 0;
+                    const sl = parseFloat(document.getElementById('wellness-stress-level')?.value) || 0;
+                    const ms = parseFloat(document.getElementById('wellness-soreness')?.value) || 0;
+                    if (sd > 0 || sq > 0 || sl > 0 || ms > 0) hasVisibleData = true;
+                }
+
+                // If no visible data, hide the whole card (except Basic Information which usually has core ID/Name)
+                if (!hasVisibleData && card.id !== 'section-basic' && card.id !== 'section-snc-signature') {
+                    card.classList.add('hidden');
+                }
+            });
+
+            // Hide the section visibility toggles container entirely in read-only mode
+            const visibilityToggles = root.querySelector('.bg-white.border.border-slate-200.rounded-xl.p-4.no-print');
+            if (visibilityToggles) visibilityToggles.classList.add('hidden');
+        };
+
+        // Run after a short delay to ensure all scripts have finished updating
+        setTimeout(hideEmptySncFields, 200);
     }
 });
 
