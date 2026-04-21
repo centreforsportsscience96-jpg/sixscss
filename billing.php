@@ -33,13 +33,13 @@ $intern_revenue = 0;
 $athlete_revenue = 0;
 $visitor_revenue = 0;
 
-$r = $conn->query("SELECT COALESCE(SUM(CAST(NULLIF(NULLIF(TRIM(COALESCE(amount_paid,'')),''),'N/A') AS DECIMAL(10,2))), 0) AS total FROM registrations WHERE category = 'intern' AND MONTH(reg_date) = $view_month AND YEAR(reg_date) = $view_year");
+$r = $conn->query("SELECT COALESCE(SUM(CAST(NULLIF(NULLIF(TRIM(COALESCE(amount_paid,'')),''),'N/A') AS DECIMAL(10,2))), 0) AS total FROM registrations WHERE category = 'intern' AND (project_id IS NULL OR project_id = 0) AND MONTH(reg_date) = $view_month AND YEAR(reg_date) = $view_year");
 if ($r && $row = $r->fetch_assoc()) $intern_revenue = (float)($row['total'] ?? 0);
 
-$r = $conn->query("SELECT COALESCE(SUM(CAST(NULLIF(NULLIF(TRIM(COALESCE(amount_paid,'')),''),'N/A') AS DECIMAL(10,2))), 0) AS total FROM registrations WHERE category IN ('athlete', 'special_athlete') AND MONTH(reg_date) = $view_month AND YEAR(reg_date) = $view_year");
+$r = $conn->query("SELECT COALESCE(SUM(CAST(NULLIF(NULLIF(TRIM(COALESCE(amount_paid,'')),''),'N/A') AS DECIMAL(10,2))), 0) AS total FROM registrations WHERE category IN ('athlete', 'special_athlete') AND (project_id IS NULL OR project_id = 0) AND MONTH(reg_date) = $view_month AND YEAR(reg_date) = $view_year");
 if ($r && $row = $r->fetch_assoc()) $athlete_revenue = (float)($row['total'] ?? 0);
 
-$r = $conn->query("SELECT COALESCE(SUM(CAST(NULLIF(NULLIF(TRIM(COALESCE(amount_paid,'')),''),'N/A') AS DECIMAL(10,2))), 0) AS total FROM registrations WHERE category = 'visitor' AND MONTH(reg_date) = $view_month AND YEAR(reg_date) = $view_year");
+$r = $conn->query("SELECT COALESCE(SUM(CAST(NULLIF(NULLIF(TRIM(COALESCE(amount_paid,'')),''),'N/A') AS DECIMAL(10,2))), 0) AS total FROM registrations WHERE category = 'visitor' AND (project_id IS NULL OR project_id = 0) AND MONTH(reg_date) = $view_month AND YEAR(reg_date) = $view_year");
 if ($r && $row = $r->fetch_assoc()) $visitor_revenue = (float)($row['total'] ?? 0);
 
 // Completed bills: has amount_paid set
@@ -52,6 +52,7 @@ $q_completed = $conn->query("SELECT r.id, r.full_name, r.category, r.amount_paid
                              FROM registrations r
                              LEFT JOIN completed_bill_invoice_status c ON c.registration_id = r.id
                              WHERE TRIM(COALESCE(r.amount_paid,'')) != ''
+                               AND (r.project_id IS NULL OR r.project_id = 0)
                              ORDER BY r.reg_date DESC");
 if ($q_completed) {
     while ($row = $q_completed->fetch_assoc()) $completed_bills_all[] = $row;

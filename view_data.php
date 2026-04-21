@@ -17,7 +17,7 @@ $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) die("Connection failed: " . $conn->connect_error);
 
 // 3. Get the Data
-$sql = "SELECT * FROM registrations ORDER BY reg_date DESC";
+$sql = "SELECT * FROM registrations WHERE project_id IS NULL OR project_id = 0 ORDER BY reg_date DESC";
 $result = $conn->query($sql);
 ?>
 

@@ -50,7 +50,7 @@ if ($user_id > 0) {
             }
 
             if ($reg_id_linked > 0) {
-                $stmt_reg = $conn->prepare("SELECT * FROM registrations WHERE id = ? AND LOWER(TRIM(COALESCE(category,''))) IN ('athlete', 'special_athlete', 'visitor') LIMIT 1");
+                $stmt_reg = $conn->prepare("SELECT * FROM registrations WHERE id = ? AND LOWER(TRIM(COALESCE(category,''))) IN ('athlete', 'special_athlete', 'visitor') AND (project_id IS NULL OR project_id = 0) LIMIT 1");
                 if ($stmt_reg) {
                     $stmt_reg->bind_param('i', $reg_id_linked);
                     $stmt_reg->execute();
@@ -65,7 +65,7 @@ if ($user_id > 0) {
             if ($profile_data === null && $login_email !== '') {
                 $email_lower = strtolower($login_email);
                 // Prefer the row with the most filled registration fields (avoids picking a newer empty duplicate over the original form submission).
-                $stmt_reg = $conn->prepare("SELECT * FROM registrations WHERE LOWER(TRIM(COALESCE(email,''))) = ? AND LOWER(TRIM(COALESCE(category,''))) IN ('athlete', 'special_athlete', 'visitor') ORDER BY (
+                $stmt_reg = $conn->prepare("SELECT * FROM registrations WHERE LOWER(TRIM(COALESCE(email,''))) = ? AND LOWER(TRIM(COALESCE(category,''))) IN ('athlete', 'special_athlete', 'visitor') AND (project_id IS NULL OR project_id = 0) ORDER BY (
                     (CASE WHEN phone IS NOT NULL AND TRIM(phone) != '' THEN 1 ELSE 0 END) +
                     (CASE WHEN dob IS NOT NULL AND TRIM(COALESCE(dob,'')) != '' THEN 1 ELSE 0 END) +
                     (CASE WHEN gender IS NOT NULL AND TRIM(COALESCE(gender,'')) != '' THEN 1 ELSE 0 END) +
