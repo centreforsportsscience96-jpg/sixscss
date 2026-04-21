@@ -127,11 +127,16 @@ function report_branding_handle_logo_upload(array $file): array
         return ['ok' => false, 'err' => 'Invalid logo upload.'];
     }
     $mime = '';
-    if (function_exists('finfo_open')) {
-        $fi = finfo_open(FILEINFO_MIME_TYPE);
-        if ($fi) {
-            $mime = (string) finfo_file($fi, $tmp);
-            finfo_close($fi);
+    if (class_exists('finfo')) {
+        $fi = new finfo(FILEINFO_MIME_TYPE);
+        $detected = $fi->file($tmp);
+        if (is_string($detected) && $detected !== '') {
+            $mime = $detected;
+        }
+    } elseif (function_exists('mime_content_type')) {
+        $detected = @mime_content_type($tmp);
+        if (is_string($detected) && $detected !== '') {
+            $mime = $detected;
         }
     }
     if ($mime === '') {
