@@ -1042,19 +1042,21 @@ function calculate_and_create_invoices(mysqli $conn, array $input) {
     return ['ok' => true, 'preview' => $computed['preview'], 'invoices' => $created];
 }
 
-function create_invoice_for_completed_bill(mysqli $conn, int $athlete_id, float $amount, string $payment_mode = 'Auto-Paid', string $reference = '') {
+function create_invoice_for_completed_bill(mysqli $conn, int $athlete_id, float $amount, string $payment_mode = 'Auto-Paid', string $reference = '', array $tax_info = []) {
     if ($athlete_id <= 0) throw new Exception("Invalid athlete id.");
     if ($amount < 0) throw new Exception("Invalid invoice amount.");
     $ath = fetch_athlete_row($conn, $athlete_id);
     if (!$ath) throw new Exception("Athlete not found.");
     $ref = trim($reference);
     if ($ref === '') $ref = 'BILL-' . strtoupper(substr(md5(uniqid('', true)), 0, 10));
-    $inv = insert_invoice($conn, [
+    
+    $payload = [
         'athlete_id' => $athlete_id,
         'billed_to' => 'Athlete',
         'total_amount' => $amount,
-        'default_cgst_rate' => '9',
-        'default_sgst_rate' => '9',
+        'gst_rate' => (float)($tax_info['gst_rate'] ?? 18.00),
+        'cgst_amount' => (float)($tax_info['cgst_amount'] ?? 0.00),
+        'sgst_amount' => (float)($tax_info['sgst_amount'] ?? 0.00),
         'installment_plan' => 0,
         'number_of_installments' => 1,
         'status' => 'Generated',
@@ -1062,7 +1064,9 @@ function create_invoice_for_completed_bill(mysqli $conn, int $athlete_id, float 
         'lines' => [
             ['description' => 'Sports science services', 'amount' => $amount],
         ],
-    ]);
+    ];
+    
+    $inv = insert_invoice($conn, $payload);
     return $inv;
 }
 

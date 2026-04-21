@@ -100,11 +100,18 @@ if (!$intern_tpl_cfg_p) $intern_tpl_cfg_p = ['company_name'=>'CENTRE FOR SPORTS 
 
 $use_cfg = $is_intern ? $intern_tpl_cfg_p : $tpl_cfg;
 
-// Use tax rates from template config
-$cfg_cgst_rate = (float)($use_cfg['default_cgst_rate'] ?? ($is_intern ? 9 : 5)) / 100;
-$cfg_sgst_rate = (float)($use_cfg['default_sgst_rate'] ?? ($is_intern ? 9 : 5)) / 100;
-$cgst = round($sum * $cfg_cgst_rate, 2);
-$sgst = round($sum * $cfg_sgst_rate, 2);
+// Use tax rates from invoice if available, else from template config
+$stored_cgst = (float)($inv['cgst_amount'] ?? 0);
+$stored_sgst = (float)($inv['sgst_amount'] ?? 0);
+if ($stored_cgst > 0 || $stored_sgst > 0) {
+    $cgst = $stored_cgst;
+    $sgst = $stored_sgst;
+} else {
+    $cfg_cgst_rate = (float)($use_cfg['default_cgst_rate'] ?? ($is_intern ? 9 : 5)) / 100;
+    $cfg_sgst_rate = (float)($use_cfg['default_sgst_rate'] ?? ($is_intern ? 9 : 5)) / 100;
+    $cgst = round($sum * $cfg_cgst_rate, 2);
+    $sgst = round($sum * $cfg_sgst_rate, 2);
+}
 $grand = round($sum + $cgst + $sgst, 2);
 
 // Build bank details HTML from config

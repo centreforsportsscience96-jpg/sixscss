@@ -152,11 +152,11 @@ function make_grid_pdf($title, $info, $items, $company) {
     $pdf_ops[] = "BT /F1 8 Tf 120 288 Td (Taxable Value) Tj ET";
     $pdf_ops[] = "BT /F1 8 Tf 260 288 Td (GST Rate) Tj ET";
     $pdf_ops[] = "BT /F1 8 Tf 400 288 Td (Total Tax) Tj ET";
-    $tgst = $is_intern ? '18%' : '10%';
+    $tgst = number_format($info['gst_rate'], 0) . '%';
     $pdf_ops[] = "BT /F2 9 Tf 15 260 Td ($hsn) Tj ET";
     $pdf_ops[] = "BT /F2 9 Tf 120 260 Td (" . number_format($info['total'], 2) . ") Tj ET";
     $pdf_ops[] = "BT /F2 9 Tf 260 260 Td ($tgst) Tj ET";
-    $pdf_ops[] = "BT /F2 9 Tf 400 260 Td (0.00) Tj ET";
+    $pdf_ops[] = "BT /F2 9 Tf 400 260 Td (" . number_format($info['cgst'] + $info['sgst'], 2) . ") Tj ET";
     
     // Declaration & Bank
     $pdf_ops[] = "10 160 575 65 re S";
@@ -176,6 +176,11 @@ function make_grid_pdf($title, $info, $items, $company) {
     $pdf_ops[] = "10 80 575 75 re S";
     $pdf_ops[] = "BT /F1 9 Tf 420 140 Td (for " . $esc($company['name']) . ") Tj ET";
     $pdf_ops[] = "BT /F1 9 Tf 435 95 Td (Authorised Signatory) Tj ET";
+    
+    // Add total row at the bottom
+    $total_gross = $info['total'] + $info['cgst'] + $info['sgst'];
+    $pdf_ops[] = "BT /F1 10 Tf 480 300 Td (Total) Tj ET";
+    $pdf_ops[] = "BT /F1 11 Tf 540 300 Td (" . number_format($total_gross, 2) . ") Tj ET";
     
     $stream = implode("\n", $pdf_ops);
     $len = strlen($stream);
@@ -295,13 +300,30 @@ try {
         }
     }
 
+    // Fetch the invoice record to get tax breakdown
+    $inv_rec = null;
+    $st_inv = $conn->prepare("SELECT cgst_amount, sgst_amount, gst_rate FROM invoices WHERE invoice_id = ? LIMIT 1");
+    if ($st_inv) {
+        $st_inv->bind_param("s", $invoice_id);
+        $st_inv->execute();
+        $inv_rec = $st_inv->get_result()->fetch_assoc();
+        $st_inv->close();
+    }
+    
+    $cgst_val = (float)($inv_rec['cgst_amount'] ?? 0);
+    $sgst_val = (float)($inv_rec['sgst_amount'] ?? 0);
+    $gst_rate_val = (float)($inv_rec['gst_rate'] ?? ($is_intern ? 18 : 10));
+
     $pdf_info = [
         'invoice_no' => $invoice_id,
         'date' => date('Y-m-d'),
         'mode' => $mode,
         'billed_name' => $name,
         'billed_address' => $addr,
-        'total' => $amount
+        'total' => $amount,
+        'cgst' => $cgst_val,
+        'sgst' => $sgst_val,
+        'gst_rate' => $gst_rate_val
     ];
     $cat_label = $is_intern ? ' (INTERNSHIP PROGRAM)' : ' (SERVICES)';
     $pdf = make_grid_pdf("TAX INVOICE" . $cat_label, $pdf_info, $line_items, $comp);
@@ -405,13 +427,16 @@ try {
             <tr>
                 <td style="padding: 8px; border-right: 1px solid #000; text-align: center;">' . $hsn . '</td>
                 <td style="padding: 8px; border-right: 1px solid #000; text-align: center;">' . number_format($amount, 2) . '</td>
-                <td style="padding: 8px; border-right: 1px solid #000; text-align: center;">' . $tgst . '</td>
-                <td style="padding: 8px; text-align: center; font-weight: bold;">0.00</td>
+                <td style="padding: 8px; border-right: 1px solid #000; text-align: center;">' . number_format($gst_rate_val, 0) . '%</td>
+                <td style="padding: 8px; text-align: center; font-weight: bold;">' . number_format($cgst_val + $sgst_val, 2) . '</td>
             </tr>
         </table>
         <div style="padding: 15px; border-bottom: 1px solid #000;">
             <span style="font-size: 11px; font-weight: bold; color: #666;">Tax Amount (in words):</span>
-            <div style="font-size: 11px; font-weight: bold;">ZERO RUPEES ONLY</div>
+            <div style="font-size: 11px; font-weight: bold;">' . number_to_words_rupees($cgst_val + $sgst_val) . '</div>
+        </div>
+        <div style="padding: 15px; border-bottom: 1px solid #000; text-align: right; font-size: 16px; font-weight: bold;">
+            Grand Total: Rs. ' . number_format($amount + $cgst_val + $sgst_val, 2) . '
         </div>
         <table style="width: 100%; border-collapse: collapse;">
             <tr>

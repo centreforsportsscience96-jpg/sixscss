@@ -1437,7 +1437,6 @@ function fmtMoney($n) {
             if (isNaN(amountNum) || amountStr === 'N/A' || amountStr === '') {
                 amountNum = 0;
             }
-            invRate.value = amountNum.toFixed(2);
             if (currentInvoiceCategory === 'intern' || currentInvoiceCategory === 'interns') {
                 invDesc.value = tplIntern.default_description || 'Internship Program';
                 invHsn.value = tplIntern.default_hsn || '9992';
@@ -1457,6 +1456,14 @@ function fmtMoney($n) {
                 invSgstRate.value = tplStandard.default_sgst_rate || '5';
                 invBankDetails.value = tplStandard.bank_details_text || invBankDetails.value;
             }
+            // Fix: The amount paid already includes GST. Calculate backward taxable value.
+            // Example: If 6490 was paid with 18% GST, taxable is 6490 / 1.18 = 5500.
+            var cgstR = parseFloat(invCgstRate.value) || 0;
+            var sgstR = parseFloat(invSgstRate.value) || 0;
+            var totalGstPercent = cgstR + sgstR;
+            var taxableValue = amountNum / (1 + (totalGstPercent / 100));
+            invRate.value = taxableValue.toFixed(2);
+
             updateInvoiceTotals();
         }
         function openTaxInvoiceFromPaymentComplete(p) {
@@ -1546,6 +1553,14 @@ function fmtMoney($n) {
                 fd.set('description', invDesc.value || 'Sports science services');
                 fd.set('qty', '1');
                 fd.set('rate', invRate.value || '0');
+                fd.set('cgst_rate', invCgstRate.value || '0');
+                fd.set('sgst_rate', invSgstRate.value || '0');
+                var r = parseFloat(invRate.value) || 0;
+                var cr = parseFloat(invCgstRate.value) || 0;
+                var sr = parseFloat(invSgstRate.value) || 0;
+                fd.set('gst_rate', (cr + sr).toFixed(2));
+                fd.set('cgst_amount', ((r * cr) / 100).toFixed(2));
+                fd.set('sgst_amount', ((r * sr) / 100).toFixed(2));
                 fetch('api_generate_completed_invoice.php', { method: 'POST', credentials: 'same-origin', body: fd })
                     .then(function(r){ return r.json(); })
                     .then(function(data){

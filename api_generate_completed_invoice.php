@@ -44,7 +44,12 @@ try {
     $conn->begin_transaction();
     $effective_amount = round($qty * $rate, 2);
     if ($effective_amount <= 0) $effective_amount = $amount;
-    $inv = create_invoice_for_completed_bill($conn, $athlete_id, $effective_amount, $payment_mode, $reference);
+    $tax_info = [
+        'gst_rate' => (float)($_POST['gst_rate'] ?? 18.00),
+        'cgst_amount' => (float)($_POST['cgst_amount'] ?? 0.00),
+        'sgst_amount' => (float)($_POST['sgst_amount'] ?? 0.00),
+    ];
+    $inv = create_invoice_for_completed_bill($conn, $athlete_id, $effective_amount, $payment_mode, $reference, $tax_info);
     $notes_bits = [];
     if ($display_invoice_no !== '') $notes_bits[] = 'Display Invoice No: ' . $display_invoice_no;
     if ($invoice_date !== '') $notes_bits[] = 'Invoice Date: ' . $invoice_date;
