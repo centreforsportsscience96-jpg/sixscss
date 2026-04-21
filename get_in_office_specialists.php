@@ -129,6 +129,7 @@ if ($slot_date !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $slot_date)) {
 $allow_override = (
     (string)($_GET['override_same_day_deadline'] ?? $_POST['override_same_day_deadline'] ?? '') === '1'
     || (string)($_GET['override_booking_lead_time'] ?? $_POST['override_booking_lead_time'] ?? '') === '1'
+    || (string)($_GET['include_all'] ?? $_POST['include_all'] ?? '') === '1'
 );
 $attendance_join = "INNER JOIN specialist_attendance a ON a.user_id = u.id AND a.attendance_date = CURDATE() AND a.start_type = 'in_office' AND a.end_ts IS NULL";
 if ($allow_override) {

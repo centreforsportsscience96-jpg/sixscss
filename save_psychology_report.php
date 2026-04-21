@@ -76,14 +76,33 @@ if ($session_department_id > 0 && !dept_session_kind_matches_name('psych', $sess
     psych_json(['ok' => false, 'message' => 'This active session is not assigned under Psychology.']);
 }
 
-$rq = $conn->prepare("SELECT id FROM registrations WHERE id = ? AND allotted_staff_id = ? AND COALESCE(appointment_status,'') IN ('Allotted','Extended') LIMIT 1");
-$rq->bind_param("ii", $registration_id, $staff_id);
+// Allow HOD or allotted specialist
+$is_hod_of_dept = false;
+$u_hod_q = $conn->prepare("SELECT is_hod, department_id FROM users WHERE id = ? LIMIT 1");
+$u_hod_q->bind_param("i", $user_id);
+$u_hod_q->execute();
+$u_hod = $u_hod_q->get_result()->fetch_assoc();
+$u_hod_q->close();
+$is_hod_of_dept = !empty($u_hod['is_hod']);
+
+if ($is_hod_of_dept) {
+    // HOD can save reports for any patient that belongs to their department
+    $hod_dept_id = (int)($u_hod['department_id'] ?? 0);
+    $rq = $conn->prepare("SELECT id FROM registrations WHERE id = ? AND (allotted_staff_id = ? OR allotted_department_id = ? OR referred_to_department_id = ?) LIMIT 1");
+    $rq->bind_param("iiii", $registration_id, $staff_id, $hod_dept_id, $hod_dept_id);
+} else {
+    // Normal specialist can only save for patients specifically allotted to them
+    $rq = $conn->prepare("SELECT id FROM registrations WHERE id = ? AND allotted_staff_id = ? AND COALESCE(appointment_status,'') IN ('Allotted','Extended') LIMIT 1");
+    $rq->bind_param("ii", $registration_id, $staff_id);
+}
+
 $rq->execute();
 $reg = $rq->get_result()->fetch_assoc();
 $rq->close();
+
 if (!$reg) {
     $conn->close();
-    psych_json(['ok' => false, 'message' => 'Athlete is not in your active allotted list.']);
+    psych_json(['ok' => false, 'message' => 'Athlete is not in your active allotted list or department queue.']);
 }
 
 if ($appointment_id <= 0) {

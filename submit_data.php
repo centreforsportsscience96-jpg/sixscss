@@ -234,6 +234,12 @@ if ($stmt) {
     $reg_id = 0;
 }
 
+// Prevent incomplete registrations (ghost entries)
+if (trim((string)$full_name) === '' && trim((string)$email) === '') {
+    if (isset($conn)) $conn->close();
+    registration_reject_preference('Registration failed: Name and Email are required.');
+}
+
 if (!$ok) {
     $conn->close();
     $is_ajax_err = !empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest';

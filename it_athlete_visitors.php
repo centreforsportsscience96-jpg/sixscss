@@ -115,7 +115,7 @@ $has_password_display = $col_disp && $col_disp->num_rows > 0;
 $has_users_active = $col_active && $col_active->num_rows > 0;
 $sel_password = $has_password_display ? ', COALESCE(u_reg.password_display, u_em.password_display) AS password_display' : '';
 $sel_user_active = $has_users_active ? ', COALESCE(u_reg.active, u_em.active, 1) AS user_active' : ', 1 AS user_active';
-$sel_user_id = ', COALESCE(u_reg.id, u_em.id) AS user_id';
+$sel_user_id = ', COALESCE(u_reg.id, u_em.id) AS user_id, COALESCE(u_reg.username, u_em.username) AS auth_username, COALESCE(u_reg.full_name, u_em.full_name) AS auth_full_name';
 $join_users_athlete_visitor = "
     LEFT JOIN users u_reg ON u_reg.registration_id = r.id AND u_reg.role IN ('Athlete', 'Visitor')
     LEFT JOIN users u_em ON u_reg.id IS NULL
@@ -696,7 +696,18 @@ $list_coach = $conn->query($query_coach);
                                             $cat = strtolower(trim($row['category'] ?? ''));
                                             $onflow = (int)($row['user_id'] ?? 0) > 0;
                                             $is_access_active = (int)($row['user_active'] ?? 1) === 1;
-                                            $searchText = strtolower(($row['full_name'] ?? '') . ' ' . ($row['email'] ?? ''));
+                                            // Robust Display Name Fallback
+                                            $disp_name = trim((string)($row['full_name'] ?? ''));
+                                            if ($disp_name === '' && !empty($row['auth_full_name'])) $disp_name = trim((string)$row['auth_full_name']);
+                                            if ($disp_name === '' && !empty($row['auth_username'])) $disp_name = trim((string)$row['auth_username']);
+                                            if ($disp_name === '') $disp_name = '[Unnamed Athlete #' . $row['id'] . ']';
+
+                                            // Robust Email Fallback
+                                            $disp_email = trim((string)($row['email'] ?? ''));
+                                            if ($disp_email === '' && !empty($row['auth_username'])) $disp_email = trim((string)$row['auth_username']);
+                                            if ($disp_email === '') $disp_email = '[No Email]';
+
+                                            $searchText = strtolower($disp_name . ' ' . $disp_email);
                                         ?>
                                         <tr class="hover:bg-slate-50/50 transition-colors list-row" data-tab="athlete" data-search="<?php echo htmlspecialchars($searchText); ?>">
                                             <td class="p-5">
@@ -705,18 +716,18 @@ $list_coach = $conn->query($query_coach);
                                                         <?php if (!empty($row['photo_path'])): ?>
                                                             <img src="<?php echo htmlspecialchars((string)($row['photo_path'] ?? '')); ?>" alt="" class="w-full h-full object-cover">
                                                         <?php else: ?>
-                                                            <?php echo strtoupper(substr((string)($row['full_name'] ?? ''), 0, 1)); ?>
+                                                            <?php echo strtoupper(substr($disp_name, 0, 1) ?: 'A'); ?>
                                                         <?php endif; ?>
                                                     </div>
                                                     <div class="flex flex-col">
                                                         <span class="text-sm font-black text-[#0a192f] line-clamp-1 cursor-pointer hover:text-blue-600 transition-colors name-credential-trigger" 
-                                                               data-name="<?php echo htmlspecialchars((string)($row['full_name'] ?? '')); ?>"
-                                                               data-username="<?php echo htmlspecialchars((string)($row['email'] ?? '')); ?>"
+                                                               data-name="<?php echo htmlspecialchars($disp_name); ?>"
+                                                               data-username="<?php echo htmlspecialchars($disp_email); ?>"
                                                                data-password="<?php echo htmlspecialchars((string)($row['password_display'] ?? 'Not Set')); ?>">
-                                                             <?php echo htmlspecialchars((string)($row['full_name'] ?? '')); ?>
+                                                             <?php echo htmlspecialchars($disp_name); ?>
                                                          </span>
 
-                                                        <span class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-0.5"><?php echo htmlspecialchars((string)($row['email'] ?? '')); ?></span>
+                                                        <span class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-0.5"><?php echo htmlspecialchars($disp_email); ?></span>
                                                         <?php if (!empty($row['counselling_notes_summary'])): ?>
                                                             <?php $parsed_note = patient_package_parse_summary_note($row['counselling_notes_summary']); ?>
                                                             <div class="mt-2 flex flex-col gap-1.5 max-w-[200px]">
@@ -764,7 +775,7 @@ $list_coach = $conn->query($query_coach);
                                             <td class="p-5 text-right">
                                                 <?php if (!$onflow): ?>
                                                     <div class="flex items-center justify-end gap-2">
-                                                        <button type="button" class="btn-assign-pkg px-4 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all" data-reg-id="<?php echo $row['id']; ?>" data-name="<?php echo htmlspecialchars($row['full_name']); ?>">Assign Package</button>
+                                                        <button type="button" class="btn-assign-pkg px-4 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all" data-reg-id="<?php echo $row['id']; ?>" data-name="<?php echo htmlspecialchars($disp_name); ?>">Assign Package</button>
                                                         <form method="POST" class="inline">
                                                             <input type="hidden" name="onboard" value="1">
                                                             <input type="hidden" name="registration_id" value="<?php echo $row['id']; ?>">
@@ -773,7 +784,7 @@ $list_coach = $conn->query($query_coach);
                                                     </div>
                                                 <?php else: ?>
                                                     <div class="flex items-center justify-end gap-2">
-                                                        <button type="button" class="btn-assign-pkg px-4 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all" data-reg-id="<?php echo $row['id']; ?>" data-name="<?php echo htmlspecialchars($row['full_name']); ?>">Assign Package</button>
+                                                        <button type="button" class="btn-assign-pkg px-4 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all" data-reg-id="<?php echo $row['id']; ?>" data-name="<?php echo htmlspecialchars($disp_name); ?>">Assign Package</button>
                                                         <form method="POST" class="inline">
                                                             <input type="hidden" name="resend" value="1">
                                                             <input type="hidden" name="registration_id" value="<?php echo $row['id']; ?>">
@@ -821,7 +832,18 @@ $list_coach = $conn->query($query_coach);
                                             $cat = strtolower(trim($row['category'] ?? ''));
                                             $onflow = (int)($row['user_id'] ?? 0) > 0;
                                             $is_access_active = (int)($row['user_active'] ?? 1) === 1;
-                                            $searchText = strtolower(($row['full_name'] ?? '') . ' ' . ($row['email'] ?? ''));
+                                            // Robust Display Name Fallback
+                                            $disp_name = trim((string)($row['full_name'] ?? ''));
+                                            if ($disp_name === '' && !empty($row['auth_full_name'])) $disp_name = trim((string)$row['auth_full_name']);
+                                            if ($disp_name === '' && !empty($row['auth_username'])) $disp_name = trim((string)$row['auth_username']);
+                                            if ($disp_name === '') $disp_name = '[Unnamed Athlete #' . $row['id'] . ']';
+
+                                            // Robust Email Fallback
+                                            $disp_email = trim((string)($row['email'] ?? ''));
+                                            if ($disp_email === '' && !empty($row['auth_username'])) $disp_email = trim((string)$row['auth_username']);
+                                            if ($disp_email === '') $disp_email = '[No Email]';
+
+                                            $searchText = strtolower($disp_name . ' ' . $disp_email);
                                         ?>
                                         <tr class="hover:bg-slate-50/50 transition-colors list-row" data-tab="visitor" data-search="<?php echo htmlspecialchars($searchText); ?>">
                                             <td class="p-5">
@@ -830,18 +852,18 @@ $list_coach = $conn->query($query_coach);
                                                         <?php if (!empty($row['photo_path'])): ?>
                                                             <img src="<?php echo htmlspecialchars((string)($row['photo_path'] ?? '')); ?>" alt="" class="w-full h-full object-cover">
                                                         <?php else: ?>
-                                                            <?php echo strtoupper(substr((string)($row['full_name'] ?? ''), 0, 1)); ?>
+                                                            <?php echo strtoupper(substr($disp_name, 0, 1) ?: 'A'); ?>
                                                         <?php endif; ?>
                                                     </div>
                                                     <div class="flex flex-col">
                                                         <span class="text-sm font-black text-[#0a192f] line-clamp-1 cursor-pointer hover:text-blue-600 transition-colors name-credential-trigger" 
-                                                               data-name="<?php echo htmlspecialchars((string)($row['full_name'] ?? '')); ?>"
-                                                               data-username="<?php echo htmlspecialchars((string)($row['email'] ?? '')); ?>"
+                                                               data-name="<?php echo htmlspecialchars($disp_name); ?>"
+                                                               data-username="<?php echo htmlspecialchars($disp_email); ?>"
                                                                data-password="<?php echo htmlspecialchars((string)($row['password_display'] ?? 'Not Set')); ?>">
-                                                             <?php echo htmlspecialchars((string)($row['full_name'] ?? '')); ?>
+                                                             <?php echo htmlspecialchars($disp_name); ?>
                                                          </span>
 
-                                                        <span class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-0.5"><?php echo htmlspecialchars((string)($row['email'] ?? '')); ?></span>
+                                                        <span class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-0.5"><?php echo htmlspecialchars($disp_email); ?></span>
                                                         <?php if (!empty($row['counselling_notes_summary'])): ?>
                                                             <div class="mt-2 p-2 bg-slate-50 border border-slate-100 rounded-lg text-[9px] font-bold text-slate-500 leading-tight">
                                                                 <?php echo htmlspecialchars((string)($row['counselling_notes_summary'] ?? '')); ?>
@@ -867,7 +889,7 @@ $list_coach = $conn->query($query_coach);
                                             <td class="p-5 text-right">
                                                 <?php if (!$onflow): ?>
                                                     <div class="flex items-center justify-end gap-2">
-                                                        <button type="button" class="btn-assign-pkg px-4 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all" data-reg-id="<?php echo $row['id']; ?>" data-name="<?php echo htmlspecialchars($row['full_name']); ?>">Assign Package</button>
+                                                        <button type="button" class="btn-assign-pkg px-4 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all" data-reg-id="<?php echo $row['id']; ?>" data-name="<?php echo htmlspecialchars($disp_name); ?>">Assign Package</button>
                                                         <form method="POST" class="inline">
                                                             <input type="hidden" name="onboard" value="1">
                                                             <input type="hidden" name="registration_id" value="<?php echo $row['id']; ?>">
@@ -876,7 +898,7 @@ $list_coach = $conn->query($query_coach);
                                                     </div>
                                                 <?php else: ?>
                                                     <div class="flex items-center justify-end gap-2">
-                                                        <button type="button" class="btn-assign-pkg px-4 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all" data-reg-id="<?php echo $row['id']; ?>" data-name="<?php echo htmlspecialchars($row['full_name']); ?>">Assign Package</button>
+                                                        <button type="button" class="btn-assign-pkg px-4 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all" data-reg-id="<?php echo $row['id']; ?>" data-name="<?php echo htmlspecialchars($disp_name); ?>">Assign Package</button>
                                                         <form method="POST" class="inline">
                                                             <input type="hidden" name="resend" value="1">
                                                             <input type="hidden" name="registration_id" value="<?php echo $row['id']; ?>">
@@ -926,7 +948,11 @@ $list_coach = $conn->query($query_coach);
                                             $is_access_active = (int)($row['coach_access_active'] ?? 0) === 1;
                                             $is_onboarded = (int)($row['coach_onboarded'] ?? 0) === 1;
                                             $college = (string)($row['college'] ?? '');
-                                            $searchText = strtolower(($coach_name ?: $college) . ' ' . $coach_email);
+                                            $disp_org_name = trim((string)($coach_name ?: $college));
+                                            if ($disp_org_name === '') $disp_org_name = '[Unnamed Org #' . ($row['id'] ?? '0') . ']';
+                                            $disp_org_email = trim($coach_email);
+                                            if ($disp_org_email === '') $disp_org_email = '[No Email]';
+                                            $searchText = strtolower($disp_org_name . ' ' . $disp_org_email);
                                         ?>
                                         <tr class="hover:bg-slate-50/50 transition-colors list-row" data-tab="college" data-search="<?php echo htmlspecialchars($searchText); ?>">
                                             <td class="p-5">
@@ -939,13 +965,13 @@ $list_coach = $conn->query($query_coach);
                                                     </div>
                                                     <div class="flex flex-col">
                                                         <span class="text-sm font-black text-[#0a192f] line-clamp-1 cursor-pointer hover:text-blue-600 transition-colors name-credential-trigger" 
-                                                               data-name="<?php echo htmlspecialchars(($coach_name ?: $college) ?: 'Coach/College'); ?>"
-                                                               data-username="<?php echo htmlspecialchars($coach_email); ?>"
+                                                               data-name="<?php echo htmlspecialchars($disp_org_name); ?>"
+                                                               data-username="<?php echo htmlspecialchars($disp_org_email); ?>"
                                                                data-password="<?php echo htmlspecialchars((string)($row['password_display'] ?? 'Not Set')); ?>">
-                                                             <?php echo htmlspecialchars(($coach_name ?: $college) ?: 'Coach/College'); ?>
+                                                             <?php echo htmlspecialchars($disp_org_name); ?>
                                                          </span>
 
-                                                        <span class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-0.5"><?php echo htmlspecialchars($coach_email); ?></span>
+                                                        <span class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-0.5"><?php echo htmlspecialchars($disp_org_email); ?></span>
                                                     </div>
                                                 </div>
                                             </td>
@@ -1014,7 +1040,11 @@ $list_coach = $conn->query($query_coach);
                                             $is_access_active = (int)($row['coach_access_active'] ?? 0) === 1;
                                             $is_onboarded = (int)($row['coach_onboarded'] ?? 0) === 1;
                                             $college = (string)($row['college'] ?? '');
-                                            $searchText = strtolower(($coach_name ?: $college) . ' ' . $coach_email);
+                                            $disp_org_name = trim((string)($coach_name ?: $college));
+                                            if ($disp_org_name === '') $disp_org_name = '[Unnamed Org #' . ($row['id'] ?? '0') . ']';
+                                            $disp_org_email = trim($coach_email);
+                                            if ($disp_org_email === '') $disp_org_email = '[No Email]';
+                                            $searchText = strtolower($disp_org_name . ' ' . $disp_org_email);
                                         ?>
                                         <tr class="hover:bg-slate-50/50 transition-colors list-row" data-tab="company" data-search="<?php echo htmlspecialchars($searchText); ?>">
                                             <td class="p-5">
@@ -1097,7 +1127,11 @@ $list_coach = $conn->query($query_coach);
                                             $coach_name = (string)($row['coach_name'] ?? '');
                                             $is_access_active = (int)($row['coach_access_active'] ?? 0) === 1;
                                             $is_onboarded = (int)($row['coach_onboarded'] ?? 0) === 1;
-                                            $searchText = strtolower(($coach_name !== '' ? $coach_name : 'Coach') . ' ' . $coach_email);
+                                            $disp_coach_name = trim($coach_name !== '' ? $coach_name : '');
+                                            if ($disp_coach_name === '') $disp_coach_name = '[Unnamed Coach #' . ($row['id'] ?? '0') . ']';
+                                            $disp_coach_email = trim($coach_email);
+                                            if ($disp_coach_email === '') $disp_coach_email = '[No Email]';
+                                            $searchText = strtolower($disp_coach_name . ' ' . $disp_coach_email);
                                         ?>
                                         <tr class="hover:bg-slate-50/50 transition-colors list-row" data-tab="coach" data-search="<?php echo htmlspecialchars($searchText); ?>">
                                             <td class="p-5">
@@ -1110,13 +1144,13 @@ $list_coach = $conn->query($query_coach);
                                                     </div>
                                                     <div class="flex flex-col">
                                                         <span class="text-sm font-black text-[#0a192f] line-clamp-1 cursor-pointer hover:text-blue-600 transition-colors name-credential-trigger" 
-                                                               data-name="<?php echo htmlspecialchars($coach_name !== '' ? $coach_name : 'Coach'); ?>"
-                                                               data-username="<?php echo htmlspecialchars($coach_email); ?>"
+                                                               data-name="<?php echo htmlspecialchars($disp_coach_name); ?>"
+                                                               data-username="<?php echo htmlspecialchars($disp_coach_email); ?>"
                                                                data-password="<?php echo htmlspecialchars((string)($row['password_display'] ?? 'Not Set')); ?>">
-                                                             <?php echo htmlspecialchars($coach_name !== '' ? $coach_name : 'Coach'); ?>
+                                                             <?php echo htmlspecialchars($disp_coach_name); ?>
                                                          </span>
 
-                                                        <span class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-0.5"><?php echo htmlspecialchars($coach_email); ?></span>
+                                                        <span class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-0.5"><?php echo htmlspecialchars($disp_coach_email); ?></span>
                                                     </div>
                                                 </div>
                                             </td>

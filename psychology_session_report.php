@@ -59,12 +59,31 @@ if (!$is_psych) {
     exit;
 }
 
+// Allow HOD or allotted specialist
+$is_hod_of_dept = false;
+$u_hod_q = $conn->prepare("SELECT is_hod, department_id FROM users WHERE id = ? LIMIT 1");
+$u_hod_q->bind_param("i", $user_id);
+$u_hod_q->execute();
+$u_hod = $u_hod_q->get_result()->fetch_assoc();
+$u_hod_q->close();
+$is_hod_of_dept = !empty($u_hod['is_hod']);
+
 $ath = null;
-$a = $conn->prepare("SELECT * FROM registrations WHERE id = ? AND allotted_staff_id = ? AND COALESCE(appointment_status,'') IN ('Allotted','Extended') LIMIT 1");
-$a->bind_param("ii", $registration_id, $staff_id);
+if ($is_hod_of_dept) {
+    // HOD can access any patient that is either allotted to them OR belongs to their department
+    $hod_dept_id = (int)($u_hod['department_id'] ?? 0);
+    $a = $conn->prepare("SELECT * FROM registrations WHERE id = ? AND (allotted_staff_id = ? OR allotted_department_id = ? OR referred_to_department_id = ?) LIMIT 1");
+    $a->bind_param("iiii", $registration_id, $staff_id, $hod_dept_id, $hod_dept_id);
+} else {
+    // Normal specialist can only access patients allotted to them
+    $a = $conn->prepare("SELECT * FROM registrations WHERE id = ? AND allotted_staff_id = ? AND COALESCE(appointment_status,'') IN ('Allotted','Extended') LIMIT 1");
+    $a->bind_param("ii", $registration_id, $staff_id);
+}
+
 $a->execute();
 $ath = $a->get_result()->fetch_assoc();
 $a->close();
+
 if (!$ath) {
     $conn->close();
     header("Location: specialist_dashboard.php#specialist");
