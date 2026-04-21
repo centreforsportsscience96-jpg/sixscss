@@ -64,7 +64,7 @@ $dashboard_href = $sidebar_role === 'Director' ? 'director_dashboard.php' : 'sup
                 🏢 Departments
             </a>
             <a href="super_admin_coach_colleges.php" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'coach_colleges' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
-                🏫 Coach/College/Company
+                🏫 Organization
             </a>
             <a href="super_admin_branches.php" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'branches' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
                 📍 Branches

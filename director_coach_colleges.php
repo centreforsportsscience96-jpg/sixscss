@@ -305,7 +305,7 @@ function ccc_money($amount)
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
-    <title>Coach/College/Company - Director | I Lit My Sport</title>
+    <title>Organization - Director | I Lit My Sport</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
         body { font-family: 'Inter', sans-serif; }
@@ -321,7 +321,7 @@ function ccc_money($amount)
 
     <main class="flex-1 flex flex-col overflow-hidden">
         <?php
-        $it_header_title = 'Coach / College / Company';
+        $it_header_title = 'Organization';
         $it_header_subtitle = 'Track registered coaches and intern onboarding by college or company.';
         $it_header_extra = '<a href="director_dashboard.php" class="bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 px-4 py-2 flex items-center gap-2 rounded-lg font-bold text-xs shadow-sm transition-all focus:ring-2 focus:ring-[#005af5]/20">&larr; Dashboard</a>';
         require __DIR__ . '/includes/it_header.php';

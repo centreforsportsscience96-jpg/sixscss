@@ -3,6 +3,11 @@ require_once __DIR__ . '/includes/session_init.php';
 
 rbac_require_super_admin_or_director();
 
+// Avoid hard-failing this dashboard when optional schema pieces are missing.
+if (function_exists('mysqli_report')) {
+    mysqli_report(MYSQLI_REPORT_OFF);
+}
+
 $conn = new mysqli('localhost', 'ilitmysport_admin', 'CSSsixs@123', 'ilitmysport_sportdb');
 if ($conn->connect_error) {
     die('Database connection failed.');
@@ -21,14 +26,14 @@ if ($chk_coach_reg && $chk_coach_reg->num_rows > 0) {
 }
 
 $allowed_tabs = ['coach', 'college', 'company'];
-$active_tab = strtolower(trim((string)($_GET['tab'] ?? 'coach')));
+$active_tab = strtolower(trim((string) ($_GET['tab'] ?? 'coach')));
 if (!in_array($active_tab, $allowed_tabs, true)) {
     $active_tab = 'coach';
 }
 
-$selected_coach_email = strtolower(trim((string)($_GET['coach_email'] ?? '')));
-$selected_college_id = (int)($_GET['college_id'] ?? 0);
-$selected_company = trim((string)($_GET['company'] ?? ''));
+$selected_coach_email = strtolower(trim((string) ($_GET['coach_email'] ?? '')));
+$selected_college_name = trim((string) ($_GET['college'] ?? ''));
+$selected_company = trim((string) ($_GET['company'] ?? ''));
 
 $coaches = [];
 $coach_detail_rows = [];
@@ -37,33 +42,111 @@ $coach_detail_count = 0;
 $coach_detail_collection = 0.0;
 
 if ($has_coach_registrations_table) {
+    $coach_cols = [];
+    $coach_cols_res = $conn->query("SHOW COLUMNS FROM coach_registrations");
+    if ($coach_cols_res) {
+        while ($coach_col = $coach_cols_res->fetch_assoc()) {
+            $field = (string) ($coach_col['Field'] ?? '');
+            if ($field !== '') {
+                $coach_cols[strtolower($field)] = $field;
+            }
+        }
+    }
+
+    $coach_name_expr = "''";
+    if (isset($coach_cols['full_name'])) {
+        $coach_name_expr = "COALESCE(cr.`" . $coach_cols['full_name'] . "`,'')";
+    } elseif (isset($coach_cols['coach_name'])) {
+        $coach_name_expr = "COALESCE(cr.`" . $coach_cols['coach_name'] . "`,'')";
+    } else {
+        $first = isset($coach_cols['first_name']) ? "COALESCE(cr.`" . $coach_cols['first_name'] . "`,'')" : "''";
+        $middle = isset($coach_cols['middle_name']) ? "COALESCE(cr.`" . $coach_cols['middle_name'] . "`,'')" : "''";
+        $last = isset($coach_cols['last_name']) ? "COALESCE(cr.`" . $coach_cols['last_name'] . "`,'')" : "''";
+        $coach_name_expr = "CONCAT($first, ' ', $middle, ' ', $last)";
+    }
+
+    $coach_email_expr = isset($coach_cols['email']) ? "COALESCE(cr.`" . $coach_cols['email'] . "`,'')" : "''";
+    $coach_phone_expr = isset($coach_cols['phone_number'])
+        ? "COALESCE(cr.`" . $coach_cols['phone_number'] . "`,'')"
+        : (isset($coach_cols['phone']) ? "COALESCE(cr.`" . $coach_cols['phone'] . "`,'')" : "''");
+    $coach_institution_expr = isset($coach_cols['institution_name']) ? "COALESCE(cr.`" . $coach_cols['institution_name'] . "`,'')" : "''";
+    $coach_institution_type_expr = isset($coach_cols['institution_type']) ? "COALESCE(cr.`" . $coach_cols['institution_type'] . "`,'')" : "''";
+    $coach_order_expr = isset($coach_cols['created_at']) ? "cr.`" . $coach_cols['created_at'] . "`" : "cr.id";
+
+    $coach_stats_by_email = [];
+    $has_registrations_table = false;
+    $chk_regs = $conn->query("SHOW TABLES LIKE 'registrations'");
+    if ($chk_regs && $chk_regs->num_rows > 0) {
+        $has_registrations_table = true;
+    }
+    if ($has_registrations_table) {
+        $reg_cols = [];
+        $reg_cols_res = $conn->query("SHOW COLUMNS FROM registrations");
+        if ($reg_cols_res) {
+            while ($reg_col = $reg_cols_res->fetch_assoc()) {
+                $reg_field = strtolower((string) ($reg_col['Field'] ?? ''));
+                if ($reg_field !== '') {
+                    $reg_cols[$reg_field] = true;
+                }
+            }
+        }
+        if (isset($reg_cols['coach_email'])) {
+            $sum_expr = "0";
+            if (isset($reg_cols['amount_paid'])) {
+                $sum_expr = "COALESCE(SUM(CAST(NULLIF(NULLIF(TRIM(COALESCE(amount_paid,'')),''),'N/A') AS DECIMAL(12,2))), 0)";
+            }
+            $athlete_count_expr = "0";
+            if (isset($reg_cols['category'])) {
+                $athlete_count_expr = "SUM(CASE WHEN LOWER(TRIM(COALESCE(category,''))) IN ('athlete','special_athlete') THEN 1 ELSE 0 END)";
+            }
+            $coach_stats_sql = "
+                SELECT
+                    LOWER(TRIM(COALESCE(coach_email,''))) AS coach_email_key,
+                    COUNT(*) AS people_count,
+                    $athlete_count_expr AS athlete_count,
+                    $sum_expr AS total_collection
+                FROM registrations
+                WHERE COALESCE(TRIM(coach_email),'') <> ''
+                  AND LOWER(TRIM(COALESCE(coach_email,''))) LIKE '%@%'
+                GROUP BY LOWER(TRIM(COALESCE(coach_email,'')))
+            ";
+            $coach_stats_res = $conn->query($coach_stats_sql);
+            if ($coach_stats_res && $coach_stats_res->num_rows > 0) {
+                while ($stat = $coach_stats_res->fetch_assoc()) {
+                    $k = strtolower(trim((string) ($stat['coach_email_key'] ?? '')));
+                    if ($k === '') {
+                        continue;
+                    }
+                    $coach_stats_by_email[$k] = [
+                        'people_count' => (int) ($stat['people_count'] ?? 0),
+                        'athlete_count' => (int) ($stat['athlete_count'] ?? 0),
+                        'total_collection' => (float) ($stat['total_collection'] ?? 0),
+                    ];
+                }
+            }
+        }
+    }
+
     $coach_list_sql = "
         SELECT
             cr.id,
-            TRIM(CONCAT(COALESCE(cr.first_name,''), ' ', COALESCE(cr.middle_name,''), ' ', COALESCE(cr.last_name,''))) AS coach_name,
-            LOWER(TRIM(COALESCE(cr.email,''))) AS coach_email_key,
-            COALESCE(cr.email,'') AS coach_email,
-            COALESCE(cr.phone_number,'') AS phone_number,
-            COALESCE(cr.institution_name,'') AS institution_name,
-            COALESCE(cr.institution_type,'') AS institution_type,
-            COALESCE(rr.people_count, 0) AS people_count,
-            COALESCE(rr.total_collection, 0) AS total_collection
+            TRIM($coach_name_expr) AS coach_name,
+            LOWER(TRIM($coach_email_expr)) AS coach_email_key,
+            $coach_email_expr AS coach_email,
+            $coach_phone_expr AS phone_number,
+            $coach_institution_expr AS institution_name,
+            $coach_institution_type_expr AS institution_type
         FROM coach_registrations cr
-        LEFT JOIN (
-            SELECT
-                LOWER(TRIM(COALESCE(coach_email,''))) AS coach_email_key,
-                COUNT(*) AS people_count,
-                COALESCE(SUM(CAST(NULLIF(NULLIF(TRIM(COALESCE(amount_paid,'')),''),'N/A') AS DECIMAL(12,2))), 0) AS total_collection
-            FROM registrations
-            WHERE COALESCE(TRIM(coach_email),'') <> ''
-              AND LOWER(TRIM(COALESCE(coach_email,''))) LIKE '%@%'
-            GROUP BY LOWER(TRIM(COALESCE(coach_email,'')))
-        ) rr ON rr.coach_email_key = LOWER(TRIM(COALESCE(cr.email,'')))
-        ORDER BY cr.created_at DESC, coach_name ASC
+        ORDER BY $coach_order_expr DESC, coach_name ASC
     ";
     $coach_list_res = $conn->query($coach_list_sql);
     if ($coach_list_res && $coach_list_res->num_rows > 0) {
         while ($row = $coach_list_res->fetch_assoc()) {
+            $email_key = strtolower(trim((string) ($row['coach_email_key'] ?? '')));
+            $stats = $coach_stats_by_email[$email_key] ?? ['people_count' => 0, 'athlete_count' => 0, 'total_collection' => 0.0];
+            $row['people_count'] = (int) $stats['people_count'];
+            $row['athlete_count'] = (int) $stats['athlete_count'];
+            $row['total_collection'] = (float) $stats['total_collection'];
             $coaches[] = $row;
         }
     }
@@ -79,21 +162,21 @@ if ($active_tab === 'coach' && $selected_coach_email !== '') {
             while ($row = $r->fetch_assoc()) {
                 $coach_detail_rows[] = $row;
                 $coach_detail_count++;
-                $amt = trim((string)($row['amount_paid'] ?? ''));
+                $amt = trim((string) ($row['amount_paid'] ?? ''));
                 if ($amt !== '' && strcasecmp($amt, 'N/A') !== 0) {
-                    $coach_detail_collection += (float)$amt;
+                    $coach_detail_collection += (float) $amt;
                 }
             }
         }
         $st->close();
     }
     if (!empty($coach_detail_rows)) {
-        $coach_detail_name = (string)($coach_detail_rows[0]['full_name'] ?? 'Coach');
+        $coach_detail_name = (string) ($coach_detail_rows[0]['full_name'] ?? 'Coach');
     }
     if ($coach_detail_name === '') {
         foreach ($coaches as $c) {
-            if (strtolower(trim((string)($c['coach_email'] ?? ''))) === $selected_coach_email) {
-                $coach_detail_name = trim((string)($c['coach_name'] ?? ''));
+            if (strtolower(trim((string) ($c['coach_email'] ?? ''))) === $selected_coach_email) {
+                $coach_detail_name = trim((string) ($c['coach_name'] ?? ''));
                 break;
             }
         }
@@ -101,72 +184,49 @@ if ($active_tab === 'coach' && $selected_coach_email !== '') {
 }
 
 $colleges = [];
-$selected_college_name = '';
 $college_detail_rows = [];
 $college_detail_count = 0;
 $college_detail_collection = 0.0;
 
-if ($has_internship_colleges_table) {
-    $college_sql = "
-        SELECT
-            ic.id,
-            ic.college_name,
-            ic.coordinator_name,
-            ic.coordinator_phone,
-            ic.coordinator_email,
-            COALESCE(rr.intern_count, 0) AS intern_count,
-            COALESCE(rr.total_collection, 0) AS total_collection
-        FROM internship_colleges ic
-        LEFT JOIN (
-            SELECT
-                LOWER(TRIM(COALESCE(college,''))) AS college_key,
-                COUNT(*) AS intern_count,
-                COALESCE(SUM(CAST(NULLIF(NULLIF(TRIM(COALESCE(amount_paid,'')),''),'N/A') AS DECIMAL(12,2))), 0) AS total_collection
-            FROM registrations
-            WHERE LOWER(TRIM(COALESCE(category,''))) = 'intern'
-              AND COALESCE(TRIM(college),'') <> ''
-            GROUP BY LOWER(TRIM(COALESCE(college,'')))
-        ) rr ON rr.college_key = LOWER(TRIM(COALESCE(ic.college_name,'')))
-        ORDER BY ic.college_name ASC
-    ";
-    $college_res = $conn->query($college_sql);
-    if ($college_res && $college_res->num_rows > 0) {
-        while ($row = $college_res->fetch_assoc()) {
-            $colleges[] = $row;
-        }
+$college_sql = "
+    SELECT
+        MIN(r.id) AS id,
+        TRIM(COALESCE(r.college,'')) AS college_name,
+        MAX(NULLIF(TRIM(COALESCE(r.coord_name,'')), '')) AS coordinator_name,
+        MAX(NULLIF(TRIM(COALESCE(r.coord_phone,'')), '')) AS coordinator_phone,
+        MAX(NULLIF(TRIM(COALESCE(r.coord_email,'')), '')) AS coordinator_email,
+        COUNT(*) AS intern_count,
+        COALESCE(SUM(CAST(NULLIF(NULLIF(TRIM(COALESCE(r.amount_paid,'')),''),'N/A') AS DECIMAL(12,2))), 0) AS total_collection
+    FROM registrations r
+    WHERE LOWER(TRIM(COALESCE(r.category,''))) = 'intern'
+      AND COALESCE(TRIM(r.college),'') <> ''
+    GROUP BY LOWER(TRIM(COALESCE(r.college,''))), TRIM(COALESCE(r.college,''))
+    ORDER BY college_name ASC
+";
+$college_res = $conn->query($college_sql);
+if ($college_res && $college_res->num_rows > 0) {
+    while ($row = $college_res->fetch_assoc()) {
+        $colleges[] = $row;
     }
 }
 
-if ($active_tab === 'college' && $selected_college_id > 0) {
-    $sc = $has_internship_colleges_table ? $conn->prepare("SELECT college_name FROM internship_colleges WHERE id = ? LIMIT 1") : false;
-    if ($sc) {
-        $sc->bind_param('i', $selected_college_id);
-        $sc->execute();
-        $rc = $sc->get_result();
-        if ($rc && ($row = $rc->fetch_assoc())) {
-            $selected_college_name = trim((string)($row['college_name'] ?? ''));
-        }
-        $sc->close();
-    }
-
-    if ($selected_college_name !== '') {
-        $st = $conn->prepare("SELECT id, full_name, email, phone, batch_code, college, reg_date, COALESCE(amount_paid,'') AS amount_paid FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) = 'intern' AND LOWER(TRIM(COALESCE(college,''))) = LOWER(TRIM(?)) ORDER BY reg_date DESC, id DESC");
-        if ($st) {
-            $st->bind_param('s', $selected_college_name);
-            $st->execute();
-            $r = $st->get_result();
-            if ($r && $r->num_rows > 0) {
-                while ($row = $r->fetch_assoc()) {
-                    $college_detail_rows[] = $row;
-                    $college_detail_count++;
-                    $amt = trim((string)($row['amount_paid'] ?? ''));
-                    if ($amt !== '' && strcasecmp($amt, 'N/A') !== 0) {
-                        $college_detail_collection += (float)$amt;
-                    }
+if ($active_tab === 'college' && $selected_college_name !== '') {
+    $st = $conn->prepare("SELECT id, full_name, email, phone, batch_code, college, reg_date, COALESCE(amount_paid,'') AS amount_paid FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) = 'intern' AND LOWER(TRIM(COALESCE(college,''))) = LOWER(TRIM(?)) ORDER BY reg_date DESC, id DESC");
+    if ($st) {
+        $st->bind_param('s', $selected_college_name);
+        $st->execute();
+        $r = $st->get_result();
+        if ($r && $r->num_rows > 0) {
+            while ($row = $r->fetch_assoc()) {
+                $college_detail_rows[] = $row;
+                $college_detail_count++;
+                $amt = trim((string) ($row['amount_paid'] ?? ''));
+                if ($amt !== '' && strcasecmp($amt, 'N/A') !== 0) {
+                    $college_detail_collection += (float) $amt;
                 }
             }
-            $st->close();
         }
+        $st->close();
     }
 }
 
@@ -220,9 +280,9 @@ if ($active_tab === 'company' && $selected_company !== '') {
             while ($row = $r->fetch_assoc()) {
                 $company_detail_rows[] = $row;
                 $company_detail_count++;
-                $amt = trim((string)($row['amount_paid'] ?? ''));
+                $amt = trim((string) ($row['amount_paid'] ?? ''));
                 if ($amt !== '' && strcasecmp($amt, 'N/A') !== 0) {
-                    $company_detail_collection += (float)$amt;
+                    $company_detail_collection += (float) $amt;
                 }
             }
         }
@@ -234,7 +294,7 @@ $conn->close();
 
 function ccc_money($amount)
 {
-    return '₹' . number_format((float)$amount, 2);
+    return 'Rs. ' . number_format((float) $amount, 2);
 }
 ?>
 <!DOCTYPE html>
@@ -242,7 +302,7 @@ function ccc_money($amount)
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
-    <title>Coach/College/Company - Super Admin | I Lit My Sport</title>
+    <title>Organization - Super Admin | I Lit My Sport</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
         body { font-family: 'Inter', sans-serif; }
@@ -258,7 +318,7 @@ function ccc_money($amount)
 
     <main class="flex-1 flex flex-col overflow-hidden">
         <?php
-        $it_header_title = 'Coach / College / Company';
+        $it_header_title = 'Organization';
         $it_header_subtitle = 'Track registered coaches and intern onboarding by college or company.';
         $it_header_extra = '<a href="' . rbac_super_admin_area_dashboard_href() . '" class="bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 px-4 py-2 flex items-center gap-2 rounded-lg font-bold text-xs shadow-sm transition-all focus:ring-2 focus:ring-[#005af5]/20">&larr; Dashboard</a>';
         require __DIR__ . '/includes/it_header.php';
@@ -285,23 +345,23 @@ function ccc_money($amount)
                                         <th class="px-4 py-3 text-left">Email</th>
                                         <th class="px-4 py-3 text-left">Institution</th>
                                         <th class="px-4 py-3 text-right">Registered Under</th>
-                                        <th class="px-4 py-3 text-right">Collection</th>
+                                        <th class="px-4 py-3 text-right">No. of Athletes</th>
                                     </tr>
                                 </thead>
                                 <tbody class="divide-y divide-slate-100">
                                     <?php if (!empty($coaches)): ?>
                                         <?php foreach ($coaches as $coach): ?>
-                                            <?php $email_key = strtolower(trim((string)($coach['coach_email'] ?? ''))); ?>
+                                            <?php $email_key = strtolower(trim((string) ($coach['coach_email'] ?? ''))); ?>
                                             <tr class="hover:bg-blue-50/40 transition-colors">
                                                 <td class="px-4 py-3 font-semibold text-slate-700">
                                                     <a class="text-blue-700 hover:underline" href="?tab=coach&amp;coach_email=<?php echo rawurlencode($email_key); ?>">
-                                                        <?php echo htmlspecialchars(trim((string)($coach['coach_name'] ?? '')) ?: 'Coach'); ?>
+                                                        <?php echo htmlspecialchars(trim((string) ($coach['coach_name'] ?? '')) ?: 'Coach'); ?>
                                                     </a>
                                                 </td>
-                                                <td class="px-4 py-3 text-slate-600"><?php echo htmlspecialchars((string)($coach['coach_email'] ?? '—')); ?></td>
-                                                <td class="px-4 py-3 text-slate-600"><?php echo htmlspecialchars((string)($coach['institution_name'] ?? '—')); ?><?php echo !empty($coach['institution_type']) ? ' (' . htmlspecialchars((string)$coach['institution_type']) . ')' : ''; ?></td>
-                                                <td class="px-4 py-3 text-right font-bold text-slate-700"><?php echo (int)($coach['people_count'] ?? 0); ?></td>
-                                                <td class="px-4 py-3 text-right font-bold text-emerald-700"><?php echo ccc_money((float)($coach['total_collection'] ?? 0)); ?></td>
+                                                <td class="px-4 py-3 text-slate-600"><?php echo htmlspecialchars((string) ($coach['coach_email'] ?? '-')); ?></td>
+                                                <td class="px-4 py-3 text-slate-600"><?php echo htmlspecialchars((string) ($coach['institution_name'] ?? '-')); ?><?php echo !empty($coach['institution_type']) ? ' (' . htmlspecialchars((string) $coach['institution_type']) . ')' : ''; ?></td>
+                                                <td class="px-4 py-3 text-right font-bold text-slate-700"><?php echo (int) ($coach['people_count'] ?? 0); ?></td>
+                                                <td class="px-4 py-3 text-right font-bold text-slate-700"><?php echo (int) ($coach['athlete_count'] ?? 0); ?></td>
                                             </tr>
                                         <?php endforeach; ?>
                                     <?php else: ?>
@@ -336,11 +396,11 @@ function ccc_money($amount)
                                             <?php if (!empty($coach_detail_rows)): ?>
                                                 <?php foreach ($coach_detail_rows as $row): ?>
                                                     <tr>
-                                                        <td class="px-4 py-3 font-semibold text-slate-700"><?php echo htmlspecialchars((string)($row['full_name'] ?? '—')); ?></td>
-                                                        <td class="px-4 py-3 text-slate-600"><?php echo htmlspecialchars((string)($row['category'] ?? '—')); ?></td>
-                                                        <td class="px-4 py-3 text-slate-600"><?php echo htmlspecialchars((string)($row['email'] ?? '—')); ?></td>
-                                                        <td class="px-4 py-3 text-slate-600"><?php echo htmlspecialchars((string)($row['college'] ?: ($row['sport_type'] ?? '—'))); ?></td>
-                                                        <td class="px-4 py-3 text-right font-bold text-emerald-700"><?php echo ccc_money((float)($row['amount_paid'] ?? 0)); ?></td>
+                                                        <td class="px-4 py-3 font-semibold text-slate-700"><?php echo htmlspecialchars((string) ($row['full_name'] ?? '-')); ?></td>
+                                                        <td class="px-4 py-3 text-slate-600"><?php echo htmlspecialchars((string) ($row['category'] ?? '-')); ?></td>
+                                                        <td class="px-4 py-3 text-slate-600"><?php echo htmlspecialchars((string) ($row['email'] ?? '-')); ?></td>
+                                                        <td class="px-4 py-3 text-slate-600"><?php echo htmlspecialchars((string) ($row['college'] ?: ($row['sport_type'] ?? '-'))); ?></td>
+                                                        <td class="px-4 py-3 text-right font-bold text-emerald-700"><?php echo ccc_money((float) ($row['amount_paid'] ?? 0)); ?></td>
                                                     </tr>
                                                 <?php endforeach; ?>
                                             <?php else: ?>
@@ -369,14 +429,14 @@ function ccc_money($amount)
                                         <?php foreach ($colleges as $college): ?>
                                             <tr class="hover:bg-blue-50/40 transition-colors">
                                                 <td class="px-4 py-3 font-semibold text-slate-700">
-                                                    <a class="text-blue-700 hover:underline" href="?tab=college&amp;college_id=<?php echo (int)$college['id']; ?>">
-                                                        <?php echo htmlspecialchars((string)$college['college_name']); ?>
+                                                    <a class="text-blue-700 hover:underline" href="?tab=college&amp;college=<?php echo rawurlencode((string) $college['college_name']); ?>">
+                                                        <?php echo htmlspecialchars((string) $college['college_name']); ?>
                                                     </a>
                                                 </td>
-                                                <td class="px-4 py-3 text-slate-600"><?php echo htmlspecialchars((string)($college['coordinator_name'] ?: '—')); ?></td>
-                                                <td class="px-4 py-3 text-slate-600"><?php echo htmlspecialchars((string)($college['coordinator_email'] ?: '—')); ?><?php echo !empty($college['coordinator_phone']) ? ' · ' . htmlspecialchars((string)$college['coordinator_phone']) : ''; ?></td>
-                                                <td class="px-4 py-3 text-right font-bold text-slate-700"><?php echo (int)($college['intern_count'] ?? 0); ?></td>
-                                                <td class="px-4 py-3 text-right font-bold text-emerald-700"><?php echo ccc_money((float)($college['total_collection'] ?? 0)); ?></td>
+                                                <td class="px-4 py-3 text-slate-600"><?php echo htmlspecialchars((string) ($college['coordinator_name'] ?: '-')); ?></td>
+                                                <td class="px-4 py-3 text-slate-600"><?php echo htmlspecialchars((string) ($college['coordinator_email'] ?: '-')); ?><?php echo !empty($college['coordinator_phone']) ? ' · ' . htmlspecialchars((string) $college['coordinator_phone']) : ''; ?></td>
+                                                <td class="px-4 py-3 text-right font-bold text-slate-700"><?php echo (int) ($college['intern_count'] ?? 0); ?></td>
+                                                <td class="px-4 py-3 text-right font-bold text-emerald-700"><?php echo ccc_money((float) ($college['total_collection'] ?? 0)); ?></td>
                                             </tr>
                                         <?php endforeach; ?>
                                     <?php else: ?>
@@ -408,11 +468,11 @@ function ccc_money($amount)
                                             <?php if (!empty($college_detail_rows)): ?>
                                                 <?php foreach ($college_detail_rows as $row): ?>
                                                     <tr>
-                                                        <td class="px-4 py-3 font-semibold text-slate-700"><?php echo htmlspecialchars((string)($row['full_name'] ?? '—')); ?></td>
-                                                        <td class="px-4 py-3 text-slate-600"><?php echo htmlspecialchars((string)($row['email'] ?? '—')); ?></td>
-                                                        <td class="px-4 py-3 text-slate-600"><?php echo htmlspecialchars((string)($row['phone'] ?? '—')); ?></td>
-                                                        <td class="px-4 py-3 text-slate-600"><?php echo htmlspecialchars((string)($row['batch_code'] ?? '—')); ?></td>
-                                                        <td class="px-4 py-3 text-right font-bold text-emerald-700"><?php echo ccc_money((float)($row['amount_paid'] ?? 0)); ?></td>
+                                                        <td class="px-4 py-3 font-semibold text-slate-700"><?php echo htmlspecialchars((string) ($row['full_name'] ?? '-')); ?></td>
+                                                        <td class="px-4 py-3 text-slate-600"><?php echo htmlspecialchars((string) ($row['email'] ?? '-')); ?></td>
+                                                        <td class="px-4 py-3 text-slate-600"><?php echo htmlspecialchars((string) ($row['phone'] ?? '-')); ?></td>
+                                                        <td class="px-4 py-3 text-slate-600"><?php echo htmlspecialchars((string) ($row['batch_code'] ?? '-')); ?></td>
+                                                        <td class="px-4 py-3 text-right font-bold text-emerald-700"><?php echo ccc_money((float) ($row['amount_paid'] ?? 0)); ?></td>
                                                     </tr>
                                                 <?php endforeach; ?>
                                             <?php else: ?>
@@ -440,13 +500,13 @@ function ccc_money($amount)
                                         <?php foreach ($companies as $company): ?>
                                             <tr class="hover:bg-blue-50/40 transition-colors">
                                                 <td class="px-4 py-3 font-semibold text-slate-700">
-                                                    <a class="text-blue-700 hover:underline" href="?tab=company&amp;company=<?php echo rawurlencode((string)$company['company_name']); ?>">
-                                                        <?php echo htmlspecialchars((string)$company['company_name']); ?>
+                                                    <a class="text-blue-700 hover:underline" href="?tab=company&amp;company=<?php echo rawurlencode((string) $company['company_name']); ?>">
+                                                        <?php echo htmlspecialchars((string) $company['company_name']); ?>
                                                     </a>
                                                 </td>
-                                                <td class="px-4 py-3 text-slate-600"><?php echo htmlspecialchars((string)($company['coordinator_email'] ?: '—')); ?></td>
-                                                <td class="px-4 py-3 text-right font-bold text-slate-700"><?php echo (int)($company['intern_count'] ?? 0); ?></td>
-                                                <td class="px-4 py-3 text-right font-bold text-emerald-700"><?php echo ccc_money((float)($company['total_collection'] ?? 0)); ?></td>
+                                                <td class="px-4 py-3 text-slate-600"><?php echo htmlspecialchars((string) ($company['coordinator_email'] ?: '-')); ?></td>
+                                                <td class="px-4 py-3 text-right font-bold text-slate-700"><?php echo (int) ($company['intern_count'] ?? 0); ?></td>
+                                                <td class="px-4 py-3 text-right font-bold text-emerald-700"><?php echo ccc_money((float) ($company['total_collection'] ?? 0)); ?></td>
                                             </tr>
                                         <?php endforeach; ?>
                                     <?php else: ?>
@@ -478,11 +538,11 @@ function ccc_money($amount)
                                             <?php if (!empty($company_detail_rows)): ?>
                                                 <?php foreach ($company_detail_rows as $row): ?>
                                                     <tr>
-                                                        <td class="px-4 py-3 font-semibold text-slate-700"><?php echo htmlspecialchars((string)($row['full_name'] ?? '—')); ?></td>
-                                                        <td class="px-4 py-3 text-slate-600"><?php echo htmlspecialchars((string)($row['email'] ?? '—')); ?></td>
-                                                        <td class="px-4 py-3 text-slate-600"><?php echo htmlspecialchars((string)($row['phone'] ?? '—')); ?></td>
-                                                        <td class="px-4 py-3 text-slate-600"><?php echo htmlspecialchars((string)($row['batch_code'] ?? '—')); ?></td>
-                                                        <td class="px-4 py-3 text-right font-bold text-emerald-700"><?php echo ccc_money((float)($row['amount_paid'] ?? 0)); ?></td>
+                                                        <td class="px-4 py-3 font-semibold text-slate-700"><?php echo htmlspecialchars((string) ($row['full_name'] ?? '-')); ?></td>
+                                                        <td class="px-4 py-3 text-slate-600"><?php echo htmlspecialchars((string) ($row['email'] ?? '-')); ?></td>
+                                                        <td class="px-4 py-3 text-slate-600"><?php echo htmlspecialchars((string) ($row['phone'] ?? '-')); ?></td>
+                                                        <td class="px-4 py-3 text-slate-600"><?php echo htmlspecialchars((string) ($row['batch_code'] ?? '-')); ?></td>
+                                                        <td class="px-4 py-3 text-right font-bold text-emerald-700"><?php echo ccc_money((float) ($row['amount_paid'] ?? 0)); ?></td>
                                                     </tr>
                                                 <?php endforeach; ?>
                                             <?php else: ?>

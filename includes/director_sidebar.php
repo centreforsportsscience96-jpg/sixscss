@@ -56,7 +56,7 @@ $director_projects_href = 'director_projects.php?v=' . (is_file(__DIR__ . '/../d
                 🏢 Departments
             </a>
             <a href="director_coach_colleges.php" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'coach_colleges' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
-                🏫 Coach/College/Company
+                🏫 Organization
             </a>
             <a href="director_branches.php" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'branches' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
                 📍 Branches
