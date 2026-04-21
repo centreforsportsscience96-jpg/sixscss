@@ -122,7 +122,7 @@ if ($user_id > 0) {
         $legacy_hod_check->execute();
         $legacy_res = $legacy_hod_check->get_result()->fetch_assoc();
         $legacy_hod_check->close();
-        if ($legacy_res && ($legacy_res['is_hod'] == 1 || $legacy_res['role'] === 'Department Head')) {
+        if ($legacy_res && ($legacy_res['is_hod'] == 1 || $legacy_res['role'] === 'Department Head' || $legacy_res['role'] === 'Centre Head')) {
             $legacy_dept_id = (int) $legacy_res['department_id'];
             // If they aren't already in the candidates (because they weren't mapped), add them as a virtual candidate
             $already_in = false;
@@ -481,7 +481,7 @@ if ($is_hod && $hod_department_id > 0) {
             LEFT JOIN user_department_mapping udm ON udm.user_id = u.id AND udm.department_id = " . (int)$hod_department_id . "
             INNER JOIN specialist_attendance a ON a.user_id = u.id AND a.attendance_date = '" . $conn->real_escape_string($today) . "'
             AND a.start_type = 'in_office' AND a.end_ts IS NULL
-            WHERE (u.role IN ('Specialist','Centre Head') OR u.role = 'Department Head') 
+            WHERE (u.role IN ('Specialist','Centre Head','Counsellor') OR u.role = 'Department Head')
             AND (u.department_id = " . (int)$hod_department_id . " OR udm.id IS NOT NULL)
             ORDER BY u.is_hod ASC, u.full_name ASC, u.username ASC
         ");
@@ -491,7 +491,7 @@ if ($is_hod && $hod_department_id > 0) {
             FROM users u
             LEFT JOIN departments d ON d.id = u.department_id
             LEFT JOIN user_department_mapping udm ON udm.user_id = u.id AND udm.department_id = " . (int)$hod_department_id . "
-            WHERE (u.role IN ('Specialist','Centre Head') OR u.role = 'Department Head') 
+            WHERE (u.role IN ('Specialist','Centre Head','Counsellor') OR u.role = 'Department Head')
             AND (u.department_id = " . (int)$hod_department_id . " OR udm.id IS NOT NULL)
             ORDER BY u.is_hod ASC, u.full_name ASC, u.username ASC
         ");
@@ -1047,6 +1047,94 @@ function specialist_dashboard_session_duration_min(string $department_name): int
         return 60;
     }
     return 30;
+}
+
+function specialist_dashboard_latest_report_url(mysqli $conn, int $registrationId, string $departmentName): string
+{
+    if ($registrationId <= 0) {
+        return '';
+    }
+
+    $dept = strtolower(trim($departmentName));
+    if (strpos($dept, 'physio') !== false) {
+        $tbl = $conn->query("SHOW TABLES LIKE 'physio_session_reports'");
+        if ($tbl && $tbl->num_rows > 0) {
+            $q = $conn->prepare("
+                SELECT pr.id
+                FROM physio_session_reports pr
+                INNER JOIN physio_cases pc ON pc.id = pr.case_id
+                WHERE pc.athlete_id = ?
+                ORDER BY pr.created_at DESC, pr.id DESC
+                LIMIT 1
+            ");
+            if ($q) {
+                $q->bind_param('i', $registrationId);
+                $q->execute();
+                $row = $q->get_result()->fetch_assoc();
+                $q->close();
+                if ($row) {
+                    return 'physio_report_view.php?report_id=' . (int) $row['id'] . '&source=dashboard';
+                }
+            }
+        }
+    } elseif (
+        strpos($dept, 'strength') !== false
+        || strpos($dept, 'conditioning') !== false
+        || strpos($dept, 's&c') !== false
+        || strpos($dept, 'snc') !== false
+        || strpos($dept, 's & c') !== false
+    ) {
+        $tbl = $conn->query("SHOW TABLES LIKE 'snc_session_reports'");
+        if ($tbl && $tbl->num_rows > 0) {
+            $q = $conn->prepare("SELECT id FROM snc_session_reports WHERE athlete_id = ? ORDER BY created_at DESC, id DESC LIMIT 1");
+            if ($q) {
+                $q->bind_param('i', $registrationId);
+                $q->execute();
+                $row = $q->get_result()->fetch_assoc();
+                $q->close();
+                if ($row) {
+                    return 'snc_report_view.php?report_id=' . (int) $row['id'] . '&source=dashboard';
+                }
+            }
+        }
+    } elseif (strpos($dept, 'biomech') !== false) {
+        $tbl = $conn->query("SHOW TABLES LIKE 'biomech_reports'");
+        if ($tbl && $tbl->num_rows > 0) {
+            $q = $conn->prepare("
+                SELECT bc.id
+                FROM biomech_cases bc
+                INNER JOIN biomech_reports br ON br.case_id = bc.id
+                WHERE bc.athlete_id = ?
+                ORDER BY br.created_at DESC, br.id DESC
+                LIMIT 1
+            ");
+            if ($q) {
+                $q->bind_param('i', $registrationId);
+                $q->execute();
+                $row = $q->get_result()->fetch_assoc();
+                $q->close();
+                if ($row) {
+                    return 'biomech_report_view.php?case_id=' . (int) $row['id'];
+                }
+            }
+        }
+    } elseif (strpos($dept, 'psych') !== false) {
+        $tbl = $conn->query("SHOW TABLES LIKE 'psychology_session_reports'");
+        if ($tbl && $tbl->num_rows > 0) {
+            $q = $conn->prepare("SELECT id FROM psychology_session_reports WHERE athlete_id = ? ORDER BY created_at DESC, id DESC LIMIT 1");
+            if ($q) {
+                $q->bind_param('i', $registrationId);
+                $q->execute();
+                $row = $q->get_result()->fetch_assoc();
+                $q->close();
+                if ($row) {
+                    return 'psychology_session_report.php?registration_id=' . $registrationId . '&view_report_id=' . (int) $row['id'] . '&source=dashboard';
+                }
+            }
+        }
+    }
+
+    return '';
 }
 
 /**
@@ -1814,23 +1902,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                                                     
                                                     $dept_report_name_lc = strtolower(trim((string) $p_dept_name));
                                                     
-                                                    // Determine Fill Report URL based on resolved department
-                                                    $fill_report_url = "view_profile.php?id=$rid";
-                                                    if (strpos($dept_report_name_lc, 'physio') !== false) {
-                                                        $fill_report_url = "specialist_clinical_workspace.php?registration_id=$rid&source=dashboard";
-                                                    } elseif (
-                                                        strpos($dept_report_name_lc, 'strength') !== false
-                                                        || strpos($dept_report_name_lc, 'conditioning') !== false
-                                                        || strpos($dept_report_name_lc, 's&c') !== false
-                                                        || strpos($dept_report_name_lc, 'snc') !== false
-                                                        || strpos($dept_report_name_lc, 's & c') !== false
-                                                    ) {
-                                                        $fill_report_url = "snc_session_report.php?registration_id=$rid&source=dashboard";
-                                                    } elseif (strpos($dept_report_name_lc, 'biomech') !== false) {
-                                                        $fill_report_url = "biomech_testing.php?registration_id=$rid";
-                                                    } elseif (strpos($dept_report_name_lc, 'psych') !== false) {
-                                                        $fill_report_url = "psychology_session_report.php?registration_id=$rid&source=dashboard";
-                                                    }
+                                                    $view_report_url = specialist_dashboard_latest_report_url($conn, $rid, $dept_report_name_lc);
                                                     
                                                     echo "<tr class='hover:bg-white/80 transition' data-reg-id='" . $rid . "' data-session-date='" . htmlspecialchars($row_date, ENT_QUOTES) . "' data-session-time='" . htmlspecialchars($row_time, ENT_QUOTES) . "'>";
                                                     echo "<td class='p-4 font-bold text-[#0a192f]' data-label='Patient'>" . htmlspecialchars($row['full_name']) . "</td>";
@@ -1841,12 +1913,18 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                                                     if (!empty($row['allotted_staff_id']) && !empty($row['assigned_specialist_name'])) {
                                                         echo "<span class='inline-flex items-center gap-1.5 px-2 py-1 rounded bg-blue-50 text-blue-700 text-[10px] font-bold border border-blue-100 uppercase tracking-tighter'>" . htmlspecialchars($row['assigned_specialist_name']) . "</span>";
                                                     } else {
-                                                        echo "<span class='text-slate-400 italic'>Unassigned</span>";
+                                                        $row_dept_name_inner = trim((string) ($row['department'] ?? ''));
+                                                        if ($row_dept_name_inner === '') $row_dept_name_inner = trim((string) $hod_department_name);
+                                                        echo "<button type='button' class='assign-patient-btn text-blue-500 hover:text-blue-700 italic cursor-pointer font-medium' data-reg-id='" . $rid . "' data-name='" . htmlspecialchars($row['full_name'], ENT_QUOTES) . "' data-department='" . htmlspecialchars($row_dept_name_inner, ENT_QUOTES) . "' data-department-id='" . (int) $hod_department_id . "'>Unassigned</button>";
                                                     }
                                                     echo "</td>";
                                                     echo "<td class='p-4 text-right'>";
                                                     echo "<div class='flex flex-col sm:flex-row gap-2 justify-end'>";
-                                                    echo "<a href='" . htmlspecialchars($fill_report_url, ENT_QUOTES, 'UTF-8') . "' class='inline-block bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 rounded border border-emerald-600 text-xs transition font-semibold'>Fill Report</a>";
+                                                    if ($view_report_url !== '') {
+                                                        echo "<a href='" . htmlspecialchars($view_report_url, ENT_QUOTES, 'UTF-8') . "' class='inline-block bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 rounded border border-emerald-600 text-xs transition font-semibold'>View Report</a>";
+                                                    } else {
+                                                        echo "<span class='inline-block bg-slate-100 text-slate-400 px-3 py-2 rounded border border-slate-200 text-xs font-semibold cursor-not-allowed'>No Report</span>";
+                                                    }
                                                     $row_dept_name = trim((string) ($row['department'] ?? ''));
                                                     if ($row_dept_name === '') {
                                                         $row_dept_name = trim((string) $hod_department_name);
@@ -1920,9 +1998,9 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                                                 echo "<td class='p-4 text-slate-600' data-label='Requested Date'>" . htmlspecialchars($ar['requested_date']) . "</td>";
                                                 echo "<td class='p-4 text-slate-600' data-label='Time Slot'>" . htmlspecialchars($slot_label) . "</td>";
                                                 if ($is_hod) {
-                                                    $is_pending = (strtolower(trim((string) $ar['status'])) === 'pending');
+                                                    $is_assignable = in_array(strtolower(trim((string) ($ar['status'] ?? ''))), ['pending', 'auto_assigned'], true);
                                                     echo "<td class='p-4' data-label='Specialist'>";
-                                                    if ($is_pending) {
+                                                    if ($is_assignable) {
                                                         echo "<select class='assign-request-specialist-select w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-[#0a192f] text-sm' data-request-id='" . $req_id . "'>";
                                                         echo "<option value=''>— Select specialist —</option>";
                                                         foreach ($hod_department_specialists as $spec) {
@@ -1954,7 +2032,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                                                     echo "</td>";
 
                                                     echo "<td class='p-4 text-right'>";
-                                                    if ($is_pending) {
+                                                    if ($is_assignable) {
                                                         echo "<button type='button' class='assign-request-btn w-full sm:w-auto bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition' data-request-id='" . $req_id . "' data-name='" . htmlspecialchars($ar['full_name'], ENT_QUOTES) . "'>Assign</button>";
                                                     } else {
                                                         echo "<span class='text-slate-400 text-[10px] font-bold uppercase tracking-wider'>" . ($ar['status'] === 'assigned' ? 'Assigned' : 'Auto-assigned') . "</span>";
@@ -2033,32 +2111,58 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                 </div>
             </div>
 
-            <div id="confirmDeptAssignModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-hidden="true">
-                <div class="flex min-h-full items-center justify-center p-4">
-                    <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm transition-opacity"
-                        id="confirmDeptAssignBackdrop"></div>
-                    <div
-                        class="relative bg-white/90 backdrop-blur-2xl border border-white rounded-2xl shadow-xl max-w-md w-full p-6">
-                        <h3 class="text-lg font-bold text-[#0a192f] mb-4">Confirm Assignment</h3>
-                        <input type="hidden" id="confirmDeptAssignRegId" value="">
-                        <input type="hidden" id="confirmDeptAssignStaffId" value="">
-                        <div class="space-y-2 text-sm text-slate-700">
-                            <p><span class="font-semibold text-slate-500">Patient:</span> <span
-                                    id="confirmDeptAssignPatient">—</span></p>
-                            <div>
-                                <label class="block text-slate-500 text-sm mb-1 font-semibold">Specialist</label>
-                                <select id="confirmDeptAssignSpecialistSelect"
-                                    class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-[#0a192f] text-sm">
-                                    <option value="">— Select specialist —</option>
-                                </select>
+
+            <!-- Premium Assignment Modal -->
+            <div id="confirmDeptAssignModal" class="fixed inset-0 z-[100] hidden overflow-y-auto" aria-hidden="true">
+                <div class="flex min-h-screen items-center justify-center p-4">
+                    <div class="fixed inset-0 bg-[#0a192f]/40 backdrop-blur-md transition-opacity" id="confirmDeptAssignBackdrop"></div>
+
+                    <div class="relative bg-white/95 backdrop-blur-2xl border border-white/50 rounded-3xl shadow-2xl max-w-md w-full overflow-hidden transform transition-all">
+                        <div class="p-8">
+                            <div class="flex items-center justify-between mb-6">
+                                <h3 class="text-2xl font-black text-[#0a192f] tracking-tight">Assign Specialist</h3>
+                                <div class="w-10 h-10 rounded-full bg-blue-50 flex items-center justify-center text-blue-600">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
+                                    </svg>
+                                </div>
                             </div>
-                        </div>
-                        <div class="mt-6 flex justify-end gap-3">
-                            <button type="button" id="confirmDeptAssignCancel"
-                                class="px-4 py-2 bg-gray-600 hover:bg-gray-500 text-white rounded-lg transition">Cancel</button>
-                            <button type="button" id="confirmDeptAssignBtn"
-                                class="px-4 py-2 bg-[#005af5] hover:bg-blue-700 text-white rounded-lg font-medium transition">Confirm
-                                Assigning this person to the Specialist</button>
+
+                            <input type="hidden" id="confirmDeptAssignRegId" value="">
+                            <input type="hidden" id="confirmDeptAssignStaffId" value="">
+
+                            <div class="space-y-6">
+                                <div class="bg-slate-50/50 p-4 rounded-2xl border border-slate-100">
+                                    <p class="text-[10px] uppercase font-bold text-slate-400 tracking-widest mb-1">Patient Name</p>
+                                    <p id="confirmDeptAssignPatient" class="text-lg font-bold text-[#0a192f]">—</p>
+                                </div>
+
+                                <div>
+                                    <label class="block text-[10px] uppercase font-bold text-slate-400 tracking-widest mb-2 px-1">Choose Specialist</label>
+                                    <div class="relative">
+                                        <select id="confirmDeptAssignSpecialistSelect"
+                                            class="w-full bg-white border-2 border-slate-100 rounded-2xl px-5 py-4 text-[#0a192f] font-bold text-base appearance-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all outline-none shadow-sm">
+                                            <option value="">— Loading Specialists… —</option>
+                                        </select>
+                                        <div class="absolute right-5 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400">
+                                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                                                <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
+                                            </svg>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="mt-10 flex flex-col gap-3">
+                                <button type="button" id="confirmDeptAssignBtn"
+                                    class="w-full py-4 bg-[#005af5] hover:bg-blue-700 text-white rounded-2xl font-black text-sm tracking-wide transition-all shadow-lg shadow-blue-500/20 disabled:opacity-50 disabled:shadow-none hover:-translate-y-0.5 active:translate-y-0">
+                                    Confirm Assignment
+                                </button>
+                                <button type="button" id="confirmDeptAssignCancel"
+                                    class="w-full py-4 bg-transparent hover:bg-slate-50 text-slate-500 rounded-2xl font-bold text-sm transition-all">
+                                    Maybe later
+                                </button>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -2701,7 +2805,6 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                 var d = new Date('2000-01-01T' + t + ':00');
                 return isNaN(d.getTime()) ? t : d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
             }
-            var HOD_DEPARTMENT_NAME = <?php echo json_encode((string) ($hod_department_name ?? ''), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); ?>;
             function parseSessionLabelToIsoParts(label) {
                 var out = { date: '', time: '' };
                 if (!label) return out;

@@ -131,6 +131,43 @@ function dept_session_staff_is_mapped_to_department(mysqli $conn, int $staffId, 
     return false;
 }
 
+function dept_session_user_is_hod_of_department(mysqli $conn, int $userId, int $departmentId): bool
+{
+    if ($userId <= 0 || $departmentId <= 0) {
+        return false;
+    }
+
+    $st = $conn->prepare("SELECT is_hod, role, department_id FROM users WHERE id = ? LIMIT 1");
+    if ($st) {
+        $st->bind_param('i', $userId);
+        $st->execute();
+        $row = $st->get_result()->fetch_assoc();
+        $st->close();
+        if ($row) {
+            $isHod = !empty($row['is_hod']) && (string) $row['is_hod'] !== '0';
+            $role = (string) ($row['role'] ?? '');
+            $userDeptId = (int) ($row['department_id'] ?? 0);
+            if (($isHod || $role === 'Department Head' || $role === 'Centre Head') && $userDeptId === $departmentId) {
+                return true;
+            }
+        }
+    }
+
+    $mapTable = $conn->query("SHOW TABLES LIKE 'user_department_mapping'");
+    if ($mapTable && $mapTable->num_rows > 0) {
+        $st = $conn->prepare("SELECT 1 FROM user_department_mapping WHERE user_id = ? AND department_id = ? AND is_hod = 1 LIMIT 1");
+        if ($st) {
+            $st->bind_param('ii', $userId, $departmentId);
+            $st->execute();
+            $row = $st->get_result()->fetch_assoc();
+            $st->close();
+            return (bool) $row;
+        }
+    }
+
+    return false;
+}
+
 function dept_session_ensure_session_allocations_department_column(mysqli $conn): void
 {
     $table = $conn->query("SHOW TABLES LIKE 'session_allocations'");

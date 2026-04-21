@@ -167,11 +167,24 @@ if ($athlete_mode) {
     $rq->execute();
     $report = $rq->get_result()->fetch_assoc();
     $rq->close();
-    if (!$report || (int) $report['specialist_id'] !== $staff_id) {
+    if (!$report) {
         $conn->close();
         header('Location: specialist_dashboard.php#specialist');
         exit;
     }
+
+    $report_dept_id = (int) ($report['department_id'] ?? 0);
+    if ($report_dept_id <= 0) {
+        [$report_dept_id] = dept_session_resolve_department($conn, (int) ($report['athlete_id'] ?? 0), (int) ($report['specialist_id'] ?? 0), (int) ($report['appointment_id'] ?? 0));
+    }
+    $is_report_owner = ((int) $report['specialist_id'] === $staff_id);
+    $is_hod_report_view = dept_session_user_is_hod_of_department($conn, $user_id, $report_dept_id);
+    if (!$is_report_owner && !$is_hod_report_view) {
+        $conn->close();
+        header('Location: specialist_dashboard.php#specialist');
+        exit;
+    }
+
     $dept_name = '';
     $dept_id = (int) ($report['department_id'] ?? 0);
     if ($dept_id > 0) {
@@ -195,9 +208,9 @@ if ($athlete_mode) {
     }
 
     $ctx_type = 'physio_session_report';
-    $can_edit_report = report_edit_has_active_grant($conn, $user_id, $ctx_type, $report_id);
+    $can_edit_report = $is_report_owner && report_edit_has_active_grant($conn, $user_id, $ctx_type, $report_id);
     $pending_edit_request = report_edit_has_pending_request($conn, $user_id, $ctx_type, $report_id);
-    $show_request_edit_access = !$can_edit_report && !$pending_edit_request;
+    $show_request_edit_access = $is_report_owner && !$can_edit_report && !$pending_edit_request;
 
     $history = [];
     $hq = $conn->prepare('SELECT id, created_at, report_status FROM physio_session_reports WHERE case_id = ? ORDER BY created_at DESC');

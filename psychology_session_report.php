@@ -59,19 +59,22 @@ if (!$is_psych) {
     exit;
 }
 
-// Allow HOD or allotted specialist
+// Allow department HOD or allotted specialist.
 $is_hod_of_dept = false;
 $u_hod_q = $conn->prepare("SELECT is_hod, department_id FROM users WHERE id = ? LIMIT 1");
 $u_hod_q->bind_param("i", $user_id);
 $u_hod_q->execute();
 $u_hod = $u_hod_q->get_result()->fetch_assoc();
 $u_hod_q->close();
-$is_hod_of_dept = !empty($u_hod['is_hod']);
+$hod_dept_id = (int)($_SESSION['active_hod_dept_id'] ?? 0);
+if ($hod_dept_id <= 0) {
+    $hod_dept_id = (int)($u_hod['department_id'] ?? 0);
+}
+$is_hod_of_dept = dept_session_user_is_hod_of_department($conn, $user_id, $hod_dept_id);
 
 $ath = null;
 if ($is_hod_of_dept) {
     // HOD can access any patient that is either allotted to them OR belongs to their department
-    $hod_dept_id = (int)($u_hod['department_id'] ?? 0);
     $a = $conn->prepare("SELECT * FROM registrations WHERE id = ? AND (allotted_staff_id = ? OR allotted_department_id = ? OR referred_to_department_id = ?) LIMIT 1");
     $a->bind_param("iiii", $registration_id, $staff_id, $hod_dept_id, $hod_dept_id);
 } else {
@@ -126,11 +129,25 @@ $conn->query("CREATE TABLE IF NOT EXISTS psychology_session_reports (
 $history = [];
 $latest_payload = null;
 $selected_report = null;
-$hq = $conn->prepare("SELECT id, report_payload, created_at FROM psychology_session_reports WHERE athlete_id = ? AND specialist_id = ? ORDER BY created_at DESC");
-$hq->bind_param("ii", $registration_id, $staff_id);
+if ($is_hod_of_dept) {
+    $hq = $conn->prepare("SELECT id, specialist_id, department_id, appointment_id, report_payload, created_at FROM psychology_session_reports WHERE athlete_id = ? ORDER BY created_at DESC");
+    $hq->bind_param("i", $registration_id);
+} else {
+    $hq = $conn->prepare("SELECT id, specialist_id, department_id, appointment_id, report_payload, created_at FROM psychology_session_reports WHERE athlete_id = ? AND specialist_id = ? ORDER BY created_at DESC");
+    $hq->bind_param("ii", $registration_id, $staff_id);
+}
 $hq->execute();
 $hr = $hq->get_result();
 while ($hr && ($row = $hr->fetch_assoc())) {
+    if ($is_hod_of_dept) {
+        $report_dept_id = (int)($row['department_id'] ?? 0);
+        if ($report_dept_id <= 0) {
+            [$report_dept_id] = dept_session_resolve_department($conn, $registration_id, (int)($row['specialist_id'] ?? 0), (int)($row['appointment_id'] ?? 0));
+        }
+        if (!dept_session_user_is_hod_of_department($conn, $user_id, $report_dept_id)) {
+            continue;
+        }
+    }
     $p = null;
     if (!empty($row['report_payload']) && is_string($row['report_payload'])) {
         $d = json_decode((string)$row['report_payload'], true);
@@ -140,6 +157,7 @@ while ($hr && ($row = $hr->fetch_assoc())) {
     if ($view_report_id > 0 && (int)$row['id'] === $view_report_id) {
         $selected_report = [
             'id' => (int)$row['id'],
+            'specialist_id' => (int)($row['specialist_id'] ?? 0),
             'created_at' => (string)$row['created_at'],
             'payload' => $p,
         ];
@@ -169,9 +187,9 @@ $show_request_edit_access = false;
 if ($selected_report !== null) {
     $ctx_type = 'psychology_report';
     $ctx_id = (int)$selected_report['id'];
-    $can_edit_selected = report_edit_has_active_grant($conn, $user_id, $ctx_type, $ctx_id);
+    $can_edit_selected = ((int)($selected_report['specialist_id'] ?? 0) === $staff_id) && report_edit_has_active_grant($conn, $user_id, $ctx_type, $ctx_id);
     $pending_edit_request = report_edit_has_pending_request($conn, $user_id, $ctx_type, $ctx_id);
-    $show_request_edit_access = !$can_edit_selected && !$pending_edit_request;
+    $show_request_edit_access = ((int)($selected_report['specialist_id'] ?? 0) === $staff_id) && !$can_edit_selected && !$pending_edit_request;
 }
 $conn->close();
 

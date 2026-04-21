@@ -30,9 +30,8 @@ if ($conn->connect_error) {
     exit;
 }
 
-$has_hod = $conn->query("SHOW COLUMNS FROM users LIKE 'is_hod'")->num_rows > 0;
 $has_dept = $conn->query("SHOW COLUMNS FROM users LIKE 'department_id'")->num_rows > 0;
-$stmt = $conn->prepare("SELECT is_hod, department_id FROM users WHERE id = ? AND role = 'Specialist'");
+$stmt = $conn->prepare("SELECT is_hod, department_id, role FROM users WHERE id = ? AND role IN ('Specialist', 'Centre Head', 'Department Head')");
 $stmt->bind_param("i", $user_id);
 $stmt->execute();
 $u = $stmt->get_result()->fetch_assoc();
@@ -52,10 +51,35 @@ $st_res = $st->get_result()->fetch_assoc();
 $st->close();
 $my_staff_id = $st_res ? (int)$st_res['staff_id'] : 0;
 
+$hod_dept_id = (int)($_POST['hod_dept_id'] ?? 0);
+if ($hod_dept_id <= 0) {
+    $hod_dept_id = (int)($_SESSION['active_hod_dept_id'] ?? 0);
+}
+if ($hod_dept_id <= 0) {
+    $hod_dept_id = $has_dept ? (int)($u['department_id'] ?? 0) : 0;
+}
+
 $is_authorized = false;
-if ($u && $has_hod && !empty($u['is_hod'])) {
-    $is_authorized = true; // HOD has full rights
-} else if ($my_staff_id > 0 && $req_assigned_staff_id === $my_staff_id && $staff_id === $my_staff_id) {
+if ($u) {
+    if (!empty($u['is_hod']) && $u['is_hod'] == 1) {
+        $is_authorized = true;
+    } else if ($u['role'] === 'Department Head' || $u['role'] === 'Centre Head') {
+        $is_authorized = true;
+    }
+}
+if (!$is_authorized && $hod_dept_id > 0) {
+    $map_table = $conn->query("SHOW TABLES LIKE 'user_department_mapping'");
+    if ($map_table && $map_table->num_rows > 0) {
+        $map_stmt = $conn->prepare("SELECT 1 FROM user_department_mapping WHERE user_id = ? AND department_id = ? AND is_hod = 1 LIMIT 1");
+        if ($map_stmt) {
+            $map_stmt->bind_param("ii", $user_id, $hod_dept_id);
+            $map_stmt->execute();
+            $is_authorized = (bool)$map_stmt->get_result()->fetch_assoc();
+            $map_stmt->close();
+        }
+    }
+}
+if (!$is_authorized && $my_staff_id > 0 && $req_assigned_staff_id === $my_staff_id && $staff_id === $my_staff_id) {
     $is_authorized = true; // Specialist approving request explicitly routed to them
 }
 
@@ -65,11 +89,6 @@ if (!$is_authorized) {
     exit;
 }
 
-$hod_dept_id = (int)($_POST['hod_dept_id'] ?? 0);
-if ($hod_dept_id <= 0) {
-    $hod_dept_id = $has_dept ? (int)($u['department_id'] ?? 0) : 0;
-}
-
 $req = $conn->query("SELECT id, registration_id, department_id, requested_date, slot_start_time, slot_end_time, status FROM appointment_requests WHERE id = " . $request_id . " LIMIT 1");
 if (!$req || $req->num_rows === 0) {
     $conn->close();
@@ -77,7 +96,7 @@ if (!$req || $req->num_rows === 0) {
     exit;
 }
 $row = $req->fetch_assoc();
-if (strtolower(trim((string) ($row['status'] ?? ''))) !== 'pending') {
+if (!in_array(strtolower(trim((string) ($row['status'] ?? ''))), ['pending', 'auto_assigned'], true)) {
     $conn->close();
     echo json_encode(['ok' => false, 'message' => 'Request already assigned or cancelled']);
     exit;
@@ -91,7 +110,7 @@ if ((int)$row['department_id'] !== $hod_dept_id && !($my_staff_id > 0 && $req_as
 $staff_row = $conn->query("
     SELECT s.staff_id, s.user_id, u.department_id 
     FROM staff s 
-    LEFT JOIN users u ON u.id = s.user_id AND u.role = 'Specialist' 
+    LEFT JOIN users u ON u.id = s.user_id AND u.role IN ('Specialist', 'Centre Head', 'Department Head', 'Counsellor')
     WHERE s.staff_id = " . $staff_id . " 
     LIMIT 1
 ");

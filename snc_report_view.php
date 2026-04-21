@@ -202,10 +202,10 @@ if ($athlete_mode) {
                reg.level AS registration_level
         FROM snc_session_reports sr
         INNER JOIN registrations reg ON reg.id = sr.athlete_id
-        WHERE sr.id = ? AND sr.specialist_id = ?
+        WHERE sr.id = ?
         LIMIT 1
     ");
-    $rq->bind_param('ii', $report_id, $staff_id);
+    $rq->bind_param('i', $report_id);
     $rq->execute();
     $report = $rq->get_result()->fetch_assoc();
     $rq->close();
@@ -214,6 +214,19 @@ if ($athlete_mode) {
         header('Location: specialist_dashboard.php#specialist');
         exit;
     }
+
+    $report_dept_id = (int) ($report['department_id'] ?? 0);
+    if ($report_dept_id <= 0) {
+        [$report_dept_id] = dept_session_resolve_department($conn, (int) ($report['athlete_id'] ?? 0), (int) ($report['specialist_id'] ?? 0), (int) ($report['appointment_id'] ?? 0));
+    }
+    $is_report_owner = ((int) $report['specialist_id'] === $staff_id);
+    $is_hod_report_view = dept_session_user_is_hod_of_department($conn, $user_id, $report_dept_id);
+    if (!$is_report_owner && !$is_hod_report_view) {
+        $conn->close();
+        header('Location: specialist_dashboard.php#specialist');
+        exit;
+    }
+
     $dept_name = '';
     $dept_id = (int) ($report['department_id'] ?? 0);
     if ($dept_id > 0) {
@@ -238,9 +251,9 @@ if ($athlete_mode) {
 
     $athlete_id = (int) ($report['athlete_id'] ?? 0);
     $ctx_type = 'snc_session_report';
-    $can_edit_report = report_edit_has_active_grant($conn, $user_id, $ctx_type, $report_id);
+    $can_edit_report = $is_report_owner && report_edit_has_active_grant($conn, $user_id, $ctx_type, $report_id);
     $pending_edit_request = report_edit_has_pending_request($conn, $user_id, $ctx_type, $report_id);
-    $show_request_edit_access = !$can_edit_report && !$pending_edit_request;
+    $show_request_edit_access = $is_report_owner && !$can_edit_report && !$pending_edit_request;
     $back_url = 'snc_session_report.php?registration_id=' . $athlete_id . '&source=' . urlencode($source);
 
     $history = [];

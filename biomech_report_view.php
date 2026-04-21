@@ -2,6 +2,7 @@
 require_once __DIR__ . '/includes/session_init.php';
 require_once __DIR__ . '/includes/biomech_module.php';
 require_once __DIR__ . '/includes/report_edit_access.php';
+require_once __DIR__ . '/includes/department_session_helpers.php';
 
 if (!isset($_SESSION['is_logged_in']) || !rbac_user_is_specialist_equivalent()) {
     header("Location: login.html");
@@ -36,8 +37,8 @@ if (strpos($dept, 'biomech') === false) {
 
 $case = null;
 if ($case_id > 0) {
-    $q = $conn->prepare("SELECT bc.*, r.full_name AS athlete_name FROM biomech_cases bc INNER JOIN registrations r ON r.id = bc.athlete_id WHERE bc.id = ? AND bc.specialist_id = ? LIMIT 1");
-    $q->bind_param("ii", $case_id, $staff_id);
+    $q = $conn->prepare("SELECT bc.*, r.full_name AS athlete_name FROM biomech_cases bc INNER JOIN registrations r ON r.id = bc.athlete_id WHERE bc.id = ? LIMIT 1");
+    $q->bind_param("i", $case_id);
     $q->execute();
     $case = $q->get_result()->fetch_assoc();
     $q->close();
@@ -53,6 +54,21 @@ if ($case_id > 0) {
 }
 
 if (!$case) {
+    $conn->close();
+    header("Location: specialist_dashboard.php#specialist");
+    exit;
+}
+
+$is_case_owner = ((int)($case['specialist_id'] ?? 0) === $staff_id);
+$is_hod_case_view = false;
+foreach (dept_session_get_staff_mapped_departments($conn, (int)($case['specialist_id'] ?? 0)) as $case_department) {
+    if (dept_session_kind_matches_name('biomech', (string)($case_department['name'] ?? ''))
+        && dept_session_user_is_hod_of_department($conn, $user_id, (int)($case_department['id'] ?? 0))) {
+        $is_hod_case_view = true;
+        break;
+    }
+}
+if (!$is_case_owner && !$is_hod_case_view) {
     $conn->close();
     header("Location: specialist_dashboard.php#specialist");
     exit;
@@ -75,9 +91,9 @@ if (!is_array($tech_j)) $tech_j = [];
 
 $report_ctx_biomech = 'biomech_case';
 report_edit_ensure_tables($conn);
-$can_edit_report = ($report !== null) && report_edit_has_active_grant($conn, $user_id, $report_ctx_biomech, $case_id);
+$can_edit_report = $is_case_owner && ($report !== null) && report_edit_has_active_grant($conn, $user_id, $report_ctx_biomech, $case_id);
 $pending_edit_request = ($report !== null) && report_edit_has_pending_request($conn, $user_id, $report_ctx_biomech, $case_id);
-$show_request_edit_access = ($report !== null) && !$can_edit_report && !$pending_edit_request;
+$show_request_edit_access = $is_case_owner && ($report !== null) && !$can_edit_report && !$pending_edit_request;
 
 $conn->close();
 

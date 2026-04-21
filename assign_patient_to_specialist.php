@@ -35,22 +35,46 @@ if ($conn->connect_error) {
     exit;
 }
 
-$has_hod = $conn->query("SHOW COLUMNS FROM users LIKE 'is_hod'")->num_rows > 0;
 $has_dept = $conn->query("SHOW COLUMNS FROM users LIKE 'department_id'")->num_rows > 0;
-$stmt = $conn->prepare("SELECT is_hod, department_id FROM users WHERE id = ? AND role = 'Specialist'");
+$stmt = $conn->prepare("SELECT is_hod, department_id, role FROM users WHERE id = ? AND role IN ('Specialist', 'Centre Head', 'Department Head')");
 $stmt->bind_param("i", $user_id);
 $stmt->execute();
 $u = $stmt->get_result()->fetch_assoc();
 $stmt->close();
-if (!$u || !$has_hod || empty($u['is_hod'])) {
-    $conn->close();
-    echo json_encode(['ok' => false, 'message' => 'Only HOD can assign patients to specialists']);
-    exit;
-}
 
 $hod_dept_id = (int)($_POST['hod_dept_id'] ?? 0);
 if ($hod_dept_id <= 0) {
+    $hod_dept_id = (int)($_SESSION['active_hod_dept_id'] ?? 0);
+}
+if ($hod_dept_id <= 0) {
     $hod_dept_id = $has_dept ? (int)($u['department_id'] ?? 0) : 0;
+}
+
+$is_hod_authorized = false;
+if ($u) {
+    $role = (string)($u['role'] ?? '');
+    if (!empty($u['is_hod']) && (string)$u['is_hod'] !== '0') {
+        $is_hod_authorized = true;
+    } elseif ($role === 'Department Head' || $role === 'Centre Head') {
+        $is_hod_authorized = true;
+    }
+}
+if (!$is_hod_authorized && $hod_dept_id > 0) {
+    $map_table = $conn->query("SHOW TABLES LIKE 'user_department_mapping'");
+    if ($map_table && $map_table->num_rows > 0) {
+        $map_stmt = $conn->prepare("SELECT 1 FROM user_department_mapping WHERE user_id = ? AND department_id = ? AND is_hod = 1 LIMIT 1");
+        if ($map_stmt) {
+            $map_stmt->bind_param("ii", $user_id, $hod_dept_id);
+            $map_stmt->execute();
+            $is_hod_authorized = (bool)$map_stmt->get_result()->fetch_assoc();
+            $map_stmt->close();
+        }
+    }
+}
+if (!$is_hod_authorized) {
+    $conn->close();
+    echo json_encode(['ok' => false, 'message' => 'Only HOD can assign patients to specialists']);
+    exit;
 }
 
 $reg = $conn->query("SELECT id, allotted_department_id, referred_to_department_id FROM registrations WHERE id = $registration_id AND LOWER(TRIM(COALESCE(category,''))) != 'intern' LIMIT 1");
