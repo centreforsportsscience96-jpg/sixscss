@@ -116,6 +116,7 @@ function it_nav_tab($label, $tab_id, $is_active, $icon = '') {
         <?php it_nav_link('Forms', 'it_joining_form.php', $it_nav_active === 'joining_form', '📋'); ?>
         <?php it_nav_link('Billing', 'it_billing.php', $it_nav_active === 'it_billing', '💰'); ?>
         <?php it_nav_link('Attendance Registry', 'it_attendance.php', $it_nav_active === 'attendance', '📅'); ?>
+        <?php it_nav_link('Inventory', 'user_inventory.php', $it_nav_active === 'inventory', '📦'); ?>
 
         <p class="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] px-4 mt-6 mb-2">Staff Utility</p>
         <?php it_nav_link('My Attendance', 'it_my_attendance.php', $it_nav_active === 'my_attendance', '📋'); ?>

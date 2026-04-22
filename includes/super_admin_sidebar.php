@@ -72,6 +72,9 @@ $dashboard_href = $sidebar_role === 'Director' ? 'director_dashboard.php' : 'sup
             <a href="super_admin_revenue.php" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'revenue' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
                 💰 Revenue
             </a>
+            <a href="user_inventory.php" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'inventory' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
+                📦 Inventory
+            </a>
         </div>
     </nav>
 

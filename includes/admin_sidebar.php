@@ -89,7 +89,13 @@ if (!isset($admin_has_internship_coordinator)) {
         <a href="billing.php" class="block px-4 py-3 <?php echo $nav_active === 'billing' ? 'bg-blue-100 text-[#005af5] font-bold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?> rounded-lg transition text-sm">
             💰 Billing
         </a>
-        <a href="frontdesk_inventory.php" class="block px-4 py-3 <?php echo $nav_active === 'inventory' ? 'bg-blue-100 text-[#005af5] font-bold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?> rounded-lg transition text-sm">
+        <?php 
+            $inventory_url = 'frontdesk_inventory.php';
+            if (in_array($active_role, ['Super Admin', 'IT Support', 'Director'], true) || (function_exists('rbac_is_super_user_admin_view') && rbac_is_super_user_admin_view())) {
+                $inventory_url = 'user_inventory.php';
+            }
+        ?>
+        <a href="<?php echo $inventory_url; ?>" class="block px-4 py-3 <?php echo $nav_active === 'inventory' ? 'bg-blue-100 text-[#005af5] font-bold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?> rounded-lg transition text-sm">
             📦 Inventory
         </a>
         <a href="frontdesk_appointment_requests.php" class="block px-4 py-3 <?php echo $nav_active === 'appt_requests' ? 'bg-blue-100 text-[#005af5] font-bold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?> rounded-lg transition text-sm">
