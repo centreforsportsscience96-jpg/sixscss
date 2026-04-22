@@ -1,0 +1,221 @@
+<?php
+require_once __DIR__ . '/includes/session_init.php';
+
+if (!isset($_SESSION['is_logged_in'])) {
+    header('Location: login.html');
+    exit;
+}
+
+$effective_role = rbac_session_effective_role();
+$user_id = (int)$_SESSION['user_id'];
+
+// Database connection
+$servername = 'localhost';
+$db_user = 'ilitmysport_admin';
+$db_pass = 'CSSsixs@123';
+$dbname = 'ilitmysport_sportdb';
+$conn = new mysqli($servername, $db_user, $db_pass, $dbname);
+if ($conn->connect_error) {
+    die('Database Connection Failed.');
+}
+
+// Create table if not exists (just in case)
+$conn->query("CREATE TABLE IF NOT EXISTS it_tickets (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    user_role VARCHAR(100) NOT NULL,
+    subject VARCHAR(255) NOT NULL,
+    reason TEXT NOT NULL,
+    status ENUM('Pending', 'Completed') DEFAULT 'Pending',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT fk_it_tickets_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    INDEX idx_status (status),
+    INDEX idx_user (user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+// Handle AJAX submission
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'raise_ticket') {
+    $subject = trim((string)($_POST['subject'] ?? ''));
+    $reason = trim((string)($_POST['reason'] ?? ''));
+    
+    if ($subject === '' || $reason === '') {
+        echo json_encode(['success' => false, 'error' => 'Please fill all fields.']);
+        exit;
+    }
+    
+    $stmt = $conn->prepare("INSERT INTO it_tickets (user_id, user_role, subject, reason) VALUES (?, ?, ?, ?)");
+    $stmt->bind_param("isss", $user_id, $effective_role, $subject, $reason);
+    if ($stmt->execute()) {
+        echo json_encode(['success' => true]);
+    } else {
+        echo json_encode(['success' => false, 'error' => 'Failed to raise ticket.']);
+    }
+    $stmt->close();
+    exit;
+}
+
+// Determine which sidebar to use
+$sidebar_file = 'includes/admin_sidebar.php'; // Default
+if ($effective_role === 'Director') {
+    $sidebar_file = 'includes/director_sidebar.php';
+} elseif ($effective_role === 'Super Admin') {
+    $sidebar_file = 'includes/super_admin_sidebar.php';
+} elseif (rbac_user_is_specialist_equivalent($effective_role)) {
+    $sidebar_file = 'includes/specialist_sidebar.php';
+}
+
+$nav_active = 'it_tickets';
+
+// Fetch tickets for this user
+$tickets = [];
+$res = $conn->query("SELECT * FROM it_tickets WHERE user_id = $user_id ORDER BY created_at DESC");
+if ($res) {
+    while ($row = $res->fetch_assoc()) {
+        $tickets[] = $row;
+    }
+}
+?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IT Tickets | Sports Science Engine</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Outfit', sans-serif; background: #f8fafc; }
+        .card { background: rgba(255, 255, 255, 0.8); backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.5); border-radius: 24px; }
+        .btn-blue { background: linear-gradient(135deg, #005af5 0%, #0035b8 100%); color: white; transition: all 0.3s ease; }
+        .btn-blue:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(0, 90, 245, 0.25); }
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #f1f5f9; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+    </style>
+</head>
+<body class="text-slate-800 antialiased flex h-screen overflow-hidden">
+    
+    <?php require $sidebar_file; ?>
+
+    <main class="flex-1 overflow-y-auto custom-scrollbar p-6 lg:p-10 relative">
+        <!-- Background Decorations -->
+        <div class="fixed top-0 right-0 w-96 h-96 bg-blue-50/50 rounded-full blur-3xl -z-10 -mr-48 -mt-48"></div>
+        <div class="fixed bottom-0 left-0 w-96 h-96 bg-purple-50/50 rounded-full blur-3xl -z-10 -ml-48 -mb-48"></div>
+
+        <div class="max-w-6xl mx-auto">
+            <!-- Header Section -->
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-10">
+                <div>
+                    <h1 class="text-4xl font-black text-slate-800 tracking-tight">IT Support Tickets</h1>
+                    <p class="text-sm font-bold text-slate-400 uppercase tracking-[0.2em] mt-2">Report technical issues directly to IT</p>
+                </div>
+                <button onclick="document.getElementById('ticket-modal').classList.remove('hidden')" class="btn-blue px-8 py-4 rounded-2xl font-bold text-sm flex items-center gap-3 shadow-xl shadow-blue-500/20">
+                    <span class="text-xl">🎫</span> Raise New Ticket
+                </button>
+            </div>
+
+            <!-- Tickets List -->
+            <div class="card p-6 lg:p-8">
+                <div class="flex items-center gap-3 mb-8">
+                    <div class="w-2 h-8 bg-blue-500 rounded-full"></div>
+                    <h2 class="text-xl font-bold text-slate-800">Your Ticket History</h2>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-50 text-slate-500 text-[11px] font-bold uppercase tracking-wider border-y border-slate-100">
+                                <th class="px-6 py-4">Date</th>
+                                <th class="px-6 py-4">Subject</th>
+                                <th class="px-6 py-4">Reason</th>
+                                <th class="px-6 py-4">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            <?php foreach ($tickets as $t): ?>
+                            <tr class="hover:bg-slate-50/50 transition-colors">
+                                <td class="px-6 py-5 text-sm text-slate-500"><?php echo date('d M Y, h:i A', strtotime($t['created_at'])); ?></td>
+                                <td class="px-6 py-5">
+                                    <div class="text-sm font-bold text-slate-800"><?php echo htmlspecialchars($t['subject']); ?></div>
+                                </td>
+                                <td class="px-6 py-5">
+                                    <p class="text-sm text-slate-600 max-w-md"><?php echo nl2br(htmlspecialchars($t['reason'])); ?></p>
+                                </td>
+                                <td class="px-6 py-5">
+                                    <?php if ($t['status'] === 'Completed'): ?>
+                                        <span class="px-3 py-1 bg-emerald-50 text-emerald-600 text-[10px] font-black uppercase rounded-full border border-emerald-100">Completed</span>
+                                    <?php else: ?>
+                                        <span class="px-3 py-1 bg-amber-50 text-amber-600 text-[10px] font-black uppercase rounded-full border border-amber-100">Pending</span>
+                                    <?php endif; ?>
+                                </td>
+                            </tr>
+                            <?php endforeach; ?>
+                            <?php if (empty($tickets)): ?>
+                            <tr>
+                                <td colspan="4" class="px-6 py-10 text-center text-slate-400 text-sm italic">No tickets raised yet.</td>
+                            </tr>
+                            <?php endif; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Raise Ticket Modal -->
+    <div id="ticket-modal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
+        <div class="bg-white rounded-[32px] w-full max-w-lg shadow-2xl overflow-hidden animate-in fade-in zoom-in duration-200">
+            <div class="p-8 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
+                <div>
+                    <h3 class="font-black text-xl text-slate-800">Raise IT Ticket</h3>
+                    <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-1">Provide details of the technical issue</p>
+                </div>
+                <button onclick="document.getElementById('ticket-modal').classList.add('hidden')" class="w-10 h-10 rounded-full flex items-center justify-center hover:bg-slate-200 text-slate-400 transition-colors">&times;</button>
+            </div>
+            
+            <form id="ticket-form" class="p-8 space-y-6">
+                <input type="hidden" name="action" value="raise_ticket">
+                <div>
+                    <label class="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">Issue Subject</label>
+                    <input required type="text" name="subject" class="w-full bg-slate-50 border border-slate-200 rounded-2xl px-5 py-4 text-sm focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 outline-none transition-all" placeholder="e.g. Login issue, Page error">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">Detailed Reason</label>
+                    <textarea required name="reason" rows="4" class="w-full bg-slate-50 border border-slate-200 rounded-2xl px-5 py-4 text-sm focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 outline-none transition-all resize-none" placeholder="Explain the problem in detail..."></textarea>
+                </div>
+                
+                <div class="pt-4">
+                    <button type="submit" class="w-full btn-blue py-5 rounded-2xl font-black text-sm uppercase tracking-widest shadow-xl shadow-blue-500/30">Send Ticket</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        document.getElementById('ticket-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const formData = new FormData(this);
+            
+            fetch('it_tickets.php', {
+                method: 'POST',
+                body: formData
+            })
+            .then(r => r.json())
+            .then(data => {
+                if (data.success) {
+                    alert('Ticket raised successfully!');
+                    location.reload();
+                } else {
+                    alert('Error: ' + (data.error || 'Unknown error'));
+                }
+            })
+            .catch(err => {
+                console.error(err);
+                alert('An error occurred. Please try again.');
+            });
+        });
+    </script>
+</body>
+</html>
+<?php $conn->close(); ?>

@@ -7,6 +7,7 @@ $it_nav_active = $it_nav_active ?? '';
 $it_on_dashboard = !empty($it_on_dashboard);
 
 $it_pending_report_requests = 0;
+$it_pending_tickets = 0;
 if (!isset($it_skip_request_count) && isset($_SESSION['is_logged_in'])) {
     $it_role_sidebar = function_exists('rbac_session_effective_role') ? rbac_session_effective_role() : (string)($_SESSION['role'] ?? '');
     if ($it_role_sidebar === 'IT Support' || $it_role_sidebar === 'Super Admin') {
@@ -15,6 +16,14 @@ if (!isset($it_skip_request_count) && isset($_SESSION['is_logged_in'])) {
         if (!$it_count_conn->connect_error) {
             $it_count_conn->set_charset('utf8mb4');
             $it_pending_report_requests = report_edit_count_pending_it($it_count_conn);
+            
+            // Count pending IT tickets
+            $tr = $it_count_conn->query("SELECT COUNT(*) as cnt FROM it_tickets WHERE status = 'Pending'");
+            if ($tr) {
+                $tr_row = $tr->fetch_assoc();
+                $it_pending_tickets = (int)($tr_row['cnt'] ?? 0);
+            }
+            
             $it_count_conn->close();
         }
     }
@@ -71,6 +80,28 @@ function it_nav_tab($label, $tab_id, $is_active, $icon = '') {
     <nav class="p-6 space-y-1.5 flex-1 min-h-0 overflow-y-auto custom-scrollbar">
         <p class="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] px-4 mb-2">Overview</p>
         <?php it_nav_link('Dashboard', 'it_main_dashboard.php', $it_nav_active === 'overview', '📈'); ?>
+        
+        <?php
+        $ticket_label = 'Tickets Raised';
+        $ticket_base = "flex items-center justify-between px-4 py-3 rounded-xl transition-all text-sm font-semibold";
+        if ($it_nav_active === 'it_tickets') {
+            $ticket_class = $ticket_base . ' bg-blue-100 text-blue-600 font-bold shadow-sm shadow-blue-500/10';
+        } else {
+            $ticket_class = $ticket_base . ' text-slate-500 hover:text-blue-600 hover:bg-blue-50';
+        }
+        ?>
+        <a href="it_support_tickets.php" class="<?php echo $ticket_class; ?>">
+            <div class="flex items-center gap-3">
+                <span class="text-lg">🎫</span>
+                <span><?php echo $ticket_label; ?></span>
+            </div>
+            <?php if ($it_pending_tickets > 0): ?>
+                <span class="relative flex h-5 w-5">
+                    <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
+                    <span class="relative inline-flex items-center justify-center rounded-full h-5 w-5 bg-red-600 text-white text-[10px] font-bold"><?php echo $it_pending_tickets; ?></span>
+                </span>
+            <?php endif; ?>
+        </a>
 
         <p class="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] px-4 mt-6 mb-2">Communications</p>
         <?php it_nav_link('Messages', 'internal_messages.php', $it_nav_active === 'messages', '📨'); ?>

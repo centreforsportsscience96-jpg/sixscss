@@ -98,6 +98,9 @@ if (!isset($admin_has_internship_coordinator)) {
         <a href="<?php echo $inventory_url; ?>" class="block px-4 py-3 <?php echo $nav_active === 'inventory' ? 'bg-blue-100 text-[#005af5] font-bold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?> rounded-lg transition text-sm">
             📦 Inventory
         </a>
+        <a href="it_tickets.php" class="block px-4 py-3 <?php echo $nav_active === 'it_tickets' ? 'bg-blue-100 text-[#005af5] font-bold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?> rounded-lg transition text-sm">
+            🎫 IT Tickets
+        </a>
         <a href="frontdesk_appointment_requests.php" class="block px-4 py-3 <?php echo $nav_active === 'appt_requests' ? 'bg-blue-100 text-[#005af5] font-bold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?> rounded-lg transition text-sm">
             📋 Booked Appointments
         </a>

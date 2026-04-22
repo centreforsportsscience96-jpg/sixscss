@@ -73,6 +73,9 @@ $director_projects_href = 'director_projects.php?v=' . (is_file(__DIR__ . '/../d
             <a href="<?php echo htmlspecialchars($director_projects_href); ?>" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'projects' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
                 📂 Projects
             </a>
+            <a href="it_tickets.php" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'it_tickets' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
+                🎫 IT Tickets
+            </a>
         </div>
     </nav>
 

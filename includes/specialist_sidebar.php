@@ -118,6 +118,10 @@ if ($is_super_user_specialist && $current_hod_department_id > 0) {
             <span class="text-lg">🧪</span> Projects
         </a>
 
+        <a href="it_tickets.php" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'it_tickets' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
+            <span class="text-lg">🎫</span> IT Tickets
+        </a>
+
         <a href="internal_messages.php" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'messages' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
             <span class="text-lg">📨</span> Messages
         </a>
