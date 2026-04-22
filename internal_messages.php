@@ -103,89 +103,32 @@ $nav_active_class = 'block px-4 py-3 bg-blue-100 text-[#005af5] font-semibold ro
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
     <?php if ($effective_role === 'Centre Head'): ?>
-        <?php
-        $nav_active = 'messages';
-        require __DIR__ . '/includes/centre_head_context_sidebar.php';
-        ?>
+        <?php $nav_active = 'messages'; include __DIR__ . '/includes/centre_head_context_sidebar.php'; ?>
     <?php elseif (rbac_user_is_specialist_equivalent($effective_role)): ?>
-        <?php
-        $nav_active = 'messages';
-        require __DIR__ . '/includes/specialist_sidebar.php';
-        ?>
+        <?php $nav_active = 'messages'; include __DIR__ . '/includes/specialist_sidebar.php'; ?>
     <?php elseif (rbac_user_is_admin_equivalent($effective_role)): ?>
-        <?php
-        $nav_active = 'messages';
-        require __DIR__ . '/includes/admin_sidebar.php';
-        ?>
+        <?php $nav_active = 'messages'; include __DIR__ . '/includes/admin_sidebar.php'; ?>
     <?php elseif ($effective_role === 'IT Support'): ?>
-        <?php
-        $it_nav_active = 'messages';
-        $it_on_dashboard = false;
-        require __DIR__ . '/includes/it_sidebar.php';
-        ?>
+        <?php $it_nav_active = 'messages'; include __DIR__ . '/includes/it_sidebar.php'; ?>
+    <?php elseif ($effective_role === 'Super Admin'): ?>
+        <?php $nav_active = 'messages'; include __DIR__ . '/includes/super_admin_sidebar.php'; ?>
+    <?php elseif ($effective_role === 'Director'): ?>
+        <?php $nav_active = 'messages'; include __DIR__ . '/includes/director_sidebar.php'; ?>
     <?php else: ?>
-    <div id="sidebar-backdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 hidden md:hidden"></div>
-    <aside id="mobile-sidebar" class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-xl z-50 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 md:z-10 md:shadow-sm transition duration-300 ease-in-out flex flex-col flex-shrink-0 min-h-0 overflow-hidden">
-        <div class="p-6 border-b border-white/50">
-            <div class="text-xl font-bold tracking-wider flex items-center gap-2">
-                <span class="text-blue-500 text-2xl">⚡</span> Sports Science Engine
+        <div id="sidebar-backdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 hidden md:hidden"></div>
+        <aside id="mobile-sidebar" class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-xl z-50 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 md:z-10 md:shadow-sm transition duration-300 ease-in-out flex flex-col flex-shrink-0 min-h-0 overflow-hidden">
+            <div class="p-6 border-b border-white/50">
+                <div class="text-xl font-bold tracking-wider flex items-center gap-2">
+                    <span class="text-blue-500 text-2xl">⚡</span> Sports Science Engine
+                </div>
             </div>
-            <p class="text-xs text-slate-500 mt-2">Logged in as: <span class="text-blue-400 font-bold"><?php 
-                $display_role = $role;
-                if (in_array($role, ['Admin', 'Front Desk', 'Frontdesk', 'Admin/Frontdesk', 'Specialist'], true)) {
-                    $display_role = 'Admin / Front Desk';
-                }
-                echo htmlspecialchars($display_role); 
-            ?></span></p>
-        </div>
-        <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
-            <?php
-            $is_it = ($role === 'IT Support' || $role === 'Super Admin');
-            $is_admin = ($effective_role === 'Admin');
-            $is_super_admin = ($role === 'Super Admin');
-            $is_it_support = ($role === 'IT Support');
-
-            if ($is_super_admin):
-            ?>
-                <a href="super_admin_dashboard.php" class="<?php echo $nav_link_class; ?>">🏠 Users & Access</a>
-                <a href="super_admin_staff_attendance.php" class="<?php echo $nav_link_class; ?>">📅 Staff Attendance</a>
-                <a href="my_profile.php" class="<?php echo $nav_link_class; ?>">👤 My Profile</a>
-                <a href="central_scheduler.php" class="<?php echo $nav_link_class; ?>">📅 Scheduler</a>
-                <a href="super_admin_interns.php" class="<?php echo $nav_link_class; ?>">🎓 Interns</a>
-                <a href="super_admin_departments.php" class="<?php echo $nav_link_class; ?>">🏢 Departments</a>
-                <a href="super_admin_coach_colleges.php" class="<?php echo $nav_link_class; ?>">🏫 Organization</a>
-                <a href="super_admin_branches.php" class="<?php echo $nav_link_class; ?>">🏢 Branches</a>
-                <a href="super_admin_revenue.php" class="<?php echo $nav_link_class; ?>">💰 Revenue</a>
-                <a href="internal_messages.php" class="<?php echo $nav_active_class; ?>">📨 Messages & Notifications</a>
-            <?php elseif ($is_it_support): ?>
-                <a href="internal_messages.php" class="<?php echo $nav_active_class; ?>">📨 Messages &amp; Notifications</a>
-                <a href="central_scheduler.php" class="<?php echo $nav_link_class; ?>">📅 Scheduler</a>
-                <a href="it_dashboard.php?tab=users" class="<?php echo $nav_link_class; ?>">👥 User &amp; Access</a>
-                <a href="it_athlete_visitors.php" class="<?php echo $nav_link_class; ?>">🏃 Onboard</a>
-                <a href="it_interns.php" class="<?php echo $nav_link_class; ?>">🎓 Interns</a>
-                <a href="it_joining_form.php" class="<?php echo $nav_link_class; ?>">📋 Forms</a>
-                <a href="it_attendance.php" class="<?php echo $nav_link_class; ?>">📅 Attendance</a>
-                <a href="it_dashboard.php?tab=packages" class="<?php echo $nav_link_class; ?>">📦 Master Data</a>
-                <a href="it_dashboard.php?tab=logs" class="<?php echo $nav_link_class; ?>">📋 System Logs</a>
-                <a href="it_my_attendance.php" class="<?php echo $nav_link_class; ?>">📋 My Attendance</a>
-            <?php elseif ($is_admin): ?>
-                <?php if ($admin_has_internship_coordinator): ?><a href="internship_coordinator.php" class="<?php echo $nav_link_class; ?>">🎓 Internship Coordinator</a><?php endif; ?>
-                <a href="admin_dashboard.php" class="<?php echo $nav_link_class; ?>">🏠 Dashboard Hub</a>
-                <a href="internal_messages.php" class="<?php echo $nav_active_class; ?>">📨 Messages &amp; Notifications</a>
-                <a href="admin_attendance.php" class="<?php echo $nav_link_class; ?>">📋 My Attendance</a>
-                <a href="my_profile.php" class="<?php echo $nav_link_class; ?>">👤 My Profile</a>
-                <a href="central_scheduler.php" class="<?php echo $nav_link_class; ?>">📅 Scheduler</a>
-                <a href="interns.php" class="<?php echo $nav_link_class; ?>">🎓 Interns</a>
-                <a href="billing.php" class="<?php echo $nav_link_class; ?>">💰 Billing</a>
-                <a href="frontdesk_inventory.php" class="<?php echo $nav_link_class; ?>">📦 Inventory</a>
-            <?php else: ?>
-                <a href="<?php echo htmlspecialchars($back_url); ?>" class="<?php echo $nav_link_class; ?>">← Back to Dashboard</a>
-            <?php endif; ?>
-        </nav>
-        <div class="p-4 border-t border-white/50">
-            <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
-        </div>
-    </aside>
+            <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
+                <a href="<?php echo htmlspecialchars($back_url); ?>" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">← Back to Dashboard</a>
+            </nav>
+            <div class="p-4 border-t border-white/50">
+                <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
+            </div>
+        </aside>
     <?php endif; ?>
 
     <main class="flex-1 flex flex-col overflow-hidden min-w-0">

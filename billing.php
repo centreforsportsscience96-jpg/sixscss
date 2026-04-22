@@ -422,7 +422,19 @@ function fmtMoney($n) {
     <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
     <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
 
-    <?php $nav_active = 'billing'; include __DIR__ . '/includes/admin_sidebar.php'; ?>
+    <?php
+    $nav_active = 'billing';
+    if ($active_role === 'Super Admin') {
+        include __DIR__ . '/includes/super_admin_sidebar.php';
+    } elseif ($active_role === 'Director') {
+        include __DIR__ . '/includes/director_sidebar.php';
+    } elseif ($active_role === 'IT Support') {
+        $it_nav_active = 'it_billing';
+        include __DIR__ . '/includes/it_sidebar.php';
+    } else {
+        include __DIR__ . '/includes/admin_sidebar.php';
+    }
+    ?>
 
     <main class="flex-1 flex flex-col overflow-hidden">
 <header class="bg-transparent z-10 relative p-6 flex justify-between items-center">

@@ -54,6 +54,9 @@ $dashboard_href = $sidebar_role === 'Director' ? 'director_dashboard.php' : 'sup
         <a href="super_admin_leave_requests.php" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'leave_requests' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
             📋 Leave requests
         </a>
+        <a href="internal_messages.php" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'messages' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
+            📨 Messages
+        </a>
 
         <div class="pt-4 mt-4 border-t border-white/50">
             <p class="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] px-4 mb-2">Management</p>

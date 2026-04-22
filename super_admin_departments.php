@@ -146,22 +146,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_department']))
     }
 }
 
-// Update Department Durations
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_durations'])) {
-    $dept_id = (int)($_POST['dept_id'] ?? 0);
-    $session_dur = (int)($_POST['session_duration'] ?? 30);
-    $break_dur = (int)($_POST['break_duration'] ?? 5);
-    if ($dept_id > 0) {
-        $stmt = $conn->prepare("UPDATE departments SET session_duration = ?, break_duration = ? WHERE id = ?");
-        $stmt->bind_param("iii", $session_dur, $break_dur, $dept_id);
-        if ($stmt->execute()) {
-            $success_msg = "Durations updated.";
-        } else {
-            $error_msg = "Could not update durations.";
-        }
-        $stmt->close();
-    }
-}
 
 // Ensure "IT Support" department ID is fetched for user mapping
 $it_dept_row = $conn->query("SELECT id FROM departments WHERE name = 'IT Support' LIMIT 1");
@@ -253,60 +237,10 @@ $conn->close();
     <!-- Sidebar Backdrop -->
     <div id="sidebar-backdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 hidden md:hidden"></div>
 
-    <!-- Combined Sidebar -->
-    <aside id="mobile-sidebar" class="w-64 bg-white/80 backdrop-blur-2xl border-r border-white/50 shadow-sm z-50 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 transition-transform duration-300 ease-in-out flex flex-col flex-shrink-0 min-h-0 overflow-hidden text-[#0a192f]">
-        <div class="p-8 border-b border-white/50">
-            <div class="flex items-center gap-3">
-                <div class="w-10 h-10 bg-[#005af5] rounded-xl flex items-center justify-center text-white font-black text-xl shadow-lg shadow-blue-500/20">C</div>
-                <div>
-                    <p class="font-black text-slate-800 tracking-tight leading-tight text-sm">Sports Science Engine</p>
-                    <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-0.5"><?php echo rbac_session_effective_role() === 'Director' ? 'Director Dashboard' : 'Super Admin Dashboard'; ?></p>
-                </div>
-            </div>
-        </div>
-
-        <nav class="p-6 space-y-1.5 flex-1 min-h-0 overflow-y-auto custom-scrollbar">
-            <p class="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] px-4 mb-2">Main Menu</p>
-            <a href="<?php echo htmlspecialchars(rbac_super_admin_area_dashboard_href()); ?>" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm">
-                🏠 Dashboard
-            </a>
-            <a href="super_admin_staff_attendance.php" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm">
-                📋 Staff Attendance
-            </a>
-            <a href="super_admin_my_attendance.php" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm">
-                🗓️ My Attendance
-            </a>
-            <a href="my_profile.php" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm">
-                👤 My Profile
-            </a>
-            <a href="central_scheduler.php" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm">
-                📅 Scheduler
-            </a>
-
-            <div class="pt-4 mt-4 border-t border-white/50">
-                <p class="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] px-4 mb-2">Management</p>
-                <a href="super_admin_interns.php" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm">
-                    🎓 Interns
-                </a>
-                <a href="super_admin_departments.php" class="flex items-center gap-3 px-4 py-3 bg-blue-100 text-blue-600 font-bold rounded-xl transition-all text-sm">
-                    🏢 Departments
-                </a>
-                <a href="super_admin_coach_colleges.php" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm">
-                    🏫 Organization
-                </a>
-                <a href="super_admin_branches.php" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm">
-                    📍 Branches
-                </a>
-                <a href="super_admin_revenue.php" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm">
-                    💰 Revenue
-                </a>
-            </div>
-        </nav>
-
-        <div class="p-6 border-t border-white/50">
-            <a href="login.html" class="flex items-center justify-center gap-2 w-full text-center px-4 py-3 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/20 rounded-xl transition-all font-bold text-xs uppercase tracking-widest">Logout</a>
-        </div>
-    </aside>
+    <?php 
+    $nav_active = 'departments';
+    include __DIR__ . '/includes/super_admin_sidebar.php'; 
+    ?>
 
     <main class="flex-1 flex flex-col overflow-hidden">
         <?php
@@ -324,15 +258,6 @@ $conn->close();
             <div class="mb-4 p-4 bg-red-900/30 border border-red-600/50 text-red-300 rounded-xl"><?php echo htmlspecialchars($error_msg); ?></div>
             <?php endif; ?>
 
-            <!-- Tab Navigation -->
-            <div class="flex gap-2 mb-6 bg-white/50 backdrop-blur-xl p-1.5 rounded-2xl border border-white/50 w-fit">
-                <button onclick="switchTab('management')" id="tab-btn-management" class="px-6 py-2.5 rounded-xl text-sm font-bold transition-all duration-300 bg-[#005af5] text-white shadow-lg shadow-blue-500/20">
-                    🏢 Management
-                </button>
-                <button onclick="switchTab('durations')" id="tab-btn-durations" class="px-6 py-2.5 rounded-xl text-sm font-bold transition-all duration-300 text-slate-500 hover:text-[#005af5] hover:bg-white">
-                    ⏱️ Session Duration
-                </button>
-            </div>
 
             <!-- Tab: Management -->
             <div id="tab-management" class="space-y-6">
@@ -477,71 +402,12 @@ $conn->close();
                 </div>
                 <?php endforeach; ?>
             </div> <!-- End of tab-management -->
-
-            <!-- Tab: Session Durations -->
-            <div id="tab-durations" class="hidden space-y-4">
-                <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl p-6">
-                    <h2 class="text-lg font-bold text-slate-800 mb-2">Session durations</h2>
-                    <p class="text-slate-500 text-sm mb-6">Manage session and break durations for all clinical departments and counselling. These values determine the time slots shown during booking.</p>
-                    
-                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                        <?php foreach ($dept_list as $dept): 
-                            $did = (int)$dept['id'];
-                            $sdur = (int)($dept['session_duration'] ?? 30);
-                            $bdur = (int)($dept['break_duration'] ?? 5);
-                        ?>
-                        <div class="bg-slate-50 rounded-2xl border border-slate-100 p-5 shadow-sm hover:shadow-md transition">
-                            <div class="flex justify-between items-start mb-4">
-                                <h3 class="font-bold text-slate-800"><?php echo htmlspecialchars($dept['name']); ?></h3>
-                                <span class="bg-blue-100 text-blue-600 text-[10px] font-black px-2 py-0.5 rounded-full uppercase">Interval: <?php echo $sdur + $bdur; ?>m</span>
-                            </div>
-                            <form method="post" class="space-y-4">
-                                <input type="hidden" name="update_durations" value="1">
-                                <input type="hidden" name="dept_id" value="<?php echo $did; ?>">
-                                <div>
-                                    <label class="block text-xs font-bold text-slate-400 uppercase tracking-widest mb-1.5">Session (mins)</label>
-                                    <input type="number" name="session_duration" value="<?php echo $sdur; ?>" required min="5" step="5" class="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm focus:border-blue-500 outline-none transition">
-                                </div>
-                                <div>
-                                    <label class="block text-xs font-bold text-slate-400 uppercase tracking-widest mb-1.5">Break (mins)</label>
-                                    <input type="number" name="break_duration" value="<?php echo $bdur; ?>" required min="0" step="1" class="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm focus:border-blue-500 outline-none transition">
-                                </div>
-                                <button type="submit" class="w-full bg-white hover:bg-blue-600 hover:text-white text-blue-600 border border-blue-600/30 font-bold py-2 rounded-xl text-xs transition shadow-sm">Save changes</button>
-                            </form>
-                        </div>
-                        <?php endforeach; ?>
-                    </div>
-                </div>
-            </div>
             <?php endif; ?>
         </div>
     </main>
 
     <!-- Mobile Sidebar Toggle Script -->
     <script>
-        function switchTab(tabName) {
-            const mgmtTab = document.getElementById('tab-management');
-            const durTab = document.getElementById('tab-durations');
-            const mgmtBtn = document.getElementById('tab-btn-management');
-            const durBtn = document.getElementById('tab-btn-durations');
-
-            if (tabName === 'management') {
-                mgmtTab.classList.remove('hidden');
-                durTab.classList.add('hidden');
-                mgmtBtn.classList.add('bg-[#005af5]', 'text-white', 'shadow-lg', 'shadow-blue-500/20');
-                mgmtBtn.classList.remove('text-slate-500');
-                durBtn.classList.remove('bg-[#005af5]', 'text-white', 'shadow-lg', 'shadow-blue-500/20');
-                durBtn.classList.add('text-slate-500');
-            } else {
-                mgmtTab.classList.add('hidden');
-                durTab.classList.remove('hidden');
-                durBtn.classList.add('bg-[#005af5]', 'text-white', 'shadow-lg', 'shadow-blue-500/20');
-                durBtn.classList.remove('text-slate-500');
-                mgmtBtn.classList.remove('bg-[#005af5]', 'text-white', 'shadow-lg', 'shadow-blue-500/20');
-                mgmtBtn.classList.add('text-slate-500');
-            }
-        }
-
         document.addEventListener('DOMContentLoaded', function() {
             var mobileMenuBtn = document.getElementById('mobile-menu-btn');
             var mobileSidebar = document.getElementById('mobile-sidebar');
