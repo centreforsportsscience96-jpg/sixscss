@@ -1,5 +1,7 @@
 <?php
 require_once __DIR__ . '/includes/session_init.php';
+require_once __DIR__ . '/includes/patient_package_helpers.php';
+require_once __DIR__ . '/includes/internship_certificate_data.php';
 
 rbac_require_director_dashboard();
 
@@ -34,6 +36,23 @@ if (!in_array($active_tab, $allowed_tabs, true)) {
 $selected_coach_email = strtolower(trim((string)($_GET['coach_email'] ?? '')));
 $selected_college_name = trim((string)($_GET['college'] ?? ''));
 $selected_company = trim((string)($_GET['company'] ?? ''));
+$org_modal_html = '';
+
+$registration_cols = [];
+$has_registrations_table = false;
+$chk_regs_schema = $conn->query("SHOW TABLES LIKE 'registrations'");
+if ($chk_regs_schema && $chk_regs_schema->num_rows > 0) {
+    $has_registrations_table = true;
+    $reg_cols_res = $conn->query("SHOW COLUMNS FROM registrations");
+    if ($reg_cols_res) {
+        while ($reg_col = $reg_cols_res->fetch_assoc()) {
+            $field = (string)($reg_col['Field'] ?? '');
+            if ($field !== '') {
+                $registration_cols[strtolower($field)] = $field;
+            }
+        }
+    }
+}
 
 $coaches = [];
 $coach_detail_rows = [];
@@ -74,29 +93,14 @@ if ($has_coach_registrations_table) {
     $coach_order_expr = isset($coach_cols['created_at']) ? "cr.`" . $coach_cols['created_at'] . "`" : "cr.id";
 
     $coach_stats_by_email = [];
-    $has_registrations_table = false;
-    $chk_regs = $conn->query("SHOW TABLES LIKE 'registrations'");
-    if ($chk_regs && $chk_regs->num_rows > 0) {
-        $has_registrations_table = true;
-    }
     if ($has_registrations_table) {
-        $reg_cols = [];
-        $reg_cols_res = $conn->query("SHOW COLUMNS FROM registrations");
-        if ($reg_cols_res) {
-            while ($reg_col = $reg_cols_res->fetch_assoc()) {
-                $reg_field = strtolower((string)($reg_col['Field'] ?? ''));
-                if ($reg_field !== '') {
-                    $reg_cols[$reg_field] = true;
-                }
-            }
-        }
-        if (isset($reg_cols['coach_email'])) {
+        if (isset($registration_cols['coach_email'])) {
             $sum_expr = "0";
-            if (isset($reg_cols['amount_paid'])) {
+            if (isset($registration_cols['amount_paid'])) {
                 $sum_expr = "COALESCE(SUM(CAST(NULLIF(NULLIF(TRIM(COALESCE(amount_paid,'')),''),'N/A') AS DECIMAL(12,2))), 0)";
             }
             $athlete_count_expr = "0";
-            if (isset($reg_cols['category'])) {
+            if (isset($registration_cols['category'])) {
                 $athlete_count_expr = "SUM(CASE WHEN LOWER(TRIM(COALESCE(category,''))) IN ('athlete','special_athlete') THEN 1 ELSE 0 END)";
             }
             $coach_stats_sql = "
@@ -153,7 +157,19 @@ if ($has_coach_registrations_table) {
 }
 
 if ($active_tab === 'coach' && $selected_coach_email !== '') {
-    $st = $conn->prepare("SELECT id, full_name, email, phone, category, sport_type, college, reg_date, COALESCE(amount_paid,'') AS amount_paid FROM registrations WHERE LOWER(TRIM(COALESCE(coach_email,''))) = ? ORDER BY reg_date DESC, id DESC");
+    $coach_detail_selects = [
+        "id",
+        ccc_registration_select_expr($registration_cols, 'full_name', 'full_name'),
+        ccc_registration_select_expr($registration_cols, 'email', 'email'),
+        ccc_registration_select_expr($registration_cols, 'phone', 'phone'),
+        ccc_registration_select_expr($registration_cols, 'category', 'category'),
+        ccc_registration_select_expr($registration_cols, 'sport_type', 'sport_type'),
+        ccc_registration_select_expr($registration_cols, 'college', 'college'),
+        ccc_registration_select_expr($registration_cols, 'reg_date', 'reg_date'),
+        ccc_registration_select_expr($registration_cols, 'package_selected', 'package_selected'),
+        ccc_registration_select_expr($registration_cols, 'amount_paid', 'amount_paid'),
+    ];
+    $st = $conn->prepare("SELECT " . implode(', ', $coach_detail_selects) . " FROM registrations WHERE LOWER(TRIM(COALESCE(coach_email,''))) = ? ORDER BY reg_date DESC, id DESC");
     if ($st) {
         $st->bind_param('s', $selected_coach_email);
         $st->execute();
@@ -293,11 +309,17 @@ if ($active_tab === 'company' && $selected_company !== '') {
     }
 }
 
-$conn->close();
-
 function ccc_money($amount)
 {
     return '₹' . number_format((float)$amount, 2);
+}
+function ccc_registration_select_expr(array $columns, string $column, string $alias, string $fallback = "''"): string
+{
+    if (!isset($columns[$column])) {
+        return $fallback . " AS `$alias`";
+    }
+
+    return "COALESCE(`" . $columns[$column] . "`, " . $fallback . ") AS `$alias`";
 }
 ?>
 <!DOCTYPE html>
@@ -314,6 +336,41 @@ function ccc_money($amount)
         ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
         ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
         * { -webkit-tap-highlight-color: transparent; }
+        .org-modal-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 9999;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+            background: rgba(15, 23, 42, 0.62);
+            backdrop-filter: blur(8px);
+        }
+        .org-modal-panel {
+            width: min(1120px, calc(100vw - 48px));
+            max-height: calc(100vh - 48px);
+            min-height: min(720px, calc(100vh - 48px));
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            background: #fff;
+            border-radius: 16px;
+            box-shadow: 0 25px 80px rgba(15, 23, 42, 0.35);
+        }
+        .org-modal-body {
+            flex: 1 1 auto;
+            min-height: 0;
+            overflow: auto;
+        }
+        @media (max-width: 640px) {
+            .org-modal-overlay { padding: 12px; }
+            .org-modal-panel {
+                width: calc(100vw - 24px);
+                max-height: calc(100vh - 24px);
+                min-height: calc(100vh - 24px);
+            }
+        }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
@@ -349,6 +406,7 @@ function ccc_money($amount)
                                         <th class="px-4 py-3 text-left">Institution</th>
                                         <th class="px-4 py-3 text-right">Registered Under</th>
                                         <th class="px-4 py-3 text-right">No. of Athletes</th>
+                                        <th class="px-4 py-3 text-center">Action</th>
                                     </tr>
                                 </thead>
                                 <tbody class="divide-y divide-slate-100">
@@ -365,45 +423,68 @@ function ccc_money($amount)
                                                 <td class="px-4 py-3 text-slate-600"><?php echo htmlspecialchars((string)($coach['institution_name'] ?? '—')); ?><?php echo !empty($coach['institution_type']) ? ' (' . htmlspecialchars((string)$coach['institution_type']) . ')' : ''; ?></td>
                                                 <td class="px-4 py-3 text-right font-bold text-slate-700"><?php echo (int)($coach['people_count'] ?? 0); ?></td>
                                                 <td class="px-4 py-3 text-right font-bold text-slate-700"><?php echo (int)($coach['athlete_count'] ?? 0); ?></td>
+                                                <td class="px-4 py-3 text-center">
+                                                    <a href="?tab=coach&amp;coach_email=<?php echo rawurlencode($email_key); ?>" class="inline-flex items-center justify-center px-3 py-1.5 text-xs font-bold text-blue-700 bg-blue-100 hover:bg-blue-200 rounded-lg transition-colors">
+                                                        View List
+                                                    </a>
+                                                </td>
                                             </tr>
                                         <?php endforeach; ?>
                                     <?php else: ?>
-                                        <tr><td colspan="5" class="px-4 py-10 text-center text-slate-400 font-semibold">No coach registrations found.</td></tr>
+                                        <tr><td colspan="6" class="px-4 py-10 text-center text-slate-400 font-semibold">No coach registrations found.</td></tr>
                                     <?php endif; ?>
                                 </tbody>
                             </table>
                         </div>
 
                         <?php if ($selected_coach_email !== ''): ?>
-                            <div class="mt-6 bg-slate-50 border border-slate-200 rounded-2xl p-5">
-                                <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
-                                    <h3 class="text-base font-black text-[#0a192f]">People registered under <?php echo htmlspecialchars($coach_detail_name !== '' ? $coach_detail_name : $selected_coach_email); ?></h3>
-                                    <div class="text-xs font-bold text-slate-500">Email: <?php echo htmlspecialchars($selected_coach_email); ?></div>
-                                </div>
-                                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-                                    <div class="bg-white border border-slate-200 rounded-xl p-4"><p class="text-xs text-slate-500 font-bold uppercase tracking-wider">Total People</p><p class="text-2xl font-black text-slate-800 mt-1"><?php echo $coach_detail_count; ?></p></div>
-                                    <div class="bg-white border border-slate-200 rounded-xl p-4"><p class="text-xs text-slate-500 font-bold uppercase tracking-wider">Total Collection</p><p class="text-2xl font-black text-emerald-700 mt-1"><?php echo ccc_money($coach_detail_collection); ?></p></div>
-                                </div>
-                                <div class="overflow-x-auto border border-slate-200 rounded-xl bg-white">
+                            <?php ob_start(); ?>
+                            <div data-org-modal class="org-modal-overlay">
+                                <div class="org-modal-panel">
+                                    <div class="p-5 border-b border-slate-200 flex justify-between items-center bg-slate-50/80">
+                                        <div>
+                                            <h3 class="text-lg font-black text-[#0a192f]">Athletes under <?php echo htmlspecialchars($coach_detail_name !== '' ? $coach_detail_name : $selected_coach_email); ?></h3>
+                                            <div class="text-xs font-bold text-slate-500 mt-1">Email: <?php echo htmlspecialchars($selected_coach_email); ?></div>
+                                        </div>
+                                        <a href="?tab=coach" class="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-200 rounded-full transition-colors focus:outline-none">
+                                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                                        </a>
+                                    </div>
+                                    <div class="org-modal-body p-5 bg-slate-50/30">
+                                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-5">
+                                            <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm"><p class="text-xs text-slate-500 font-bold uppercase tracking-wider">Total Athletes</p><p class="text-2xl font-black text-slate-800 mt-1"><?php echo $coach_detail_count; ?></p></div>
+                                            <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm"><p class="text-xs text-slate-500 font-bold uppercase tracking-wider">Total Collection</p><p class="text-2xl font-black text-emerald-700 mt-1"><?php echo ccc_money($coach_detail_collection); ?></p></div>
+                                        </div>
+                                        <div class="overflow-x-auto border border-slate-200 rounded-xl bg-white shadow-sm">
                                     <table class="min-w-full text-sm">
                                         <thead class="bg-slate-50 text-slate-500 uppercase text-[11px] tracking-wider font-bold">
                                             <tr>
-                                                <th class="px-4 py-3 text-left">Name</th>
-                                                <th class="px-4 py-3 text-left">Category</th>
-                                                <th class="px-4 py-3 text-left">Email</th>
-                                                <th class="px-4 py-3 text-left">College/Sport</th>
-                                                <th class="px-4 py-3 text-right">Amount</th>
+                                                <th class="px-4 py-3 text-left">Athlete Name</th>
+                                                <th class="px-4 py-3 text-left">Package</th>
+                                                <th class="px-4 py-3 text-center">Sessions Attempted</th>
+                                                <th class="px-4 py-3 text-center">Sessions Left</th>
+                                                <th class="px-4 py-3 text-right">Report</th>
                                             </tr>
                                         </thead>
                                         <tbody class="divide-y divide-slate-100">
                                             <?php if (!empty($coach_detail_rows)): ?>
                                                 <?php foreach ($coach_detail_rows as $row): ?>
+                                                    <?php
+                                                        $credits = patient_package_get_global_credits($conn, (int)$row['id']);
+                                                        $sessions_attempted = $credits['used'];
+                                                        $sessions_left = max(0, $credits['total'] - $credits['used']);
+                                                        $pkg = trim((string)($row['package_selected'] ?? ''));
+                                                        if ($pkg === '') $pkg = 'Not Assigned';
+                                                        else $pkg = str_replace('_', ' ', $pkg);
+                                                    ?>
                                                     <tr>
                                                         <td class="px-4 py-3 font-semibold text-slate-700"><?php echo htmlspecialchars((string)($row['full_name'] ?? '—')); ?></td>
-                                                        <td class="px-4 py-3 text-slate-600"><?php echo htmlspecialchars((string)($row['category'] ?? '—')); ?></td>
-                                                        <td class="px-4 py-3 text-slate-600"><?php echo htmlspecialchars((string)($row['email'] ?? '—')); ?></td>
-                                                        <td class="px-4 py-3 text-slate-600"><?php echo htmlspecialchars((string)($row['college'] ?: ($row['sport_type'] ?? '—'))); ?></td>
-                                                        <td class="px-4 py-3 text-right font-bold text-emerald-700"><?php echo ccc_money((float)($row['amount_paid'] ?? 0)); ?></td>
+                                                        <td class="px-4 py-3 text-slate-600"><?php echo htmlspecialchars($pkg); ?></td>
+                                                        <td class="px-4 py-3 text-center font-bold text-slate-700"><?php echo $sessions_attempted; ?></td>
+                                                        <td class="px-4 py-3 text-center font-bold text-slate-700"><?php echo $sessions_left; ?></td>
+                                                        <td class="px-4 py-3 text-right">
+                                                            <a href="organization_athlete_reports.php?athlete_id=<?php echo (int)$row['id']; ?>" class="text-blue-600 hover:text-blue-800 font-semibold hover:underline">View Report</a>
+                                                        </td>
                                                     </tr>
                                                 <?php endforeach; ?>
                                             <?php else: ?>
@@ -413,6 +494,9 @@ function ccc_money($amount)
                                     </table>
                                 </div>
                             </div>
+                        </div>
+                    </div>
+                            <?php $org_modal_html = ob_get_clean(); ?>
                         <?php endif; ?>
                     <?php elseif ($active_tab === 'college'): ?>
                         <h2 class="text-lg font-black text-[#0a192f] mb-4">College Directory (Intern Coordinator Source)</h2>
@@ -425,6 +509,7 @@ function ccc_money($amount)
                                         <th class="px-4 py-3 text-left">Contact</th>
                                         <th class="px-4 py-3 text-right">Interns</th>
                                         <th class="px-4 py-3 text-right">Collection</th>
+                                        <th class="px-4 py-3 text-center">Action</th>
                                     </tr>
                                 </thead>
                                 <tbody class="divide-y divide-slate-100">
@@ -440,42 +525,78 @@ function ccc_money($amount)
                                                 <td class="px-4 py-3 text-slate-600"><?php echo htmlspecialchars((string)($college['coordinator_email'] ?: '—')); ?><?php echo !empty($college['coordinator_phone']) ? ' · ' . htmlspecialchars((string)$college['coordinator_phone']) : ''; ?></td>
                                                 <td class="px-4 py-3 text-right font-bold text-slate-700"><?php echo (int)($college['intern_count'] ?? 0); ?></td>
                                                 <td class="px-4 py-3 text-right font-bold text-emerald-700"><?php echo ccc_money((float)($college['total_collection'] ?? 0)); ?></td>
+                                                <td class="px-4 py-3 text-center">
+                                                    <a href="?tab=college&amp;college=<?php echo rawurlencode((string)$college['college_name']); ?>" class="inline-flex items-center justify-center px-3 py-1.5 text-xs font-bold text-blue-700 bg-blue-100 hover:bg-blue-200 rounded-lg transition-colors">
+                                                        View List
+                                                    </a>
+                                                </td>
                                             </tr>
                                         <?php endforeach; ?>
                                     <?php else: ?>
-                                        <tr><td colspan="5" class="px-4 py-10 text-center text-slate-400 font-semibold">No colleges configured.</td></tr>
+                                        <tr><td colspan="6" class="px-4 py-10 text-center text-slate-400 font-semibold">No colleges configured.</td></tr>
                                     <?php endif; ?>
                                 </tbody>
                             </table>
                         </div>
 
                         <?php if ($selected_college_name !== ''): ?>
-                            <div class="mt-6 bg-slate-50 border border-slate-200 rounded-2xl p-5">
-                                <h3 class="text-base font-black text-[#0a192f] mb-4"><?php echo htmlspecialchars($selected_college_name); ?> - Interns & Collection</h3>
-                                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-                                    <div class="bg-white border border-slate-200 rounded-xl p-4"><p class="text-xs text-slate-500 font-bold uppercase tracking-wider">Total Interns</p><p class="text-2xl font-black text-slate-800 mt-1"><?php echo $college_detail_count; ?></p></div>
-                                    <div class="bg-white border border-slate-200 rounded-xl p-4"><p class="text-xs text-slate-500 font-bold uppercase tracking-wider">Total Collection</p><p class="text-2xl font-black text-emerald-700 mt-1"><?php echo ccc_money($college_detail_collection); ?></p></div>
-                                </div>
-                                <div class="overflow-x-auto border border-slate-200 rounded-xl bg-white">
+                            <?php ob_start(); ?>
+                            <div data-org-modal class="org-modal-overlay">
+                                <div class="org-modal-panel">
+                                    <div class="p-5 border-b border-slate-200 flex justify-between items-center bg-slate-50/80">
+                                        <div>
+                                            <h3 class="text-lg font-black text-[#0a192f]">Interns & Collection - <?php echo htmlspecialchars($selected_college_name); ?></h3>
+                                        </div>
+                                        <a href="?tab=college" class="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-200 rounded-full transition-colors focus:outline-none">
+                                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                                        </a>
+                                    </div>
+                                    <div class="org-modal-body p-5 bg-slate-50/30">
+                                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-5">
+                                            <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm"><p class="text-xs text-slate-500 font-bold uppercase tracking-wider">Total Interns</p><p class="text-2xl font-black text-slate-800 mt-1"><?php echo $college_detail_count; ?></p></div>
+                                            <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm"><p class="text-xs text-slate-500 font-bold uppercase tracking-wider">Total Collection</p><p class="text-2xl font-black text-emerald-700 mt-1"><?php echo ccc_money($college_detail_collection); ?></p></div>
+                                        </div>
+                                        <div class="overflow-x-auto border border-slate-200 rounded-xl bg-white shadow-sm">
                                     <table class="min-w-full text-sm">
                                         <thead class="bg-slate-50 text-slate-500 uppercase text-[11px] tracking-wider font-bold">
                                             <tr>
-                                                <th class="px-4 py-3 text-left">Intern</th>
-                                                <th class="px-4 py-3 text-left">Email</th>
-                                                <th class="px-4 py-3 text-left">Phone</th>
-                                                <th class="px-4 py-3 text-left">Batch</th>
-                                                <th class="px-4 py-3 text-right">Amount</th>
+                                                <th class="px-4 py-3 text-left">Intern Name</th>
+                                                <th class="px-4 py-3 text-left">Joining Date</th>
+                                                <th class="px-4 py-3 text-left">End Date</th>
+                                                <th class="px-4 py-3 text-center">Assessments</th>
+                                                <th class="px-4 py-3 text-center">Certificate</th>
                                             </tr>
                                         </thead>
                                         <tbody class="divide-y divide-slate-100">
                                             <?php if (!empty($college_detail_rows)): ?>
                                                 <?php foreach ($college_detail_rows as $row): ?>
+                                                    <?php
+                                                        $cert_data = internship_cert_load_saved($conn, (int)$row['id']);
+                                                        $joining_date = $cert_data && !empty($cert_data['date_from']) ? $cert_data['date_from'] : date('M d, Y', strtotime($row['reg_date']));
+                                                        $end_date = $cert_data && !empty($cert_data['date_to']) ? $cert_data['date_to'] : 'N/A';
+
+                                                        $milestones = internship_cert_milestones_from_db($conn, (int)$row['id']);
+                                                        $completed_assessments = 0;
+                                                        if ($milestones['m_w1']) $completed_assessments++;
+                                                        if ($milestones['m_w2']) $completed_assessments++;
+                                                        if ($milestones['m_w3']) $completed_assessments++;
+                                                        if ($milestones['m_w4']) $completed_assessments++;
+                                                        $assessment_score = "$completed_assessments/4 Completed";
+
+                                                        $is_issued = ($cert_data && !empty($cert_data['issued_on']));
+                                                    ?>
                                                     <tr>
                                                         <td class="px-4 py-3 font-semibold text-slate-700"><?php echo htmlspecialchars((string)($row['full_name'] ?? '—')); ?></td>
-                                                        <td class="px-4 py-3 text-slate-600"><?php echo htmlspecialchars((string)($row['email'] ?? '—')); ?></td>
-                                                        <td class="px-4 py-3 text-slate-600"><?php echo htmlspecialchars((string)($row['phone'] ?? '—')); ?></td>
-                                                        <td class="px-4 py-3 text-slate-600"><?php echo htmlspecialchars((string)($row['batch_code'] ?? '—')); ?></td>
-                                                        <td class="px-4 py-3 text-right font-bold text-emerald-700"><?php echo ccc_money((float)($row['amount_paid'] ?? 0)); ?></td>
+                                                        <td class="px-4 py-3 text-slate-600"><?php echo htmlspecialchars($joining_date); ?></td>
+                                                        <td class="px-4 py-3 text-slate-600"><?php echo htmlspecialchars($end_date); ?></td>
+                                                        <td class="px-4 py-3 text-center font-bold text-slate-700"><?php echo $assessment_score; ?></td>
+                                                        <td class="px-4 py-3 text-center">
+                                                            <?php if ($is_issued): ?>
+                                                                <span class="inline-flex items-center px-2 py-1 rounded-md text-xs font-medium bg-emerald-100 text-emerald-700">Issued</span>
+                                                            <?php else: ?>
+                                                                <span class="inline-flex items-center px-2 py-1 rounded-md text-xs font-medium bg-amber-100 text-amber-700">Pending</span>
+                                                            <?php endif; ?>
+                                                        </td>
                                                     </tr>
                                                 <?php endforeach; ?>
                                             <?php else: ?>
@@ -485,6 +606,9 @@ function ccc_money($amount)
                                     </table>
                                 </div>
                             </div>
+                        </div>
+                    </div>
+                            <?php $org_modal_html = ob_get_clean(); ?>
                         <?php endif; ?>
                     <?php else: ?>
                         <h2 class="text-lg font-black text-[#0a192f] mb-4">Company Directory</h2>
@@ -496,6 +620,7 @@ function ccc_money($amount)
                                         <th class="px-4 py-3 text-left">Coordinator Email</th>
                                         <th class="px-4 py-3 text-right">Interns</th>
                                         <th class="px-4 py-3 text-right">Collection</th>
+                                        <th class="px-4 py-3 text-center">Action</th>
                                     </tr>
                                 </thead>
                                 <tbody class="divide-y divide-slate-100">
@@ -510,42 +635,78 @@ function ccc_money($amount)
                                                 <td class="px-4 py-3 text-slate-600"><?php echo htmlspecialchars((string)($company['coordinator_email'] ?: '—')); ?></td>
                                                 <td class="px-4 py-3 text-right font-bold text-slate-700"><?php echo (int)($company['intern_count'] ?? 0); ?></td>
                                                 <td class="px-4 py-3 text-right font-bold text-emerald-700"><?php echo ccc_money((float)($company['total_collection'] ?? 0)); ?></td>
+                                                <td class="px-4 py-3 text-center">
+                                                    <a href="?tab=company&amp;company=<?php echo rawurlencode((string)$company['company_name']); ?>" class="inline-flex items-center justify-center px-3 py-1.5 text-xs font-bold text-blue-700 bg-blue-100 hover:bg-blue-200 rounded-lg transition-colors">
+                                                        View List
+                                                    </a>
+                                                </td>
                                             </tr>
                                         <?php endforeach; ?>
                                     <?php else: ?>
-                                        <tr><td colspan="4" class="px-4 py-10 text-center text-slate-400 font-semibold">No company-linked intern records found.</td></tr>
+                                        <tr><td colspan="5" class="px-4 py-10 text-center text-slate-400 font-semibold">No company-linked intern records found.</td></tr>
                                     <?php endif; ?>
                                 </tbody>
                             </table>
                         </div>
 
                         <?php if ($selected_company !== ''): ?>
-                            <div class="mt-6 bg-slate-50 border border-slate-200 rounded-2xl p-5">
-                                <h3 class="text-base font-black text-[#0a192f] mb-4"><?php echo htmlspecialchars($selected_company); ?> - Interns & Collection</h3>
-                                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-                                    <div class="bg-white border border-slate-200 rounded-xl p-4"><p class="text-xs text-slate-500 font-bold uppercase tracking-wider">Total Interns</p><p class="text-2xl font-black text-slate-800 mt-1"><?php echo $company_detail_count; ?></p></div>
-                                    <div class="bg-white border border-slate-200 rounded-xl p-4"><p class="text-xs text-slate-500 font-bold uppercase tracking-wider">Total Collection</p><p class="text-2xl font-black text-emerald-700 mt-1"><?php echo ccc_money($company_detail_collection); ?></p></div>
-                                </div>
-                                <div class="overflow-x-auto border border-slate-200 rounded-xl bg-white">
+                            <?php ob_start(); ?>
+                            <div data-org-modal class="org-modal-overlay">
+                                <div class="org-modal-panel">
+                                    <div class="p-5 border-b border-slate-200 flex justify-between items-center bg-slate-50/80">
+                                        <div>
+                                            <h3 class="text-lg font-black text-[#0a192f]">Interns & Collection - <?php echo htmlspecialchars($selected_company); ?></h3>
+                                        </div>
+                                        <a href="?tab=company" class="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-200 rounded-full transition-colors focus:outline-none">
+                                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                                        </a>
+                                    </div>
+                                    <div class="org-modal-body p-5 bg-slate-50/30">
+                                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-5">
+                                            <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm"><p class="text-xs text-slate-500 font-bold uppercase tracking-wider">Total Interns</p><p class="text-2xl font-black text-slate-800 mt-1"><?php echo $company_detail_count; ?></p></div>
+                                            <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm"><p class="text-xs text-slate-500 font-bold uppercase tracking-wider">Total Collection</p><p class="text-2xl font-black text-emerald-700 mt-1"><?php echo ccc_money($company_detail_collection); ?></p></div>
+                                        </div>
+                                        <div class="overflow-x-auto border border-slate-200 rounded-xl bg-white shadow-sm">
                                     <table class="min-w-full text-sm">
                                         <thead class="bg-slate-50 text-slate-500 uppercase text-[11px] tracking-wider font-bold">
                                             <tr>
-                                                <th class="px-4 py-3 text-left">Intern</th>
-                                                <th class="px-4 py-3 text-left">Email</th>
-                                                <th class="px-4 py-3 text-left">Phone</th>
-                                                <th class="px-4 py-3 text-left">Batch</th>
-                                                <th class="px-4 py-3 text-right">Amount</th>
+                                                <th class="px-4 py-3 text-left">Intern Name</th>
+                                                <th class="px-4 py-3 text-left">Joining Date</th>
+                                                <th class="px-4 py-3 text-left">End Date</th>
+                                                <th class="px-4 py-3 text-center">Assessments</th>
+                                                <th class="px-4 py-3 text-center">Certificate</th>
                                             </tr>
                                         </thead>
                                         <tbody class="divide-y divide-slate-100">
                                             <?php if (!empty($company_detail_rows)): ?>
                                                 <?php foreach ($company_detail_rows as $row): ?>
+                                                    <?php
+                                                        $cert_data = internship_cert_load_saved($conn, (int)$row['id']);
+                                                        $joining_date = $cert_data && !empty($cert_data['date_from']) ? $cert_data['date_from'] : date('M d, Y', strtotime($row['reg_date']));
+                                                        $end_date = $cert_data && !empty($cert_data['date_to']) ? $cert_data['date_to'] : 'N/A';
+
+                                                        $milestones = internship_cert_milestones_from_db($conn, (int)$row['id']);
+                                                        $completed_assessments = 0;
+                                                        if ($milestones['m_w1']) $completed_assessments++;
+                                                        if ($milestones['m_w2']) $completed_assessments++;
+                                                        if ($milestones['m_w3']) $completed_assessments++;
+                                                        if ($milestones['m_w4']) $completed_assessments++;
+                                                        $assessment_score = "$completed_assessments/4 Completed";
+
+                                                        $is_issued = ($cert_data && !empty($cert_data['issued_on']));
+                                                    ?>
                                                     <tr>
                                                         <td class="px-4 py-3 font-semibold text-slate-700"><?php echo htmlspecialchars((string)($row['full_name'] ?? '—')); ?></td>
-                                                        <td class="px-4 py-3 text-slate-600"><?php echo htmlspecialchars((string)($row['email'] ?? '—')); ?></td>
-                                                        <td class="px-4 py-3 text-slate-600"><?php echo htmlspecialchars((string)($row['phone'] ?? '—')); ?></td>
-                                                        <td class="px-4 py-3 text-slate-600"><?php echo htmlspecialchars((string)($row['batch_code'] ?? '—')); ?></td>
-                                                        <td class="px-4 py-3 text-right font-bold text-emerald-700"><?php echo ccc_money((float)($row['amount_paid'] ?? 0)); ?></td>
+                                                        <td class="px-4 py-3 text-slate-600"><?php echo htmlspecialchars($joining_date); ?></td>
+                                                        <td class="px-4 py-3 text-slate-600"><?php echo htmlspecialchars($end_date); ?></td>
+                                                        <td class="px-4 py-3 text-center font-bold text-slate-700"><?php echo $assessment_score; ?></td>
+                                                        <td class="px-4 py-3 text-center">
+                                                            <?php if ($is_issued): ?>
+                                                                <span class="inline-flex items-center px-2 py-1 rounded-md text-xs font-medium bg-emerald-100 text-emerald-700">Issued</span>
+                                                            <?php else: ?>
+                                                                <span class="inline-flex items-center px-2 py-1 rounded-md text-xs font-medium bg-amber-100 text-amber-700">Pending</span>
+                                                            <?php endif; ?>
+                                                        </td>
                                                     </tr>
                                                 <?php endforeach; ?>
                                             <?php else: ?>
@@ -555,11 +716,15 @@ function ccc_money($amount)
                                     </table>
                                 </div>
                             </div>
+                        </div>
+                    </div>
+                            <?php $org_modal_html = ob_get_clean(); ?>
                         <?php endif; ?>
                     <?php endif; ?>
                 </div>
             </div>
         </div>
     </main>
+    <?php echo $org_modal_html; ?>
 </body>
 </html>
