@@ -226,19 +226,46 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($action === 'import') {
         if (isset($_FILES['csv_file']) && $_FILES['csv_file']['error'] === UPLOAD_ERR_OK) {
             $file = $_FILES['csv_file']['tmp_name'];
-            if (($handle = fopen($file, "r")) !== FALSE) {
+            $filename = $_FILES['csv_file']['name'];
+            $ext = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
+            
+            $rows = [];
+            $error = false;
+            
+            if ($ext === 'xlsx') {
+                require_once __DIR__ . '/includes/SimpleXLSX.php';
+                if ($xlsx = \Shuchkin\SimpleXLSX::parse($file)) {
+                    $rows = $xlsx->rows();
+                } else {
+                    $error = true;
+                    $flash = 'error_file';
+                }
+            } else {
+                // Assume CSV
+                if (($handle = fopen($file, "r")) !== FALSE) {
+                    while (($data = fgetcsv($handle, 1000, ",")) !== FALSE) {
+                        $rows[] = $data;
+                    }
+                    fclose($handle);
+                } else {
+                    $error = true;
+                    $flash = 'error_file';
+                }
+            }
+            
+            if (!$error && !empty($rows)) {
                 // Skip header row
-                $header = fgetcsv($handle, 1000, ",");
+                array_shift($rows);
                 
                 $count = 0;
                 $stmt = $conn->prepare("INSERT INTO frontdesk_inventory_items (name, category, type, total_quantity, remaining_quantity) VALUES (?, ?, ?, ?, ?)");
                 
-                while (($data = fgetcsv($handle, 1000, ",")) !== FALSE) {
-                    if (count($data) < 1 || empty(trim($data[0]))) continue;
+                foreach ($rows as $data) {
+                    if (count($data) < 1 || empty(trim((string)($data[0] ?? '')))) continue;
                     
-                    $name = trim($data[0]);
-                    $category = isset($data[1]) ? trim($data[1]) : 'General';
-                    $type = isset($data[2]) ? trim($data[2]) : '';
+                    $name = trim((string)$data[0]);
+                    $category = isset($data[1]) ? trim((string)$data[1]) : 'General';
+                    $type = isset($data[2]) ? trim((string)$data[2]) : '';
                     $qty = isset($data[3]) ? (int)$data[3] : 0;
                     
                     $stmt->bind_param('sssii', $name, $category, $type, $qty, $qty);
@@ -247,10 +274,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
                 }
                 $stmt->close();
-                fclose($handle);
                 $flash = "imported_$count";
-            } else {
-                $flash = 'error_file';
             }
         } else {
             $flash = 'error_upload';
@@ -434,7 +458,7 @@ $nav_active = 'inventory';
                 <?php elseif ($msg === 'error_file' || $msg === 'error_upload'): ?>
                     <div class="bg-red-50 border border-red-200 text-red-700 px-6 py-4 rounded-2xl flex items-center gap-3 shadow-sm">
                         <svg class="w-5 h-5 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                        <span class="font-bold">Error: Failed to process the CSV file.</span>
+                        <span class="font-bold">Error: Failed to process the file. Please ensure it is a valid CSV.</span>
                     </div>
                 <?php endif; ?>
             </div>
@@ -530,19 +554,19 @@ $nav_active = 'inventory';
                 </div>
 
                 <!-- Table -->
-                <div class="overflow-x-auto custom-scrollbar -mx-6 lg:-mx-8">
-                    <table id="inventory-table" class="w-full text-left border-collapse min-w-[1000px]">
-                        <thead>
-                            <tr class="bg-slate-50 text-slate-500 text-[11px] font-bold uppercase tracking-wider border-y border-slate-100">
-                                <th class="px-6 py-4">Serial No</th>
-                                <th class="px-6 py-4">Item Name</th>
-                                <th class="px-6 py-4">Category</th>
-                                <th class="px-6 py-4">Type</th>
-                                <th class="px-6 py-4 text-center">Total Quantity</th>
-                                <th class="px-6 py-4 text-center">Issued</th>
-                                <th class="px-6 py-4 text-center">Returned</th>
-                                <th class="px-6 py-4 text-center">Remaining</th>
-                                <th class="px-6 py-4 text-right">Actions</th>
+                <div class="overflow-x-auto overflow-y-auto custom-scrollbar -mx-6 lg:-mx-8 max-h-[600px]">
+                    <table id="inventory-table" class="w-full text-left border-separate border-spacing-0 min-w-[1000px]">
+                        <thead class="sticky top-0 z-10">
+                            <tr class="bg-slate-50 text-slate-500 text-[11px] font-bold uppercase tracking-wider border-b border-slate-100">
+                                <th class="px-6 py-4 bg-slate-50 border-b border-slate-100 sticky top-0">Serial No</th>
+                                <th class="px-6 py-4 bg-slate-50 border-b border-slate-100 sticky top-0">Item Name</th>
+                                <th class="px-6 py-4 bg-slate-50 border-b border-slate-100 sticky top-0">Category</th>
+                                <th class="px-6 py-4 bg-slate-50 border-b border-slate-100 sticky top-0">Type</th>
+                                <th class="px-6 py-4 bg-slate-50 border-b border-slate-100 sticky top-0 text-center">Total Quantity</th>
+                                <th class="px-6 py-4 bg-slate-50 border-b border-slate-100 sticky top-0 text-center">Issued</th>
+                                <th class="px-6 py-4 bg-slate-50 border-b border-slate-100 sticky top-0 text-center">Returned</th>
+                                <th class="px-6 py-4 bg-slate-50 border-b border-slate-100 sticky top-0 text-center">Remaining</th>
+                                <th class="px-6 py-4 bg-slate-50 border-b border-slate-100 sticky top-0 text-right">Actions</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100">
@@ -586,6 +610,77 @@ $nav_active = 'inventory';
                                 </td>
                             </tr>
                             <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <!-- Issued Items Section -->
+            <div class="card p-6 lg:p-8 mt-10">
+                <div class="flex justify-between items-center mb-8">
+                    <div>
+                        <h2 class="text-2xl font-black text-slate-800 tracking-tight">Issued Items</h2>
+                        <p class="text-xs font-bold text-slate-400 uppercase tracking-widest mt-1">Track and manage issued inventory</p>
+                    </div>
+                </div>
+
+                <!-- Search Bar for Issued Items -->
+                <div class="relative mb-8">
+                    <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                        <svg class="w-5 h-5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                    </div>
+                    <input type="text" id="issued-search" placeholder="Search issued items by item name, user, or notes..." class="w-full bg-slate-50 border border-slate-200 rounded-2xl pl-12 pr-4 py-4 text-sm focus:ring-2 focus:ring-purple-500/20 focus:border-purple-300 outline-none transition-all">
+                </div>
+
+                <div class="overflow-x-auto overflow-y-auto custom-scrollbar -mx-6 lg:-mx-8 max-h-[500px]">
+                    <table id="issued-table" class="w-full text-left border-separate border-spacing-0 min-w-[1000px]">
+                        <thead class="sticky top-0 z-10">
+                            <tr class="bg-slate-50 text-slate-500 text-[11px] font-bold uppercase tracking-wider border-b border-slate-100">
+                                <th class="px-6 py-4 bg-slate-50 border-b border-slate-100 sticky top-0">Date Issued</th>
+                                <th class="px-6 py-4 bg-slate-50 border-b border-slate-100 sticky top-0">Item Name</th>
+                                <th class="px-6 py-4 bg-slate-50 border-b border-slate-100 sticky top-0">Issued To</th>
+                                <th class="px-6 py-4 bg-slate-50 border-b border-slate-100 sticky top-0 text-center">Quantity</th>
+                                <th class="px-6 py-4 bg-slate-50 border-b border-slate-100 sticky top-0">Notes</th>
+                                <th class="px-6 py-4 bg-slate-50 border-b border-slate-100 sticky top-0 text-right">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            <?php foreach ($open_assignments as $oa): ?>
+                            <tr class="hover:bg-slate-50/50 transition-colors issued-row" 
+                                data-item="<?php echo htmlspecialchars(strtolower($oa['item_name'])); ?>" 
+                                data-user="<?php echo htmlspecialchars(strtolower($oa['specialist_name'])); ?>"
+                                data-notes="<?php echo htmlspecialchars(strtolower($oa['notes'] ?? '')); ?>">
+                                <td class="px-6 py-5 text-sm text-slate-500"><?php echo date('d M Y, h:i A', strtotime($oa['assigned_at'])); ?></td>
+                                <td class="px-6 py-5">
+                                    <div class="text-sm font-bold text-slate-800"><?php echo htmlspecialchars($oa['item_name']); ?></div>
+                                </td>
+                                <td class="px-6 py-5">
+                                    <div class="text-sm font-medium text-slate-700"><?php echo htmlspecialchars($oa['specialist_name']); ?></div>
+                                </td>
+                                <td class="px-6 py-5 text-center text-sm font-bold text-purple-600"><?php echo (int)$oa['quantity']; ?></td>
+                                <td class="px-6 py-5">
+                                    <div class="text-xs text-slate-500 max-w-xs truncate" title="<?php echo htmlspecialchars($oa['notes'] ?? ''); ?>">
+                                        <?php echo htmlspecialchars($oa['notes'] ?? '—'); ?>
+                                    </div>
+                                </td>
+                                <td class="px-6 py-5">
+                                    <div class="flex justify-end">
+                                        <form method="post" onsubmit="return confirm('Confirm return of this item?');">
+                                            <input type="hidden" name="action" value="return_assignment">
+                                            <input type="hidden" name="assignment_id" value="<?php echo (int)$oa['assignment_id']; ?>">
+                                            <button type="submit" class="btn-purple px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 shadow-lg shadow-purple-500/20 transition-all hover:-translate-y-0.5">
+                                                <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
+                                                Return Item
+                                            </button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                            <?php endforeach; ?>
+                            <?php if (empty($open_assignments)): ?>
+                            <tr>
+                                <td colspan="6" class="px-6 py-10 text-center text-slate-400 text-sm">No items currently issued</td>
+                            </tr>
+                            <?php endif; ?>
                         </tbody>
                     </table>
                 </div>
@@ -644,23 +739,23 @@ $nav_active = 'inventory';
     <div id="import-modal" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
         <div class="bg-white rounded-3xl w-full max-w-lg shadow-2xl overflow-hidden">
             <div class="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50">
-                <h3 class="font-bold text-lg text-slate-800">Import Inventory (CSV)</h3>
+                <h3 class="font-bold text-lg text-slate-800">Import Inventory</h3>
                 <button onclick="closeModal('import-modal')" class="text-slate-400 hover:text-slate-600">&times;</button>
             </div>
             <form method="post" enctype="multipart/form-data" class="p-8 space-y-6">
                 <input type="hidden" name="action" value="import">
                 <div class="bg-blue-50 border border-blue-100 rounded-2xl p-5">
                     <p class="text-xs text-blue-700 leading-relaxed">
-                        <strong>Instructions:</strong> Please upload a CSV file with the following columns in order: <br>
+                        <strong>Instructions:</strong> Please upload a CSV or Excel (.xlsx) file with the following columns in order: <br>
                         <span class="font-mono text-[10px]">Name, Category, Type, Initial Quantity</span>
                     </p>
                     <a href="?action=download_template" class="inline-block mt-3 text-xs font-bold text-blue-600 hover:underline">Download CSV Template &darr;</a>
                 </div>
                 <div class="border-2 border-dashed border-slate-200 rounded-2xl p-8 text-center hover:border-blue-400 transition-colors">
-                    <input type="file" name="csv_file" accept=".csv" required class="hidden" id="csv-upload">
+                    <input type="file" name="csv_file" accept=".csv, .xlsx" required class="hidden" id="csv-upload">
                     <label for="csv-upload" class="cursor-pointer block">
                         <svg class="w-10 h-10 text-slate-300 mx-auto mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>
-                        <p class="text-sm font-bold text-slate-600">Click to select CSV file</p>
+                        <p class="text-sm font-bold text-slate-600">Click to select CSV or Excel file</p>
                         <p class="text-[10px] text-slate-400 mt-1">Maximum size: 2MB</p>
                     </label>
                     <div id="file-name-display" class="mt-4 text-xs font-bold text-blue-600 hidden"></div>
@@ -742,6 +837,10 @@ $nav_active = 'inventory';
                     <div class="flex flex-col justify-end">
                         <span id="issue-available" class="text-xs text-slate-500 mb-2">Available: 0 pcs</span>
                     </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 uppercase mb-2">Notes/Remarks (Optional)</label>
+                    <textarea name="assign_notes" rows="3" maxlength="500" class="w-full border border-slate-200 rounded-xl px-4 py-3 text-sm outline-none resize-none" placeholder="Enter any additional details..."></textarea>
                 </div>
                 <button type="submit" class="w-full btn-purple py-4 rounded-2xl font-bold shadow-lg shadow-purple-500/25 transition-all">Complete Issue</button>
             </form>
@@ -826,6 +925,26 @@ $nav_active = 'inventory';
                 }
             });
         }
+        document.getElementById('csv-upload').addEventListener('change', function(e) {
+            const fileName = e.target.files[0] ? e.target.files[0].name : '';
+            const display = document.getElementById('file-name-display');
+            if (fileName) {
+                display.textContent = 'Selected: ' + fileName;
+                display.classList.remove('hidden');
+            } else {
+                display.classList.add('hidden');
+            }
+        });
+
+        // Issued items search
+        document.getElementById('issued-search').addEventListener('input', function(e) {
+            const term = e.target.value.toLowerCase();
+            const rows = document.querySelectorAll('.issued-row');
+            rows.forEach(row => {
+                const text = row.getAttribute('data-item') + ' ' + row.getAttribute('data-user') + ' ' + row.getAttribute('data-notes');
+                row.style.display = text.includes(term) ? '' : 'none';
+            });
+        });
     </script>
 </body>
 </html>
