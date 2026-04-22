@@ -88,23 +88,169 @@ if (!function_exists('biomech_build_running_assessment_url')) {
     }
 }
 
+function biomech_external_upload_tests(): array
+{
+    return [
+        'Balance' => [
+            'Single Leg Balance Test',
+            'Y Balance Test',
+            'Star Excursion Balance Test',
+        ],
+        'Power' => [
+            'Countermovement Jump',
+            'Squat Jump',
+            'Drop Jump',
+            'Single Leg Countermovement Jump',
+            'Single Leg Squat Jump',
+            'Single Leg Drop Jump',
+        ],
+        'Strength' => [
+            'Handheld Dynamometer',
+            'Isokinetic Dynamometer',
+        ],
+        'Movement Analysis' => [
+            'Movement Analysis',
+        ],
+    ];
+}
+
+function biomech_external_upload_flat_tests(): array
+{
+    $out = [];
+    foreach (biomech_external_upload_tests() as $tests) {
+        foreach ($tests as $test) {
+            $out[] = $test;
+        }
+    }
+    return $out;
+}
+
+function biomech_external_upload_public_href(string $path): string
+{
+    $path = trim(str_replace('\\', '/', $path));
+    if ($path === '') {
+        return '';
+    }
+    if (preg_match('#^https?://#i', $path)) {
+        return $path;
+    }
+    $path = ltrim($path, '/');
+    $dir = dirname($_SERVER['SCRIPT_NAME'] ?? '/biomech_testing.php');
+    $dir = rtrim(str_replace('\\', '/', (string)$dir), '/');
+    return ($dir === '' || $dir === '.') ? '/' . $path : $dir . '/' . $path;
+}
+
+function biomech_external_upload_delete_file(string $relative_path): void
+{
+    $relative_path = ltrim(str_replace('\\', '/', trim($relative_path)), '/');
+    if ($relative_path === '' || strpos($relative_path, 'uploads/biomech_external/') !== 0) {
+        return;
+    }
+    $base = realpath(__DIR__ . '/uploads/biomech_external');
+    $target = realpath(__DIR__ . '/' . $relative_path);
+    if ($base && $target && strpos($target, $base) === 0 && is_file($target)) {
+        @unlink($target);
+    }
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_testing_data'])) {
     $selected = isset($_POST['selected_tests']) && is_array($_POST['selected_tests']) ? array_map('intval', $_POST['selected_tests']) : [];
+    $validation_errors = [];
+    $catalog_map = [];
+    if (!empty($selected)) {
+        $ids = implode(',', array_map('intval', $selected));
+        $cq = $conn->query("SELECT * FROM biomech_test_catalog WHERE id IN ($ids)");
+        while ($cq && ($row = $cq->fetch_assoc())) {
+            $catalog_map[(int)$row['id']] = $row;
+        }
+    }
     foreach ($selected as $tid) {
         if ($tid <= 0) {
+            continue;
+        }
+        $meta = $catalog_map[$tid] ?? null;
+        if (!$meta) {
             continue;
         }
         $t1 = trim((string)($_POST['trial_1'][$tid] ?? ''));
         $t2 = trim((string)($_POST['trial_2'][$tid] ?? ''));
         $t3 = trim((string)($_POST['trial_3'][$tid] ?? ''));
+        $t4 = trim((string)($_POST['trial_4'][$tid] ?? ''));
+        $t5 = trim((string)($_POST['trial_5'][$tid] ?? ''));
         $fp = trim((string)($_POST['file_path'][$tid] ?? ''));
         $nt = trim((string)($_POST['notes'][$tid] ?? ''));
-        $up = $conn->prepare("INSERT INTO biomech_session_data (case_id, test_catalog_id, trial_1_value, trial_2_value, trial_3_value, file_path, notes) VALUES (?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE trial_1_value=VALUES(trial_1_value), trial_2_value=VALUES(trial_2_value), trial_3_value=VALUES(trial_3_value), file_path=VALUES(file_path), notes=VALUES(notes)");
-        $up->bind_param("iisssss", $case_id, $tid, $t1, $t2, $t3, $fp, $nt);
+        $unit = (string)($meta['unit'] ?? '');
+        $aggregation = (string)($meta['aggregation'] ?? 'NONE');
+        $default_aggregation_method = (string)($meta['aggregation_method'] ?? biomech_default_aggregation_method((string)$meta['category'], (string)($meta['parameter_group'] ?? ''), $aggregation));
+        $posted_aggregation_method = strtolower(trim((string)($_POST['aggregation_method'][$tid] ?? $default_aggregation_method)));
+        $aggregation_method = in_array($posted_aggregation_method, ['mean', 'median', 'max', 'min'], true) ? $posted_aggregation_method : $default_aggregation_method;
+        $trial_count = (int)($_POST['trial_count'][$tid] ?? ($meta['trial_count'] ?? 3));
+        $trial_count = max(1, min(5, $trial_count));
+        if ((string)$meta['data_type'] !== 'Multiple Trials') {
+            $trial_count = 1;
+        }
+        $source_type = $fp !== '' ? 'external' : (trim((string)($_POST['source_type'][$tid] ?? 'manual')) === 'external' ? 'external' : 'manual');
+        $file_reference = trim((string)($_POST['source_file_reference'][$tid] ?? $fp));
+        $trials = array_slice([$t1, $t2, $t3, $t4, $t5], 0, $trial_count);
+        $min_value = ($meta['min_value'] !== null && $meta['min_value'] !== '') ? (float)$meta['min_value'] : null;
+        $max_value = ($meta['max_value'] !== null && $meta['max_value'] !== '') ? (float)$meta['max_value'] : null;
+        if ((int)($meta['required'] ?? 0) === 1 && trim(implode('', $trials)) === '') {
+            $validation_errors[] = (string)$meta['test_name'] . ' is required.';
+            continue;
+        }
+        if ($unit !== '' || $min_value !== null || $max_value !== null) {
+            foreach ($trials as $trial_value) {
+                $trial_value = trim((string)$trial_value);
+                if ($trial_value === '') {
+                    continue;
+                }
+                if (!is_numeric($trial_value)) {
+                    $validation_errors[] = (string)$meta['test_name'] . ' must be numeric' . ($unit !== '' ? ' (' . $unit . ')' : '') . '.';
+                    continue 2;
+                }
+                $numeric_value = (float)$trial_value;
+                if (($min_value !== null && $numeric_value < $min_value) || ($max_value !== null && $numeric_value > $max_value)) {
+                    $validation_errors[] = (string)$meta['test_name'] . ' must be between ' . (string)$min_value . ' and ' . (string)$max_value . ($unit !== '' ? ' ' . $unit : '') . '.';
+                    continue 2;
+                }
+            }
+        }
+        $final_value = biomech_calculate_final_value($trials, $aggregation_method);
+        $structured_trials = [];
+        foreach ($trials as $idx => $trial_value) {
+            $structured_trials[] = [
+                'trial_number' => ((string)$meta['data_type'] === 'Multiple Trials') ? ($idx + 1) : null,
+                'value' => $trial_value,
+            ];
+        }
+        $structured_payload = json_encode([
+            'assessment_id' => $case_id,
+            'category' => (string)$meta['category'],
+            'test_name' => (string)$meta['test_name'],
+            'parameter' => (string)$meta['test_name'],
+            'unit' => $unit,
+            'aggregation_method' => $aggregation_method,
+            'trial_count' => $trial_count,
+            'final_value' => $final_value,
+            'source_type' => $source_type,
+            'file_reference' => $file_reference,
+            'trials' => $structured_trials,
+        ], JSON_UNESCAPED_UNICODE);
+        $up = $conn->prepare("INSERT INTO biomech_session_data (case_id, test_catalog_id, trial_1_value, trial_2_value, trial_3_value, trial_4_value, trial_5_value, file_path, notes, unit, aggregation, aggregation_method, trial_count, final_value, source_type, source_file_reference, structured_payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE trial_1_value=VALUES(trial_1_value), trial_2_value=VALUES(trial_2_value), trial_3_value=VALUES(trial_3_value), trial_4_value=VALUES(trial_4_value), trial_5_value=VALUES(trial_5_value), file_path=VALUES(file_path), notes=VALUES(notes), unit=VALUES(unit), aggregation=VALUES(aggregation), aggregation_method=VALUES(aggregation_method), trial_count=VALUES(trial_count), final_value=VALUES(final_value), source_type=VALUES(source_type), source_file_reference=VALUES(source_file_reference), structured_payload=VALUES(structured_payload)");
+        $up->bind_param("iissssssssssissss", $case_id, $tid, $t1, $t2, $t3, $t4, $t5, $fp, $nt, $unit, $aggregation, $aggregation_method, $trial_count, $final_value, $source_type, $file_reference, $structured_payload);
         $up->execute();
         $up->close();
+        biomech_replace_assessment_values($conn, $case_id, $meta, $trials, $final_value, $source_type, $file_reference, $aggregation_method);
     }
-    $msg = 'Testing data saved.';
+    if (!empty($validation_errors)) {
+        $err = implode(' ', array_slice($validation_errors, 0, 5));
+        if (count($validation_errors) > 5) {
+            $err .= ' More validation issues remain.';
+        }
+        $msg = 'Valid entries were saved. Please correct the highlighted validation issues.';
+    } else {
+        $msg = 'Testing data saved.';
+    }
 }
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['move_to_analysis'])) {
     $u = $conn->prepare("UPDATE biomech_cases SET status='Analysis' WHERE id=?");
@@ -114,6 +260,138 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['move_to_analysis'])) 
     $conn->close();
     header("Location: biomech_analysis.php?case_id=" . $case_id);
     exit;
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_external_upload'])) {
+    $allowed_external_tests = biomech_external_upload_flat_tests();
+    $selected_external_tests = isset($_POST['selected_external_tests']) && is_array($_POST['selected_external_tests'])
+        ? array_values(array_unique(array_map('trim', array_map('strval', $_POST['selected_external_tests']))))
+        : [];
+
+    if (empty($selected_external_tests) && trim((string)($_POST['external_test_name'] ?? '')) !== '') {
+        $selected_external_tests = [trim((string)$_POST['external_test_name'])];
+    }
+
+    $saved_upload_count = 0;
+    $external_errors = [];
+
+    foreach ($selected_external_tests as $external_test_name) {
+        if ($external_test_name === '' || !in_array($external_test_name, $allowed_external_tests, true)) {
+            $external_errors[] = 'Please select a valid test.';
+            continue;
+        }
+
+        $upload_file = null;
+        if (isset($_FILES['external_upload_files']) && is_array($_FILES['external_upload_files']['name'] ?? null)) {
+            $upload_file = [
+                'name' => $_FILES['external_upload_files']['name'][$external_test_name] ?? '',
+                'type' => $_FILES['external_upload_files']['type'][$external_test_name] ?? '',
+                'tmp_name' => $_FILES['external_upload_files']['tmp_name'][$external_test_name] ?? '',
+                'error' => $_FILES['external_upload_files']['error'][$external_test_name] ?? UPLOAD_ERR_NO_FILE,
+                'size' => $_FILES['external_upload_files']['size'][$external_test_name] ?? 0,
+            ];
+        } elseif (isset($_FILES['external_upload_file'])) {
+            $upload_file = $_FILES['external_upload_file'];
+        }
+
+        if (!$upload_file || (int)($upload_file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+            $external_errors[] = 'Please select a file for ' . $external_test_name . '.';
+            continue;
+        }
+        if ((int)($upload_file['error'] ?? UPLOAD_ERR_OK) !== UPLOAD_ERR_OK) {
+            $external_errors[] = 'File upload failed for ' . $external_test_name . '.';
+            continue;
+        }
+
+        $ext = strtolower(pathinfo((string)$upload_file['name'], PATHINFO_EXTENSION));
+        $allowed_ext = ['pdf', 'csv', 'xlsx', 'jpg', 'jpeg', 'png'];
+        if (!in_array($ext, $allowed_ext, true)) {
+            $external_errors[] = 'Unsupported file format for ' . $external_test_name . '. Upload PDF, CSV, XLSX, JPG, or PNG.';
+        } else {
+            $dir = __DIR__ . '/uploads/biomech_external/' . date('Y') . '/' . date('m');
+            if (!is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) {
+                $external_errors[] = 'Could not create upload directory.';
+            } else {
+                $safe_name = preg_replace('/[^A-Za-z0-9_.-]/', '_', pathinfo((string)$upload_file['name'], PATHINFO_FILENAME));
+                $safe_name = trim((string)$safe_name, '._');
+                if ($safe_name === '') {
+                    $safe_name = 'external_test_data';
+                }
+                $file_name = 'assessment_' . $case_id . '_' . substr(sha1($external_test_name . microtime(true)), 0, 10) . '_' . $safe_name . '.' . $ext;
+                $target = $dir . '/' . $file_name;
+                if (!move_uploaded_file((string)$upload_file['tmp_name'], $target)) {
+                    $external_errors[] = 'Could not save uploaded file for ' . $external_test_name . '.';
+                } else {
+                    $rel = 'uploads/biomech_external/' . date('Y') . '/' . date('m') . '/' . $file_name;
+                    $old_path = '';
+                    $old = $conn->prepare("SELECT file_path FROM biomech_external_uploads WHERE assessment_id = ? AND test_name = ? LIMIT 1");
+                    if ($old) {
+                        $old->bind_param("is", $case_id, $external_test_name);
+                        $old->execute();
+                        $old_row = $old->get_result()->fetch_assoc();
+                        $old_path = (string)($old_row['file_path'] ?? '');
+                        $old->close();
+                    }
+
+                    $source_type = 'external_upload';
+                    $original_name = (string)$upload_file['name'];
+                    $up = $conn->prepare("INSERT INTO biomech_external_uploads (assessment_id, test_name, file_path, file_reference, original_file_name, source_type, uploaded_at) VALUES (?, ?, ?, ?, ?, ?, NOW()) ON DUPLICATE KEY UPDATE file_path=VALUES(file_path), file_reference=VALUES(file_reference), original_file_name=VALUES(original_file_name), source_type=VALUES(source_type), uploaded_at=NOW(), updated_at=NOW()");
+                    if ($up) {
+                        $up->bind_param("isssss", $case_id, $external_test_name, $rel, $rel, $original_name, $source_type);
+                        if ($up->execute()) {
+                            if ($old_path !== '' && $old_path !== $rel) {
+                                biomech_external_upload_delete_file($old_path);
+                            }
+                            $saved_upload_count++;
+                        } else {
+                            $external_errors[] = 'Could not save upload record for ' . $external_test_name . '.';
+                            biomech_external_upload_delete_file($rel);
+                        }
+                        $up->close();
+                    } else {
+                        $external_errors[] = 'Could not prepare upload record for ' . $external_test_name . '.';
+                        biomech_external_upload_delete_file($rel);
+                    }
+                }
+            }
+        }
+    }
+
+    if ($saved_upload_count > 0) {
+        $msg = 'File uploaded successfully';
+    }
+    if (!empty($external_errors)) {
+        $err = implode(' ', array_slice($external_errors, 0, 4));
+        if (count($external_errors) > 4) {
+            $err .= ' More upload issues remain.';
+        }
+    }
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_external_upload'])) {
+    $upload_id = (int)($_POST['external_upload_id'] ?? 0);
+    if ($upload_id > 0) {
+        $existing_path = '';
+        $sel = $conn->prepare("SELECT file_path FROM biomech_external_uploads WHERE id = ? AND assessment_id = ? LIMIT 1");
+        if ($sel) {
+            $sel->bind_param("ii", $upload_id, $case_id);
+            $sel->execute();
+            $row = $sel->get_result()->fetch_assoc();
+            $existing_path = (string)($row['file_path'] ?? '');
+            $sel->close();
+        }
+        $del = $conn->prepare("DELETE FROM biomech_external_uploads WHERE id = ? AND assessment_id = ?");
+        if ($del) {
+            $del->bind_param("ii", $upload_id, $case_id);
+            if ($del->execute()) {
+                biomech_external_upload_delete_file($existing_path);
+                $msg = 'External upload deleted.';
+            } else {
+                $err = 'Could not delete upload.';
+            }
+            $del->close();
+        }
+    }
 }
 
   if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['send_running_assessment'])) {
@@ -196,7 +474,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['move_to_analysis'])) 
   }
 
 $catalog = [];
-$cr = $conn->query("SELECT id, category, test_name, data_type FROM biomech_test_catalog ORDER BY category, test_name");
+$category_order_sql = "FIELD(category,'History & Demographics','Anthropometry','Posture','Mobility & Flexibility','Balance','Power','Strength','Speed','Agility','Endurance','Movement Analysis')";
+$cr = $conn->query("SELECT id, category, test_name, data_type, parameter_group, unit, aggregation, aggregation_method, trial_count, min_value, max_value, required FROM biomech_test_catalog ORDER BY $category_order_sql, parameter_group, test_name");
 while ($cr && ($r = $cr->fetch_assoc())) {
     $catalog[] = $r;
 }
@@ -236,6 +515,19 @@ if ($ra) {
 }
 if (!empty($latest_running_assessment['token'])) {
   $latest_running_assessment_url = biomech_build_running_assessment_url((string)$latest_running_assessment['token']);
+}
+
+$external_upload_tests = biomech_external_upload_tests();
+$external_uploads = [];
+$eu = $conn->prepare("SELECT id, test_name, file_path, file_reference, original_file_name, source_type, uploaded_at FROM biomech_external_uploads WHERE assessment_id = ? ORDER BY uploaded_at DESC, id DESC");
+if ($eu) {
+    $eu->bind_param("i", $case_id);
+    $eu->execute();
+    $eur = $eu->get_result();
+    while ($eur && ($row = $eur->fetch_assoc())) {
+        $external_uploads[] = $row;
+    }
+    $eu->close();
 }
 
 $conn->close();
@@ -456,6 +748,78 @@ $biomech_view_prefix = ($biomech_script_dir === '' || $biomech_script_dir === '.
         </section>
       </div>
 
+      <!-- External Test Upload Panel -->
+      <section class="glass-panel rounded-3xl overflow-hidden shadow-lg shadow-blue-900/5">
+        <div class="p-6 border-b border-slate-100 bg-gradient-to-r from-cyan-50/60 to-transparent">
+          <h2 class="text-xl font-bold text-[#0a192f]">Upload External Test Data</h2>
+        </div>
+        <div class="p-6 space-y-6">
+          <form method="post" enctype="multipart/form-data" class="space-y-5">
+            <input type="hidden" name="registration_id" value="<?php echo (int)$registration_id; ?>">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-end">
+              <div class="lg:col-span-5 space-y-1.5">
+                <label class="text-[10px] font-bold text-slate-400 uppercase tracking-widest ml-1">Category</label>
+                <select id="externalUploadCategory" class="w-full rounded-2xl border-slate-200 bg-slate-50 px-4 py-3 text-sm font-bold focus:bg-white focus:ring-4 focus:ring-blue-500/10 transition outline-none" required>
+                  <option value="">Select Category</option>
+                  <?php foreach (array_keys($external_upload_tests) as $group_name): ?>
+                    <option value="<?php echo htmlspecialchars((string)$group_name, ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars((string)$group_name, ENT_QUOTES, 'UTF-8'); ?></option>
+                  <?php endforeach; ?>
+                </select>
+              </div>
+              <div class="lg:col-span-3">
+                <label class="inline-flex items-center gap-2 px-4 py-3 rounded-2xl border border-slate-200 bg-white text-sm font-bold text-slate-700 cursor-pointer">
+                  <input type="checkbox" id="externalUploadSelectAll" class="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500/20" disabled>
+                  Select All
+                </label>
+              </div>
+              <div class="lg:col-span-4">
+                <button type="submit" name="save_external_upload" value="1" class="w-full px-5 py-3 rounded-2xl bg-[#005af5] hover:bg-blue-700 text-white text-sm font-black shadow-sm">Save Upload</button>
+              </div>
+            </div>
+            <div id="externalUploadTestsWrap" class="space-y-3">
+              <div class="p-8 text-center border-2 border-dashed border-slate-100 rounded-3xl">
+                <p class="text-sm text-slate-400">Select a category to show tests</p>
+              </div>
+            </div>
+          </form>
+
+          <?php if (!empty($external_uploads)): ?>
+            <div class="space-y-3">
+              <?php foreach ($external_uploads as $upload):
+                  $upload_id = (int)$upload['id'];
+                  $file_ref = (string)($upload['file_reference'] ?? $upload['file_path'] ?? '');
+                  $file_name = (string)($upload['original_file_name'] ?? basename($file_ref));
+                  $file_href = biomech_external_upload_public_href($file_ref);
+              ?>
+                <div class="rounded-2xl border border-slate-100 bg-white p-4 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
+                  <div class="min-w-0">
+                    <p class="text-sm font-black text-[#0a192f]"><?php echo htmlspecialchars((string)$upload['test_name'], ENT_QUOTES, 'UTF-8'); ?></p>
+                    <p class="text-xs text-slate-500 truncate mt-1"><?php echo htmlspecialchars($file_name, ENT_QUOTES, 'UTF-8'); ?></p>
+                    <p class="text-[10px] text-slate-400 mt-1">Uploaded: <?php echo htmlspecialchars((string)$upload['uploaded_at'], ENT_QUOTES, 'UTF-8'); ?></p>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <?php if ($file_href !== ''): ?>
+                      <a href="<?php echo htmlspecialchars($file_href, ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener noreferrer" class="px-4 py-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 text-xs font-black">Open</a>
+                    <?php endif; ?>
+                    <form method="post" enctype="multipart/form-data" class="flex flex-wrap items-center gap-2">
+                      <input type="hidden" name="registration_id" value="<?php echo (int)$registration_id; ?>">
+                      <input type="hidden" name="external_test_name" value="<?php echo htmlspecialchars((string)$upload['test_name'], ENT_QUOTES, 'UTF-8'); ?>">
+                      <input type="file" name="external_upload_file" class="text-xs max-w-[220px]" accept=".pdf,.csv,.xlsx,.jpg,.jpeg,.png" required>
+                      <button type="submit" name="save_external_upload" value="1" class="px-4 py-2 rounded-xl bg-white border border-blue-200 text-blue-700 text-xs font-black">Replace</button>
+                    </form>
+                    <form method="post" onsubmit="return confirm('Delete this uploaded file?');">
+                      <input type="hidden" name="registration_id" value="<?php echo (int)$registration_id; ?>">
+                      <input type="hidden" name="external_upload_id" value="<?php echo $upload_id; ?>">
+                      <button type="submit" name="delete_external_upload" value="1" class="px-4 py-2 rounded-xl bg-rose-50 border border-rose-100 text-rose-700 text-xs font-black">Delete</button>
+                    </form>
+                  </div>
+                </div>
+              <?php endforeach; ?>
+            </div>
+          <?php endif; ?>
+        </div>
+      </section>
+
       <!-- Data Entry Matrix Panel -->
       <section class="glass-panel rounded-3xl overflow-hidden shadow-lg shadow-blue-900/5">
         <div class="p-6 border-b border-slate-100 flex justify-between items-center">
@@ -495,6 +859,8 @@ $biomech_view_prefix = ($biomech_script_dir === '' || $biomech_script_dir === '.
 const catalog = <?php echo json_encode($catalog, JSON_UNESCAPED_UNICODE); ?>;
 const saved = <?php echo json_encode($saved, JSON_UNESCAPED_UNICODE); ?>;
 const caseId = <?php echo (int)$case_id; ?>;
+const CATEGORY_ORDER = ['History & Demographics','Anthropometry','Posture','Mobility & Flexibility','Balance','Power','Strength','Speed','Agility','Endurance','Movement Analysis'];
+const externalUploadTests = <?php echo json_encode($external_upload_tests, JSON_UNESCAPED_UNICODE); ?>;
 
 function escAttr(v) {
   if (v == null) return '';
@@ -511,8 +877,37 @@ const matrixRows = document.getElementById('matrixRows');
 const activeTestsCounter = document.getElementById('activeTestsCounter');
 
 const byCat = {};
-catalog.forEach(t=>{ if(!byCat[t.category]) byCat[t.category]=[]; byCat[t.category].push(t); });
-Object.keys(byCat).forEach(c=>{ const o=document.createElement('option'); o.value=c; o.textContent=c; catSel.appendChild(o); });
+catalog.filter(t => CATEGORY_ORDER.includes(t.category)).forEach(t=>{ if(!byCat[t.category]) byCat[t.category]=[]; byCat[t.category].push(t); });
+CATEGORY_ORDER.forEach(c=>{ if(byCat[c]) { const o=document.createElement('option'); o.value=c; o.textContent=c; catSel.appendChild(o); } });
+
+function cleanNumber(v) {
+  const n = parseFloat(String(v || '').replace(/,/g, ''));
+  return Number.isFinite(n) ? n : null;
+}
+
+function calcFinal(values, aggregation) {
+  const nums = values.map(cleanNumber).filter(v => v !== null);
+  if (!nums.length) return values.find(v => String(v || '').trim() !== '') || '';
+  const method = String(aggregation || '').toLowerCase();
+  if (method === 'avg' || method === 'mean') return (nums.reduce((a,b)=>a+b,0) / nums.length).toFixed(3).replace(/\.?0+$/, '');
+  if (method === 'median') {
+    const sorted = nums.slice().sort((a,b) => a - b);
+    const mid = Math.floor(sorted.length / 2);
+    return String(sorted.length % 2 ? sorted[mid] : ((sorted[mid - 1] + sorted[mid]) / 2).toFixed(3).replace(/\.?0+$/, ''));
+  }
+  if (method === 'max') return String(Math.max(...nums));
+  if (method === 'min') return String(Math.min(...nums));
+  return String(nums[0]);
+}
+
+function aggregationLabel(aggregation) {
+  const method = String(aggregation || '').toLowerCase();
+  if (method === 'avg' || method === 'mean') return 'Mean';
+  if (method === 'median') return 'Median';
+  if (method === 'max') return 'Max';
+  if (method === 'min') return 'Min';
+  return 'Single Value';
+}
 
 function buildSelector(cat){
   testsWrap.innerHTML='';
@@ -525,8 +920,8 @@ function buildSelector(cat){
     const isSaved = saved[t.id] ? true : false;
     const d=document.createElement('label');
     d.className='flex items-center gap-3 text-sm bg-white rounded-2xl px-4 py-3 border border-slate-100 cursor-pointer hover:border-blue-300 hover:shadow-sm transition';
-    d.innerHTML=`<input type="checkbox" id="${id}" ${isSaved?'checked':''} data-test='${JSON.stringify(t)}' class="w-5 h-5 rounded-lg border-slate-300 text-blue-600 focus:ring-blue-500/20 transition"> 
-                 <div class="flex-1"><p class="font-bold text-[#0a192f]">${escHtml(t.test_name)}</p><p class="text-[10px] text-slate-400 font-medium uppercase tracking-wider">${escHtml(t.data_type)}</p></div>`;
+    d.innerHTML=`<input type="checkbox" id="${id}" ${isSaved?'checked':''} data-test="${escAttr(JSON.stringify(t))}" class="w-5 h-5 rounded-lg border-slate-300 text-blue-600 focus:ring-blue-500/20 transition"> 
+                 <div class="flex-1"><p class="font-bold text-[#0a192f]">${escHtml(t.test_name)}</p><p class="text-[10px] text-slate-400 font-medium uppercase tracking-wider">${escHtml(t.parameter_group || t.data_type)} - ${escHtml(t.data_type)}${t.unit ? ' - ' + escHtml(t.unit) : ''}</p></div>`;
     testsWrap.appendChild(d);
     d.querySelector('input').addEventListener('change', e=>toggleRow(t, e.target.checked));
     if(isSaved) toggleRow(t, true);
@@ -580,6 +975,87 @@ function rowHtml(t){
   </div>`;
 }
 
+function rowHtmlDynamic(t){
+  const s = saved[t.id] || {};
+  const fp = s.file_path || '';
+  const fpLabel = fp.split('/').pop() || 'Click to select file';
+  const isMulti = t.data_type === 'Multiple Trials';
+  const isFileOnly = t.data_type === 'File Upload';
+  const aggregation = s.aggregation_method || t.aggregation_method || 'mean';
+  const unit = t.unit || '';
+  const savedTrialCount = parseInt(s.trial_count || t.trial_count || 3, 10);
+  const trialCount = isMulti ? Math.max(1, Math.min(5, savedTrialCount || 3)) : 1;
+  const savedValues = [s.trial_1_value || '', s.trial_2_value || '', s.trial_3_value || '', s.trial_4_value || '', s.trial_5_value || ''];
+  const finalValue = s.final_value || calcFinal(savedValues.slice(0, trialCount), aggregation);
+  const min = t.min_value !== null && t.min_value !== undefined ? `min="${escAttr(t.min_value)}"` : '';
+  const max = t.max_value !== null && t.max_value !== undefined ? `max="${escAttr(t.max_value)}"` : '';
+  const numericType = unit && unit !== 'RPE' ? 'number' : 'text';
+  const inputMode = numericType === 'number' ? 'decimal' : 'text';
+  const trialInputs = isMulti ? `
+    <div class="mb-4 flex flex-wrap items-end gap-3">
+      <div class="space-y-1.5">
+        <label class="text-[10px] font-bold text-slate-400 uppercase ml-1">Trial Count</label>
+        <input type="number" min="1" max="5" name="trial_count[${t.id}]" id="trial_count_${t.id}" value="${trialCount}" data-trial-count="${t.id}" class="w-24 rounded-2xl border-slate-200 bg-slate-50 px-4 py-3 text-sm font-bold focus:bg-white focus:ring-4 focus:ring-blue-500/10 transition outline-none">
+      </div>
+      <div class="space-y-1.5">
+        <label class="text-[10px] font-bold text-slate-400 uppercase ml-1">Aggregation Method</label>
+        <select name="aggregation_method[${t.id}]" id="aggregation_${t.id}" data-aggregation-select="${t.id}" class="rounded-2xl border-slate-200 bg-slate-50 px-4 py-3 text-sm font-bold focus:bg-white focus:ring-4 focus:ring-blue-500/10 transition outline-none">
+          ${['mean','median','max','min'].map(method => `<option value="${method}" ${method === aggregation ? 'selected' : ''}>${method}</option>`).join('')}
+        </select>
+      </div>
+    </div>
+    <div class="grid grid-cols-1 md:grid-cols-5 gap-4">
+      ${[1,2,3,4,5].map(i => `<div class="space-y-1.5" data-trial-slot="${t.id}" data-trial-index="${i}" ${i > trialCount ? 'style="display:none"' : ''}>
+        <label class="text-[10px] font-bold text-slate-400 uppercase ml-1">Trial ${i}${unit ? ' (' + escHtml(unit) + ')' : ''}</label>
+        <input type="${numericType}" inputmode="${inputMode}" step="any" ${min} ${max} data-trial-input="${t.id}" name="trial_${i}[${t.id}]" value="${escAttr(s['trial_' + i + '_value']||'')}" placeholder="0.00" class="w-full rounded-2xl border-slate-200 bg-slate-50 px-4 py-3 text-sm font-bold focus:bg-white focus:ring-4 focus:ring-blue-500/10 transition outline-none">
+      </div>`).join('')}
+    </div>` : `
+    <div class="grid grid-cols-1 gap-4">
+      <div class="space-y-1.5">
+        <label class="text-[10px] font-bold text-slate-400 uppercase ml-1">${isFileOnly ? 'Observation / Summary' : 'Value'}${unit ? ' (' + escHtml(unit) + ')' : ''}</label>
+        ${isFileOnly ? `<textarea data-trial-input="${t.id}" name="trial_1[${t.id}]" rows="3" placeholder="Add observational input or paste extracted text..." class="w-full rounded-2xl border-slate-200 bg-slate-50 px-4 py-3 text-sm font-medium focus:bg-white focus:ring-4 focus:ring-blue-500/10 transition outline-none resize-none">${escHtml(s.trial_1_value||'')}</textarea>` : `<input type="${numericType}" inputmode="${inputMode}" step="any" ${min} ${max} data-trial-input="${t.id}" name="trial_1[${t.id}]" value="${escAttr(s.trial_1_value||'')}" placeholder="${unit ? 'Enter ' + escAttr(unit) : 'Enter value'}" class="w-full rounded-2xl border-slate-200 bg-slate-50 px-4 py-3 text-sm font-bold focus:bg-white focus:ring-4 focus:ring-blue-500/10 transition outline-none">`}
+        <input type="hidden" name="trial_count[${t.id}]" value="1">
+        <input type="hidden" name="aggregation_method[${t.id}]" value="${escAttr(aggregation)}">
+        <input type="hidden" name="trial_2[${t.id}]" value="">
+        <input type="hidden" name="trial_3[${t.id}]" value="">
+        <input type="hidden" name="trial_4[${t.id}]" value="">
+        <input type="hidden" name="trial_5[${t.id}]" value="">
+      </div>
+    </div>`;
+  return `<div id="row_${t.id}" class="group rounded-3xl border border-slate-100 bg-white p-6 hover:border-blue-100 hover:shadow-xl hover:shadow-blue-900/5 transition duration-300">
+    <input type="hidden" name="selected_tests[]" value="${t.id}">
+    <input type="hidden" name="source_type[${t.id}]" id="source_${t.id}" value="${escAttr(s.source_type || (fp ? 'external' : 'manual'))}">
+    <input type="hidden" name="source_file_reference[${t.id}]" id="source_file_${t.id}" value="${escAttr(s.source_file_reference || fp)}">
+    <div class="flex items-center justify-between gap-4 mb-4 pb-4 border-b border-slate-50">
+       <div>
+         <h3 class="font-black text-lg text-[#0a192f]">${escHtml(t.test_name)}</h3>
+         <p class="text-[10px] text-blue-500 font-black uppercase tracking-widest">${escHtml(t.category)}${t.parameter_group ? ' / ' + escHtml(t.parameter_group) : ''}</p>
+       </div>
+       <div class="text-right min-w-[120px]">
+         <p class="text-[10px] font-black uppercase tracking-widest text-slate-400">${aggregationLabel(aggregation)}</p>
+         <p class="text-lg font-black text-[#0a192f]"><span id="final_${t.id}">${escHtml(finalValue)}</span>${unit ? ' <span class="text-xs text-slate-400">' + escHtml(unit) + '</span>' : ''}</p>
+       </div>
+    </div>
+    ${trialInputs}
+    <div class="mt-6 flex flex-wrap lg:flex-nowrap items-start gap-4">
+      <div class="w-full lg:w-1/2 space-y-1.5">
+        <label class="text-[10px] font-bold text-slate-400 uppercase ml-1">External Software File</label>
+        <div class="flex items-center gap-2 p-1 bg-slate-50 border border-slate-200 rounded-2xl">
+          <input type="hidden" name="file_path[${t.id}]" id="fp_${t.id}" value="${escAttr(fp)}">
+          <input type="file" id="file_${t.id}" class="hidden" accept=".pdf,.xls,.xlsx,.png,.jpg,.jpeg,.webp">
+          <button type="button" class="whitespace-nowrap px-4 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold shadow-sm hover:shadow-md transition" onclick="document.getElementById('file_${t.id}').click()">Upload</button>
+          <span id="file_label_${t.id}" class="text-[10px] text-slate-500 truncate px-2">${escHtml(fpLabel)}</span>
+        </div>
+        <p id="extract_status_${t.id}" class="text-[10px] text-slate-400 ml-1">${s.source_type === 'external' ? 'External source linked' : 'Manual entry'}</p>
+      </div>
+      <div class="w-full lg:w-1/2 space-y-1.5">
+        <label class="text-[10px] font-bold text-slate-400 uppercase ml-1">Notes</label>
+        <textarea name="notes[${t.id}]" rows="1" placeholder="Add clinical notes..." class="w-full rounded-2xl border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-medium focus:bg-white focus:ring-4 focus:ring-blue-500/10 transition outline-none resize-none">${escHtml(s.notes||'')}</textarea>
+      </div>
+    </div>
+  </div>`;
+}
+
 let activeRowsCount = 0;
 function updateCounter(){
     activeTestsCounter.textContent = activeRowsCount;
@@ -590,8 +1066,9 @@ function toggleRow(t, on){
     const ex=document.getElementById(id); 
     if(on && !ex){ 
         if(activeRowsCount === 0) matrixRows.innerHTML = '';
-        matrixRows.insertAdjacentHTML('beforeend', rowHtml(t)); 
+        matrixRows.insertAdjacentHTML('beforeend', rowHtmlDynamic(t)); 
         bindUpload(t.id);
+        bindCalculation(t);
         activeRowsCount++;
     } if(!on && ex){ 
         ex.remove(); 
@@ -601,6 +1078,28 @@ function toggleRow(t, on){
         }
     } 
     updateCounter();
+}
+
+function bindCalculation(t) {
+  const inputs = Array.from(document.querySelectorAll(`[data-trial-input="${t.id}"]`));
+  const finalEl = document.getElementById('final_' + t.id);
+  const countInput = document.getElementById('trial_count_' + t.id);
+  const aggregationSelect = document.getElementById('aggregation_' + t.id);
+  const update = () => {
+    if (!finalEl) return;
+    const trialCount = countInput ? Math.max(1, Math.min(5, parseInt(countInput.value || '3', 10) || 3)) : inputs.length;
+    if (countInput) countInput.value = String(trialCount);
+    document.querySelectorAll(`[data-trial-slot="${t.id}"]`).forEach(slot => {
+      const idx = parseInt(slot.getAttribute('data-trial-index') || '1', 10);
+      slot.style.display = idx <= trialCount ? '' : 'none';
+    });
+    const method = aggregationSelect ? aggregationSelect.value : (t.aggregation_method || 'mean');
+    finalEl.textContent = calcFinal(inputs.slice(0, trialCount).map(input => input.value), method);
+  };
+  inputs.forEach(input => input.addEventListener('input', update));
+  if (countInput) countInput.addEventListener('input', update);
+  if (aggregationSelect) aggregationSelect.addEventListener('change', update);
+  update();
 }
 
 function bindUpload(testId){
@@ -618,7 +1117,29 @@ function bindUpload(testId){
       btn.disabled = false;
       if(!d.ok){ alert(d.message||'Upload failed'); return; }
       document.getElementById('fp_'+testId).value = d.file_path || '';
+      const source = document.getElementById('source_'+testId);
+      const sourceFile = document.getElementById('source_file_'+testId);
+      if (source) source.value = 'external';
+      if (sourceFile) sourceFile.value = d.file_path || '';
       document.getElementById('file_label_'+testId).textContent = d.file_path.split('/').pop() || 'Uploaded';
+      const status = document.getElementById('extract_status_'+testId);
+      const extracted = d.extracted_values || {};
+      const values = Object.values(extracted).filter(v => String(v || '').trim() !== '');
+      const trialInputs = Array.from(document.querySelectorAll(`[data-trial-input="${testId}"]`));
+      if (values.length && trialInputs.length) {
+        const countInput = document.getElementById('trial_count_' + testId);
+        if (countInput) {
+          const currentCount = parseInt(countInput.value || '3', 10) || 3;
+          countInput.value = String(Math.max(currentCount, Math.min(5, values.length)));
+        }
+        trialInputs.forEach((el, idx) => {
+          if (values[idx] !== undefined) el.value = values[idx];
+        });
+        trialInputs[0].dispatchEvent(new Event('input'));
+        if (status) status.textContent = 'Extracted values auto-filled from upload';
+      } else if (status) {
+        status.textContent = d.extraction_message || 'File linked; no values detected for auto-fill';
+      }
     }).catch(()=>{
         btn.textContent = originalText;
         btn.disabled = false;
@@ -628,6 +1149,94 @@ function bindUpload(testId){
 }
 
 catSel.addEventListener('change', ()=>buildSelector(catSel.value));
+
+const externalUploadCategory = document.getElementById('externalUploadCategory');
+const externalUploadTestsWrap = document.getElementById('externalUploadTestsWrap');
+const externalUploadSelectAll = document.getElementById('externalUploadSelectAll');
+
+function renderExternalUploadTests(category) {
+  if (!externalUploadTestsWrap) return;
+  const tests = externalUploadTests[category] || [];
+  externalUploadTestsWrap.innerHTML = '';
+  if (externalUploadSelectAll) {
+    externalUploadSelectAll.checked = false;
+    externalUploadSelectAll.disabled = tests.length === 0;
+  }
+  if (!tests.length) {
+    externalUploadTestsWrap.innerHTML = '<div class="p-8 text-center border-2 border-dashed border-slate-100 rounded-3xl"><p class="text-sm text-slate-400">Select a category to show tests</p></div>';
+    return;
+  }
+
+  tests.forEach((testName, index) => {
+    const row = document.createElement('div');
+    row.className = 'rounded-2xl border border-slate-100 bg-white p-4 grid grid-cols-1 lg:grid-cols-12 gap-3 items-center';
+    row.innerHTML = `
+      <label class="lg:col-span-5 flex items-center gap-3 cursor-pointer">
+        <input type="checkbox" name="selected_external_tests[]" value="${escAttr(testName)}" data-external-test-checkbox class="w-5 h-5 rounded-lg border-slate-300 text-blue-600 focus:ring-blue-500/20">
+        <span class="text-sm font-black text-[#0a192f]">${escHtml(testName)}</span>
+      </label>
+      <div class="lg:col-span-7">
+        <div class="flex items-center gap-2 p-1 bg-slate-50 border border-slate-200 rounded-2xl">
+          <input type="file" id="externalUploadFile_${index}" name="external_upload_files[${escAttr(testName)}]" class="hidden" accept=".pdf,.csv,.xlsx,.jpg,.jpeg,.png" data-external-file-input>
+          <button type="button" class="whitespace-nowrap px-4 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold shadow-sm hover:shadow-md transition" data-external-file-button>Select File</button>
+          <span class="text-xs text-slate-500 truncate px-2" data-external-file-name>No file selected</span>
+        </div>
+      </div>`;
+    const checkbox = row.querySelector('[data-external-test-checkbox]');
+    const fileInput = row.querySelector('[data-external-file-input]');
+    const fileButton = row.querySelector('[data-external-file-button]');
+    const fileName = row.querySelector('[data-external-file-name]');
+    fileButton.addEventListener('click', () => {
+      checkbox.checked = true;
+      fileInput.click();
+    });
+    fileInput.addEventListener('change', () => {
+      if (fileInput.files && fileInput.files[0]) {
+        checkbox.checked = true;
+        fileName.textContent = fileInput.files[0].name;
+      } else {
+        fileName.textContent = 'No file selected';
+      }
+      syncExternalUploadSelectAll();
+    });
+    checkbox.addEventListener('change', () => {
+      if (!checkbox.checked) {
+        fileInput.value = '';
+        fileName.textContent = 'No file selected';
+      }
+      syncExternalUploadSelectAll();
+    });
+    externalUploadTestsWrap.appendChild(row);
+  });
+}
+
+function syncExternalUploadSelectAll() {
+  if (!externalUploadSelectAll || !externalUploadTestsWrap) return;
+  const boxes = Array.from(externalUploadTestsWrap.querySelectorAll('[data-external-test-checkbox]'));
+  externalUploadSelectAll.checked = boxes.length > 0 && boxes.every(box => box.checked);
+}
+
+if (externalUploadCategory && externalUploadTestsWrap) {
+  externalUploadCategory.addEventListener('change', () => {
+    renderExternalUploadTests(externalUploadCategory.value);
+  });
+}
+
+if (externalUploadSelectAll && externalUploadTestsWrap) {
+  externalUploadSelectAll.addEventListener('change', () => {
+    const boxes = Array.from(externalUploadTestsWrap.querySelectorAll('[data-external-test-checkbox]'));
+    boxes.forEach(box => {
+      box.checked = externalUploadSelectAll.checked;
+      if (!box.checked) {
+        const row = box.closest('.rounded-2xl');
+        const fileInput = row ? row.querySelector('[data-external-file-input]') : null;
+        const fileName = row ? row.querySelector('[data-external-file-name]') : null;
+        if (fileInput) fileInput.value = '';
+        if (fileName) fileName.textContent = 'No file selected';
+      }
+    });
+  });
+}
 
 document.querySelectorAll('[data-copy-running-link]').forEach((button) => {
   button.addEventListener('click', async () => {
