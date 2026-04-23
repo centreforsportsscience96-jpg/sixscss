@@ -313,47 +313,184 @@ declare(strict_types=1);
             updateSessionLoadSummary();
         };
         const btnImport = document.getElementById('btn-import-previous-snc');
-        if (btnImport) {
+        const fileImport = document.getElementById('snc-excel-import');
+        if (btnImport && fileImport) {
             btnImport.addEventListener('click', function () {
-                const athleteIdInput = document.querySelector('input[name="registration_id"]');
-                if (!athleteIdInput || !athleteIdInput.value) {
-                    alert('No valid athlete ID found.');
-                    return;
-                }
+                fileImport.click();
+            });
 
-                const originalText = btnImport.innerHTML;
-                btnImport.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i> Importing...';
-                btnImport.disabled = true;
+            fileImport.addEventListener('change', function (e) {
+                const file = e.target.files && e.target.files[0];
+                if (!file) return;
 
-                fetch('ajax_get_previous_snc_session.php?athlete_id=' + athleteIdInput.value)
-                    .then(r => r.json())
-                    .then(res => {
-                        btnImport.innerHTML = originalText;
-                        btnImport.disabled = false;
+                const registrationId = document.querySelector('input[name="registration_id"]')?.value || '';
+                const appointmentId = document.querySelector('input[name="appointment_id"]')?.value || '';
 
-                        if (!res.ok) {
-                            alert(res.message || 'Failed to fetch previous session data.');
+                const reader = new FileReader();
+                reader.onload = function (evt) {
+                    try {
+                        const data = evt.target.result;
+                        const workbook = window.XLSX.read(data, { type: 'binary' });
+                        const firstSheetName = workbook.SheetNames[0];
+                        const worksheet = workbook.Sheets[firstSheetName];
+                        const jsonData = window.XLSX.utils.sheet_to_json(worksheet, { defval: '' });
+
+                        if (!jsonData || jsonData.length === 0) {
+                            alert("The uploaded Excel file is empty or formatted incorrectly.");
                             return;
                         }
 
-                        if (res.data && res.data._nativeMap && window.applySncAssessmentPayload) {
-                            window.applySncAssessmentPayload(res.data._nativeMap);
+                        const row = jsonData[0] || {};
 
-                            const alertBox = document.getElementById('sncAlert');
-                            if (alertBox) {
-                                alertBox.className = 'mb-4 rounded-xl border px-4 py-3 text-sm bg-emerald-50 border-emerald-200 text-emerald-800';
-                                alertBox.innerHTML = '<i class="fas fa-check-circle mr-2"></i> Previous session data imported successfully (Report #' + res.data['Report Number'] + ').';
-                                alertBox.classList.remove('hidden');
-                                setTimeout(() => alertBox.classList.add('hidden'), 5000);
+                        const pick = function (obj, keys, fallback = '') {
+                            for (const key of keys) {
+                                if (!Object.prototype.hasOwnProperty.call(obj, key)) continue;
+                                const value = obj[key];
+                                if (value === null || value === undefined) continue;
+                                if (String(value).trim() === '') continue;
+                                return value;
+                            }
+                            return fallback;
+                        };
+
+                        const toNumber = function (value) {
+                            const n = parseFloat(String(value || '').replace(/,/g, ''));
+                            return Number.isFinite(n) ? n : 0;
+                        };
+
+                        let exercisesRaw = pick(row, ['exercise_log', 'exercises', 'Exercises', 'exerciseData', 'ExerciseData'], []);
+                        if (typeof exercisesRaw === 'string') {
+                            try { exercisesRaw = JSON.parse(exercisesRaw); } catch (e) { }
+                        }
+                        if (!Array.isArray(exercisesRaw)) exercisesRaw = [];
+
+                        const mappedData = {
+                            basic_report_date: pick(row, ['assessmentDate', 'reportDate', 'ReportDate', 'Date'], ''),
+                            duration_mins: pick(row, ['duration_mins', 'DurationMins', 'Duration', 'scDurationMins'], ''),
+                            session_rpe: pick(row, ['session_rpe', 'SessionRPE', 'scPRPEPerceived', 'RPE'], ''),
+                            session_load: pick(row, ['session_load', 'SessionLoad', 'dailyWorkload', 'Workload'], ''),
+                            training_type: pick(row, ['training_type', 'TrainingType', 'sc_training_type', 'scType', 'Type'], ''),
+                            sc_training_type: pick(row, ['sc_training_type', 'scType', 'Type'], ''),
+                            intensity: pick(row, ['intensity', 'Intensity'], ''),
+                            coach_notes: pick(row, ['coach_notes', 'coachNotes', 'notes', 'Notes'], ''),
+                            wellness_sleep_duration: pick(row, ['sleep_duration', 'sleepDuration'], ''),
+                            sleep_quality: pick(row, ['sleep_quality', 'sleepQuality'], ''),
+                            fatigue_level: pick(row, ['fatigue_level', 'fatigueLevel', 'stress_level', 'stressLevel'], ''),
+                            muscle_soreness: pick(row, ['muscle_soreness', 'muscleSoreness', 'soreness'], ''),
+                            acwr_acute: pick(row, ['acwr_acute', 'acute_workload', 'acuteLoad'], ''),
+                            acwr_chronic: pick(row, ['acwr_chronic', 'chronic_workload', 'chronicLoad'], ''),
+
+                            exercise_name: [],
+                            exercise_sets: [],
+                            exercise_reps: [],
+                            exercise_load: [],
+                            exercise_rest: []
+                        };
+
+                        if ((!mappedData.duration_mins || String(mappedData.duration_mins).trim() === '') && String(pick(row, ['scDuration', 'sc_duration', 'duration_hours', 'DurationHours'], '')).trim() !== '') {
+                            const mins = Math.round(toNumber(pick(row, ['scDuration', 'sc_duration', 'duration_hours', 'DurationHours'], 0)) * 60);
+                            mappedData.duration_mins = mins > 0 ? String(mins) : '';
+                        }
+
+                        if ((!mappedData.session_load || String(mappedData.session_load).trim() === '') && String(mappedData.duration_mins).trim() !== '' && String(mappedData.session_rpe).trim() !== '') {
+                            const computedLoad = Math.round(toNumber(mappedData.duration_mins) * toNumber(mappedData.session_rpe));
+                            mappedData.session_load = computedLoad > 0 ? String(computedLoad) : '';
+                        }
+
+                        exercisesRaw.forEach(ex => {
+                            if (!ex || typeof ex !== 'object') return;
+                            mappedData.exercise_name.push(ex.exercise_name || ex.exerciseName || ex.name || ex.exercise || '');
+                            mappedData.exercise_sets.push(ex.sets || '');
+                            mappedData.exercise_reps.push(ex.reps || '');
+                            mappedData.exercise_load.push(ex.load_kg || ex.load || '');
+                            mappedData.exercise_rest.push(ex.rest_sec || ex.rest || '');
+                        });
+
+                        if (mappedData.exercise_name.length === 0) {
+                            const splitList = function (value) {
+                                const text = String(value || '').trim();
+                                if (!text) return [];
+                                return text.split(/\r\n|\r|\n|\||;|,/).map(v => v.trim()).filter(Boolean);
+                            };
+
+                            const names = splitList(pick(row, ['exercise_name', 'exercise_names', 'Exercise Name', 'ExerciseName'], ''));
+                            const sets = splitList(pick(row, ['exercise_sets', 'sets', 'Exercise Sets', 'ExerciseSets'], ''));
+                            const reps = splitList(pick(row, ['exercise_reps', 'reps', 'Exercise Reps', 'ExerciseReps'], ''));
+                            const load = splitList(pick(row, ['exercise_load', 'load', 'Exercise Load', 'ExerciseLoad', 'load_kg'], ''));
+                            const rest = splitList(pick(row, ['exercise_rest', 'rest', 'Exercise Rest', 'ExerciseRest'], ''));
+
+                            const maxLen = Math.max(names.length, sets.length, reps.length, load.length, rest.length);
+                            for (let i = 0; i < maxLen; i++) {
+                                const name = names[i] || '';
+                                if (!name) continue;
+                                mappedData.exercise_name.push(name);
+                                mappedData.exercise_sets.push(sets[i] || '');
+                                mappedData.exercise_reps.push(reps[i] || '');
+                                mappedData.exercise_load.push(load[i] || '');
+                                mappedData.exercise_rest.push(rest[i] || '');
                             }
                         }
-                    })
-                    .catch(e => {
-                        btnImport.innerHTML = originalText;
-                        btnImport.disabled = false;
-                        console.error('Import Error:', e);
-                        alert('Network error while importing.');
-                    });
+
+                        if (window.applySncAssessmentPayload) {
+                            window.applySncAssessmentPayload(mappedData);
+                        }
+
+                        const alertBox = document.getElementById('sncAlert');
+                        if (alertBox) {
+                            alertBox.className = 'mb-4 rounded-xl border px-4 py-3 text-sm bg-sky-50 border-sky-200 text-sky-800';
+                            alertBox.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i> Importing rows and creating reports...';
+                            alertBox.classList.remove('hidden');
+                        }
+
+                        fetch('ajax_import_snc_reports.php', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                registration_id: registrationId,
+                                appointment_id: appointmentId,
+                                rows: jsonData
+                            })
+                        })
+                            .then(function (r) { return r.json(); })
+                            .then(function (res) {
+                                if (!res || !res.ok) {
+                                    if (alertBox) {
+                                        alertBox.className = 'mb-4 rounded-xl border px-4 py-3 text-sm bg-red-50 border-red-200 text-red-800';
+                                        alertBox.innerHTML = '<i class="fas fa-exclamation-circle mr-2"></i>' + (res && res.message ? res.message : 'Failed to import Excel rows.');
+                                        alertBox.classList.remove('hidden');
+                                    } else {
+                                        alert(res && res.message ? res.message : 'Failed to import Excel rows.');
+                                    }
+                                    return;
+                                }
+
+                                if (alertBox) {
+                                    alertBox.className = 'mb-4 rounded-xl border px-4 py-3 text-sm bg-emerald-50 border-emerald-200 text-emerald-800';
+                                    alertBox.innerHTML = '<i class="fas fa-check-circle mr-2"></i> Imported ' + (res.inserted || 0) + ' of ' + (res.total || jsonData.length) + ' rows. Refreshing history...';
+                                    alertBox.classList.remove('hidden');
+                                }
+                                setTimeout(function () {
+                                    window.location.reload();
+                                }, 700);
+                            })
+                            .catch(function () {
+                                if (alertBox) {
+                                    alertBox.className = 'mb-4 rounded-xl border px-4 py-3 text-sm bg-red-50 border-red-200 text-red-800';
+                                    alertBox.innerHTML = '<i class="fas fa-exclamation-circle mr-2"></i> Network error while importing Excel rows.';
+                                    alertBox.classList.remove('hidden');
+                                } else {
+                                    alert('Network error while importing Excel rows.');
+                                }
+                            });
+                    } catch (err) {
+                        console.error('Excel Parse Error:', err);
+                        alert("Failed to parse the Excel file. Please make sure it's a valid format and is not corrupted.");
+                    }
+
+                    // Reset file input so same file can be selected again
+                    fileImport.value = '';
+                };
+                reader.readAsBinaryString(file);
             });
         }
 

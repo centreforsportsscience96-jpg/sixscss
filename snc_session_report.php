@@ -128,13 +128,234 @@ if ($appointment_id <= 0) {
     }
 }
 
+if (!function_exists('snc_repair_pick_assoc')) {
+    function snc_repair_pick_assoc(array $source, array $keys): string
+    {
+        foreach ($keys as $key) {
+            if (array_key_exists($key, $source)) {
+                return trim((string) $source[$key]);
+            }
+        }
+
+        $normalized = [];
+        foreach ($source as $source_key => $source_value) {
+            $nk = strtolower((string) preg_replace('/[^a-z0-9]/', '', (string) $source_key));
+            $normalized[$nk] = $source_value;
+        }
+
+        foreach ($keys as $key) {
+            $nk = strtolower((string) preg_replace('/[^a-z0-9]/', '', $key));
+            if (array_key_exists($nk, $normalized)) {
+                return trim((string) $normalized[$nk]);
+            }
+        }
+
+        return '';
+    }
+}
+
+if (!function_exists('snc_repair_pick_row_value')) {
+    function snc_repair_pick_row_value(array $row, array $keys)
+    {
+        foreach ($keys as $key) {
+            if (array_key_exists($key, $row)) {
+                $value = $row[$key];
+                if (is_string($value)) {
+                    $value = trim($value);
+                }
+                if ($value !== '' && $value !== null) {
+                    return $value;
+                }
+            }
+        }
+
+        $normalized = [];
+        foreach ($row as $source_key => $source_value) {
+            $nk = strtolower((string) preg_replace('/[^a-z0-9]/', '', (string) $source_key));
+            if ($nk !== '') {
+                $normalized[$nk] = $source_value;
+            }
+        }
+
+        foreach ($keys as $key) {
+            $nk = strtolower((string) preg_replace('/[^a-z0-9]/', '', $key));
+            if (!array_key_exists($nk, $normalized)) {
+                continue;
+            }
+            $value = $normalized[$nk];
+            if (is_string($value)) {
+                $value = trim($value);
+            }
+            if ($value !== '' && $value !== null) {
+                return $value;
+            }
+        }
+
+        return null;
+    }
+}
+
+if (!function_exists('snc_repair_decode_json_variants')) {
+    function snc_repair_decode_json_variants($raw)
+    {
+        if (!is_string($raw)) {
+            return is_array($raw) ? $raw : null;
+        }
+
+        $base = trim($raw);
+        if ($base === '') {
+            return null;
+        }
+
+        $candidates = [$base];
+        $candidates[] = ltrim($base, "'\xEF\xBB\xBF");
+        $candidates[] = stripslashes($base);
+        $candidates[] = str_replace('""', '"', $base);
+
+        if (strlen($base) >= 2 && $base[0] === '"' && substr($base, -1) === '"') {
+            $unquoted = substr($base, 1, -1);
+            $unquoted = str_replace(['\\"', '""'], ['"', '"'], $unquoted);
+            $candidates[] = $unquoted;
+            $candidates[] = stripslashes($unquoted);
+        }
+
+        foreach ($candidates as $candidate) {
+            $decoded = json_decode((string) $candidate, true);
+            if (json_last_error() !== JSON_ERROR_NONE) {
+                continue;
+            }
+            if (is_string($decoded)) {
+                $decoded2 = json_decode($decoded, true);
+                if (json_last_error() === JSON_ERROR_NONE) {
+                    return $decoded2;
+                }
+            }
+            return $decoded;
+        }
+
+        return null;
+    }
+}
+
+if (!function_exists('snc_repair_normalize_exercises')) {
+    function snc_repair_normalize_exercises($raw): array
+    {
+        $decoded = snc_repair_decode_json_variants($raw);
+        if ($decoded === null) {
+            return [];
+        }
+        if (is_array($decoded) && isset($decoded['exercises']) && is_array($decoded['exercises'])) {
+            $decoded = $decoded['exercises'];
+        }
+        if (!is_array($decoded)) {
+            return [];
+        }
+        if (array_keys($decoded) !== range(0, count($decoded) - 1)) {
+            $decoded = [$decoded];
+        }
+
+        $rows = [];
+        foreach ($decoded as $item) {
+            if (is_string($item)) {
+                $item = snc_repair_decode_json_variants($item);
+            }
+            if (!is_array($item)) {
+                continue;
+            }
+            $name = snc_repair_pick_assoc($item, ['exercise_name', 'exerciseName', 'name', 'exercise']);
+            if ($name === '') {
+                continue;
+            }
+            $rows[] = [
+                'exercise_name' => $name,
+                'sets' => snc_repair_pick_assoc($item, ['sets', 'set', 'set_count']),
+                'reps' => snc_repair_pick_assoc($item, ['reps', 'rep', 'repetitions']),
+                'load' => snc_repair_pick_assoc($item, ['load', 'load_kg', 'loadKg', 'weight', 'weight_kg']),
+                'rest' => snc_repair_pick_assoc($item, ['rest', 'rest_sec', 'restSec', 'rest_seconds'])
+            ];
+        }
+
+        return $rows;
+    }
+}
+
+if (!function_exists('snc_repair_existing_imported_logs')) {
+    function snc_repair_existing_imported_logs(mysqli $conn, int $athlete_id, int $specialist_id): void
+    {
+        $q = $conn->prepare("\n            SELECT id, exercise_log, report_payload, performance_metrics\n            FROM snc_session_reports\n            WHERE athlete_id = ? AND specialist_id = ?\n        ");
+        if (!$q) {
+            return;
+        }
+        $q->bind_param('ii', $athlete_id, $specialist_id);
+        $q->execute();
+        $res = $q->get_result();
+
+        $up = $conn->prepare('UPDATE snc_session_reports SET exercise_log = ?, performance_metrics = ? WHERE id = ?');
+        if (!$up) {
+            $q->close();
+            return;
+        }
+
+        while ($res && ($row = $res->fetch_assoc())) {
+            $id = (int) ($row['id'] ?? 0);
+            if ($id <= 0) {
+                continue;
+            }
+
+            $existing_raw = (string) ($row['exercise_log'] ?? '');
+            $existing_norm = snc_repair_normalize_exercises($existing_raw);
+            $source_norm = $existing_norm;
+
+            if (empty($source_norm)) {
+                $payload = snc_repair_decode_json_variants((string) ($row['report_payload'] ?? ''));
+                if (is_array($payload)) {
+                    $payload_ex = snc_repair_pick_row_value($payload, ['exercise_log', 'exercise log', 'exercises', 'Exercises', 'exerciseData', 'ExerciseData']);
+                    $source_norm = snc_repair_normalize_exercises($payload_ex);
+                }
+            }
+
+            if (empty($source_norm)) {
+                continue;
+            }
+
+            $source_json = json_encode($source_norm, JSON_UNESCAPED_UNICODE);
+            $perf_json = json_encode(['exercises' => $source_norm], JSON_UNESCAPED_UNICODE);
+
+            $needs_update = false;
+            if (trim($existing_raw) === '' || trim($existing_raw) === '[]') {
+                $needs_update = true;
+            }
+            if (strpos($existing_raw, 'exerciseName') !== false || strpos($existing_raw, 'loadKg') !== false || strpos($existing_raw, 'restSec') !== false) {
+                $needs_update = true;
+            }
+            if (empty($row['performance_metrics'])) {
+                $needs_update = true;
+            }
+
+            if ($needs_update) {
+                $up->bind_param('ssi', $source_json, $perf_json, $id);
+                $up->execute();
+            }
+        }
+
+        $up->close();
+        $q->close();
+    }
+}
+
+$snc_tbl_for_repair = $conn->query("SHOW TABLES LIKE 'snc_session_reports'");
+if ($snc_tbl_for_repair && $snc_tbl_for_repair->num_rows > 0) {
+    snc_repair_existing_imported_logs($conn, $registration_id, $staff_id);
+}
+
 $snc_history = [];
 $snc_tbl = $conn->query("SHOW TABLES LIKE 'snc_session_reports'");
 if ($snc_tbl && $snc_tbl->num_rows > 0) {
     $hr = $conn->prepare("
-        SELECT id, report_date, total_duration_hours AS duration_mins, session_load,
-               sleep_quality, stress_level AS fatigue_level, muscle_soreness, created_at,
-               skill_training_data, sc_training_data, exercise_log
+        SELECT id, report_date, training_type, session_rpe,
+               COALESCE(duration_mins, ROUND(total_duration_hours * 60)) AS duration_mins,
+               session_load, sleep_quality, stress_level AS fatigue_level, muscle_soreness,
+               created_at, skill_training_data, sc_training_data, exercise_log, performance_metrics
         FROM snc_session_reports
         WHERE athlete_id = ? AND specialist_id = ?
         ORDER BY created_at DESC
@@ -144,17 +365,27 @@ if ($snc_tbl && $snc_tbl->num_rows > 0) {
         $hr->execute();
         $hres = $hr->get_result();
         while ($hres && ($hrow = $hres->fetch_assoc())) {
-            $hrow['training_type'] = 'S&C Session';
-            $hrow['session_rpe'] = 0; // Deprecated
-            $hrow['performance_metrics'] = [];
-            if (!empty($hrow['exercise_log'])) {
-                $decoded = json_decode($hrow['exercise_log'], true);
-                if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
-                    $hrow['performance_metrics']['exercises'] = array_map(function ($ex) {
-                        return ['exercise_name' => $ex['exercise_name'] ?? 'Exercise'];
-                    }, $decoded);
+            $hrow['training_type'] = trim((string) ($hrow['training_type'] ?? ''));
+            if ($hrow['training_type'] === '') {
+                $hrow['training_type'] = 'S&C Session';
+            }
+            $hrow['session_rpe'] = (int) ($hrow['session_rpe'] ?? 0);
+            $decodedPerf = [];
+            if (!empty($hrow['performance_metrics'])) {
+                $decodedPerf = json_decode((string) $hrow['performance_metrics'], true);
+                if (json_last_error() !== JSON_ERROR_NONE || !is_array($decodedPerf)) {
+                    $decodedPerf = [];
                 }
             }
+            if (empty($decodedPerf['exercises']) && !empty($hrow['exercise_log'])) {
+                $decodedLog = json_decode((string) $hrow['exercise_log'], true);
+                if (json_last_error() === JSON_ERROR_NONE && is_array($decodedLog)) {
+                    $decodedPerf['exercises'] = array_map(function ($ex) {
+                        return ['exercise_name' => (string) ($ex['exercise_name'] ?? $ex['name'] ?? 'Exercise')];
+                    }, $decodedLog);
+                }
+            }
+            $hrow['performance_metrics'] = $decodedPerf;
             $snc_history[] = $hrow;
         }
         $hr->close();
@@ -178,6 +409,7 @@ $snc_assessment_readonly = false;
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <style>
         .card-base {
             border-radius: 0.75rem;
@@ -528,16 +760,22 @@ $snc_assessment_readonly = false;
                         <?php if (empty($snc_history)): ?>
                             <p class="text-xs text-slate-500">No previous reports.</p>
                         <?php else: ?>
-                            <?php foreach ($snc_history as $h): ?>
+                            <?php $snc_total_reports = count($snc_history); ?>
+                            <?php foreach ($snc_history as $h_idx => $h): ?>
                                 <article class="rounded-xl border border-slate-100 bg-slate-50 p-3"
                                     data-snc-history-id="<?php echo (int) $h['id']; ?>">
                                     <div class="flex items-center justify-between gap-2">
-                                        <p class="text-[10px] font-bold text-sky-700 uppercase">
-                                            <?php echo htmlspecialchars((string) $h['training_type']); ?>
-                                        </p>
+                                        <div>
+                                            <p class="text-[10px] font-bold text-sky-700 uppercase">
+                                                <?php echo htmlspecialchars((string) $h['training_type']); ?>
+                                            </p>
+                                            <p class="text-[10px] font-semibold text-slate-600 mt-0.5">
+                                                Report #<?php echo (int) ($snc_total_reports - (int) $h_idx); ?>
+                                            </p>
+                                        </div>
                                         <div class="flex items-center gap-2">
                                             <p class="text-[10px] text-slate-500">
-                                                <?php echo htmlspecialchars((string) $h['created_at']); ?>
+                                                <?php echo htmlspecialchars((string) (!empty($h['report_date']) ? $h['report_date'] : $h['created_at'])); ?>
                                             </p>
                                             <button type="button"
                                                 class="btn-delete-snc-history text-slate-400 hover:text-red-500 transition-colors"
@@ -548,7 +786,8 @@ $snc_assessment_readonly = false;
                                     </div>
                                     <p class="text-[10px] text-slate-600 mt-1">
                                         <?php echo (int) ($h['duration_mins'] ?? 0); ?>m · Load
-                                        <?php echo (int) ($h['session_load'] ?? 0); ?>
+                                        <?php echo (int) ($h['session_load'] ?? 0); ?> · RPE
+                                        <?php echo (int) ($h['session_rpe'] ?? 0); ?>
                                     </p>
                                     <div class="mt-2">
                                         <a href="snc_report_view.php?report_id=<?php echo (int) $h['id']; ?>&amp;source=<?php echo urlencode($source); ?>"
@@ -566,9 +805,13 @@ $snc_assessment_readonly = false;
                         <div class="flex items-center justify-between">
                             <h2 class="text-base font-bold text-slate-900">Current Session Details</h2>
                             <button type="button" id="btn-import-previous-snc"
-                                class="btn-secondary text-sky-600 border-sky-200 hover:bg-sky-50 shadow-sm text-xs py-1.5">
-                                <i class="fas fa-file-download mr-1"></i> Import Previous Session Data
+                                class="btn-secondary text-sky-600 border-sky-200 hover:bg-sky-50 shadow-sm text-xs py-1.5"
+                                title="Import data from Excel">
+                                <i class="fas fa-file-excel mr-1"></i> Import Excel Data
                             </button>
+                            <input type="file" id="snc-excel-import"
+                                accept=".csv, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.ms-excel"
+                                class="hidden">
                         </div>
                         <div id="sncAlert" class="hidden mb-4 rounded-xl border px-4 py-3 text-sm"></div>
                         <form id="sncReportForm" class="space-y-6">
@@ -701,6 +944,8 @@ $snc_assessment_readonly = false;
                 footer: <?php echo json_encode((string) ($snc_report_branding['footer'] ?? ''), JSON_UNESCAPED_UNICODE); ?>,
                 watermark: <?php echo json_encode((string) ($snc_report_branding['watermark'] ?? ''), JSON_UNESCAPED_UNICODE); ?>
             };
+            const analyticsAthleteId = <?php echo (int) $registration_id; ?>;
+            const analyticsSpecialistId = <?php echo (int) $staff_id; ?>;
 
             function escapeHtml(value) {
                 return String(value ?? '')
@@ -929,11 +1174,10 @@ $snc_assessment_readonly = false;
             let charts = {};
 
             function fetchAndRenderAnalytics() {
-                const athleteId = <?php echo (int) $registration_id; ?>;
                 const fromDate = document.getElementById('analytics-from-date')?.value || '';
                 const toDate = document.getElementById('analytics-to-date')?.value || '';
 
-                fetch(`ajax_get_snc_analytics.php?athlete_id=${athleteId}&specialist_id=${specialistId}`)
+                fetch(`ajax_get_snc_analytics.php?athlete_id=${analyticsAthleteId}&specialist_id=${analyticsSpecialistId}`)
                     .then(r => r.json())
                     .then(data => {
                         if (!data.ok) return;
