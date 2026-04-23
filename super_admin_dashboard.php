@@ -122,22 +122,6 @@ $total_revenue = (float) ($revenue_summary['total_revenue'] ?? 0);
 $appointments_today_res = $conn->query("SELECT COUNT(*) FROM appointments WHERE DATE(start_time) = CURDATE()");
 $appointments_today = $appointments_today_res ? ($appointments_today_res->fetch_row()[0] ?? 0) : 0;
 
-// 7-day registration chart
-$reg_chart_data = [];
-$reg_chart_labels = [];
-for($i=6; $i>=0; $i--) {
-    $date = date('Y-m-d', strtotime("-$i days"));
-    $reg_chart_labels[] = date('D', strtotime($date));
-    $reg_chart_data[$date] = 0;
-}
-$ch_res = $conn->query("SELECT DATE(reg_date) as d, COUNT(*) as c FROM registrations WHERE reg_date >= DATE_SUB(CURDATE(), INTERVAL 6 DAY) GROUP BY DATE(reg_date)");
-if ($ch_res) {
-    while($row = $ch_res->fetch_assoc()) {
-        if (isset($reg_chart_data[$row['d']])) $reg_chart_data[$row['d']] = (int)$row['c'];
-    }
-}
-$reg_chart_values = array_values($reg_chart_data);
-$max_reg = max($reg_chart_values) > 0 ? max($reg_chart_values) : 10;
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -225,33 +209,6 @@ $max_reg = max($reg_chart_values) > 0 ? max($reg_chart_values) : 10;
                 </a>
             </div>
 
-            <!-- Analytics Chart Area -->
-            <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-3xl p-6 md:p-8 shadow-xl shadow-slate-200/50 mb-8 animate-in">
-                <div class="flex flex-col md:flex-row md:items-center justify-between mb-8 gap-4">
-                    <div>
-                        <h2 class="text-lg font-black text-[#0a192f]">Registration Trending</h2>
-                        <p class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-1">7-Day Analysis Cohort</p>
-                    </div>
-                    <a href="super_admin_interns.php" class="px-4 py-2 bg-blue-50 text-blue-600 rounded-xl text-xs font-bold hover:bg-blue-100 transition shadow-sm self-start">View Interns Directory</a>
-                </div>
-                
-                <div class="flex items-end justify-between h-48 gap-2 md:gap-4 px-2">
-                    <?php foreach($reg_chart_values as $idx => $val): ?>
-                        <?php 
-                        $pct = ($max_reg > 0) ? ($val / $max_reg) * 100 : 0; 
-                        $height = max(10, $pct); 
-                        $lbl = $reg_chart_labels[$idx] ?? '';
-                        ?>
-                        <div class="flex flex-col items-center flex-1 group">
-                            <div class="w-full max-w-[40px] bg-blue-50 border border-blue-100 rounded-t-lg relative flex items-end justify-center group-hover:bg-blue-100 transition-all" style="height: 100%;">
-                                <div class="w-full bg-[#005af5] rounded-t-lg absolute bottom-0 shadow-[0_-5px_15px_-5px_rgba(0,90,245,0.4)] transition-all group-hover:bg-blue-600" style="height: <?php echo $height; ?>%;"></div>
-                                <span class="absolute -top-6 text-xs font-bold text-slate-500 opacity-0 group-hover:opacity-100 transition-opacity"><?php echo $val; ?></span>
-                            </div>
-                            <span class="text-[10px] font-bold text-slate-400 uppercase mt-3"><?php echo htmlspecialchars($lbl); ?></span>
-                        </div>
-                    <?php endforeach; ?>
-                </div>
-            </div>
 
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6 items-start">
                 <div>
