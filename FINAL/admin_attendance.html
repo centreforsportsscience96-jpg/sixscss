@@ -208,6 +208,17 @@
                     </div>
                 </div>
 
+                <div class="flex flex-wrap gap-3 mb-6">
+                    <button type="button" id="btnApplyLeave"
+                        class="px-5 py-2.5 rounded-xl font-black text-xs uppercase tracking-widest border-2 transition bg-white/80 text-blue-600 border-blue-100 hover:bg-blue-50 shadow-sm">
+                        Apply for Leave
+                    </button>
+                    <button type="button" id="btnUnscheduledLeave"
+                        class="px-5 py-2.5 rounded-xl font-black text-xs uppercase tracking-widest border-2 transition bg-white/80 text-blue-600 border-blue-100 hover:bg-blue-50 shadow-sm">
+                        Unscheduled Leave
+                    </button>
+                </div>
+
                 <!-- Message Bar -->
                 <div id="message" class="hidden mb-6 p-4 rounded-xl text-sm"></div>
 
@@ -384,6 +395,123 @@
             </div><!-- end max-w -->
         </div><!-- end scroll -->
     </main>
+
+    <!-- Apply for Leave modal -->
+    <div id="leaveApplyModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-hidden="true">
+        <div class="flex min-h-full items-center justify-center p-4">
+            <div class="fixed inset-0 bg-black/60" id="leaveApplyModalBackdrop"></div>
+            <div class="relative bg-white/95 backdrop-blur-3xl border border-white/50 rounded-2xl shadow-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto">
+                <div class="p-6">
+                    <h2 class="text-xl font-black border-b pb-4 mb-5 text-slate-800 border-slate-100">Apply for Leave</h2>
+                    <p class="text-xs text-slate-500 mb-6 leading-relaxed">CSSB Consultant Leave Policy: EL 15 days/year (min 15 days notice); SL 6 days/year (medical certificate mandatory); otherwise UPL.</p>
+                    <form id="leaveApplyForm">
+                        <input type="hidden" name="leave_type" id="leaveApplyType" value="EL">
+                        <input type="hidden" name="application_mode" value="scheduled">
+                        <div class="space-y-4">
+                            <div>
+                                <label for="leaveTypeSelect" class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Leave type</label>
+                                <select id="leaveTypeSelect" class="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                                    <option value="EL">Earned Leave (EL) - 15 days/year, min 15 days notice</option>
+                                    <option value="SL">Sick Leave (SL) - 6 days/year, medical certificate required</option>
+                                    <option value="UPL">Unpaid Leave (UPL)</option>
+                                </select>
+                                <p id="leaveTypeHintEL" class="text-xs text-amber-500 mt-1">Less than 15 days notice will be treated as UPL.</p>
+                                <p id="leaveTypeHintSL" class="text-xs text-amber-500 mt-1 hidden">Medical certificate is mandatory. You may upload below or submit later via email.</p>
+                            </div>
+                            <div>
+                                <label for="leaveStartDate" class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">From date <span class="text-red-400">*</span></label>
+                                <input type="date" id="leaveStartDate" name="start_date" required class="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                            </div>
+                            <div>
+                                <label for="leaveEndDate" class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">To date <span class="text-red-400">*</span></label>
+                                <input type="date" id="leaveEndDate" name="end_date" required class="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                            </div>
+                            <div>
+                                <label for="leaveNoOfDays" class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">No. of days</label>
+                                <input type="text" id="leaveNoOfDays" readonly class="w-full px-5 py-3.5 bg-slate-100 border border-slate-200 rounded-2xl font-semibold text-sm text-slate-700 opacity-60 cursor-not-allowed" value="0">
+                            </div>
+                            <div>
+                                <label for="requestLeaveFrom" class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Request leave from <span class="text-red-400">*</span></label>
+                                <select id="requestLeaveFrom" name="request_leave_from_user_id" required class="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                                    <option value="">- Select Super Admin -</option>
+                                    <option value="super-admin">Super Admin</option>
+                                    <option value="director">Director</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label for="handoverDuties" class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Handover duties <span class="text-red-400">*</span></label>
+                                <select id="handoverDuties" name="handover_duties_user_id" required class="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                                    <option value="">- Select Department Member -</option>
+                                    <option value="department-member">Department Member</option>
+                                    <option value="it-support">IT Support</option>
+                                </select>
+                            </div>
+                            <div id="medicalCertWrap" class="hidden">
+                                <label for="medicalCertificate" class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Medical certificate (PDF, JPG, PNG)</label>
+                                <input type="file" id="medicalCertificate" name="medical_certificate" accept=".pdf,.jpg,.jpeg,.png" class="block text-sm w-full text-slate-500 file:bg-blue-50 file:text-blue-600 file:font-semibold file:px-4 file:py-2 file:rounded-xl file:border-0 file:mr-4">
+                            </div>
+                            <div>
+                                <label for="leaveReason" class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Reason / remarks</label>
+                                <textarea id="leaveReason" name="reason" rows="3" class="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none resize-none" placeholder="Brief reason for leave"></textarea>
+                            </div>
+                        </div>
+                        <div class="flex flex-wrap gap-3 mt-7 pt-5 border-slate-100 border-t">
+                            <button type="submit" class="px-6 py-3 font-black text-[0.65rem] uppercase tracking-widest rounded-xl transition bg-blue-600 hover:bg-blue-700 text-white shadow-lg shadow-blue-500/20">Submit application</button>
+                            <button type="button" id="leaveApplyModalClose" class="px-6 py-3 font-black text-[0.65rem] uppercase tracking-widest rounded-xl transition bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-200">Cancel</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Unscheduled Leave modal -->
+    <div id="unscheduledLeaveModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-hidden="true">
+        <div class="flex min-h-full items-center justify-center p-4">
+            <div class="fixed inset-0 bg-black/60" id="unscheduledLeaveModalBackdrop"></div>
+            <div class="relative bg-white/95 backdrop-blur-3xl border border-white/50 rounded-2xl shadow-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto">
+                <div class="p-6">
+                    <h2 class="text-xl font-black border-b pb-4 mb-5 text-slate-800 border-slate-100">Unscheduled Leave</h2>
+                    <p class="text-xs text-slate-500 mb-6 leading-relaxed">Leave without 15 days prior notice (EL) or without medical certificate (SL) is treated as <strong class="text-slate-700">Unpaid Leave (UPL)</strong> with payout deduction. Submit a request for record-keeping.</p>
+                    <form id="unscheduledLeaveForm">
+                        <input type="hidden" name="leave_type" value="UPL">
+                        <input type="hidden" name="application_mode" value="unscheduled">
+                        <div class="space-y-4">
+                            <div>
+                                <label for="uplDate" class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Date <span class="text-red-400">*</span></label>
+                                <input type="date" id="uplDate" name="start_date" required class="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                                <input type="hidden" id="uplEndDate" name="end_date">
+                            </div>
+                            <div>
+                                <label for="uplRequestLeaveFrom" class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Request leave from <span class="text-red-400">*</span></label>
+                                <select id="uplRequestLeaveFrom" name="request_leave_from_user_id" required class="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                                    <option value="">- Select Super Admin -</option>
+                                    <option value="super-admin">Super Admin</option>
+                                    <option value="director">Director</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label for="uplHandoverDuties" class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Handover duties <span class="text-red-400">*</span></label>
+                                <select id="uplHandoverDuties" name="handover_duties_user_id" required class="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                                    <option value="">- Select Department Member -</option>
+                                    <option value="department-member">Department Member</option>
+                                    <option value="it-support">IT Support</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label for="uplReason" class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Reason</label>
+                                <textarea id="uplReason" name="reason" rows="2" class="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none resize-none" placeholder="Reason for unscheduled leave"></textarea>
+                            </div>
+                        </div>
+                        <div class="flex flex-wrap gap-3 mt-7 pt-5 border-slate-100 border-t">
+                            <button type="submit" class="px-6 py-3 font-black text-[0.65rem] uppercase tracking-widest rounded-xl transition bg-blue-600 hover:bg-blue-700 text-white shadow-lg shadow-blue-500/20">Apply for Unscheduled Leave</button>
+                            <button type="button" id="unscheduledLeaveModalClose" class="px-6 py-3 font-black text-[0.65rem] uppercase tracking-widest rounded-xl transition bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-200">Cancel</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
 
     <script>
     (function () {
@@ -680,6 +808,103 @@
                 switchPanel('completed');
             });
         }
+
+        // Leave application modals
+        var leaveApplyModal = el('leaveApplyModal');
+        var unscheduledLeaveModal = el('unscheduledLeaveModal');
+        var leaveTypeSelect = el('leaveTypeSelect');
+        var leaveApplyType = el('leaveApplyType');
+        var leaveTypeHintEL = el('leaveTypeHintEL');
+        var leaveTypeHintSL = el('leaveTypeHintSL');
+        var medicalCertWrap = el('medicalCertWrap');
+        var leaveStartDate = el('leaveStartDate');
+        var leaveEndDate = el('leaveEndDate');
+        var leaveNoOfDays = el('leaveNoOfDays');
+        var uplDate = el('uplDate');
+        var uplEndDate = el('uplEndDate');
+
+        function todayDateString() {
+            var now = new Date();
+            var month = String(now.getMonth() + 1).padStart(2, '0');
+            var day = String(now.getDate()).padStart(2, '0');
+            return now.getFullYear() + '-' + month + '-' + day;
+        }
+
+        function openLeaveApplyModal() {
+            leaveApplyModal && leaveApplyModal.classList.remove('hidden');
+        }
+
+        function closeLeaveApplyModal() {
+            leaveApplyModal && leaveApplyModal.classList.add('hidden');
+        }
+
+        function openUnscheduledLeaveModal() {
+            var today = todayDateString();
+            if (uplDate) uplDate.value = today;
+            if (uplEndDate) uplEndDate.value = today;
+            unscheduledLeaveModal && unscheduledLeaveModal.classList.remove('hidden');
+        }
+
+        function closeUnscheduledLeaveModal() {
+            unscheduledLeaveModal && unscheduledLeaveModal.classList.add('hidden');
+        }
+
+        function updateLeaveTypeHints() {
+            if (!leaveTypeSelect) return;
+            var value = leaveTypeSelect.value;
+            if (leaveApplyType) leaveApplyType.value = value;
+            leaveTypeHintEL && leaveTypeHintEL.classList.toggle('hidden', value !== 'EL');
+            leaveTypeHintSL && leaveTypeHintSL.classList.toggle('hidden', value !== 'SL');
+            medicalCertWrap && medicalCertWrap.classList.toggle('hidden', value !== 'SL');
+        }
+
+        function updateLeaveDays() {
+            if (!leaveStartDate || !leaveEndDate || !leaveNoOfDays) return;
+            if (!leaveStartDate.value || !leaveEndDate.value) {
+                leaveNoOfDays.value = '0';
+                return;
+            }
+
+            var start = new Date(leaveStartDate.value + 'T00:00:00');
+            var end = new Date(leaveEndDate.value + 'T00:00:00');
+            var diff = Math.floor((end - start) / 86400000) + 1;
+            leaveNoOfDays.value = diff > 0 ? String(diff) : '0';
+        }
+
+        function handleLeaveSubmit(form, closeModal) {
+            if (!form.checkValidity()) {
+                form.reportValidity();
+                return;
+            }
+
+            closeModal();
+            form.reset();
+            updateLeaveTypeHints();
+            updateLeaveDays();
+            showMessage('Leave application captured in this attendance module mockup.');
+        }
+
+        el('btnApplyLeave') && el('btnApplyLeave').addEventListener('click', openLeaveApplyModal);
+        el('btnUnscheduledLeave') && el('btnUnscheduledLeave').addEventListener('click', openUnscheduledLeaveModal);
+        el('leaveApplyModalBackdrop') && el('leaveApplyModalBackdrop').addEventListener('click', closeLeaveApplyModal);
+        el('leaveApplyModalClose') && el('leaveApplyModalClose').addEventListener('click', closeLeaveApplyModal);
+        el('unscheduledLeaveModalBackdrop') && el('unscheduledLeaveModalBackdrop').addEventListener('click', closeUnscheduledLeaveModal);
+        el('unscheduledLeaveModalClose') && el('unscheduledLeaveModalClose').addEventListener('click', closeUnscheduledLeaveModal);
+        leaveTypeSelect && leaveTypeSelect.addEventListener('change', updateLeaveTypeHints);
+        leaveStartDate && leaveStartDate.addEventListener('change', updateLeaveDays);
+        leaveEndDate && leaveEndDate.addEventListener('change', updateLeaveDays);
+        uplDate && uplDate.addEventListener('change', function() {
+            if (uplEndDate) uplEndDate.value = uplDate.value || '';
+        });
+        el('leaveApplyForm') && el('leaveApplyForm').addEventListener('submit', function(event) {
+            event.preventDefault();
+            handleLeaveSubmit(event.currentTarget, closeLeaveApplyModal);
+        });
+        el('unscheduledLeaveForm') && el('unscheduledLeaveForm').addEventListener('submit', function(event) {
+            event.preventDefault();
+            handleLeaveSubmit(event.currentTarget, closeUnscheduledLeaveModal);
+        });
+        updateLeaveTypeHints();
 
         console.log("Attendance system initialization complete.");
     })();
