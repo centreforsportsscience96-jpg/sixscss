@@ -94,7 +94,7 @@ if ($res) {
         .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
     </style>
 </head>
-<body class="text-slate-800 antialiased flex h-screen overflow-hidden">
+<body class="text-slate-800 antialiased flex min-h-screen md:h-screen overflow-x-hidden md:overflow-hidden">
     
     <?php require $sidebar_file; ?>
 
@@ -102,6 +102,19 @@ if ($res) {
         <!-- Background Decorations -->
         <div class="fixed top-0 right-0 w-96 h-96 bg-blue-50/50 rounded-full blur-3xl -z-10 -mr-48 -mt-48"></div>
         <div class="fixed bottom-0 left-0 w-96 h-96 bg-purple-50/50 rounded-full blur-3xl -z-10 -ml-48 -mb-48"></div>
+
+        <!-- Mobile Menu Toggle -->
+        <div class="md:hidden flex items-center justify-between mb-6 bg-white/80 backdrop-blur-md p-4 rounded-2xl border border-white shadow-sm">
+            <div class="flex items-center gap-2">
+                <span class="text-blue-500 text-xl font-bold">⚡</span>
+                <span class="font-bold text-slate-800">SSE</span>
+            </div>
+            <button id="mobile-menu-btn" class="p-2 bg-slate-100 rounded-xl text-slate-600 hover:bg-slate-200 transition-colors">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
+                </svg>
+            </button>
+        </div>
 
         <div class="max-w-6xl mx-auto">
             <!-- Header Section -->

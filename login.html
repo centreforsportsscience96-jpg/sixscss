@@ -117,7 +117,7 @@
 </head>
 
 <body
-    class="bg-gradient-to-br from-[#f2f7fc] via-[#e2ecf9] to-[#d6e4f6] text-[#0a192f] min-h-screen flex items-start md:items-center justify-center p-4 md:p-8 relative">
+    class="bg-gradient-to-br from-[#f2f7fc] via-[#e2ecf9] to-[#d6e4f6] text-[#0a192f] min-h-screen flex items-start lg:items-center justify-center p-4 md:p-8 relative overflow-x-hidden">
 
     <!-- Decorative background blobs -->
     <div
@@ -128,9 +128,9 @@
     </div>
 
     <div
-        class="bg-white/50 backdrop-blur-2xl p-6 md:p-10 rounded-[2.5rem] shadow-[0_20px_50px_-15px_rgba(0,90,245,0.1)] w-full max-w-5xl flex flex-col md:flex-row gap-6 md:gap-8 border border-white/60 relative z-10 my-auto">
+        class="bg-white/50 backdrop-blur-2xl p-6 md:p-8 lg:p-10 rounded-[2rem] lg:rounded-[2.5rem] shadow-[0_20px_50px_-15px_rgba(0,90,245,0.1)] w-full max-w-5xl flex flex-col lg:flex-row gap-8 lg:gap-10 border border-white/60 relative z-10 my-auto">
 
-        <div class="w-full md:w-1/2 flex flex-col h-full flex-shrink-0">
+        <div class="w-full lg:w-1/2 flex flex-col h-full flex-shrink-0">
             <div class="mb-6 md:mb-8">
                 <a href="index.html"
                     class="text-sm text-[#4b5563] font-semibold hover:text-[#005af5] flex items-center gap-1.5 mb-4 transition-colors w-fit px-3 py-1.5 bg-gray-100 rounded-full">
@@ -143,7 +143,7 @@
             </div>
 
             <div
-                class="grid grid-cols-1 gap-3 md:max-h-[500px] overflow-y-visible md:overflow-y-auto pr-0 md:pr-3 custom-scrollbar">
+                class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-3 lg:max-h-[500px] overflow-y-visible lg:overflow-y-auto lg:pr-3 custom-scrollbar">
                 <div onclick="selectRole('Super Admin')" data-role="Super Admin"
                     class="role-card p-4 rounded-2xl border border-white/50 bg-white/40 backdrop-blur-sm shadow-[0_4px_12px_rgba(0,0,0,0.02)] flex items-center gap-4 group">
                     <div
@@ -282,7 +282,7 @@
         </div>
 
         <div id="login-panel"
-            class="w-full md:w-1/2 flex flex-col justify-center bg-gradient-to-b from-white/60 to-white/20 backdrop-blur-md rounded-[2rem] p-6 md:p-10 border border-white/70 shadow-[0_10px_40px_-10px_rgba(0,0,0,0.05)] relative overflow-hidden min-h-[350px] md:h-auto md:mt-0 transition-all duration-300 flex-shrink-0">
+            class="w-full lg:w-1/2 flex flex-col justify-center bg-gradient-to-b from-white/60 to-white/20 backdrop-blur-md rounded-[2rem] p-6 lg:p-10 border border-white/70 shadow-[0_10px_40px_-10px_rgba(0,0,0,0.05)] relative overflow-hidden min-h-[400px] lg:h-auto transition-all duration-300 flex-shrink-0">
 
             <div id="login-placeholder"
                 class="text-center text-gray-400 py-12 flex flex-col items-center h-full justify-center opacity-80">
@@ -408,8 +408,8 @@
             var errEl = document.getElementById('login-error');
             if (errEl) { errEl.classList.add('hidden'); errEl.textContent = ''; }
 
-            // Scroll to the login panel on mobile
-            if (window.innerWidth < 768) {
+            // Scroll to the login panel on mobile/tablet
+            if (window.innerWidth < 1024) {
                 loginPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
             }
 
