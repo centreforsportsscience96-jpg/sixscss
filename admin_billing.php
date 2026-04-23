@@ -245,6 +245,18 @@ $conn->close();
                     </div>
                 </div>
 
+                <div id="manualAmountPanel" class="p-4 rounded-xl border border-slate-200 bg-slate-50">
+                    <label class="inline-flex items-center gap-2 font-semibold cursor-pointer">
+                        <input type="checkbox" id="enter_amount_manually" name="enter_amount_manually" value="1" class="w-4 h-4">
+                        Enter amount manually?
+                    </label>
+                    <div id="manualAmountWrap" class="hidden mt-3 pt-3 border-t border-slate-200">
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">Manual Total (Taxable Value)</label>
+                        <input type="number" step="0.01" id="manual_amount" name="manual_amount" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-[#0a192f] outline-none transition" placeholder="0.00">
+                        <p class="text-[10px] text-slate-500 mt-1 italic">Enter the taxable amount. GST (18%) will be added automatically.</p>
+                    </div>
+                </div>
+
                 <input type="hidden" id="billing_category" name="billing_category" value="">
                 <div id="splitPreview" class="hidden p-4 rounded-xl border border-slate-200 bg-slate-50 text-sm"></div>
 
@@ -314,6 +326,10 @@ $conn->close();
     var regularPanel = document.getElementById('regularPanel');
     var installmentWrap = document.getElementById('installmentWrap');
     var installmentCheck = document.getElementById('opted_for_installment');
+    var manualAmountPanel = document.getElementById('manualAmountPanel');
+    var manualAmountWrap = document.getElementById('manualAmountWrap');
+    var manualAmountCheck = document.getElementById('enter_amount_manually');
+    var manualAmountInput = document.getElementById('manual_amount');
     var billingCategoryHidden = document.getElementById('billing_category');
 
     var currentCategory = '';
@@ -402,6 +418,7 @@ $conn->close();
         // Show Regular panel (installments, etc.) for Regular and new categories
         var isRegularLike = (cat === 'Regular' || cat === 'Athlete' || cat === 'Visitor' || cat === 'Special Athlete');
         regularPanel.classList.toggle('hidden', !isRegularLike);
+        manualAmountPanel.classList.toggle('hidden', cat === 'VIP');
         
         // Extra treatment toggle was historically for DYES/GETHNA but let's show it for all 
         // if that's what the user expects, or keep it for programs.
@@ -435,6 +452,19 @@ $conn->close();
             var pkgAmt = currentPackageDetails ? Number(currentPackageDetails.amount || 0) : 0;
             var currentTotal = pkgAmt > 0 ? pkgAmt : (sum(baseItems) + (extraCheck.checked ? sum(extraItems) : 0));
             document.getElementById('vip_custom_amount').value = currentTotal.toFixed(2);
+        }
+    }
+
+    function syncManualAmountWrap() {
+        if (!manualAmountWrap || !manualAmountCheck) return;
+        var checked = !!manualAmountCheck.checked;
+        manualAmountWrap.classList.toggle('hidden', !checked);
+        if (checked && manualAmountInput && manualAmountInput.value === '') {
+            var baseItems = byIds(selectedBaseIds);
+            var extraItems = extraItemsFromSelections(selectedExtraTokens);
+            var pkgAmt = currentPackageDetails ? Number(currentPackageDetails.amount || 0) : 0;
+            var currentTotal = pkgAmt > 0 ? pkgAmt : (sum(baseItems) + (extraCheck.checked ? sum(extraItems) : 0));
+            manualAmountInput.value = currentTotal.toFixed(2);
         }
     }
 
@@ -596,6 +626,10 @@ $conn->close();
         extraCheck.checked = false;
         installmentCheck.checked = false;
         installmentWrap.classList.add('hidden');
+        if (manualAmountCheck) {
+            manualAmountCheck.checked = false;
+            manualAmountWrap.classList.add('hidden');
+        }
         document.getElementById('number_of_installments').value = '2';
         var vipYes = document.querySelector('input[name="payment_applicable"][value="1"]');
         if (vipYes) vipYes.checked = true;
@@ -641,7 +675,12 @@ $conn->close();
         var extraItems = extraItemsFromSelections(selectedExtraTokens);
         var base = hasPkg ? Number(currentPackageDetails.amount || 0) : sum(baseItems);
         var extra = extraCheck.checked ? sum(extraItems) : 0;
+        
         var subtotal = base + extra;
+
+        if (manualAmountCheck && manualAmountCheck.checked) {
+            subtotal = parseFloat(manualAmountInput.value || '0');
+        }
         
         var gstRate = getGstRate(currentCategory);
         var gstAmount = (subtotal * gstRate) / 100;
@@ -784,6 +823,15 @@ $conn->close();
             installmentWrap.classList.toggle('hidden', !installmentCheck.checked);
             renderSplitPreview();
         });
+    }
+    if (manualAmountCheck) {
+        manualAmountCheck.addEventListener('change', function() {
+            syncManualAmountWrap();
+            renderSplitPreview();
+        });
+    }
+    if (manualAmountInput) {
+        manualAmountInput.addEventListener('input', renderSplitPreview);
     }
     function syncModulePaymentMode() {
         if (!modulePaymentMode || !moduleUtrWrap || !moduleUtrLast4 || !moduleBankWrap || !moduleBank) return;

@@ -779,6 +779,9 @@ function billing_compute_payment(mysqli $conn, array $input) {
     $extra_treatment = !empty($input['extra_treatment']);
     $vip_billing_mode = trim((string)($input['vip_billing_mode'] ?? 'regular'));
     $vip_custom_amount = (float)($input['vip_custom_amount'] ?? 0);
+
+    $enter_amount_manually = !empty($input['enter_amount_manually']);
+    $manual_amount = (float)($input['manual_amount'] ?? 0);
     
     // Payment applicability is derived from VIP billing mode if present.
     if ($vip_billing_mode === 'vip_not_pays') {
@@ -970,7 +973,10 @@ function billing_compute_payment(mysqli $conn, array $input) {
 
             $amount = 0.0;
             $lines = [];
-            if ($package_amount > 0) {
+            if ($enter_amount_manually) {
+                $amount = $manual_amount;
+                $lines[] = ['description' => 'Manual Adjustment', 'amount' => $amount];
+            } elseif ($package_amount > 0) {
                 $amount = $package_amount;
                 $lines[] = ['description' => ($package_label !== '' ? $package_label : 'Selected Package'), 'amount' => $amount];
             } else {

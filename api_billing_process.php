@@ -70,6 +70,10 @@ try {
     $vip_billing_mode = trim((string)($_POST['vip_billing_mode'] ?? 'regular'));
     $vip_custom_amount = (float)($_POST['vip_custom_amount'] ?? 0);
     
+    // New Manual Amount fields
+    $enter_amount_manually = !empty($_POST['enter_amount_manually']) && $_POST['enter_amount_manually'] !== '0';
+    $manual_amount = (float)($_POST['manual_amount'] ?? 0);
+    
     $payment_applicable = !isset($_POST['payment_applicable']) || $_POST['payment_applicable'] !== '0';
     if ($vip_billing_mode === 'vip_not_pays') $payment_applicable = false;
 
@@ -102,6 +106,8 @@ try {
         'billing_category' => $billing_category,
         'vip_billing_mode' => $vip_billing_mode,
         'vip_custom_amount' => $vip_custom_amount,
+        'enter_amount_manually' => $enter_amount_manually,
+        'manual_amount' => $manual_amount,
         'extra_treatment' => $extra_treatment,
         'payment_applicable' => $payment_applicable,
         'opted_for_installment' => $opted_for_installment,
