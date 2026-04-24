@@ -42,6 +42,27 @@ if (!$st) {
     exit;
 }
 $pending = 'pending';
+
+// If rejecting, we need to restore the quota
+if ($status === 'rejected') {
+    $q_info = $conn->prepare("SELECT leave_type, no_of_days, user_id FROM consultant_leave_applications WHERE id = ? AND status = ?");
+    if ($q_info) {
+        $q_info->bind_param('is', $id, $pending);
+        $q_info->execute();
+        $res_info = $q_info->get_result();
+        if ($res_info && ($row_info = $res_info->fetch_assoc())) {
+            $ltype = $row_info['leave_type'];
+            $ndays = (float)$row_info['no_of_days'];
+            $uid = (int)$row_info['user_id'];
+            if ($ltype === 'EL' || $ltype === 'SL') {
+                $col = ($ltype === 'EL') ? 'el_balance' : 'sl_balance';
+                $conn->query("UPDATE consultant_leave_quotas SET $col = $col + $ndays WHERE user_id = $uid");
+            }
+        }
+        $q_info->close();
+    }
+}
+
 $st->bind_param('siis', $status, $reviewer_id, $id, $pending);
 $st->execute();
 $affected = $st->affected_rows;

@@ -70,6 +70,17 @@ if (!$c6 || $c6->num_rows === 0) {
     $conn->query("ALTER TABLE consultant_leave_applications ADD COLUMN notice_days INT NULL");
 }
 
+// Table: consultant leave quotas
+$conn->query("CREATE TABLE IF NOT EXISTS consultant_leave_quotas (
+    user_id INT PRIMARY KEY,
+    el_balance DECIMAL(5,2) DEFAULT 15.00,
+    sl_balance DECIMAL(5,2) DEFAULT 6.00,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+)");
+
+// Initialize quota if not exists
+$conn->query("INSERT IGNORE INTO consultant_leave_quotas (user_id) VALUES ($user_id)");
+
 $leave_type = strtoupper(trim($_POST['leave_type'] ?? ''));
 if (!in_array($leave_type, ['EL', 'SL', 'UPL'], true)) {
     sendJson(['ok' => false, 'message' => 'Invalid leave type. Use EL (Earned Leave), SL (Sick Leave), or UPL (Unpaid Leave).']);
@@ -147,10 +158,23 @@ if ($dept_id <= 0) {
 // EL: minimum 15 days notice; otherwise treat as UPL
 $notice_days = 0;
 $today = date('Y-m-d');
+$final_leave_type = $leave_type;
 if ($leave_type === 'EL') {
     $notice_days = (int)floor(($start_ts - strtotime($today)) / 86400);
     if ($notice_days < 15) {
-        $leave_type = 'UPL';
+        $final_leave_type = 'UPL';
+    }
+}
+
+// Check Quota Balance
+if ($final_leave_type === 'EL' || $final_leave_type === 'SL') {
+    $col = ($final_leave_type === 'EL') ? 'el_balance' : 'sl_balance';
+    $qres = $conn->query("SELECT $col FROM consultant_leave_quotas WHERE user_id = $user_id LIMIT 1");
+    if ($qres && ($qrow = $qres->fetch_assoc())) {
+        $balance = (float)$qrow[$col];
+        if ($balance < $no_of_days) {
+            sendJson(['ok' => false, 'message' => "Insufficient $final_leave_type balance. Available: $balance, Requested: $no_of_days."]);
+        }
     }
 }
 
@@ -177,8 +201,13 @@ if (!$stmt) {
 }
 $role_val = $role;
 $med_path_bind = $medical_certificate_path !== null ? (string) $medical_certificate_path : '';
-$stmt->bind_param("isssssisiisi", $user_id, $role_val, $leave_type, $application_mode, $start_date, $end_date, $no_of_days, $reason, $request_leave_from_user_id, $handover_duties_user_id, $med_path_bind, $notice_days);
+$stmt->bind_param("isssssisiisi", $user_id, $role_val, $final_leave_type, $application_mode, $start_date, $end_date, $no_of_days, $reason, $request_leave_from_user_id, $handover_duties_user_id, $med_path_bind, $notice_days);
 if ($stmt->execute()) {
+    // Deduct from quota
+    if ($final_leave_type === 'EL' || $final_leave_type === 'SL') {
+        $col = ($final_leave_type === 'EL') ? 'el_balance' : 'sl_balance';
+        $conn->query("UPDATE consultant_leave_quotas SET $col = $col - $no_of_days WHERE user_id = $user_id");
+    }
     $stmt->close();
     $conn->close();
     sendJson(['ok' => true, 'message' => 'Leave application submitted successfully. Approval is subject to operational schedules. You may follow up via official email.']);
