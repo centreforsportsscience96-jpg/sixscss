@@ -51,7 +51,11 @@ if (!$conn_leave_ui->connect_error) {
         KEY idx_status (status)
     )");
 
-    $saq = $conn_leave_ui->query("SELECT id, COALESCE(NULLIF(TRIM(full_name), ''), username) AS display_name FROM users WHERE role IN ('Super Admin','Director') ORDER BY display_name ASC");
+    $saq = $conn_leave_ui->query("SELECT u.id, COALESCE(up.full_name, u.full_name, u.username) AS display_name 
+                                  FROM users u 
+                                  LEFT JOIN user_profiles up ON up.user_id = u.id
+                                  WHERE u.role IN ('Super Admin','Director') 
+                                  ORDER BY display_name ASC");
     while ($saq && ($r = $saq->fetch_assoc())) {
         $super_admin_options[] = ['id' => (int)$r['id'], 'name' => (string)$r['display_name']];
     }
@@ -106,8 +110,9 @@ if (!$conn_leave_ui->connect_error) {
 
         if ($show_all_staff_fallback) {
             // Show all department users except specific excluded roles
-            $sql = "SELECT u.id, COALESCE(NULLIF(TRIM(u.full_name), ''), u.username) AS display_name, MAX(udm.is_hod) AS is_hod 
+            $sql = "SELECT u.id, COALESCE(up.full_name, u.full_name, u.username) AS display_name, MAX(udm.is_hod) AS is_hod 
                     FROM users u
+                    LEFT JOIN user_profiles up ON up.user_id = u.id
                     JOIN user_department_mapping udm ON u.id = udm.user_id
                     WHERE u.id != ? AND u.active = 1
                     AND u.role NOT IN ('Frontdesk', 'IT Support', 'Athlete', 'Intern', 'Coach', 'College', 'Company', 'Visitor', 'Special Athlete')
@@ -130,8 +135,9 @@ if (!$conn_leave_ui->connect_error) {
             $placeholders = implode(',', array_fill(0, count($dept_ids), '?'));
             // Fetch users who share ANY of these departments.
             // We use MAX(udm.is_hod) to handle cases where a user might be HOD in one shared dept but not another.
-            $sql = "SELECT u.id, COALESCE(NULLIF(TRIM(u.full_name), ''), u.username) AS display_name, MAX(udm.is_hod) AS is_hod 
+            $sql = "SELECT u.id, COALESCE(up.full_name, u.full_name, u.username) AS display_name, MAX(udm.is_hod) AS is_hod 
                     FROM users u
+                    LEFT JOIN user_profiles up ON up.user_id = u.id
                     JOIN user_department_mapping udm ON u.id = udm.user_id 
                     WHERE udm.department_id IN ($placeholders)
                     GROUP BY u.id 
