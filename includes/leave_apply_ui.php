@@ -21,7 +21,37 @@ $current_user_id = (int)($_SESSION['user_id'] ?? 0);
 
 $conn_leave_ui = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
 if (!$conn_leave_ui->connect_error) {
-        $saq = $conn_leave_ui->query("SELECT id, COALESCE(NULLIF(TRIM(full_name), ''), username) AS display_name FROM users WHERE role IN ('Super Admin','Director') ORDER BY display_name ASC");
+        // Ensure tables exist
+    $conn_leave_ui->query("CREATE TABLE IF NOT EXISTS consultant_leave_quotas (
+        user_id INT PRIMARY KEY,
+        el_balance DECIMAL(5,2) DEFAULT 15.00,
+        sl_balance DECIMAL(5,2) DEFAULT 6.00,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    )");
+    $conn_leave_ui->query("CREATE TABLE IF NOT EXISTS consultant_leave_applications (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        user_id INT NOT NULL,
+        role VARCHAR(50) NOT NULL,
+        leave_type ENUM('EL','SL','UPL') NOT NULL,
+        start_date DATE NOT NULL,
+        end_date DATE NOT NULL,
+        no_of_days INT NULL,
+        reason TEXT NULL,
+        request_leave_from_user_id INT NULL,
+        handover_duties_user_id INT NULL,
+        medical_certificate_path VARCHAR(500) NULL,
+        notice_days INT NULL,
+        status ENUM('pending','approved','rejected') NOT NULL DEFAULT 'pending',
+        reviewed_by INT NULL,
+        reviewed_at DATETIME NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        KEY idx_user (user_id),
+        KEY idx_dates (start_date, end_date),
+        KEY idx_status (status)
+    )");
+
+    $saq = $conn_leave_ui->query("SELECT id, COALESCE(NULLIF(TRIM(full_name), ''), username) AS display_name FROM users WHERE role IN ('Super Admin','Director') ORDER BY display_name ASC");
     while ($saq && ($r = $saq->fetch_assoc())) {
         $super_admin_options[] = ['id' => (int)$r['id'], 'name' => (string)$r['display_name']];
     }
@@ -72,6 +102,26 @@ if (!$conn_leave_ui->connect_error) {
             $default_hod_user_id = (int)$department_people_options[0]['id'];
         }
     }
+    // Fetch balances
+    $el_balance = 15.00;
+    $sl_balance = 6.00;
+    if ($current_user_id > 0) {
+        $q_bal = $conn_leave_ui->query("SELECT el_balance, sl_balance FROM consultant_leave_quotas WHERE user_id = $current_user_id LIMIT 1");
+        if ($q_bal && ($r_bal = $q_bal->fetch_assoc())) {
+            $el_balance = (float)$r_bal['el_balance'];
+            $sl_balance = (float)$r_bal['sl_balance'];
+        } else {
+            $conn_leave_ui->query("INSERT IGNORE INTO consultant_leave_quotas (user_id) VALUES ($current_user_id)");
+        }
+
+        // Fetch history
+        $leave_history = [];
+        $q_hist = $conn_leave_ui->query("SELECT leave_type, start_date, end_date, no_of_days, status, created_at FROM consultant_leave_applications WHERE user_id = $current_user_id ORDER BY created_at DESC LIMIT 10");
+        if ($q_hist) {
+            while ($r_h = $q_hist->fetch_assoc()) $leave_history[] = $r_h;
+        }
+    }
+
     $conn_leave_ui->close();
 }
 $default_super_admin_id = !empty($super_admin_options) ? (int)$super_admin_options[0]['id'] : 0;
@@ -79,7 +129,72 @@ $default_super_admin_id = !empty($super_admin_options) ? (int)$super_admin_optio
 <div class="flex flex-wrap gap-3 mb-6">
     <button type="button" id="btnApplyLeave" class="<?php echo $btn_class; ?>">Apply for Leave</button>
     <button type="button" id="btnUnscheduledLeave" class="<?php echo $btn_class; ?>">Unscheduled Leave</button>
+</div>
 
+<!-- Leave Status and History Section -->
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-8 mb-8 animate-in">
+    <!-- Balances -->
+    <div class="lg:col-span-4 space-y-4">
+        <div class="<?php echo $modal_bg; ?> border rounded-[2rem] p-6 shadow-sm">
+            <h3 class="text-[0.65rem] font-black <?php echo $modal_desc; ?> uppercase tracking-widest mb-4">Leave Quota Balances</h3>
+            <div class="grid grid-cols-2 gap-4">
+                <div class="p-4 rounded-2xl <?php echo $is_slate ? 'bg-slate-700/50' : 'bg-blue-50/50'; ?> border <?php echo $is_slate ? 'border-slate-600' : 'border-blue-100'; ?>">
+                    <p class="text-[0.55rem] font-black uppercase tracking-widest <?php echo $is_slate ? 'text-slate-400' : 'text-blue-500'; ?> mb-1">Earned (EL)</p>
+                    <p class="text-2xl font-black <?php echo $is_slate ? 'text-white' : 'text-slate-800'; ?>"><?php echo number_format($el_balance, 1); ?> <span class="text-[0.65rem] font-bold opacity-50">days</span></p>
+                </div>
+                <div class="p-4 rounded-2xl <?php echo $is_slate ? 'bg-slate-700/50' : 'bg-emerald-50/50'; ?> border <?php echo $is_slate ? 'border-slate-600' : 'border-emerald-100'; ?>">
+                    <p class="text-[0.55rem] font-black uppercase tracking-widest <?php echo $is_slate ? 'text-slate-400' : 'text-emerald-600'; ?> mb-1">Sick (SL)</p>
+                    <p class="text-2xl font-black <?php echo $is_slate ? 'text-white' : 'text-slate-800'; ?>"><?php echo number_format($sl_balance, 1); ?> <span class="text-[0.65rem] font-bold opacity-50">days</span></p>
+                </div>
+            </div>
+            <p class="text-[0.6rem] <?php echo $modal_desc; ?> mt-4 leading-relaxed">Counts decrease upon application. If rejected, the count is restored.</p>
+        </div>
+    </div>
+
+    <!-- History -->
+    <div class="lg:col-span-8">
+        <div class="<?php echo $modal_bg; ?> border rounded-[2rem] p-6 shadow-sm h-full flex flex-col">
+            <h3 class="text-[0.65rem] font-black <?php echo $modal_desc; ?> uppercase tracking-widest mb-4">Previous Leaves History</h3>
+            <div class="flex-1 overflow-x-auto custom-scrollbar">
+                <table class="w-full text-left">
+                    <thead>
+                        <tr class="text-[0.55rem] font-black uppercase tracking-widest <?php echo $modal_desc; ?> border-b <?php echo $border_class; ?>">
+                            <th class="pb-3 px-2">Type</th>
+                            <th class="pb-3 px-2">Dates</th>
+                            <th class="pb-3 px-2">Days</th>
+                            <th class="pb-3 px-2">Status</th>
+                            <th class="pb-3 px-2">Applied On</th>
+                        </tr>
+                    </thead>
+                    <tbody class="text-xs">
+                        <?php if (empty($leave_history)): ?>
+                            <tr>
+                                <td colspan="5" class="py-10 text-center <?php echo $modal_desc; ?> italic">No leave applications found.</td>
+                            </tr>
+                        <?php else: ?>
+                            <?php foreach ($leave_history as $h): ?>
+                                <tr class="border-b <?php echo $border_class; ?>/50 last:border-0 hover:bg-black/5 transition-colors">
+                                    <td class="py-3 px-2 font-bold <?php echo $is_slate ? 'text-white' : 'text-slate-800'; ?>"><?php echo htmlspecialchars($h['leave_type']); ?></td>
+                                    <td class="py-3 px-2 <?php echo $modal_desc; ?>"><?php echo date('M j', strtotime($h['start_date'])); ?> - <?php echo date('M j, Y', strtotime($h['end_date'])); ?></td>
+                                    <td class="py-3 px-2 font-bold <?php echo $is_slate ? 'text-slate-300' : 'text-slate-700'; ?>"><?php echo (float)$h['no_of_days']; ?></td>
+                                    <td class="py-3 px-2">
+                                        <?php
+                                        $s = strtolower($h['status']);
+                                        $s_cls = 'text-amber-500';
+                                        if ($s === 'approved') $s_cls = 'text-emerald-500';
+                                        elseif ($s === 'rejected') $s_cls = 'text-rose-500';
+                                        ?>
+                                        <span class="font-black uppercase tracking-tighter <?php echo $s_cls; ?>"><?php echo htmlspecialchars($h['status']); ?></span>
+                                    </td>
+                                    <td class="py-3 px-2 <?php echo $modal_desc; ?> opacity-60"><?php echo date('M j, g:i A', strtotime($h['created_at'])); ?></td>
+                                </tr>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
 </div>
 
 
@@ -220,6 +335,25 @@ $default_super_admin_id = !empty($super_admin_options) ? (int)$super_admin_optio
     var uplDate = document.getElementById('uplDate');
     var uplEndDate = document.getElementById('uplEndDate');
 
+    var elBalance = <?php echo (float)$el_balance; ?>;
+    var slBalance = <?php echo (float)$sl_balance; ?>;
+
+    function checkBalances() {
+        if (!leaveTypeSelect) return;
+        var options = leaveTypeSelect.options;
+        for (var i = 0; i < options.length; i++) {
+            if (options[i].value === 'EL' && elBalance <= 0) {
+                options[i].disabled = true;
+                options[i].text += ' (Insufficient balance)';
+            }
+            if (options[i].value === 'SL' && slBalance <= 0) {
+                options[i].disabled = true;
+                options[i].text += ' (Insufficient balance)';
+            }
+        }
+    }
+    checkBalances();
+
 
     function dateOnlyNow() {
         var d = new Date();
@@ -234,7 +368,19 @@ $default_super_admin_id = !empty($super_admin_options) ? (int)$super_admin_optio
         var s = new Date(leaveStartDate.value + 'T00:00:00');
         var e = new Date(leaveEndDate.value + 'T00:00:00');
         var diff = Math.floor((e - s) / 86400000) + 1;
-        leaveNoOfDays.value = diff >= 1 ? String(diff) : '0';
+        var count = diff >= 1 ? diff : 0;
+        leaveNoOfDays.value = String(count);
+
+        // Balance warning
+        var type = leaveTypeSelect ? leaveTypeSelect.value : 'EL';
+        var bal = (type === 'EL') ? elBalance : (type === 'SL' ? slBalance : 999);
+        if (count > bal && (type === 'EL' || type === 'SL')) {
+            leaveNoOfDays.classList.add('text-rose-500', 'border-rose-300');
+            leaveNoOfDays.classList.remove('text-slate-700', 'border-slate-200');
+        } else {
+            leaveNoOfDays.classList.remove('text-rose-500', 'border-rose-300');
+            leaveNoOfDays.classList.add('text-slate-700', 'border-slate-200');
+        }
     }
 
     function openApplyModal() {
@@ -262,6 +408,7 @@ $default_super_admin_id = !empty($super_admin_options) ? (int)$super_admin_optio
             if (leaveTypeHintEL) leaveTypeHintEL.classList.toggle('hidden', v !== 'EL');
             if (leaveTypeHintSL) leaveTypeHintSL.classList.toggle('hidden', v !== 'SL');
             if (medicalCertWrap) medicalCertWrap.classList.toggle('hidden', v !== 'SL');
+            updateNoOfDays();
         }
         leaveTypeSelect.addEventListener('change', updateLeaveTypeHints);
         updateLeaveTypeHints();
