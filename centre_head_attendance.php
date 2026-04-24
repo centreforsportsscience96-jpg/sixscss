@@ -75,6 +75,18 @@ if ($conn->connect_error) {
     }
     require_once __DIR__ . '/attendance_rules_config.php';
     $attendance_config = get_attendance_time_config($conn);
+    // Check for approved leave today
+    $approved_leave_today = false;
+    $leave_stmt = $conn->prepare("SELECT id FROM consultant_leave_applications WHERE user_id = ? AND ? BETWEEN start_date AND end_date AND status = 'approved' LIMIT 1");
+    if ($leave_stmt) {
+        $leave_stmt->bind_param("is", $user_id, $today);
+        $leave_stmt->execute();
+        $leave_res = $leave_stmt->get_result();
+        if ($leave_res && $leave_res->num_rows > 0) {
+            $approved_leave_today = true;
+        }
+        $leave_stmt->close();
+    }
     $conn->close();
 }
 if (empty($attendance_config)) {
@@ -92,9 +104,9 @@ $close_display = $attendance_config['close_display'];
 
 // For specialists, do NOT enforce the 2:30 PM / closing-time absence rule.
 // They can mark attendance any time during the day as long as no record exists yet.
-$show_start_ui = $today_record === null;
+$show_start_ui = ($today_record === null && !$approved_leave_today);
 $show_locked_absent = false;
-$can_mark_start = $today_record === null;
+$can_mark_start = ($today_record === null && !$approved_leave_today);
 
 $lunch_ooo_miss_blocked = $today_record ? (int)($today_record['lunch_ooo_miss_blocked'] ?? 0) : 0;
 $lunch_ooo_deadline = $today_record ? ($today_record['lunch_ooo_deadline'] ?? null) : null;
@@ -198,6 +210,16 @@ if ($user_id > 0) {
                 <?php $leave_apply_role = 'Centre Head'; require_once __DIR__ . '/includes/leave_apply_ui.php'; ?>
 
                 <div id="message" class="hidden mb-6 p-4 rounded-xl text-sm"></div>
+
+                <?php if ($approved_leave_today): ?>
+                <div class="bg-amber-50 border border-amber-200 rounded-[2.5rem] p-10 shadow-sm mb-8 animate-in text-center">
+                    <div class="w-16 h-16 bg-amber-100 text-amber-600 rounded-3xl flex items-center justify-center mx-auto mb-5">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                    </div>
+                    <h3 class="text-2xl font-black text-amber-900 mb-2 tracking-tight">Leave Approved</h3>
+                    <p class="text-sm font-bold text-amber-700/80 max-w-md mx-auto leading-relaxed">You had applied for a Leave and that Leave has been Approved. So, You can't mark attendance for today.</p>
+                </div>
+                <?php endif; ?>
 
                 <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
 
