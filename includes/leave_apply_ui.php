@@ -56,37 +56,108 @@ if (!$conn_leave_ui->connect_error) {
         $super_admin_options[] = ['id' => (int)$r['id'], 'name' => (string)$r['display_name']];
     }
 
-    $dept_id = 0;
+    $dept_ids = [];
     if ($current_user_id > 0) {
-        $st = $conn_leave_ui->prepare("SELECT department_id FROM users WHERE id = ? LIMIT 1");
-        if ($st) {
-            $st->bind_param("i", $current_user_id);
-            $st->execute();
-            $res = $st->get_result();
-            if ($res && ($row = $res->fetch_assoc())) $dept_id = (int)($row['department_id'] ?? 0);
-            $st->close();
+        // 1. Get all departments for this user (primary and secondary)
+        $st_map = $conn_leave_ui->prepare("SELECT department_id FROM user_department_mapping WHERE user_id = ?");
+        if ($st_map) {
+            $st_map->bind_param("i", $current_user_id);
+            $st_map->execute();
+            $res_map = $st_map->get_result();
+            while ($res_map && ($row = $res_map->fetch_assoc())) {
+                $dept_ids[] = (int)$row['department_id'];
+            }
+            $st_map->close();
+        }
+        // 2. Fallback to users table department_id if mapping is empty
+        if (empty($dept_ids)) {
+            $st = $conn_leave_ui->prepare("SELECT department_id FROM users WHERE id = ? LIMIT 1");
+            if ($st) {
+                $st->bind_param("i", $current_user_id);
+                $st->execute();
+                $res = $st->get_result();
+                if ($res && ($row = $res->fetch_assoc())) {
+                    $d_id = (int)($row['department_id'] ?? 0);
+                    if ($d_id > 0) $dept_ids[] = $d_id;
+                }
+                $st->close();
+            }
         }
     }
 
-    if ($dept_id > 0) {
-        $dp = $conn_leave_ui->prepare("SELECT id, COALESCE(NULLIF(TRIM(full_name), ''), username) AS display_name, is_hod FROM users WHERE department_id = ? OR role = 'IT Support' ORDER BY is_hod DESC, display_name ASC");
-        if ($dp) {
-            $dp->bind_param("i", $dept_id);
-            $dp->execute();
-            $res = $dp->get_result();
-            while ($res && ($row = $res->fetch_assoc())) {
-                $uid = (int)($row['id'] ?? 0);
-                if ($uid <= 0 || $uid === $current_user_id) continue;
-                $is_hod_row = (int)($row['is_hod'] ?? 0) === 1;
-                if ($default_hod_user_id === 0 && $is_hod_row) $default_hod_user_id = $uid;
-                $department_people_options[] = ['id' => $uid, 'name' => (string)($row['display_name'] ?? ''), 'is_hod' => $is_hod_row];
+    if (!empty($dept_ids)) {
+        // Check if the specialist is in only one department and is the only member
+        $show_all_staff_fallback = false;
+        if (count($dept_ids) === 1) {
+            $single_dept_id = $dept_ids[0];
+            $st_count = $conn_leave_ui->prepare("SELECT COUNT(*) as cnt FROM user_department_mapping WHERE department_id = ? AND user_id != ?");
+            if ($st_count) {
+                $st_count->bind_param("ii", $single_dept_id, $current_user_id);
+                $st_count->execute();
+                $res_count = $st_count->get_result();
+                if ($res_count && ($row_count = $res_count->fetch_assoc())) {
+                    if ((int)$row_count['cnt'] === 0) {
+                        $show_all_staff_fallback = true;
+                    }
+                }
+                $st_count->close();
             }
-            $dp->close();
+        }
+
+        if ($show_all_staff_fallback) {
+            // Show all department users except specific excluded roles
+            $sql = "SELECT u.id, COALESCE(NULLIF(TRIM(u.full_name), ''), u.username) AS display_name, MAX(udm.is_hod) AS is_hod 
+                    FROM users u
+                    JOIN user_department_mapping udm ON u.id = udm.user_id
+                    WHERE u.id != ? AND u.active = 1
+                    AND u.role NOT IN ('Frontdesk', 'IT Support', 'Athlete', 'Intern', 'Coach', 'College', 'Company', 'Visitor', 'Special Athlete')
+                    GROUP BY u.id
+                    ORDER BY is_hod DESC, display_name ASC";
+            $dp = $conn_leave_ui->prepare($sql);
+            if ($dp) {
+                $dp->bind_param("i", $current_user_id);
+                $dp->execute();
+                $res = $dp->get_result();
+                while ($res && ($row = $res->fetch_assoc())) {
+                    $uid = (int)$row['id'];
+                    $is_hod_row = (int)$row['is_hod'] === 1;
+                    if ($default_hod_user_id === 0 && $is_hod_row) $default_hod_user_id = $uid;
+                    $department_people_options[] = ['id' => $uid, 'name' => (string)($row['display_name'] ?? ''), 'is_hod' => $is_hod_row];
+                }
+                $dp->close();
+            }
+        } else {
+            $placeholders = implode(',', array_fill(0, count($dept_ids), '?'));
+            // Fetch users who share ANY of these departments.
+            // We use MAX(udm.is_hod) to handle cases where a user might be HOD in one shared dept but not another.
+            $sql = "SELECT u.id, COALESCE(NULLIF(TRIM(u.full_name), ''), u.username) AS display_name, MAX(udm.is_hod) AS is_hod 
+                    FROM users u
+                    JOIN user_department_mapping udm ON u.id = udm.user_id 
+                    WHERE udm.department_id IN ($placeholders)
+                    GROUP BY u.id 
+                    ORDER BY is_hod DESC, display_name ASC";
+            $dp = $conn_leave_ui->prepare($sql);
+            if ($dp) {
+                $dp->bind_param(str_repeat('i', count($dept_ids)), ...$dept_ids);
+                $dp->execute();
+                $res = $dp->get_result();
+                while ($res && ($row = $res->fetch_assoc())) {
+                    $uid = (int)($row['id'] ?? 0);
+                    if ($uid <= 0 || $uid === $current_user_id) continue;
+                    $is_hod_row = (int)($row['is_hod'] ?? 0) === 1;
+                    if ($default_hod_user_id === 0 && $is_hod_row) $default_hod_user_id = $uid;
+                    $department_people_options[] = ['id' => $uid, 'name' => (string)($row['display_name'] ?? ''), 'is_hod' => $is_hod_row];
+                }
+                $dp->close();
+            }
         }
     }
     if ($default_hod_user_id === 0 && !empty($department_people_options)) {
         $default_hod_user_id = (int)$department_people_options[0]['id'];
     }
+    // Strict requirement: Only department users. 
+    // We remove the broad fallback that was showing all Specialists/Admins/etc.
+    /*
     if (empty($department_people_options)) {
         $fb = $conn_leave_ui->prepare("SELECT id, COALESCE(NULLIF(TRIM(full_name), ''), username) AS display_name FROM users WHERE role IN ('Specialist', 'Department Head', 'Admin', 'IT Support', 'Frontdesk') AND id != ? ORDER BY display_name ASC LIMIT 60");
         if ($fb) {
@@ -102,6 +173,7 @@ if (!$conn_leave_ui->connect_error) {
             $default_hod_user_id = (int)$department_people_options[0]['id'];
         }
     }
+    */
     // Fetch balances
     $el_balance = 15.00;
     $sl_balance = 6.00;
