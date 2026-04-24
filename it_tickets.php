@@ -27,12 +27,23 @@ $conn->query("CREATE TABLE IF NOT EXISTS it_tickets (
     subject VARCHAR(255) NOT NULL,
     reason TEXT NOT NULL,
     status ENUM('Pending', 'Completed') DEFAULT 'Pending',
+    resolution_remarks TEXT NULL,
+    resolved_at DATETIME NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     CONSTRAINT fk_it_tickets_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
     INDEX idx_status (status),
     INDEX idx_user (user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+$ticketHasRemarks = $conn->query("SHOW COLUMNS FROM it_tickets LIKE 'resolution_remarks'");
+if (!$ticketHasRemarks || $ticketHasRemarks->num_rows === 0) {
+    $conn->query("ALTER TABLE it_tickets ADD COLUMN resolution_remarks TEXT NULL AFTER status");
+}
+$ticketHasResolvedAt = $conn->query("SHOW COLUMNS FROM it_tickets LIKE 'resolved_at'");
+if (!$ticketHasResolvedAt || $ticketHasResolvedAt->num_rows === 0) {
+    $conn->query("ALTER TABLE it_tickets ADD COLUMN resolved_at DATETIME NULL AFTER resolution_remarks");
+}
 
 // Handle AJAX submission
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'raise_ticket') {
@@ -52,6 +63,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         echo json_encode(['success' => false, 'error' => 'Failed to raise ticket.']);
     }
     $stmt->close();
+    exit;
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['action']) && $_GET['action'] === 'ticket_live') {
+    header('Content-Type: application/json');
+
+    $liveTickets = [];
+    $liveRes = $conn->query("SELECT id, subject, reason, status, resolution_remarks, created_at FROM it_tickets WHERE user_id = $user_id ORDER BY created_at DESC LIMIT 300");
+    if ($liveRes) {
+        while ($row = $liveRes->fetch_assoc()) {
+            $liveTickets[] = [
+                'id' => (int)($row['id'] ?? 0),
+                'subject' => (string)($row['subject'] ?? ''),
+                'reason' => (string)($row['reason'] ?? ''),
+                'status' => (string)($row['status'] ?? ''),
+                'resolution_remarks' => (string)($row['resolution_remarks'] ?? ''),
+                'created_at' => (string)($row['created_at'] ?? ''),
+            ];
+        }
+    }
+
+    echo json_encode([
+        'ok' => true,
+        'tickets' => $liveTickets,
+    ]);
     exit;
 }
 
@@ -143,9 +179,10 @@ if ($res) {
                                 <th class="px-6 py-4">Subject</th>
                                 <th class="px-6 py-4">Reason</th>
                                 <th class="px-6 py-4">Status</th>
+                                <th class="px-6 py-4">IT Remarks</th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-slate-100">
+                        <tbody id="requester-ticket-tbody" class="divide-y divide-slate-100">
                             <?php foreach ($tickets as $t): ?>
                             <tr class="hover:bg-slate-50/50 transition-colors">
                                 <td class="px-6 py-5 text-sm text-slate-500"><?php echo date('d M Y, h:i A', strtotime($t['created_at'])); ?></td>
@@ -162,11 +199,14 @@ if ($res) {
                                         <span class="px-3 py-1 bg-amber-50 text-amber-600 text-[10px] font-black uppercase rounded-full border border-amber-100">Pending</span>
                                     <?php endif; ?>
                                 </td>
+                                <td class="px-6 py-5">
+                                    <p class="text-sm text-slate-600 max-w-md"><?php echo !empty($t['resolution_remarks']) ? nl2br(htmlspecialchars((string) $t['resolution_remarks'])) : '<span class="text-slate-300">—</span>'; ?></p>
+                                </td>
                             </tr>
                             <?php endforeach; ?>
                             <?php if (empty($tickets)): ?>
                             <tr>
-                                <td colspan="4" class="px-6 py-10 text-center text-slate-400 text-sm italic">No tickets raised yet.</td>
+                                <td colspan="5" class="px-6 py-10 text-center text-slate-400 text-sm italic">No tickets raised yet.</td>
                             </tr>
                             <?php endif; ?>
                         </tbody>
@@ -206,6 +246,181 @@ if ($res) {
     </div>
 
     <script>
+        const requesterTicketTbody = document.getElementById('requester-ticket-tbody');
+        let liveSeeded = false;
+        const ticketState = {};
+
+        function esc(str) {
+            return String(str || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        function nl2brSafe(str) {
+            return esc(str).replace(/\n/g, '<br>');
+        }
+
+        function formatTicketDate(value) {
+            const d = new Date(String(value || '').replace(' ', 'T'));
+            if (isNaN(d.getTime())) return '-';
+            const datePart = d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+            const timePart = d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
+            return datePart + ', ' + timePart;
+        }
+
+        function renderRequesterTickets(tickets) {
+            if (!Array.isArray(tickets) || tickets.length === 0) {
+                requesterTicketTbody.innerHTML = '<tr><td colspan="5" class="px-6 py-10 text-center text-slate-400 text-sm italic">No tickets raised yet.</td></tr>';
+                return;
+            }
+
+            const html = tickets.map(function(t) {
+                const isCompleted = String(t.status || '') === 'Completed';
+                const statusHtml = isCompleted
+                    ? '<span class="px-3 py-1 bg-emerald-50 text-emerald-600 text-[10px] font-black uppercase rounded-full border border-emerald-100">Completed</span>'
+                    : '<span class="px-3 py-1 bg-amber-50 text-amber-600 text-[10px] font-black uppercase rounded-full border border-amber-100">Pending</span>';
+                const remarksHtml = t.resolution_remarks ? nl2brSafe(t.resolution_remarks) : '<span class="text-slate-300">—</span>';
+
+                return '' +
+                    '<tr class="hover:bg-slate-50/50 transition-colors">' +
+                        '<td class="px-6 py-5 text-sm text-slate-500">' + esc(formatTicketDate(t.created_at)) + '</td>' +
+                        '<td class="px-6 py-5"><div class="text-sm font-bold text-slate-800">' + esc(t.subject || '') + '</div></td>' +
+                        '<td class="px-6 py-5"><p class="text-sm text-slate-600 max-w-md">' + nl2brSafe(t.reason || '') + '</p></td>' +
+                        '<td class="px-6 py-5">' + statusHtml + '</td>' +
+                        '<td class="px-6 py-5"><p class="text-sm text-slate-600 max-w-md">' + remarksHtml + '</p></td>' +
+                    '</tr>';
+            }).join('');
+
+            requesterTicketTbody.innerHTML = html;
+        }
+
+        function showCompletionDesktopNotice(ticket) {
+            if (!('Notification' in window) || Notification.permission !== 'granted') return;
+            const title = 'IT Ticket Completed';
+            const subject = ticket && ticket.subject ? String(ticket.subject) : '';
+            const remarks = ticket && ticket.resolution_remarks ? String(ticket.resolution_remarks) : '';
+            const body = (subject ? ('Subject: ' + subject + '\n') : '') + (remarks ? ('Remarks: ' + remarks) : 'Your ticket has been resolved.');
+            try {
+                new Notification(title, { body: body });
+            } catch (e) {}
+        }
+
+        function pollRequesterTicketsLive() {
+            fetch('it_tickets.php?action=ticket_live', { credentials: 'same-origin' })
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    if (!data || !data.ok || !Array.isArray(data.tickets)) return;
+
+                    renderRequesterTickets(data.tickets);
+
+                    if (!liveSeeded) {
+                        data.tickets.forEach(function(t) {
+                            const key = String(Number(t.id || 0));
+                            if (key !== '0') {
+                                ticketState[key] = {
+                                    status: String(t.status || ''),
+                                    remarks: String(t.resolution_remarks || '')
+                                };
+                            }
+                        });
+                        liveSeeded = true;
+                        return;
+                    }
+
+                    data.tickets.forEach(function(t) {
+                        const id = Number(t.id || 0);
+                        if (!id) return;
+                        const key = String(id);
+                        const nowStatus = String(t.status || '');
+                        const nowRemarks = String(t.resolution_remarks || '');
+                        const prev = ticketState[key] || null;
+
+                        if (prev && prev.status !== 'Completed' && nowStatus === 'Completed') {
+                            showCompletionDesktopNotice(t);
+                        }
+
+                        ticketState[key] = { status: nowStatus, remarks: nowRemarks };
+                    });
+                })
+                .catch(function() {});
+        }
+
+        (function () {
+            if (!('Notification' in window)) return;
+
+            var seenNotificationIds = {};
+            var seeded = false;
+
+            function rememberCurrentUnread(list) {
+                if (!Array.isArray(list)) return;
+                list.forEach(function (msg) {
+                    if (!msg || typeof msg.id === 'undefined') return;
+                    if (msg.read_at) return;
+                    seenNotificationIds[String(msg.id)] = true;
+                });
+            }
+
+            function showDesktopNotice(msg) {
+                if (!msg) return;
+                var title = (msg.subject && String(msg.subject).trim() !== '') ? String(msg.subject) : 'New Notification';
+                var body = (msg.body && String(msg.body).trim() !== '') ? String(msg.body) : 'You have an update.';
+                try {
+                    new Notification(title, { body: body });
+                } catch (e) {}
+            }
+
+            function fetchAndNotify() {
+                fetch('api_get_notifications.php', { credentials: 'same-origin' })
+                    .then(function (r) { return r.json(); })
+                    .then(function (data) {
+                        if (!data || !data.ok || !Array.isArray(data.messages)) return;
+
+                        if (!seeded) {
+                            rememberCurrentUnread(data.messages);
+                            seeded = true;
+                            return;
+                        }
+
+                        data.messages.forEach(function (msg) {
+                            if (!msg || typeof msg.id === 'undefined') return;
+                            var key = String(msg.id);
+                            var unread = !msg.read_at;
+                            if (!unread) {
+                                seenNotificationIds[key] = true;
+                                return;
+                            }
+                            if (seenNotificationIds[key]) return;
+
+                            seenNotificationIds[key] = true;
+                            if (Notification.permission === 'granted') {
+                                showDesktopNotice(msg);
+                            }
+                        });
+                    })
+                    .catch(function () {});
+            }
+
+            if (Notification.permission === 'default') {
+                Notification.requestPermission().then(function () {
+                    fetchAndNotify();
+                });
+            } else {
+                fetchAndNotify();
+            }
+
+            setInterval(fetchAndNotify, 5000);
+        })();
+
+        if ('Notification' in window && Notification.permission === 'default') {
+            Notification.requestPermission().catch(function () {});
+        }
+
+        pollRequesterTicketsLive();
+        setInterval(pollRequesterTicketsLive, 3000);
+
         document.getElementById('ticket-form').addEventListener('submit', function(e) {
             e.preventDefault();
             const formData = new FormData(this);
