@@ -43,6 +43,7 @@ $conn->query("CREATE TABLE IF NOT EXISTS staff_holidays (
 $date_filter = isset($_GET['date']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$_GET['date'])
     ? (string)$_GET['date']
     : date('Y-m-d');
+$status_filter = isset($_GET['status']) ? (string)$_GET['status'] : 'All';
 $allow_visible_super_admin_users = rbac_session_effective_role() === 'Director';
 $page_role_label = 'Director';
 $isSunday = date('w', strtotime($date_filter)) === '0';
@@ -63,9 +64,10 @@ $listForHelper = [];
 
 // Match the query pattern used by `it_staff_attendance.php`,
 // but normalize roles in PHP so the helper (`super_admin_fetch_out_in_map`) can map correctly.
-$sql = "SELECT u.id AS user_id, u.role, COALESCE(u.full_name, u.username) AS staff_name,
+$sql = "SELECT u.id AS user_id, u.role, COALESCE(up.full_name, u.full_name, u.username) AS staff_name,
         sa.attendance_date, sa.start_ts, sa.end_ts, sa.status
         FROM users u
+        LEFT JOIN user_profiles up ON up.user_id = u.id
         LEFT JOIN staff_attendance sa ON sa.user_id = u.id AND sa.attendance_date = ?
         WHERE TRIM(u.role) IN ('Admin', 'Frontdesk', 'Specialist', 'Department Head', 'IT Support', 'Super Admin', 'IT')
         ORDER BY FIELD(TRIM(u.role), 'Admin', 'IT Support', 'Specialist', 'Frontdesk', 'Department Head', 'Super Admin', 'IT'), staff_name";
@@ -108,6 +110,12 @@ if ($stmt) {
         if (!$isHoliday && $isSunday && $rawStatus === 'Absent') $rawStatus = 'Sunday';
         
         $row['status'] = $rawStatus;
+
+        // Apply Status Filter
+        if ($status_filter !== 'All') {
+            if ($status_filter === 'Present' && $rawStatus !== 'Present') continue;
+            if ($status_filter === 'Absent' && $rawStatus !== 'Absent') continue;
+        }
 
         // For Holiday/Sunday, hide timestamps.
         if ($rawStatus === 'Holiday' || $rawStatus === 'Sunday') {
@@ -177,6 +185,12 @@ $conn->close();
                     onchange="this.form.submit()"
                     class="bg-transparent border-none text-xs font-bold text-[#0a192f] focus:ring-0 cursor-pointer outline-none max-w-[120px]"
                 />
+                <div class="w-px h-4 bg-slate-200 mx-1"></div>
+                <select name="status" onchange="this.form.submit()" class="bg-transparent border-none text-xs font-bold text-[#0a192f] focus:ring-0 cursor-pointer outline-none pr-8">
+                    <option value="All" <?php echo $status_filter === 'All' ? 'selected' : ''; ?>>All Status</option>
+                    <option value="Present" <?php echo $status_filter === 'Present' ? 'selected' : ''; ?>>Present</option>
+                    <option value="Absent" <?php echo $status_filter === 'Absent' ? 'selected' : ''; ?>>Absent</option>
+                </select>
             </form>
             <div class="relative">
                 <button type="button" id="superExportExcelBtn" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold shadow-sm transition-all flex items-center gap-1.5">

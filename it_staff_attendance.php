@@ -73,11 +73,12 @@ if ($hStmt) {
     $hStmt->close();
 }
 $list = [];
-$sql = "SELECT u.id AS user_id, u.role, COALESCE(u.full_name, u.username) AS staff_name,
+$sql = "SELECT u.id AS user_id, u.role, COALESCE(up.full_name, u.full_name, u.username) AS staff_name,
         sa.attendance_date, sa.start_ts, sa.end_ts, sa.status, sa.start_type AS staff_start_type,
         sa.lunch_ooo_deadline AS staff_lunch_deadline, sa.lunch_ooo_miss_blocked AS staff_lunch_blocked,
         spa.lunch_ooo_miss_blocked AS spec_lunch_blocked
         FROM users u
+        LEFT JOIN user_profiles up ON up.user_id = u.id
         LEFT JOIN staff_attendance sa ON sa.user_id = u.id AND sa.attendance_date = ?
         LEFT JOIN specialist_attendance spa ON spa.user_id = u.id AND spa.attendance_date = ?
         WHERE u.role IN ('Admin', 'Frontdesk', 'Specialist', 'Department Head', 'IT Support', 'Super Admin')
