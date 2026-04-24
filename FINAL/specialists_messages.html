@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="CSS Platform">
+    <title>Messages | Specialist</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 5px;
+            height: 5px;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 10px;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+
+        @supports (padding-top: env(safe-area-inset-top)) {
+            body {
+                padding-top: env(safe-area-inset-top);
+                padding-bottom: env(safe-area-inset-bottom);
+                padding-left: env(safe-area-inset-left);
+                padding-right: env(safe-area-inset-right);
+            }
+        }
+
+        * {
+            -webkit-tap-highlight-color: transparent;
+        }
+    </style>
+</head>
+
+<body
+    class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
+    <!-- Decorative background blobs -->
+    <div
+        class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0">
+    </div>
+    <div
+        class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0">
+    </div>
+
+        <aside id="sidebar" class="hidden md:flex w-72 shrink-0 bg-white/80 backdrop-blur-2xl border-r border-white/50 shadow-xl z-20 flex-col">
+        <div class="p-6 border-b border-white/60">
+            <a href="specialists_dashboard.html" class="flex items-center gap-3">
+                <div class="w-11 h-11 rounded-2xl bg-[#005af5] text-white grid place-items-center font-black shadow-lg shadow-blue-500/20">SS</div>
+                <div>
+                    <p class="text-[0.6rem] uppercase tracking-[0.28em] text-slate-400 font-black">Specialist</p>
+                    <h1 class="text-lg font-black text-[#0a192f]">Workspace</h1>
+                </div>
+            </a>
+        </div>
+        <nav class="flex-1 p-4 space-y-2 overflow-y-auto custom-scrollbar">
+            <a href="specialists_dashboard.html" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm"><span class="text-lg">D</span> Dashboard</a>
+            <a href="specialsists_attendance.html" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm"><span class="text-lg">A</span> Attendance</a>
+            <a href="specialists_scheduler.html" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm"><span class="text-lg">S</span> My Schedule</a>
+            <a href="specialists_invenetory.html" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm"><span class="text-lg">I</span> Inventory</a>
+            <a href="Specialists_reports.html" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm"><span class="text-lg">R</span> Reports</a>
+            <a href="specilaists_projects.html" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm"><span class="text-lg">P</span> Projects</a>
+            <a href="specialists_It_tickets.html" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm"><span class="text-lg">T</span> IT Tickets</a>
+            <a href="specialists_messages.html" class="flex items-center gap-3 px-4 py-3 text-blue-600 bg-blue-50 font-semibold rounded-xl transition-all text-sm"><span class="text-lg">M</span> Messages</a>
+        </nav>
+        <div class="p-6 border-t border-white/50">
+            <a href="../login.html" class="flex items-center justify-center gap-2 w-full text-center px-4 py-3 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/20 rounded-xl transition-all font-bold text-xs uppercase tracking-widest">Logout</a>
+        </div>
+    </aside>
+
+    <main class="flex-1 flex flex-col overflow-hidden min-w-0">
+        <!-- Header -->
+        <header
+            class="bg-transparent z-10 relative p-6 flex justify-between items-center flex-shrink-0 border-b border-white/50">
+            <div class="flex items-center">
+                <button id="mobile-menu-btn"
+                    class="md:hidden mr-4 text-slate-500 hover:text-blue-600 transition-colors focus:outline-none">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M4 6h16M4 12h16M4 18h16"></path>
+                    </svg>
+                </button>
+                <div>
+                    <h1 class="text-2xl font-black text-slate-800 tracking-tight leading-tight">Messages &amp;
+                        Notifications</h1>
+                    <p class="text-[0.65rem] font-bold text-slate-400 uppercase tracking-widest mt-1">Inbox, sent, and
+                        compose</p>
+                </div>
+            </div>
+            <a href="specialists_dashboard.html"
+                class="bg-white/80 hover:bg-white text-blue-600 border border-blue-100 px-6 py-2.5 rounded-xl font-black text-[0.65rem] uppercase tracking-widest shadow-sm transition-all flex items-center gap-2 hidden sm:flex">
+                &#8592; Workspace
+            </a>
+        </header>
+
+        <div class="flex flex-col flex-1 min-h-0 bg-white/40">
+            <div class="flex flex-wrap border-b border-white/50 bg-white/60 flex-shrink-0 overflow-x-auto px-6">
+                <button type="button" id="tabInbox"
+                    class="px-6 py-4 font-bold text-sm transition text-[#005af5] border-b-[3px] border-blue-500">Inbox</button>
+                <button type="button" id="tabSent"
+                    class="px-6 py-4 font-bold text-sm transition text-slate-500 hover:text-[#005af5] border-b-[3px] border-transparent">Sent</button>
+                <button type="button" id="tabCompose"
+                    class="px-6 py-4 font-bold text-sm transition text-slate-500 hover:text-[#005af5] border-b-[3px] border-transparent">Compose</button>
+            </div>
+
+            <div class="flex-1 overflow-y-auto p-6 max-w-5xl w-full mx-auto custom-scrollbar">
+                <!-- Inbox -->
+                <div id="viewInbox" class="space-y-4">
+                    <div id="inboxList" class="space-y-3">
+                        <!-- Messages dynamically populated by JS -->
+                    </div>
+                    <div id="inboxEmpty" class="hidden text-center py-16">
+                        <svg class="mx-auto h-12 w-12 text-slate-300 mb-3" fill="none" viewBox="0 0 24 24"
+                            stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
+                                d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4" />
+                        </svg>
+                        <p class="text-sm font-semibold text-slate-500">No messages in your inbox.</p>
+                    </div>
+                </div>
+
+                <!-- Sent -->
+                <div id="viewSent" class="hidden space-y-4">
+                    <div id="sentList" class="space-y-3">
+                        <!-- Messages dynamically populated by JS -->
+                    </div>
+                    <div id="sentEmpty" class="hidden text-center py-16">
+                        <svg class="mx-auto h-12 w-12 text-slate-300 mb-3" fill="none" viewBox="0 0 24 24"
+                            stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
+                                d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
+                        </svg>
+                        <p class="text-sm font-semibold text-slate-500">You haven't sent any messages yet.</p>
+                    </div>
+                </div>
+
+                <!-- Compose -->
+                <div id="viewCompose"
+                    class="hidden max-w-2xl bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl shadow-sm p-6 sm:p-8">
+                    <h2 class="text-xl font-black text-slate-800 mb-6">New Message</h2>
+                    <form id="composeForm" class="space-y-5">
+                        <div>
+                            <label
+                                class="block text-[0.65rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">To</label>
+                            <select id="composeTo" required
+                                class="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                                <option value="" disabled selected>Select recipient</option>
+                                <option value="All Staff">All Staff</option>
+                                <option value="Interns">All Interns</option>
+                                <optgroup label="Department">
+                                    <option value="dept_1">Sports Science</option>
+                                    <option value="dept_2">Sports Medicine</option>
+                                    <option value="dept_3">Physiotherapy</option>
+                                    <option value="dept_4">Psychology</option>
+                                </optgroup>
+                                <optgroup label="Role">
+                                    <option value="role_Super Admin">Super Admin</option>
+                                    <option value="role_IT Support">IT Support</option>
+                                    <option value="role_Admin">Admin</option>
+                                    <option value="role_Centre Head">Centre Head</option>
+                                    <option value="role_Coach">Coach</option>
+                                </optgroup>
+                            </select>
+                        </div>
+                        <div>
+                            <label
+                                class="block text-[0.65rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Subject</label>
+                            <input type="text" id="composeSubject" required maxlength="255"
+                                placeholder="Enter subject line..."
+                                class="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                        </div>
+                        <div>
+                            <label
+                                class="block text-[0.65rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Message</label>
+                            <textarea id="composeBody" rows="6" required placeholder="Write your message here..."
+                                class="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none resize-y"></textarea>
+                        </div>
+                        <div class="flex items-center gap-4 pt-2">
+                            <button type="submit"
+                                class="bg-blue-600 hover:bg-blue-700 text-white px-8 py-3.5 rounded-xl font-black text-xs uppercase tracking-widest shadow-lg shadow-blue-500/20 transition-all flex items-center gap-2">
+                                Send Message
+                            </button>
+                            <span id="composeStatus" class="text-sm font-bold opacity-0 transition-opacity"></span>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Read message modal -->
+    <div id="readModal"
+        class="hidden fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto"
+        aria-hidden="true">
+        <div
+            class="bg-white border border-slate-200 rounded-2xl shadow-2xl max-w-2xl w-full flex flex-col overflow-hidden max-h-[85vh] transform transition-all">
+            <div class="p-6 border-b border-slate-100 flex justify-between items-start bg-slate-50/50">
+                <div>
+                    <h3 id="readModalSubject" class="text-xl font-black text-slate-800"></h3>
+                    <p id="readModalMeta" class="text-xs font-bold text-slate-500 mt-2 uppercase tracking-wide"></p>
+                </div>
+                <button type="button" id="readModalClose"
+                    class="p-2 -mt-2 -mr-2 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12">
+                        </path>
+                    </svg>
+                </button>
+            </div>
+            <div class="p-8 text-slate-700 text-sm overflow-y-auto flex-1 custom-scrollbar">
+                <div id="readModalBody" class="whitespace-pre-wrap leading-relaxed font-medium"></div>
+            </div>
+            <div class="p-4 border-t border-slate-100 bg-slate-50 flex justify-end">
+                <button type="button" id="readModalBtnClose"
+                    class="px-6 py-2.5 font-bold text-xs uppercase tracking-widest rounded-xl transition bg-white border border-slate-200 hover:bg-slate-100 text-slate-600 shadow-sm">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- UI Scripts -->
+    <script>
+        (function () {
+            // Mock Data
+            let inboxMessages = [
+                { id: 1, subject: "Welcome to the new system", sender_name: "Super Admin", created_at: "Today at 09:00 AM", body: "Hello,\n\nWelcome to the updated Sports Science Engine platform. Please ensure your profile details are up to date.\n\nRegards,\nIT Team", read_at: false },
+                { id: 2, subject: "Reminder: Weekly Reports Due", sender_name: "Admin Director", created_at: "Yesterday", body: "Please remember to submit your weekly department reports by Friday EOD.\n\nThank you.", read_at: true },
+                { id: 3, subject: "New Equipment Request Approved", sender_name: "Centre Head", created_at: "Mon, 14 Apr", body: "Your recent request for new diagnostic equipment has been approved. The IT & Inventory teams will coordinate delivery next week.", read_at: true }
+            ];
+
+            let sentMessages = [
+                { id: 4, subject: "Leave Application Follow-up", sender_name: "Me", created_at: "Tue, 15 Apr", body: "Hi Director,\n\nJust following up on my leave application submitted last week. Please let me know if any further details are required.\n\nThanks." }
+            ];
+
+            // Elements
+            const tabInbox = document.getElementById('tabInbox');
+            const tabSent = document.getElementById('tabSent');
+            const tabCompose = document.getElementById('tabCompose');
+
+            const viewInbox = document.getElementById('viewInbox');
+            const viewSent = document.getElementById('viewSent');
+            const viewCompose = document.getElementById('viewCompose');
+
+            const inboxList = document.getElementById('inboxList');
+            const inboxEmpty = document.getElementById('inboxEmpty');
+
+            const sentList = document.getElementById('sentList');
+            const sentEmpty = document.getElementById('sentEmpty');
+
+            const composeForm = document.getElementById('composeForm');
+            const composeStatus = document.getElementById('composeStatus');
+
+            const readModal = document.getElementById('readModal');
+            const readModalSubject = document.getElementById('readModalSubject');
+            const readModalMeta = document.getElementById('readModalMeta');
+            const readModalBody = document.getElementById('readModalBody');
+            const readModalClose = document.getElementById('readModalClose');
+            const readModalBtnClose = document.getElementById('readModalBtnClose');
+
+            // Tab Switching
+            function setActiveTab(activeTab) {
+                [tabInbox, tabSent, tabCompose].forEach(t => {
+                    const on = t === activeTab;
+                    t.classList.toggle('text-[#005af5]', on);
+                    t.classList.toggle('border-blue-500', on);
+                    t.classList.toggle('text-slate-500', !on);
+                    t.classList.toggle('border-transparent', !on);
+                });
+
+                viewInbox.classList.toggle('hidden', activeTab !== tabInbox);
+                viewSent.classList.toggle('hidden', activeTab !== tabSent);
+                viewCompose.classList.toggle('hidden', activeTab !== tabCompose);
+            }
+
+            tabInbox.addEventListener('click', () => { setActiveTab(tabInbox); renderInbox(); });
+            tabSent.addEventListener('click', () => { setActiveTab(tabSent); renderSent(); });
+            tabCompose.addEventListener('click', () => { setActiveTab(tabCompose); });
+
+            // Rendering Messages
+            function renderInbox() {
+                inboxList.innerHTML = '';
+                if (inboxMessages.length === 0) {
+                    inboxList.classList.add('hidden');
+                    inboxEmpty.classList.remove('hidden');
+                    return;
+                }
+                inboxList.classList.remove('hidden');
+                inboxEmpty.classList.add('hidden');
+
+                inboxMessages.forEach(msg => {
+                    const isUnread = !msg.read_at;
+                    const div = document.createElement('div');
+                    div.className = `p-5 rounded-xl border cursor-pointer transition-all ${isUnread ? 'bg-blue-50 border-blue-200 shadow-sm' : 'bg-white border-slate-200 hover:shadow-md'}`;
+
+                    div.innerHTML = `
+                    <div class="flex justify-between items-start gap-4">
+                        <div class="flex-1 min-w-0">
+                            <div class="flex items-center gap-2">
+                                ${isUnread ? '<span class="w-2 h-2 rounded-full bg-blue-600 flex-shrink-0"></span>' : ''}
+                                <h4 class="font-bold text-slate-800 truncate">${msg.subject}</h4>
+                            </div>
+                            <p class="text-sm font-semibold text-slate-500 mt-1 truncate">${msg.sender_name}</p>
+                        </div>
+                        <span class="text-xs font-bold text-slate-400 uppercase whitespace-nowrap">${msg.created_at}</span>
+                    </div>
+                `;
+
+                    div.addEventListener('click', () => {
+                        openMessage(msg);
+                        if (isUnread) {
+                            msg.read_at = true;
+                            renderInbox();
+                        }
+                    });
+
+                    inboxList.appendChild(div);
+                });
+            }
+
+            function renderSent() {
+                sentList.innerHTML = '';
+                if (sentMessages.length === 0) {
+                    sentList.classList.add('hidden');
+                    sentEmpty.classList.remove('hidden');
+                    return;
+                }
+                sentList.classList.remove('hidden');
+                sentEmpty.classList.add('hidden');
+
+                sentMessages.forEach(msg => {
+                    const div = document.createElement('div');
+                    div.className = `p-5 rounded-xl border cursor-pointer transition-all bg-white border-slate-200 hover:shadow-md`;
+
+                    div.innerHTML = `
+                    <div class="flex justify-between items-start gap-4">
+                        <div class="flex-1 min-w-0">
+                            <h4 class="font-bold text-slate-800 truncate">${msg.subject}</h4>
+                            <p class="text-sm font-semibold text-slate-500 mt-1 truncate">To: Role/Department</p>
+                        </div>
+                        <span class="text-xs font-bold text-slate-400 uppercase whitespace-nowrap">${msg.created_at}</span>
+                    </div>
+                `;
+
+                    div.addEventListener('click', () => openMessage(msg));
+                    sentList.appendChild(div);
+                });
+            }
+
+            // Message Modal
+            function openMessage(msg) {
+                readModalSubject.textContent = msg.subject;
+                readModalMeta.textContent = `From: ${msg.sender_name} • ${msg.created_at}`;
+                readModalBody.textContent = msg.body;
+                readModal.classList.remove('hidden');
+            }
+
+            function closeModal() {
+                readModal.classList.add('hidden');
+            }
+
+            readModalClose.addEventListener('click', closeModal);
+            readModalBtnClose.addEventListener('click', closeModal);
+            readModal.addEventListener('click', e => { if (e.target === readModal) closeModal(); });
+
+            // Compose Form
+            composeForm.addEventListener('submit', function (e) {
+                e.preventDefault();
+                const subject = document.getElementById('composeSubject').value;
+                const body = document.getElementById('composeBody').value;
+
+                // Mock sending
+                composeStatus.textContent = 'Sending...';
+                composeStatus.className = 'text-sm font-bold text-blue-500 transition-opacity';
+                composeStatus.style.opacity = '1';
+
+                setTimeout(() => {
+                    // Add to sent messages
+                    sentMessages.unshift({
+                        id: Date.now(),
+                        subject: subject,
+                        sender_name: "Me",
+                        created_at: "Just now",
+                        body: body
+                    });
+
+                    composeStatus.textContent = 'Message Sent!';
+                    composeStatus.className = 'text-sm font-bold text-emerald-500 transition-opacity';
+                    composeForm.reset();
+
+                    setTimeout(() => {
+                        composeStatus.style.opacity = '0';
+                        setActiveTab(tabSent);
+                        renderSent();
+                    }, 2000);
+                }, 800);
+            });
+
+            // Mobile Sidebar Toggle
+            const mobileMenuBtn = document.getElementById('mobile-menu-btn');
+            const sidebar = document.getElementById('sidebar');
+
+            if (mobileMenuBtn && sidebar) {
+                mobileMenuBtn.addEventListener('click', () => {
+                    sidebar.classList.toggle('hidden');
+                    sidebar.classList.toggle('absolute');
+                    sidebar.classList.toggle('h-full');
+                    if (!sidebar.classList.contains('hidden')) {
+                        sidebar.style.zIndex = '50';
+                    }
+                });
+            }
+
+            // Initialize
+            renderInbox();
+        })();
+    </script>
+</body>
+
+</html>

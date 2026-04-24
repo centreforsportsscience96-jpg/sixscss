@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="CSS Platform">
+    <title>My Schedule | Specialist</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src='https://cdn.jsdelivr.net/npm/fullcalendar@6.1.10/index.global.min.js'></script>
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .booking-input { width: 100%; padding: 10px 12px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 10px; color: #0f172a; outline: none; }
+        .booking-input:focus { border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,0.12); }
+        .booking-label { display: block; color: #334155; font-size: 13px; margin-bottom: 6px; font-weight: 600; }
+        .custom-scrollbar::-webkit-scrollbar { width: 5px; height: 5px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        
+        @supports (padding-top: env(safe-area-inset-top)) {
+            body {
+                padding-top: env(safe-area-inset-top);
+                padding-bottom: env(safe-area-inset-bottom);
+                padding-left: env(safe-area-inset-left);
+                padding-right: env(safe-area-inset-right);
+            }
+        }
+        * { -webkit-tap-highlight-color: transparent; }
+
+        /* FullCalendar Customizations for Demo */
+        .fc-theme-standard .fc-scrollgrid { border: none !important; }
+        .fc-theme-standard th { border: none !important; border-bottom: 1px solid #e2e8f0 !important; padding: 10px 0 !important; font-size: 0.85rem !important; text-transform: uppercase !important; color: #64748b !important; }
+        .fc-theme-standard td { border-color: #f1f5f9 !important; }
+        .fc .fc-toolbar-title { font-weight: 900 !important; color: #0f172a !important; font-size: 1.5rem !important; }
+        .fc-button-primary { background-color: #fff !important; color: #475569 !important; border-color: #e2e8f0 !important; box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05) !important; text-transform: capitalize !important; font-weight: 600 !important; border-radius: 8px !important; }
+        .fc-button-primary:hover { background-color: #f8fafc !important; color: #0f172a !important; }
+        .fc-button-primary:not(:disabled).fc-button-active, .fc-button-primary:not(:disabled):active { background-color: #eff6ff !important; color: #2563eb !important; border-color: #bfdbfe !important; }
+        .fc-event { border-radius: 6px !important; border: none !important; box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05) !important; padding: 2px 4px !important; cursor: pointer !important; }
+        
+        @media (max-width: 640px) {
+            .fc-header-toolbar { flex-direction: column !important; gap: 0.75rem !important; }
+            .fc-toolbar-chunk { display: flex !important; justify-content: center !important; width: 100% !important; flex-wrap: wrap !important; gap: 4px !important; }
+            .fc-toolbar-title { font-size: 1.25rem !important; margin: 0.25rem 0 !important; }
+            .fc-button { padding: 0.35rem 0.6rem !important; font-size: 0.75rem !important; height: auto !important; }
+        }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
+    <!-- Decorative background blobs -->
+    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
+    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
+
+        <aside id="sidebar" class="hidden md:flex w-72 shrink-0 bg-white/80 backdrop-blur-2xl border-r border-white/50 shadow-xl z-20 flex-col">
+        <div class="p-6 border-b border-white/60">
+            <a href="specialists_dashboard.html" class="flex items-center gap-3">
+                <div class="w-11 h-11 rounded-2xl bg-[#005af5] text-white grid place-items-center font-black shadow-lg shadow-blue-500/20">SS</div>
+                <div>
+                    <p class="text-[0.6rem] uppercase tracking-[0.28em] text-slate-400 font-black">Specialist</p>
+                    <h1 class="text-lg font-black text-[#0a192f]">Workspace</h1>
+                </div>
+            </a>
+        </div>
+        <nav class="flex-1 p-4 space-y-2 overflow-y-auto custom-scrollbar">
+            <a href="specialists_dashboard.html" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm"><span class="text-lg">D</span> Dashboard</a>
+            <a href="specialsists_attendance.html" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm"><span class="text-lg">A</span> Attendance</a>
+            <a href="specialists_scheduler.html" class="flex items-center gap-3 px-4 py-3 text-blue-600 bg-blue-50 font-semibold rounded-xl transition-all text-sm"><span class="text-lg">S</span> My Schedule</a>
+            <a href="specialists_invenetory.html" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm"><span class="text-lg">I</span> Inventory</a>
+            <a href="Specialists_reports.html" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm"><span class="text-lg">R</span> Reports</a>
+            <a href="specilaists_projects.html" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm"><span class="text-lg">P</span> Projects</a>
+            <a href="specialists_It_tickets.html" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm"><span class="text-lg">T</span> IT Tickets</a>
+            <a href="specialists_messages.html" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm"><span class="text-lg">M</span> Messages</a>
+        </nav>
+        <div class="p-6 border-t border-white/50">
+            <a href="../login.html" class="flex items-center justify-center gap-2 w-full text-center px-4 py-3 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/20 rounded-xl transition-all font-bold text-xs uppercase tracking-widest">Logout</a>
+        </div>
+    </aside>
+
+    <main class="flex-1 flex flex-col overflow-hidden min-w-0 bg-white/40">
+        <!-- Header -->
+        <header class="bg-transparent z-10 relative p-4 md:p-6 flex flex-col xl:flex-row justify-between items-start xl:items-center gap-4 border-b border-white/50">
+            <div class="flex items-center w-full xl:w-auto">
+                <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-blue-600 transition-colors focus:outline-none">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
+                </button>
+                <div class="flex-1">
+                    <h1 class="text-xl md:text-2xl font-black text-slate-800 tracking-tight leading-tight">My Schedule</h1>
+                    <p class="text-[0.6rem] md:text-[0.65rem] font-bold text-slate-400 uppercase tracking-widest mt-0.5">
+                        Clinic blocks &amp; availability
+                    </p>
+                </div>
+            </div>
+            <div class="flex flex-col lg:flex-row items-stretch lg:items-end gap-3 w-full xl:w-auto">
+                <a href="specialists_dashboard.html" class="bg-white/80 hover:bg-white text-blue-600 border border-blue-100 px-6 py-2.5 rounded-xl font-black text-[0.65rem] uppercase tracking-widest shadow-sm transition-all flex items-center justify-center gap-2 flex-shrink-0">&#8592; Workspace</a>
+            </div>
+        </header>
+
+        <div class="flex-1 overflow-y-auto p-4 md:p-8 custom-scrollbar">
+            <div class="bg-white/90 backdrop-blur-2xl border border-white/60 rounded-[2rem] shadow-sm p-4 md:p-6 animate-in">
+                <div id='calendar'></div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Activity Creation Modal -->
+    <div id="specialistActivityModal" class="fixed inset-0 z-[97] hidden overflow-y-auto" aria-modal="true">
+        <div class="flex min-h-full items-center justify-center p-4">
+            <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm js-close-specialist-activity"></div>
+            <div class="relative z-10 bg-white border border-slate-200 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden transform transition-all scale-100">
+                <div class="p-6 border-b border-slate-100 bg-slate-50/50 flex justify-between items-center">
+                    <div>
+                        <h3 class="text-xl font-black text-slate-800">Add Activity</h3>
+                        <p class="text-[0.65rem] font-bold text-slate-400 uppercase tracking-widest mt-1">Block time in your schedule</p>
+                    </div>
+                    <button type="button" class="js-close-specialist-activity w-8 h-8 rounded-full flex items-center justify-center hover:bg-slate-200 text-slate-500 transition-colors">✕</button>
+                </div>
+                <form id="specialistActivityForm" class="p-6 space-y-5">
+                    <div>
+                        <label class="block text-[0.65rem] font-black text-slate-400 uppercase tracking-widest mb-2 ml-1">Activity Title</label>
+                        <input type="text" name="title" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm font-semibold text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none transition-all" placeholder="e.g. Documentation, athlete follow-up">
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-[0.65rem] font-black text-slate-400 uppercase tracking-widest mb-2 ml-1">Start Time</label>
+                            <input type="datetime-local" name="start_at" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm font-semibold text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none transition-all">
+                        </div>
+                        <div>
+                            <label class="block text-[0.65rem] font-black text-slate-400 uppercase tracking-widest mb-2 ml-1">End Time</label>
+                            <input type="datetime-local" name="end_at" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm font-semibold text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none transition-all">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-[0.65rem] font-black text-slate-400 uppercase tracking-widest mb-2 ml-1">Notes (Optional)</label>
+                        <textarea name="notes" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm font-semibold text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none transition-all resize-y min-h-[80px]" placeholder="Add context or notes..."></textarea>
+                    </div>
+                    
+                    <div class="flex items-center gap-3 pt-2">
+                        <button type="button" class="js-close-specialist-activity flex-1 bg-white hover:bg-slate-50 text-slate-600 px-4 py-3 rounded-xl border border-slate-200 font-black text-xs uppercase tracking-widest transition-all">Cancel</button>
+                        <button type="submit" class="flex-1 bg-blue-600 hover:bg-blue-700 text-white px-4 py-3 rounded-xl font-black text-xs uppercase tracking-widest shadow-lg shadow-blue-500/20 transition-all">Save Activity</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Event Detail Modal -->
+    <div id="schedulerEventInfoModal" class="fixed inset-0 z-[101] hidden overflow-y-auto" aria-modal="true">
+        <div class="flex min-h-full items-center justify-center p-4">
+            <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm" id="schedulerEventInfoBackdrop" aria-label="Close"></div>
+            <div class="relative z-10 bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden border border-slate-200">
+                <div class="p-6 border-b border-slate-100 bg-slate-50/50 flex justify-between items-start">
+                    <div>
+                        <h3 id="schedulerEventInfoTitle" class="text-xl font-black text-slate-800">Event Details</h3>
+                        <p id="schedulerEventInfoType" class="text-[0.65rem] font-bold text-blue-600 uppercase tracking-widest mt-1"></p>
+                    </div>
+                    <button type="button" id="schedulerEventInfoClose" class="w-8 h-8 rounded-full flex items-center justify-center hover:bg-slate-200 text-slate-400 transition-colors">✕</button>
+                </div>
+                <div class="p-6 space-y-4">
+                    <div>
+                        <span class="block text-[0.65rem] font-bold text-slate-400 uppercase tracking-widest mb-1">Time</span>
+                        <p id="schedulerEventInfoWhen" class="text-sm font-semibold text-slate-700"></p>
+                    </div>
+                    <div id="schedulerEventInfoMeta" class="space-y-3 text-sm text-slate-600 font-medium"></div>
+                </div>
+                <div class="p-4 border-t border-slate-100 bg-slate-50 flex justify-end gap-2">
+                    <button type="button" id="schedulerEventInfoDelete" class="hidden px-5 py-2.5 rounded-xl bg-red-50 text-red-600 hover:bg-red-600 hover:text-white font-black text-xs uppercase tracking-widest transition-all">Remove</button>
+                    <button type="button" id="schedulerEventInfoDone" class="px-5 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 font-black text-xs uppercase tracking-widest transition-all">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            // Mobile Menu Toggle
+            const mobileMenuBtn = document.getElementById('mobile-menu-btn');
+            const sidebar = document.getElementById('sidebar');
+            if (mobileMenuBtn && sidebar) {
+                mobileMenuBtn.addEventListener('click', () => {
+                    sidebar.classList.toggle('hidden');
+                    sidebar.classList.toggle('absolute');
+                    sidebar.classList.toggle('h-full');
+                    if(!sidebar.classList.contains('hidden')){
+                        sidebar.style.zIndex = '50';
+                    }
+                });
+            }
+
+            // Fake Data Arrays
+            let demoEvents = [
+                {
+                    id: '1',
+                    title: 'Initial Assessment - Arjun K.',
+                    start: new Date(new Date().setHours(10, 0, 0, 0)),
+                    end: new Date(new Date().setHours(11, 0, 0, 0)),
+                    backgroundColor: '#eff6ff',
+                    borderColor: '#bfdbfe',
+                    textColor: '#1e40af',
+                    extendedProps: { type: 'allotted', patientName: 'Arjun Kumar', departmentName: 'Physiotherapy' }
+                },
+                {
+                    id: '2',
+                    title: 'Department Sync',
+                    start: new Date(new Date().setHours(13, 0, 0, 0)),
+                    end: new Date(new Date().setHours(14, 0, 0, 0)),
+                    backgroundColor: '#fef3c7',
+                    borderColor: '#fde68a',
+                    textColor: '#92400e',
+                    extendedProps: { type: 'centre_head_meeting', scope: 'Department', location: 'Meeting Room 2' }
+                },
+                {
+                    id: '3',
+                    title: 'Documentation Block',
+                    start: new Date(new Date().setDate(new Date().getDate() + 1)).setHours(15, 0, 0, 0),
+                    end: new Date(new Date().setDate(new Date().getDate() + 1)).setHours(16, 0, 0, 0),
+                    backgroundColor: '#f3f4f6',
+                    borderColor: '#e5e7eb',
+                    textColor: '#374151',
+                    extendedProps: { type: 'scheduler_activity', notes: 'Catch up on session reports.' }
+                }
+            ];
+
+            // Setup Modals
+            const activityModal = document.getElementById('specialistActivityModal');
+            const activityForm = document.getElementById('specialistActivityForm');
+            const eventInfoModal = document.getElementById('schedulerEventInfoModal');
+            
+            function openActivityModal(dateStr) {
+                activityForm.reset();
+                if (dateStr) {
+                    const startInput = activityForm.querySelector('[name="start_at"]');
+                    const endInput = activityForm.querySelector('[name="end_at"]');
+                    
+                    // Format to local datetime string (YYYY-MM-DDThh:mm)
+                    const d = new Date(dateStr);
+                    const pad = (n) => n.toString().padStart(2, '0');
+                    const formatted = `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+                    
+                    startInput.value = formatted;
+                    
+                    // Default end time +1 hour
+                    const endD = new Date(d.getTime() + 60 * 60000);
+                    const formattedEnd = `${endD.getFullYear()}-${pad(endD.getMonth()+1)}-${pad(endD.getDate())}T${pad(endD.getHours())}:${pad(endD.getMinutes())}`;
+                    endInput.value = formattedEnd;
+                }
+                activityModal.classList.remove('hidden');
+            }
+
+            function closeActivityModal() {
+                activityModal.classList.add('hidden');
+            }
+
+            document.querySelectorAll('.js-close-specialist-activity').forEach(btn => {
+                btn.addEventListener('click', closeActivityModal);
+            });
+
+            // Handle New Activity Submit
+            activityForm.addEventListener('submit', function(e) {
+                e.preventDefault();
+                const fd = new FormData(this);
+                
+                const newEvent = {
+                    id: Date.now().toString(),
+                    title: fd.get('title'),
+                    start: fd.get('start_at'),
+                    end: fd.get('end_at'),
+                    backgroundColor: '#f3f4f6',
+                    borderColor: '#e5e7eb',
+                    textColor: '#374151',
+                    extendedProps: {
+                        type: 'scheduler_activity',
+                        notes: fd.get('notes')
+                    }
+                };
+                
+                demoEvents.push(newEvent);
+                calendar.refetchEvents();
+                closeActivityModal();
+            });
+
+            // Handle Event Click / View Details
+            let currentEventId = null;
+            function openEventDetails(info) {
+                currentEventId = info.event.id;
+                const ep = info.event.extendedProps || {};
+                
+                document.getElementById('schedulerEventInfoTitle').textContent = info.event.title;
+                
+                let typeLabel = "Event";
+                if (ep.type === 'allotted') typeLabel = "Patient Session";
+                else if (ep.type === 'centre_head_meeting') typeLabel = "Meeting";
+                else if (ep.type === 'scheduler_activity') typeLabel = "Personal Activity";
+                
+                document.getElementById('schedulerEventInfoType').textContent = typeLabel;
+                
+                // Format times
+                const s = info.event.start;
+                const e = info.event.end;
+                const sLabel = s ? s.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) : '';
+                const eLabel = e ? e.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) : '';
+                document.getElementById('schedulerEventInfoWhen').textContent = s.toLocaleDateString([], {weekday:'short', month:'short', day:'numeric'}) + (eLabel ? ` • ${sLabel} - ${eLabel}` : ` • ${sLabel}`);
+
+                // Meta Info
+                const metaEl = document.getElementById('schedulerEventInfoMeta');
+                metaEl.innerHTML = '';
+                if (ep.type === 'allotted') {
+                    metaEl.innerHTML += `<p><strong class="text-slate-800 font-bold block text-[0.65rem] uppercase tracking-widest mb-0.5">Athlete</strong> ${ep.patientName}</p>`;
+                    metaEl.innerHTML += `<p><strong class="text-slate-800 font-bold block text-[0.65rem] uppercase tracking-widest mb-0.5 mt-2">Department</strong> ${ep.departmentName}</p>`;
+                } else if (ep.type === 'scheduler_activity' && ep.notes) {
+                    metaEl.innerHTML += `<p><strong class="text-slate-800 font-bold block text-[0.65rem] uppercase tracking-widest mb-0.5">Notes</strong> ${ep.notes}</p>`;
+                } else if (ep.type === 'centre_head_meeting') {
+                    if(ep.location) metaEl.innerHTML += `<p><strong class="text-slate-800 font-bold block text-[0.65rem] uppercase tracking-widest mb-0.5">Location</strong> ${ep.location}</p>`;
+                }
+
+                const deleteBtn = document.getElementById('schedulerEventInfoDelete');
+                if (ep.type === 'scheduler_activity') {
+                    deleteBtn.classList.remove('hidden');
+                } else {
+                    deleteBtn.classList.add('hidden');
+                }
+
+                eventInfoModal.classList.remove('hidden');
+            }
+
+            function closeEventDetails() {
+                eventInfoModal.classList.add('hidden');
+                currentEventId = null;
+            }
+
+            document.getElementById('schedulerEventInfoClose').addEventListener('click', closeEventDetails);
+            document.getElementById('schedulerEventInfoDone').addEventListener('click', closeEventDetails);
+            document.getElementById('schedulerEventInfoBackdrop').addEventListener('click', closeEventDetails);
+
+            document.getElementById('schedulerEventInfoDelete').addEventListener('click', function() {
+                if (currentEventId && confirm('Are you sure you want to remove this activity?')) {
+                    demoEvents = demoEvents.filter(ev => ev.id !== currentEventId);
+                    calendar.refetchEvents();
+                    closeEventDetails();
+                }
+            });
+
+            // Initialize FullCalendar
+            const calendarEl = document.getElementById('calendar');
+            const calendar = new FullCalendar.Calendar(calendarEl, {
+                initialView: window.innerWidth < 768 ? 'listWeek' : 'timeGridWeek',
+                headerToolbar: {
+                    left: 'prev,next today',
+                    center: 'title',
+                    right: window.innerWidth < 768 ? 'timeGridWeek,timeGridDay,listWeek' : 'dayGridMonth,timeGridWeek,timeGridDay'
+                },
+                slotMinTime: '06:00:00',
+                slotMaxTime: '21:00:00',
+                allDaySlot: true,
+                nowIndicator: true,
+                height: 'auto',
+                contentHeight: 680,
+                events: function(info, successCallback, failureCallback) {
+                    // Provide the fake events
+                    successCallback(demoEvents);
+                },
+                dateClick: function(info) {
+                    // Open activity modal with selected date
+                    openActivityModal(info.dateStr);
+                },
+                eventClick: function(info) {
+                    info.jsEvent.preventDefault();
+                    openEventDetails(info);
+                },
+                windowResize: function(arg) {
+                    if (window.innerWidth < 768) {
+                        calendar.changeView('listWeek');
+                        calendar.setOption('headerToolbar', {
+                            left: 'prev,next today',
+                            center: 'title',
+                            right: 'timeGridWeek,timeGridDay,listWeek'
+                        });
+                    } else {
+                        calendar.changeView('timeGridWeek');
+                        calendar.setOption('headerToolbar', {
+                            left: 'prev,next today',
+                            center: 'title',
+                            right: 'dayGridMonth,timeGridWeek,timeGridDay'
+                        });
+                    }
+                }
+            });
+            calendar.render();
+        });
+    </script>
+</body>
+</html>

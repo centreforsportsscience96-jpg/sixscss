@@ -1,0 +1,814 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="CSS Platform">
+    <title>My Attendance | Specialist</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 5px;
+            height: 5px;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 10px;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+
+        @supports (padding-top: env(safe-area-inset-top)) {
+            body {
+                padding-top: env(safe-area-inset-top);
+                padding-bottom: env(safe-area-inset-bottom);
+                padding-left: env(safe-area-inset-left);
+                padding-right: env(safe-area-inset-right);
+            }
+        }
+
+        * {
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        @keyframes slide-up {
+            from {
+                transform: translateY(20px);
+                opacity: 0;
+            }
+
+            to {
+                transform: translateY(0);
+                opacity: 1;
+            }
+        }
+
+        .animate-in {
+            animation: slide-up 0.4s ease-out forwards;
+        }
+    </style>
+</head>
+
+<body
+    class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
+    <!-- Decorative background blobs -->
+    <div
+        class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0">
+    </div>
+    <div
+        class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0">
+    </div>
+
+    <aside id="sidebar" class="hidden md:flex w-72 shrink-0 bg-white/80 backdrop-blur-2xl border-r border-white/50 shadow-xl z-20 flex-col">
+        <div class="p-6 border-b border-white/60">
+            <a href="specialists_dashboard.html" class="flex items-center gap-3">
+                <div class="w-11 h-11 rounded-2xl bg-[#005af5] text-white grid place-items-center font-black shadow-lg shadow-blue-500/20">SS</div>
+                <div>
+                    <p class="text-[0.6rem] uppercase tracking-[0.28em] text-slate-400 font-black">Specialist</p>
+                    <h1 class="text-lg font-black text-[#0a192f]">Workspace</h1>
+                </div>
+            </a>
+        </div>
+        <nav class="flex-1 p-4 space-y-2 overflow-y-auto custom-scrollbar">
+            <a href="specialists_dashboard.html" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm"><span class="text-lg">D</span> Dashboard</a>
+            <a href="specialsists_attendance.html" class="flex items-center gap-3 px-4 py-3 text-blue-600 bg-blue-50 font-semibold rounded-xl transition-all text-sm"><span class="text-lg">A</span> Attendance</a>
+            <a href="specialists_scheduler.html" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm"><span class="text-lg">S</span> My Schedule</a>
+            <a href="specialists_invenetory.html" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm"><span class="text-lg">I</span> Inventory</a>
+            <a href="Specialists_reports.html" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm"><span class="text-lg">R</span> Reports</a>
+            <a href="specilaists_projects.html" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm"><span class="text-lg">P</span> Projects</a>
+            <a href="specialists_It_tickets.html" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm"><span class="text-lg">T</span> IT Tickets</a>
+            <a href="specialists_messages.html" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm"><span class="text-lg">M</span> Messages</a>
+        </nav>
+        <div class="p-6 border-t border-white/50">
+            <a href="../login.html" class="flex items-center justify-center gap-2 w-full text-center px-4 py-3 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/20 rounded-xl transition-all font-bold text-xs uppercase tracking-widest">Logout</a>
+        </div>
+    </aside>
+
+    <main class="flex-1 flex flex-col overflow-hidden min-w-0 bg-white/40">
+
+        <!-- Header -->
+        <header class="bg-transparent z-10 relative p-6 flex justify-between items-center">
+            <div class="flex items-center">
+                <button id="mobile-menu-btn"
+                    class="md:hidden mr-4 text-slate-500 hover:text-blue-600 transition-colors focus:outline-none">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M4 6h16M4 12h16M4 18h16"></path>
+                    </svg>
+                </button>
+                <div>
+                    <h1 class="text-2xl font-black text-slate-800 tracking-tight leading-tight">My Attendance</h1>
+                    <p class="text-[0.65rem] font-bold text-slate-400 uppercase tracking-widest mt-1">Daily logging
+                        &amp; official records</p>
+                </div>
+            </div>
+            <a href="specialists_dashboard.html"
+                class="bg-white/80 hover:bg-white text-blue-600 border border-blue-100 px-6 py-2.5 rounded-xl font-black text-[0.65rem] uppercase tracking-widest shadow-sm transition-all flex items-center gap-2">
+                &#8592; Workspace
+            </a>
+        </header>
+
+        <div class="flex-1 overflow-y-auto p-6 md:p-8 custom-scrollbar">
+            <div class="max-w-5xl mx-auto">
+
+                <!-- Date / Status Badge -->
+                <div
+                    class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-[2rem] p-6 shadow-sm mb-8 animate-in">
+                    <p class="text-[0.6rem] font-black text-slate-400 uppercase tracking-[0.2em] mb-2">Active Session
+                    </p>
+                    <div class="flex items-center justify-between flex-wrap gap-3">
+                        <p id="currentDateDisplay" class="text-xl font-black text-slate-800 tracking-tight">Today</p>
+                        <span id="statusBadge"
+                            class="px-4 py-1.5 rounded-full text-[0.65rem] font-black uppercase tracking-widest border bg-blue-50 text-blue-600 border-blue-100">Pending</span>
+                    </div>
+                    <p class="text-xs text-slate-400 mt-2">Specialists can mark attendance any time during the day.</p>
+                </div>
+
+                <!-- Leave UI -->
+                <div class="flex flex-wrap gap-3 mb-6">
+                    <button type="button" id="btnApplyLeave"
+                        class="px-5 py-2.5 rounded-xl font-black text-xs uppercase tracking-widest border-2 transition bg-white/80 text-blue-600 border-blue-100 hover:bg-blue-50 shadow-sm">Apply
+                        for Leave</button>
+                    <button type="button" id="btnUnscheduledLeave"
+                        class="px-5 py-2.5 rounded-xl font-black text-xs uppercase tracking-widest border-2 transition bg-white/80 text-blue-600 border-blue-100 hover:bg-blue-50 shadow-sm">Unscheduled
+                        Leave</button>
+                </div>
+
+                <div id="message" class="hidden mb-6 p-4 rounded-xl text-sm"></div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+
+                    <!-- Left: Action Area -->
+                    <div class="lg:col-span-7 space-y-6">
+
+                        <!-- View: START OF DAY -->
+                        <div id="viewStart"
+                            class="bg-white/95 backdrop-blur-2xl border border-white/50 rounded-[2.5rem] shadow-sm p-8 animate-in">
+                            <h2
+                                class="text-xl font-black text-slate-800 border-b border-slate-100 pb-5 mb-7 flex items-center gap-3">
+                                <div
+                                    class="w-10 h-10 rounded-xl bg-emerald-100 flex items-center justify-center text-emerald-600 shadow-sm">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none"
+                                        viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                            d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                            d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                    </svg>
+                                </div>
+                                Mark Start of Day
+                            </h2>
+                            <p class="text-slate-500 text-sm mb-6">Choose how you are starting today. You can only mark
+                                start once per day.</p>
+                            <div class="space-y-6">
+                                <div class="flex flex-wrap gap-4">
+                                    <button type="button" id="btnInOffice"
+                                        class="px-8 py-3.5 font-black text-xs uppercase tracking-widest rounded-2xl border-2 transition active:scale-[0.98] bg-emerald-50 text-emerald-700 border-emerald-100 hover:bg-emerald-100">In
+                                        Office</button>
+                                    <button type="button" id="btnOutOfOffice"
+                                        class="px-8 py-3.5 font-black text-xs uppercase tracking-widest rounded-2xl border-2 transition active:scale-[0.98] bg-amber-50 text-amber-700 border-amber-100 hover:bg-amber-100">Out
+                                        of Office</button>
+                                </div>
+                                <div id="inOfficeFields"
+                                    class="hidden space-y-4 pt-6 border-t border-slate-50 animate-in">
+                                    <label for="locationSelectInOffice"
+                                        class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Workstation
+                                        Location <span class="text-red-500">*</span></label>
+                                    <select id="locationSelectInOffice"
+                                        class="w-full bg-slate-50 border border-slate-100 rounded-2xl py-3.5 px-5 font-semibold text-sm text-slate-700 appearance-none cursor-pointer focus:ring-2 focus:ring-blue-500 outline-none">
+                                        <option value="">— Select location —</option>
+                                        <option value="CSS Kanteerva">CSS Kanteerva</option>
+                                        <option value="Other">Other</option>
+                                    </select>
+                                    <div id="locationOtherWrapInOffice" class="mt-3 hidden">
+                                        <input type="text" id="locationOtherInOffice"
+                                            placeholder="Enter specific location"
+                                            class="w-full bg-slate-50 border border-slate-100 rounded-2xl py-3.5 px-5 font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none"
+                                            maxlength="255">
+                                    </div>
+                                </div>
+                                <div id="outOfOfficeFields"
+                                    class="hidden space-y-4 pt-6 border-t border-slate-50 animate-in">
+                                    <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                                        <div>
+                                            <label for="location"
+                                                class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Field
+                                                Location <span class="text-red-500">*</span></label>
+                                            <input type="text" id="location" placeholder="e.g. Field visit, Home"
+                                                class="w-full px-5 py-3.5 bg-slate-50 border border-slate-100 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none"
+                                                maxlength="255">
+                                        </div>
+                                        <div>
+                                            <label for="reason"
+                                                class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Reason
+                                                (optional)</label>
+                                            <textarea id="reason" rows="2" placeholder="e.g. External camp"
+                                                class="w-full px-5 py-3.5 bg-slate-50 border border-slate-100 rounded-2xl font-semibold text-sm text-slate-700 resize-none focus:ring-2 focus:ring-blue-500 outline-none"></textarea>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div id="submitStartWrap" class="hidden pt-6 border-t border-slate-50">
+                                    <button type="button" id="btnSubmitStart"
+                                        class="bg-blue-600 hover:bg-blue-700 text-white px-10 py-4 rounded-[1.5rem] font-black text-xs uppercase tracking-widest shadow-lg shadow-blue-500/20 transition-all flex items-center gap-3">
+                                        Start Recording
+                                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none"
+                                            viewBox="0 0 24 24" stroke="currentColor">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3"
+                                                d="M5 13l4 4L19 7" />
+                                        </svg>
+                                    </button>
+                                </div>
+                            </div>
+                            <input type="hidden" id="startType" value="">
+                        </div>
+
+                        <!-- View: ONGOING ACTIONS -->
+                        <div id="viewOngoing"
+                            class="hidden bg-white/95 backdrop-blur-2xl border border-white/50 rounded-[2.5rem] shadow-sm p-8 animate-in">
+                            <h2 class="text-xl font-black text-slate-800 mb-1">Shift in Progress</h2>
+                            <p class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-7">What would you
+                                like to do next?</p>
+
+                            <!-- Sub-view: In Office Active -->
+                            <div id="ongoingInOffice" class="hidden space-y-5">
+                                <div class="p-5 rounded-[1.5rem] border-2 border-amber-100 bg-amber-50">
+                                    <p class="text-[0.6rem] font-black uppercase tracking-widest text-amber-600 mb-3">
+                                        Going Out of Office?</p>
+                                    <div class="mb-4">
+                                        <label for="switchReasonCategory"
+                                            class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Reason
+                                            <span class="text-red-500">*</span></label>
+                                        <select id="switchReasonCategory"
+                                            class="w-full px-4 py-3 bg-white border border-amber-100 rounded-xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-amber-400 outline-none">
+                                            <option value="">— Select reason —</option>
+                                            <option value="lunch">Lunch</option>
+                                            <option value="other">Other</option>
+                                        </select>
+                                    </div>
+                                    <div id="switchReasonOtherWrap" class="mb-4 hidden">
+                                        <label for="switchReasonOther"
+                                            class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Other
+                                            (describe) <span class="text-red-500">*</span></label>
+                                        <textarea id="switchReasonOther" rows="2" placeholder="e.g. External camp"
+                                            class="w-full px-4 py-3 bg-white border border-amber-100 rounded-xl font-semibold text-sm text-slate-700 resize-none focus:ring-2 focus:ring-amber-400 outline-none"></textarea>
+                                    </div>
+                                    <div id="switchLocationWrap" class="mb-4 hidden">
+                                        <label for="switchLocation"
+                                            class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Location
+                                            <span class="text-red-500">*</span></label>
+                                        <input type="text" id="switchLocation" placeholder="e.g. Field visit"
+                                            class="w-full px-4 py-3 bg-white border border-amber-100 rounded-xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-amber-400 outline-none"
+                                            maxlength="255">
+                                    </div>
+                                    <button type="button" id="btnSwitchOutOfOffice"
+                                        class="bg-amber-500 hover:bg-amber-600 text-white px-8 py-3 rounded-xl font-black text-xs uppercase tracking-widest shadow-lg transition-all">Save
+                                        — Mark Out of Office</button>
+                                </div>
+                                <button type="button"
+                                    class="js-specialist-end-day w-full flex items-center justify-center gap-3 p-5 rounded-[1.5rem] border-2 border-slate-100 bg-slate-50 text-slate-600 hover:bg-slate-100 transition-all font-black text-[0.65rem] uppercase tracking-widest">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none"
+                                        viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                            d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+                                    </svg>
+                                    Mark End of Day
+                                </button>
+                            </div>
+
+                            <!-- Sub-view: Out of Office Active -->
+                            <div id="ongoingOutOfOffice" class="hidden">
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
+                                    <button type="button" id="btnBackToInOffice"
+                                        class="flex items-center justify-center gap-3 p-5 rounded-[1.5rem] border-2 border-emerald-100 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition-all font-black text-[0.65rem] uppercase tracking-widest">
+                                        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none"
+                                            viewBox="0 0 24 24" stroke="currentColor">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                                d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+                                        </svg>
+                                        Return to Office
+                                    </button>
+                                    <button type="button"
+                                        class="js-specialist-end-day flex items-center justify-center gap-3 p-5 rounded-[1.5rem] border-2 border-slate-100 bg-slate-50 text-slate-600 hover:bg-slate-100 transition-all font-black text-[0.65rem] uppercase tracking-widest">
+                                        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none"
+                                            viewBox="0 0 24 24" stroke="currentColor">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                                d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+                                        </svg>
+                                        Mark End of Day
+                                    </button>
+                                </div>
+                                <div id="backToInOfficeFields" class="hidden pt-6 border-t border-slate-100 animate-in">
+                                    <label for="backToInOfficeLocationSelect"
+                                        class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Location
+                                        <span class="text-red-500">*</span></label>
+                                    <select id="backToInOfficeLocationSelect"
+                                        class="w-full bg-slate-50 border border-slate-100 rounded-2xl py-3.5 px-5 font-semibold text-sm text-slate-700 appearance-none cursor-pointer focus:ring-2 focus:ring-blue-500 outline-none mb-3">
+                                        <option value="">— Select location —</option>
+                                        <option value="CSS Kanteerva">CSS Kanteerva</option>
+                                        <option value="Other">Other</option>
+                                    </select>
+                                    <div id="backToInOfficeLocationOtherWrap" class="mb-4 hidden">
+                                        <input type="text" id="backToInOfficeLocationOther"
+                                            placeholder="Enter specific location"
+                                            class="w-full bg-slate-50 border border-slate-100 rounded-2xl py-3.5 px-5 font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none"
+                                            maxlength="255">
+                                    </div>
+                                    <button type="button" id="btnMarkInOffice"
+                                        class="bg-emerald-600 hover:bg-emerald-700 text-white px-8 py-3.5 rounded-2xl font-black text-xs uppercase tracking-widest shadow-lg transition-all">Save
+                                        — Mark In Office</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- View: COMPLETED -->
+                        <div id="viewCompleted"
+                            class="hidden bg-emerald-50/60 backdrop-blur-xl border border-emerald-100 p-10 rounded-[2.5rem] text-center shadow-sm animate-in">
+                            <div
+                                class="w-16 h-16 bg-emerald-500 text-white rounded-3xl flex items-center justify-center mx-auto mb-5 shadow-lg shadow-emerald-200">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="w-8 h-8" fill="none" viewBox="0 0 24 24"
+                                    stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                        d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                </svg>
+                            </div>
+                            <h3 class="text-2xl font-black text-emerald-900 mb-2">Workday Finalized</h3>
+                            <p class="text-sm font-bold text-emerald-600">Your attendance has been submitted for today.
+                            </p>
+                        </div>
+
+                    </div>
+
+                    <!-- Right: Timeline -->
+                    <div class="lg:col-span-5">
+                        <div
+                            class="bg-white/60 backdrop-blur-xl rounded-[2.5rem] border border-white/50 p-7 shadow-sm h-full">
+                            <h3 class="text-lg font-black text-slate-800 mb-7 flex items-center gap-3">
+                                <div
+                                    class="w-8 h-8 rounded-lg bg-blue-100 flex items-center justify-center text-blue-600">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none"
+                                        viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                            d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                    </svg>
+                                </div>
+                                Today's Record
+                            </h3>
+
+                            <div id="timelineEmpty"
+                                class="py-16 text-center opacity-30 flex flex-col items-center gap-3">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="w-12 h-12" fill="none"
+                                    viewBox="0 0 24 24" stroke="currentColor" stroke-width="1">
+                                    <path stroke-linecap="round" stroke-linejoin="round"
+                                        d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                </svg>
+                                <p class="text-xs font-black uppercase tracking-[0.2em]">No Activity Logged</p>
+                            </div>
+
+                            <div id="timelineContainer"
+                                class="hidden space-y-6 relative before:absolute before:left-[23px] before:top-4 before:bottom-4 before:w-[2px] before:bg-slate-100">
+                                <!-- Timeline entries will be injected here via JS -->
+                            </div>
+                        </div>
+                    </div>
+
+                </div><!-- end grid -->
+            </div><!-- end max-w -->
+        </div><!-- end scroll -->
+    </main>
+
+    <!-- Modals for Leave Application (Mock Data) -->
+    <!-- Apply for Leave modal -->
+    <div id="leaveApplyModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-hidden="true">
+        <div class="flex min-h-full items-center justify-center p-4">
+            <div class="fixed inset-0 bg-black/60" id="leaveApplyModalBackdrop"></div>
+            <div
+                class="relative bg-white/95 backdrop-blur-3xl border border-white/50 shadow-2xl rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto">
+                <div class="p-6">
+                    <h2 class="text-xl font-black border-b pb-4 mb-5 text-slate-800 border-slate-100">Apply for Leave
+                    </h2>
+                    <p class="text-xs text-slate-500 mb-6 leading-relaxed">CSSB Consultant Leave Policy: EL 15 days/year
+                        (min 15 days notice); SL 6 days/year (medical certificate mandatory); otherwise UPL.</p>
+                    <form id="leaveApplyForm">
+                        <input type="hidden" name="leave_type" id="leaveApplyType" value="EL">
+                        <div class="space-y-4">
+                            <div>
+                                <label
+                                    class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Leave
+                                    type</label>
+                                <select id="leaveTypeSelect"
+                                    class="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                                    <option value="EL">Earned Leave (EL) – 15 days/year, min 15 days notice</option>
+                                    <option value="SL">Sick Leave (SL) – 6 days/year, medical certificate required
+                                    </option>
+                                    <option value="UPL">Unpaid Leave (UPL)</option>
+                                </select>
+                                <p id="leaveTypeHintEL" class="text-xs text-amber-500 mt-1">Less than 15 days notice
+                                    will be treated as UPL.</p>
+                                <p id="leaveTypeHintSL" class="text-xs text-amber-500 mt-1 hidden">Medical certificate
+                                    is mandatory. You may upload below or submit later via email.</p>
+                            </div>
+                            <div>
+                                <label for="leaveStartDate"
+                                    class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">From
+                                    date *</label>
+                                <input type="date" id="leaveStartDate" required
+                                    class="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                            </div>
+                            <div>
+                                <label for="leaveEndDate"
+                                    class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">To
+                                    date *</label>
+                                <input type="date" id="leaveEndDate" required
+                                    class="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                            </div>
+                            <div>
+                                <label
+                                    class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">No.
+                                    of days</label>
+                                <input type="text" id="leaveNoOfDays" readonly
+                                    class="w-full px-5 py-3.5 bg-slate-100 border border-slate-200 rounded-2xl font-semibold text-sm text-slate-700 opacity-60 cursor-not-allowed"
+                                    value="0">
+                            </div>
+                            <div>
+                                <label
+                                    class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Request
+                                    leave from *</label>
+                                <select required
+                                    class="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                                    <option value="">- Select Super Admin -</option>
+                                    <option value="1" selected>Admin Director</option>
+                                    <option value="2">System Admin</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label
+                                    class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Handover
+                                    duties *</label>
+                                <select required
+                                    class="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                                    <option value="">- Select Department Member -</option>
+                                    <option value="1">Dr. Smith (HOD)</option>
+                                    <option value="2">Dr. Emily</option>
+                                </select>
+                            </div>
+                            <div id="medicalCertWrap" class="hidden">
+                                <label
+                                    class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Medical
+                                    certificate</label>
+                                <input type="file" accept=".pdf,.jpg,.jpeg,.png"
+                                    class="block text-sm w-full text-slate-500 file:bg-blue-50 file:text-blue-600 file:font-semibold file:px-4 file:py-2 file:rounded-xl file:border-0 file:mr-4">
+                            </div>
+                            <div>
+                                <label
+                                    class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Reason
+                                    / remarks</label>
+                                <textarea rows="3"
+                                    class="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none resize-none"
+                                    placeholder="Brief reason for leave"></textarea>
+                            </div>
+                        </div>
+                        <div class="flex flex-wrap gap-3 mt-7 pt-5 border-t border-slate-100">
+                            <button type="submit"
+                                class="px-6 py-3 font-black text-[0.65rem] uppercase tracking-widest rounded-xl transition bg-blue-600 hover:bg-blue-700 text-white shadow-lg shadow-blue-500/20">Submit
+                                application</button>
+                            <button type="button" id="leaveApplyModalClose"
+                                class="px-6 py-3 font-black text-[0.65rem] uppercase tracking-widest rounded-xl transition bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-200">Cancel</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Unscheduled Leave modal -->
+    <div id="unscheduledLeaveModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-hidden="true">
+        <div class="flex min-h-full items-center justify-center p-4">
+            <div class="fixed inset-0 bg-black/60" id="unscheduledLeaveModalBackdrop"></div>
+            <div
+                class="relative bg-white/95 backdrop-blur-3xl border border-white/50 shadow-2xl rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto">
+                <div class="p-6">
+                    <h2 class="text-xl font-black border-b pb-4 mb-5 text-slate-800 border-slate-100">Unscheduled Leave
+                    </h2>
+                    <p class="text-xs text-slate-500 mb-6 leading-relaxed">Leave without 15 days’ prior notice (EL) or
+                        without medical certificate (SL) is treated as <strong class="text-slate-700">Unpaid Leave
+                            (UPL)</strong> with payout deduction.</p>
+                    <form id="unscheduledLeaveForm">
+                        <div class="space-y-4">
+                            <div>
+                                <label
+                                    class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Date
+                                    *</label>
+                                <input type="date" id="uplDate" required
+                                    class="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                            </div>
+                            <div>
+                                <label
+                                    class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Request
+                                    leave from *</label>
+                                <select required
+                                    class="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                                    <option value="">- Select Super Admin -</option>
+                                    <option value="1" selected>Admin Director</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label
+                                    class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Handover
+                                    duties *</label>
+                                <select required
+                                    class="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                                    <option value="">- Select Department Member -</option>
+                                    <option value="1">Dr. Smith (HOD)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label
+                                    class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Reason</label>
+                                <textarea rows="2" required
+                                    class="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none resize-none"
+                                    placeholder="Reason for unscheduled leave"></textarea>
+                            </div>
+                        </div>
+                        <div class="flex flex-wrap gap-3 mt-7 pt-5 border-t border-slate-100">
+                            <button type="submit"
+                                class="px-6 py-3 font-black text-[0.65rem] uppercase tracking-widest rounded-xl transition bg-blue-600 hover:bg-blue-700 text-white shadow-lg shadow-blue-500/20">Apply
+                                for Unscheduled Leave</button>
+                            <button type="button" id="unscheduledLeaveModalClose"
+                                class="px-6 py-3 font-black text-[0.65rem] uppercase tracking-widest rounded-xl transition bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-200">Cancel</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- UI Scripts -->
+    <script>
+        (function () {
+            // --- 1. Date Setup ---
+            const dateOptions = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
+            document.getElementById('currentDateDisplay').textContent = new Date().toLocaleDateString('en-US', dateOptions);
+
+            // --- 2. Message Utility ---
+            var messageEl = document.getElementById('message');
+            function showMessage(text, isError) {
+                if (!messageEl) return;
+                messageEl.textContent = text;
+                messageEl.className = 'mb-6 p-4 rounded-xl text-sm animate-in ' + (isError ? 'bg-red-50 border border-red-200 text-red-700' : 'bg-emerald-50 border border-emerald-200 text-emerald-700');
+                messageEl.classList.remove('hidden');
+                setTimeout(() => { messageEl.classList.add('hidden'); }, 3000);
+            }
+
+            // --- 3. Timeline Utility ---
+            function addTimelineEntry(label, locationText, isEnd) {
+                const emptyState = document.getElementById('timelineEmpty');
+                const container = document.getElementById('timelineContainer');
+                emptyState.classList.add('hidden');
+                container.classList.remove('hidden');
+
+                const dotClass = isEnd ? 'bg-red-500' : 'bg-blue-600';
+                const icon = isEnd
+                    ? '<svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>'
+                    : '<svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>';
+
+                const timeStr = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
+                let locHtml = '';
+                if (locationText) {
+                    locHtml = '<p class="text-[0.7rem] font-bold text-slate-400 mt-1">' + locationText + '</p>';
+                }
+
+                const html = `
+                <div class="relative pl-14 animate-in">
+                    <div class="absolute left-0 top-1 w-12 h-12 rounded-full border-4 border-white shadow-sm flex items-center justify-center z-10 ${dotClass} text-white">
+                        ${icon}
+                    </div>
+                    <div class="flex justify-between items-start mb-1">
+                        <h4 class="font-black text-slate-800 text-sm">${label}</h4>
+                        <span class="text-[0.6rem] font-black text-blue-500 bg-blue-50 px-2 py-1 rounded-full whitespace-nowrap">${timeStr}</span>
+                    </div>
+                    ${locHtml}
+                </div>
+            `;
+                container.insertAdjacentHTML('beforeend', html);
+            }
+
+            // --- 4. Attendance Start Logic ---
+            var startTypeInput = document.getElementById('startType');
+            var btnInOffice = document.getElementById('btnInOffice');
+            var btnOutOfOffice = document.getElementById('btnOutOfOffice');
+            var inOfficeFields = document.getElementById('inOfficeFields');
+            var outOfOfficeFields = document.getElementById('outOfOfficeFields');
+            var submitStartWrap = document.getElementById('submitStartWrap');
+
+            var locationSelectInOffice = document.getElementById('locationSelectInOffice');
+            var locationOtherWrapInOffice = document.getElementById('locationOtherWrapInOffice');
+
+            if (locationSelectInOffice && locationOtherWrapInOffice) {
+                locationSelectInOffice.addEventListener('change', function () {
+                    if (this.value === 'Other') {
+                        locationOtherWrapInOffice.classList.remove('hidden');
+                    } else {
+                        locationOtherWrapInOffice.classList.add('hidden');
+                    }
+                });
+            }
+
+            if (btnInOffice) {
+                btnInOffice.addEventListener('click', function () {
+                    startTypeInput.value = 'in_office';
+                    inOfficeFields.classList.remove('hidden');
+                    outOfOfficeFields.classList.add('hidden');
+                    submitStartWrap.classList.remove('hidden');
+                    btnInOffice.classList.add('bg-emerald-100', 'border-emerald-300');
+                    btnOutOfOffice.classList.remove('bg-amber-100', 'border-amber-300');
+                });
+            }
+
+            if (btnOutOfOffice) {
+                btnOutOfOffice.addEventListener('click', function () {
+                    startTypeInput.value = 'out_of_office';
+                    inOfficeFields.classList.add('hidden');
+                    outOfOfficeFields.classList.remove('hidden');
+                    submitStartWrap.classList.remove('hidden');
+                    btnOutOfOffice.classList.add('bg-amber-100', 'border-amber-300');
+                    btnInOffice.classList.remove('bg-emerald-100', 'border-emerald-300');
+                });
+            }
+
+            document.getElementById('btnSubmitStart').addEventListener('click', function () {
+                var startType = startTypeInput.value;
+                if (!startType) { showMessage('Please select In Office or Out of Office.', true); return; }
+
+                var location = '';
+                if (startType === 'in_office') {
+                    var locVal = locationSelectInOffice.value;
+                    if (!locVal) { showMessage('Please select a location.', true); return; }
+                    location = (locVal === 'Other') ? document.getElementById('locationOtherInOffice').value : locVal;
+                    if (!location) { showMessage('Please enter specific location.', true); return; }
+                } else {
+                    location = document.getElementById('location').value;
+                    if (!location) { showMessage('Location is required.', true); return; }
+                }
+
+                // Transition UI
+                document.getElementById('viewStart').classList.add('hidden');
+                document.getElementById('viewOngoing').classList.remove('hidden');
+
+                if (startType === 'in_office') {
+                    document.getElementById('ongoingInOffice').classList.remove('hidden');
+                    document.getElementById('ongoingOutOfOffice').classList.add('hidden');
+                } else {
+                    document.getElementById('ongoingInOffice').classList.add('hidden');
+                    document.getElementById('ongoingOutOfOffice').classList.remove('hidden');
+                }
+
+                document.getElementById('statusBadge').textContent = 'Online';
+                document.getElementById('statusBadge').className = 'px-4 py-1.5 rounded-full text-[0.65rem] font-black uppercase tracking-widest border bg-emerald-50 text-emerald-600 border-emerald-100';
+
+                showMessage('Start of day recorded successfully.');
+                addTimelineEntry(startType === 'in_office' ? 'In Office' : 'Out of Office', location);
+            });
+
+            // --- 5. Ongoing Switch Actions ---
+            var switchReasonCategory = document.getElementById('switchReasonCategory');
+            if (switchReasonCategory) {
+                switchReasonCategory.addEventListener('change', function () {
+                    var cat = this.value;
+                    document.getElementById('switchReasonOtherWrap').classList.toggle('hidden', cat !== 'other');
+                    document.getElementById('switchLocationWrap').classList.toggle('hidden', cat !== 'lunch' && cat !== 'other');
+                });
+            }
+
+            var btnSwitchOutOfOffice = document.getElementById('btnSwitchOutOfOffice');
+            if (btnSwitchOutOfOffice) {
+                btnSwitchOutOfOffice.addEventListener('click', function () {
+                    var cat = switchReasonCategory.value;
+                    if (!cat) { showMessage('Please select a reason.', true); return; }
+                    var loc = document.getElementById('switchLocation').value;
+                    if (!loc) { showMessage('Location is required.', true); return; }
+
+                    // Switch view states
+                    document.getElementById('ongoingInOffice').classList.add('hidden');
+                    document.getElementById('ongoingOutOfOffice').classList.remove('hidden');
+                    document.getElementById('backToInOfficeFields').classList.add('hidden');
+
+                    showMessage('Marked Out of Office.');
+                    addTimelineEntry('Out of Office', loc);
+                });
+            }
+
+            var btnBackToInOffice = document.getElementById('btnBackToInOffice');
+            if (btnBackToInOffice) {
+                btnBackToInOffice.addEventListener('click', function () {
+                    document.getElementById('backToInOfficeFields').classList.toggle('hidden');
+                });
+            }
+
+            var backToInOfficeLocationSelect = document.getElementById('backToInOfficeLocationSelect');
+            if (backToInOfficeLocationSelect) {
+                backToInOfficeLocationSelect.addEventListener('change', function () {
+                    document.getElementById('backToInOfficeLocationOtherWrap').classList.toggle('hidden', this.value !== 'Other');
+                });
+            }
+
+            var btnMarkInOffice = document.getElementById('btnMarkInOffice');
+            if (btnMarkInOffice) {
+                btnMarkInOffice.addEventListener('click', function () {
+                    var locVal = backToInOfficeLocationSelect.value;
+                    if (!locVal) { showMessage('Please select a location.', true); return; }
+                    var loc = locVal === 'Other' ? document.getElementById('backToInOfficeLocationOther').value : locVal;
+
+                    document.getElementById('ongoingOutOfOffice').classList.add('hidden');
+                    document.getElementById('ongoingInOffice').classList.remove('hidden');
+
+                    showMessage('Marked In Office.');
+                    addTimelineEntry('In Office', loc);
+                });
+            }
+
+            // --- 6. End of Day ---
+            document.querySelectorAll('.js-specialist-end-day').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    document.getElementById('viewOngoing').classList.add('hidden');
+                    document.getElementById('viewCompleted').classList.remove('hidden');
+
+                    document.getElementById('statusBadge').textContent = 'Completed';
+                    document.getElementById('statusBadge').className = 'px-4 py-1.5 rounded-full text-[0.65rem] font-black uppercase tracking-widest border bg-slate-100 text-slate-500 border-slate-200';
+
+                    showMessage('End of day recorded.');
+                    addTimelineEntry('End of Day', '', true);
+                });
+            });
+
+            // --- 7. Leave Modals Logic ---
+            function toggleModal(id, show) {
+                var el = document.getElementById(id);
+                if (el) {
+                    if (show) el.classList.remove('hidden');
+                    else el.classList.add('hidden');
+                }
+            }
+
+            document.getElementById('btnApplyLeave').addEventListener('click', () => toggleModal('leaveApplyModal', true));
+            document.getElementById('leaveApplyModalBackdrop').addEventListener('click', () => toggleModal('leaveApplyModal', false));
+            document.getElementById('leaveApplyModalClose').addEventListener('click', () => toggleModal('leaveApplyModal', false));
+
+            document.getElementById('btnUnscheduledLeave').addEventListener('click', () => toggleModal('unscheduledLeaveModal', true));
+            document.getElementById('unscheduledLeaveModalBackdrop').addEventListener('click', () => toggleModal('unscheduledLeaveModal', false));
+            document.getElementById('unscheduledLeaveModalClose').addEventListener('click', () => toggleModal('unscheduledLeaveModal', false));
+
+            document.getElementById('leaveTypeSelect').addEventListener('change', function () {
+                var val = this.value;
+                document.getElementById('leaveTypeHintEL').classList.toggle('hidden', val !== 'EL');
+                document.getElementById('leaveTypeHintSL').classList.toggle('hidden', val !== 'SL');
+                document.getElementById('medicalCertWrap').classList.toggle('hidden', val !== 'SL');
+            });
+
+            function calculateDays() {
+                var start = document.getElementById('leaveStartDate').value;
+                var end = document.getElementById('leaveEndDate').value;
+                var days = 0;
+                if (start && end) {
+                    var diff = Math.floor((new Date(end) - new Date(start)) / 86400000) + 1;
+                    days = diff >= 1 ? diff : 0;
+                }
+                document.getElementById('leaveNoOfDays').value = days;
+            }
+            document.getElementById('leaveStartDate').addEventListener('change', calculateDays);
+            document.getElementById('leaveEndDate').addEventListener('change', calculateDays);
+
+            document.getElementById('leaveApplyForm').addEventListener('submit', function (e) {
+                e.preventDefault();
+                alert('Leave application submitted successfully! (Mock Demo)');
+                toggleModal('leaveApplyModal', false);
+                this.reset();
+                document.getElementById('leaveNoOfDays').value = 0;
+            });
+
+            document.getElementById('unscheduledLeaveForm').addEventListener('submit', function (e) {
+                e.preventDefault();
+                alert('Unscheduled leave applied successfully! (Mock Demo)');
+                toggleModal('unscheduledLeaveModal', false);
+                this.reset();
+            });
+
+        })();
+    </script>
+</body>
+
+</html>
