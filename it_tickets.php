@@ -66,6 +66,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     exit;
 }
 
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['action']) && $_GET['action'] === 'ticket_live') {
+    header('Content-Type: application/json');
+
+    $liveTickets = [];
+    $liveRes = $conn->query("SELECT id, subject, reason, status, resolution_remarks, created_at FROM it_tickets WHERE user_id = $user_id ORDER BY created_at DESC LIMIT 300");
+    if ($liveRes) {
+        while ($row = $liveRes->fetch_assoc()) {
+            $liveTickets[] = [
+                'id' => (int)($row['id'] ?? 0),
+                'subject' => (string)($row['subject'] ?? ''),
+                'reason' => (string)($row['reason'] ?? ''),
+                'status' => (string)($row['status'] ?? ''),
+                'resolution_remarks' => (string)($row['resolution_remarks'] ?? ''),
+                'created_at' => (string)($row['created_at'] ?? ''),
+            ];
+        }
+    }
+
+    echo json_encode([
+        'ok' => true,
+        'tickets' => $liveTickets,
+    ]);
+    exit;
+}
+
 // Determine which sidebar to use
 $sidebar_file = 'includes/admin_sidebar.php'; // Default
 if ($effective_role === 'Director') {
@@ -157,7 +182,7 @@ if ($res) {
                                 <th class="px-6 py-4">IT Remarks</th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-slate-100">
+                        <tbody id="requester-ticket-tbody" class="divide-y divide-slate-100">
                             <?php foreach ($tickets as $t): ?>
                             <tr class="hover:bg-slate-50/50 transition-colors">
                                 <td class="px-6 py-5 text-sm text-slate-500"><?php echo date('d M Y, h:i A', strtotime($t['created_at'])); ?></td>
@@ -221,6 +246,108 @@ if ($res) {
     </div>
 
     <script>
+        const requesterTicketTbody = document.getElementById('requester-ticket-tbody');
+        let liveSeeded = false;
+        const ticketState = {};
+
+        function esc(str) {
+            return String(str || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        function nl2brSafe(str) {
+            return esc(str).replace(/\n/g, '<br>');
+        }
+
+        function formatTicketDate(value) {
+            const d = new Date(String(value || '').replace(' ', 'T'));
+            if (isNaN(d.getTime())) return '-';
+            const datePart = d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+            const timePart = d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
+            return datePart + ', ' + timePart;
+        }
+
+        function renderRequesterTickets(tickets) {
+            if (!Array.isArray(tickets) || tickets.length === 0) {
+                requesterTicketTbody.innerHTML = '<tr><td colspan="5" class="px-6 py-10 text-center text-slate-400 text-sm italic">No tickets raised yet.</td></tr>';
+                return;
+            }
+
+            const html = tickets.map(function(t) {
+                const isCompleted = String(t.status || '') === 'Completed';
+                const statusHtml = isCompleted
+                    ? '<span class="px-3 py-1 bg-emerald-50 text-emerald-600 text-[10px] font-black uppercase rounded-full border border-emerald-100">Completed</span>'
+                    : '<span class="px-3 py-1 bg-amber-50 text-amber-600 text-[10px] font-black uppercase rounded-full border border-amber-100">Pending</span>';
+                const remarksHtml = t.resolution_remarks ? nl2brSafe(t.resolution_remarks) : '<span class="text-slate-300">—</span>';
+
+                return '' +
+                    '<tr class="hover:bg-slate-50/50 transition-colors">' +
+                        '<td class="px-6 py-5 text-sm text-slate-500">' + esc(formatTicketDate(t.created_at)) + '</td>' +
+                        '<td class="px-6 py-5"><div class="text-sm font-bold text-slate-800">' + esc(t.subject || '') + '</div></td>' +
+                        '<td class="px-6 py-5"><p class="text-sm text-slate-600 max-w-md">' + nl2brSafe(t.reason || '') + '</p></td>' +
+                        '<td class="px-6 py-5">' + statusHtml + '</td>' +
+                        '<td class="px-6 py-5"><p class="text-sm text-slate-600 max-w-md">' + remarksHtml + '</p></td>' +
+                    '</tr>';
+            }).join('');
+
+            requesterTicketTbody.innerHTML = html;
+        }
+
+        function showCompletionDesktopNotice(ticket) {
+            if (!('Notification' in window) || Notification.permission !== 'granted') return;
+            const title = 'IT Ticket Completed';
+            const subject = ticket && ticket.subject ? String(ticket.subject) : '';
+            const remarks = ticket && ticket.resolution_remarks ? String(ticket.resolution_remarks) : '';
+            const body = (subject ? ('Subject: ' + subject + '\n') : '') + (remarks ? ('Remarks: ' + remarks) : 'Your ticket has been resolved.');
+            try {
+                new Notification(title, { body: body });
+            } catch (e) {}
+        }
+
+        function pollRequesterTicketsLive() {
+            fetch('it_tickets.php?action=ticket_live', { credentials: 'same-origin' })
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    if (!data || !data.ok || !Array.isArray(data.tickets)) return;
+
+                    renderRequesterTickets(data.tickets);
+
+                    if (!liveSeeded) {
+                        data.tickets.forEach(function(t) {
+                            const key = String(Number(t.id || 0));
+                            if (key !== '0') {
+                                ticketState[key] = {
+                                    status: String(t.status || ''),
+                                    remarks: String(t.resolution_remarks || '')
+                                };
+                            }
+                        });
+                        liveSeeded = true;
+                        return;
+                    }
+
+                    data.tickets.forEach(function(t) {
+                        const id = Number(t.id || 0);
+                        if (!id) return;
+                        const key = String(id);
+                        const nowStatus = String(t.status || '');
+                        const nowRemarks = String(t.resolution_remarks || '');
+                        const prev = ticketState[key] || null;
+
+                        if (prev && prev.status !== 'Completed' && nowStatus === 'Completed') {
+                            showCompletionDesktopNotice(t);
+                        }
+
+                        ticketState[key] = { status: nowStatus, remarks: nowRemarks };
+                    });
+                })
+                .catch(function() {});
+        }
+
         (function () {
             if (!('Notification' in window)) return;
 
@@ -284,8 +411,15 @@ if ($res) {
                 fetchAndNotify();
             }
 
-            setInterval(fetchAndNotify, 30000);
+            setInterval(fetchAndNotify, 5000);
         })();
+
+        if ('Notification' in window && Notification.permission === 'default') {
+            Notification.requestPermission().catch(function () {});
+        }
+
+        pollRequesterTicketsLive();
+        setInterval(pollRequesterTicketsLive, 3000);
 
         document.getElementById('ticket-form').addEventListener('submit', function(e) {
             e.preventDefault();
