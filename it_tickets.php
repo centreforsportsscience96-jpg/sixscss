@@ -27,12 +27,23 @@ $conn->query("CREATE TABLE IF NOT EXISTS it_tickets (
     subject VARCHAR(255) NOT NULL,
     reason TEXT NOT NULL,
     status ENUM('Pending', 'Completed') DEFAULT 'Pending',
+    resolution_remarks TEXT NULL,
+    resolved_at DATETIME NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     CONSTRAINT fk_it_tickets_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
     INDEX idx_status (status),
     INDEX idx_user (user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+$ticketHasRemarks = $conn->query("SHOW COLUMNS FROM it_tickets LIKE 'resolution_remarks'");
+if (!$ticketHasRemarks || $ticketHasRemarks->num_rows === 0) {
+    $conn->query("ALTER TABLE it_tickets ADD COLUMN resolution_remarks TEXT NULL AFTER status");
+}
+$ticketHasResolvedAt = $conn->query("SHOW COLUMNS FROM it_tickets LIKE 'resolved_at'");
+if (!$ticketHasResolvedAt || $ticketHasResolvedAt->num_rows === 0) {
+    $conn->query("ALTER TABLE it_tickets ADD COLUMN resolved_at DATETIME NULL AFTER resolution_remarks");
+}
 
 // Handle AJAX submission
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'raise_ticket') {
@@ -143,6 +154,7 @@ if ($res) {
                                 <th class="px-6 py-4">Subject</th>
                                 <th class="px-6 py-4">Reason</th>
                                 <th class="px-6 py-4">Status</th>
+                                <th class="px-6 py-4">IT Remarks</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100">
@@ -162,11 +174,14 @@ if ($res) {
                                         <span class="px-3 py-1 bg-amber-50 text-amber-600 text-[10px] font-black uppercase rounded-full border border-amber-100">Pending</span>
                                     <?php endif; ?>
                                 </td>
+                                <td class="px-6 py-5">
+                                    <p class="text-sm text-slate-600 max-w-md"><?php echo !empty($t['resolution_remarks']) ? nl2br(htmlspecialchars((string) $t['resolution_remarks'])) : '<span class="text-slate-300">—</span>'; ?></p>
+                                </td>
                             </tr>
                             <?php endforeach; ?>
                             <?php if (empty($tickets)): ?>
                             <tr>
-                                <td colspan="4" class="px-6 py-10 text-center text-slate-400 text-sm italic">No tickets raised yet.</td>
+                                <td colspan="5" class="px-6 py-10 text-center text-slate-400 text-sm italic">No tickets raised yet.</td>
                             </tr>
                             <?php endif; ?>
                         </tbody>
@@ -206,6 +221,72 @@ if ($res) {
     </div>
 
     <script>
+        (function () {
+            if (!('Notification' in window)) return;
+
+            var seenNotificationIds = {};
+            var seeded = false;
+
+            function rememberCurrentUnread(list) {
+                if (!Array.isArray(list)) return;
+                list.forEach(function (msg) {
+                    if (!msg || typeof msg.id === 'undefined') return;
+                    if (msg.read_at) return;
+                    seenNotificationIds[String(msg.id)] = true;
+                });
+            }
+
+            function showDesktopNotice(msg) {
+                if (!msg) return;
+                var title = (msg.subject && String(msg.subject).trim() !== '') ? String(msg.subject) : 'New Notification';
+                var body = (msg.body && String(msg.body).trim() !== '') ? String(msg.body) : 'You have an update.';
+                try {
+                    new Notification(title, { body: body });
+                } catch (e) {}
+            }
+
+            function fetchAndNotify() {
+                fetch('api_get_notifications.php', { credentials: 'same-origin' })
+                    .then(function (r) { return r.json(); })
+                    .then(function (data) {
+                        if (!data || !data.ok || !Array.isArray(data.messages)) return;
+
+                        if (!seeded) {
+                            rememberCurrentUnread(data.messages);
+                            seeded = true;
+                            return;
+                        }
+
+                        data.messages.forEach(function (msg) {
+                            if (!msg || typeof msg.id === 'undefined') return;
+                            var key = String(msg.id);
+                            var unread = !msg.read_at;
+                            if (!unread) {
+                                seenNotificationIds[key] = true;
+                                return;
+                            }
+                            if (seenNotificationIds[key]) return;
+
+                            seenNotificationIds[key] = true;
+                            if (Notification.permission === 'granted') {
+                                showDesktopNotice(msg);
+                            }
+                        });
+                    })
+                    .catch(function () {});
+            }
+
+            if (Notification.permission === 'default') {
+                Notification.requestPermission().then(function () {
+                    fetchAndNotify();
+                });
+            } else {
+                fetchAndNotify();
+            }
+
+            setInterval(fetchAndNotify, 30000);
+        })();
+
         document.getElementById('ticket-form').addEventListener('submit', function(e) {
             e.preventDefault();
             const formData = new FormData(this);
