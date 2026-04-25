@@ -987,7 +987,7 @@ function render_specialist_patient_row($item, $conn, $staff_id, $specialist_dept
     $start_ms = $start_ts * 1000;
     $end_ms = $end_ts * 1000;
     echo "<tr class='$row_class transition js-session-countdown-row cursor-pointer' data-reg-id='$reg_id' data-start-ts='$start_ms' data-end-ts='$end_ms' data-kpi-completed='" . ($kpi_completed ? '1' : '0') . "' data-extension-active='" . ($has_active_extension ? '1' : '0') . "' onclick='showAthleteHistory($reg_id)'>";
-    echo "<td class='p-4' data-label='Patient'>
+    echo "<td class='p-4' data-label='Client'>
             <div class='flex flex-col'>
                 <div class='flex items-center gap-2'>
                     <span class='font-bold text-[#0a192f]'>" . htmlspecialchars($row['full_name']) . "</span>
@@ -1780,7 +1780,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                 <div class="flex flex-wrap gap-1 mb-4 border-b border-white/50">
                     <button type="button" id="patientTabAllotted"
                         class="patient-list-tab flex-1 sm:flex-none px-4 py-2.5 rounded-xl font-bold transition flex items-center justify-center gap-2 bg-[#005af5]/10 border border-[#005af5]/20 text-[#005af5] shadow-sm"
-                        data-list="allotted">My Patients <span id="badge-subtab-allotted"
+                        data-list="allotted">My Clients <span id="badge-subtab-allotted"
                             class="glass-badge<?php echo $allotted_count > 0 ? '' : ' hidden'; ?>">🔴
                             <?php echo min($allotted_count, 99); ?></span></button>
                     <?php if ($can_people_dept): ?>
@@ -1809,7 +1809,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                                     class="bg-blue-100 text-blue-700 text-[10px] px-2 py-0.5 rounded-full"><?php echo count($today_queue_list); ?>
                                     sessions</span>
                             </h2>
-                            <p class="text-slate-500 text-sm mt-1">Your primary focus for today. High-priority patients
+                            <p class="text-slate-500 text-sm mt-1">Your primary focus for today. High-priority clients
                                 scheduled within current hours.</p>
                         </div>
                         <div class="overflow-x-auto custom-scrollbar">
@@ -1854,7 +1854,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                             <table class="w-full text-left border-collapse border-t border-white/50 responsive-table">
                                 <thead>
                                     <tr class="bg-slate-50/50 text-slate-400 text-[10px] uppercase tracking-wider">
-                                        <th class="p-4 font-medium">Patient</th>
+                                        <th class="p-4 font-medium">Client</th>
                                         <th class="p-4 font-medium">Purpose</th>
                                         <th class="p-4 font-medium">Specialist</th>
                                         <th class="p-4 font-medium">Date/Time</th>
@@ -1882,8 +1882,8 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                             <div
                                 class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
                                 <div class="p-6 border-b border-white/50">
-                                    <h2 class="text-lg font-bold text-[#0a192f]">People Allocated to the Department</h2>
-                                    <p class="text-slate-500 text-sm mt-1">Patients sent to
+                                    <h2 class="text-lg font-bold text-[#0a192f]">Clients Allocated to the Department</h2>
+                                    <p class="text-slate-500 text-sm mt-1">Clients sent to
                                         <?php echo $hod_department_name !== '' ? htmlspecialchars($hod_department_name) : 'your department'; ?>
                                         by Front desk (after payment). Specialist dropdown is based on this row's
                                         <strong>Session time</strong>: all specialists in this department are shown by default,
@@ -1939,7 +1939,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                                                     $view_report_url = specialist_dashboard_latest_report_url($conn, $rid, $dept_report_name_lc);
 
                                                     echo "<tr class='hover:bg-white/80 transition' data-reg-id='" . $rid . "' data-session-date='" . htmlspecialchars($row_date, ENT_QUOTES) . "' data-session-time='" . htmlspecialchars($row_time, ENT_QUOTES) . "'>";
-                                                    echo "<td class='p-4 font-bold text-[#0a192f]' data-label='Patient'>" . htmlspecialchars($row['full_name']) . "</td>";
+                                                    echo "<td class='p-4 font-bold text-[#0a192f]' data-label='Client'>" . htmlspecialchars($row['full_name']) . "</td>";
                                                     echo "<td class='p-4 text-slate-600' data-label='Purpose'>" . htmlspecialchars($purpose) . "</td>";
                                                     echo "<td class='p-4 text-slate-600' data-label='Time'><span class='bg-slate-50 px-2 py-1 rounded text-xs font-medium dept-session-time'>" . specialist_dashboard_session_time_label($row) . "</span></td>";
                                                     echo "<td class='p-4 text-slate-500' data-label='Contact'>" . htmlspecialchars($row['phone'] ?? '—') . "</td>";
@@ -1971,7 +1971,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                                                     echo "</tr>";
                                                 }
                                             } else {
-                                                echo "<tr><td colspan='6' class='p-8 text-center text-slate-500'>No patients allocated to the department. Front desk sends athletes here after payment using &quot;Send to Department&quot; on the dashboard.</td></tr>";
+                                                echo "<tr><td colspan='6' class='p-8 text-center text-slate-500'>No clients allocated to the department. Front desk sends athletes here after payment using &quot;Send to Department&quot; on the dashboard.</td></tr>";
                                             }
                                             ?>
                                         </tbody>
@@ -2088,14 +2088,14 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                 <?php endif; ?>
             </div>
 
-            <!-- HOD: Assign patient modal (date + time slot) -->
+            <!-- HOD: Assign client modal (date + time slot) -->
             <div id="assignPatientModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-hidden="true">
                 <div class="flex min-h-full items-center justify-center p-4">
                     <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm transition-opacity"
                         id="assignModalBackdrop"></div>
                     <div
                         class="relative bg-white/80 backdrop-blur-2xl border border-white rounded-2xl shadow-xl max-w-md w-full p-6">
-                        <h3 class="text-lg font-bold text-[#0a192f] mb-4">Assign patient to specialist</h3>
+                        <h3 class="text-lg font-bold text-[#0a192f] mb-4">Assign client to specialist</h3>
                         <p id="assignModalPatientName" class="text-slate-500 text-sm mb-4"></p>
                         <p id="assignModalSpecialistName" class="text-[#005af5] font-medium mb-4"></p>
                         <input type="hidden" id="assignModalRegId" value="">
@@ -2174,7 +2174,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                             <div class="space-y-6">
                                 <div class="bg-slate-50/50 p-4 rounded-2xl border border-slate-100">
                                     <p class="text-[10px] uppercase font-bold text-slate-400 tracking-widest mb-1">
-                                        Patient Name</p>
+                                        Client Name</p>
                                     <p id="confirmDeptAssignPatient" class="text-lg font-bold text-[#0a192f]">—</p>
                                 </div>
 
@@ -2552,7 +2552,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
 
             window.__specialistRoleTabsReady = true;
 
-            // HOD: Patient list sub-tabs (Allotted / Allocated to Dept / Booked Appointments)
+            // HOD: Client list sub-tabs (Allotted / Allocated to Dept / Booked Appointments)
             var patientTabAllotted = document.getElementById('patientTabAllotted');
             var patientTabDept = document.getElementById('patientTabDept');
             var patientTabApptRequests = document.getElementById('patientTabApptRequests');
@@ -2615,7 +2615,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                 });
             }
 
-            // HOD: Assign patient to specialist — open modal, then pick date + slot
+            // HOD: Assign client to specialist — open modal, then pick date + slot
             var assignModal = document.getElementById('assignPatientModal');
             var assignModalRegId = document.getElementById('assignModalRegId');
             var assignModalStaffId = document.getElementById('assignModalStaffId');
@@ -2631,7 +2631,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                 if (!assignModalRegId) return;
                 assignModalRegId.value = regId;
                 assignModalStaffId.value = staffId;
-                if (assignModalPatientName) assignModalPatientName.textContent = 'Patient: ' + patientName;
+                if (assignModalPatientName) assignModalPatientName.textContent = 'Client: ' + patientName;
                 if (assignModalSpecialistName) assignModalSpecialistName.textContent = 'Specialist: ' + specialistName;
                 assignModalDate.value = '';
                 var slotGrid = document.getElementById('assignModalSlotGrid');
@@ -2930,14 +2930,14 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
             document.querySelectorAll('.assign-patient-btn').forEach(function (btn) {
                 btn.addEventListener('click', function () {
                     var regId = this.getAttribute('data-reg-id');
-                    var name = this.getAttribute('data-name') || 'Patient';
+                    var name = this.getAttribute('data-name') || 'Client';
                     var row = this.closest('tr');
                     var date = row ? (row.getAttribute('data-session-date') || '') : '';
                     var time = row ? (row.getAttribute('data-session-time') || '') : '';
                     var deptName = this.getAttribute('data-department') || HOD_DEPARTMENT_NAME || '';
                     var deptId = this.getAttribute('data-department-id') || '';
                     if (!deptName) {
-                        alert('Department is missing for this patient row.');
+                        alert('Department is missing for this client row.');
                         return;
                     }
                     document.getElementById('confirmDeptAssignRegId').value = regId || '';
@@ -3010,7 +3010,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
             document.querySelectorAll('.remove-dept-allocation-btn').forEach(function (btn) {
                 btn.addEventListener('click', function () {
                     var regId = this.getAttribute('data-reg-id');
-                    var name = this.getAttribute('data-name') || 'this patient';
+                    var name = this.getAttribute('data-name') || 'this client';
                     if (!regId) return;
                     if (!confirm('Remove ' + name + ' from People Allocated to the Department?')) return;
                     var fd = new FormData();
@@ -3071,7 +3071,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
             document.querySelectorAll('.open-counsel-modal').forEach(function (btn) {
                 btn.addEventListener('click', function () {
                     var id = this.getAttribute('data-reg-id');
-                    var name = this.getAttribute('data-name') || 'Patient';
+                    var name = this.getAttribute('data-name') || 'Client';
                     if (counselRegId) counselRegId.value = id;
                     if (counselModalName) counselModalName.textContent = name;
                     if (counselNoteDate) counselNoteDate.value = new Date().toISOString().slice(0, 10);
@@ -4009,7 +4009,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
         });
     </script>
 
-    <!-- Patient Session History Modal -->
+    <!-- Client Session History Modal -->
     <div id="historyModal" class="hidden fixed inset-0 z-[100] flex items-center justify-center p-4">
         <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm" onclick="closeHistoryModal()"></div>
         <div

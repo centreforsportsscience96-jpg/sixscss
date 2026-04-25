@@ -1182,7 +1182,7 @@ if ($user_id > 0) {
                         openSchedulerEventInfoModal(info.event);
                         return;
                     }
-                    alert(t === 'schedule_block' ? 'Availability / clinic block (not an allotted patient session).' : ('Event: ' + info.event.title));
+                    alert(t === 'schedule_block' ? 'Availability / clinic block (not an allotted client session).' : ('Event: ' + info.event.title));
                 }
             });
             calendar.render();

@@ -167,7 +167,7 @@ if ($staff_id !== null && $staff_id > 0) {
         <div class="flex-1 overflow-y-auto p-6 md:p-8">
             <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
                 <div class="p-6 border-b border-white/50">
-                    <h2 class="text-lg font-bold text-[#0a192f]">People Assigned to You</h2>
+                    <h2 class="text-lg font-bold text-[#0a192f]">Clients Assigned to You</h2>
                     <p class="text-slate-500 text-sm mt-1">Open a record and click Fill Report to add session notes.</p>
                 </div>
                 <div class="overflow-x-auto test-edit">
@@ -245,7 +245,7 @@ if ($staff_id !== null && $staff_id > 0) {
                             <?php else: ?>
                                 <tr>
                                     <td colspan="4" class="p-8 text-center text-slate-500">
-                                        No people are currently assigned to you.
+                                        No clients are currently assigned to you.
                                     </td>
                                 </tr>
                             <?php endif; ?>
