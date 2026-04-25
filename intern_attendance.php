@@ -80,6 +80,7 @@ $total_attendance_days = 24;
             if ($reg_res && $row = $reg_res->fetch_assoc()) $intern_college = $row['college'] ?? null;
             $reg_stmt->close();
         }
+
         require_once __DIR__ . '/attendance_rules_config.php';
         $attendance_config = get_attendance_time_config($conn, 'Interns', $intern_college);
         // Official days present: specialist override (intern_attendance present) OR intern marked start of day (intern_self_attendance, no override)
@@ -190,7 +191,6 @@ $can_mark_start = $today_record === null && $window_open;
                     </div>
                     <p class="text-xs text-slate-400 mt-3">Days attended: <span class="font-black text-slate-700"><?php echo $days_attended; ?> / <?php echo $total_attendance_days; ?></span></p>
                 </div>
-
                 <div id="message" class="hidden mb-6 p-4 rounded-xl text-sm"></div>
 
                 <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">

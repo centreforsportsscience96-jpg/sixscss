@@ -141,15 +141,34 @@ if ($type === 'sent' && $user_id > 0 && $role !== 'Interns') {
 }
 
 // Fetch all messages; we filter in PHP so we can handle recipient_type/recipient_id logic cleanly
-$messages_result = $conn->query("
+// Normalize roles for filtering
+$role_for_match = $role === 'Admin/Frontdesk' ? 'Admin' : $role;
+$role_for_match_normalized = strtolower(trim($role_for_match));
+
+$roles_to_restrict = ['Admin', 'Super Admin', 'Director'];
+$is_restricted_role = in_array($role, $roles_to_restrict, true) || in_array($role_for_match, $roles_to_restrict, true);
+
+$sql = "
     SELECT m.id, m.sender_user_id, m.recipient_type, m.recipient_id, m.subject, m.body, m.created_at,
            COALESCE(u.full_name, u.username, 'System') AS sender_name,
            mr.read_at
     FROM system_messages m
     LEFT JOIN users u ON u.id = m.sender_user_id
     LEFT JOIN message_reads mr ON mr.message_id = m.id AND mr.user_id = " . (int)$user_id . "
-    ORDER BY m.created_at DESC
-");
+";
+
+if ($is_restricted_role) {
+    // For these roles, restrict at SQL level to only messages they sent OR messages addressed to them/their role/department
+    $sql .= " WHERE (m.sender_user_id = " . (int)$user_id . " 
+              OR (m.recipient_type = 'user' AND m.recipient_id = '" . (int)$user_id . "')
+              OR (m.recipient_type = 'role' AND LOWER(m.recipient_id) = '" . $conn->real_escape_string($role_for_match_normalized) . "')
+              OR (m.recipient_type = 'role' AND LOWER(m.recipient_id) = 'all staff')
+              OR (m.recipient_type = 'all' AND LOWER(m.recipient_id) = 'all staff')
+              OR (m.recipient_type = 'department' AND m.recipient_id = '" . (int)$department_id . "' AND " . (int)$department_id . " > 0))";
+}
+
+$sql .= " ORDER BY m.created_at DESC";
+$messages_result = $conn->query($sql);
 if (!$messages_result) {
     echo json_encode(['ok' => true, 'unread_count' => 0, 'messages' => []]);
     $conn->close();

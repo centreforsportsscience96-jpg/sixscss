@@ -90,14 +90,27 @@ $conn->query("CREATE TABLE IF NOT EXISTS message_reads (
     KEY idx_user (user_id)
 )");
 
-$messages_result = $conn->query(
-    'SELECT m.id, m.recipient_type, m.recipient_id, mr.read_at '
-    . 'FROM system_messages m '
-    . 'LEFT JOIN message_reads mr ON mr.message_id = m.id AND mr.user_id = ' . (int) $user_id
-);
-
+// Normalize roles for filtering
 $role_for_match = $role === 'Admin/Frontdesk' ? 'Admin' : $role;
 $role_for_match_normalized = strtolower(trim($role_for_match));
+
+$roles_to_restrict = ['Admin', 'Super Admin', 'Director'];
+$is_restricted_role = in_array($role, $roles_to_restrict, true) || in_array($role_for_match, $roles_to_restrict, true);
+
+$sql = 'SELECT m.id, m.recipient_type, m.recipient_id, mr.read_at '
+    . 'FROM system_messages m '
+    . 'LEFT JOIN message_reads mr ON mr.message_id = m.id AND mr.user_id = ' . (int) $user_id;
+
+if ($is_restricted_role) {
+    $sql .= " WHERE (m.sender_user_id = " . (int)$user_id . " 
+              OR (m.recipient_type = 'user' AND m.recipient_id = '" . (int)$user_id . "')
+              OR (m.recipient_type = 'role' AND LOWER(m.recipient_id) = '" . $conn->real_escape_string($role_for_match_normalized) . "')
+              OR (m.recipient_type = 'role' AND LOWER(m.recipient_id) = 'all staff')
+              OR (m.recipient_type = 'all' AND LOWER(m.recipient_id) = 'all staff')
+              OR (m.recipient_type = 'department' AND m.recipient_id = '" . (int)$department_id . "' AND " . (int)$department_id . " > 0))";
+}
+
+$messages_result = $conn->query($sql);
 $marked_system = 0;
 
 if ($messages_result) {

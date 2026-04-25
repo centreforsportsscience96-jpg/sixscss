@@ -61,7 +61,7 @@ function it_nav_tab($label, $tab_id, $is_active, $icon = '') {
 
 <!-- Sidebar -->
 <aside id="mobile-sidebar" class="w-64 bg-white/80 backdrop-blur-2xl border-r border-white/50 shadow-sm z-50 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 transition-transform duration-300 ease-in-out flex flex-col flex-shrink-0 min-h-0 overflow-hidden text-[#0a192f]">
-    <div class="p-8 border-b border-white/50">
+    <a href="my_profile.php" class="p-8 border-b border-white/50 block hover:bg-blue-50/50 transition-colors">
         <div class="flex items-center gap-3">
             <div class="w-10 h-10 bg-[#005af5] rounded-xl flex items-center justify-center text-white font-black text-xl shadow-lg shadow-blue-500/20">⚙</div>
             <div>
@@ -69,7 +69,7 @@ function it_nav_tab($label, $tab_id, $is_active, $icon = '') {
                 <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-0.5">IT System Control</p>
             </div>
         </div>
-    </div>
+    </a>
 
     <?php if (function_exists('rbac_is_super_user_it_support_view') && rbac_is_super_user_it_support_view()): ?>
     <div class="px-6 pb-2">

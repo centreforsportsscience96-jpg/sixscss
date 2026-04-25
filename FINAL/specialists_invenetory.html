@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>My Inventory | Specialist</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+
+        ::-webkit-scrollbar {
+            height: 6px;
+            width: 6px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 8px;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 8px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+    </style>
+</head>
+
+<body
+    class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
+    <div
+        class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0">
+    </div>
+    <div
+        class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0">
+    </div>
+
+    <aside id="sidebar" class="hidden md:flex w-72 shrink-0 bg-white/80 backdrop-blur-2xl border-r border-white/50 shadow-xl z-20 flex-col">
+        <div class="p-6 border-b border-white/60">
+            <a href="specialists_dashboard.html" class="flex items-center gap-3">
+                <div class="w-11 h-11 rounded-2xl bg-[#005af5] text-white grid place-items-center font-black shadow-lg shadow-blue-500/20">SS</div>
+                <div>
+                    <p class="text-[0.6rem] uppercase tracking-[0.28em] text-slate-400 font-black">Specialist</p>
+                    <h1 class="text-lg font-black text-[#0a192f]">Workspace</h1>
+                </div>
+            </a>
+        </div>
+        <nav class="flex-1 p-4 space-y-2 overflow-y-auto custom-scrollbar">
+            <a href="specialists_dashboard.html" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm"><span class="text-lg">D</span> Dashboard</a>
+            <a href="specialsists_attendance.html" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm"><span class="text-lg">A</span> Attendance</a>
+            <a href="specialists_scheduler.html" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm"><span class="text-lg">S</span> My Schedule</a>
+            <a href="specialists_invenetory.html" class="flex items-center gap-3 px-4 py-3 text-blue-600 bg-blue-50 font-semibold rounded-xl transition-all text-sm"><span class="text-lg">I</span> Inventory</a>
+            <a href="Specialists_reports.html" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm"><span class="text-lg">R</span> Reports</a>
+            <a href="specilaists_projects.html" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm"><span class="text-lg">P</span> Projects</a>
+            <a href="specialists_It_tickets.html" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm"><span class="text-lg">T</span> IT Tickets</a>
+            <a href="specialists_messages.html" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm"><span class="text-lg">M</span> Messages</a>
+        </nav>
+        <div class="p-6 border-t border-white/50">
+            <a href="../login.html" class="flex items-center justify-center gap-2 w-full text-center px-4 py-3 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/20 rounded-xl transition-all font-bold text-xs uppercase tracking-widest">Logout</a>
+        </div>
+    </aside>
+
+    <main class="flex-1 flex flex-col overflow-hidden min-w-0 bg-white/40">
+        <header class="bg-transparent z-10 relative p-6 flex items-center gap-4 border-b border-white/40">
+            <button id="mobile-menu-btn" type="button" class="md:hidden text-slate-500 hover:text-[#005af5] shrink-0"
+                aria-label="Open menu">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
+                </svg>
+            </button>
+            <div>
+                <h1 class="text-2xl font-black text-[#0a192f] tracking-tight leading-tight">Inventory assigned to you
+                </h1>
+                <p class="text-slate-500 text-sm mt-1">Items issued from front desk. Return unused stock to the front
+                    desk when finished so it can be checked back in.</p>
+            </div>
+        </header>
+
+        <div class="flex-1 overflow-y-auto p-4 md:p-8">
+            <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
+                <!-- Desktop Table View -->
+                <div class="hidden md:block overflow-x-auto">
+                    <table class="w-full text-left text-sm border-collapse">
+                        <thead>
+                            <tr
+                                class="bg-slate-50/80 text-slate-500 text-xs uppercase tracking-wider border-b border-slate-100">
+                                <th class="p-4 font-bold">Item</th>
+                                <th class="p-4 font-bold text-right">Quantity</th>
+                                <th class="p-4 font-bold">Issued</th>
+                                <th class="p-4 font-bold">Note</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            <tr class="hover:bg-slate-50/80">
+                                <td class="p-4">
+                                    <div class="font-bold text-[#0a192f]">Resistance Band (Medium)</div>
+                                    <div class="text-xs text-slate-400 font-mono mt-0.5">RB-MED-001</div>
+                                </td>
+                                <td class="p-4 text-right font-black text-[#0a192f]">5 <span
+                                        class="text-slate-400 font-normal text-xs">pcs</span></td>
+                                <td class="p-4 text-slate-600 whitespace-nowrap">Apr 22, 2026 9:30 AM</td>
+                                <td class="p-4 text-slate-500 text-xs">For use in rehabilitation sessions</td>
+                            </tr>
+                            <tr class="hover:bg-slate-50/80">
+                                <td class="p-4">
+                                    <div class="font-bold text-[#0a192f]">Foam Roller</div>
+                                    <div class="text-xs text-slate-400 font-mono mt-0.5">FR-STD-02</div>
+                                </td>
+                                <td class="p-4 text-right font-black text-[#0a192f]">2 <span
+                                        class="text-slate-400 font-normal text-xs">pcs</span></td>
+                                <td class="p-4 text-slate-600 whitespace-nowrap">Apr 20, 2026 2:15 PM</td>
+                                <td class="p-4 text-slate-500 text-xs">—</td>
+                            </tr>
+                            <tr class="hover:bg-slate-50/80">
+                                <td class="p-4">
+                                    <div class="font-bold text-[#0a192f]">Kinesiology Tape</div>
+                                    <div class="text-xs text-slate-400 font-mono mt-0.5">KT-BLU-10</div>
+                                </td>
+                                <td class="p-4 text-right font-black text-[#0a192f]">10 <span
+                                        class="text-slate-400 font-normal text-xs">rolls</span></td>
+                                <td class="p-4 text-slate-600 whitespace-nowrap">Apr 18, 2026 11:00 AM</td>
+                                <td class="p-4 text-slate-500 text-xs">Blue color preferred</td>
+                            </tr>
+                            <tr class="hover:bg-slate-50/80">
+                                <td class="p-4">
+                                    <div class="font-bold text-[#0a192f]">Massage Gun</div>
+                                    <div class="text-xs text-slate-400 font-mono mt-0.5">MG-PRO-05</div>
+                                </td>
+                                <td class="p-4 text-right font-black text-[#0a192f]">1 <span
+                                        class="text-slate-400 font-normal text-xs">pcs</span></td>
+                                <td class="p-4 text-slate-600 whitespace-nowrap">Apr 15, 2026 8:45 AM</td>
+                                <td class="p-4 text-slate-500 text-xs">Return daily</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Mobile Card View -->
+                <div class="md:hidden divide-y divide-slate-100">
+                    <div class="p-4 space-y-3">
+                        <div class="flex justify-between items-start gap-3">
+                            <div class="min-w-0">
+                                <p class="font-bold text-slate-800 leading-tight">Resistance Band (Medium)</p>
+                                <p class="text-[0.65rem] text-slate-400 font-mono mt-1">RB-MED-001</p>
+                            </div>
+                            <div class="text-right shrink-0">
+                                <p class="font-black text-blue-600 text-lg leading-none">5</p>
+                                <p class="text-[0.6rem] text-slate-400 uppercase font-bold">pcs</p>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div class="bg-slate-50 p-2 rounded-lg border border-slate-100">
+                                <p class="text-[0.55rem] font-black text-slate-400 uppercase tracking-widest mb-1">
+                                    Issued At</p>
+                                <p class="text-[0.65rem] text-slate-700 font-bold">Wed, Apr 22, 9:30 AM</p>
+                            </div>
+                            <div class="bg-slate-50 p-2 rounded-lg border border-slate-100">
+                                <p class="text-[0.55rem] font-black text-slate-400 uppercase tracking-widest mb-1">Note
+                                </p>
+                                <p class="text-[0.65rem] text-slate-700 font-bold truncate">For use in rehabilitation
+                                    sessions</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="p-4 space-y-3">
+                        <div class="flex justify-between items-start gap-3">
+                            <div class="min-w-0">
+                                <p class="font-bold text-slate-800 leading-tight">Foam Roller</p>
+                                <p class="text-[0.65rem] text-slate-400 font-mono mt-1">FR-STD-02</p>
+                            </div>
+                            <div class="text-right shrink-0">
+                                <p class="font-black text-blue-600 text-lg leading-none">2</p>
+                                <p class="text-[0.6rem] text-slate-400 uppercase font-bold">pcs</p>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div class="bg-slate-50 p-2 rounded-lg border border-slate-100">
+                                <p class="text-[0.55rem] font-black text-slate-400 uppercase tracking-widest mb-1">
+                                    Issued At</p>
+                                <p class="text-[0.65rem] text-slate-700 font-bold">Mon, Apr 20, 2:15 PM</p>
+                            </div>
+                            <div class="bg-slate-50 p-2 rounded-lg border border-slate-100">
+                                <p class="text-[0.55rem] font-black text-slate-400 uppercase tracking-widest mb-1">Note
+                                </p>
+                                <p class="text-[0.65rem] text-slate-700 font-bold truncate">—</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="p-4 space-y-3">
+                        <div class="flex justify-between items-start gap-3">
+                            <div class="min-w-0">
+                                <p class="font-bold text-slate-800 leading-tight">Kinesiology Tape</p>
+                                <p class="text-[0.65rem] text-slate-400 font-mono mt-1">KT-BLU-10</p>
+                            </div>
+                            <div class="text-right shrink-0">
+                                <p class="font-black text-blue-600 text-lg leading-none">10</p>
+                                <p class="text-[0.6rem] text-slate-400 uppercase font-bold">rolls</p>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div class="bg-slate-50 p-2 rounded-lg border border-slate-100">
+                                <p class="text-[0.55rem] font-black text-slate-400 uppercase tracking-widest mb-1">
+                                    Issued At</p>
+                                <p class="text-[0.65rem] text-slate-700 font-bold">Sat, Apr 18, 11:00 AM</p>
+                            </div>
+                            <div class="bg-slate-50 p-2 rounded-lg border border-slate-100">
+                                <p class="text-[0.55rem] font-black text-slate-400 uppercase tracking-widest mb-1">Note
+                                </p>
+                                <p class="text-[0.65rem] text-slate-700 font-bold truncate">Blue color preferred</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="p-4 space-y-3">
+                        <div class="flex justify-between items-start gap-3">
+                            <div class="min-w-0">
+                                <p class="font-bold text-slate-800 leading-tight">Massage Gun</p>
+                                <p class="text-[0.65rem] text-slate-400 font-mono mt-1">MG-PRO-05</p>
+                            </div>
+                            <div class="text-right shrink-0">
+                                <p class="font-black text-blue-600 text-lg leading-none">1</p>
+                                <p class="text-[0.6rem] text-slate-400 uppercase font-bold">pcs</p>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div class="bg-slate-50 p-2 rounded-lg border border-slate-100">
+                                <p class="text-[0.55rem] font-black text-slate-400 uppercase tracking-widest mb-1">
+                                    Issued At</p>
+                                <p class="text-[0.65rem] text-slate-700 font-bold">Wed, Apr 15, 8:45 AM</p>
+                            </div>
+                            <div class="bg-slate-50 p-2 rounded-lg border border-slate-100">
+                                <p class="text-[0.55rem] font-black text-slate-400 uppercase tracking-widest mb-1">Note
+                                </p>
+                                <p class="text-[0.65rem] text-slate-700 font-bold truncate">Return daily</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Mobile Sidebar Overlay -->
+    <div id="mobile-sidebar-overlay" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-40 hidden md:hidden"></div>
+    <div id="mobile-sidebar"
+        class="fixed inset-y-0 left-0 w-72 bg-white/95 backdrop-blur-2xl shadow-2xl z-50 transform -translate-x-full transition-transform duration-300 md:hidden flex flex-col">
+        <div class="p-6 border-b border-slate-100 flex justify-between items-center">
+            <div class="flex items-center gap-3">
+                <div
+                    class="w-10 h-10 rounded-xl bg-[#005af5] text-white grid place-items-center font-black shadow-lg shadow-blue-500/20">
+                    SS</div>
+                <div>
+                    <h1 class="font-black text-[#0a192f] leading-tight">Workspace</h1>
+                </div>
+            </div>
+            <button id="mobile-sidebar-close" class="text-slate-400 hover:text-slate-600 p-2">✕</button>
+        </div>
+        <nav class="flex-1 p-4 space-y-2 overflow-y-auto">
+            <a href="specialists_dashboard.html"
+                class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm">Dashboard</a>
+            <a href="specialsists_attendance.html"
+                class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm">Attendance</a>
+            <a href="specialists_scheduler.html"
+                class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm">My
+                Schedule</a>
+            <a href="specialists_invenetory.html"
+                class="flex items-center gap-3 px-4 py-3 text-blue-600 bg-blue-50 font-semibold rounded-xl transition-all text-sm">Inventory</a>
+            <a href="Specialists_reports.html"
+                class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm">Reports</a>
+            <a href="specilaists_projects.html"
+                class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm">Projects</a>
+            <a href="specialists_It_tickets.html"
+                class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm">IT
+                Tickets</a>
+            <a href="specialists_messages.html"
+                class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm">Messages</a>
+        </nav>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // Mobile menu toggle
+            const mobileMenuBtn = document.getElementById('mobile-menu-btn');
+            const mobileSidebar = document.getElementById('mobile-sidebar');
+            const mobileOverlay = document.getElementById('mobile-sidebar-overlay');
+            const mobileCloseBtn = document.getElementById('mobile-sidebar-close');
+
+            function openMobileMenu() {
+                mobileSidebar.classList.remove('-translate-x-full');
+                mobileOverlay.classList.remove('hidden');
+                document.body.style.overflow = 'hidden';
+            }
+
+            function closeMobileMenu() {
+                mobileSidebar.classList.add('-translate-x-full');
+                mobileOverlay.classList.add('hidden');
+                document.body.style.overflow = '';
+            }
+
+            if (mobileMenuBtn && mobileSidebar && mobileOverlay && mobileCloseBtn) {
+                mobileMenuBtn.addEventListener('click', openMobileMenu);
+                mobileCloseBtn.addEventListener('click', closeMobileMenu);
+                mobileOverlay.addEventListener('click', closeMobileMenu);
+            }
+        });
+    </script>
+</body>
+
+</html>

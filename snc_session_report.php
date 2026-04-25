@@ -892,6 +892,24 @@ $snc_assessment_readonly = false;
                                     </div>
                                 </div>
                             </div>
+
+                            <div
+                                class="bg-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-800 transition-all hover:scale-[1.005]">
+                                <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6">
+                                    <h2
+                                        class="text-xs font-black text-slate-400 uppercase tracking-widest flex items-center gap-2">
+                                        <span class="w-2 h-2 rounded-full bg-blue-500"></span>
+                                        Strength Progression (Load Trend)
+                                    </h2>
+                                    <div class="flex bg-slate-800 rounded-lg p-1">
+                                        <button id="load-filter-weekly" class="px-3 py-1 text-[10px] font-bold rounded-md transition-all bg-sky-600 text-white">Weekly</button>
+                                        <button id="load-filter-monthly" class="px-3 py-1 text-[10px] font-bold rounded-md transition-all text-slate-400 hover:text-slate-200">Monthly</button>
+                                    </div>
+                                </div>
+                                <div class="h-[400px]">
+                                    <canvas id="chart-load-progression"></canvas>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </section>
@@ -1172,6 +1190,32 @@ $snc_assessment_readonly = false;
 
             // Chart Rendering Logic
             let charts = {};
+            let loadProgressionFilter = 'weekly';
+
+            const btnLoadWeekly = document.getElementById('load-filter-weekly');
+            const btnLoadMonthly = document.getElementById('load-filter-monthly');
+
+            if (btnLoadWeekly) {
+                btnLoadWeekly.addEventListener('click', () => {
+                    loadProgressionFilter = 'weekly';
+                    btnLoadWeekly.classList.add('bg-sky-600', 'text-white');
+                    btnLoadWeekly.classList.remove('text-slate-400');
+                    btnLoadMonthly.classList.remove('bg-sky-600', 'text-white');
+                    btnLoadMonthly.classList.add('text-slate-400');
+                    fetchAndRenderAnalytics();
+                });
+            }
+
+            if (btnLoadMonthly) {
+                btnLoadMonthly.addEventListener('click', () => {
+                    loadProgressionFilter = 'monthly';
+                    btnLoadMonthly.classList.add('bg-sky-600', 'text-white');
+                    btnLoadMonthly.classList.remove('text-slate-400');
+                    btnLoadWeekly.classList.remove('bg-sky-600', 'text-white');
+                    btnLoadWeekly.classList.add('text-slate-400');
+                    fetchAndRenderAnalytics();
+                });
+            }
 
             function fetchAndRenderAnalytics() {
                 const fromDate = document.getElementById('analytics-from-date')?.value || '';
@@ -1190,8 +1234,9 @@ $snc_assessment_readonly = false;
                         });
 
                         renderACWRChart(filteredHistory);
-                        renderPerformanceChart(filteredHistory);
+                        renderPerformanceChart(data.history); // Show full history for performance trend
                         renderRPEChart(filteredHistory);
+                        renderLoadProgressionChart(data.history, loadProgressionFilter); // Show full history for load progression
                     })
                     .catch(err => console.error('Analytics fetch error:', err));
             }
@@ -1345,6 +1390,104 @@ $snc_assessment_readonly = false;
                         scales: {
                             x: { grid: { display: false }, ticks: { color: '#64748b' }, title: { display: true, text: 'Session Date', color: '#475569', font: { size: 10 } } },
                             y: { min: 0, max: 10, grid: { color: 'rgba(71, 85, 105, 0.1)' }, ticks: { color: '#94a3b8', stepSize: 1 }, title: { display: true, text: 'Borg Intensity (0-10)', color: '#475569', font: { size: 10 } } }
+                        }
+                    }
+                });
+            }
+
+            function renderLoadProgressionChart(history, filterType) {
+                if (charts.loadProgression) charts.loadProgression.destroy();
+                const ctxEx = document.getElementById('chart-load-progression').getContext('2d');
+
+                // Helper to get ISO week
+                function getWeek(date) {
+                    const d = new Date(date);
+                    d.setHours(0, 0, 0, 0);
+                    d.setDate(d.getDate() + 4 - (d.getDay() || 7));
+                    const yearStart = new Date(d.getFullYear(), 0, 1);
+                    return Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
+                }
+
+                const grouped = {};
+
+                history.forEach(h => {
+                    const date = new Date(h.date);
+                    let key;
+                    if (filterType === 'weekly') {
+                        const week = getWeek(date);
+                        key = `${date.getFullYear()}-W${String(week).padStart(2, '0')}`;
+                    } else {
+                        key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+                    }
+
+                    if (!grouped[key]) grouped[key] = { key, sum: 0, count: 0 };
+
+                    let reportLoadSum = 0;
+                    let reportLoadCount = 0;
+
+                    if (h.performance && h.performance.exercises) {
+                        h.performance.exercises.forEach(ex => {
+                            const loadValue = parseFloat(ex.load || 0);
+                            if (!isNaN(loadValue) && loadValue > 0) {
+                                reportLoadSum += loadValue;
+                                reportLoadCount++;
+                            }
+                        });
+                    }
+
+                    if (reportLoadCount > 0) {
+                        const reportAvg = reportLoadSum / reportLoadCount;
+                        grouped[key].sum += reportAvg;
+                        grouped[key].count++;
+                    }
+                });
+
+                const sortedKeys = Object.keys(grouped).sort();
+                const dataPoints = sortedKeys.map(key => grouped[key].count > 0 ? (grouped[key].sum / grouped[key].count).toFixed(2) : null);
+
+                const gradBlue = ctxEx.createLinearGradient(0, 0, 0, 400);
+                gradBlue.addColorStop(0, 'rgba(59, 130, 246, 0.4)');
+                gradBlue.addColorStop(1, 'rgba(59, 130, 246, 0)');
+
+                const datasets = [{
+                    label: 'Average Session Load',
+                    data: dataPoints,
+                    borderColor: '#3b82f6',
+                    backgroundColor: gradBlue,
+                    fill: true,
+                    tension: 0.4,
+                    spanGaps: true,
+                    pointRadius: 6,
+                    pointHoverRadius: 10,
+                    borderWidth: 4,
+                    pointBackgroundColor: '#3b82f6',
+                    pointBorderColor: '#fff',
+                    pointBorderWidth: 2
+                }];
+
+                charts.loadProgression = new Chart(ctxEx, {
+                    type: 'line',
+                    data: { labels: sortedKeys, datasets },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        animation: { duration: 1500, easing: 'easeInOutQuart' },
+                        plugins: {
+                            legend: { position: 'top', labels: { color: '#94a3b8', font: { size: 11, weight: 'bold' } } },
+                            tooltip: { 
+                                backgroundColor: '#1e293b', 
+                                padding: 12, 
+                                cornerRadius: 8,
+                                callbacks: {
+                                    label: function(context) {
+                                        return `Avg Load: ${context.parsed.y} kg`;
+                                    }
+                                }
+                            }
+                        },
+                        scales: {
+                            x: { grid: { color: 'rgba(71, 85, 105, 0.1)' }, ticks: { color: '#64748b' }, title: { display: true, text: filterType === 'weekly' ? 'Week' : 'Month', color: '#475569', font: { size: 10, weight: 'bold' } } },
+                            y: { beginAtZero: true, grid: { color: 'rgba(71, 85, 105, 0.1)' }, ticks: { color: '#94a3b8' }, title: { display: true, text: 'Average Load (kg)', color: '#475569', font: { size: 10, weight: 'bold' } } }
                         }
                     }
                 });
