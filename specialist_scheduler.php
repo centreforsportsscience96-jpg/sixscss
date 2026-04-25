@@ -1069,6 +1069,7 @@ if ($user_id > 0) {
                 nowIndicator: true,
                 height: 'auto',
                 contentHeight: 680,
+                dayMaxEvents: 3,
                 dateClick: function(info) {
                     var s = info.date;
                     if (!(s instanceof Date) || isNaN(s.getTime())) return;
