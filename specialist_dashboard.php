@@ -1599,7 +1599,8 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
 
                         <?php
                         $hod_count = count(array_filter($user_departments, function ($d) {
-                            return $d['is_hod']; }));
+                            return $d['is_hod'];
+                        }));
                         if ($is_hod && $hod_count > 1): ?>
                             <form method="get" action="specialist_dashboard.php" class="flex items-center gap-1.5 ml-2">
                                 <span class="text-[10px] font-bold text-slate-400 uppercase">Queue:</span>
@@ -1712,21 +1713,22 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                 class="role-tab px-5 py-3 rounded-t-lg font-medium transition text-slate-500 hover:text-[#005af5] hover:bg-white"
                 data-role="mentor">Mentor</button>
             <button type="button" id="tabCounsellor"
-                    class="role-tab relative px-5 py-3 rounded-t-lg font-medium transition <?php echo $initial_workspace_role === 'counsellor' ? $role_tab_active_class : $role_tab_inactive_class; ?>"
-                    data-role="counsellor">
-                    Counsellor
-                    <?php if ($counsellor_notification_count > 0): ?>
-                        <span id="badge-tab-counsellor" class="glass-badge ml-1.5">🔴
-                            <?php echo min($counsellor_notification_count, 99); ?></span>
-                    <?php else: ?>
-                        <span id="badge-tab-counsellor" class="glass-badge ml-1.5 hidden">🔴 0</span>
-                    <?php endif; ?>
-                </button>
+                class="role-tab relative px-5 py-3 rounded-t-lg font-medium transition <?php echo $initial_workspace_role === 'counsellor' ? $role_tab_active_class : $role_tab_inactive_class; ?>"
+                data-role="counsellor">
+                Counsellor
+                <?php if ($counsellor_notification_count > 0): ?>
+                    <span id="badge-tab-counsellor" class="glass-badge ml-1.5">🔴
+                        <?php echo min($counsellor_notification_count, 99); ?></span>
+                <?php else: ?>
+                    <span id="badge-tab-counsellor" class="glass-badge ml-1.5 hidden">🔴 0</span>
+                <?php endif; ?>
+            </button>
         </div>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8">
             <!-- Tab 1: Specialist (default) -->
-            <div id="content-specialist" class="role-content<?php echo $initial_workspace_role === 'specialist' ? '' : ' hidden'; ?>">
+            <div id="content-specialist"
+                class="role-content<?php echo $initial_workspace_role === 'specialist' ? '' : ' hidden'; ?>">
                 <a href="specialist_attendance.php"
                     class="block mb-6 p-4 bg-[#005af5]/10 border border-[#005af5]/50 rounded-xl text-[#005af5] hover:bg-green-900/30 transition">
                     <span class="font-medium">📋 My Attendance</span> — Mark start of day (In Office / Out of Office)
@@ -2216,19 +2218,23 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
             <!-- Tab 2: Mentor — no content; clicking the tab navigates directly to specialist_interns.php -->
 
             <!-- Tab 3: Counsellor -->
-            <div id="content-counsellor" class="role-content<?php echo $initial_workspace_role === 'counsellor' ? '' : ' hidden'; ?>">
+            <div id="content-counsellor"
+                class="role-content<?php echo $initial_workspace_role === 'counsellor' ? '' : ' hidden'; ?>">
                 <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
                     <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl">
                         <p class="text-slate-500 text-sm font-semibold uppercase tracking-wider">Pending Counselling</p>
-                        <p class="text-3xl font-extrabold text-[#0a192f] mt-1"><?php echo (int) $counsellor_pending_count; ?></p>
+                        <p class="text-3xl font-extrabold text-[#0a192f] mt-1">
+                            <?php echo (int) $counsellor_pending_count; ?></p>
                     </div>
                     <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl">
                         <p class="text-slate-500 text-sm font-semibold uppercase tracking-wider">Completed</p>
-                        <p class="text-3xl font-extrabold text-[#0a192f] mt-1"><?php echo (int) $counsellor_completed_count; ?></p>
+                        <p class="text-3xl font-extrabold text-[#0a192f] mt-1">
+                            <?php echo (int) $counsellor_completed_count; ?></p>
                     </div>
                     <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl">
                         <p class="text-slate-500 text-sm font-semibold uppercase tracking-wider">Total Assigned</p>
-                        <p class="text-3xl font-extrabold text-[#0a192f] mt-1"><?php echo (int) $counsellor_count; ?></p>
+                        <p class="text-3xl font-extrabold text-[#0a192f] mt-1"><?php echo (int) $counsellor_count; ?>
+                        </p>
                     </div>
                 </div>
                 <div class="mb-6 p-4 bg-[#005af5]/10 border border-[#005af5]/50 rounded-xl text-indigo-900 shadow-sm">
@@ -2240,7 +2246,8 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                 <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
                     <div class="p-6 border-b border-white/50">
                         <h2 class="text-lg font-bold text-[#0a192f]">Assigned for Counselling</h2>
-                        <p class="text-slate-500 text-sm mt-1">Cases assigned from the Front Desk. Pending cases appear first, followed by completed sessions.</p>
+                        <p class="text-slate-500 text-sm mt-1">Cases assigned from the Front Desk. Pending cases appear
+                            first, followed by completed sessions.</p>
                         <div class="mt-4">
                             <input type="text" id="counsellor-search"
                                 placeholder="Search by name, category, contact, or status..."
