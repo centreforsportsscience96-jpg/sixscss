@@ -31,6 +31,9 @@ $director_projects_href = 'director_projects.php?v=' . (is_file(__DIR__ . '/../d
 
     <nav class="p-6 space-y-1.5 flex-1 min-h-0 overflow-y-auto custom-scrollbar">
         <p class="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] px-4 mb-2">Main Menu</p>
+        <a href="director_analytics.php" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'analytics' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
+            📊 Intelligence
+        </a>
         <a href="<?php echo htmlspecialchars($dashboard_href); ?>" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'dashboard' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
             🏠 Dashboard
         </a>
