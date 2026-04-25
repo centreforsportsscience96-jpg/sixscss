@@ -341,6 +341,24 @@ $conn->close();
             <a href="<?php echo $is_it_access ? 'it_attendance.php' : 'specialist_dashboard.php'; ?>" class="bg-white/80 hover:bg-white text-blue-600 border border-blue-100 px-6 py-2.5 rounded-xl font-black text-[0.65rem] uppercase tracking-widest shadow-sm transition-all flex items-center gap-2"><?php echo $is_it_access ? '&#8592; Attendance' : '&#8592; Workspace'; ?></a>
         </header>
 
+        <?php if (!$is_it_access): ?>
+        <div class="flex flex-wrap items-center gap-1.5 px-6 pt-4 pb-0">
+            <a href="specialist_dashboard.php?role=specialist"
+               class="role-tab px-5 py-3 rounded-t-lg font-medium transition text-slate-500 hover:text-[#005af5] hover:bg-white">
+                Specialist
+            </a>
+            <a href="specialist_interns.php?filter=interns-list#interns-list"
+               aria-current="page"
+               class="role-tab px-5 py-3 rounded-t-lg font-semibold transition bg-[#005af5]/10 border border-b-0 border-[#005af5]/20 text-[#005af5] shadow-sm">
+                Mentor
+            </a>
+            <a href="specialist_dashboard.php?role=counsellor"
+               class="role-tab px-5 py-3 rounded-t-lg font-medium transition text-slate-500 hover:text-[#005af5] hover:bg-white">
+                Counsellor
+            </a>
+        </div>
+        <?php endif; ?>
+
         <div class="px-6 pb-0 flex gap-2 border-b border-slate-100 bg-transparent">
             <button type="button" id="tabBtnInternsList" class="tab-btn px-5 py-3 rounded-t-lg font-bold text-sm transition text-slate-500 hover:text-blue-600 hover:bg-blue-50" data-tab="interns-list">Interns List</button>
             <button type="button" id="tabBtnAttendance" class="tab-btn px-5 py-3 rounded-t-lg font-bold text-sm transition bg-blue-50 border border-b-0 border-blue-100 text-blue-600" data-tab="attendance">Attendance</button>
@@ -744,20 +762,21 @@ document.addEventListener('DOMContentLoaded', function() {
     var btnAttendance = document.getElementById('tabBtnAttendance');
     var activeTabClass = 'bg-blue-50 border border-b-0 border-blue-100 text-blue-600';
     var inactiveTabClass = 'text-slate-500 hover:text-blue-600 hover:bg-blue-50';
+    var defaultTab = <?php echo $is_it_access ? "'attendance'" : "'interns-list'"; ?>;
 
     function showTab(tabName) {
         if (tabName === 'interns-list') {
             if (tabInternsList) tabInternsList.classList.remove('hidden');
             if (tabAttendance) tabAttendance.classList.add('hidden');
-            if (btnInternsList) { btnInternsList.className = 'tab-btn px-5 py-3 rounded-t-lg font-medium transition ' + activeTabClass; }
-            if (btnAttendance) { btnAttendance.className = 'tab-btn px-5 py-3 rounded-t-lg font-medium transition ' + inactiveTabClass; }
+            if (btnInternsList) { btnInternsList.className = 'tab-btn px-5 py-3 rounded-t-lg font-bold text-sm transition ' + activeTabClass; }
+            if (btnAttendance) { btnAttendance.className = 'tab-btn px-5 py-3 rounded-t-lg font-bold text-sm transition ' + inactiveTabClass; }
             window.location.hash = 'interns-list';
         } else {
             if (tabInternsList) tabInternsList.classList.add('hidden');
             if (tabAttendance) tabAttendance.classList.remove('hidden');
-            if (btnInternsList) { btnInternsList.className = 'tab-btn px-5 py-3 rounded-t-lg font-medium transition ' + inactiveTabClass; }
-            if (btnAttendance) { btnAttendance.className = 'tab-btn px-5 py-3 rounded-t-lg font-medium transition ' + activeTabClass; }
-            window.location.hash = '';
+            if (btnInternsList) { btnInternsList.className = 'tab-btn px-5 py-3 rounded-t-lg font-bold text-sm transition ' + inactiveTabClass; }
+            if (btnAttendance) { btnAttendance.className = 'tab-btn px-5 py-3 rounded-t-lg font-bold text-sm transition ' + activeTabClass; }
+            window.location.hash = 'attendance';
         }
     }
     if (btnInternsList) btnInternsList.addEventListener('click', function() { showTab('interns-list'); });
@@ -766,8 +785,10 @@ document.addEventListener('DOMContentLoaded', function() {
     var pageParams = new URLSearchParams(window.location.search || '');
     if (pageParams.get('filter') === 'interns-list' || hash === 'interns-list' || hash === 'pre-evaluation') {
         showTab('interns-list');
-    } else {
+    } else if (pageParams.get('filter') === 'attendance' || hash === 'attendance') {
         showTab('attendance');
+    } else {
+        showTab(defaultTab);
     }
 
     function specNavigateInternsListCohort() {
@@ -851,7 +872,7 @@ document.addEventListener('DOMContentLoaded', function() {
     function buildUrl() {
         var date = dateEl ? dateEl.value : '';
         var batch = specBatchFromAttendanceCohortSelects();
-        return 'specialist_interns.php?date=' + encodeURIComponent(date) + '&batch=' + encodeURIComponent(batch);
+        return 'specialist_interns.php?date=' + encodeURIComponent(date) + '&batch=' + encodeURIComponent(batch) + '&filter=attendance#attendance';
     }
     if (dateEl) dateEl.addEventListener('change', function() { window.location = buildUrl(); });
     if (cohortMonthAttendance) cohortMonthAttendance.addEventListener('change', function() { window.location = buildUrl(); });

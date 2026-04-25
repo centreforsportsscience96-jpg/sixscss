@@ -429,7 +429,7 @@ if ($has_counsellor_col && $staff_id !== null) {
         FROM registrations r
         LEFT JOIN staff s ON r.counsellor_staff_id = s.staff_id
         WHERE r.counsellor_staff_id = " . $staff_id . "
-        ORDER BY r.reg_date DESC
+        ORDER BY COALESCE(r.counselling_completed, 0) ASC, r.reg_date DESC
     ");
     if ($counsellor_res && $counsellor_res->num_rows > 0) {
         while ($row = $counsellor_res->fetch_assoc())
@@ -658,7 +658,21 @@ $allotted_count = $allotted_count_raw;
 $dept_allocated_count = count($dept_allocated_list);
 $appointment_requests_count = count($appointment_requests_list);
 $counsellor_count = count($counsellor_list);
+$counsellor_pending_count = 0;
+$counsellor_completed_count = 0;
+foreach ($counsellor_list as $counsellor_row_for_count) {
+    $counselling_status_for_count = strtolower(trim((string) ($counsellor_row_for_count['counselling_status'] ?? '')));
+    $counselling_completed_for_count = !empty($counsellor_row_for_count['counselling_completed']);
+    if ($counselling_status_for_count === 'completed' || $counselling_completed_for_count) {
+        $counsellor_completed_count++;
+    } else {
+        $counsellor_pending_count++;
+    }
+}
 $specialist_role_badge_count = 0; // Will be properly calculated after queue filtering
+$counsellor_notification_count = $counsellor_pending_count;
+$requested_workspace_role = strtolower(trim((string) ($_GET['role'] ?? '')));
+$initial_workspace_role = in_array($requested_workspace_role, ['specialist', 'counsellor'], true) ? $requested_workspace_role : 'specialist';
 
 // Booked appointments KPI list (regular allotted/extended sessions) — most recent first.
 $appointments_kpi_list = [];
@@ -1555,7 +1569,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
     <?php
     $nav_active = 'dashboard';
     // Pass allocation counts so the sidebar Workspace badge is correct
-    $sidebar_workspace_badge = ($specialist_role_badge_count + $counsellor_count);
+    $sidebar_workspace_badge = ($specialist_role_badge_count + $counsellor_notification_count);
     include __DIR__ . '/includes/specialist_sidebar.php'; ?>
 
     <main class="flex-1 flex flex-col overflow-hidden min-w-0 bg-white/40">
@@ -1667,9 +1681,13 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
         </header>
 
         <!-- Tab bar -->
+        <?php
+        $role_tab_active_class = 'bg-[#005af5]/10 border border-b-0 border-[#005af5]/20 text-[#005af5] shadow-sm font-semibold';
+        $role_tab_inactive_class = 'text-slate-500 hover:text-[#005af5] hover:bg-white';
+        ?>
         <div class="flex flex-wrap items-center gap-1.5 px-6 pt-4 pb-0">
             <button type="button" id="tabSpecialist"
-                class="role-tab relative px-5 py-3 rounded-t-lg font-medium transition bg-[#005af5]/10 border border-b-0 border-[#005af5]/20 text-[#005af5] shadow-sm font-semibold"
+                class="role-tab relative px-5 py-3 rounded-t-lg font-medium transition <?php echo $initial_workspace_role === 'specialist' ? $role_tab_active_class : $role_tab_inactive_class; ?>"
                 data-role="specialist">
                 Specialist
                 <?php if ($specialist_role_badge_count > 0): ?>
@@ -1683,12 +1701,12 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                     class="role-tab px-5 py-3 rounded-t-lg font-medium transition text-slate-500 hover:text-[#005af5] hover:bg-white"
                     data-role="mentor">Mentor</button>
             <button type="button" id="tabCounsellor"
-                    class="role-tab relative px-5 py-3 rounded-t-lg font-medium transition text-slate-500 hover:text-[#005af5] hover:bg-white"
+                    class="role-tab relative px-5 py-3 rounded-t-lg font-medium transition <?php echo $initial_workspace_role === 'counsellor' ? $role_tab_active_class : $role_tab_inactive_class; ?>"
                     data-role="counsellor">
                     Counsellor
-                    <?php if ($counsellor_count > 0): ?>
+                    <?php if ($counsellor_notification_count > 0): ?>
                         <span id="badge-tab-counsellor" class="glass-badge ml-1.5">🔴
-                            <?php echo min($counsellor_count, 99); ?></span>
+                            <?php echo min($counsellor_notification_count, 99); ?></span>
                     <?php else: ?>
                         <span id="badge-tab-counsellor" class="glass-badge ml-1.5 hidden">🔴 0</span>
                     <?php endif; ?>
@@ -1697,7 +1715,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8">
             <!-- Tab 1: Specialist (default) -->
-            <div id="content-specialist" class="role-content">
+            <div id="content-specialist" class="role-content<?php echo $initial_workspace_role === 'specialist' ? '' : ' hidden'; ?>">
                 <a href="specialist_attendance.php"
                     class="block mb-6 p-4 bg-[#005af5]/10 border border-[#005af5]/50 rounded-xl text-[#005af5] hover:bg-green-900/30 transition">
                     <span class="font-medium">📋 My Attendance</span> — Mark start of day (In Office / Out of Office)
@@ -2171,7 +2189,21 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
             <!-- Tab 2: Mentor — no content; clicking the tab navigates directly to specialist_interns.php -->
 
             <!-- Tab 3: Counsellor -->
-            <div id="content-counsellor" class="role-content hidden">
+            <div id="content-counsellor" class="role-content<?php echo $initial_workspace_role === 'counsellor' ? '' : ' hidden'; ?>">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
+                    <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl">
+                        <p class="text-slate-500 text-sm font-semibold uppercase tracking-wider">Pending Counselling</p>
+                        <p class="text-3xl font-extrabold text-[#0a192f] mt-1"><?php echo (int) $counsellor_pending_count; ?></p>
+                    </div>
+                    <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl">
+                        <p class="text-slate-500 text-sm font-semibold uppercase tracking-wider">Completed</p>
+                        <p class="text-3xl font-extrabold text-[#0a192f] mt-1"><?php echo (int) $counsellor_completed_count; ?></p>
+                    </div>
+                    <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl">
+                        <p class="text-slate-500 text-sm font-semibold uppercase tracking-wider">Total Assigned</p>
+                        <p class="text-3xl font-extrabold text-[#0a192f] mt-1"><?php echo (int) $counsellor_count; ?></p>
+                    </div>
+                </div>
                 <div class="mb-6 p-4 bg-[#005af5]/10 border border-[#005af5]/50 rounded-xl text-indigo-900 shadow-sm">
                     <span class="font-bold text-[#005af5]">💬 Counsellor view</span> — When Front Desk assigns a case to
                     you via &quot;Assign to Counsellor&quot;, it appears here. Review the case and use <strong>View
@@ -2181,8 +2213,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                 <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
                     <div class="p-6 border-b border-white/50">
                         <h2 class="text-lg font-bold text-[#0a192f]">Assigned for Counselling</h2>
-                        <p class="text-slate-500 text-sm mt-1">Cases assigned to you from the Front Desk
-                            (counsellor_staff_id). This list includes both pending and completed sessions.</p>
+                        <p class="text-slate-500 text-sm mt-1">Cases assigned from the Front Desk. Pending cases appear first, followed by completed sessions.</p>
                         <div class="mt-4">
                             <input type="text" id="counsellor-search"
                                 placeholder="Search by name, category, contact, or status..."
@@ -2231,7 +2262,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                                 } else {
                                     $msg = 'No athletes assigned to you for counselling.';
                                     if (!$has_counsellor_col) {
-                                        $msg .= ' (Add counsellor_staff_id to registrations and assign athletes to your staff_id.)';
+                                        $msg .= ' Ask an admin to enable counselling assignment for athlete registrations.';
                                     } elseif ($staff_id === null) {
                                         $msg .= ' Your login is not linked to a staff profile. Ask an admin to link your account in <strong>Manage Staff</strong> (Link to login) so assigned athletes appear here.';
                                     }
@@ -2400,7 +2431,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
         document.addEventListener('DOMContentLoaded', function () {
             const HOD_DEPARTMENT_ID = <?php echo (int)($hod_department_id ?? 0); ?>;
             const HOD_DEPARTMENT_NAME = '<?php echo addslashes($hod_department_name ?? ''); ?>';
-            var activeRole = 'specialist';
+            var activeRole = <?php echo json_encode($initial_workspace_role); ?>;
             var tabSpecialist = document.getElementById('tabSpecialist');
             var tabMentor = document.getElementById('tabMentor');
             var tabCounsellor = document.getElementById('tabCounsellor');
@@ -2412,7 +2443,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
             var navCounsellor = document.getElementById('nav-counsellor');
 
             // CSS classes for active and inactive tabs
-            var activeClasses = ['bg-[#005af5]/10', 'border-b-0', 'border-[#005af5]/20', 'text-[#005af5]', 'shadow-sm', 'font-semibold'];
+            var activeClasses = ['bg-[#005af5]/10', 'border', 'border-b-0', 'border-[#005af5]/20', 'text-[#005af5]', 'shadow-sm', 'font-semibold'];
             var inactiveClasses = ['text-slate-500', 'hover:text-[#005af5]', 'hover:bg-white'];
 
             function setTabActive(tab, isActive) {
@@ -2427,6 +2458,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
             }
 
             function setActiveRole(role) {
+                role = (role === 'counsellor' || role === 'mentor') ? role : 'specialist';
                 activeRole = role;
                 [contentSpecialist, contentMentor, contentCounsellor].forEach(function (el) { if (el) el.classList.add('hidden'); });
                 [navSpecialist, navMentor, navCounsellor].forEach(function (el) { if (el) el.classList.add('hidden'); });
@@ -2457,22 +2489,30 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                     if (navCounsellor) navCounsellor.classList.remove('hidden');
                     setTabActive(tabCounsellor, true);
                 }
-                window.location.hash = role;
+                if (window.history && window.history.replaceState) {
+                    var nextUrl = new URL(window.location.href);
+                    nextUrl.searchParams.set('role', role);
+                    nextUrl.hash = '';
+                    window.history.replaceState({}, '', nextUrl.toString());
+                }
             }
 
             if (tabSpecialist) tabSpecialist.addEventListener('click', function () { setActiveRole('specialist'); });
             if (tabMentor) tabMentor.addEventListener('click', function () { window.location.href = 'specialist_interns.php?filter=interns-list#interns-list'; return; });
             if (tabCounsellor) tabCounsellor.addEventListener('click', function () { setActiveRole('counsellor'); });
 
+            var roleParam = new URLSearchParams(window.location.search || '').get('role');
             var hash = (window.location.hash || '').replace('#', '');
-            if (hash === 'mentor' && tabMentor) { 
-                window.location.href = 'specialist_interns.php?filter=interns-list#interns-list'; 
-                return; 
-            } else if (hash === 'counsellor' && tabCounsellor) { 
+            if ((roleParam === 'mentor' || hash === 'mentor') && tabMentor) {
+                window.location.href = 'specialist_interns.php?filter=interns-list#interns-list';
+                return;
+            } else if ((roleParam === 'counsellor' || hash === 'counsellor') && tabCounsellor) {
                 setActiveRole('counsellor');
             } else {
                 setActiveRole('specialist');
             }
+
+            window.__specialistRoleTabsReady = true;
 
             // HOD: Patient list sub-tabs (Allotted / Allocated to Dept / Booked Appointments)
             var patientTabAllotted = document.getElementById('patientTabAllotted');
@@ -3068,7 +3108,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                             if (data.ok) {
                                 alert(data.message || 'Session marked as Completed.');
                                 closeCounselModal();
-                                window.location.href = 'specialist_dashboard.php#counsellor';
+                                window.location.href = 'specialist_dashboard.php?role=counsellor';
                             } else {
                                 alert(data.message || 'Could not mark as completed.');
                             }
@@ -3837,6 +3877,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
         // Fallback tab handlers for role tabs + patient subtabs.
         // Keeps UI interactive even if the main dashboard script exits early.
         document.addEventListener('DOMContentLoaded', function () {
+            if (window.__specialistRoleTabsReady) return;
             var mentorBtn = document.getElementById('tabMentor');
             var counsellorBtn = document.getElementById('tabCounsellor');
             var specialistBtn = document.getElementById('tabSpecialist');
@@ -3852,7 +3893,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
             var patientListDept = document.getElementById('patientListDept');
             var patientListAppt = document.getElementById('patientListApptRequests');
 
-            var roleActiveClasses = ['bg-[#005af5]/10', 'border-b-0', 'border-[#005af5]/20', 'text-[#005af5]', 'shadow-sm', 'font-semibold'];
+            var roleActiveClasses = ['bg-[#005af5]/10', 'border', 'border-b-0', 'border-[#005af5]/20', 'text-[#005af5]', 'shadow-sm', 'font-semibold'];
             var roleInactiveClasses = ['text-slate-500', 'hover:text-[#005af5]', 'hover:bg-white'];
             var patientActiveClasses = ['bg-[#005af5]/10', 'border', 'border-[#005af5]/20', 'text-[#005af5]', 'shadow-sm'];
             var patientInactiveClasses = ['text-slate-500', 'hover:text-[#005af5]', 'hover:bg-white'];
@@ -3878,10 +3919,20 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
 
                 if (role === 'counsellor') {
                     if (counsellorPanel) counsellorPanel.classList.remove('hidden');
-                    window.location.hash = 'counsellor';
+                    if (window.history && window.history.replaceState) {
+                        var counsellorUrl = new URL(window.location.href);
+                        counsellorUrl.searchParams.set('role', 'counsellor');
+                        counsellorUrl.hash = '';
+                        window.history.replaceState({}, '', counsellorUrl.toString());
+                    }
                 } else if (role === 'specialist') {
                     if (specialistPanel) specialistPanel.classList.remove('hidden');
-                    window.location.hash = 'specialist';
+                    if (window.history && window.history.replaceState) {
+                        var specialistUrl = new URL(window.location.href);
+                        specialistUrl.searchParams.set('role', 'specialist');
+                        specialistUrl.hash = '';
+                        window.history.replaceState({}, '', specialistUrl.toString());
+                    }
                 }
             }
 
@@ -3935,6 +3986,14 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                     e.preventDefault();
                     showPatientPanel(patientTabAppt, patientListAppt);
                 });
+            }
+
+            var fallbackRoleParam = new URLSearchParams(window.location.search || '').get('role');
+            var fallbackHash = (window.location.hash || '').replace('#', '');
+            if (fallbackRoleParam === 'counsellor' || fallbackHash === 'counsellor') {
+                showRole('counsellor');
+            } else {
+                showRole('specialist');
             }
         });
     </script>

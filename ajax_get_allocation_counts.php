@@ -190,10 +190,16 @@ if ($staff_id !== null && $staff_id > 0) {
         $has_cc_col = false;
         $cc_check = $conn->query("SHOW COLUMNS FROM registrations LIKE 'counselling_completed'");
         if ($cc_check && $cc_check->num_rows > 0) $has_cc_col = true;
+        $has_cs_col = false;
+        $cs_check = $conn->query("SHOW COLUMNS FROM registrations LIKE 'counselling_status'");
+        if ($cs_check && $cs_check->num_rows > 0) $has_cs_col = true;
 
         $c_where = "counsellor_staff_id = $staff_id";
         if ($has_cc_col) {
             $c_where .= " AND COALESCE(counselling_completed, 0) = 0";
+        }
+        if ($has_cs_col) {
+            $c_where .= " AND LOWER(TRIM(COALESCE(counselling_status,''))) != 'completed'";
         }
         $res2 = $conn->query("SELECT COUNT(*) AS c FROM registrations WHERE $c_where");
         if ($res2 && ($row2 = $res2->fetch_assoc())) {
