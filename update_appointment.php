@@ -171,6 +171,33 @@ $upd = $conn->prepare("UPDATE appointments SET start_time = ?, end_time = ?, upd
 $upd->bind_param("ssi", $start_dt, $end_dt, $appointment_id);
 $done = $upd->execute();
 $upd->close();
+
+if ($done) {
+    $slot_date = date('Y-m-d', $start_ts);
+    $slot_time = date('H:i:s', $start_ts);
+    
+    // 1. Sync with registrations
+    if ($registration_id > 0) {
+        $up_reg = $conn->prepare("UPDATE registrations SET appointment_date = ?, appointment_time = ? WHERE id = ?");
+        if ($up_reg) {
+            $up_reg->bind_param("ssi", $slot_date, $slot_time, $registration_id);
+            $up_reg->execute();
+            $up_reg->close();
+        }
+    }
+
+    // 2. Sync with session_allocations
+    $tbl_sa = $conn->query("SHOW TABLES LIKE 'session_allocations'");
+    if ($tbl_sa && $tbl_sa->num_rows > 0) {
+        $up_sa = $conn->prepare("UPDATE session_allocations SET scheduled_date = ?, scheduled_time = ?, updated_at = NOW() WHERE registration_id = ? AND staff_id = ? AND status != 'cancelled' ORDER BY created_at DESC LIMIT 1");
+        if ($up_sa) {
+            $up_sa->bind_param("ssii", $slot_date, $slot_time, $registration_id, $staff_id);
+            $up_sa->execute();
+            $up_sa->close();
+        }
+    }
+}
+
 $conn->close();
 
 echo json_encode($done ? ['ok' => true, 'status' => 'Approved', 'message' => 'Rescheduled'] : ['ok' => false, 'status' => 'Rejected', 'message' => 'Update failed']);

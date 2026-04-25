@@ -45,6 +45,9 @@ if (session_status() === PHP_SESSION_NONE) {
     else {
         session_set_cookie_params($lifetime, $path, $domain, $secure, $httponly);
     }
+    header("Cache-Control: no-store, no-cache, must-revalidate, max-age=0");
+    header("Cache-Control: post-check=0, pre-check=0", false);
+    header("Pragma: no-cache");
     session_start();
 
     // Regenerate session ID every 30 minutes to keep the session file fresh

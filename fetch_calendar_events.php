@@ -614,8 +614,118 @@ if ($use_session_allocations) {
                     'extendedProps' => ['type' => 'counselling', 'registrationId' => (int)$row['registration_id'], 'staffId' => (int)$row['staff_id'], 'patientName' => $row['patient_name'], 'counsellorName' => $row['counsellor_name'], 'completed' => $completed],
                 ];
             }
-            $cstmt->close();
         }
+    }
+}
+
+// ---- Appointment Requests (not yet booked) ----
+// Included after both modern and fallback sources to allow deduplication using seen keys.
+$tbl_ar = $conn->query("SHOW TABLES LIKE 'appointment_requests'");
+if ($tbl_ar && $tbl_ar->num_rows > 0) {
+    // Include pending, assigned, auto_assigned.
+    $ar_where = ["ar.status IN ('pending', 'assigned', 'auto_assigned')"];
+    $ar_params = [];
+    $ar_types = '';
+
+    if ($can_see_all) {
+        if ($view === 'mine' && $scope_staff_id) {
+            $ar_where[] = "ar.assigned_staff_id = ?";
+            $ar_params[] = $scope_staff_id;
+            $ar_types .= 'i';
+        } elseif ($view === 'department' && ($filter_department_id || $scope_department_id)) {
+            $did = $filter_department_id ?: $scope_department_id;
+            $ar_where[] = "ar.department_id = ?";
+            $ar_params[] = $did;
+            $ar_types .= 'i';
+        }
+    } else {
+        if ($view === 'department' && $scope_department_id !== null) {
+            $ar_where[] = "ar.department_id = ?";
+            $ar_params[] = $scope_department_id;
+            $ar_types .= 'i';
+        } elseif ($scope_staff_id !== null) {
+            $ar_where[] = "ar.assigned_staff_id = ?";
+            $ar_params[] = $scope_staff_id;
+            $ar_types .= 'i';
+        } elseif ($scope_department_id !== null) {
+            $ar_where[] = "ar.department_id = ?";
+            $ar_params[] = $scope_department_id;
+            $ar_types .= 'i';
+        }
+    }
+
+    if ($filter_staff_id) {
+        $ar_where[] = "ar.assigned_staff_id = ?";
+        $ar_params[] = $filter_staff_id;
+        $ar_types .= 'i';
+    }
+    if ($filter_department_id && $can_see_all && array_search('ar.department_id = ?', $ar_where) === false) {
+        $ar_where[] = "ar.department_id = ?";
+        $ar_params[] = $filter_department_id;
+        $ar_types .= 'i';
+    }
+
+    $ar_sql = "SELECT ar.id, ar.registration_id, ar.department_id, ar.requested_date, ar.slot_start_time, ar.slot_end_time, ar.status, ar.assigned_staff_id,
+                      r.full_name AS patient_name, d.name AS department_name, s.full_name AS specialist_name
+               FROM appointment_requests ar
+               INNER JOIN registrations r ON r.id = ar.registration_id
+               LEFT JOIN departments d ON d.id = ar.department_id
+               LEFT JOIN staff s ON s.staff_id = ar.assigned_staff_id
+               WHERE " . implode(' AND ', $ar_where);
+    
+    $ar_stmt = $conn->prepare($ar_sql);
+    if ($ar_stmt) {
+        if ($ar_types !== '') $ar_stmt->bind_param($ar_types, ...$ar_params);
+        $ar_stmt->execute();
+        $ar_res = $ar_stmt->get_result();
+
+        // Build a dedupe map from already added events (allotted/counselling)
+        $seen_session_keys = [];
+        foreach ($events as $ev) {
+            $rid = (int) ($ev['extendedProps']['registrationId'] ?? 0);
+            $start = (string) ($ev['start'] ?? '');
+            if ($rid > 0 && $start !== '') {
+                $key = $rid . '|' . substr($start, 0, 10) . '|' . substr($start, 11, 5);
+                $seen_session_keys[$key] = true;
+            }
+        }
+
+        while ($row = $ar_res->fetch_assoc()) {
+            $date = $row['requested_date'];
+            $start_time = $row['slot_start_time'];
+            $end_time = $row['slot_end_time'];
+            
+            $start = $date . 'T' . $start_time;
+            $end = $date . 'T' . $end_time;
+
+            $dedupe_key = (int)$row['registration_id'] . '|' . $date . '|' . substr((string)$start_time, 0, 5);
+            if (isset($seen_session_keys[$dedupe_key])) {
+                continue;
+            }
+            
+            $title = '[REQ] ' . ($row['patient_name'] ?: 'Athlete') . ' (' . ($row['department_name'] ?: 'No Dept') . ')';
+            $color = '#f59e0b';
+            
+            $events[] = [
+                'id' => 'req-' . $row['id'],
+                'title' => $title,
+                'start' => $start,
+                'end' => $end,
+                'backgroundColor' => $color,
+                'borderColor' => $color,
+                'extendedProps' => [
+                    'type' => 'appointment_request',
+                    'requestId' => (int)$row['id'],
+                    'registrationId' => (int)$row['registration_id'],
+                    'staffId' => (int)$row['assigned_staff_id'],
+                    'patientName' => $row['patient_name'],
+                    'specialistName' => $row['specialist_name'],
+                    'departmentName' => $row['department_name'],
+                    'status' => $row['status'],
+                ],
+            ];
+        }
+        $ar_stmt->close();
     }
 }
 

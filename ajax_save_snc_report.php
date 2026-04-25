@@ -241,6 +241,17 @@ if ($upd_reg) {
     $upd_reg->close();
 }
 
+// Also update session_allocations status to completed
+$tbl_sa = $conn->query("SHOW TABLES LIKE 'session_allocations'");
+if ($tbl_sa && $tbl_sa->num_rows > 0) {
+    $upd_sa = $conn->prepare("UPDATE session_allocations SET status = 'completed', updated_at = NOW() WHERE registration_id = ? AND staff_id = ? AND status != 'cancelled' ORDER BY scheduled_date DESC, scheduled_time DESC LIMIT 1");
+    if ($upd_sa) {
+        $upd_sa->bind_param("ii", $registration_id, $staff_id);
+        $upd_sa->execute();
+        $upd_sa->close();
+    }
+}
+
 $conn->close();
 snc_json([
     'ok' => true,

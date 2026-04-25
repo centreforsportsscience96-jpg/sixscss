@@ -140,12 +140,31 @@ if ($done) {
             $reg_id = (int)($rc_res['registration_id'] ?? 0);
 
             if ($reg_id > 0) {
-                $today = date('Y-m-d');
+                $today_date = date('Y-m-d');
                 $updPP = $conn->prepare("UPDATE patient_packages SET {$cType}_used = GREATEST(0, (int){$cType}_used - 1), status = 'Active' WHERE registration_id = ? AND status IN ('Active','Completed') AND validity_end_date >= ? ORDER BY id DESC LIMIT 1");
                 if ($updPP) {
-                    $updPP->bind_param("is", $reg_id, $today);
+                    $updPP->bind_param("is", $reg_id, $today_date);
                     $updPP->execute();
                     $updPP->close();
+                }
+
+                // 1. Sync with registrations
+                $up_reg = $conn->prepare("UPDATE registrations SET appointment_status = 'Cancelled', appointment_date = NULL, appointment_time = NULL WHERE id = ?");
+                if ($up_reg) {
+                    $up_reg->bind_param("i", $reg_id);
+                    $up_reg->execute();
+                    $up_reg->close();
+                }
+
+                // 2. Sync with session_allocations
+                $tbl_sa = $conn->query("SHOW TABLES LIKE 'session_allocations'");
+                if ($tbl_sa && $tbl_sa->num_rows > 0) {
+                    $up_sa = $conn->prepare("UPDATE session_allocations SET status = 'cancelled', updated_at = NOW() WHERE registration_id = ? AND staff_id = ? AND status != 'cancelled' ORDER BY created_at DESC LIMIT 1");
+                    if ($up_sa) {
+                        $up_sa->bind_param("ii", $reg_id, $staff_id);
+                        $up_sa->execute();
+                        $up_sa->close();
+                    }
                 }
             }
         }

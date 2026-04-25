@@ -372,7 +372,69 @@ if ($tbl_act && $tbl_act->num_rows > 0) {
                 ],
             ];
         }
-        $stA->close();
+    }
+}
+
+// 8) Appointment requests (pending)
+$tbl_ar = $conn->query("SHOW TABLES LIKE 'appointment_requests'");
+if ($tbl_ar && $tbl_ar->num_rows > 0) {
+    $ar_where = ["LOWER(TRIM(ar.status)) = 'pending'"];
+    $ar_params = [];
+    $ar_types = '';
+
+    if ($is_hod && $hod_department_id > 0) {
+        $ar_where[] = "ar.department_id = ?";
+        $ar_params[] = $hod_department_id;
+        $ar_types .= 'i';
+    } elseif ($staff_id !== null) {
+        $ar_where[] = "(ar.assigned_staff_id = ? OR (ar.assigned_staff_id IS NULL AND ar.department_id = (SELECT department_id FROM users WHERE staff_id = ? LIMIT 1)))";
+        $ar_params[] = $staff_id;
+        $ar_params[] = $staff_id;
+        $ar_types .= 'ii';
+    }
+
+    $ar_sql = "SELECT ar.id, ar.registration_id, ar.department_id, ar.requested_date, ar.slot_start_time, ar.slot_end_time, ar.status, ar.assigned_staff_id,
+                      r.full_name AS patient_name, d.name AS department_name
+               FROM appointment_requests ar
+               INNER JOIN registrations r ON r.id = ar.registration_id
+               LEFT JOIN departments d ON d.id = ar.department_id
+               WHERE " . implode(' AND ', $ar_where);
+    
+    $ar_stmt = $conn->prepare($ar_sql);
+    if ($ar_stmt) {
+        if ($ar_types !== '') $ar_stmt->bind_param($ar_types, ...$ar_params);
+        $ar_stmt->execute();
+        $ar_res = $ar_stmt->get_result();
+        while ($row = $ar_res->fetch_assoc()) {
+            $date = $row['requested_date'];
+            $start_time = $row['slot_start_time'];
+            $end_time = $row['slot_end_time'];
+            
+            $start = $date . 'T' . $start_time;
+            $end = $date . 'T' . $end_time;
+            
+            $title = '[REQ] ' . ($row['patient_name'] ?: 'Athlete') . ' (' . ($row['department_name'] ?: 'No Dept') . ')';
+            $color = '#f59e0b'; // Amber
+            
+            $events[] = [
+                'id' => 'req-' . $row['id'],
+                'title' => $title,
+                'start' => $start,
+                'end' => $end,
+                'backgroundColor' => $color,
+                'borderColor' => $color,
+                'extendedProps' => [
+                    'type' => 'appointment_request',
+                    'requestId' => (int)$row['id'],
+                    'registrationId' => (int)$row['registration_id'],
+                    'staffId' => (int)$row['assigned_staff_id'],
+                    'patientName' => $row['patient_name'],
+                    'departmentName' => $row['department_name'],
+                    'status' => $row['status'],
+                ],
+            ];
+        }
+        $ar_stmt->close();
     }
 }
 
