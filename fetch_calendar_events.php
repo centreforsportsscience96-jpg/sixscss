@@ -251,7 +251,10 @@ if ($use_session_allocations) {
             $sa_types .= 'i';
         }
     }
-    $sa_sql = "SELECT sa.id AS allocation_id, sa.registration_id, sa.staff_id, sa.scheduled_date, sa.scheduled_time, sa.status,
+    $sa_sql = "SELECT sa.id AS allocation_id, sa.registration_id, sa.staff_id, 
+                     COALESCE(r.appointment_date, sa.scheduled_date) AS scheduled_date, 
+                     COALESCE(r.appointment_time, sa.scheduled_time) AS scheduled_time, 
+                     sa.status,
                      r.full_name AS patient_name, s.full_name AS specialist_name
               FROM session_allocations sa
               INNER JOIN registrations r ON r.id = sa.registration_id
@@ -429,7 +432,10 @@ if ($use_session_allocations) {
             $csa_types .= 'i';
         }
     }
-    $csa_sql = "SELECT sa.id AS allocation_id, sa.registration_id, sa.staff_id, sa.scheduled_date, sa.scheduled_time, sa.status,
+    $csa_sql = "SELECT sa.id AS allocation_id, sa.registration_id, sa.staff_id, 
+                     COALESCE(r.counselling_scheduled_date, sa.scheduled_date) AS scheduled_date, 
+                     COALESCE(r.counselling_scheduled_time, sa.scheduled_time) AS scheduled_time, 
+                     sa.status,
                      r.full_name AS patient_name, COALESCE(r.counselling_completed, 0) AS counselling_completed, s.full_name AS counsellor_name
               FROM session_allocations sa
               INNER JOIN registrations r ON r.id = sa.registration_id
