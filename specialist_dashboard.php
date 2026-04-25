@@ -2537,10 +2537,14 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
 
             var roleParam = new URLSearchParams(window.location.search || '').get('role');
             var hash = (window.location.hash || '').replace('#', '');
-            if (hash === 'mentor' && tabMentor) {
+            
+            // Priority for initial view: Hash > URL Param > PHP-provided activeRole
+            var effectiveRole = hash || roleParam || activeRole || 'specialist';
+
+            if (effectiveRole === 'mentor' && tabMentor) {
                 window.location.href = 'specialist_interns.php?filter=interns-list#interns-list';
                 return;
-            } else if (hash === 'counsellor' && tabCounsellor) {
+            } else if (effectiveRole === 'counsellor' && tabCounsellor) {
                 setActiveRole('counsellor');
             } else {
                 setActiveRole('specialist');
@@ -3228,34 +3232,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                     }
                 });
                 ids = ids.filter(function (v, i, a) { return a.indexOf(v) === i; });
-                var ids = [];
-                var sessionKeys = [];
-                wraps.forEach(function (w) {
-                    var rid = parseInt(w.getAttribute('data-registration-id') || '0', 10);
-                    if (!rid || rid <= 0) return;
-                    ids.push(rid);
-                    var startTs = parseInt(w.getAttribute('data-session-start-ts') || '0', 10);
-                    if (!startTs || startTs <= 0) {
-                        startTs = parseSessionStartFromLocalAttrs(w);
-                    }
-                    if (startTs && startTs > 0) {
-                        var dt = new Date(startTs * 1000);
-                        var yyyy = dt.getFullYear();
-                        var mm = String(dt.getMonth() + 1).padStart(2, '0');
-                        var dd = String(dt.getDate()).padStart(2, '0');
-                        var hh = String(dt.getHours()).padStart(2, '0');
-                        var mi = String(dt.getMinutes()).padStart(2, '0');
-                        var ss = String(dt.getSeconds()).padStart(2, '0');
-                        sessionKeys.push(String(rid) + '|' + (yyyy + '-' + mm + '-' + dd + ' ' + hh + ':' + mi + ':' + ss));
-                    }
-                });
-                ids = ids.filter(function (v, i, a) { return a.indexOf(v) === i; });
                 if (!ids.length) return;
-                var url = 'get_session_extension_states.php?registration_ids=' + encodeURIComponent(ids.join(','));
-                if (sessionKeys.length) {
-                    url += '&session_keys=' + encodeURIComponent(sessionKeys.join(','));
-                }
-                fetch(url, { credentials: 'same-origin', cache: 'no-store' })
                 var url = 'get_session_extension_states.php?registration_ids=' + encodeURIComponent(ids.join(','));
                 if (sessionKeys.length) {
                     url += '&session_keys=' + encodeURIComponent(sessionKeys.join(','));
