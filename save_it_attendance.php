@@ -36,6 +36,20 @@ $today = date('Y-m-d');
 $now = date('Y-m-d H:i:s');
 $role = 'IT Support';
 
+// Approved Leave Check (Backend Block)
+$leave_stmt = $conn->prepare("SELECT id FROM consultant_leave_applications WHERE user_id = ? AND ? BETWEEN start_date AND end_date AND status = 'approved' LIMIT 1");
+if ($leave_stmt) {
+    $leave_stmt->bind_param("is", $user_id, $today);
+    $leave_stmt->execute();
+    $leave_res = $leave_stmt->get_result();
+    if ($leave_res && $leave_res->num_rows > 0) {
+        $leave_stmt->close();
+        $conn->close();
+        sendJson(['ok' => false, 'message' => 'You have an approved leave for today. Attendance marking is disabled.']);
+    }
+    $leave_stmt->close();
+}
+
 // Ensure staff_attendance has start_type, location, reason
 $tbl = $conn->query("SHOW TABLES LIKE 'staff_attendance'");
 if (!$tbl || $tbl->num_rows === 0) {

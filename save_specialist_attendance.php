@@ -140,6 +140,20 @@ attendance_lunch_ensure_staff_columns($conn);
 // All timestamps use server system time (not client); computed at request time
 $today = date('Y-m-d');
 
+// Approved Leave Check (Backend Block)
+$leave_stmt = $conn->prepare("SELECT id FROM consultant_leave_applications WHERE user_id = ? AND ? BETWEEN start_date AND end_date AND status = 'approved' LIMIT 1");
+if ($leave_stmt) {
+    $leave_stmt->bind_param("is", $user_id, $today);
+    $leave_stmt->execute();
+    $leave_res = $leave_stmt->get_result();
+    if ($leave_res && $leave_res->num_rows > 0) {
+        $leave_stmt->close();
+        $conn->close();
+        sendJson(['ok' => false, 'message' => 'You have an approved leave for today. Attendance marking is disabled.']);
+    }
+    $leave_stmt->close();
+}
+
 if ($action === 'start') {
     // For specialists, do NOT enforce the generic attendance time window or 2:30 PM absent rule.
     // They can mark start any time as long as they have not already created a record for today.
