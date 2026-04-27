@@ -321,6 +321,33 @@ if (!function_exists('normalize_category_name')) {
     }
 }
 
+if (!function_exists('get_all_dynamic_categories')) {
+    function get_all_dynamic_categories(mysqli $conn): array
+    {
+        $queries = [
+            "SELECT TRIM(Category) AS Category FROM Parameters_Dictionary WHERE Category IS NOT NULL AND TRIM(Category) <> ''",
+            "SELECT TRIM(Category) AS Category FROM Project_Files WHERE Category IS NOT NULL AND TRIM(Category) <> ''",
+            "SELECT TRIM(Category) AS Category FROM Projects WHERE Category IS NOT NULL AND TRIM(Category) <> ''"
+        ];
+
+        $sql = implode(" UNION ", $queries) . " ORDER BY Category ASC";
+        $res = $conn->query($sql);
+        $categories = [];
+        while ($row = $res->fetch_assoc()) {
+            $cat = normalize_category_name($row['Category'] ?? '');
+            if ($cat !== '' && !in_array($cat, $categories, true)) {
+                $categories[] = $cat;
+            }
+        }
+
+        if (empty($categories)) {
+            $categories = ['General', 'Physical', 'Cognitive', 'Nutritional'];
+        }
+
+        return $categories;
+    }
+}
+
 /**
  * Preserve CSV values in a stable form: whole numbers as int (no 1.0 in JSON),
  * non-whole numerics as float rounded slightly to reduce binary float noise.
@@ -1271,22 +1298,7 @@ $actionHandlers['get_all_parameters'] = function() use ($conn, $action) {
 
 
 $actionHandlers['get_categories'] = function() use ($conn, $action) {
-    $res = $conn->query("
-        SELECT DISTINCT TRIM(Category) AS Category
-        FROM Parameters_Dictionary
-        WHERE Category IS NOT NULL AND TRIM(Category) <> ''
-        ORDER BY Category ASC
-    ");
-    $categories = [];
-    while ($row = $res->fetch_assoc()) {
-        $cat = normalize_category_name($row['Category'] ?? '');
-        if ($cat !== '' && !in_array($cat, $categories, true)) {
-            $categories[] = $cat;
-        }
-    }
-    if (empty($categories)) {
-        $categories = ['Physical', 'Cognitive', 'Nutritional'];
-    }
+    $categories = get_all_dynamic_categories($conn);
     echo json_encode(['ok' => true, 'categories' => $categories]);
     exit;
 };
@@ -1420,15 +1432,206 @@ $actionHandlers['get_projects'] = function() use ($conn, $action) {
 
 
 $actionHandlers['get_project_categories'] = function() use ($conn, $action) {
-    $res = $conn->query("SELECT DISTINCT Category FROM Projects WHERE Category IS NOT NULL AND Category <> '' ORDER BY Category ASC");
-    $list = [];
-    while ($row = $res->fetch_assoc()) {
-        $list[] = $row['Category'];
-    }
-    // Add default if empty
-    if (empty($list))
-        $list = ['General', 'Physical', 'Cognitive', 'Nutritional'];
+    $list = get_all_dynamic_categories($conn);
     echo json_encode(['ok' => true, 'categories' => $list]);
+    exit;
+};
+
+
+$actionHandlers['get_manage_category_usage'] = function() use ($conn, $action) {
+    $categories = get_all_dynamic_categories($conn);
+    $usage = [];
+
+    foreach ($categories as $category) {
+        $row = [
+            'category' => $category,
+            'project_count' => 0,
+            'file_count' => 0,
+            'parameter_count' => 0,
+            'total_count' => 0
+        ];
+
+        $stmt = $conn->prepare("SELECT COUNT(*) AS cnt FROM Projects WHERE LOWER(TRIM(COALESCE(Category, ''))) = LOWER(?)");
+        $stmt->bind_param("s", $category);
+        $stmt->execute();
+        $row['project_count'] = (int) ($stmt->get_result()->fetch_assoc()['cnt'] ?? 0);
+        $stmt->close();
+
+        $stmt = $conn->prepare("SELECT COUNT(*) AS cnt FROM Project_Files WHERE LOWER(TRIM(COALESCE(Category, ''))) = LOWER(?)");
+        $stmt->bind_param("s", $category);
+        $stmt->execute();
+        $row['file_count'] = (int) ($stmt->get_result()->fetch_assoc()['cnt'] ?? 0);
+        $stmt->close();
+
+        $stmt = $conn->prepare("SELECT COUNT(*) AS cnt FROM Parameters_Dictionary WHERE LOWER(TRIM(COALESCE(Category, ''))) = LOWER(?)");
+        $stmt->bind_param("s", $category);
+        $stmt->execute();
+        $row['parameter_count'] = (int) ($stmt->get_result()->fetch_assoc()['cnt'] ?? 0);
+        $stmt->close();
+
+        $row['total_count'] = $row['project_count'] + $row['file_count'] + $row['parameter_count'];
+        $usage[] = $row;
+    }
+
+    echo json_encode(['ok' => true, 'categories' => $usage]);
+    exit;
+};
+
+
+$actionHandlers['delete_project_category'] = function() use ($conn, $action) {
+    $category = normalize_category_name($_POST['category'] ?? '');
+    $moveTo = normalize_category_name(($_POST['move_to_category'] ?? '') !== '' ? $_POST['move_to_category'] : ($_POST['new_category'] ?? ''));
+    $deleteParameters = (int) ($_POST['delete_parameters'] ?? 0) === 1;
+
+    if ($category === '') {
+        echo json_encode(['ok' => false, 'message' => 'Category is required.']);
+        exit;
+    }
+
+    if ($moveTo !== '' && strcasecmp($moveTo, $category) === 0) {
+        echo json_encode(['ok' => false, 'message' => 'Choose a different target category before deleting.']);
+        exit;
+    }
+
+    $counts = [
+        'project_count' => 0,
+        'file_count' => 0,
+        'parameter_count' => 0
+    ];
+
+    $stmt = $conn->prepare("SELECT COUNT(*) AS cnt FROM Projects WHERE LOWER(TRIM(COALESCE(Category, ''))) = LOWER(?)");
+    $stmt->bind_param("s", $category);
+    $stmt->execute();
+    $counts['project_count'] = (int) ($stmt->get_result()->fetch_assoc()['cnt'] ?? 0);
+    $stmt->close();
+
+    $stmt = $conn->prepare("SELECT COUNT(*) AS cnt FROM Project_Files WHERE LOWER(TRIM(COALESCE(Category, ''))) = LOWER(?)");
+    $stmt->bind_param("s", $category);
+    $stmt->execute();
+    $counts['file_count'] = (int) ($stmt->get_result()->fetch_assoc()['cnt'] ?? 0);
+    $stmt->close();
+
+    $stmt = $conn->prepare("SELECT COUNT(*) AS cnt FROM Parameters_Dictionary WHERE LOWER(TRIM(COALESCE(Category, ''))) = LOWER(?)");
+    $stmt->bind_param("s", $category);
+    $stmt->execute();
+    $counts['parameter_count'] = (int) ($stmt->get_result()->fetch_assoc()['cnt'] ?? 0);
+    $stmt->close();
+
+    $totalCount = $counts['project_count'] + $counts['file_count'] + $counts['parameter_count'];
+    if ($totalCount <= 0) {
+        echo json_encode(['ok' => true, 'message' => 'Category is already empty and no longer in use.', 'counts' => $counts]);
+        exit;
+    }
+
+    if ($moveTo === '' && ($counts['project_count'] > 0 || $counts['file_count'] > 0)) {
+        $message = $counts['file_count'] > 0
+            ? 'This category still has files linked to it. Move those files to another category before deleting the category.'
+            : 'This category is still linked to projects. Move those projects to another category before deleting the category.';
+        echo json_encode(['ok' => false, 'message' => $message, 'requires_move' => true, 'counts' => $counts]);
+        exit;
+    }
+
+    if ($moveTo === '' && !$deleteParameters) {
+        echo json_encode(['ok' => false, 'message' => 'Choose another category to move items to, or delete the parameters in this category.', 'requires_move' => true, 'counts' => $counts]);
+        exit;
+    }
+
+    try {
+        $conn->begin_transaction();
+
+        $movedProjects = 0;
+        $movedFiles = 0;
+        $movedParameters = 0;
+        $deletedParameters = 0;
+
+        if ($moveTo !== '') {
+            $stmt = $conn->prepare("UPDATE Projects SET Category = ? WHERE LOWER(TRIM(COALESCE(Category, ''))) = LOWER(?)");
+            $stmt->bind_param("ss", $moveTo, $category);
+            $stmt->execute();
+            $movedProjects = (int) $stmt->affected_rows;
+            $stmt->close();
+
+            $stmt = $conn->prepare("UPDATE Project_Files SET Category = ? WHERE LOWER(TRIM(COALESCE(Category, ''))) = LOWER(?)");
+            $stmt->bind_param("ss", $moveTo, $category);
+            $stmt->execute();
+            $movedFiles = (int) $stmt->affected_rows;
+            $stmt->close();
+        }
+
+        if ($deleteParameters) {
+            $parameterIds = [];
+            $stmt = $conn->prepare("SELECT ParameterID FROM Parameters_Dictionary WHERE LOWER(TRIM(COALESCE(Category, ''))) = LOWER(?)");
+            $stmt->bind_param("s", $category);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            while ($row = $res->fetch_assoc()) {
+                $pid = (int) ($row['ParameterID'] ?? 0);
+                if ($pid > 0) {
+                    $parameterIds[] = $pid;
+                }
+            }
+            $stmt->close();
+
+            $parameterIds = array_values(array_unique($parameterIds));
+            if (!empty($parameterIds)) {
+                $stmtProject = $conn->prepare("DELETE FROM Project_Parameters WHERE ParameterID = ?");
+                $stmtMapping = $conn->prepare("DELETE FROM Project_Parameters_Mapping WHERE ParameterID = ?");
+                $stmtDict = $conn->prepare("DELETE FROM Parameters_Dictionary WHERE ParameterID = ?");
+
+                foreach ($parameterIds as $pid) {
+                    $stmtProject->bind_param("i", $pid);
+                    $stmtProject->execute();
+
+                    $stmtMapping->bind_param("i", $pid);
+                    $stmtMapping->execute();
+
+                    $stmtDict->bind_param("i", $pid);
+                    $stmtDict->execute();
+                    $deletedParameters += (int) $stmtDict->affected_rows;
+                }
+
+                $stmtProject->close();
+                $stmtMapping->close();
+                $stmtDict->close();
+            }
+        } elseif ($moveTo !== '') {
+            $stmt = $conn->prepare("UPDATE Parameters_Dictionary SET Category = ? WHERE LOWER(TRIM(COALESCE(Category, ''))) = LOWER(?)");
+            $stmt->bind_param("ss", $moveTo, $category);
+            $stmt->execute();
+            $movedParameters = (int) $stmt->affected_rows;
+            $stmt->close();
+        }
+
+        $conn->commit();
+
+        $messageParts = [];
+        if ($moveTo !== '') {
+            $messageParts[] = "linked projects/files moved to {$moveTo}";
+            if (!$deleteParameters) {
+                $messageParts[] = "parameters moved to {$moveTo}";
+            }
+        }
+        if ($deleteParameters) {
+            $messageParts[] = "{$deletedParameters} parameter(s) deleted";
+        }
+        if (empty($messageParts)) {
+            $messageParts[] = 'category removed from active use';
+        }
+
+        echo json_encode([
+            'ok' => true,
+            'message' => 'Category updated: ' . implode('; ', $messageParts) . '.',
+            'moved' => [
+                'projects' => $movedProjects,
+                'files' => $movedFiles,
+                'parameters' => $movedParameters
+            ],
+            'deleted_parameters' => $deletedParameters
+        ]);
+    } catch (Throwable $e) {
+        $conn->rollback();
+        echo json_encode(['ok' => false, 'message' => 'Could not delete category: ' . $e->getMessage()]);
+    }
     exit;
 };
 

@@ -503,6 +503,49 @@ HTML;
                             </table>
                         </div>
                     </div>
+                    <div class="mb-8 rounded-2xl border border-slate-200 bg-slate-50/80 p-6">
+                        <div class="flex flex-col md:flex-row md:items-start md:justify-between gap-4 mb-5">
+                            <div>
+                                <h3 class="text-base font-bold text-[#0a192f]">Delete Categories</h3>
+                                <p class="text-sm text-slate-500 mt-1">Remove CSV-imported categories safely. If files or other records still use a category, move them first and the old category will disappear once empty.</p>
+                            </div>
+                            <div id="manage-category-usage-summary" class="text-xs font-semibold text-slate-500 bg-white border border-slate-200 rounded-xl px-3 py-2">
+                                Select a category to inspect usage.
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <div>
+                                <label class="block text-sm font-semibold text-slate-700 mb-1">Category to Delete</label>
+                                <select id="manage-category-delete-select" onchange="refreshManageCategoryUsage()"
+                                    class="w-full px-4 py-3 bg-white border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+                                    <option value="">-- Choose Category --</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-semibold text-slate-700 mb-1">Move Linked Items To</label>
+                                <select id="manage-category-move-select" onchange="toggleManageNewCategoryInput()"
+                                    class="w-full px-4 py-3 bg-white border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+                                    <option value="">-- Only needed if category is in use --</option>
+                                </select>
+                            </div>
+                            <div id="manage-category-new-wrap" class="hidden">
+                                <label class="block text-sm font-semibold text-slate-700 mb-1">New Category Name</label>
+                                <input type="text" id="manage-category-new-input" placeholder="Type new category..."
+                                    class="w-full px-4 py-3 bg-white border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+                            </div>
+                        </div>
+                        <label class="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-slate-700">
+                            <input type="checkbox" id="manage-category-delete-params" onchange="refreshManageCategoryUsage()">
+                            Delete parameters in this category instead of moving them
+                        </label>
+                        <div class="mt-4 flex flex-wrap items-center gap-3">
+                            <div id="manage-category-usage-pills" class="flex flex-wrap gap-2 text-xs font-bold text-slate-600"></div>
+                            <button type="button" onclick="deleteManageCategory()" id="btn-delete-category"
+                                class="ml-auto px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs shadow-sm transition-all">
+                                Delete Category
+                            </button>
+                        </div>
+                    </div>
                     <div class="flex flex-col md:flex-row gap-4 border-t border-slate-100 pt-8">
                         <div class="flex-1 bg-blue-50 rounded-xl p-6 border border-blue-200 flex flex-col justify-between">
                             <div>
@@ -926,6 +969,7 @@ HTML;
         let testerResultsCache = [];
         let testerTesteesCache = [];
         let testerSelectedTestee = null;
+        let manageCategoryUsage = [];
 
         function resetSetupMode() {
             editModeProjectId = null;
@@ -1979,7 +2023,105 @@ HTML;
                         });
                     }
                 });
+            loadManageCategoryManager();
             loadManageProjectRegistry();
+        }
+
+        function toggleManageNewCategoryInput() {
+            const select = document.getElementById('manage-category-move-select');
+            const wrap = document.getElementById('manage-category-new-wrap');
+            const input = document.getElementById('manage-category-new-input');
+            if (!select || !wrap || !input) return;
+            const isNew = select.value === '__new__';
+            wrap.classList.toggle('hidden', !isNew);
+            if (!isNew) input.value = '';
+        }
+
+        function renderManageCategoryUsage(category) {
+            const summary = document.getElementById('manage-category-usage-summary');
+            const pills = document.getElementById('manage-category-usage-pills');
+            const deleteParams = document.getElementById('manage-category-delete-params');
+            if (!summary || !pills) return;
+
+            if (!category) {
+                summary.textContent = 'Select a category to inspect usage.';
+                pills.innerHTML = '';
+                return;
+            }
+
+            const info = manageCategoryUsage.find(item => item.category === category);
+            if (!info) {
+                summary.textContent = 'No usage data found for this category.';
+                pills.innerHTML = '';
+                return;
+            }
+
+            const wantsDeleteParams = !!(deleteParams && deleteParams.checked);
+            summary.textContent = info.total_count > 0
+                ? `${info.total_count} linked records found. ${wantsDeleteParams ? 'Parameters can be deleted directly, but any linked projects/files still need a move target.' : 'Move them to another category before deletion.'}`
+                : 'This category is already empty and can be removed from active use.';
+
+            pills.innerHTML = `
+                <span class="px-3 py-1 rounded-full bg-white border border-slate-200">Projects: ${Number(info.project_count || 0)}</span>
+                <span class="px-3 py-1 rounded-full bg-white border border-slate-200">Files: ${Number(info.file_count || 0)}</span>
+                <span class="px-3 py-1 rounded-full bg-white border border-slate-200">Parameters: ${Number(info.parameter_count || 0)}</span>
+            `;
+        }
+
+        function refreshManageCategoryUsage() {
+            const select = document.getElementById('manage-category-delete-select');
+            renderManageCategoryUsage(select ? select.value : '');
+        }
+
+        function loadManageCategoryManager() {
+            fetch('api_dynamic_handler.php?action=get_manage_category_usage')
+                .then(r => r.json())
+                .then(data => {
+                    const deleteSelect = document.getElementById('manage-category-delete-select');
+                    const moveSelect = document.getElementById('manage-category-move-select');
+                    if (!deleteSelect || !moveSelect) return;
+
+                    const selectedDelete = deleteSelect.value || '';
+                    const selectedMove = moveSelect.value || '';
+                    manageCategoryUsage = (data.ok && Array.isArray(data.categories)) ? data.categories : [];
+                    const categoryNames = manageCategoryUsage.map(item => item.category).filter(Boolean);
+
+                    deleteSelect.innerHTML = '<option value="">-- Choose Category --</option>';
+                    categoryNames.forEach(cat => {
+                        const opt = document.createElement('option');
+                        opt.value = cat;
+                        opt.textContent = cat;
+                        deleteSelect.appendChild(opt);
+                    });
+
+                    moveSelect.innerHTML = '<option value="">-- Only needed if category is in use --</option>';
+                    categoryNames.forEach(cat => {
+                        const opt = document.createElement('option');
+                        opt.value = cat;
+                        opt.textContent = cat;
+                        moveSelect.appendChild(opt);
+                    });
+                    const addOpt = document.createElement('option');
+                    addOpt.value = '__new__';
+                    addOpt.textContent = '+ Create New Category';
+                    moveSelect.appendChild(addOpt);
+
+                    if (Array.from(deleteSelect.options).some(o => o.value === selectedDelete)) {
+                        deleteSelect.value = selectedDelete;
+                    }
+                    if (Array.from(moveSelect.options).some(o => o.value === selectedMove)) {
+                        moveSelect.value = selectedMove;
+                    } else {
+                        moveSelect.value = '';
+                    }
+
+                    toggleManageNewCategoryInput();
+                    refreshManageCategoryUsage();
+                })
+                .catch(() => {
+                    manageCategoryUsage = [];
+                    renderManageCategoryUsage('');
+                });
         }
 
         function copyProjectLink(slug) {
@@ -2099,6 +2241,93 @@ HTML;
                     loadManageProjects();
                 })
                 .catch((err) => alert('Delete request failed: ' + (err && err.message ? err.message : 'Unknown error')));
+        }
+
+        function deleteManageCategory() {
+            const deleteSelect = document.getElementById('manage-category-delete-select');
+            const moveSelect = document.getElementById('manage-category-move-select');
+            const newInput = document.getElementById('manage-category-new-input');
+            const deleteParams = document.getElementById('manage-category-delete-params');
+            const btn = document.getElementById('btn-delete-category');
+            if (!deleteSelect || !moveSelect || !btn) return;
+
+            const category = deleteSelect.value;
+            const moveValue = moveSelect.value;
+            const newCategory = (newInput ? newInput.value.trim() : '');
+            const targetCategory = moveValue === '__new__' ? newCategory : moveValue;
+            const shouldDeleteParams = !!(deleteParams && deleteParams.checked);
+            const usage = manageCategoryUsage.find(item => item.category === category);
+            const totalCount = Number((usage && usage.total_count) || 0);
+            const projectCount = Number((usage && usage.project_count) || 0);
+            const fileCount = Number((usage && usage.file_count) || 0);
+            const parameterCount = Number((usage && usage.parameter_count) || 0);
+
+            if (!category) {
+                alert('Choose a category to delete.');
+                return;
+            }
+            if (moveValue === '__new__' && !newCategory) {
+                alert('Please type the new category name.');
+                return;
+            }
+            if ((projectCount > 0 || fileCount > 0) && !targetCategory) {
+                alert(fileCount > 0
+                    ? 'This category still has files linked to it. Choose another category to move them first.'
+                    : 'This category is still linked to projects. Choose another category to move them first.');
+                return;
+            }
+            if (parameterCount > 0 && !targetCategory && !shouldDeleteParams) {
+                alert('This category still has parameters. Either move them to another category or tick the delete-parameters option.');
+                return;
+            }
+
+            let confirmMessage = `Delete category [${category}] from active use?`;
+            if (totalCount > 0) {
+                const parts = [];
+                if (projectCount > 0) parts.push(`${projectCount} project link(s) will move`);
+                if (fileCount > 0) parts.push(`${fileCount} file link(s) will move`);
+                if (parameterCount > 0) {
+                    parts.push(shouldDeleteParams ? `${parameterCount} parameter(s) will be deleted` : `${parameterCount} parameter(s) will move`);
+                }
+                confirmMessage = `${parts.join(', ')}. Continue?`;
+            }
+            if (!confirm(confirmMessage)) return;
+
+            btn.disabled = true;
+            btn.textContent = 'Deleting...';
+
+            const fd = new FormData();
+            fd.append('action', 'delete_project_category');
+            fd.append('category', category);
+            if (targetCategory) {
+                fd.append('move_to_category', targetCategory);
+            }
+            fd.append('delete_parameters', shouldDeleteParams ? '1' : '0');
+
+            fetch('api_dynamic_handler.php', { method: 'POST', body: fd })
+                .then(r => r.json())
+                .then(data => {
+                    btn.disabled = false;
+                    btn.textContent = 'Delete Category';
+                    if (!data.ok) {
+                        alert(data.message || 'Category delete failed.');
+                        if (data.requires_move) {
+                            refreshManageCategoryUsage();
+                        }
+                        return;
+                    }
+                    alert(data.message || 'Category deleted successfully.');
+                    if (newInput) newInput.value = '';
+                    if (moveSelect) moveSelect.value = '';
+                    if (deleteParams) deleteParams.checked = false;
+                    loadCategories();
+                    loadManageProjects();
+                })
+                .catch(() => {
+                    btn.disabled = false;
+                    btn.textContent = 'Delete Category';
+                    alert('Category delete request failed.');
+                });
         }
 
         // Project Modal Logic (Handles individual and bulk remapping)
