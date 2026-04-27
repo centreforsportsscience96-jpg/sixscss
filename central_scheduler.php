@@ -272,7 +272,7 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
                 <button type="button" id="calRefresh" class="h-8 px-3 bg-slate-100 border border-slate-300 rounded-md text-xs font-semibold text-[#0a192f] hover:bg-slate-200 transition-colors whitespace-nowrap shrink-0">Refresh</button>
                 <div id="viewModeBar" class="ml-auto flex bg-slate-100 rounded-md border border-slate-300 overflow-hidden text-xs font-semibold shadow-sm shrink-0">
                     <button type="button" id="viewMonth" class="view-mode-btn px-2.5 py-1.5 transition-colors text-slate-600 hover:bg-slate-200 border-r border-slate-300" data-fc-view="dayGridMonth">Month</button>
-                    <button type="button" id="viewWeek" class="view-mode-btn px-2.5 py-1.5 transition-colors bg-blue-100 text-[#005af5] border-r border-slate-300" data-fc-view="timeGridWeek">Week</button>
+                    <button type="button" id="viewWeek" class="view-mode-btn px-2.5 py-1.5 transition-colors bg-blue-100 text-[#005af5] border-r border-slate-300" data-fc-view="dayGridWeek">Week</button>
                     <button type="button" id="viewDay" class="view-mode-btn px-2.5 py-1.5 transition-colors text-slate-600 hover:bg-slate-200" data-fc-view="timeGridDay">Day</button>
                 </div>
             </form>
@@ -2133,7 +2133,7 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
         })();
 
         function setViewBtnActive(viewName) {
-            var map = { viewMonth: 'dayGridMonth', viewWeek: 'timeGridWeek', viewDay: 'timeGridDay' };
+            var map = { viewMonth: 'dayGridMonth', viewWeek: 'dayGridWeek', viewDay: 'timeGridDay' };
             ['viewMonth', 'viewWeek', 'viewDay'].forEach(function(id, idx) {
                 var btn = document.getElementById(id);
                 if (!btn) return;
@@ -2147,7 +2147,7 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
             loadOptions();
             var calendarEl = document.getElementById('calendar');
             calendar = new FullCalendar.Calendar(calendarEl, {
-                initialView: 'timeGridWeek',
+                initialView: 'dayGridWeek',
                 timeZone: 'local',
                 headerToolbar: { left: 'prev,next today', center: 'title', right: '' },
                 height: '100%',
@@ -2163,7 +2163,12 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
                 slotEventOverlap: false,
                 eventMaxStack: 3,
                 eventMinHeight: 26,
-                dayMaxEvents: 3,
+                dayMaxEvents: false,
+                views: {
+                    dayGridMonth: {
+                        dayMaxEvents: 3
+                    }
+                },
                 dayHeaderContent: function(arg) {
                     var d = arg.date;
                     var now = new Date();
@@ -2383,10 +2388,10 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
                 if (!btn || !calendar) return;
                 e.preventDefault();
                 var view = btn.getAttribute('data-fc-view');
-                if (view === 'timeGridWeek') {
+                if (view === 'dayGridWeek') {
                     currentWeekStart = new Date(calendar.getDate());
-                    calendar.changeView('timeGridWeek', currentWeekStart);
-                    setViewBtnActive('timeGridWeek');
+                    calendar.changeView('dayGridWeek', currentWeekStart);
+                    setViewBtnActive('dayGridWeek');
                     hideCustomWeekView();
                 } else {
                     hideCustomWeekView();

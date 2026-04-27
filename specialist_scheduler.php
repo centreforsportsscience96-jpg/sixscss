@@ -1069,6 +1069,7 @@ if ($user_id > 0) {
                 nowIndicator: true,
                 height: 'auto',
                 contentHeight: 680,
+                dayMaxEvents: 3,
                 dateClick: function(info) {
                     var s = info.date;
                     if (!(s instanceof Date) || isNaN(s.getTime())) return;
@@ -1101,22 +1102,15 @@ if ($user_id > 0) {
                         }
                         return q.length ? ('?' + q.join('&')) : '';
                     }
-                    var cacheKey = specialistFilterQuery();
-                    if (allEventsCache !== null && allEventsCacheKey === cacheKey) {
-                        successCallback(applyFilter(allEventsCache));
-                    } else {
-                        fetch('fetch_events_specialist.php' + cacheKey)
-                            .then(function(r) { return r.json(); })
-                            .then(function(data) {
-                                allEventsCache = data;
-                                allEventsCacheKey = cacheKey;
-                                successCallback(applyFilter(data));
-                            })
-                            .catch(function(e) {
-                                console.error('Error fetching events', e);
-                                failureCallback(e);
-                            });
-                    }
+                    fetch('fetch_events_specialist.php' + cacheKey)
+                        .then(function(r) { return r.json(); })
+                        .then(function(data) {
+                            successCallback(applyFilter(data));
+                        })
+                        .catch(function(e) {
+                            console.error('Error fetching events', e);
+                            failureCallback(e);
+                        });
                 },
                 eventClick: function(info) {
                     info.jsEvent.preventDefault();
