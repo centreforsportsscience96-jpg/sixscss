@@ -1429,7 +1429,7 @@ $list_coach = $conn->query($query_coach);
                     remaining_sessions: rm
                 };
 
-                fetch('ajax_assign_user_package.php', {
+                fetch('ajax_assign_user_package.php?action=assign', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(payload)

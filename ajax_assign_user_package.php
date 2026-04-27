@@ -16,7 +16,8 @@ if ($conn->connect_error) {
 }
 require_once 'includes/patient_package_helpers.php';
 
-$action = $_GET['action'] ?? $_POST['action'] ?? '';
+$inputData = json_decode(file_get_contents('php://input'), true);
+$action = $_GET['action'] ?? $_POST['action'] ?? ($inputData['action'] ?? '');
 
 if ($action === 'get') {
     $registration_id = isset($_GET['registration_id']) ? (int)$_GET['registration_id'] : 0;
@@ -45,7 +46,7 @@ if ($action === 'get') {
         echo json_encode(['success' => false, 'message' => 'Database error.']);
     }
 } elseif ($action === 'assign') {
-    $data = json_decode(file_get_contents('php://input'), true);
+    $data = $inputData;
     
     $registration_id = isset($data['registration_id']) ? (int)$data['registration_id'] : 0;
     $package_id = isset($data['package_id']) ? (int)$data['package_id'] : 0;

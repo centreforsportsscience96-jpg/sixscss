@@ -436,6 +436,38 @@ function patient_package_planned_totals_from_registration(mysqli $conn, int $reg
         $out['snc'] = max($out['snc'], $stored_snc);
         $out['psych'] = max($out['psych'], $stored_psych);
     }
+    if ($out['physio'] + $out['snc'] + $out['psych'] <= 0) {
+        $chk_up = $conn->query("SHOW TABLES LIKE 'user_packages'");
+        if ($chk_up && $chk_up->num_rows > 0) {
+            $stUp = $conn->prepare("
+                SELECT p.name, p.duration_info
+                FROM user_packages up
+                JOIN packages p ON p.id = up.package_id
+                WHERE up.registration_id = ?
+                LIMIT 1
+            ");
+            if ($stUp) {
+                $stUp->bind_param('i', $registrationId);
+                $stUp->execute();
+                $rup = $stUp->get_result();
+                if ($rup && ($wup = $rup->fetch_assoc())) {
+                    $up_name = (string)($wup['name'] ?? '');
+                    $pArr = patient_package_catalog_session_totals($up_name, $conn);
+                    if (($pArr['physio'] + $pArr['snc'] + $pArr['psych']) > 0) {
+                        $out['physio'] = $pArr['physio'];
+                        $out['snc'] = $pArr['snc'];
+                        $out['psych'] = $pArr['psych'];
+                    } else {
+                        // Default to extracting total sessions if catalog lookup failed
+                        $total = patient_package_extract_sessions((string)($wup['duration_info'] ?? ''));
+                        $out['snc'] = $total;
+                    }
+                }
+                $stUp->close();
+            }
+        }
+    }
+
     if ($out['physio'] + $out['snc'] + $out['psych'] > 0) {
         return $out;
     }
@@ -734,6 +766,20 @@ function patient_package_increment_dept_used(mysqli $conn, int $registrationId, 
     if (!in_array($creditType, ['physio', 'snc', 'psych'], true)) {
         return false;
     }
+
+    // Try to increment the counter in the new user_packages table first
+    $chk_up = $conn->query("SHOW TABLES LIKE 'user_packages'");
+    if ($chk_up && $chk_up->num_rows > 0) {
+        $stUp = $conn->prepare("UPDATE user_packages SET completed_sessions = completed_sessions + 1, remaining_sessions = remaining_sessions - 1, updated_at = CURRENT_TIMESTAMP WHERE registration_id = ? AND remaining_sessions > 0");
+        if ($stUp) {
+            $stUp->bind_param('i', $registrationId);
+            $stUp->execute();
+            // If we updated user_packages, we don't return true immediately, 
+            // we ALSO try to update patient_packages for granular bucket reporting.
+            $stUp->close();
+        }
+    }
+
     $rows = patient_package_fetch_active_rows($conn, $registrationId);
     foreach ($rows as $row) {
         [$pt, $st, $yt] = patient_package_row_effective_totals($row);
