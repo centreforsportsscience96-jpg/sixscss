@@ -98,11 +98,6 @@ if (!$cr_cs || $cr_cs->num_rows === 0) {
 }
 
 // 3. FETCH QUICK STATS
-$athlete_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE category IN ('athlete', 'special_athlete', 'super_athlete') AND project_id IS NULL")->fetch_row()[0] ?? 0;
-$intern_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE category='intern'")->fetch_row()[0] ?? 0;
-$visitor_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE category='visitor' AND project_id IS NULL")->fetch_row()[0] ?? 0;
-
-$batch_counts = [];
 $selected_intern_month_raw = trim($_GET['batch_month_raw'] ?? '');
 if (preg_match('/^\d{4}-\d{2}$/', $selected_intern_month_raw)) {
     $selected_intern_month = $selected_intern_month_raw;
@@ -116,6 +111,15 @@ $month_end = $month_end_date . ' 23:59:59';
 $display_month = date('F Y', strtotime($selected_intern_month . '-01'));
 $view_month = (int) date('m', strtotime($selected_intern_month . '-01'));
 $view_year = (int) date('Y', strtotime($selected_intern_month . '-01'));
+
+$prev_month_val = date('Y-m', strtotime($selected_intern_month . '-01 -1 month'));
+$next_month_val = date('Y-m', strtotime($selected_intern_month . '-01 +1 month'));
+
+$athlete_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE category IN ('athlete', 'special_athlete', 'super_athlete') AND project_id IS NULL AND reg_date >= '$month_start' AND reg_date <= '$month_end'")->fetch_row()[0] ?? 0;
+$intern_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE category='intern' AND reg_date >= '$month_start' AND reg_date <= '$month_end'")->fetch_row()[0] ?? 0;
+$visitor_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE category='visitor' AND project_id IS NULL AND reg_date >= '$month_start' AND reg_date <= '$month_end'")->fetch_row()[0] ?? 0;
+
+$batch_counts = [];
 
 $cap_per_batch = 50;
 $stmt_batch = $conn->prepare("SELECT COUNT(*) AS c FROM registrations WHERE category = 'intern' AND reg_date >= ? AND reg_date <= ?");
@@ -573,8 +577,37 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                 </svg>
             </button>
             <div class="flex items-center justify-between flex-1">
-                <div>
-                    <h1 class="text-2xl font-bold text-[#0a192f]">Front Desk </h1>
+                <div class="flex flex-col md:flex-row md:items-center gap-3 md:gap-8">
+                    <h1 class="text-2xl font-bold text-[#0a192f]">Front Desk</h1>
+                    
+                    <div class="flex items-center gap-3">
+                        <div class="flex items-center gap-4 bg-white/60 p-1.5 rounded-xl border border-white/50 shadow-sm">
+                            <a href="?batch_month_raw=<?php echo $prev_month_val; ?>"
+                                class="w-8 h-8 flex items-center justify-center rounded-lg bg-white border border-slate-200 text-slate-400 hover:text-[#005af5] hover:border-[#005af5] transition shadow-sm"
+                                title="Previous Month">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
+                                        d="M15 19l-7-7 7-7"></path>
+                                </svg>
+                            </a>
+                            <span class="text-xs font-black text-slate-700 uppercase tracking-widest min-w-[120px] text-center"><?php echo $display_month; ?></span>
+                            <a href="?batch_month_raw=<?php echo $next_month_val; ?>"
+                                class="w-8 h-8 flex items-center justify-center rounded-lg bg-white border border-slate-200 text-slate-400 hover:text-[#005af5] hover:border-[#005af5] transition shadow-sm"
+                                title="Next Month">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
+                                        d="M9 5l7 7-7 7"></path>
+                                </svg>
+                            </a>
+                        </div>
+
+                        <div class="relative group">
+                            <input type="month" 
+                                value="<?php echo $selected_intern_month; ?>" 
+                                onchange="window.location.href='?batch_month_raw=' + this.value"
+                                class="text-[10px] font-black uppercase tracking-widest bg-white/80 border border-slate-200 rounded-xl px-3 py-2.5 outline-none focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] transition shadow-sm cursor-pointer hover:bg-white text-slate-700 h-11">
+                        </div>
+                    </div>
                 </div>
                 <a href="register.html" target="_blank"
                     class="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 rounded-lg font-bold shadow-lg transition flex items-center gap-2">
@@ -620,10 +653,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                 </div>
             </div>
 
-            <?php if ($intern_count > 0):
-                $prev_month_val = date('Y-m', strtotime($selected_intern_month . '-01 -1 month'));
-                $next_month_val = date('Y-m', strtotime($selected_intern_month . '-01 +1 month'));
-                ?>
+            <?php if ($intern_count > 0 || !empty($batch_counts)): ?>
                 <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl mb-8">
                     <div class="flex items-center justify-between border-b border-white/50 pb-4 mb-4">
                         <div class="flex items-center gap-3">
@@ -631,26 +661,6 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                 class="w-8 h-8 bg-blue-50 text-blue-600 rounded-lg flex items-center justify-center text-sm shadow-sm border border-blue-100">
                                 🎓</div>
                             <h2 class="text-sm font-black uppercase tracking-widest text-[#0a192f]">Intern Clusters</h2>
-                        </div>
-                        <div class="flex items-center gap-4 bg-slate-50/50 p-1.5 rounded-xl border border-slate-200">
-                            <a href="?batch_month_raw=<?php echo $prev_month_val; ?>"
-                                class="w-8 h-8 flex items-center justify-center rounded-lg bg-white border border-slate-200 text-slate-400 hover:text-[#005af5] hover:border-[#005af5] transition shadow-sm"
-                                title="Previous Month">
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
-                                        d="M15 19l-7-7 7-7"></path>
-                                </svg>
-                            </a>
-                            <span
-                                class="text-xs font-black text-slate-700 uppercase tracking-widest min-w-[120px] text-center"><?php echo $display_month; ?></span>
-                            <a href="?batch_month_raw=<?php echo $next_month_val; ?>"
-                                class="w-8 h-8 flex items-center justify-center rounded-lg bg-white border border-slate-200 text-slate-400 hover:text-[#005af5] hover:border-[#005af5] transition shadow-sm"
-                                title="Next Month">
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
-                                        d="M9 5l7 7-7 7"></path>
-                                </svg>
-                            </a>
                         </div>
                     </div>
 
@@ -3238,56 +3248,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                             sidebarBackdrop.addEventListener('click', toggleSidebar);
                         }
                     });
-                    // Dynamic Intern Cluster Navigation
-                    document.addEventListener('click', function (e) {
-                        var btn = e.target.closest('a[href^="?batch_month_raw="]');
-                        if (btn) {
-                            e.preventDefault();
-                            var urlParams = new URLSearchParams(btn.search);
-                            var monthRaw = urlParams.get('batch_month_raw');
-                            var container = btn.closest('.bg-white\\/90');
-                            var batchList = container.querySelector('#intern-batch-list-container');
-                            var monthLabel = container.querySelector('.text-xs.font-black.text-slate-700');
-                            var arrows = container.querySelectorAll('a[href^="?batch_month_raw="]');
 
-                            if (!batchList || !monthLabel) return;
-
-                            // Update UI state for loading
-                            batchList.style.opacity = '0.5';
-                            batchList.style.pointerEvents = 'none';
-
-                            fetch('admin_dashboard.php?ajax_batches=1&batch_month_raw=' + monthRaw)
-                                .then(r => r.text())
-                                .then(html => {
-                                    batchList.innerHTML = html;
-                                    batchList.style.opacity = '1';
-                                    batchList.style.pointerEvents = 'auto';
-
-                                    // Update month label
-                                    var parts = monthRaw.split('-');
-                                    var year = parseInt(parts[0]);
-                                    var month = parseInt(parts[1]);
-                                    var dateObj = new Date(year, month - 1, 10);
-                                    var monthName = dateObj.toLocaleString('default', { month: 'long' });
-                                    monthLabel.textContent = monthName + ' ' + year;
-
-                                    // Update arrows logic
-                                    var d = new Date(year, month - 1, 1);
-                                    d.setMonth(d.getMonth() - 1);
-                                    var prevRaw = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
-                                    d = new Date(year, month - 1, 1);
-                                    d.setMonth(d.getMonth() + 1);
-                                    var nextRaw = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
-
-                                    arrows[0].href = '?batch_month_raw=' + prevRaw;
-                                    arrows[1].href = '?batch_month_raw=' + nextRaw;
-                                })
-                                .catch(() => {
-                                    batchList.style.opacity = '1';
-                                    batchList.style.pointerEvents = 'auto';
-                                });
-                        }
-                    });
 
                     function filterWalkinTable() {
                         var input = document.getElementById('walkinSearchInput');
