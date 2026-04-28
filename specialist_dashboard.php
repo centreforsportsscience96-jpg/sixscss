@@ -35,6 +35,7 @@ $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) {
     die("Database Connection Failed.");
 }
+dept_session_backfill_existing_departments($conn);
 
 // Resolve staff_id and HOD status for this Specialist
 $staff_id = null;
@@ -804,7 +805,7 @@ if ($kpi_staff_id > 0) {
                     'row' => [
                         'id' => $row_apd['reg_id'],
                         'appointment_id' => $row_apd['id'],
-                        'allotted_department_id' => (int) ($row_apd['allotted_department_id'] ?? 0) > 0 ? (int) $row_apd['allotted_department_id'] : (int) $row_apd['department_id'],
+                        'allotted_department_id' => (int) $row_apd['department_id'],
                         'full_name' => $row_apd['full_name'],
                         'appointment_date' => date('Y-m-d', $ts_apd),
                         'appointment_time' => date('H:i:s', $ts_apd),
@@ -933,11 +934,19 @@ function render_specialist_patient_row($item, $conn, $staff_id, $specialist_dept
     $session_date_str = date('Y-m-d', $start_ts);
     $appt_id = (int) ($row['appointment_id'] ?? 0);
     $assigned_staff_id = (int) ($row['allotted_staff_id'] ?? 0);
+    $session_staff_id = $assigned_staff_id > 0 ? $assigned_staff_id : (int) $staff_id;
     $assigned_dept_id = (int) ($row['allotted_department_id'] ?? 0);
+    if ($appt_id <= 0) {
+        $appt_id = dept_session_find_appointment_id($conn, $reg_id, $session_staff_id, $session_date_str, (string) ($row['appointment_time'] ?? ''));
+    }
     $patient_dept_id = 0;
     $patient_dept_name = '';
 
-    if ($assigned_staff_id > 0 && $assigned_dept_id > 0 && dept_session_staff_is_mapped_to_department($conn, $assigned_staff_id, $assigned_dept_id)) {
+    if ($appt_id > 0) {
+        [$patient_dept_id, $patient_dept_name] = dept_session_resolve_department($conn, $reg_id, $session_staff_id, $appt_id, $session_date_str);
+    }
+
+    if ($patient_dept_id <= 0 && $session_staff_id > 0 && $assigned_dept_id > 0 && dept_session_staff_is_mapped_to_department($conn, $session_staff_id, $assigned_dept_id)) {
         $dn_q = $conn->query("SELECT name FROM departments WHERE id = " . $assigned_dept_id . " LIMIT 1");
         if ($dn_q && ($dn_r = $dn_q->fetch_assoc())) {
             $patient_dept_id = $assigned_dept_id;
@@ -946,27 +955,10 @@ function render_specialist_patient_row($item, $conn, $staff_id, $specialist_dept
     }
 
     if ($patient_dept_id <= 0) {
-        [$patient_dept_id, $patient_dept_name] = dept_session_resolve_department($conn, $reg_id, $assigned_staff_id, $appt_id, $session_date_str);
+        [$patient_dept_id, $patient_dept_name] = dept_session_resolve_department($conn, $reg_id, $session_staff_id, $appt_id, $session_date_str, $assigned_dept_id);
     }
 
-    $patient_dept_name_lc = strtolower(trim((string) $patient_dept_name));
-    $fill_report_url = "view_profile.php?id=$reg_id";
-
-    if (strpos($patient_dept_name_lc, 'physio') !== false) {
-        $fill_report_url = "specialist_clinical_workspace.php?registration_id=$reg_id&source=dashboard";
-    } elseif (
-        strpos($patient_dept_name_lc, 'strength') !== false
-        || strpos($patient_dept_name_lc, 'conditioning') !== false
-        || strpos($patient_dept_name_lc, 's&c') !== false
-        || strpos($patient_dept_name_lc, 'snc') !== false
-        || strpos($patient_dept_name_lc, 's & c') !== false
-    ) {
-        $fill_report_url = "snc_session_report.php?registration_id=$reg_id&source=dashboard";
-    } elseif (strpos($patient_dept_name_lc, 'biomech') !== false) {
-        $fill_report_url = "biomech_testing.php?registration_id=$reg_id";
-    } elseif (strpos($patient_dept_name_lc, 'psych') !== false) {
-        $fill_report_url = "psychology_session_report.php?registration_id=$reg_id&source=dashboard";
-    }
+    $fill_report_url = dept_session_report_url_for_department($reg_id, $patient_dept_name, $appt_id, $patient_dept_id, 'dashboard');
 
     $is_future_date = (date('Y-m-d', $start_ts) > date('Y-m-d'));
     $row_class = 'hover:bg-white/80';

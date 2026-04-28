@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/includes/session_init.php';
 require_once __DIR__ . '/includes/booking_department_helpers.php';
+require_once __DIR__ . '/includes/department_session_helpers.php';
 require_once __DIR__ . '/includes/patient_package_helpers.php';
 header('Content-Type: application/json; charset=utf-8');
 
@@ -270,6 +271,7 @@ if ($assigned_specialist_id > 0) {
             id INT AUTO_INCREMENT PRIMARY KEY,
             registration_id INT NOT NULL,
             staff_id INT NOT NULL,
+            department_id INT NULL,
             session_type VARCHAR(20) NOT NULL DEFAULT 'counselling',
             scheduled_date DATE NOT NULL,
             scheduled_time TIME NULL,
@@ -280,9 +282,10 @@ if ($assigned_specialist_id > 0) {
             INDEX idx_staff (staff_id),
             INDEX idx_scheduled (scheduled_date, scheduled_time)
         )");
-        $ins_sa = $conn->prepare("INSERT INTO session_allocations (registration_id, staff_id, session_type, scheduled_date, scheduled_time, status) VALUES (?, ?, 'regular', ?, ?, 'scheduled')");
+        dept_session_ensure_session_allocations_department_column($conn);
+        $ins_sa = $conn->prepare("INSERT INTO session_allocations (registration_id, staff_id, department_id, session_type, scheduled_date, scheduled_time, status) VALUES (?, ?, ?, 'regular', ?, ?, 'scheduled')");
         if ($ins_sa) {
-            $ins_sa->bind_param("iiss", $registration_id, $assigned_specialist_id, $requested_date, $slot_start_time);
+            $ins_sa->bind_param("iiiss", $registration_id, $assigned_specialist_id, $department_id, $requested_date, $slot_start_time);
             $ins_sa->execute();
             $ins_sa->close();
         }

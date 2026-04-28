@@ -959,6 +959,7 @@ unset($_physio_ex_lib);
             payload.case_id = document.querySelector('input[name="case_id"]')?.value || <?php echo (int)($case['id'] ?? 0); ?>;
             payload.athlete_id = <?php echo (int)($registration_id); ?>;
             payload.appointment_id = <?php echo (int)($appointment_id); ?>;
+            payload.department_id = <?php echo (int)($session_department_id ?? 0); ?>;
             payload.report_date = document.getElementById('report-date-input')?.value || new Date().toISOString().split('T')[0];
 
             const btns = form.querySelectorAll('button');

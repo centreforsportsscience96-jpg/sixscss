@@ -3,6 +3,7 @@ require_once __DIR__ . '/includes/session_init.php';
 require_once __DIR__ . '/includes/scheduling_hod_override.php';
 require_once __DIR__ . '/includes/appointment_mail_helper.php';
 require_once __DIR__ . '/includes/scheduling_buffer_rules.php';
+require_once __DIR__ . '/includes/department_session_helpers.php';
 header('Content-Type: application/json; charset=utf-8');
 
 if (!isset($_SESSION['is_logged_in'])) {
@@ -17,6 +18,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 
 $registration_id = (int) ($_POST['registration_id'] ?? 0);
 $staff_id = (int) ($_POST['staff_id'] ?? 0);
+$requested_department_id = (int) ($_POST['department_id'] ?? 0);
 $appointment_date = trim($_POST['appointment_date'] ?? '');
 $appointment_time = trim($_POST['appointment_time'] ?? '');
 $is_express_booking = (string)($_POST['express_booking'] ?? '') === '1';
@@ -263,9 +265,24 @@ if (!$can_skip_package_requirement && $tbl_pp && $tbl_pp->num_rows > 0 && $credi
 
 $conn->begin_transaction();
 try {
-    $dept_id = 0;
+    $dept_id = ($requested_department_id > 0 && dept_session_staff_is_mapped_to_department($conn, $staff_id, $requested_department_id))
+        ? $requested_department_id
+        : 0;
+    if ($dept_id <= 0) {
+        $rd = $conn->prepare("SELECT allotted_department_id FROM registrations WHERE id = ? LIMIT 1");
+        if ($rd) {
+            $rd->bind_param("i", $registration_id);
+            $rd->execute();
+            $rr = $rd->get_result()->fetch_assoc();
+            $rd->close();
+            $reg_dept_id = (int) ($rr['allotted_department_id'] ?? 0);
+            if ($reg_dept_id > 0 && dept_session_staff_is_mapped_to_department($conn, $staff_id, $reg_dept_id)) {
+                $dept_id = $reg_dept_id;
+            }
+        }
+    }
     $ud = $conn->prepare("SELECT u.department_id FROM users u INNER JOIN staff s ON s.user_id = u.id WHERE s.staff_id = ? LIMIT 1");
-    if ($ud) {
+    if ($dept_id <= 0 && $ud) {
         $ud->bind_param("i", $staff_id);
         $ud->execute();
         $ur = $ud->get_result()->fetch_assoc();
@@ -317,6 +334,7 @@ try {
         id INT AUTO_INCREMENT PRIMARY KEY,
         registration_id INT NOT NULL,
         staff_id INT NOT NULL,
+        department_id INT NULL,
         session_type VARCHAR(20) NOT NULL DEFAULT 'counselling',
         scheduled_date DATE NOT NULL,
         scheduled_time TIME NULL,
@@ -327,9 +345,10 @@ try {
         INDEX idx_staff (staff_id),
         INDEX idx_scheduled (scheduled_date, scheduled_time)
     )");
-    $ins = $conn->prepare("INSERT INTO session_allocations (registration_id, staff_id, session_type, scheduled_date, scheduled_time, status) VALUES (?, ?, 'regular', ?, ?, 'scheduled')");
+    dept_session_ensure_session_allocations_department_column($conn);
+    $ins = $conn->prepare("INSERT INTO session_allocations (registration_id, staff_id, department_id, session_type, scheduled_date, scheduled_time, status) VALUES (?, ?, ?, 'regular', ?, ?, 'scheduled')");
     if ($ins) {
-        $ins->bind_param("iiss", $registration_id, $staff_id, $appointment_date, $appointment_time);
+        $ins->bind_param("iiiss", $registration_id, $staff_id, $dept_id, $appointment_date, $appointment_time);
         $ins->execute();
         $ins->close();
     }

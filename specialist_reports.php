@@ -22,6 +22,7 @@ $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) {
     die("Database Connection Failed.");
 }
+dept_session_backfill_existing_departments($conn);
 
 $staff_id = null;
 $is_physio_specialist = false;
@@ -193,33 +194,31 @@ if ($staff_id !== null && $staff_id > 0) {
                                     $reg_id = (int)($row['id'] ?? 0);
                                     $session_staff_id = (int) ($row['allotted_staff_id'] ?? 0);
                                     $session_assigned_dept_id = (int) ($row['allotted_department_id'] ?? 0);
+                                    $session_appointment_id = dept_session_find_appointment_id(
+                                        $conn,
+                                        $reg_id,
+                                        $session_staff_id,
+                                        (string)($row['appointment_date'] ?? ''),
+                                        (string)($row['appointment_time'] ?? '')
+                                    );
                                     $session_dept_name = '';
-                                    if ($session_staff_id > 0 && $session_assigned_dept_id > 0 && dept_session_staff_is_mapped_to_department($conn, $session_staff_id, $session_assigned_dept_id)) {
+                                    if ($session_appointment_id > 0) {
+                                        [$resolved_dept_id, $session_dept_name] = dept_session_resolve_department($conn, $reg_id, $session_staff_id, $session_appointment_id);
+                                        $session_assigned_dept_id = (int) $resolved_dept_id;
+                                    }
+                                    if ($session_dept_name === '' && $session_staff_id > 0 && $session_assigned_dept_id > 0 && dept_session_staff_is_mapped_to_department($conn, $session_staff_id, $session_assigned_dept_id)) {
                                         $dnq = $conn->query('SELECT name FROM departments WHERE id = ' . $session_assigned_dept_id . ' LIMIT 1');
                                         if ($dnq && ($dnr = $dnq->fetch_assoc())) {
                                             $session_dept_name = trim((string) ($dnr['name'] ?? ''));
                                         }
                                     }
                                     if ($session_dept_name === '') {
-                                        [, $session_dept_name] = dept_session_resolve_department($conn, $reg_id, $session_staff_id, 0);
+                                        [$resolved_dept_id, $session_dept_name] = dept_session_resolve_department($conn, $reg_id, $session_staff_id, $session_appointment_id, '', $session_assigned_dept_id);
+                                        if ($session_assigned_dept_id <= 0) {
+                                            $session_assigned_dept_id = (int) $resolved_dept_id;
+                                        }
                                     }
-                                    $session_dept_name = strtolower(trim((string) $session_dept_name));
-                                    if (strpos($session_dept_name, 'physio') !== false) {
-                                        $fill_report_url = "specialist_clinical_workspace.php?registration_id=" . $reg_id . "&source=dashboard";
-                                    } elseif (
-                                        strpos($session_dept_name, 'strength') !== false
-                                        || strpos($session_dept_name, 'conditioning') !== false
-                                        || strpos($session_dept_name, 's&c') !== false
-                                        || strpos($session_dept_name, 'snc') !== false
-                                    ) {
-                                        $fill_report_url = "snc_session_report.php?registration_id=" . $reg_id . "&source=dashboard";
-                                    } elseif (strpos($session_dept_name, 'biomech') !== false) {
-                                        $fill_report_url = "biomech_testing.php?registration_id=" . $reg_id;
-                                    } elseif (strpos($session_dept_name, 'psych') !== false) {
-                                        $fill_report_url = "psychology_session_report.php?registration_id=" . $reg_id . "&source=dashboard";
-                                    } else {
-                                        $fill_report_url = "view_profile.php?id=" . $reg_id;
-                                    }
+                                    $fill_report_url = dept_session_report_url_for_department($reg_id, $session_dept_name, $session_appointment_id, $session_assigned_dept_id, 'dashboard');
 
                                     $d = trim((string)($row['appointment_date'] ?? ''));
                                     $t = trim((string)($row['appointment_time'] ?? ''));

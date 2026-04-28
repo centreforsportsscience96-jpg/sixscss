@@ -11,6 +11,7 @@ if (!isset($_SESSION['is_logged_in']) || !rbac_user_is_specialist_equivalent()) 
 $user_id = (int)($_SESSION['user_id'] ?? 0);
 $registration_id = (int)($_GET['registration_id'] ?? 0);
 $appointment_id = (int)($_GET['appointment_id'] ?? 0);
+$requested_department_id = (int)($_GET['department_id'] ?? 0);
 $view_report_id = (int)($_GET['view_report_id'] ?? 0);
 $source = trim((string)($_GET['source'] ?? 'dashboard'));
 if ($registration_id <= 0) {
@@ -23,6 +24,7 @@ if ($conn->connect_error) {
     die("Database connection failed.");
 }
 $conn->set_charset('utf8mb4');
+dept_session_backfill_existing_departments($conn);
 
 $st = $conn->prepare("
     SELECT s.staff_id, s.full_name, COALESCE(d.name, s.department, '') AS dept_name
@@ -94,23 +96,16 @@ if (!$ath) {
 }
 
 dept_session_ensure_report_department_column($conn, 'psychology_session_reports');
-[$session_department_id, $session_department_name] = dept_session_resolve_department($conn, $registration_id, $staff_id, $appointment_id);
+if ($appointment_id <= 0) {
+    $appointment_id = dept_session_find_appointment_id($conn, $registration_id, $staff_id, '', '', $requested_department_id);
+}
+
+[$session_department_id, $session_department_name] = dept_session_resolve_department($conn, $registration_id, $staff_id, $appointment_id, '', $requested_department_id);
 if ($session_department_id > 0 && !dept_session_kind_matches_name('psych', $session_department_name)) {
     $conn->close();
     http_response_code(403);
     echo "Access denied: this session is not assigned under Psychology.";
     exit;
-}
-
-if ($appointment_id <= 0) {
-    $apt = $conn->prepare("SELECT id FROM appointments WHERE registration_id = ? AND staff_id = ? AND status != 'Cancelled' ORDER BY start_time DESC LIMIT 1");
-    if ($apt) {
-        $apt->bind_param("ii", $registration_id, $staff_id);
-        $apt->execute();
-        $ar = $apt->get_result();
-        if ($ar && ($r = $ar->fetch_assoc())) $appointment_id = (int)$r['id'];
-        $apt->close();
-    }
 }
 
 $conn->query("CREATE TABLE IF NOT EXISTS psychology_session_reports (
@@ -287,6 +282,7 @@ if (!empty($ath['dob'])) {
                 <div id="saveMsg" class="hidden mb-3 rounded-lg border px-3 py-2 text-sm"></div>
                 <input type="hidden" id="registration_id" value="<?php echo (int)$registration_id; ?>">
                 <input type="hidden" id="appointment_id" value="<?php echo (int)$appointment_id; ?>">
+                <input type="hidden" id="department_id" value="<?php echo (int)$session_department_id; ?>">
                 <input type="hidden" id="edit_report_id" value="<?php echo $selected_report !== null ? (int)$selected_report['id'] : 0; ?>">
                 <?php if ($selected_report !== null): ?>
                     <div class="rounded-lg border border-indigo-200 bg-indigo-50 p-3 text-xs text-indigo-700">
@@ -729,6 +725,7 @@ document.getElementById('saveReportBtn').addEventListener('click', () => {
     const fd = new FormData();
     fd.append('registration_id', document.getElementById('registration_id').value);
     fd.append('appointment_id', document.getElementById('appointment_id').value);
+    fd.append('department_id', document.getElementById('department_id').value);
     fd.append('edit_report_id', document.getElementById('edit_report_id').value || '0');
     fd.append('report_payload', JSON.stringify(collectFields()));
     fetch('save_psychology_report.php', { method: 'POST', body: fd })

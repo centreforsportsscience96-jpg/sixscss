@@ -196,7 +196,250 @@ function dept_session_ensure_report_department_column(mysqli $conn, string $tabl
     }
 }
 
-function dept_session_resolve_department(mysqli $conn, int $registrationId = 0, int $staffId = 0, int $appointmentId = 0, string $date = ''): array
+function dept_session_backfill_existing_departments(mysqli $conn): void
+{
+    static $ran = false;
+    if ($ran) {
+        return;
+    }
+    $ran = true;
+
+    dept_session_ensure_session_allocations_department_column($conn);
+
+    $saTable = $conn->query("SHOW TABLES LIKE 'session_allocations'");
+    $apTable = $conn->query("SHOW TABLES LIKE 'appointments'");
+    if ($saTable && $saTable->num_rows > 0 && $apTable && $apTable->num_rows > 0) {
+        @$conn->query("
+            UPDATE session_allocations sa
+            INNER JOIN appointments a
+                ON a.registration_id = sa.registration_id
+               AND a.staff_id = sa.staff_id
+               AND DATE(a.start_time) = sa.scheduled_date
+               AND TIME(a.start_time) = TIME(sa.scheduled_time)
+               AND a.status != 'Cancelled'
+            SET sa.department_id = a.department_id
+            WHERE (sa.department_id IS NULL OR sa.department_id = 0)
+              AND a.department_id IS NOT NULL
+              AND a.department_id > 0
+        ");
+    }
+
+    if ($saTable && $saTable->num_rows > 0) {
+        @$conn->query("
+            UPDATE session_allocations sa
+            INNER JOIN registrations r ON r.id = sa.registration_id
+            SET sa.department_id = r.allotted_department_id
+            WHERE (sa.department_id IS NULL OR sa.department_id = 0)
+              AND COALESCE(sa.session_type, 'regular') = 'regular'
+              AND r.allotted_department_id IS NOT NULL
+              AND r.allotted_department_id > 0
+        ");
+    }
+
+    $reportTables = [
+        'snc_session_reports' => ['athlete_col' => 'athlete_id', 'specialist_col' => 'specialist_id'],
+        'psychology_session_reports' => ['athlete_col' => 'athlete_id', 'specialist_col' => 'specialist_id'],
+    ];
+    foreach ($reportTables as $tableName => $cols) {
+        $tbl = $conn->query("SHOW TABLES LIKE '" . $conn->real_escape_string($tableName) . "'");
+        if (!$tbl || $tbl->num_rows === 0) {
+            continue;
+        }
+        dept_session_ensure_report_department_column($conn, $tableName);
+        if ($apTable && $apTable->num_rows > 0) {
+            @$conn->query("
+                UPDATE `$tableName` rpt
+                INNER JOIN appointments a ON a.id = rpt.appointment_id
+                SET rpt.department_id = a.department_id
+                WHERE (rpt.department_id IS NULL OR rpt.department_id = 0)
+                  AND a.department_id IS NOT NULL
+                  AND a.department_id > 0
+            ");
+        }
+        if ($saTable && $saTable->num_rows > 0) {
+            $athleteCol = $cols['athlete_col'];
+            $specialistCol = $cols['specialist_col'];
+            @$conn->query("
+                UPDATE `$tableName` rpt
+                SET rpt.department_id = (
+                    SELECT sa.department_id
+                    FROM session_allocations sa
+                    WHERE sa.registration_id = rpt.`$athleteCol`
+                      AND sa.staff_id = rpt.`$specialistCol`
+                      AND sa.department_id IS NOT NULL
+                      AND sa.department_id > 0
+                    ORDER BY sa.scheduled_date DESC, sa.scheduled_time DESC, sa.id DESC
+                    LIMIT 1
+                )
+                WHERE (rpt.department_id IS NULL OR rpt.department_id = 0)
+                  AND EXISTS (
+                    SELECT 1
+                    FROM session_allocations sa2
+                    WHERE sa2.registration_id = rpt.`$athleteCol`
+                      AND sa2.staff_id = rpt.`$specialistCol`
+                      AND sa2.department_id IS NOT NULL
+                      AND sa2.department_id > 0
+                  )
+            ");
+        }
+    }
+
+    $phyTbl = $conn->query("SHOW TABLES LIKE 'physio_session_reports'");
+    if ($phyTbl && $phyTbl->num_rows > 0) {
+        dept_session_ensure_report_department_column($conn, 'physio_session_reports');
+        if ($apTable && $apTable->num_rows > 0) {
+            @$conn->query("
+                UPDATE physio_session_reports pr
+                INNER JOIN appointments a ON a.id = pr.appointment_id
+                SET pr.department_id = a.department_id
+                WHERE (pr.department_id IS NULL OR pr.department_id = 0)
+                  AND a.department_id IS NOT NULL
+                  AND a.department_id > 0
+            ");
+        }
+        if ($saTable && $saTable->num_rows > 0) {
+            @$conn->query("
+                UPDATE physio_session_reports pr
+                INNER JOIN physio_cases pc ON pc.id = pr.case_id
+                SET pr.department_id = (
+                    SELECT sa.department_id
+                    FROM session_allocations sa
+                    WHERE sa.registration_id = pc.athlete_id
+                      AND sa.staff_id = pc.specialist_id
+                      AND sa.department_id IS NOT NULL
+                      AND sa.department_id > 0
+                    ORDER BY sa.scheduled_date DESC, sa.scheduled_time DESC, sa.id DESC
+                    LIMIT 1
+                )
+                WHERE (pr.department_id IS NULL OR pr.department_id = 0)
+                  AND EXISTS (
+                    SELECT 1
+                    FROM session_allocations sa2
+                    WHERE sa2.registration_id = pc.athlete_id
+                      AND sa2.staff_id = pc.specialist_id
+                      AND sa2.department_id IS NOT NULL
+                      AND sa2.department_id > 0
+                  )
+            ");
+        }
+    }
+}
+
+function dept_session_department_name_by_id(mysqli $conn, int $departmentId): string
+{
+    if ($departmentId <= 0) {
+        return '';
+    }
+
+    $st = $conn->prepare("SELECT name FROM departments WHERE id = ? LIMIT 1");
+    if (!$st) {
+        return '';
+    }
+    $st->bind_param('i', $departmentId);
+    $st->execute();
+    $row = $st->get_result()->fetch_assoc();
+    $st->close();
+    return trim((string) ($row['name'] ?? ''));
+}
+
+function dept_session_find_appointment_id(mysqli $conn, int $registrationId, int $staffId, string $date = '', string $time = '', int $departmentId = 0): int
+{
+    if ($registrationId <= 0 || $staffId <= 0) {
+        return 0;
+    }
+    $table = $conn->query("SHOW TABLES LIKE 'appointments'");
+    if (!$table || $table->num_rows === 0) {
+        return 0;
+    }
+
+    $departmentSql = $departmentId > 0 ? " AND department_id = ? " : "";
+    $startAt = '';
+    if ($date !== '' && $time !== '') {
+        $ts = strtotime($date . ' ' . $time);
+        if ($ts) {
+            $startAt = date('Y-m-d H:i:s', $ts);
+        }
+    }
+
+    if ($startAt !== '') {
+        $st = $conn->prepare("
+            SELECT id
+            FROM appointments
+            WHERE registration_id = ? AND staff_id = ? $departmentSql
+              AND status != 'Cancelled'
+              AND start_time = ?
+            ORDER BY id DESC
+            LIMIT 1
+        ");
+        if ($st) {
+            if ($departmentId > 0) {
+                $st->bind_param('iiis', $registrationId, $staffId, $departmentId, $startAt);
+            } else {
+                $st->bind_param('iis', $registrationId, $staffId, $startAt);
+            }
+            $st->execute();
+            $row = $st->get_result()->fetch_assoc();
+            $st->close();
+            $id = (int) ($row['id'] ?? 0);
+            if ($id > 0) {
+                return $id;
+            }
+        }
+    }
+
+    $st = $conn->prepare("
+        SELECT id
+        FROM appointments
+        WHERE registration_id = ? AND staff_id = ? $departmentSql
+          AND status != 'Cancelled'
+        ORDER BY start_time DESC, id DESC
+        LIMIT 1
+    ");
+    if (!$st) {
+        return 0;
+    }
+    if ($departmentId > 0) {
+        $st->bind_param('iii', $registrationId, $staffId, $departmentId);
+    } else {
+        $st->bind_param('ii', $registrationId, $staffId);
+    }
+    $st->execute();
+    $row = $st->get_result()->fetch_assoc();
+    $st->close();
+    return (int) ($row['id'] ?? 0);
+}
+
+function dept_session_report_url_for_department(int $registrationId, string $departmentName, int $appointmentId = 0, int $departmentId = 0, string $source = 'dashboard'): string
+{
+    $params = ['registration_id' => $registrationId];
+    if ($source !== '') {
+        $params['source'] = $source;
+    }
+    if ($appointmentId > 0) {
+        $params['appointment_id'] = $appointmentId;
+    }
+    if ($departmentId > 0) {
+        $params['department_id'] = $departmentId;
+    }
+
+    if (dept_session_kind_matches_name('physio', $departmentName)) {
+        return 'specialist_clinical_workspace.php?' . http_build_query($params);
+    }
+    if (dept_session_kind_matches_name('snc', $departmentName)) {
+        return 'snc_session_report.php?' . http_build_query($params);
+    }
+    if (dept_session_kind_matches_name('biomech', $departmentName)) {
+        unset($params['source']);
+        return 'biomech_testing.php?' . http_build_query($params);
+    }
+    if (dept_session_kind_matches_name('psych', $departmentName)) {
+        return 'psychology_session_report.php?' . http_build_query($params);
+    }
+
+    return 'view_profile.php?id=' . $registrationId;
+}
+
+function dept_session_resolve_department(mysqli $conn, int $registrationId = 0, int $staffId = 0, int $appointmentId = 0, string $date = '', int $preferredDepartmentId = 0): array
 {
     if ($appointmentId > 0) {
         $st = $conn->prepare("
@@ -215,6 +458,13 @@ function dept_session_resolve_department(mysqli $conn, int $registrationId = 0, 
             if ($deptId > 0) {
                 return [$deptId, trim((string) ($row['department_name'] ?? '')), 'appointment'];
             }
+        }
+    }
+
+    if ($preferredDepartmentId > 0 && ($staffId <= 0 || dept_session_staff_is_mapped_to_department($conn, $staffId, $preferredDepartmentId))) {
+        $preferredName = dept_session_department_name_by_id($conn, $preferredDepartmentId);
+        if ($preferredName !== '') {
+            return [$preferredDepartmentId, $preferredName, 'preferred_department'];
         }
     }
 
