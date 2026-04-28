@@ -119,6 +119,37 @@ $athlete_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE category
 $intern_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE category='intern' AND reg_date >= '$month_start' AND reg_date <= '$month_end'")->fetch_row()[0] ?? 0;
 $visitor_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE category='visitor' AND project_id IS NULL AND reg_date >= '$month_start' AND reg_date <= '$month_end'")->fetch_row()[0] ?? 0;
 
+$package_count = 0;
+$pq = $conn->query("
+    SELECT COUNT(DISTINCT up.registration_id) 
+    FROM user_packages up 
+    JOIN registrations r ON r.id = up.registration_id 
+    WHERE r.reg_date >= '$month_start' AND r.reg_date <= '$month_end'
+");
+if ($pq) $package_count = (int)$pq->fetch_row()[0];
+
+$package_list = [];
+$plq = $conn->query("
+    SELECT 
+        up.registration_id, 
+        r.full_name, 
+        r.phone, 
+        p.name as package_name, 
+        up.completed_sessions, 
+        up.remaining_sessions,
+        (up.completed_sessions + up.remaining_sessions) as total_sessions
+    FROM user_packages up
+    JOIN registrations r ON r.id = up.registration_id
+    JOIN packages p ON p.id = up.package_id
+    WHERE r.reg_date >= '$month_start' AND r.reg_date <= '$month_end'
+    ORDER BY up.updated_at DESC
+");
+if ($plq) {
+    while ($row = $plq->fetch_assoc()) {
+        $package_list[] = $row;
+    }
+}
+
 $batch_counts = [];
 
 $cap_per_batch = 50;
@@ -477,6 +508,9 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
             -webkit-tap-highlight-color: transparent;
         }
 
+        .fade-in { animation: fadeIn 0.3s ease-in-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
         /* Mobile: hamburger must be tappable (min 44px touch target) and above content */
         #mobile-menu-btn {
             min-width: 44px;
@@ -618,7 +652,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8">
 
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
                 <div
                     class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl flex items-center justify-between">
                     <div>
@@ -650,6 +684,66 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                     <div
                         class="w-12 h-12 rounded-full bg-green-500/20 flex items-center justify-center text-green-400 text-2xl">
                         👁️</div>
+                </div>
+
+                <div id="kpi-packages-card"
+                    class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl flex items-center justify-between cursor-pointer hover:shadow-md transition">
+                    <div>
+                        <p class="text-slate-500 text-sm font-semibold uppercase tracking-wider">Packages</p>
+                        <p class="text-3xl font-extrabold text-[#0a192f] mt-1"><?php echo $package_count; ?></p>
+                    </div>
+                    <div
+                        class="w-12 h-12 rounded-full bg-purple-500/20 flex items-center justify-center text-purple-400 text-2xl">
+                        📦</div>
+                </div>
+            </div>
+
+            <!-- Packages List Panel -->
+            <div id="packagesPanel" class="hidden bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl mb-8 fade-in">
+                <div class="flex items-center justify-between border-b border-white/50 pb-4 mb-4">
+                    <div class="flex items-center gap-3">
+                        <div class="w-8 h-8 bg-purple-50 text-purple-600 rounded-lg flex items-center justify-center text-sm shadow-sm border border-purple-100">📦</div>
+                        <h2 class="text-sm font-black uppercase tracking-widest text-[#0a192f]">User Packages (<?php echo $display_month; ?>)</h2>
+                    </div>
+                    <button onclick="document.getElementById('packagesPanel').classList.add('hidden')" class="text-slate-400 hover:text-slate-600">✕</button>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="text-slate-500 text-xs uppercase tracking-wider border-b border-white/50">
+                                <th class="p-4 font-medium">Name</th>
+                                <th class="p-4 font-medium">Package</th>
+                                <th class="p-4 font-medium text-center">Total</th>
+                                <th class="p-4 font-medium text-center">Completed</th>
+                                <th class="p-4 font-medium text-center">Remaining</th>
+                                <th class="p-4 font-medium text-right">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-white/50 text-sm">
+                            <?php if (empty($package_list)): ?>
+                                <tr><td colspan="6" class="p-8 text-center text-slate-400 italic">No packages found for this period.</td></tr>
+                            <?php else: ?>
+                                <?php foreach ($package_list as $pkg): 
+                                    $is_done = ((int)$pkg['remaining_sessions'] <= 0);
+                                ?>
+                                    <tr class="hover:bg-white/50 transition">
+                                        <td class="p-4 font-bold text-[#0a192f]"><?php echo htmlspecialchars($pkg['full_name']); ?></td>
+                                        <td class="p-4 text-slate-600"><?php echo htmlspecialchars($pkg['package_name']); ?></td>
+                                        <td class="p-4 text-center font-bold text-slate-500"><?php echo $pkg['total_sessions']; ?></td>
+                                        <td class="p-4 text-center font-bold text-blue-600"><?php echo $pkg['completed_sessions']; ?></td>
+                                        <td class="p-4 text-center font-bold <?php echo $is_done ? 'text-red-500' : 'text-green-600'; ?>"><?php echo $pkg['remaining_sessions']; ?></td>
+                                        <td class="p-4 text-right">
+                                            <?php if ($is_done): ?>
+                                                <button onclick="renewPackage(<?php echo $pkg['registration_id']; ?>)" class="bg-blue-600 hover:bg-blue-700 text-white text-xs px-3 py-1.5 rounded-lg font-bold shadow-sm transition">Renew</button>
+                                            <?php else: ?>
+                                                <span class="text-[10px] uppercase font-black text-slate-400 tracking-wider">Active</span>
+                                            <?php endif; ?>
+                                        </td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            <?php endif; ?>
+                        </tbody>
+                    </table>
                 </div>
             </div>
 
@@ -3249,6 +3343,42 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                         }
                     });
 
+
+                    function renewPackage(regId) {
+                        if (!confirm('Are you sure you want to renew this package? A new bill will be created.')) return;
+                        
+                        var fd = new FormData();
+                        fd.append('registration_id', regId);
+                        
+                        fetch('ajax_renew_package.php', { method: 'POST', body: fd })
+                            .then(r => r.json())
+                            .then(data => {
+                                if (data.success) {
+                                    window.location.href = 'billing.php?pay=' + data.new_id;
+                                } else {
+                                    alert(data.message || 'Renewal failed');
+                                }
+                            })
+                            .catch(err => {
+                                console.error(err);
+                                alert('An error occurred during renewal');
+                            });
+                    }
+
+                    document.addEventListener('DOMContentLoaded', function() {
+                        var kpiPackages = document.getElementById('kpi-packages-card');
+                        if (kpiPackages) {
+                            kpiPackages.addEventListener('click', function() {
+                                var panel = document.getElementById('packagesPanel');
+                                if (panel) {
+                                    panel.classList.toggle('hidden');
+                                    if (!panel.classList.contains('hidden')) {
+                                        panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                                    }
+                                }
+                            });
+                        }
+                    });
 
                     function filterWalkinTable() {
                         var input = document.getElementById('walkinSearchInput');
