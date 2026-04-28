@@ -138,7 +138,12 @@ if ($allow_override) {
 
 $sql = "SELECT
             s.staff_id,
-            COALESCE(NULLIF(TRIM(s.full_name), ''), NULLIF(TRIM(up.full_name), ''), NULLIF(TRIM(u.full_name), ''), u.username, CONCAT('Staff #', s.staff_id)) AS full_name,
+            COALESCE(
+                NULLIF(TRIM(CASE WHEN INSTR(COALESCE(up.full_name, ''), '@') > 0 THEN '' ELSE COALESCE(up.full_name, '') END), ''),
+                NULLIF(TRIM(CASE WHEN INSTR(COALESCE(u.full_name, ''), '@') > 0 THEN '' ELSE COALESCE(u.full_name, '') END), ''),
+                NULLIF(TRIM(CASE WHEN INSTR(COALESCE(s.full_name, ''), '@') > 0 THEN '' ELSE COALESCE(s.full_name, '') END), ''),
+                CONCAT('Staff #', s.staff_id)
+            ) AS full_name,
             COALESCE(NULLIF(TRIM(s.department), ''), COALESCE(d.name, ''), 'General') AS department_name,
             COALESCE(u.department_id, 0) AS department_id,
             LOWER(TRIM(COALESCE(u.role, s.role, ''))) AS role_name,
