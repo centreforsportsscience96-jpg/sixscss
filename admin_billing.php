@@ -661,8 +661,22 @@ $conn->close();
     }
 
     function getGstRate(cat) {
+        // Physiotherapy sessions are GST-exempt.
+        if (hasPhysiotherapySelection()) return 0.00;
         // Standard rate is 18% (9% CGST + 9% SGST)
         return 18.00;
+    }
+
+    function isPhysiotherapyName(name) {
+        var n = String(name || '').trim().toLowerCase();
+        return n.indexOf('physiotherapy') !== -1 || n.indexOf('physiotharapy') !== -1 || n.indexOf('physio') !== -1;
+    }
+
+    function hasPhysiotherapySelection() {
+        var baseItems = byIds(selectedBaseIds);
+        var extraItems = extraItemsFromSelections(selectedExtraTokens);
+        return baseItems.some(function (item) { return isPhysiotherapyName(item.treatment_name); }) ||
+            extraItems.some(function (item) { return isPhysiotherapyName(item.treatment_name); });
     }
 
     function renderSplitPreview() {

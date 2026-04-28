@@ -1235,6 +1235,7 @@ function fmtMoney($n) {
         var currentInvoiceRegId = 0;
         var currentInvoiceTotal = 0;
         var currentInvoiceCategory = '';
+        var currentInvoiceGstExempt = false;
         var billingReloadAfterTaxClose = false;
         var tplStandard = <?php echo json_encode($active_tpl_cfg, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>;
         var tplIntern = <?php echo json_encode($intern_tpl_cfg, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>;
@@ -1427,6 +1428,7 @@ function fmtMoney($n) {
             if (!p) return;
             currentInvoiceRegId = parseInt(String(p.registration_id || '0'), 10);
             currentInvoiceCategory = String(p.category || '').trim().toLowerCase();
+            currentInvoiceGstExempt = !!p.gst_exempt;
             var amount = p.amount_paid != null ? String(p.amount_paid) : '';
             var paymentMode = String(p.payment_mode || 'Auto-Paid').trim();
             var referenceNo = 'BILL-APT' + Date.now();
@@ -1459,14 +1461,14 @@ function fmtMoney($n) {
             } else if (['athlete', 'visitor', 'special_athlete', 'special athlete'].indexOf(currentInvoiceCategory) >= 0) {
                 invDesc.value = tplStandard.default_description || 'Physiotherapy / Strength & Conditioning Sessions';
                 invHsn.value = tplStandard.default_hsn || '9993';
-                invCgstRate.value = '9'; // 18% GST (9+9)
-                invSgstRate.value = '9';
+                invCgstRate.value = currentInvoiceGstExempt ? '0' : '9'; // 18% GST (9+9) unless physiotherapy is exempt
+                invSgstRate.value = currentInvoiceGstExempt ? '0' : '9';
                 invBankDetails.value = tplStandard.bank_details_text || invBankDetails.value;
             } else {
                 invDesc.value = tplStandard.default_description || 'Physiotherapy / Strength & Conditioning Sessions';
                 invHsn.value = tplStandard.default_hsn || '9993';
-                invCgstRate.value = tplStandard.default_cgst_rate || '5';
-                invSgstRate.value = tplStandard.default_sgst_rate || '5';
+                invCgstRate.value = currentInvoiceGstExempt ? '0' : (tplStandard.default_cgst_rate || '5');
+                invSgstRate.value = currentInvoiceGstExempt ? '0' : (tplStandard.default_sgst_rate || '5');
                 invBankDetails.value = tplStandard.bank_details_text || invBankDetails.value;
             }
             // Fix: The amount paid already includes GST. Calculate backward taxable value.
@@ -1474,7 +1476,7 @@ function fmtMoney($n) {
             var cgstR = parseFloat(invCgstRate.value) || 0;
             var sgstR = parseFloat(invSgstRate.value) || 0;
             var totalGstPercent = cgstR + sgstR;
-            var taxableValue = amountNum / (1 + (totalGstPercent / 100));
+            var taxableValue = currentInvoiceGstExempt ? amountNum : (amountNum / (1 + (totalGstPercent / 100)));
             invRate.value = taxableValue.toFixed(2);
 
             updateInvoiceTotals();
@@ -1571,9 +1573,10 @@ function fmtMoney($n) {
                 var r = parseFloat(invRate.value) || 0;
                 var cr = parseFloat(invCgstRate.value) || 0;
                 var sr = parseFloat(invSgstRate.value) || 0;
-                fd.set('gst_rate', (cr + sr).toFixed(2));
-                fd.set('cgst_amount', ((r * cr) / 100).toFixed(2));
-                fd.set('sgst_amount', ((r * sr) / 100).toFixed(2));
+                fd.set('gst_exempt', currentInvoiceGstExempt ? '1' : '0');
+                fd.set('gst_rate', currentInvoiceGstExempt ? '0.00' : (cr + sr).toFixed(2));
+                fd.set('cgst_amount', currentInvoiceGstExempt ? '0.00' : ((r * cr) / 100).toFixed(2));
+                fd.set('sgst_amount', currentInvoiceGstExempt ? '0.00' : ((r * sr) / 100).toFixed(2));
                 fetch('api_generate_completed_invoice.php', { method: 'POST', credentials: 'same-origin', body: fd })
                     .then(function(r){ return r.json(); })
                     .then(function(data){
