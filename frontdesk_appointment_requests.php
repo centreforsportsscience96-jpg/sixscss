@@ -24,19 +24,77 @@ $db->set_charset('utf8mb4');
 $requests = [];
 $tbl = $db->query("SHOW TABLES LIKE 'appointment_requests'");
 if ($tbl && $tbl->num_rows > 0) {
+    $hasSessionAllocations = false;
+    $saTbl = $db->query("SHOW TABLES LIKE 'session_allocations'");
+    if ($saTbl && $saTbl->num_rows > 0) {
+        $hasSessionAllocations = true;
+    }
+
+    if ($hasSessionAllocations) {
+        $sessionCountExpr = "
+               GREATEST(
+                   (
+                       SELECT COUNT(*) + 1
+                       FROM session_allocations sa
+                       WHERE sa.registration_id = ar.registration_id
+                         AND COALESCE(sa.session_type, 'regular') = 'regular'
+                         AND LOWER(COALESCE(sa.status, '')) != 'cancelled'
+                         AND (
+                             sa.scheduled_date < ar.requested_date
+                             OR (
+                                 sa.scheduled_date = ar.requested_date
+                                 AND TIME(sa.scheduled_time) < TIME(ar.slot_start_time)
+                             )
+                         )
+                   ),
+                   (
+                       SELECT COUNT(*)
+                       FROM appointment_requests ar2
+                       WHERE ar2.registration_id = ar.registration_id
+                         AND LOWER(COALESCE(ar2.status, '')) != 'cancelled'
+                         AND (
+                             ar2.requested_date < ar.requested_date
+                             OR (
+                                 ar2.requested_date = ar.requested_date
+                                 AND TIME(ar2.slot_start_time) < TIME(ar.slot_start_time)
+                             )
+                             OR (
+                                 ar2.requested_date = ar.requested_date
+                                 AND TIME(ar2.slot_start_time) = TIME(ar.slot_start_time)
+                                 AND ar2.id <= ar.id
+                             )
+                         )
+                   )
+               ) AS session_count";
+    } else {
+        $sessionCountExpr = "
+               (
+                   SELECT COUNT(*)
+                   FROM appointment_requests ar2
+                   WHERE ar2.registration_id = ar.registration_id
+                     AND LOWER(COALESCE(ar2.status, '')) != 'cancelled'
+                     AND (
+                         ar2.requested_date < ar.requested_date
+                         OR (
+                             ar2.requested_date = ar.requested_date
+                             AND TIME(ar2.slot_start_time) < TIME(ar.slot_start_time)
+                         )
+                         OR (
+                             ar2.requested_date = ar.requested_date
+                             AND TIME(ar2.slot_start_time) = TIME(ar.slot_start_time)
+                             AND ar2.id <= ar.id
+                         )
+                     )
+               ) AS session_count";
+    }
+
     $sql = "
         SELECT ar.id, ar.registration_id, ar.department_id, ar.requested_date, ar.slot_start_time, ar.slot_end_time,
                ar.status, ar.assigned_staff_id, ar.assigned_at, ar.created_at,
                r.full_name AS athlete_name, r.phone AS athlete_phone, r.email AS athlete_email,
                d.name AS department_name,
                s.full_name AS specialist_name,
-               (SELECT COUNT(*) 
-                FROM registrations r2 
-                WHERE r2.phone = r.phone 
-                  AND r2.full_name = r.full_name 
-                  AND r2.phone IS NOT NULL 
-                  AND r2.phone != ''
-               ) AS session_count
+               $sessionCountExpr
         FROM appointment_requests ar
         INNER JOIN registrations r ON r.id = ar.registration_id
         LEFT JOIN departments d ON d.id = ar.department_id
@@ -107,7 +165,7 @@ $db->close();
                         <tbody class="divide-y divide-slate-100">
                             <?php if (empty($requests)): ?>
                                 <tr>
-                                    <td colspan="9" class="px-4 py-12 text-center text-slate-500">No Booked Appointments yet.</td>
+                                    <td colspan="10" class="px-4 py-12 text-center text-slate-500">No Booked Appointments yet.</td>
                                 </tr>
                             <?php else: ?>
                                 <?php foreach ($requests as $r): ?>
