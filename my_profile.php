@@ -80,6 +80,9 @@ if ($conn->connect_error) {
                 $stmt->close();
             }
         }
+        if ($role === 'Director') {
+            $profile['email'] = 'antonychacko@css.com';
+        }
     } elseif ($role === 'Admin') {
         $dashboard_url = 'admin_dashboard.php';
         $display_name = 'Admin';
