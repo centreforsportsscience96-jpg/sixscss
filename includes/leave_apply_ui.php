@@ -403,7 +403,7 @@ $default_super_admin_id = !empty($super_admin_options) ? (int)$super_admin_optio
                         </div>
                         <div>
                             <label for="handoverDuties" class="<?php echo $label_class; ?>">Handover duties <span class="text-red-400">*</span></label>
-                            <select id="handoverDuties" name="handover_duties_user_id" required class="<?php echo $input_class; ?>" style="max-height: 200px; overflow-y: auto;" size="<?php echo min(8, max(3, count($department_people_options) + 1)); ?>">
+                            <select id="handoverDuties" name="handover_duties_user_id" required class="<?php echo $input_class; ?>">
                                 <option value="">- Select <?php echo htmlspecialchars($handover_member_label); ?> -</option>
                                 <?php foreach ($department_people_options as $dp): ?>
                                     <option value="<?php echo (int)$dp['id']; ?>" <?php echo ((int)$dp['id'] === $default_hod_user_id) ? 'selected' : ''; ?>><?php echo htmlspecialchars($dp['name']); ?><?php echo $dp['is_hod'] ? ' (HOD)' : ''; ?></option>
@@ -457,7 +457,7 @@ $default_super_admin_id = !empty($super_admin_options) ? (int)$super_admin_optio
                         </div>
                         <div>
                             <label for="uplHandoverDuties" class="<?php echo $label_class; ?>">Handover duties <span class="text-red-400">*</span></label>
-                            <select id="uplHandoverDuties" name="handover_duties_user_id" required class="<?php echo $input_class; ?>" style="max-height: 200px; overflow-y: auto;" size="<?php echo min(8, max(3, count($department_people_options) + 1)); ?>">
+                            <select id="uplHandoverDuties" name="handover_duties_user_id" required class="<?php echo $input_class; ?>">
                                 <option value="">- Select <?php echo htmlspecialchars($handover_member_label); ?> -</option>
                                 <?php foreach ($department_people_options as $dp): ?>
                                     <option value="<?php echo (int)$dp['id']; ?>" <?php echo ((int)$dp['id'] === $default_hod_user_id) ? 'selected' : ''; ?>><?php echo htmlspecialchars($dp['name']); ?><?php echo $dp['is_hod'] ? ' (HOD)' : ''; ?></option>
