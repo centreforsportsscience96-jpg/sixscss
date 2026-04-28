@@ -226,7 +226,7 @@ $lunch_deadline_epoch_ms = ($lunch_timer_active && $lunch_ooo_deadline) ? (int) 
                 </div>
 
                 <?php
-                $leave_apply_role = ($is_super_admin || $is_director) ? 'Admin' : $active_role;
+                $leave_apply_role = ($is_super_admin || $is_director) ? 'Admin' : 'Frontdesk';
                 require_once __DIR__ . '/includes/leave_apply_ui.php';
                 ?>
 
