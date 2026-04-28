@@ -887,6 +887,40 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
             return 'fetch_calendar_events.php?' + params.toString();
         }
 
+        function normalizeSchedulerEvents(events) {
+            if (!Array.isArray(events)) return [];
+            var seen = Object.create(null);
+            return events.filter(function(ev) {
+                if (!ev) return false;
+                var ep = ev.extendedProps || {};
+                var type = String(ep.type || '').toLowerCase();
+                var start = String(ev.start || '').replace(' ', 'T');
+                var end = String(ev.end || '').replace(' ', 'T');
+                var key = '';
+
+                if (type === 'appointment' || type === 'allotted' || type === 'counselling' || type === 'appointment_request') {
+                    key = [
+                        type,
+                        ep.registrationId || '',
+                        ep.staffId || '',
+                        start.slice(0, 16),
+                        end.slice(0, 16)
+                    ].join('|');
+                } else {
+                    key = String(ev.id || '') || [
+                        type,
+                        String(ev.title || '').trim().toLowerCase(),
+                        start.slice(0, 16),
+                        end.slice(0, 16)
+                    ].join('|');
+                }
+
+                if (seen[key]) return false;
+                seen[key] = true;
+                return true;
+            });
+        }
+
         var PIXELS_PER_MINUTE = 1.4;
         var GRID_START_HOUR = 8;
         var GRID_END_HOUR = 21;
@@ -1197,7 +1231,7 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
                 .then(function(text) {
                     var data;
                     try { data = JSON.parse(text); } catch (e) { data = []; }
-                    var list = Array.isArray(data) ? data : (data && Array.isArray(data.events) ? data.events : []);
+                    var list = normalizeSchedulerEvents(Array.isArray(data) ? data : (data && Array.isArray(data.events) ? data.events : []));
                     renderCustomWeekGrid(list);
                 })
                 .catch(function() { renderCustomWeekGrid([]); });
@@ -2269,7 +2303,7 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
                                 successCallback([]);
                                 return;
                             }
-                            var list = Array.isArray(data) ? data : (data && Array.isArray(data.events) ? data.events : []);
+                            var list = normalizeSchedulerEvents(Array.isArray(data) ? data : (data && Array.isArray(data.events) ? data.events : []));
                             successCallback(list);
                         })
                         .catch(function(err) {
@@ -2343,7 +2377,6 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
                 },
             });
             calendar.render();
-            calendar.refetchEvents();
 
             function syncCalendarSize() {
                 if (calendar) {
