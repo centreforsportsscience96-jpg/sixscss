@@ -1102,9 +1102,16 @@ if ($user_id > 0) {
                         }
                         return q.length ? ('?' + q.join('&')) : '';
                     }
-                    fetch('fetch_events_specialist.php' + cacheKey)
+                    var currentKey = specialistFilterQuery();
+                    if (allEventsCache && allEventsCacheKey === currentKey) {
+                        successCallback(applyFilter(allEventsCache));
+                        return;
+                    }
+                    fetch('fetch_events_specialist.php' + currentKey)
                         .then(function(r) { return r.json(); })
                         .then(function(data) {
+                            allEventsCache = data;
+                            allEventsCacheKey = currentKey;
                             successCallback(applyFilter(data));
                         })
                         .catch(function(e) {
