@@ -191,6 +191,7 @@ try {
         'postal_code' => '',
         'amount_paid' => $amount_paid_str,
         'payment_mode' => $payment_mode_label,
+        'gst_exempt' => !empty($computed['preview']['gst_exempt_due_to_physio']),
     ];
     $stMeta = $conn->prepare("SELECT full_name, category, COALESCE(address,'') AS address, COALESCE(city,'') AS city, COALESCE(state,'') AS state, COALESCE(postal_code,'') AS postal_code FROM registrations WHERE id = ? LIMIT 1");
     if ($stMeta) {
