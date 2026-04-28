@@ -142,12 +142,14 @@ $sql = "SELECT
             COALESCE(NULLIF(TRIM(s.department), ''), COALESCE(d.name, ''), 'General') AS department_name,
             COALESCE(u.department_id, 0) AS department_id,
             LOWER(TRIM(COALESCE(u.role, s.role, ''))) AS role_name,
-            udm.department_id as mapped_department_id
+            udm.department_id as mapped_department_id,
+            COALESCE(md.name, '') AS mapped_department_name
         FROM staff s
         INNER JOIN users u ON u.id = s.user_id
         $attendance_join
         LEFT JOIN departments d ON d.id = u.department_id
         LEFT JOIN user_department_mapping udm ON udm.user_id = u.id" . ($department_id > 0 ? " AND udm.department_id = " . (int)$department_id : "") . "
+        LEFT JOIN departments md ON md.id = udm.department_id
         ORDER BY full_name";
 $res = $conn->query($sql);
 if (!$res) {
@@ -177,14 +179,16 @@ while ($row = $res->fetch_assoc()) {
     $row_dept_id = (int)($row['department_id'] ?? 0);
     $row_mapped_dept_id = (int)($row['mapped_department_id'] ?? 0);
     $row_dept_name = (string)($row['department_name'] ?? '');
+    $row_mapped_dept_name = (string)($row['mapped_department_name'] ?? '');
     $row_dept_key = dept_key($row_dept_name);
+    $row_mapped_dept_key = dept_key($row_mapped_dept_name);
 
     if ($department_id > 0) {
         $same_id = ($row_dept_id > 0 && $row_dept_id === $department_id) || ($row_mapped_dept_id > 0 && $row_mapped_dept_id === $department_id);
-        $same_name = ($target_key !== '' && $row_dept_key !== '' && $row_dept_key === $target_key);
+        $same_name = ($target_key !== '' && (($row_dept_key !== '' && $row_dept_key === $target_key) || ($row_mapped_dept_key !== '' && $row_mapped_dept_key === $target_key)));
         if (!$same_id && !$same_name) continue;
     } elseif ($target_key !== '' && $department !== 'Specialists') {
-        if ($row_dept_key !== $target_key) continue;
+        if ($row_dept_key !== $target_key && $row_mapped_dept_key !== $target_key) continue;
     }
 
     $specialists[$sid] = [
