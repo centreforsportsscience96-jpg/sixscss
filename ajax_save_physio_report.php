@@ -26,6 +26,7 @@ if (!$payload) {
 $case_id = (int)($payload['case_id'] ?? 0);
 $athlete_id = (int)($payload['athlete_id'] ?? 0);
 $appointment_id = (int)($payload['appointment_id'] ?? 0);
+$requested_department_id = (int)($payload['department_id'] ?? 0);
 $staff_id = (int)($_SESSION['staff_id'] ?? 0); // Assuming staff_id is in session, if not fallback
 if ($staff_id === 0) {
     // Fallback: lookup staff_id if not in session
@@ -68,7 +69,10 @@ if (!$physio_mapped) {
     exit;
 }
 
-[$session_department_id, $session_department_name] = dept_session_resolve_department($conn, $athlete_id, $staff_id, $appointment_id);
+if ($appointment_id <= 0) {
+    $appointment_id = dept_session_find_appointment_id($conn, $athlete_id, $staff_id, '', '', $requested_department_id);
+}
+[$session_department_id, $session_department_name] = dept_session_resolve_department($conn, $athlete_id, $staff_id, $appointment_id, '', $requested_department_id);
 if ($session_department_id > 0 && !dept_session_kind_matches_name('physio', $session_department_name)) {
     echo json_encode(['success' => false, 'message' => 'This active session is not assigned under Physiotherapy.']);
     exit;
@@ -229,9 +233,15 @@ if ($upd_reg) {
 // Also update session_allocations status to completed
 $tbl_sa = $conn->query("SHOW TABLES LIKE 'session_allocations'");
 if ($tbl_sa && $tbl_sa->num_rows > 0) {
-    $upd_sa = $conn->prepare("UPDATE session_allocations SET status = 'completed', updated_at = NOW() WHERE registration_id = ? AND staff_id = ? AND status != 'cancelled' ORDER BY scheduled_date DESC, scheduled_time DESC LIMIT 1");
+    dept_session_ensure_session_allocations_department_column($conn);
+    $dept_filter_sql = $session_department_id > 0 ? " AND department_id = ? " : "";
+    $upd_sa = $conn->prepare("UPDATE session_allocations SET status = 'completed', updated_at = NOW() WHERE registration_id = ? AND staff_id = ? $dept_filter_sql AND status != 'cancelled' ORDER BY scheduled_date DESC, scheduled_time DESC LIMIT 1");
     if ($upd_sa) {
-        $upd_sa->bind_param("ii", $athlete_id, $staff_id);
+        if ($session_department_id > 0) {
+            $upd_sa->bind_param("iii", $athlete_id, $staff_id, $session_department_id);
+        } else {
+            $upd_sa->bind_param("ii", $athlete_id, $staff_id);
+        }
         $upd_sa->execute();
         $upd_sa->close();
     }

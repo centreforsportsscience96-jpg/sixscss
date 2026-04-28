@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/includes/session_init.php';
 require_once __DIR__ . '/includes/biomech_module.php';
+require_once __DIR__ . '/includes/department_session_helpers.php';
 
 if (!isset($_SESSION['is_logged_in']) || !rbac_user_is_specialist_equivalent()) {
     header("Location: login.html");
@@ -9,6 +10,8 @@ if (!isset($_SESSION['is_logged_in']) || !rbac_user_is_specialist_equivalent()) 
 
 $user_id = (int)($_SESSION['user_id'] ?? 0);
 $registration_id = (int)($_GET['registration_id'] ?? $_POST['registration_id'] ?? 0);
+$appointment_id = (int)($_GET['appointment_id'] ?? $_POST['appointment_id'] ?? 0);
+$requested_department_id = (int)($_GET['department_id'] ?? $_POST['department_id'] ?? 0);
 if ($registration_id <= 0) {
     header("Location: specialist_dashboard.php#specialist");
     exit;
@@ -22,6 +25,7 @@ $conn->set_charset('utf8mb4');
 biomech_ensure_tables($conn);
 biomech_seed_catalog($conn);
 biomech_refresh_followup_flags($conn);
+dept_session_backfill_existing_departments($conn);
 
 $spec = biomech_resolve_specialist($conn, $user_id);
 if (!$spec) {
@@ -32,10 +36,28 @@ if (!$spec) {
 $staff_id = (int)$spec['staff_id'];
 $spec_name = (string)$spec['full_name'];
 $dept = strtolower(trim((string)$spec['dept_name']));
-if (strpos($dept, 'biomech') === false) {
+$is_biomech = dept_session_kind_matches_name('biomech', $dept);
+foreach (dept_session_get_staff_mapped_departments($conn, $staff_id) as $mapped_department) {
+    if (dept_session_kind_matches_name('biomech', (string) ($mapped_department['name'] ?? ''))) {
+        $is_biomech = true;
+        break;
+    }
+}
+if (!$is_biomech) {
     $conn->close();
     http_response_code(403);
     echo "Access denied: This module is only for Biomechanics specialists.";
+    exit;
+}
+
+if ($appointment_id <= 0) {
+    $appointment_id = dept_session_find_appointment_id($conn, $registration_id, $staff_id, '', '', $requested_department_id);
+}
+[$session_department_id, $session_department_name] = dept_session_resolve_department($conn, $registration_id, $staff_id, $appointment_id, '', $requested_department_id);
+if ($session_department_id > 0 && !dept_session_kind_matches_name('biomech', $session_department_name)) {
+    $conn->close();
+    http_response_code(403);
+    echo "Access denied: this session is not assigned under Biomechanics.";
     exit;
 }
 

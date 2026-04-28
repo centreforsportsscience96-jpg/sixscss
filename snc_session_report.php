@@ -11,6 +11,7 @@ if (!isset($_SESSION['is_logged_in']) || !rbac_user_is_specialist_equivalent()) 
 $user_id = (int) ($_SESSION['user_id'] ?? 0);
 $registration_id = (int) ($_GET['registration_id'] ?? 0);
 $appointment_id = (int) ($_GET['appointment_id'] ?? 0);
+$requested_department_id = (int) ($_GET['department_id'] ?? 0);
 $source = trim((string) ($_GET['source'] ?? 'dashboard'));
 $snc_report_branding = report_branding_load();
 
@@ -24,6 +25,7 @@ if ($conn->connect_error) {
     die('Database connection failed.');
 }
 $conn->set_charset('utf8mb4');
+dept_session_backfill_existing_departments($conn);
 
 // Ensure snc_session_reports table has all required columns
 $snc_tbl_ok = $conn->query("SHOW TABLES LIKE 'snc_session_reports'");
@@ -103,29 +105,16 @@ if (!$athlete) {
     exit;
 }
 
-[$session_department_id, $session_department_name] = dept_session_resolve_department($conn, $registration_id, $staff_id, $appointment_id);
+if ($appointment_id <= 0) {
+    $appointment_id = dept_session_find_appointment_id($conn, $registration_id, $staff_id, '', '', $requested_department_id);
+}
+
+[$session_department_id, $session_department_name] = dept_session_resolve_department($conn, $registration_id, $staff_id, $appointment_id, '', $requested_department_id);
 if ($session_department_id > 0 && !dept_session_kind_matches_name('snc', $session_department_name)) {
     $conn->close();
     http_response_code(403);
     echo 'Access denied: this session is not assigned under Strength & Conditioning.';
     exit;
-}
-
-if ($appointment_id <= 0) {
-    $apt = $conn->prepare("
-        SELECT id FROM appointments
-        WHERE registration_id = ? AND staff_id = ? AND status != 'Cancelled'
-        ORDER BY start_time DESC LIMIT 1
-    ");
-    if ($apt) {
-        $apt->bind_param('ii', $registration_id, $staff_id);
-        $apt->execute();
-        $ar = $apt->get_result();
-        if ($ar && ($r = $ar->fetch_assoc())) {
-            $appointment_id = (int) $r['id'];
-        }
-        $apt->close();
-    }
 }
 
 if (!function_exists('snc_repair_pick_assoc')) {
@@ -817,6 +806,7 @@ $snc_assessment_readonly = false;
                         <form id="sncReportForm" class="space-y-6">
                             <input type="hidden" name="registration_id" value="<?php echo (int) $registration_id; ?>">
                             <input type="hidden" name="appointment_id" value="<?php echo (int) $appointment_id; ?>">
+                            <input type="hidden" name="department_id" value="<?php echo (int) $session_department_id; ?>">
                             <?php include __DIR__ . '/includes/snc_assessment_form.inc.php'; ?>
                             <div class="flex justify-end items-center gap-3 no-print pb-8">
                                 <button id="saveBtn" type="submit" class="btn-primary bg-sky-600 hover:bg-sky-700">
@@ -1530,6 +1520,7 @@ $snc_assessment_readonly = false;
                 let payload = {
                     registration_id: document.querySelector('input[name="registration_id"]')?.value || '',
                     appointment_id: document.querySelector('input[name="appointment_id"]')?.value || '',
+                    department_id: document.querySelector('input[name="department_id"]')?.value || '',
                     athlete_id: document.querySelector('input[name="basic_athlete_id"]')?.value || '',
                     report_date: document.getElementById('snc-report-date')?.value || '',
                     training_type: document.getElementById('snc-training-type')?.value || '',

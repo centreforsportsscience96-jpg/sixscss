@@ -155,13 +155,13 @@ if ($dept_id <= 0) {
     }
 }
 
-// EL: minimum 15 days notice; otherwise treat as UPL
+// EL: minimum 7 days notice; otherwise treat as UPL
 $notice_days = 0;
 $today = date('Y-m-d');
 $final_leave_type = $leave_type;
 if ($leave_type === 'EL') {
     $notice_days = (int)floor(($start_ts - strtotime($today)) / 86400);
-    if ($notice_days < 15) {
+    if ($notice_days < 7) {
         $final_leave_type = 'UPL';
     }
 }
