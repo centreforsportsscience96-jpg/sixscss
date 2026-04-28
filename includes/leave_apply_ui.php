@@ -17,6 +17,8 @@ $border_class = $is_slate ? 'border-slate-600' : 'border-slate-100';
 $super_admin_options = [];
 $department_people_options = [];
 $default_hod_user_id = 0;
+$el_balance = 15.00;
+$sl_balance = 6.00;
 $current_user_id = (int)($_SESSION['user_id'] ?? 0);
 $leave_role_norm = strtolower(trim((string)$leave_apply_role));
 $session_role_norm = strtolower(trim((string)($_SESSION['role'] ?? '')));
@@ -262,8 +264,6 @@ if (!$conn_leave_ui->connect_error) {
         $default_hod_user_id = (int)$department_people_options[0]['id'];
     }
     // Fetch balances
-    $el_balance = 15.00;
-    $sl_balance = 6.00;
     if ($current_user_id > 0) {
         $q_bal = $conn_leave_ui->query("SELECT el_balance, sl_balance FROM consultant_leave_quotas WHERE user_id = $current_user_id LIMIT 1");
         if ($q_bal && ($r_bal = $q_bal->fetch_assoc())) {
@@ -365,7 +365,7 @@ $default_super_admin_id = !empty($super_admin_options) ? (int)$super_admin_optio
         <div class="relative <?php echo $modal_bg; ?> border rounded-2xl shadow-xl max-w-lg w-full max-h-[90vh] overflow-y-auto">
             <div class="p-6">
                 <h2 class="text-xl font-black border-b pb-4 mb-5 <?php echo $modal_title; ?>">Apply for Leave</h2>
-                <p class="text-xs <?php echo $modal_desc; ?> mb-6 leading-relaxed">CSSB Consultant Leave Policy: EL 15 days/year (min 15 days notice); SL 6 days/year (medical certificate mandatory); otherwise UPL.</p>
+                <p class="text-xs <?php echo $modal_desc; ?> mb-6 leading-relaxed">CSSB Consultant Leave Policy: EL 15 days/year (min 7 days notice); SL 6 days/year (medical certificate mandatory); otherwise UPL.</p>
                 <form id="leaveApplyForm">
                     <input type="hidden" name="leave_type" id="leaveApplyType" value="EL">
                     <input type="hidden" name="application_mode" value="scheduled">
@@ -373,11 +373,11 @@ $default_super_admin_id = !empty($super_admin_options) ? (int)$super_admin_optio
                         <div>
                             <label class="<?php echo $label_class; ?>">Leave type</label>
                             <select id="leaveTypeSelect" class="<?php echo $input_class; ?>">
-                                <option value="EL">Earned Leave (EL) – 15 days/year, min 15 days notice</option>
+                                <option value="EL">Earned Leave (EL) – 15 days/year, min 7 days notice</option>
                                 <option value="SL">Sick Leave (SL) – 6 days/year, medical certificate required</option>
                                 <option value="UPL">Unpaid Leave (UPL)</option>
                             </select>
-                            <p id="leaveTypeHintEL" class="text-xs text-amber-400 mt-1">Less than 15 days notice will be treated as UPL.</p>
+                            <p id="leaveTypeHintEL" class="text-xs text-amber-400 mt-1">Less than 7 days notice will be treated as UPL.</p>
                             <p id="leaveTypeHintSL" class="text-xs text-amber-400 mt-1 hidden">Medical certificate is mandatory. You may upload below or submit later via email.</p>
                         </div>
                         <div>
@@ -436,7 +436,7 @@ $default_super_admin_id = !empty($super_admin_options) ? (int)$super_admin_optio
         <div class="relative <?php echo $modal_bg; ?> border rounded-2xl shadow-xl max-w-lg w-full max-h-[90vh] overflow-y-auto">
             <div class="p-6">
                 <h2 class="text-xl font-black border-b pb-4 mb-5 <?php echo $modal_title; ?>">Unscheduled Leave</h2>
-                <p class="text-xs <?php echo $modal_desc; ?> mb-6 leading-relaxed">Leave without 15 days’ prior notice (EL) or without medical certificate (SL) is treated as <strong class="text-slate-700">Unpaid Leave (UPL)</strong> with payout deduction. Submit a request for record-keeping.</p>
+                <p class="text-xs <?php echo $modal_desc; ?> mb-6 leading-relaxed">Leave without 7 days’ prior notice (EL) or without medical certificate (SL) is treated as <strong class="text-slate-700">Unpaid Leave (UPL)</strong> with payout deduction. Submit a request for record-keeping.</p>
                 <form id="unscheduledLeaveForm">
                     <input type="hidden" name="leave_type" value="UPL">
                     <input type="hidden" name="application_mode" value="unscheduled">
@@ -521,6 +521,30 @@ $default_super_admin_id = !empty($super_admin_options) ? (int)$super_admin_optio
         return d.getFullYear() + '-' + m + '-' + day;
     }
 
+    function dateOnlyOffset(days) {
+        var d = new Date();
+        d.setHours(0, 0, 0, 0);
+        d.setDate(d.getDate() + days);
+        var m = String(d.getMonth() + 1).padStart(2, '0');
+        var day = String(d.getDate()).padStart(2, '0');
+        return d.getFullYear() + '-' + m + '-' + day;
+    }
+
+    function updateEarnedLeaveDateConstraint() {
+        if (!leaveStartDate) return;
+        var minDate = (leaveTypeSelect && leaveTypeSelect.value === 'EL') ? dateOnlyOffset(7) : dateOnlyNow();
+        leaveStartDate.min = minDate;
+        if (leaveStartDate.value && leaveStartDate.value < minDate) {
+            leaveStartDate.value = minDate;
+        }
+        if (leaveEndDate) {
+            leaveEndDate.min = leaveStartDate.value || minDate;
+            if (leaveEndDate.value && leaveEndDate.value < leaveEndDate.min) {
+                leaveEndDate.value = leaveEndDate.min;
+            }
+        }
+    }
+
     function updateNoOfDays() {
         if (!leaveStartDate || !leaveEndDate || !leaveNoOfDays) return;
         if (!leaveStartDate.value || !leaveEndDate.value) { leaveNoOfDays.value = '0'; return; }
@@ -543,6 +567,7 @@ $default_super_admin_id = !empty($super_admin_options) ? (int)$super_admin_optio
     }
 
     function openApplyModal() {
+        updateEarnedLeaveDateConstraint();
         if (leaveApplyModal) leaveApplyModal.classList.remove('hidden');
     }
     function closeApplyModal() {
@@ -567,12 +592,16 @@ $default_super_admin_id = !empty($super_admin_options) ? (int)$super_admin_optio
             if (leaveTypeHintEL) leaveTypeHintEL.classList.toggle('hidden', v !== 'EL');
             if (leaveTypeHintSL) leaveTypeHintSL.classList.toggle('hidden', v !== 'SL');
             if (medicalCertWrap) medicalCertWrap.classList.toggle('hidden', v !== 'SL');
+            updateEarnedLeaveDateConstraint();
             updateNoOfDays();
         }
         leaveTypeSelect.addEventListener('change', updateLeaveTypeHints);
         updateLeaveTypeHints();
     }
-    if (leaveStartDate) leaveStartDate.addEventListener('change', updateNoOfDays);
+    if (leaveStartDate) leaveStartDate.addEventListener('change', function() {
+        updateEarnedLeaveDateConstraint();
+        updateNoOfDays();
+    });
     if (leaveEndDate) leaveEndDate.addEventListener('change', updateNoOfDays);
     if (uplDate) uplDate.addEventListener('change', function(){ if (uplEndDate) uplEndDate.value = uplDate.value || ''; });
 
