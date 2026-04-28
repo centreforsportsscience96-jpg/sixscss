@@ -18,9 +18,35 @@ $super_admin_options = [];
 $department_people_options = [];
 $default_hod_user_id = 0;
 $current_user_id = (int)($_SESSION['user_id'] ?? 0);
+$leave_role_norm = strtolower(trim((string)$leave_apply_role));
+$session_role_norm = strtolower(trim((string)($_SESSION['role'] ?? '')));
+$is_admin_attendance_page = basename((string)($_SERVER['SCRIPT_NAME'] ?? '')) === 'admin_attendance.php';
+$is_frontdesk_leave = ($leave_role_norm === 'frontdesk' || strpos($leave_role_norm, 'frontdesk') !== false || strpos($session_role_norm, 'frontdesk') !== false || strpos($session_role_norm, 'front desk') !== false || $is_admin_attendance_page);
+$handover_member_label = $is_frontdesk_leave ? 'Staff Member' : 'Department Member';
 
 $conn_leave_ui = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
 if (!$conn_leave_ui->connect_error) {
+    $has_users_active_col = false;
+    $users_active_col = $conn_leave_ui->query("SHOW COLUMNS FROM users LIKE 'active'");
+    if ($users_active_col && $users_active_col->num_rows > 0) {
+        $has_users_active_col = true;
+    }
+
+    if ($current_user_id > 0) {
+        $st_role = $conn_leave_ui->prepare("SELECT COALESCE(role, '') AS role_name FROM users WHERE id = ? LIMIT 1");
+        if ($st_role) {
+            $st_role->bind_param('i', $current_user_id);
+            $st_role->execute();
+            $role_row = $st_role->get_result()->fetch_assoc();
+            $st_role->close();
+            $db_role_norm = strtolower(trim((string)($role_row['role_name'] ?? '')));
+            if (strpos($db_role_norm, 'frontdesk') !== false || strpos($db_role_norm, 'front desk') !== false) {
+                $is_frontdesk_leave = true;
+                $handover_member_label = 'Staff Member';
+            }
+        }
+    }
+
         // Ensure tables exist
     $conn_leave_ui->query("CREATE TABLE IF NOT EXISTS consultant_leave_quotas (
         user_id INT PRIMARY KEY,
@@ -89,7 +115,61 @@ if (!$conn_leave_ui->connect_error) {
         }
     }
 
-    if (!empty($dept_ids)) {
+    if ($is_frontdesk_leave) {
+        $department_people_options = [];
+        $default_hod_user_id = 0;
+
+        $staff_table = $conn_leave_ui->query("SHOW TABLES LIKE 'staff'");
+        if ($staff_table && $staff_table->num_rows > 0) {
+            $active_clause = $has_users_active_col ? "u.active = 1 AND " : "";
+            $st_all = $conn_leave_ui->prepare("SELECT DISTINCT u.id, COALESCE(up.full_name, u.full_name, u.username) AS display_name
+                                              FROM staff s
+                                              INNER JOIN users u ON u.id = s.user_id
+                                              LEFT JOIN user_profiles up ON up.user_id = u.id
+                                              WHERE " . $active_clause . " u.id != ?
+                                              ORDER BY display_name ASC");
+            if ($st_all) {
+                $st_all->bind_param('i', $current_user_id);
+                $st_all->execute();
+                $res_all = $st_all->get_result();
+                while ($res_all && ($row_all = $res_all->fetch_assoc())) {
+                    $department_people_options[] = [
+                        'id' => (int)($row_all['id'] ?? 0),
+                        'name' => (string)($row_all['display_name'] ?? ''),
+                        'is_hod' => false,
+                    ];
+                }
+                $st_all->close();
+            }
+        }
+
+        if (empty($department_people_options)) {
+                        $active_clause = $has_users_active_col ? "u.active = 1 AND " : "";
+            $fb_all = $conn_leave_ui->prepare("SELECT u.id, COALESCE(up.full_name, u.full_name, u.username) AS display_name
+                                               FROM users u
+                                               LEFT JOIN user_profiles up ON up.user_id = u.id
+                                                                                             WHERE " . $active_clause . " u.id != ?
+                                                 AND LOWER(TRIM(COALESCE(u.role,''))) NOT IN ('athlete','intern','coach','college','company','visitor','special athlete')
+                                               ORDER BY display_name ASC");
+            if ($fb_all) {
+                $fb_all->bind_param('i', $current_user_id);
+                $fb_all->execute();
+                $fb_res = $fb_all->get_result();
+                while ($fb_res && ($fb_row = $fb_res->fetch_assoc())) {
+                    $department_people_options[] = [
+                        'id' => (int)($fb_row['id'] ?? 0),
+                        'name' => (string)($fb_row['display_name'] ?? ''),
+                        'is_hod' => false,
+                    ];
+                }
+                $fb_all->close();
+            }
+        }
+
+        if (!empty($department_people_options)) {
+            $default_hod_user_id = (int)($department_people_options[0]['id'] ?? 0);
+        }
+    } elseif (!empty($dept_ids)) {
         // Check if the specialist is in only one department and is the only member
         $show_all_staff_fallback = false;
         if (count($dept_ids) === 1) {
@@ -158,14 +238,15 @@ if (!$conn_leave_ui->connect_error) {
             }
         }
     }
-    if ($default_hod_user_id === 0 && !empty($department_people_options)) {
-        $default_hod_user_id = (int)$department_people_options[0]['id'];
-    }
-    // Strict requirement: Only department users. 
-    // We remove the broad fallback that was showing all Specialists/Admins/etc.
-    /*
     if (empty($department_people_options)) {
-        $fb = $conn_leave_ui->prepare("SELECT id, COALESCE(NULLIF(TRIM(full_name), ''), username) AS display_name FROM users WHERE role IN ('Specialist', 'Department Head', 'Admin', 'IT Support', 'Frontdesk') AND id != ? ORDER BY display_name ASC LIMIT 60");
+        // Guaranteed fallback: show ALL staff table members + operational users (including IT Support)
+        // Fetch from staff table first (primary source for all operational staff)
+        $fb = $conn_leave_ui->prepare("SELECT DISTINCT u.id, COALESCE(up.full_name, u.full_name, u.username) AS display_name
+                                       FROM staff s
+                                       JOIN users u ON s.user_id = u.id
+                                       LEFT JOIN user_profiles up ON up.user_id = u.id
+                                       WHERE s.user_id != ?
+                                       ORDER BY display_name ASC");
         if ($fb) {
             $fb->bind_param('i', $current_user_id);
             $fb->execute();
@@ -175,11 +256,11 @@ if (!$conn_leave_ui->connect_error) {
             }
             $fb->close();
         }
-        if ($default_hod_user_id === 0 && !empty($department_people_options)) {
-            $default_hod_user_id = (int)$department_people_options[0]['id'];
-        }
     }
-    */
+
+    if ($default_hod_user_id === 0 && !empty($department_people_options)) {
+        $default_hod_user_id = (int)$department_people_options[0]['id'];
+    }
     // Fetch balances
     $el_balance = 15.00;
     $sl_balance = 6.00;
@@ -322,8 +403,8 @@ $default_super_admin_id = !empty($super_admin_options) ? (int)$super_admin_optio
                         </div>
                         <div>
                             <label for="handoverDuties" class="<?php echo $label_class; ?>">Handover duties <span class="text-red-400">*</span></label>
-                            <select id="handoverDuties" name="handover_duties_user_id" required class="<?php echo $input_class; ?>">
-                                <option value="">- Select Department Member -</option>
+                            <select id="handoverDuties" name="handover_duties_user_id" required class="<?php echo $input_class; ?>" style="max-height: 200px; overflow-y: auto;" size="<?php echo min(8, max(3, count($department_people_options) + 1)); ?>">
+                                <option value="">- Select <?php echo htmlspecialchars($handover_member_label); ?> -</option>
                                 <?php foreach ($department_people_options as $dp): ?>
                                     <option value="<?php echo (int)$dp['id']; ?>" <?php echo ((int)$dp['id'] === $default_hod_user_id) ? 'selected' : ''; ?>><?php echo htmlspecialchars($dp['name']); ?><?php echo $dp['is_hod'] ? ' (HOD)' : ''; ?></option>
                                 <?php endforeach; ?>
@@ -376,8 +457,8 @@ $default_super_admin_id = !empty($super_admin_options) ? (int)$super_admin_optio
                         </div>
                         <div>
                             <label for="uplHandoverDuties" class="<?php echo $label_class; ?>">Handover duties <span class="text-red-400">*</span></label>
-                            <select id="uplHandoverDuties" name="handover_duties_user_id" required class="<?php echo $input_class; ?>">
-                                <option value="">- Select Department Member -</option>
+                            <select id="uplHandoverDuties" name="handover_duties_user_id" required class="<?php echo $input_class; ?>" style="max-height: 200px; overflow-y: auto;" size="<?php echo min(8, max(3, count($department_people_options) + 1)); ?>">
+                                <option value="">- Select <?php echo htmlspecialchars($handover_member_label); ?> -</option>
                                 <?php foreach ($department_people_options as $dp): ?>
                                     <option value="<?php echo (int)$dp['id']; ?>" <?php echo ((int)$dp['id'] === $default_hod_user_id) ? 'selected' : ''; ?>><?php echo htmlspecialchars($dp['name']); ?><?php echo $dp['is_hod'] ? ' (HOD)' : ''; ?></option>
                                 <?php endforeach; ?>
