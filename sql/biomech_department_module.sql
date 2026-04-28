@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS biomech_test_catalog (
     parameter_group VARCHAR(100) NULL,
     unit VARCHAR(40) NULL,
     aggregation ENUM('NONE','AVG','MAX','MIN') NOT NULL DEFAULT 'NONE',
-    aggregation_method ENUM('mean','median','max','min') NULL,
+    aggregation_method ENUM('mean','median','max','min','sum') NULL,
     trial_count TINYINT UNSIGNED NOT NULL DEFAULT 3,
     min_value DECIMAL(12,3) NULL,
     max_value DECIMAL(12,3) NULL,
@@ -38,11 +38,12 @@ CREATE TABLE IF NOT EXISTS biomech_session_data (
     trial_3_value VARCHAR(100) NULL,
     trial_4_value VARCHAR(100) NULL,
     trial_5_value VARCHAR(100) NULL,
+    trial_6_value VARCHAR(100) NULL,
     file_path VARCHAR(500) NULL,
     notes TEXT NULL,
     unit VARCHAR(40) NULL,
     aggregation ENUM('NONE','AVG','MAX','MIN') NOT NULL DEFAULT 'NONE',
-    aggregation_method ENUM('mean','median','max','min') NULL,
+    aggregation_method ENUM('mean','median','max','min','sum') NULL,
     trial_count TINYINT UNSIGNED NOT NULL DEFAULT 3,
     final_value VARCHAR(100) NULL,
     source_type ENUM('manual','external') NOT NULL DEFAULT 'manual',
@@ -65,7 +66,7 @@ CREATE TABLE IF NOT EXISTS biomech_assessment_values (
     value VARCHAR(100) NULL,
     unit VARCHAR(40) NULL,
     final_value VARCHAR(100) NULL,
-    aggregation_method ENUM('mean','median','max','min') NULL,
+    aggregation_method ENUM('mean','median','max','min','sum') NULL,
     source_type ENUM('manual','external') NOT NULL DEFAULT 'manual',
     file_reference VARCHAR(500) NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -90,6 +91,26 @@ CREATE TABLE IF NOT EXISTS biomech_external_uploads (
     INDEX idx_biomech_external_test (test_name)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS biomech_demographic_data (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    case_id INT NOT NULL,
+    athlete_id INT NOT NULL,
+    specialist_id INT NOT NULL,
+    subcategory VARCHAR(100) NOT NULL,
+    parameter_key VARCHAR(120) NOT NULL,
+    parameter_name VARCHAR(180) NOT NULL,
+    input_type ENUM('text','number','select','date','textarea') NOT NULL DEFAULT 'text',
+    value TEXT NULL,
+    structured_payload LONGTEXT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_biomech_demographic_parameter (case_id, parameter_key),
+    INDEX idx_biomech_demographic_case (case_id),
+    INDEX idx_biomech_demographic_athlete (athlete_id),
+    INDEX idx_biomech_demographic_specialist (specialist_id),
+    INDEX idx_biomech_demographic_subcategory (subcategory)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS biomech_case_analysis (
     id INT AUTO_INCREMENT PRIMARY KEY,
     case_id INT NOT NULL,
@@ -109,3 +130,40 @@ CREATE TABLE IF NOT EXISTS biomech_reports (
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_biomech_report_case (case_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS biomech_runner_assessments (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    case_id INT NOT NULL,
+    registration_id INT NOT NULL,
+    specialist_id INT NOT NULL,
+    form_type ENUM('running','demographic') NOT NULL DEFAULT 'running',
+    recipient_email VARCHAR(255) NOT NULL,
+    token VARCHAR(80) NOT NULL,
+    status ENUM('Sent', 'Submitted', 'Expired') NOT NULL DEFAULT 'Sent',
+    form_payload LONGTEXT NULL,
+    sent_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    submitted_at DATETIME NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_biomech_running_assessment_token (token),
+    INDEX idx_biomech_running_assessment_case (case_id),
+    INDEX idx_biomech_running_assessment_registration (registration_id),
+    INDEX idx_biomech_running_assessment_specialist (specialist_id),
+    INDEX idx_biomech_running_assessment_form_type (form_type),
+    INDEX idx_biomech_running_assessment_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO biomech_test_catalog
+    (category, test_name, data_type, parameter_group, unit, aggregation, aggregation_method, trial_count, min_value, max_value, required)
+VALUES
+    ('Posture', 'Foot Posture Index (FPI-6)', 'Multiple Trials', 'Foot Mechanics', 'score', 'NONE', 'sum', 6, -2.000, 2.000, 0)
+ON DUPLICATE KEY UPDATE
+    data_type = VALUES(data_type),
+    parameter_group = VALUES(parameter_group),
+    unit = VALUES(unit),
+    aggregation = VALUES(aggregation),
+    aggregation_method = VALUES(aggregation_method),
+    trial_count = VALUES(trial_count),
+    min_value = VALUES(min_value),
+    max_value = VALUES(max_value),
+    required = VALUES(required);

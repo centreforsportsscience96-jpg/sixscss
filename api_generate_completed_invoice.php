@@ -26,6 +26,7 @@ try {
     $qty = max(1, (int)($_POST['qty'] ?? 1));
     $rate_raw = trim((string)($_POST['rate'] ?? '0'));
     $rate = is_numeric(str_replace([',', ' '], '', $rate_raw)) ? (float)str_replace([',', ' '], '', $rate_raw) : $amount;
+    $gst_exempt = !empty($_POST['gst_exempt']) && $_POST['gst_exempt'] !== '0';
 
     if ($athlete_id <= 0) throw new Exception('Invalid athlete id.');
     if ($amount < 0) throw new Exception('Amount cannot be negative.');
@@ -45,6 +46,7 @@ try {
     $effective_amount = round($qty * $rate, 2);
     if ($effective_amount <= 0) $effective_amount = $amount;
     $tax_info = [
+        'gst_exempt' => $gst_exempt,
         'gst_rate' => (float)($_POST['gst_rate'] ?? 18.00),
         'cgst_amount' => (float)($_POST['cgst_amount'] ?? 0.00),
         'sgst_amount' => (float)($_POST['sgst_amount'] ?? 0.00),

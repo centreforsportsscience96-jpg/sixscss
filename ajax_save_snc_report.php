@@ -26,6 +26,7 @@ if (!$payload) {
 $user_id = (int)($_SESSION['user_id'] ?? 0);
 $registration_id = (int)($payload['registration_id'] ?? 0);
 $appointment_id = (int)($payload['appointment_id'] ?? 0);
+$requested_department_id = (int)($payload['department_id'] ?? 0);
 $athlete_id = (int)($payload['athlete_id'] ?? 0);
 
 // Use registration_id as athlete_id if athlete_id is 0 but registration_id is available
@@ -142,7 +143,11 @@ if (!$is_snc) {
     snc_json(['ok' => false, 'message' => 'Only Strength & Conditioning specialists can submit this report.']);
 }
 
-[$session_department_id, $session_department_name] = dept_session_resolve_department($conn, $registration_id, $staff_id, $appointment_id);
+if ($appointment_id <= 0) {
+    $appointment_id = dept_session_find_appointment_id($conn, $registration_id, $staff_id, '', '', $requested_department_id);
+}
+
+[$session_department_id, $session_department_name] = dept_session_resolve_department($conn, $registration_id, $staff_id, $appointment_id, '', $requested_department_id);
 if ($session_department_id > 0 && !dept_session_kind_matches_name('snc', $session_department_name)) {
     $conn->close();
     snc_json(['ok' => false, 'message' => 'This active session is not assigned under Strength & Conditioning.']);
@@ -159,9 +164,14 @@ if (!$reg) {
 }
 
 if ($appointment_id <= 0) {
-    $aq = $conn->prepare("SELECT id FROM appointments WHERE registration_id = ? AND staff_id = ? AND status != 'Cancelled' ORDER BY start_time DESC LIMIT 1");
+    $dept_filter_sql = $requested_department_id > 0 ? " AND department_id = ? " : "";
+    $aq = $conn->prepare("SELECT id FROM appointments WHERE registration_id = ? AND staff_id = ? $dept_filter_sql AND status != 'Cancelled' ORDER BY start_time DESC LIMIT 1");
     if ($aq) {
-        $aq->bind_param("ii", $registration_id, $staff_id);
+        if ($requested_department_id > 0) {
+            $aq->bind_param("iii", $registration_id, $staff_id, $requested_department_id);
+        } else {
+            $aq->bind_param("ii", $registration_id, $staff_id);
+        }
         $aq->execute();
         $ar = $aq->get_result();
         if ($ar && ($a = $ar->fetch_assoc())) {
@@ -244,9 +254,15 @@ if ($upd_reg) {
 // Also update session_allocations status to completed
 $tbl_sa = $conn->query("SHOW TABLES LIKE 'session_allocations'");
 if ($tbl_sa && $tbl_sa->num_rows > 0) {
-    $upd_sa = $conn->prepare("UPDATE session_allocations SET status = 'completed', updated_at = NOW() WHERE registration_id = ? AND staff_id = ? AND status != 'cancelled' ORDER BY scheduled_date DESC, scheduled_time DESC LIMIT 1");
+    dept_session_ensure_session_allocations_department_column($conn);
+    $dept_filter_sql = $session_department_id > 0 ? " AND department_id = ? " : "";
+    $upd_sa = $conn->prepare("UPDATE session_allocations SET status = 'completed', updated_at = NOW() WHERE registration_id = ? AND staff_id = ? $dept_filter_sql AND status != 'cancelled' ORDER BY scheduled_date DESC, scheduled_time DESC LIMIT 1");
     if ($upd_sa) {
-        $upd_sa->bind_param("ii", $registration_id, $staff_id);
+        if ($session_department_id > 0) {
+            $upd_sa->bind_param("iii", $registration_id, $staff_id, $session_department_id);
+        } else {
+            $upd_sa->bind_param("ii", $registration_id, $staff_id);
+        }
         $upd_sa->execute();
         $upd_sa->close();
     }

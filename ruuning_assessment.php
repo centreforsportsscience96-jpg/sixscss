@@ -25,7 +25,7 @@ $ath = null;
 $submitted_payload = [];
 
 if ($token !== '') {
-    $rq = $conn->prepare("SELECT brar.*, r.full_name, r.email FROM biomech_runner_assessments brar INNER JOIN registrations r ON r.id = brar.registration_id WHERE brar.token = ? LIMIT 1");
+    $rq = $conn->prepare("SELECT brar.*, r.full_name, r.email FROM biomech_runner_assessments brar INNER JOIN registrations r ON r.id = brar.registration_id WHERE brar.token = ? AND COALESCE(brar.form_type, 'running') = 'running' LIMIT 1");
     if ($rq) {
         $rq->bind_param('s', $token);
         $rq->execute();
@@ -51,7 +51,7 @@ if ($mode === 'invalid' && $request_id > 0 && $is_logged_in_specialist) {
     $spec = biomech_resolve_specialist($conn, $user_id);
     if ($spec) {
         $staff_id = (int)($spec['staff_id'] ?? 0);
-        $rq = $conn->prepare("SELECT brar.*, r.full_name, r.email FROM biomech_runner_assessments brar INNER JOIN registrations r ON r.id = brar.registration_id WHERE brar.id = ? AND brar.specialist_id = ? LIMIT 1");
+        $rq = $conn->prepare("SELECT brar.*, r.full_name, r.email FROM biomech_runner_assessments brar INNER JOIN registrations r ON r.id = brar.registration_id WHERE brar.id = ? AND brar.specialist_id = ? AND COALESCE(brar.form_type, 'running') = 'running' LIMIT 1");
         if ($rq) {
             $rq->bind_param('ii', $request_id, $staff_id);
             $rq->execute();
