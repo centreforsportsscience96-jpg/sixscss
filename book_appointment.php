@@ -249,19 +249,14 @@ if (strpos($dept_lower, 'physio') !== false) {
 
 // Session Credit (Wallet): require active package with available credits for this department
 $tbl_pp = $conn->query("SHOW TABLES LIKE 'patient_packages'");
+$package_credit_check = null;
 if (!$can_skip_package_requirement && $tbl_pp && $tbl_pp->num_rows > 0 && $credit_type !== null) {
     require_once __DIR__ . '/includes/patient_package_helpers.php';
-    $credits = patient_package_get_available_credits($conn, $registration_id, $credit_type);
+    $package_credit_check = patient_package_get_available_credits($conn, $registration_id, $credit_type);
     
-    if ($credits['total'] <= 0) {
+    if (($package_credit_check['total'] ?? 0) > 0 && ($package_credit_check['remaining'] ?? 0) <= 0) {
         $conn->close();
-        echo json_encode(['ok' => false, 'message' => 'No active package found or package has expired for ' . ucfirst($credit_type) . '. Please renew.']);
-        exit;
-    }
-    
-    if ($credits['remaining'] <= 0) {
-        $conn->close();
-        echo json_encode(['ok' => false, 'message' => 'No sessions remaining for ' . ucfirst($credit_type) . ' (' . $credits['used'] . '/' . $credits['total'] . '). Please renew package.']);
+        echo json_encode(['ok' => false, 'message' => 'No sessions remaining for ' . ucfirst($credit_type) . ' (' . $package_credit_check['used'] . '/' . $package_credit_check['total'] . '). Please renew package.']);
         exit;
     }
 }
@@ -299,7 +294,18 @@ try {
 
     // Deduct session credit on the first active package row with capacity (FIFO); aligns with patient_package_get_available_credits aggregation
     if (!$can_skip_package_requirement && $tbl_pp && $tbl_pp->num_rows > 0 && $credit_type !== null) {
-        if (!patient_package_increment_dept_used($conn, $registration_id, $credit_type)) {
+        if ($package_credit_check === null) {
+            $package_credit_check = patient_package_get_available_credits($conn, $registration_id, $credit_type);
+        }
+
+        if (($package_credit_check['total'] ?? 0) <= 0) {
+            // No package entitlement for this department; continue without wallet deduction.
+        } elseif (($package_credit_check['remaining'] ?? 0) <= 0) {
+            $conn->rollback();
+            $conn->close();
+            echo json_encode(['ok' => false, 'message' => 'No sessions remaining for ' . ucfirst($credit_type) . ' (' . $package_credit_check['used'] . '/' . $package_credit_check['total'] . '). Please renew package.']);
+            exit;
+        } elseif (!patient_package_increment_dept_used($conn, $registration_id, $credit_type)) {
             $conn->rollback();
             $conn->close();
             echo json_encode(['ok' => false, 'message' => 'Could not update package session count. Please try again or contact support.']);
