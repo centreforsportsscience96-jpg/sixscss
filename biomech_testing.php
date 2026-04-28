@@ -40,7 +40,7 @@ if (strpos($dept, 'biomech') === false) {
 }
 
 $ath = null;
-$sa = $conn->prepare("SELECT id, full_name, email, sport_type, visit_purpose FROM registrations WHERE id = ? AND allotted_staff_id = ? AND COALESCE(appointment_status,'') IN ('Allotted','Extended') LIMIT 1");
+$sa = $conn->prepare("SELECT * FROM registrations WHERE id = ? AND allotted_staff_id = ? AND COALESCE(appointment_status,'') IN ('Allotted','Extended') LIMIT 1");
 $sa->bind_param("ii", $registration_id, $staff_id);
 $sa->execute();
 $ath = $sa->get_result()->fetch_assoc();
@@ -70,6 +70,7 @@ $case_id = (int)$case['id'];
 $msg = '';
 $err = '';
 $generated_running_assessment_url = '';
+$generated_demographic_assessment_url = '';
 
 if (!function_exists('biomech_build_running_assessment_url')) {
     function biomech_build_running_assessment_url(string $token): string
@@ -78,6 +79,23 @@ if (!function_exists('biomech_build_running_assessment_url')) {
         $host = trim((string)($_SERVER['HTTP_HOST'] ?? ''));
         $pathPrefix = rtrim(str_replace('\\', '/', dirname((string)($_SERVER['SCRIPT_NAME'] ?? '/biomech_testing.php'))), '/.');
         $relativePath = ($pathPrefix !== '' ? $pathPrefix : '') . '/ruuning_assessment.php';
+        $query = '?token=' . urlencode($token);
+
+        if ($host !== '') {
+            return $scheme . '://' . $host . $relativePath . $query;
+        }
+
+        return $relativePath . $query;
+    }
+}
+
+if (!function_exists('biomech_build_demographic_assessment_url')) {
+    function biomech_build_demographic_assessment_url(string $token): string
+    {
+        $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+        $host = trim((string)($_SERVER['HTTP_HOST'] ?? ''));
+        $pathPrefix = rtrim(str_replace('\\', '/', dirname((string)($_SERVER['SCRIPT_NAME'] ?? '/biomech_testing.php'))), '/.');
+        $relativePath = ($pathPrefix !== '' ? $pathPrefix : '') . '/biomech_demographic_form.php';
         $query = '?token=' . urlencode($token);
 
         if ($host !== '') {
@@ -153,6 +171,58 @@ function biomech_external_upload_delete_file(string $relative_path): void
     }
 }
 
+function biomech_demographic_fields(): array
+{
+    return [
+        'Demographics' => [
+            ['name', 'Name', 'text'],
+            ['age', 'Age', 'number'],
+            ['dob', 'Date of Birth (DOB)', 'date'],
+            ['gender', 'Gender', 'select', ['Male', 'Female', 'Other', 'Prefer not to say']],
+            ['sport', 'Sport', 'text'],
+            ['event', 'Event', 'text'],
+            ['dominant_hand', 'Dominant Hand', 'select', ['Right', 'Left', 'Ambidextrous']],
+            ['dominant_leg', 'Dominant Leg', 'select', ['Right', 'Left', 'Both']],
+            ['date_of_assessment', 'Date of Assessment', 'date'],
+        ],
+        'Sport History' => [
+            ['events', 'Events', 'text'],
+            ['duration_playing_sport_years', 'Duration of Playing Sport (in years)', 'number'],
+            ['personal_best_time', 'Personal Best Time (mm:ss format)', 'text'],
+            ['weight_at_personal_best', 'Weight at Personal Best', 'number'],
+            ['personal_goals', 'Personal Goals', 'textarea'],
+        ],
+        'Training History' => [
+            ['training_season', 'Training Season', 'select', ['Off-season', 'Pre-season', 'In-season']],
+            ['training_frequency_days_per_week', 'Training Frequency (Number of days per week)', 'number'],
+            ['training_volume_hours_per_day', 'Training Volume (Hours per day)', 'number'],
+            ['training_intensity_rpe', 'Training Intensity (RPE scale)', 'number'],
+            ['training_type', 'Training Type', 'text'],
+        ],
+        'Injury History' => [
+            ['injury_details', 'Injury Details', 'textarea'],
+            ['injury_type', 'Injury Type', 'text'],
+            ['affected_area', 'Affected Area', 'text'],
+            ['date_of_injury', 'Date of Injury', 'date'],
+            ['recovery_status', 'Recovery Status', 'select', ['Recovered', 'In rehabilitation', 'Ongoing', 'Recurring']],
+            ['rehabilitation_details', 'Rehabilitation Details', 'textarea'],
+        ],
+    ];
+}
+
+function biomech_age_from_dob(string $dob): string
+{
+    if ($dob === '') {
+        return '';
+    }
+    try {
+        $birth = new DateTime($dob);
+        return (string)$birth->diff(new DateTime('today'))->y;
+    } catch (\Throwable $e) {
+        return '';
+    }
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_testing_data'])) {
     $selected = isset($_POST['selected_tests']) && is_array($_POST['selected_tests']) ? array_map('intval', $_POST['selected_tests']) : [];
     $validation_errors = [];
@@ -177,21 +247,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_testing_data']))
         $t3 = trim((string)($_POST['trial_3'][$tid] ?? ''));
         $t4 = trim((string)($_POST['trial_4'][$tid] ?? ''));
         $t5 = trim((string)($_POST['trial_5'][$tid] ?? ''));
+        $t6 = trim((string)($_POST['trial_6'][$tid] ?? ''));
         $fp = trim((string)($_POST['file_path'][$tid] ?? ''));
         $nt = trim((string)($_POST['notes'][$tid] ?? ''));
         $unit = (string)($meta['unit'] ?? '');
         $aggregation = (string)($meta['aggregation'] ?? 'NONE');
         $default_aggregation_method = (string)($meta['aggregation_method'] ?? biomech_default_aggregation_method((string)$meta['category'], (string)($meta['parameter_group'] ?? ''), $aggregation));
         $posted_aggregation_method = strtolower(trim((string)($_POST['aggregation_method'][$tid] ?? $default_aggregation_method)));
-        $aggregation_method = in_array($posted_aggregation_method, ['mean', 'median', 'max', 'min'], true) ? $posted_aggregation_method : $default_aggregation_method;
+        $aggregation_method = in_array($posted_aggregation_method, ['mean', 'median', 'max', 'min', 'sum'], true) ? $posted_aggregation_method : $default_aggregation_method;
         $trial_count = (int)($_POST['trial_count'][$tid] ?? ($meta['trial_count'] ?? 3));
-        $trial_count = max(1, min(5, $trial_count));
+        $trial_count = max(1, min(6, $trial_count));
         if ((string)$meta['data_type'] !== 'Multiple Trials') {
             $trial_count = 1;
         }
+        if (strcasecmp((string)$meta['test_name'], 'Foot Posture Index (FPI-6)') === 0) {
+            $trial_count = 6;
+            $aggregation_method = 'sum';
+        }
         $source_type = $fp !== '' ? 'external' : (trim((string)($_POST['source_type'][$tid] ?? 'manual')) === 'external' ? 'external' : 'manual');
         $file_reference = trim((string)($_POST['source_file_reference'][$tid] ?? $fp));
-        $trials = array_slice([$t1, $t2, $t3, $t4, $t5], 0, $trial_count);
+        $trials = array_slice([$t1, $t2, $t3, $t4, $t5, $t6], 0, $trial_count);
         $min_value = ($meta['min_value'] !== null && $meta['min_value'] !== '') ? (float)$meta['min_value'] : null;
         $max_value = ($meta['max_value'] !== null && $meta['max_value'] !== '') ? (float)$meta['max_value'] : null;
         if ((int)($meta['required'] ?? 0) === 1 && trim(implode('', $trials)) === '') {
@@ -236,8 +311,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_testing_data']))
             'file_reference' => $file_reference,
             'trials' => $structured_trials,
         ], JSON_UNESCAPED_UNICODE);
-        $up = $conn->prepare("INSERT INTO biomech_session_data (case_id, test_catalog_id, trial_1_value, trial_2_value, trial_3_value, trial_4_value, trial_5_value, file_path, notes, unit, aggregation, aggregation_method, trial_count, final_value, source_type, source_file_reference, structured_payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE trial_1_value=VALUES(trial_1_value), trial_2_value=VALUES(trial_2_value), trial_3_value=VALUES(trial_3_value), trial_4_value=VALUES(trial_4_value), trial_5_value=VALUES(trial_5_value), file_path=VALUES(file_path), notes=VALUES(notes), unit=VALUES(unit), aggregation=VALUES(aggregation), aggregation_method=VALUES(aggregation_method), trial_count=VALUES(trial_count), final_value=VALUES(final_value), source_type=VALUES(source_type), source_file_reference=VALUES(source_file_reference), structured_payload=VALUES(structured_payload)");
-        $up->bind_param("iissssssssssissss", $case_id, $tid, $t1, $t2, $t3, $t4, $t5, $fp, $nt, $unit, $aggregation, $aggregation_method, $trial_count, $final_value, $source_type, $file_reference, $structured_payload);
+        $up = $conn->prepare("INSERT INTO biomech_session_data (case_id, test_catalog_id, trial_1_value, trial_2_value, trial_3_value, trial_4_value, trial_5_value, trial_6_value, file_path, notes, unit, aggregation, aggregation_method, trial_count, final_value, source_type, source_file_reference, structured_payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE trial_1_value=VALUES(trial_1_value), trial_2_value=VALUES(trial_2_value), trial_3_value=VALUES(trial_3_value), trial_4_value=VALUES(trial_4_value), trial_5_value=VALUES(trial_5_value), trial_6_value=VALUES(trial_6_value), file_path=VALUES(file_path), notes=VALUES(notes), unit=VALUES(unit), aggregation=VALUES(aggregation), aggregation_method=VALUES(aggregation_method), trial_count=VALUES(trial_count), final_value=VALUES(final_value), source_type=VALUES(source_type), source_file_reference=VALUES(source_file_reference), structured_payload=VALUES(structured_payload)");
+        $up->bind_param("iisssssssssssissss", $case_id, $tid, $t1, $t2, $t3, $t4, $t5, $t6, $fp, $nt, $unit, $aggregation, $aggregation_method, $trial_count, $final_value, $source_type, $file_reference, $structured_payload);
         $up->execute();
         $up->close();
         biomech_replace_assessment_values($conn, $case_id, $meta, $trials, $final_value, $source_type, $file_reference, $aggregation_method);
@@ -394,10 +469,52 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_external_uploa
     }
 }
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_demographic_form'])) {
+    $field_groups = biomech_demographic_fields();
+    $posted = isset($_POST['demographic']) && is_array($_POST['demographic']) ? $_POST['demographic'] : [];
+    $structured = [];
+    $saved_count = 0;
+    $up = $conn->prepare("INSERT INTO biomech_demographic_data (case_id, athlete_id, specialist_id, subcategory, parameter_key, parameter_name, input_type, value, structured_payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE athlete_id=VALUES(athlete_id), specialist_id=VALUES(specialist_id), subcategory=VALUES(subcategory), parameter_name=VALUES(parameter_name), input_type=VALUES(input_type), value=VALUES(value), structured_payload=VALUES(structured_payload), updated_at=NOW()");
+    if ($up) {
+        foreach ($field_groups as $subcategory => $fields) {
+            foreach ($fields as $field) {
+                [$key, $label, $type] = $field;
+                $value = trim((string)($posted[$key] ?? ''));
+                $structured[$subcategory][$key] = [
+                    'parameter' => $label,
+                    'input_type' => $type,
+                    'value' => $value,
+                ];
+                $payload = json_encode([
+                    'case_id' => $case_id,
+                    'athlete_id' => $registration_id,
+                    'specialist_id' => $staff_id,
+                    'subcategory' => $subcategory,
+                    'parameter_key' => $key,
+                    'parameter_name' => $label,
+                    'input_type' => $type,
+                    'value' => $value,
+                ], JSON_UNESCAPED_UNICODE);
+                $up->bind_param("iiissssss", $case_id, $registration_id, $staff_id, $subcategory, $key, $label, $type, $value, $payload);
+                if ($up->execute()) {
+                    $saved_count++;
+                }
+            }
+        }
+        $up->close();
+        $msg = 'Demographic form saved with ' . $saved_count . ' parameters.';
+    } else {
+        $err = 'Could not prepare demographic form storage.';
+    }
+}
+
   if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['send_running_assessment'])) {
+    $requested_form_type = trim((string)($_POST['assessment_form_type'] ?? 'running'));
+    $requested_form_type = $requested_form_type === 'demographic' ? 'demographic' : 'running';
+    $form_label = $requested_form_type === 'demographic' ? 'Demographic Form' : 'Running Assessment Form';
     $to_email = trim((string)($_POST['running_assessment_email'] ?? ($ath['email'] ?? '')));
     if ($to_email === '' || !filter_var($to_email, FILTER_VALIDATE_EMAIL)) {
-      $err = 'Please enter a valid email address to send the running assessment form.';
+      $err = 'Please enter a valid email address to send the selected form.';
     } else {
       try {
         if (function_exists('random_bytes')) {
@@ -408,12 +525,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_external_uploa
       } catch (\Throwable $e) {
         $token = bin2hex(hash('sha256', uniqid((string)$registration_id, true) . microtime(true), true));
       }
-      $assessmentUrl = biomech_build_running_assessment_url($token);
-      $generated_running_assessment_url = $assessmentUrl;
-      $insReq = $conn->prepare("INSERT INTO biomech_runner_assessments (case_id, registration_id, specialist_id, recipient_email, token) VALUES (?, ?, ?, ?, ?)");
+      $assessmentUrl = $requested_form_type === 'demographic'
+        ? biomech_build_demographic_assessment_url($token)
+        : biomech_build_running_assessment_url($token);
+      if ($requested_form_type === 'demographic') {
+        $generated_demographic_assessment_url = $assessmentUrl;
+      } else {
+        $generated_running_assessment_url = $assessmentUrl;
+      }
+      $insReq = $conn->prepare("INSERT INTO biomech_runner_assessments (case_id, registration_id, specialist_id, form_type, recipient_email, token) VALUES (?, ?, ?, ?, ?, ?)");
       if ($insReq) {
         try {
-          $insReq->bind_param('iiiss', $case_id, $registration_id, $staff_id, $to_email, $token);
+          $insReq->bind_param('iiisss', $case_id, $registration_id, $staff_id, $requested_form_type, $to_email, $token);
           $savedReq = $insReq->execute();
           if (!$savedReq) {
             $err = 'Database error: ' . $insReq->error;
@@ -429,11 +552,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_external_uploa
           $safeName = htmlspecialchars($athleteName, ENT_QUOTES, 'UTF-8');
           $safeSpec = htmlspecialchars($spec_name, ENT_QUOTES, 'UTF-8');
           $safeLink = htmlspecialchars($assessmentUrl, ENT_QUOTES, 'UTF-8');
-          $subject = 'Running Assessment Form - ILitMySport';
+          $subject = $form_label . ' - ILitMySport';
           $body = '<div style="font-family:Segoe UI,Arial,sans-serif;color:#1f2937;line-height:1.5">'
             . '<p>Hello ' . $safeName . ',</p>'
-            . '<p>Your biomechanics specialist has requested you to complete your running assessment form.</p>'
-            . '<p><a href="' . $safeLink . '" style="display:inline-block;background:#005af5;color:#fff;text-decoration:none;padding:10px 16px;border-radius:8px;font-weight:700">Open Running Assessment Form</a></p>'
+            . '<p>Your biomechanics specialist has requested you to complete your ' . htmlspecialchars(strtolower($form_label), ENT_QUOTES, 'UTF-8') . '.</p>'
+            . '<p><a href="' . $safeLink . '" style="display:inline-block;background:#005af5;color:#fff;text-decoration:none;padding:10px 16px;border-radius:8px;font-weight:700">Open ' . htmlspecialchars($form_label, ENT_QUOTES, 'UTF-8') . '</a></p>'
             . '<p>If the button does not work, use this link:<br><a href="' . $safeLink . '">' . $safeLink . '</a></p>'
             . '<p>Specialist: ' . $safeSpec . '</p>'
             . '<p style="font-size:12px;color:#64748b">This is an automated message from ILitMySport.</p>'
@@ -455,9 +578,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_external_uploa
           }
 
           if ($mailSent) {
-            $msg = 'Running assessment form link sent to ' . $to_email . '.';
+            $msg = $form_label . ' link sent to ' . $to_email . '.';
           } else {
-            $msg = 'Running assessment form link created for ' . $to_email . '.';
+            $msg = $form_label . ' link created for ' . $to_email . '.';
             if ($err === '') {
               $err = 'Email could not be confirmed from the app, but the personal form link is ready below and can be opened or copied.';
             }
@@ -492,7 +615,8 @@ $sv->close();
 $history_cases = [];
 $hq = $conn->prepare(
     "SELECT bc.id, bc.status, bc.created_at, bc.updated_at, "
-    . "(SELECT COUNT(*) FROM biomech_reports br WHERE br.case_id = bc.id) AS report_count "
+    . "(SELECT COUNT(*) FROM biomech_reports br WHERE br.case_id = bc.id) AS report_count, "
+    . "(SELECT COUNT(*) FROM biomech_demographic_data bdd WHERE bdd.case_id = bc.id) AS demographic_count "
     . "FROM biomech_cases bc WHERE bc.athlete_id = ? AND bc.specialist_id = ? "
     . "ORDER BY bc.created_at DESC LIMIT 50"
 );
@@ -506,7 +630,9 @@ $hq->close();
 
 $latest_running_assessment = null;
 $latest_running_assessment_url = '';
-$ra = $conn->prepare("SELECT id, recipient_email, token, status, sent_at, submitted_at FROM biomech_runner_assessments WHERE case_id = ? AND specialist_id = ? ORDER BY id DESC LIMIT 1");
+$latest_demographic_assessment = null;
+$latest_demographic_assessment_url = '';
+$ra = $conn->prepare("SELECT id, recipient_email, token, status, sent_at, submitted_at FROM biomech_runner_assessments WHERE case_id = ? AND specialist_id = ? AND COALESCE(form_type, 'running') = 'running' ORDER BY id DESC LIMIT 1");
 if ($ra) {
   $ra->bind_param('ii', $case_id, $staff_id);
   $ra->execute();
@@ -516,8 +642,41 @@ if ($ra) {
 if (!empty($latest_running_assessment['token'])) {
   $latest_running_assessment_url = biomech_build_running_assessment_url((string)$latest_running_assessment['token']);
 }
+$da = $conn->prepare("SELECT id, recipient_email, token, status, sent_at, submitted_at FROM biomech_runner_assessments WHERE case_id = ? AND specialist_id = ? AND form_type = 'demographic' ORDER BY id DESC LIMIT 1");
+if ($da) {
+  $da->bind_param('ii', $case_id, $staff_id);
+  $da->execute();
+  $latest_demographic_assessment = $da->get_result()->fetch_assoc() ?: null;
+  $da->close();
+}
+if (!empty($latest_demographic_assessment['token'])) {
+  $latest_demographic_assessment_url = biomech_build_demographic_assessment_url((string)$latest_demographic_assessment['token']);
+}
 
 $external_upload_tests = biomech_external_upload_tests();
+$demographic_fields = biomech_demographic_fields();
+$demographic_saved = [];
+$dg = $conn->prepare("SELECT parameter_key, value FROM biomech_demographic_data WHERE case_id = ? AND athlete_id = ? AND specialist_id = ?");
+if ($dg) {
+    $dg->bind_param("iii", $case_id, $registration_id, $staff_id);
+    $dg->execute();
+    $dgr = $dg->get_result();
+    while ($dgr && ($row = $dgr->fetch_assoc())) {
+        $demographic_saved[(string)$row['parameter_key']] = (string)($row['value'] ?? '');
+    }
+    $dg->close();
+}
+$demographic_defaults = [
+    'name' => (string)($ath['full_name'] ?? ''),
+    'dob' => (string)($ath['dob'] ?? ''),
+    'age' => biomech_age_from_dob((string)($ath['dob'] ?? '')),
+    'gender' => (string)($ath['gender'] ?? ''),
+    'sport' => (string)($ath['sport_type'] ?? ''),
+    'event' => (string)($ath['event'] ?? ''),
+    'dominant_hand' => (string)($ath['dominant_hand'] ?? ''),
+    'dominant_leg' => (string)($ath['dominant_leg'] ?? ''),
+    'date_of_assessment' => date('Y-m-d'),
+];
 $external_uploads = [];
 $eu = $conn->prepare("SELECT id, test_name, file_path, file_reference, original_file_name, source_type, uploaded_at FROM biomech_external_uploads WHERE assessment_id = ? ORDER BY uploaded_at DESC, id DESC");
 if ($eu) {
@@ -614,6 +773,7 @@ $biomech_view_prefix = ($biomech_script_dir === '' || $biomech_script_dir === '.
                 $st = (string)$hc['status'];
                 $is_current = ($hid === $case_id);
                 $rc = (int)($hc['report_count'] ?? 0);
+                $dc = (int)($hc['demographic_count'] ?? 0);
                 $dt = date('M j, Y', strtotime((string)$hc['created_at']));
                 
                 $status_color = 'bg-slate-100 text-slate-600';
@@ -630,6 +790,9 @@ $biomech_view_prefix = ($biomech_script_dir === '' || $biomech_script_dir === '.
                   <?php endif; ?>
                 </div>
                 <p class="text-xs font-bold text-[#0a192f] mb-1"><?php echo $dt; ?></p>
+                <?php if ($dc > 0): ?>
+                  <p class="text-[10px] font-bold text-emerald-700 uppercase tracking-wider"><?php echo $dc; ?> demographic parameters saved</p>
+                <?php endif; ?>
                 
                 <div class="mt-3">
                   <?php if ($st === 'Completed' && $rc > 0):
@@ -638,6 +801,8 @@ $biomech_view_prefix = ($biomech_script_dir === '' || $biomech_script_dir === '.
                     <a href="<?php echo htmlspecialchars($view_report_href, ENT_QUOTES, 'UTF-8'); ?>" class="w-full inline-block text-center py-2 rounded-xl bg-[#005af5] text-white text-xs font-bold shadow-sm shadow-blue-200 hover:bg-blue-700 transition">View Report</a>
                   <?php elseif ($st === 'Analysis' || $st === 'Interpretation'): ?>
                     <a href="biomech_analysis.php?case_id=<?php echo $hid; ?>" class="w-full inline-block text-center py-2 rounded-xl border border-slate-200 text-slate-600 text-xs font-bold hover:bg-slate-50 transition">Open Analysis</a>
+                  <?php elseif ($is_current && !empty($latest_demographic_assessment) && (string)$latest_demographic_assessment['status'] === 'Submitted'): ?>
+                    <a href="biomech_demographic_form.php?request_id=<?php echo (int)$latest_demographic_assessment['id']; ?>" class="w-full inline-block text-center py-2 rounded-xl border border-emerald-200 text-emerald-700 text-xs font-bold hover:bg-emerald-50 transition">View Demographics</a>
                   <?php endif; ?>
                 </div>
               </div>
@@ -653,39 +818,45 @@ $biomech_view_prefix = ($biomech_script_dir === '' || $biomech_script_dir === '.
         <section class="glass-panel rounded-3xl overflow-hidden md:col-span-2">
           <div class="p-6 border-b border-slate-100 bg-gradient-to-r from-indigo-50/60 to-transparent flex items-center justify-between gap-4">
             <div>
-              <h2 class="text-xl font-bold text-[#0a192f]">Running Assessment Form</h2>
-              <p class="text-sm text-slate-500 mt-1">Send to athlete email and track submission status.</p>
+              <h2 class="text-xl font-bold text-[#0a192f]">Assessment Forms</h2>
+              <p class="text-sm text-slate-500 mt-1">Send athlete forms or edit case-linked demographic parameters.</p>
             </div>
-            <?php if (!empty($latest_running_assessment) && (string)$latest_running_assessment['status'] === 'Submitted'): ?>
-              <a href="ruuning_assessment.php?request_id=<?php echo (int)$latest_running_assessment['id']; ?>" class="px-5 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-sm">View Form</a>
-            <?php endif; ?>
+            <div class="flex flex-col sm:flex-row sm:items-center gap-3">
+              <select id="assessmentFormSelect" name="assessment_form_type" form="sendAssessmentForm" class="rounded-2xl border-slate-200 bg-white px-4 py-3 text-sm font-bold focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition outline-none">
+                <option value="running">Running Assessment Form</option>
+                <option value="demographic">Demographic Form</option>
+              </select>
+              <?php if (!empty($latest_running_assessment) && (string)$latest_running_assessment['status'] === 'Submitted'): ?>
+                <a href="ruuning_assessment.php?request_id=<?php echo (int)$latest_running_assessment['id']; ?>" data-assessment-view="running" class="px-5 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-sm">View Response</a>
+              <?php endif; ?>
+              <?php if (!empty($latest_demographic_assessment) && (string)$latest_demographic_assessment['status'] === 'Submitted'): ?>
+                <a href="biomech_demographic_form.php?request_id=<?php echo (int)$latest_demographic_assessment['id']; ?>" data-assessment-view="demographic" class="px-5 py-2.5 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold shadow-sm">View Response</a>
+              <?php endif; ?>
+            </div>
           </div>
-          <div class="p-6 grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
-            <?php if (!empty($latest_running_assessment) && (string)$latest_running_assessment['status'] === 'Submitted'): ?>
-              <div class="md:col-span-2 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 flex items-center justify-between gap-3">
-                <div>
-                  <p class="text-sm font-bold text-emerald-800">Assessment submitted by athlete</p>
-                  <p class="text-xs text-emerald-700 mt-1">Use View Form to review submitted responses.</p>
-                </div>
-                <a href="ruuning_assessment.php?request_id=<?php echo (int)$latest_running_assessment['id']; ?>" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black">View Form</a>
+          <div id="runningAssessmentPanel" class="p-6 grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+            <form id="sendAssessmentForm" method="post" class="md:col-span-2 grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+              <input type="hidden" name="registration_id" value="<?php echo (int)$registration_id; ?>">
+              <div class="sm:col-span-2">
+                <label class="text-[10px] font-bold text-slate-400 uppercase tracking-widest ml-1">Send selected form to athlete email</label>
+                <input type="email" name="running_assessment_email" value="<?php echo htmlspecialchars((string)($ath['email'] ?? ($latest_running_assessment['recipient_email'] ?? ($latest_demographic_assessment['recipient_email'] ?? ''))), ENT_QUOTES, 'UTF-8'); ?>" class="w-full rounded-2xl border-slate-200 bg-white px-4 py-3 text-sm font-medium focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition outline-none" placeholder="athlete@email.com" required>
               </div>
-            <?php else: ?>
-              <form method="post" class="md:col-span-2 grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
-                <input type="hidden" name="registration_id" value="<?php echo (int)$registration_id; ?>">
-                <div class="sm:col-span-2">
-                  <label class="text-[10px] font-bold text-slate-400 uppercase tracking-widest ml-1">Send assessment to email</label>
-                  <input type="email" name="running_assessment_email" value="<?php echo htmlspecialchars((string)($ath['email'] ?? ($latest_running_assessment['recipient_email'] ?? '')), ENT_QUOTES, 'UTF-8'); ?>" class="w-full rounded-2xl border-slate-200 bg-white px-4 py-3 text-sm font-medium focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition outline-none" placeholder="athlete@email.com" required>
-                </div>
-                <button type="submit" name="send_running_assessment" value="1" class="px-5 py-3 rounded-2xl bg-[#005af5] hover:bg-blue-700 text-white text-sm font-black shadow-sm">Send Form</button>
-              </form>
-            <?php endif; ?>
-            <div class="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-600">
-              <p><span class="font-bold text-slate-700">Status:</span> <?php echo htmlspecialchars((string)($latest_running_assessment['status'] ?? 'Not sent')); ?></p>
+              <button type="submit" name="send_running_assessment" value="1" id="sendAssessmentButton" class="px-5 py-3 rounded-2xl bg-[#005af5] hover:bg-blue-700 text-white text-sm font-black shadow-sm">Send Running Form</button>
+            </form>
+            <div data-assessment-status="running" class="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-600">
+              <p class="font-black text-slate-700">Running Form</p>
+              <p class="mt-1"><span class="font-bold text-slate-700">Status:</span> <?php echo htmlspecialchars((string)($latest_running_assessment['status'] ?? 'Not sent')); ?></p>
               <p class="mt-1"><span class="font-bold text-slate-700">Sent:</span> <?php echo !empty($latest_running_assessment['sent_at']) ? htmlspecialchars((string)$latest_running_assessment['sent_at']) : '—'; ?></p>
               <p class="mt-1"><span class="font-bold text-slate-700">Submitted:</span> <?php echo !empty($latest_running_assessment['submitted_at']) ? htmlspecialchars((string)$latest_running_assessment['submitted_at']) : '—'; ?></p>
             </div>
+            <div data-assessment-status="demographic" class="md:col-span-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-600">
+              <p class="font-black text-slate-700">Demographic Form</p>
+              <p class="mt-1"><span class="font-bold text-slate-700">Status:</span> <?php echo htmlspecialchars((string)($latest_demographic_assessment['status'] ?? 'Not sent')); ?></p>
+              <p class="mt-1"><span class="font-bold text-slate-700">Sent:</span> <?php echo !empty($latest_demographic_assessment['sent_at']) ? htmlspecialchars((string)$latest_demographic_assessment['sent_at']) : 'â€”'; ?></p>
+              <p class="mt-1"><span class="font-bold text-slate-700">Submitted:</span> <?php echo !empty($latest_demographic_assessment['submitted_at']) ? htmlspecialchars((string)$latest_demographic_assessment['submitted_at']) : 'â€”'; ?></p>
+            </div>
             <?php if ($latest_running_assessment_url !== ''): ?>
-              <div class="md:col-span-3 rounded-2xl border border-blue-200 bg-blue-50/80 p-4">
+              <div data-assessment-link="running" class="md:col-span-3 rounded-2xl border border-blue-200 bg-blue-50/80 p-4">
                 <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                   <div>
                     <p class="text-sm font-bold text-blue-900">Personal running assessment link</p>
@@ -699,6 +870,64 @@ $biomech_view_prefix = ($biomech_script_dir === '' || $biomech_script_dir === '.
                 <p class="mt-3 break-all rounded-xl bg-white/80 px-3 py-2 text-[11px] text-slate-700"><?php echo htmlspecialchars($latest_running_assessment_url, ENT_QUOTES, 'UTF-8'); ?></p>
               </div>
             <?php endif; ?>
+            <?php if ($latest_demographic_assessment_url !== ''): ?>
+              <div data-assessment-link="demographic" class="md:col-span-3 rounded-2xl border border-emerald-200 bg-emerald-50/80 p-4">
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                  <div>
+                    <p class="text-sm font-bold text-emerald-900">Personal demographic form link</p>
+                    <p class="text-xs text-emerald-700 mt-1">This link opens the athlete demographic form directly.</p>
+                  </div>
+                  <div class="flex gap-2">
+                    <a href="<?php echo htmlspecialchars($latest_demographic_assessment_url, ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener noreferrer" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black text-center">Open Link</a>
+                    <button type="button" class="px-4 py-2 rounded-xl border border-emerald-200 bg-white text-emerald-700 text-xs font-black" data-copy-running-link="<?php echo htmlspecialchars($latest_demographic_assessment_url, ENT_QUOTES, 'UTF-8'); ?>">Copy Link</button>
+                  </div>
+                </div>
+                <p class="mt-3 break-all rounded-xl bg-white/80 px-3 py-2 text-[11px] text-slate-700"><?php echo htmlspecialchars($latest_demographic_assessment_url, ENT_QUOTES, 'UTF-8'); ?></p>
+              </div>
+            <?php endif; ?>
+          </div>
+          <span id="demographic" class="sr-only">Demographic Form</span>
+          <div id="demographicFormPanel" class="hidden p-6">
+            <form method="post" class="space-y-4">
+              <input type="hidden" name="registration_id" value="<?php echo (int)$registration_id; ?>">
+              <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <?php foreach ($demographic_fields as $subcategory => $fields): ?>
+                  <details class="rounded-2xl border border-slate-100 bg-white overflow-hidden" open>
+                    <summary class="cursor-pointer select-none px-5 py-4 bg-slate-50 border-b border-slate-100">
+                      <span class="text-sm font-black text-[#0a192f]"><?php echo htmlspecialchars($subcategory, ENT_QUOTES, 'UTF-8'); ?></span>
+                    </summary>
+                    <div class="p-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <?php foreach ($fields as $field):
+                          [$key, $label, $type] = $field;
+                          $options = $field[3] ?? [];
+                          $value = array_key_exists($key, $demographic_saved) ? $demographic_saved[$key] : (string)($demographic_defaults[$key] ?? '');
+                          $common_class = 'w-full rounded-2xl border-slate-200 bg-slate-50 px-4 py-3 text-sm font-medium focus:bg-white focus:ring-4 focus:ring-blue-500/10 transition outline-none';
+                          $wrap_class = $type === 'textarea' ? 'sm:col-span-2 space-y-1.5' : 'space-y-1.5';
+                      ?>
+                        <div class="<?php echo $wrap_class; ?>">
+                          <label class="text-[10px] font-bold text-slate-400 uppercase tracking-widest ml-1"><?php echo htmlspecialchars($label, ENT_QUOTES, 'UTF-8'); ?></label>
+                          <?php if ($type === 'select'): ?>
+                            <select name="demographic[<?php echo htmlspecialchars($key, ENT_QUOTES, 'UTF-8'); ?>]" class="<?php echo $common_class; ?>">
+                              <option value="">Select</option>
+                              <?php foreach ($options as $option): ?>
+                                <option value="<?php echo htmlspecialchars((string)$option, ENT_QUOTES, 'UTF-8'); ?>" <?php echo ((string)$option === $value) ? 'selected' : ''; ?>><?php echo htmlspecialchars((string)$option, ENT_QUOTES, 'UTF-8'); ?></option>
+                              <?php endforeach; ?>
+                            </select>
+                          <?php elseif ($type === 'textarea'): ?>
+                            <textarea name="demographic[<?php echo htmlspecialchars($key, ENT_QUOTES, 'UTF-8'); ?>]" rows="3" class="<?php echo $common_class; ?> resize-none"><?php echo htmlspecialchars($value, ENT_QUOTES, 'UTF-8'); ?></textarea>
+                          <?php else: ?>
+                            <input type="<?php echo htmlspecialchars($type, ENT_QUOTES, 'UTF-8'); ?>" name="demographic[<?php echo htmlspecialchars($key, ENT_QUOTES, 'UTF-8'); ?>]" value="<?php echo htmlspecialchars($value, ENT_QUOTES, 'UTF-8'); ?>" <?php echo $key === 'personal_best_time' ? 'placeholder="mm:ss"' : ''; ?> class="<?php echo $common_class; ?>">
+                          <?php endif; ?>
+                        </div>
+                      <?php endforeach; ?>
+                    </div>
+                  </details>
+                <?php endforeach; ?>
+              </div>
+              <div class="flex justify-end pt-2">
+                <button type="submit" name="save_demographic_form" value="1" class="px-8 py-3 rounded-2xl bg-[#005af5] hover:bg-blue-700 text-white text-sm font-black shadow-sm">Save Demographic Form</button>
+              </div>
+            </form>
           </div>
         </section>
 
@@ -860,7 +1089,17 @@ const catalog = <?php echo json_encode($catalog, JSON_UNESCAPED_UNICODE); ?>;
 const saved = <?php echo json_encode($saved, JSON_UNESCAPED_UNICODE); ?>;
 const caseId = <?php echo (int)$case_id; ?>;
 const CATEGORY_ORDER = ['History & Demographics','Anthropometry','Posture','Mobility & Flexibility','Balance','Power','Strength','Speed','Agility','Endurance','Movement Analysis'];
+const FPI6_TEST_NAME = 'Foot Posture Index (FPI-6)';
+const FPI6_CRITERIA = [
+  'Talar head palpation',
+  'Supra/infra malleolar curvature',
+  'Calcaneal frontal plane position',
+  'Talonavicular prominence',
+  'Medial longitudinal arch congruence',
+  'Forefoot abduction/adduction'
+];
 const externalUploadTests = <?php echo json_encode($external_upload_tests, JSON_UNESCAPED_UNICODE); ?>;
+const initialAssessmentForm = <?php echo json_encode((isset($_POST['save_demographic_form']) || (($_POST['assessment_form_type'] ?? '') === 'demographic')) ? 'demographic' : 'running'); ?>;
 
 function escAttr(v) {
   if (v == null) return '';
@@ -875,6 +1114,37 @@ const catSel = document.getElementById('categorySelect');
 const testsWrap = document.getElementById('testsWrap');
 const matrixRows = document.getElementById('matrixRows');
 const activeTestsCounter = document.getElementById('activeTestsCounter');
+const assessmentFormSelect = document.getElementById('assessmentFormSelect');
+const sendAssessmentButton = document.getElementById('sendAssessmentButton');
+const runningAssessmentPanel = document.getElementById('runningAssessmentPanel');
+const demographicFormPanel = document.getElementById('demographicFormPanel');
+
+function syncAssessmentFormPanel() {
+  const selected = assessmentFormSelect ? assessmentFormSelect.value : 'running';
+  if (runningAssessmentPanel) runningAssessmentPanel.classList.remove('hidden');
+  if (demographicFormPanel) demographicFormPanel.classList.add('hidden');
+  if (sendAssessmentButton) sendAssessmentButton.textContent = selected === 'demographic' ? 'Send Demographic Form' : 'Send Running Form';
+  document.querySelectorAll('[data-assessment-status]').forEach(panel => {
+    panel.classList.toggle('hidden', panel.getAttribute('data-assessment-status') !== selected);
+  });
+  document.querySelectorAll('[data-assessment-link]').forEach(panel => {
+    panel.classList.toggle('hidden', panel.getAttribute('data-assessment-link') !== selected);
+  });
+  document.querySelectorAll('[data-assessment-view]').forEach(link => {
+    link.classList.toggle('hidden', link.getAttribute('data-assessment-view') !== selected);
+  });
+}
+if (assessmentFormSelect) {
+  assessmentFormSelect.value = window.location.hash === '#demographic' ? 'demographic' : initialAssessmentForm;
+  assessmentFormSelect.addEventListener('change', syncAssessmentFormPanel);
+  window.addEventListener('hashchange', () => {
+    if (window.location.hash === '#demographic') {
+      assessmentFormSelect.value = 'demographic';
+      syncAssessmentFormPanel();
+    }
+  });
+  syncAssessmentFormPanel();
+}
 
 const byCat = {};
 catalog.filter(t => CATEGORY_ORDER.includes(t.category)).forEach(t=>{ if(!byCat[t.category]) byCat[t.category]=[]; byCat[t.category].push(t); });
@@ -890,6 +1160,7 @@ function calcFinal(values, aggregation) {
   if (!nums.length) return values.find(v => String(v || '').trim() !== '') || '';
   const method = String(aggregation || '').toLowerCase();
   if (method === 'avg' || method === 'mean') return (nums.reduce((a,b)=>a+b,0) / nums.length).toFixed(3).replace(/\.?0+$/, '');
+  if (method === 'sum') return nums.reduce((a,b)=>a+b,0).toFixed(3).replace(/\.?0+$/, '');
   if (method === 'median') {
     const sorted = nums.slice().sort((a,b) => a - b);
     const mid = Math.floor(sorted.length / 2);
@@ -906,7 +1177,19 @@ function aggregationLabel(aggregation) {
   if (method === 'median') return 'Median';
   if (method === 'max') return 'Max';
   if (method === 'min') return 'Min';
+  if (method === 'sum') return 'Sum';
   return 'Single Value';
+}
+
+function footTypeMeta(score) {
+  const n = cleanNumber(score);
+  if (n === null) return { label: '', className: 'hidden' };
+  if (n >= 0 && n <= 5) return { label: 'Neutral', className: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
+  if (n >= 6 && n <= 9) return { label: 'Slight Pronation', className: 'bg-orange-50 text-orange-700 border-orange-200' };
+  if (n >= 10) return { label: 'Increased Pronation', className: 'bg-red-50 text-red-700 border-red-200' };
+  if (n <= -1 && n >= -4) return { label: 'Slight Supination', className: 'bg-orange-50 text-orange-700 border-orange-200' };
+  if (n <= -5) return { label: 'Increased Supination', className: 'bg-red-50 text-red-700 border-red-200' };
+  return { label: '', className: 'hidden' };
 }
 
 function buildSelector(cat){
@@ -981,12 +1264,15 @@ function rowHtmlDynamic(t){
   const fpLabel = fp.split('/').pop() || 'Click to select file';
   const isMulti = t.data_type === 'Multiple Trials';
   const isFileOnly = t.data_type === 'File Upload';
-  const aggregation = s.aggregation_method || t.aggregation_method || 'mean';
+  const isFpi6 = String(t.test_name || '').includes('FPI-6');
+  const aggregation = isFpi6 ? 'sum' : (s.aggregation_method || t.aggregation_method || 'mean');
   const unit = t.unit || '';
   const savedTrialCount = parseInt(s.trial_count || t.trial_count || 3, 10);
-  const trialCount = isMulti ? Math.max(1, Math.min(5, savedTrialCount || 3)) : 1;
-  const savedValues = [s.trial_1_value || '', s.trial_2_value || '', s.trial_3_value || '', s.trial_4_value || '', s.trial_5_value || ''];
+  const maxTrialCount = isFpi6 ? 6 : 6;
+  const trialCount = isMulti ? (isFpi6 ? 6 : Math.max(1, Math.min(maxTrialCount, savedTrialCount || 3))) : 1;
+  const savedValues = [s.trial_1_value || '', s.trial_2_value || '', s.trial_3_value || '', s.trial_4_value || '', s.trial_5_value || '', s.trial_6_value || ''];
   const finalValue = s.final_value || calcFinal(savedValues.slice(0, trialCount), aggregation);
+  const footType = isFpi6 ? footTypeMeta(finalValue) : null;
   const min = t.min_value !== null && t.min_value !== undefined ? `min="${escAttr(t.min_value)}"` : '';
   const max = t.max_value !== null && t.max_value !== undefined ? `max="${escAttr(t.max_value)}"` : '';
   const numericType = unit && unit !== 'RPE' ? 'number' : 'text';
@@ -995,19 +1281,20 @@ function rowHtmlDynamic(t){
     <div class="mb-4 flex flex-wrap items-end gap-3">
       <div class="space-y-1.5">
         <label class="text-[10px] font-bold text-slate-400 uppercase ml-1">Trial Count</label>
-        <input type="number" min="1" max="5" name="trial_count[${t.id}]" id="trial_count_${t.id}" value="${trialCount}" data-trial-count="${t.id}" class="w-24 rounded-2xl border-slate-200 bg-slate-50 px-4 py-3 text-sm font-bold focus:bg-white focus:ring-4 focus:ring-blue-500/10 transition outline-none">
+        <input type="number" min="${isFpi6 ? '6' : '1'}" max="${maxTrialCount}" name="trial_count[${t.id}]" id="trial_count_${t.id}" value="${trialCount}" data-trial-count="${t.id}" ${isFpi6 ? 'readonly' : ''} class="w-24 rounded-2xl border-slate-200 bg-slate-50 px-4 py-3 text-sm font-bold focus:bg-white focus:ring-4 focus:ring-blue-500/10 transition outline-none">
       </div>
       <div class="space-y-1.5">
         <label class="text-[10px] font-bold text-slate-400 uppercase ml-1">Aggregation Method</label>
-        <select name="aggregation_method[${t.id}]" id="aggregation_${t.id}" data-aggregation-select="${t.id}" class="rounded-2xl border-slate-200 bg-slate-50 px-4 py-3 text-sm font-bold focus:bg-white focus:ring-4 focus:ring-blue-500/10 transition outline-none">
-          ${['mean','median','max','min'].map(method => `<option value="${method}" ${method === aggregation ? 'selected' : ''}>${method}</option>`).join('')}
+        <select name="aggregation_method[${t.id}]" id="aggregation_${t.id}" data-aggregation-select="${t.id}" ${isFpi6 ? 'disabled' : ''} class="rounded-2xl border-slate-200 bg-slate-50 px-4 py-3 text-sm font-bold focus:bg-white focus:ring-4 focus:ring-blue-500/10 transition outline-none">
+          ${['mean','median','max','min','sum'].map(method => `<option value="${method}" ${method === aggregation ? 'selected' : ''}>${method}</option>`).join('')}
         </select>
+        ${isFpi6 ? `<input type="hidden" name="aggregation_method[${t.id}]" value="sum">` : ''}
       </div>
     </div>
-    <div class="grid grid-cols-1 md:grid-cols-5 gap-4">
-      ${[1,2,3,4,5].map(i => `<div class="space-y-1.5" data-trial-slot="${t.id}" data-trial-index="${i}" ${i > trialCount ? 'style="display:none"' : ''}>
-        <label class="text-[10px] font-bold text-slate-400 uppercase ml-1">Trial ${i}${unit ? ' (' + escHtml(unit) + ')' : ''}</label>
-        <input type="${numericType}" inputmode="${inputMode}" step="any" ${min} ${max} data-trial-input="${t.id}" name="trial_${i}[${t.id}]" value="${escAttr(s['trial_' + i + '_value']||'')}" placeholder="0.00" class="w-full rounded-2xl border-slate-200 bg-slate-50 px-4 py-3 text-sm font-bold focus:bg-white focus:ring-4 focus:ring-blue-500/10 transition outline-none">
+    <div class="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-6 gap-4">
+      ${[1,2,3,4,5,6].map(i => `<div class="space-y-1.5" data-trial-slot="${t.id}" data-trial-index="${i}" ${i > trialCount ? 'style="display:none"' : ''}>
+        <label class="text-[10px] font-bold text-slate-400 uppercase ml-1">${isFpi6 ? escHtml(FPI6_CRITERIA[i - 1]) : 'Trial ' + i}${unit && !isFpi6 ? ' (' + escHtml(unit) + ')' : ''}</label>
+        <input type="${numericType}" inputmode="${inputMode}" step="any" ${min} ${max} data-trial-input="${t.id}" name="trial_${i}[${t.id}]" value="${escAttr(s['trial_' + i + '_value']||'')}" placeholder="${isFpi6 ? '-2 to +2' : '0.00'}" class="w-full rounded-2xl border-slate-200 bg-slate-50 px-4 py-3 text-sm font-bold focus:bg-white focus:ring-4 focus:ring-blue-500/10 transition outline-none">
       </div>`).join('')}
     </div>` : `
     <div class="grid grid-cols-1 gap-4">
@@ -1020,6 +1307,7 @@ function rowHtmlDynamic(t){
         <input type="hidden" name="trial_3[${t.id}]" value="">
         <input type="hidden" name="trial_4[${t.id}]" value="">
         <input type="hidden" name="trial_5[${t.id}]" value="">
+        <input type="hidden" name="trial_6[${t.id}]" value="">
       </div>
     </div>`;
   return `<div id="row_${t.id}" class="group rounded-3xl border border-slate-100 bg-white p-6 hover:border-blue-100 hover:shadow-xl hover:shadow-blue-900/5 transition duration-300">
@@ -1034,6 +1322,7 @@ function rowHtmlDynamic(t){
        <div class="text-right min-w-[120px]">
          <p class="text-[10px] font-black uppercase tracking-widest text-slate-400">${aggregationLabel(aggregation)}</p>
          <p class="text-lg font-black text-[#0a192f]"><span id="final_${t.id}">${escHtml(finalValue)}</span>${unit ? ' <span class="text-xs text-slate-400">' + escHtml(unit) + '</span>' : ''}</p>
+         ${isFpi6 ? `<span id="foot_type_${t.id}" class="mt-1 inline-flex items-center rounded-full border px-2.5 py-1 text-[10px] font-black uppercase tracking-wider ${escAttr(footType.className)}">${escHtml(footType.label)}</span>` : ''}
        </div>
     </div>
     ${trialInputs}
@@ -1083,18 +1372,26 @@ function toggleRow(t, on){
 function bindCalculation(t) {
   const inputs = Array.from(document.querySelectorAll(`[data-trial-input="${t.id}"]`));
   const finalEl = document.getElementById('final_' + t.id);
+  const footTypeEl = document.getElementById('foot_type_' + t.id);
   const countInput = document.getElementById('trial_count_' + t.id);
   const aggregationSelect = document.getElementById('aggregation_' + t.id);
   const update = () => {
     if (!finalEl) return;
-    const trialCount = countInput ? Math.max(1, Math.min(5, parseInt(countInput.value || '3', 10) || 3)) : inputs.length;
+    const isFpi6 = String(t.test_name || '').includes('FPI-6');
+    const trialCount = countInput ? (isFpi6 ? 6 : Math.max(1, Math.min(6, parseInt(countInput.value || '3', 10) || 3))) : inputs.length;
     if (countInput) countInput.value = String(trialCount);
     document.querySelectorAll(`[data-trial-slot="${t.id}"]`).forEach(slot => {
       const idx = parseInt(slot.getAttribute('data-trial-index') || '1', 10);
       slot.style.display = idx <= trialCount ? '' : 'none';
     });
-    const method = aggregationSelect ? aggregationSelect.value : (t.aggregation_method || 'mean');
-    finalEl.textContent = calcFinal(inputs.slice(0, trialCount).map(input => input.value), method);
+    const method = isFpi6 ? 'sum' : (aggregationSelect ? aggregationSelect.value : (t.aggregation_method || 'mean'));
+    const finalValue = calcFinal(inputs.slice(0, trialCount).map(input => input.value), method);
+    finalEl.textContent = finalValue;
+    if (footTypeEl && String(t.test_name || '').includes('FPI-6')) {
+      const meta = footTypeMeta(finalValue);
+      footTypeEl.textContent = meta.label;
+      footTypeEl.className = `mt-1 inline-flex items-center rounded-full border px-2.5 py-1 text-[10px] font-black uppercase tracking-wider ${meta.className}`;
+    }
   };
   inputs.forEach(input => input.addEventListener('input', update));
   if (countInput) countInput.addEventListener('input', update);
@@ -1130,7 +1427,7 @@ function bindUpload(testId){
         const countInput = document.getElementById('trial_count_' + testId);
         if (countInput) {
           const currentCount = parseInt(countInput.value || '3', 10) || 3;
-          countInput.value = String(Math.max(currentCount, Math.min(5, values.length)));
+          countInput.value = String(Math.max(currentCount, Math.min(6, values.length)));
         }
         trialInputs.forEach((el, idx) => {
           if (values[idx] !== undefined) el.value = values[idx];

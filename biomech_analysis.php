@@ -49,6 +49,48 @@ if (!$case) {
 }
 
 $analysis_json = []; $interpret_json = []; $msg = '';
+$fpi6_bridge = null;
+
+function biomech_fpi6_category($value): string
+{
+    if ($value >= 0 && $value <= 5) {
+        return 'Neutral';
+    }
+    if ($value >= 6 && $value <= 9) {
+        return 'Slightly Pronated';
+    }
+    if ($value >= 10 && $value <= 12) {
+        return 'Increased Pronation';
+    }
+    if ($value >= -4 && $value <= -1) {
+        return 'Slight Supination';
+    }
+    if ($value >= -12 && $value <= -5) {
+        return 'Increased Supination';
+    }
+    return 'Outside FPI-6 range';
+}
+
+$fpi = $conn->prepare("
+    SELECT bsd.final_value
+    FROM biomech_session_data bsd
+    INNER JOIN biomech_test_catalog btc ON btc.id = bsd.test_catalog_id
+    WHERE bsd.case_id = ? AND btc.test_name = 'Foot Posture Index (FPI-6)'
+    LIMIT 1
+");
+if ($fpi) {
+    $fpi->bind_param("i", $case_id);
+    $fpi->execute();
+    $fpi_row = $fpi->get_result()->fetch_assoc();
+    $fpi->close();
+    if ($fpi_row && is_numeric($fpi_row['final_value'])) {
+        $fpi_score = (float)$fpi_row['final_value'];
+        $fpi6_bridge = [
+            'score' => rtrim(rtrim(number_format($fpi_score, 3, '.', ''), '0'), '.'),
+            'category' => biomech_fpi6_category($fpi_score),
+        ];
+    }
+}
 $g = $conn->prepare("SELECT analysis_json, interpretation_json FROM biomech_case_analysis WHERE case_id=? LIMIT 1");
 $g->bind_param("i", $case_id);
 $g->execute();
@@ -139,6 +181,23 @@ $conn->close();
 
   <form method="post" class="space-y-8">
     <input type="hidden" name="case_id" value="<?php echo (int)$case_id; ?>">
+
+    <?php if ($fpi6_bridge): ?>
+      <section class="glass-panel rounded-3xl overflow-hidden shadow-sm">
+        <div class="p-6 flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <p class="text-[10px] font-black uppercase tracking-widest text-slate-400">FPI-6 Clinical Classification</p>
+            <h2 class="text-xl font-black text-[#0a192f] mt-1">
+              <?php echo htmlspecialchars($fpi6_bridge['category']); ?>
+            </h2>
+          </div>
+          <div class="px-5 py-3 rounded-2xl bg-white border border-slate-200 text-right">
+            <p class="text-[10px] font-black uppercase tracking-widest text-slate-400">Total Score</p>
+            <p class="text-2xl font-black text-[#005af5]"><?php echo htmlspecialchars($fpi6_bridge['score']); ?></p>
+          </div>
+        </div>
+      </section>
+    <?php endif; ?>
 
     <!-- Analysis Section -->
     <section class="glass-panel rounded-3xl overflow-hidden shadow-sm">
