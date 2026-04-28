@@ -5,6 +5,9 @@
  */
 $it_nav_active = $it_nav_active ?? '';
 $it_on_dashboard = !empty($it_on_dashboard);
+$it_page = (string)($_GET['page'] ?? '');
+$it_dashboard_href = 'it_main_dashboard.php';
+$it_project_href = $it_dashboard_href . '?page=projects';
 
 $it_pending_report_requests = 0;
 $it_pending_tickets = 0;
@@ -79,6 +82,7 @@ function it_nav_tab($label, $tab_id, $is_active, $icon = '') {
 
     <nav class="p-6 space-y-1.5 flex-1 min-h-0 overflow-y-auto custom-scrollbar">
         <p class="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] px-4 mb-2">Overview</p>
+        <?php it_nav_link('Project Module', $it_project_href, $it_page === 'projects', 'Project'); ?>
         <?php it_nav_link('Dashboard', 'it_main_dashboard.php', $it_nav_active === 'overview', '📈'); ?>
         
         <?php

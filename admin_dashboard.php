@@ -594,7 +594,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
         class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0">
     </div>
 
-    <?php $nav_active = 'dashboard';
+    <?php $is_project_module_page = (($_GET['page'] ?? '') === 'projects'); $nav_active = $is_project_module_page ? 'projects' : 'dashboard';
     include __DIR__ . '/includes/admin_sidebar.php'; ?>
 
     <main class="flex-1 flex flex-col overflow-hidden">
@@ -651,6 +651,9 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
         </header>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8">
+            <?php if ($is_project_module_page): ?>
+                <?php include __DIR__ . '/project_module/project_router.php'; ?>
+            <?php else: ?>
 
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
                 <div
@@ -1340,6 +1343,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                 </div>
             </div>
 
+            <?php endif; ?>
         </div>
 
         <div id="scheduleModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true">

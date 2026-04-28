@@ -555,11 +555,15 @@ $page_title = 'Centre Head';
 </head>
 <body class="antialiased flex h-screen min-h-0 overflow-hidden">
     <?php
-    $nav_active = 'dashboard';
+    $is_project_module_page = (($_GET['page'] ?? '') === 'projects');
+    $nav_active = $is_project_module_page ? 'projects' : 'dashboard';
     include __DIR__ . '/includes/centre_head_context_sidebar.php';
     ?>
     <main class="flex-1 flex flex-col min-w-0 min-h-0 overflow-y-auto" style="background:#f1f5f9;">
     <div class="max-w-7xl mx-auto px-4 md:px-8 py-6 md:py-8 w-full">
+        <?php if ($is_project_module_page): ?>
+            <?php include __DIR__ . '/project_module/project_router.php'; ?>
+        <?php else: ?>
 
         <!-- Page header -->
         <header class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-8 pb-6 border-b border-slate-200">
@@ -827,6 +831,7 @@ $page_title = 'Centre Head';
         <p class="text-center text-slate-400 text-xs pb-8">
             <a href="login.html" class="underline hover:text-blue-600 transition-colors">Logout</a>
         </p>
+        <?php endif; ?>
     </div>
     </main>
     <?php include __DIR__ . '/includes/staff_attendance_detail_modal.php'; ?>

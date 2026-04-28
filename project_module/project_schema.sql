@@ -1,0 +1,88 @@
+CREATE TABLE IF NOT EXISTS projects (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    project_name VARCHAR(255) NOT NULL,
+    project_code VARCHAR(80) NOT NULL,
+    project_lead_user_id INT NULL,
+    specialist_budget INT NOT NULL DEFAULT 0,
+    intern_budget INT NOT NULL DEFAULT 0,
+    signoff_status ENUM('Pending', 'Completed') NOT NULL DEFAULT 'Pending',
+    signed_off_by_user_id INT NULL,
+    signed_off_at DATETIME NULL,
+    created_by_user_id INT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_projects_code (project_code),
+    KEY idx_projects_lead (project_lead_user_id),
+    CONSTRAINT fk_projects_lead_user FOREIGN KEY (project_lead_user_id) REFERENCES users(id) ON DELETE SET NULL,
+    CONSTRAINT fk_projects_created_by FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE CASCADE,
+    CONSTRAINT fk_projects_signed_by FOREIGN KEY (signed_off_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS project_subgroups (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    project_id INT NOT NULL,
+    parent_id INT NULL,
+    subgroup_level TINYINT NOT NULL,
+    subgroup_name VARCHAR(255) NOT NULL,
+    is_feeder_level TINYINT(1) NOT NULL DEFAULT 0,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_subgroups_project (project_id),
+    KEY idx_subgroups_parent (parent_id),
+    CONSTRAINT fk_project_subgroups_project FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
+    CONSTRAINT fk_project_subgroups_parent FOREIGN KEY (parent_id) REFERENCES project_subgroups(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS project_roles (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    role_code ENUM('PM', 'PL') NOT NULL,
+    is_active TINYINT(1) NOT NULL DEFAULT 1,
+    assigned_by_user_id INT NULL,
+    assigned_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_project_roles_user_role (user_id, role_code),
+    KEY idx_project_roles_user (user_id),
+    CONSTRAINT fk_project_roles_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    CONSTRAINT fk_project_roles_assigned_by FOREIGN KEY (assigned_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS project_staffing (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    subgroup_id INT NOT NULL,
+    user_id INT NOT NULL,
+    staffing_role ENUM('Specialist', 'Intern') NOT NULL,
+    assigned_by_user_id INT NOT NULL,
+    assigned_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_project_staffing_subgroup_user (subgroup_id, user_id),
+    KEY idx_project_staffing_user (user_id),
+    CONSTRAINT fk_project_staffing_subgroup FOREIGN KEY (subgroup_id) REFERENCES project_subgroups(id) ON DELETE CASCADE,
+    CONSTRAINT fk_project_staffing_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    CONSTRAINT fk_project_staffing_assigned_by FOREIGN KEY (assigned_by_user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS project_testing_parameters (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    project_id INT NOT NULL,
+    parameter_key VARCHAR(100) NOT NULL,
+    parameter_label VARCHAR(150) NOT NULL,
+    parameter_type ENUM('text', 'number', 'select') NOT NULL DEFAULT 'number',
+    created_by_user_id INT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_project_testing_parameter (project_id, parameter_key),
+    CONSTRAINT fk_project_testing_parameter_project FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
+    CONSTRAINT fk_project_testing_parameter_user FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS athlete_status (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    project_id INT NOT NULL,
+    subgroup_id INT NOT NULL,
+    athlete_name VARCHAR(255) NOT NULL,
+    athlete_identifier VARCHAR(100) NULL,
+    status_flag ENUM('Complete', 'Absent') NOT NULL DEFAULT 'Absent',
+    captured_payload JSON NULL,
+    captured_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_athlete_status_project (project_id),
+    KEY idx_athlete_status_subgroup (subgroup_id),
+    CONSTRAINT fk_athlete_status_project FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
+    CONSTRAINT fk_athlete_status_subgroup FOREIGN KEY (subgroup_id) REFERENCES project_subgroups(id) ON DELETE CASCADE
+);
