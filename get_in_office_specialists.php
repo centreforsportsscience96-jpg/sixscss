@@ -138,7 +138,7 @@ if ($allow_override) {
 
 $sql = "SELECT
             s.staff_id,
-            COALESCE(NULLIF(TRIM(s.full_name), ''), NULLIF(TRIM(u.full_name), ''), u.username, CONCAT('Staff #', s.staff_id)) AS full_name,
+            COALESCE(NULLIF(TRIM(s.full_name), ''), NULLIF(TRIM(up.full_name), ''), NULLIF(TRIM(u.full_name), ''), u.username, CONCAT('Staff #', s.staff_id)) AS full_name,
             COALESCE(NULLIF(TRIM(s.department), ''), COALESCE(d.name, ''), 'General') AS department_name,
             COALESCE(u.department_id, 0) AS department_id,
             LOWER(TRIM(COALESCE(u.role, s.role, ''))) AS role_name,
@@ -147,6 +147,7 @@ $sql = "SELECT
         FROM staff s
         INNER JOIN users u ON u.id = s.user_id
         $attendance_join
+        LEFT JOIN user_profiles up ON up.user_id = u.id
         LEFT JOIN departments d ON d.id = u.department_id
         LEFT JOIN user_department_mapping udm ON udm.user_id = u.id" . ($department_id > 0 ? " AND udm.department_id = " . (int)$department_id : "") . "
         LEFT JOIN departments md ON md.id = udm.department_id
