@@ -1,0 +1,579 @@
+<?php
+declare(strict_types=1);
+
+if (file_exists(__DIR__ . '/../includes/session_init.php')) {
+    require_once __DIR__ . '/../includes/session_init.php';
+} elseif (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
+if (!defined('PROJECT_MODULE_BASE_URL')) {
+    define('PROJECT_MODULE_BASE_URL', '/project_module');
+}
+
+if (!defined('PROJECT_MODULE_DB_HOST')) {
+    define('PROJECT_MODULE_DB_HOST', getenv('PROJECT_MODULE_DB_HOST') ?: 'localhost');
+    define('PROJECT_MODULE_DB_NAME', getenv('PROJECT_MODULE_DB_NAME') ?: 'ilitmysport_sportdb');
+    define('PROJECT_MODULE_DB_USER', getenv('PROJECT_MODULE_DB_USER') ?: 'ilitmysport_admin');
+    define('PROJECT_MODULE_DB_PASS', getenv('PROJECT_MODULE_DB_PASS') ?: 'CSSsixs@123');
+}
+
+function project_module_pdo(): PDO
+{
+    static $pdo = null;
+    if ($pdo instanceof PDO) {
+        return $pdo;
+    }
+
+    if (isset($GLOBALS['pdo']) && $GLOBALS['pdo'] instanceof PDO) {
+        $pdo = $GLOBALS['pdo'];
+        return $pdo;
+    }
+
+    $dsn = sprintf(
+        'mysql:host=%s;dbname=%s;charset=utf8mb4',
+        PROJECT_MODULE_DB_HOST,
+        PROJECT_MODULE_DB_NAME
+    );
+
+    $pdo = new PDO($dsn, PROJECT_MODULE_DB_USER, PROJECT_MODULE_DB_PASS, [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+    ]);
+
+    return $pdo;
+}
+
+function project_module_ensure_schema(PDO $pdo): void
+{
+    static $ensured = false;
+    if ($ensured) {
+        return;
+    }
+
+    $statements = [
+        "CREATE TABLE IF NOT EXISTS projects (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            project_name VARCHAR(255) NOT NULL,
+            project_code VARCHAR(80) NOT NULL,
+            project_lead_user_id INT NULL,
+            specialist_budget INT NOT NULL DEFAULT 0,
+            intern_budget INT NOT NULL DEFAULT 0,
+            signoff_status ENUM('Pending', 'Completed') NOT NULL DEFAULT 'Pending',
+            signed_off_by_user_id INT NULL,
+            signed_off_at DATETIME NULL,
+            created_by_user_id INT NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            UNIQUE KEY uk_projects_code (project_code),
+            KEY idx_projects_lead (project_lead_user_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        "CREATE TABLE IF NOT EXISTS project_projects (
+            id INT PRIMARY KEY,
+            project_name VARCHAR(255) NULL,
+            project_code VARCHAR(80) NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        "CREATE TABLE IF NOT EXISTS project_subgroups (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            project_id INT NOT NULL,
+            parent_id INT NULL,
+            subgroup_level TINYINT NOT NULL,
+            subgroup_name VARCHAR(255) NOT NULL,
+            is_feeder_level TINYINT(1) NOT NULL DEFAULT 0,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            KEY idx_subgroups_project (project_id),
+            KEY idx_subgroups_parent (parent_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        "CREATE TABLE IF NOT EXISTS project_roles (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            user_id INT NOT NULL,
+            role_code ENUM('PM', 'PL') NOT NULL,
+            is_active TINYINT(1) NOT NULL DEFAULT 1,
+            assigned_by_user_id INT NULL,
+            assigned_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE KEY uk_project_roles_user_role (user_id, role_code),
+            KEY idx_project_roles_user (user_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        "CREATE TABLE IF NOT EXISTS project_staffing (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            subgroup_id INT NOT NULL,
+            user_id INT NOT NULL,
+            staffing_role ENUM('Specialist', 'Intern') NOT NULL,
+            assigned_by_user_id INT NOT NULL,
+            assigned_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE KEY uk_project_staffing_subgroup_user (subgroup_id, user_id),
+            KEY idx_project_staffing_user (user_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        "CREATE TABLE IF NOT EXISTS project_testing_parameters (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            project_id INT NOT NULL,
+            parameter_key VARCHAR(100) NOT NULL,
+            parameter_label VARCHAR(150) NOT NULL,
+            parameter_type ENUM('text', 'number', 'select') NOT NULL DEFAULT 'number',
+            created_by_user_id INT NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE KEY uk_project_testing_parameter (project_id, parameter_key)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        "CREATE TABLE IF NOT EXISTS athlete_status (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            project_id INT NOT NULL,
+            subgroup_id INT NOT NULL,
+            athlete_name VARCHAR(255) NOT NULL,
+            athlete_identifier VARCHAR(100) NULL,
+            status_flag ENUM('Complete', 'Absent') NOT NULL DEFAULT 'Absent',
+            captured_payload JSON NULL,
+            captured_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            KEY idx_athlete_status_project (project_id),
+            KEY idx_athlete_status_subgroup (subgroup_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+    ];
+
+    foreach ($statements as $sql) {
+        $pdo->exec($sql);
+    }
+
+    project_module_ensure_project_subgroup_columns($pdo);
+    project_module_sync_project_compat_table($pdo);
+
+    $ensured = true;
+}
+
+function project_module_column_exists(PDO $pdo, string $table, string $column): bool
+{
+    $stmt = $pdo->prepare("SHOW COLUMNS FROM `$table` LIKE :column_name");
+    $stmt->execute(['column_name' => $column]);
+    return (bool) $stmt->fetch();
+}
+
+function project_module_table_columns(PDO $pdo, string $table): array
+{
+    $stmt = $pdo->query("SHOW COLUMNS FROM `$table`");
+    $columns = [];
+    foreach ($stmt->fetchAll() as $row) {
+        $name = (string) ($row['Field'] ?? '');
+        if ($name !== '') {
+            $columns[$name] = true;
+        }
+    }
+    return $columns;
+}
+
+function project_module_ensure_project_subgroup_columns(PDO $pdo): void
+{
+    if (!project_module_column_exists($pdo, 'project_subgroups', 'subgroup_level')) {
+        $pdo->exec("ALTER TABLE project_subgroups ADD COLUMN subgroup_level TINYINT NOT NULL DEFAULT 1 AFTER parent_id");
+    }
+    if (!project_module_column_exists($pdo, 'project_subgroups', 'subgroup_name')) {
+        $pdo->exec("ALTER TABLE project_subgroups ADD COLUMN subgroup_name VARCHAR(255) NOT NULL DEFAULT '' AFTER subgroup_level");
+    }
+    if (!project_module_column_exists($pdo, 'project_subgroups', 'is_feeder_level')) {
+        $pdo->exec("ALTER TABLE project_subgroups ADD COLUMN is_feeder_level TINYINT(1) NOT NULL DEFAULT 0 AFTER subgroup_name");
+    }
+    if (!project_module_column_exists($pdo, 'project_subgroups', 'created_at')) {
+        $pdo->exec("ALTER TABLE project_subgroups ADD COLUMN created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP");
+    }
+
+    $fallbackMap = [
+        'subgroup_level' => ['level', 'group_level', 'hierarchy_level'],
+        'subgroup_name' => ['name', 'group_name', 'title'],
+        'is_feeder_level' => ['is_feeder', 'feeder_flag'],
+    ];
+
+    foreach ($fallbackMap as $targetColumn => $sourceCandidates) {
+        foreach ($sourceCandidates as $sourceColumn) {
+            if (!project_module_column_exists($pdo, 'project_subgroups', $sourceColumn)) {
+                continue;
+            }
+
+            $stmt = $pdo->query(
+                "SELECT COUNT(*) FROM project_subgroups
+                 WHERE `$targetColumn` IS NULL
+                    OR `$targetColumn` = ''
+                    OR `$targetColumn` = 0"
+            );
+            $needsBackfill = (int) $stmt->fetchColumn() > 0;
+            if (!$needsBackfill) {
+                break;
+            }
+
+            $pdo->exec(
+                "UPDATE project_subgroups
+                 SET `$targetColumn` = `$sourceColumn`
+                 WHERE (`$targetColumn` IS NULL OR `$targetColumn` = '' OR `$targetColumn` = 0)
+                   AND `$sourceColumn` IS NOT NULL"
+            );
+            break;
+        }
+    }
+
+    $pdo->exec(
+        "UPDATE project_subgroups
+         SET is_feeder_level = CASE WHEN subgroup_level = 3 THEN 1 ELSE is_feeder_level END"
+    );
+}
+
+function project_module_sync_project_compat_table(PDO $pdo, ?int $projectId = null): void
+{
+    $compatColumns = project_module_table_columns($pdo, 'project_projects');
+    if (!$compatColumns) {
+        return;
+    }
+
+    $columnMap = [
+        'id' => 'id',
+        'project_name' => 'project_name',
+        'project_code' => 'project_code',
+        'project_lead_user_id' => 'project_lead_user_id',
+        'specialist_budget' => 'specialist_budget',
+        'intern_budget' => 'intern_budget',
+        'signoff_status' => 'signoff_status',
+        'signed_off_by_user_id' => 'signed_off_by_user_id',
+        'signed_off_at' => 'signed_off_at',
+        'created_by_user_id' => 'created_by_user_id',
+        'created_at' => 'created_at',
+        'updated_at' => 'updated_at',
+    ];
+
+    $insertColumns = [];
+    $selectColumns = [];
+    $updateColumns = [];
+    foreach ($columnMap as $compatColumn => $projectColumn) {
+        if (isset($compatColumns[$compatColumn])) {
+            $insertColumns[] = $compatColumn;
+            $selectColumns[] = $projectColumn;
+            if ($compatColumn !== 'id') {
+                $updateColumns[] = $compatColumn . ' = VALUES(' . $compatColumn . ')';
+            }
+        }
+    }
+
+    if (!$insertColumns) {
+        return;
+    }
+
+    $sql = "INSERT INTO project_projects (" . implode(', ', $insertColumns) . ")
+            SELECT " . implode(', ', $selectColumns) . "
+            FROM projects";
+
+    if ($projectId !== null && $projectId > 0) {
+        $sql .= " WHERE id = :project_id";
+        if ($updateColumns) {
+            $sql .= " ON DUPLICATE KEY UPDATE " . implode(', ', $updateColumns);
+        }
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute(['project_id' => $projectId]);
+        return;
+    }
+
+    if ($updateColumns) {
+        $sql .= " ON DUPLICATE KEY UPDATE " . implode(', ', $updateColumns);
+    }
+    $pdo->exec($sql);
+}
+
+function project_module_user_id(): int
+{
+    return (int) ($_SESSION['user_id'] ?? 0);
+}
+
+function project_module_user_role(): string
+{
+    if (function_exists('rbac_session_effective_role')) {
+        return trim((string) rbac_session_effective_role());
+    }
+    return trim((string) ($_SESSION['role'] ?? ''));
+}
+
+function project_module_normalize_role(string $role): string
+{
+    $normalized = strtolower(trim(preg_replace('/\s+/', ' ', $role)));
+    return $normalized;
+}
+
+function project_module_is_access_admin(): bool
+{
+    $normalized = project_module_normalize_role(project_module_user_role());
+    return in_array($normalized, ['super admin', 'it support', 'it', 'admin', 'centre head'], true);
+}
+
+function project_module_h(string $value): string
+{
+    return htmlspecialchars($value, ENT_QUOTES, 'UTF-8');
+}
+
+function project_module_json(array $payload, int $status = 200): void
+{
+    http_response_code($status);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode($payload);
+    exit;
+}
+
+function project_module_print_assets(): void
+{
+    static $printed = false;
+    if ($printed) {
+        return;
+    }
+    $printed = true;
+    $base = rtrim(PROJECT_MODULE_BASE_URL, '/');
+    echo '<link rel="stylesheet" href="' . project_module_h($base . '/project_styles.css') . '">';
+    echo '<script defer src="' . project_module_h($base . '/project_scripts.js') . '"></script>';
+}
+
+function project_module_require_access_admin(): void
+{
+    if (!project_module_is_access_admin()) {
+        http_response_code(403);
+        echo '<div class="pj-shell"><div class="pj-alert pj-alert--danger">IT Support or Super Admin access required.</div></div>';
+        exit;
+    }
+}
+
+function project_module_has_role(PDO $pdo, int $userId, string $roleCode): bool
+{
+    $stmt = $pdo->prepare(
+        'SELECT 1 FROM project_roles WHERE user_id = :user_id AND role_code = :role_code AND is_active = 1 LIMIT 1'
+    );
+    $stmt->execute([
+        'user_id' => $userId,
+        'role_code' => $roleCode,
+    ]);
+    return (bool) $stmt->fetchColumn();
+}
+
+function project_module_require_pm(PDO $pdo): void
+{
+    $userId = project_module_user_id();
+    if ($userId <= 0 || (!project_module_is_access_admin() && !project_module_has_role($pdo, $userId, 'PM'))) {
+        http_response_code(403);
+        echo '<div class="pj-shell"><div class="pj-alert pj-alert--danger">Project Manager access required.</div></div>';
+        exit;
+    }
+}
+
+function project_module_require_pl(PDO $pdo): void
+{
+    $userId = project_module_user_id();
+    if ($userId <= 0 || (!project_module_is_access_admin() && !project_module_has_role($pdo, $userId, 'PL'))) {
+        http_response_code(403);
+        echo '<div class="pj-shell"><div class="pj-alert pj-alert--danger">Project Lead access required.</div></div>';
+        exit;
+    }
+}
+
+function project_module_fetch_users(PDO $pdo, array $roles = []): array
+{
+    $sql = 'SELECT id, username, role FROM users';
+    $params = [];
+    if ($roles) {
+        $placeholders = implode(',', array_fill(0, count($roles), '?'));
+        $sql .= " WHERE role IN ($placeholders)";
+        $params = $roles;
+    }
+    $sql .= ' ORDER BY username ASC';
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($params);
+    return $stmt->fetchAll();
+}
+
+function project_module_user_exists(PDO $pdo, int $userId): bool
+{
+    $stmt = $pdo->prepare('SELECT 1 FROM users WHERE id = :id LIMIT 1');
+    $stmt->execute(['id' => $userId]);
+    return (bool) $stmt->fetchColumn();
+}
+
+function project_module_fetch_active_project_roles(PDO $pdo): array
+{
+    $stmt = $pdo->query(
+        "SELECT pr.user_id, pr.role_code, pr.assigned_at, u.username, u.role
+         FROM project_roles pr
+         INNER JOIN users u ON u.id = pr.user_id
+         WHERE pr.is_active = 1
+         ORDER BY pr.assigned_at DESC, pr.user_id ASC"
+    );
+    return $stmt->fetchAll();
+}
+
+function project_module_fetch_projects(PDO $pdo, ?int $leadUserId = null): array
+{
+    $sql = 'SELECT p.*, u.username AS project_lead_name
+            FROM projects p
+            LEFT JOIN users u ON u.id = p.project_lead_user_id';
+    $params = [];
+    if ($leadUserId !== null) {
+        $sql .= ' WHERE p.project_lead_user_id = :lead_user_id';
+        $params['lead_user_id'] = $leadUserId;
+    }
+    $sql .= ' ORDER BY p.created_at DESC, p.id DESC';
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($params);
+    return $stmt->fetchAll();
+}
+
+function project_module_fetch_subgroups(PDO $pdo, int $projectId): array
+{
+    $stmt = $pdo->prepare(
+        'SELECT id, project_id, parent_id, subgroup_level, subgroup_name, is_feeder_level
+         FROM project_subgroups
+         WHERE project_id = :project_id
+         ORDER BY subgroup_level ASC, subgroup_name ASC'
+    );
+    $stmt->execute(['project_id' => $projectId]);
+    return $stmt->fetchAll();
+}
+
+function project_module_status_map(PDO $pdo): array
+{
+    $map = [];
+    try {
+        $stmt = $pdo->query(
+            "SELECT subgroup_id,
+                    CASE
+                        WHEN SUM(CASE WHEN status_flag = 'Absent' THEN 1 ELSE 0 END) > 0 THEN 'Red'
+                        WHEN COUNT(*) > 0 AND SUM(CASE WHEN status_flag = 'Complete' THEN 1 ELSE 0 END) = COUNT(*) THEN 'Green'
+                        ELSE 'Red'
+                    END AS status_label
+             FROM athlete_status
+             GROUP BY subgroup_id"
+        );
+        foreach ($stmt->fetchAll() as $row) {
+            $map[(int) $row['subgroup_id']] = (string) $row['status_label'];
+        }
+    } catch (Throwable $e) {
+        return [];
+    }
+    return $map;
+}
+
+function project_module_project_belongs_to_pl(PDO $pdo, int $projectId, int $userId): bool
+{
+    $stmt = $pdo->prepare('SELECT 1 FROM projects WHERE id = :project_id AND project_lead_user_id = :user_id LIMIT 1');
+    $stmt->execute([
+        'project_id' => $projectId,
+        'user_id' => $userId,
+    ]);
+    return (bool) $stmt->fetchColumn();
+}
+
+function project_module_subgroup_belongs_to_pl(PDO $pdo, int $subgroupId, int $userId): bool
+{
+    $stmt = $pdo->prepare(
+        'SELECT 1
+         FROM project_subgroups s
+         INNER JOIN projects p ON p.id = s.project_id
+         WHERE s.id = :subgroup_id AND p.project_lead_user_id = :user_id
+         LIMIT 1'
+    );
+    $stmt->execute([
+        'subgroup_id' => $subgroupId,
+        'user_id' => $userId,
+    ]);
+    return (bool) $stmt->fetchColumn();
+}
+
+function project_module_upsert_role(PDO $pdo, int $userId, string $roleCode, int $assignedByUserId): void
+{
+    $stmt = $pdo->prepare(
+        "INSERT INTO project_roles (user_id, role_code, is_active, assigned_by_user_id)
+         VALUES (:user_id, :role_code, 1, :assigned_by_user_id)
+         ON DUPLICATE KEY UPDATE is_active = 1, assigned_by_user_id = VALUES(assigned_by_user_id), assigned_at = CURRENT_TIMESTAMP"
+    );
+    $stmt->execute([
+        'user_id' => $userId,
+        'role_code' => $roleCode,
+        'assigned_by_user_id' => $assignedByUserId,
+    ]);
+}
+
+function project_module_set_role_active(PDO $pdo, int $userId, string $roleCode, int $isActive, int $assignedByUserId): void
+{
+    $stmt = $pdo->prepare(
+        "INSERT INTO project_roles (user_id, role_code, is_active, assigned_by_user_id)
+         VALUES (:user_id, :role_code, :is_active, :assigned_by_user_id)
+         ON DUPLICATE KEY UPDATE is_active = VALUES(is_active), assigned_by_user_id = VALUES(assigned_by_user_id), assigned_at = CURRENT_TIMESTAMP"
+    );
+    $stmt->execute([
+        'user_id' => $userId,
+        'role_code' => $roleCode,
+        'is_active' => $isActive,
+        'assigned_by_user_id' => $assignedByUserId,
+    ]);
+}
+
+function project_module_fetch_feeder_subgroups(PDO $pdo, int $projectId): array
+{
+    $stmt = $pdo->prepare(
+        'SELECT id, subgroup_name
+         FROM project_subgroups
+         WHERE project_id = :project_id AND subgroup_level = 3
+         ORDER BY subgroup_name ASC'
+    );
+    $stmt->execute(['project_id' => $projectId]);
+    return $stmt->fetchAll();
+}
+
+function project_module_fetch_project_staffing(PDO $pdo, int $projectId): array
+{
+    $stmt = $pdo->prepare(
+        'SELECT ps.subgroup_id, ps.user_id, ps.staffing_role, u.username, s.subgroup_name
+         FROM project_staffing ps
+         INNER JOIN users u ON u.id = ps.user_id
+         INNER JOIN project_subgroups s ON s.id = ps.subgroup_id
+         WHERE s.project_id = :project_id
+         ORDER BY s.subgroup_name ASC, u.username ASC'
+    );
+    $stmt->execute(['project_id' => $projectId]);
+    return $stmt->fetchAll();
+}
+
+function project_module_fetch_project_parameters(PDO $pdo, int $projectId): array
+{
+    $stmt = $pdo->prepare(
+        'SELECT id, project_id, parameter_key, parameter_label, parameter_type, created_at
+         FROM project_testing_parameters
+         WHERE project_id = :project_id
+         ORDER BY parameter_label ASC, id ASC'
+    );
+    $stmt->execute(['project_id' => $projectId]);
+    return $stmt->fetchAll();
+}
+
+function project_module_detect_view(PDO $pdo): string
+{
+    $requested = trim((string) ($_GET['project_view'] ?? ''));
+    $userId = project_module_user_id();
+
+    if ($requested !== '') {
+        switch ($requested) {
+            case 'it':
+                if (project_module_is_access_admin()) {
+                    return 'it';
+                }
+                break;
+            case 'pm':
+                if (project_module_is_access_admin() || project_module_has_role($pdo, $userId, 'PM')) {
+                    return 'pm';
+                }
+                break;
+            case 'pl':
+                if (project_module_is_access_admin() || project_module_has_role($pdo, $userId, 'PL')) {
+                    return 'pl';
+                }
+                break;
+        }
+    }
+
+    if (project_module_has_role($pdo, $userId, 'PL')) {
+        return 'pl';
+    }
+    if (project_module_is_access_admin()) {
+        return 'it';
+    }
+    if (project_module_has_role($pdo, $userId, 'PM')) {
+        return 'pm';
+    }
+    return 'denied';
+}

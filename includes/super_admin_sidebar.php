@@ -10,6 +10,8 @@ if (!in_array($sidebar_role, ['Super Admin', 'Director'], true)) {
 }
 $sidebar_label = $sidebar_role === 'Director' ? 'Director Dashboard' : 'Super Admin Dashboard';
 $dashboard_href = $sidebar_role === 'Director' ? 'director_dashboard.php' : 'super_admin_dashboard.php';
+$super_admin_page = (string)($_GET['page'] ?? '');
+$project_module_href = $dashboard_href . '?page=projects';
 
 $pending_leaves_count = 0;
 try {
@@ -55,8 +57,12 @@ try {
     <nav class="p-6 space-y-1.5 flex-1 min-h-0 overflow-y-auto custom-scrollbar">
         <p class="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] px-4 mb-2">Main Menu</p>
         <a href="<?php echo htmlspecialchars($dashboard_href); ?>"
-            class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'dashboard' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
+            class="flex items-center gap-3 px-4 py-3 <?php echo ($nav_active === 'dashboard' && $super_admin_page !== 'projects') ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
             🏠 Dashboard
+        </a>
+        <a href="<?php echo htmlspecialchars($project_module_href); ?>"
+            class="flex items-center gap-3 px-4 py-3 <?php echo $super_admin_page === 'projects' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
+            ðŸ§© Project Module
         </a>
         <a href="super_admin_staff_attendance.php"
             class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'staff_attendance' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">

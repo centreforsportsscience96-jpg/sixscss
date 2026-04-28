@@ -80,7 +80,10 @@ $it_nav_active = 'overview';
 </head>
 <body class="bg-[#f8fafc] text-slate-800 antialiased flex h-screen overflow-hidden">
 
-    <?php include __DIR__ . '/includes/it_sidebar.php'; ?>
+    <?php
+    $it_nav_active = (($_GET['page'] ?? '') === 'projects') ? 'projects' : 'overview';
+    include __DIR__ . '/includes/it_sidebar.php';
+    ?>
 
     <main class="flex-1 flex flex-col overflow-hidden relative">
         <!-- Top Header -->
@@ -93,6 +96,9 @@ $it_nav_active = 'overview';
 
         <!-- Main Content -->
         <div class="flex-1 overflow-y-auto p-8 custom-scrollbar">
+            <?php if (($_GET['page'] ?? '') === 'projects'): ?>
+                <?php include __DIR__ . '/project_module/project_router.php'; ?>
+            <?php else: ?>
             
             <!-- Key Metrics Cards -->
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
@@ -261,6 +267,7 @@ $it_nav_active = 'overview';
                 </div>
             </div>
 
+            <?php endif; ?>
         </div>
     </main>
 

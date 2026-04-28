@@ -152,7 +152,7 @@ $appointments_today = $appointments_today_res ? ($appointments_today_res->fetch_
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
-    <?php $nav_active = 'dashboard'; include __DIR__ . '/includes/super_admin_sidebar.php'; ?>
+    <?php $is_project_module_page = (($_GET['page'] ?? '') === 'projects'); $nav_active = $is_project_module_page ? 'projects' : 'dashboard'; include __DIR__ . '/includes/super_admin_sidebar.php'; ?>
 
     <main class="flex-1 flex flex-col overflow-hidden">
         <?php
@@ -163,6 +163,9 @@ $appointments_today = $appointments_today_res ? ($appointments_today_res->fetch_
         ?>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8 custom-scrollbar">
+            <?php if ($is_project_module_page): ?>
+                <?php include __DIR__ . '/project_module/project_router.php'; ?>
+            <?php else: ?>
             <?php if ($success_msg): ?>
                 <div class="mb-6 p-4 bg-emerald-100 border border-emerald-200 text-emerald-700 rounded-2xl text-xs font-bold animate-in"><?php echo htmlspecialchars($success_msg); ?></div>
             <?php endif; ?>
@@ -352,6 +355,7 @@ $appointments_today = $appointments_today_res ? ($appointments_today_res->fetch_
                         </table>
                     </div>
             </div>
+            <?php endif; ?>
         </div>
     </main>
 

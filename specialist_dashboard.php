@@ -1573,7 +1573,12 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
         class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0">
     </div>
     <?php
-    $nav_active = 'dashboard';
+    $is_project_module_page = (($_GET['page'] ?? '') === 'projects');
+    $nav_active = $is_project_module_page ? 'projects' : 'dashboard';
+    $workspace_title = $is_project_module_page ? 'Project Module Workspace' : 'Clinical Workspace';
+    $workspace_subtitle = $is_project_module_page
+        ? 'Project planning, structure building, staffing, and lead assignment.'
+        : 'Client flow, appointments, and department actions.';
     // Pass allocation counts so the sidebar Workspace badge is correct
     $sidebar_workspace_badge = ($specialist_role_badge_count + $counsellor_notification_count);
     include __DIR__ . '/includes/specialist_sidebar.php'; ?>
@@ -1590,12 +1595,14 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                     </svg>
                 </button>
                 <div>
-                    <h1 class="text-2xl font-black text-slate-800 tracking-tight leading-tight">Clinical Workspace</h1>
+                    <h1 class="text-2xl font-black text-slate-800 tracking-tight leading-tight"><?php echo htmlspecialchars($workspace_title); ?></h1>
                     <div class="flex items-center gap-2 mt-1">
                         <p class="text-[0.65rem] font-bold text-slate-400 uppercase tracking-widest">
                             <?php echo htmlspecialchars($active_role === 'Admin' ? 'Admin / Front Desk' : $active_role); ?><?php if ($is_hod): ?>
                                 <span class="text-blue-600 font-black">(HOD)</span><?php endif; ?>
                         </p>
+                        <span class="text-slate-300">•</span>
+                        <p class="text-xs md:text-sm text-slate-500 font-medium"><?php echo htmlspecialchars($workspace_subtitle); ?></p>
 
                         <?php
                         $hod_count = count(array_filter($user_departments, function ($d) {
@@ -1697,6 +1704,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
         $role_tab_active_class = 'bg-[#005af5]/10 border border-b-0 border-[#005af5]/20 text-[#005af5] shadow-sm font-semibold';
         $role_tab_inactive_class = 'text-slate-500 hover:text-[#005af5] hover:bg-white';
         ?>
+        <?php if (!$is_project_module_page): ?>
         <div class="flex flex-wrap items-center gap-1.5 px-6 pt-4 pb-0">
             <button type="button" id="tabSpecialist"
                 class="role-tab relative px-5 py-3 rounded-t-lg font-medium transition <?php echo $initial_workspace_role === 'specialist' ? $role_tab_active_class : $role_tab_inactive_class; ?>"
@@ -1724,8 +1732,12 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                 <?php endif; ?>
             </button>
         </div>
+        <?php endif; ?>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8">
+            <?php if ($is_project_module_page): ?>
+                <?php include __DIR__ . '/project_module/project_router.php'; ?>
+            <?php else: ?>
             <!-- Tab 1: Specialist (default) -->
             <div id="content-specialist"
                 class="role-content<?php echo $initial_workspace_role === 'specialist' ? '' : ' hidden'; ?>">
@@ -2308,6 +2320,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                     </div>
                 </div>
             </div>
+            <?php endif; ?>
         </div>
     </main>
 
@@ -2463,6 +2476,12 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
 
     <script>
         document.addEventListener('DOMContentLoaded', function () {
+            var isProjectModulePage = <?php echo $is_project_module_page ? 'true' : 'false'; ?>;
+            if (isProjectModulePage) {
+                window.__specialistRoleTabsReady = true;
+                return;
+            }
+
             const HOD_DEPARTMENT_ID = <?php echo (int) ($hod_department_id ?? 0); ?>;
             const HOD_DEPARTMENT_NAME = '<?php echo addslashes($hod_department_name ?? ''); ?>';
             var activeRole = <?php echo json_encode($initial_workspace_role); ?>;
@@ -3888,6 +3907,8 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
         // Fallback tab handlers for role tabs + patient subtabs.
         // Keeps UI interactive even if the main dashboard script exits early.
         document.addEventListener('DOMContentLoaded', function () {
+            var isProjectModulePage = <?php echo $is_project_module_page ? 'true' : 'false'; ?>;
+            if (isProjectModulePage) return;
             if (window.__specialistRoleTabsReady) return;
             var mentorBtn = document.getElementById('tabMentor');
             var counsellorBtn = document.getElementById('tabCounsellor');

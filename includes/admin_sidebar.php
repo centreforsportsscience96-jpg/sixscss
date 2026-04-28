@@ -6,6 +6,9 @@
 $nav_active = $nav_active ?? '';
 $active_role = function_exists('rbac_session_effective_role') ? rbac_session_effective_role() : ($_SESSION['role'] ?? 'Admin');
 $admin_user_id = (int)($_SESSION['user_id'] ?? 0);
+$admin_page = (string)($_GET['page'] ?? '');
+$admin_dashboard_href = 'admin_dashboard.php';
+$admin_project_href = $admin_dashboard_href . '?page=projects';
 
 // Fetch internship_coordinator flag if parent did not set it (always define before use — avoids undefined var / strict errors).
 if (!isset($admin_has_internship_coordinator)) {
@@ -63,13 +66,16 @@ if (!isset($admin_has_internship_coordinator)) {
         <a href="internship_coordinator.php" class="block px-4 py-3 <?php echo $nav_active === 'coordinator' ? 'bg-amber-100 text-amber-600 font-bold' : 'text-amber-500 hover:bg-amber-50'; ?> rounded-lg border border-amber-500/20 transition text-sm">🎓 Internship Coordinator</a>
         <?php endif; ?>
 
-        <a href="admin_dashboard.php" class="flex items-center justify-between px-4 py-3 <?php echo $nav_active === 'dashboard' ? 'bg-blue-100 text-[#005af5] font-bold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?> rounded-lg transition text-sm">
+        <a href="<?php echo htmlspecialchars($admin_dashboard_href); ?>" class="flex items-center justify-between px-4 py-3 <?php echo ($nav_active === 'dashboard' && $admin_page !== 'projects') ? 'bg-blue-100 text-[#005af5] font-bold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?> rounded-lg transition text-sm">
             <span>🏠 Dashboard Hub</span>
             <?php $sidebar_urgent = (int)($registrations_urgent_count ?? 0); ?>
             <span id="registrationsUrgentBadge" class="<?php echo $sidebar_urgent > 0 ? 'inline-flex' : 'hidden'; ?> items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold"><?php echo $sidebar_urgent; ?></span>
         </a>
         <a href="admin_staff_attendance_hub.php" class="block px-4 py-3 <?php echo $nav_active === 'staff_attendance' ? 'bg-blue-100 text-[#005af5] font-bold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?> rounded-lg transition text-sm">
             📋 Staff Presence Hub
+        </a>
+        <a href="<?php echo htmlspecialchars($admin_project_href); ?>" class="block px-4 py-3 <?php echo $admin_page === 'projects' ? 'bg-blue-100 text-[#005af5] font-bold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?> rounded-lg transition text-sm">
+            ðŸ§© Project Module
         </a>
         <a href="internal_messages.php" class="block px-4 py-3 <?php echo $nav_active === 'messages' ? 'bg-blue-100 text-[#005af5] font-bold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?> rounded-lg transition text-sm">
             📨 Messages &amp; Notifications
