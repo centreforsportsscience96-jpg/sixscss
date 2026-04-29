@@ -140,6 +140,43 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $error_msg = 'Failed to save holidays.';
             }
         }
+    } elseif (isset($_POST['update_declared_holiday'])) {
+        $originalDate = trim((string)($_POST['original_holiday_date'] ?? ''));
+        $newDate = trim((string)($_POST['edit_holiday_date'] ?? ''));
+        $newName = trim((string)($_POST['edit_holiday_name'] ?? ''));
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $originalDate) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $newDate)) {
+            $error_msg = 'Invalid holiday date provided for update.';
+        } else {
+            $newName = substr($newName, 0, 120);
+            $canUpdate = true;
+            if ($originalDate !== $newDate) {
+                $existsStmt = $conn->prepare("SELECT 1 FROM staff_holidays WHERE holiday_date = ? LIMIT 1");
+                if ($existsStmt) {
+                    $existsStmt->bind_param('s', $newDate);
+                    $existsStmt->execute();
+                    $existsRes = $existsStmt->get_result();
+                    if ($existsRes && $existsRes->num_rows > 0) {
+                        $canUpdate = false;
+                        $error_msg = 'A declared holiday already exists on the selected date.';
+                    }
+                    $existsStmt->close();
+                }
+            }
+            if ($canUpdate) {
+                $upd = $conn->prepare("UPDATE staff_holidays SET holiday_date = ?, holiday_name = ? WHERE holiday_date = ? LIMIT 1");
+                if ($upd) {
+                    $upd->bind_param('sss', $newDate, $newName, $originalDate);
+                    if ($upd->execute()) {
+                        $success_msg = 'Declared holiday updated successfully.';
+                    } else {
+                        $error_msg = 'Failed to update declared holiday.';
+                    }
+                    $upd->close();
+                } else {
+                    $error_msg = 'Failed to update declared holiday.';
+                }
+            }
+        }
     } elseif (isset($_POST['delete_declared_holiday_date'])) {
         $deleteDate = trim((string)($_POST['delete_declared_holiday_date'] ?? ''));
         if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $deleteDate)) {
@@ -384,10 +421,13 @@ $conn->close();
                                 $declared_date_label = $declared_date_raw !== '' ? date('d M, Y', strtotime($declared_date_raw)) : '';
                             ?>
                             <div class="px-4 py-3 flex items-center justify-between gap-3">
-                                <div class="min-w-0">
-                                    <p class="text-sm font-semibold text-slate-800 truncate"><?php echo htmlspecialchars($declared_name !== '' ? $declared_name : 'Holiday'); ?></p>
-                                    <p class="text-xs text-slate-500"><?php echo htmlspecialchars($declared_date_label); ?></p>
-                                </div>
+                                <form method="post" class="min-w-0 flex-1 flex flex-wrap items-center gap-2">
+                                    <input type="hidden" name="update_declared_holiday" value="1">
+                                    <input type="hidden" name="original_holiday_date" value="<?php echo htmlspecialchars($declared_date_raw, ENT_QUOTES, 'UTF-8'); ?>">
+                                    <input type="date" name="edit_holiday_date" value="<?php echo htmlspecialchars($declared_date_raw, ENT_QUOTES, 'UTF-8'); ?>" required class="px-3 py-1.5 text-xs border border-slate-200 rounded-lg text-slate-700 bg-white">
+                                    <input type="text" name="edit_holiday_name" value="<?php echo htmlspecialchars($declared_name, ENT_QUOTES, 'UTF-8'); ?>" maxlength="120" placeholder="Festival name" class="min-w-[170px] flex-1 px-3 py-1.5 text-xs border border-slate-200 rounded-lg text-slate-700 bg-white">
+                                    <button type="submit" class="px-3 py-1.5 text-xs rounded-lg border border-blue-200 bg-blue-50 text-blue-600 hover:bg-blue-100 font-semibold transition">Update</button>
+                                </form>
                                 <form method="post" class="shrink-0" onsubmit="return confirm('Delete this declared holiday?');">
                                     <input type="hidden" name="delete_declared_holiday_date" value="<?php echo htmlspecialchars($declared_date_raw, ENT_QUOTES, 'UTF-8'); ?>">
                                     <button type="submit" class="px-3 py-1.5 text-xs rounded-lg border border-red-200 bg-red-50 text-red-600 hover:bg-red-100 font-semibold transition">Delete</button>

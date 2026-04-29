@@ -7,6 +7,7 @@ require_once __DIR__ . '/includes/national_holidays.php';
 $today_holiday_label = '';
 $is_national_holiday_today = false;
 $national_holiday_rows = [];
+$declared_holiday_rows = [];
 
 // Enable error output only for debugging (avoid exposing errors for normal users).
 if (isset($_GET['debug']) && $_GET['debug'] == '1') {
@@ -95,6 +96,13 @@ $total_attendance_days = 24;
         $today_holiday_label = national_holidays_resolve_label($conn, $today);
         $is_national_holiday_today = $today_holiday_label !== '';
         $national_holiday_rows = national_holidays_fetch_year($conn, $holidayYear);
+        $declared_tbl = $conn->query("SHOW TABLES LIKE 'staff_holidays'");
+        if ($declared_tbl && $declared_tbl->num_rows > 0) {
+            $declared_res = $conn->query("SELECT holiday_date, holiday_name FROM staff_holidays ORDER BY holiday_date ASC");
+            if ($declared_res) {
+                while ($declared_row = $declared_res->fetch_assoc()) $declared_holiday_rows[] = $declared_row;
+            }
+        }
         // Official days present: specialist override (intern_attendance present) OR intern marked start of day (intern_self_attendance, no override)
         $t_ia = $conn->query("SHOW TABLES LIKE 'intern_attendance'");
         $has_ia = $t_ia && $t_ia->num_rows > 0;
@@ -203,20 +211,19 @@ $can_mark_start = $today_record === null && $window_open;
                     </div>
                     <p class="text-xs text-slate-400 mt-3">Days attended: <span class="font-black text-slate-700"><?php echo $days_attended; ?> / <?php echo $total_attendance_days; ?></span></p>
                 </div>
-                <?php if (!empty($national_holiday_rows)): ?>
+                <?php if (!empty($declared_holiday_rows)): ?>
                 <div class="mx-6 md:mx-8 mt-6 mb-8 rounded-[2rem] border border-amber-200 bg-[#fbf8ef] px-5 py-6 md:px-8 md:py-7 shadow-sm animate-in">
                     <div class="max-w-5xl">
-                        <p class="text-[0.65rem] font-black uppercase tracking-[0.28em] text-[#f59e0b]">Mandatory National Holidays</p>
-                        <h3 class="mt-2.5 text-xl md:text-3xl font-black leading-tight text-[#7a3c0b]">Republic Day, Independence Day, Gandhi Jayanti</h3>
-                        <p class="mt-3 text-sm md:text-base text-[#8a4f1d]">These holidays apply to all employees.</p>
+                        <p class="text-[0.65rem] font-black uppercase tracking-[0.28em] text-[#f59e0b]">Declared Holidays</p>
+                        <p class="mt-3 text-sm md:text-base text-[#8a4f1d]">Holidays declared by IT Support.</p>
 
                         <div class="mt-6 md:mt-7 space-y-2 md:space-y-2.5">
-                            <?php foreach ($national_holiday_rows as $hrow):
+                            <?php foreach ($declared_holiday_rows as $hrow):
                                 $holiday_name = (string)($hrow['holiday_name'] ?? '');
                                 $holiday_date = !empty($hrow['holiday_date']) ? date('d M, Y', strtotime((string)$hrow['holiday_date'])) : '';
                             ?>
                                 <div class="grid grid-cols-[1fr_auto_auto] items-center gap-3 text-[#6f3c0f] text-sm md:text-base font-semibold">
-                                    <span class="min-w-0 truncate"><?php echo htmlspecialchars($holiday_name); ?></span>
+                                    <span class="min-w-0 truncate"><?php echo htmlspecialchars($holiday_name !== '' ? $holiday_name : 'Holiday'); ?></span>
                                     <span class="px-1 text-[#b58b55]">—</span>
                                     <span class="justify-self-end text-right font-black text-[#7a3c0b] whitespace-nowrap"><?php echo htmlspecialchars($holiday_date); ?></span>
                                 </div>
