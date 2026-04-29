@@ -1,0 +1,261 @@
+<?php
+/**
+ * Shared leave policy settings for the leave application modal.
+ * Stores one editable policy profile for the IT Support team.
+ */
+
+if (!function_exists('leave_policy_ensure_table')) {
+    function leave_policy_ensure_table($conn) {
+        if (!$conn || $conn->connect_error) {
+            return false;
+        }
+
+        $conn->query("CREATE TABLE IF NOT EXISTS leave_policy_settings (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            policy_heading VARCHAR(255) NOT NULL DEFAULT 'CSSB Consultant Leave Policy',
+            policy_description TEXT NULL,
+            annual_entitlement_days DECIMAL(5,2) NOT NULL DEFAULT 12.00,
+            working_days_per_leave_day INT NOT NULL DEFAULT 20,
+            entitlement_note TEXT NULL,
+            earned_leave_days DECIMAL(5,2) NOT NULL DEFAULT 15.00,
+            earned_leave_notice_days INT NOT NULL DEFAULT 7,
+            sick_leave_days DECIMAL(5,2) NOT NULL DEFAULT 6.00,
+            sick_leave_requirement VARCHAR(255) NOT NULL DEFAULT 'medical certificate mandatory',
+            unpaid_leave_text VARCHAR(255) NOT NULL DEFAULT 'otherwise UPL',
+            unscheduled_note TEXT NULL,
+            updated_by INT NULL,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+        )");
+
+        $cols = [
+            'policy_heading' => "ALTER TABLE leave_policy_settings ADD COLUMN policy_heading VARCHAR(255) NOT NULL DEFAULT 'CSSB Consultant Leave Policy' AFTER id",
+            'policy_description' => "ALTER TABLE leave_policy_settings ADD COLUMN policy_description TEXT NULL AFTER policy_heading",
+            'annual_entitlement_days' => "ALTER TABLE leave_policy_settings ADD COLUMN annual_entitlement_days DECIMAL(5,2) NOT NULL DEFAULT 12.00 AFTER policy_description",
+            'working_days_per_leave_day' => "ALTER TABLE leave_policy_settings ADD COLUMN working_days_per_leave_day INT NOT NULL DEFAULT 20 AFTER annual_entitlement_days",
+            'entitlement_note' => "ALTER TABLE leave_policy_settings ADD COLUMN entitlement_note TEXT NULL AFTER working_days_per_leave_day",
+            'earned_leave_days' => "ALTER TABLE leave_policy_settings ADD COLUMN earned_leave_days DECIMAL(5,2) NOT NULL DEFAULT 15.00 AFTER policy_description",
+            'earned_leave_notice_days' => "ALTER TABLE leave_policy_settings ADD COLUMN earned_leave_notice_days INT NOT NULL DEFAULT 7 AFTER earned_leave_days",
+            'sick_leave_days' => "ALTER TABLE leave_policy_settings ADD COLUMN sick_leave_days DECIMAL(5,2) NOT NULL DEFAULT 6.00 AFTER earned_leave_notice_days",
+            'sick_leave_requirement' => "ALTER TABLE leave_policy_settings ADD COLUMN sick_leave_requirement VARCHAR(255) NOT NULL DEFAULT 'medical certificate mandatory' AFTER sick_leave_days",
+            'unpaid_leave_text' => "ALTER TABLE leave_policy_settings ADD COLUMN unpaid_leave_text VARCHAR(255) NOT NULL DEFAULT 'otherwise UPL' AFTER sick_leave_requirement",
+            'unscheduled_note' => "ALTER TABLE leave_policy_settings ADD COLUMN unscheduled_note TEXT NULL AFTER unpaid_leave_text",
+            'updated_by' => "ALTER TABLE leave_policy_settings ADD COLUMN updated_by INT NULL AFTER unscheduled_note",
+        ];
+        foreach ($cols as $col => $sql) {
+            $chk = $conn->query("SHOW COLUMNS FROM leave_policy_settings LIKE '" . $conn->real_escape_string($col) . "'");
+            if (!$chk || $chk->num_rows === 0) {
+                $conn->query($sql);
+            }
+        }
+
+        $res = $conn->query("SELECT id FROM leave_policy_settings ORDER BY id ASC LIMIT 1");
+        if (!$res || $res->num_rows === 0) {
+            $stmt = $conn->prepare("INSERT INTO leave_policy_settings (policy_heading, policy_description, annual_entitlement_days, working_days_per_leave_day, entitlement_note, earned_leave_days, earned_leave_notice_days, sick_leave_days, sick_leave_requirement, unpaid_leave_text, unscheduled_note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            if ($stmt) {
+                $heading = 'CSSB Consultant Leave Policy';
+                $description = 'Annual entitlement is 12 days, earned gradually at 1 day for every 20 working days. SL 6 days/year (medical certificate mandatory); otherwise UPL.';
+                $annual_entitlement_days = 12.00;
+                $working_days_per_leave_day = 20;
+                $entitlement_note = 'Earned gradually: 1 day of EL for every 20 working days completed. Example: 100 working days = 5 days of EL.';
+                $el_days = 12.00;
+                $el_notice = 7;
+                $sl_days = 6.00;
+                $sl_req = 'medical certificate mandatory';
+                $upl_text = 'otherwise UPL';
+                $unscheduled = 'Leave without prior notice (EL) or without medical certificate (SL) is treated as Unpaid Leave (UPL) with payout deduction.';
+                $updatedBy = 0;
+                $stmt->bind_param('ssdisdidsss', $heading, $description, $annual_entitlement_days, $working_days_per_leave_day, $entitlement_note, $el_days, $el_notice, $sl_days, $sl_req, $upl_text, $unscheduled);
+                $stmt->execute();
+                $stmt->close();
+            }
+        }
+
+        return true;
+    }
+}
+
+if (!function_exists('leave_policy_get_settings')) {
+    function leave_policy_get_settings($conn) {
+        $defaults = [
+            'policy_heading' => 'CSSB Consultant Leave Policy',
+            'policy_description' => 'Annual entitlement is 12 days, earned gradually at 1 day for every 20 working days. SL 6 days/year (medical certificate mandatory); otherwise UPL.',
+            'annual_entitlement_days' => 12.00,
+            'working_days_per_leave_day' => 20,
+            'entitlement_note' => 'Earned gradually: 1 day of EL for every 20 working days completed. Example: 100 working days = 5 days of EL.',
+            'earned_leave_days' => 12.00,
+            'earned_leave_notice_days' => 7,
+            'sick_leave_days' => 6.00,
+            'sick_leave_requirement' => 'medical certificate mandatory',
+            'unpaid_leave_text' => 'otherwise UPL',
+            'unscheduled_note' => 'Leave without prior notice (EL) or without medical certificate (SL) is treated as Unpaid Leave (UPL) with payout deduction.',
+            'updated_by' => null,
+        ];
+
+        if (!$conn || $conn->connect_error) {
+            return $defaults;
+        }
+
+        leave_policy_ensure_table($conn);
+        $res = $conn->query("SELECT policy_heading, policy_description, annual_entitlement_days, working_days_per_leave_day, entitlement_note, earned_leave_days, earned_leave_notice_days, sick_leave_days, sick_leave_requirement, unpaid_leave_text, unscheduled_note, updated_by FROM leave_policy_settings ORDER BY id ASC LIMIT 1");
+        if ($res && ($row = $res->fetch_assoc())) {
+            $row['earned_leave_days'] = isset($row['annual_entitlement_days']) ? (float)$row['annual_entitlement_days'] : (float)($row['earned_leave_days'] ?? 12);
+            return array_merge($defaults, $row);
+        }
+
+        return $defaults;
+    }
+}
+
+if (!function_exists('leave_policy_save_settings')) {
+    function leave_policy_save_settings($conn, array $settings, $updatedBy = null) {
+        if (!$conn || $conn->connect_error) {
+            return false;
+        }
+
+        leave_policy_ensure_table($conn);
+
+        $heading = trim((string)($settings['policy_heading'] ?? 'CSSB Consultant Leave Policy'));
+        $description = trim((string)($settings['policy_description'] ?? ''));
+        $annual_entitlement_days = (float)($settings['annual_entitlement_days'] ?? ($settings['earned_leave_days'] ?? 12));
+        $working_days_per_leave_day = (int)($settings['working_days_per_leave_day'] ?? 20);
+        $entitlement_note = trim((string)($settings['entitlement_note'] ?? ''));
+        $el_days = (float)($settings['earned_leave_days'] ?? $annual_entitlement_days);
+        $el_notice = (int)($settings['earned_leave_notice_days'] ?? 7);
+        $sl_days = (float)($settings['sick_leave_days'] ?? 6);
+        $sl_req = trim((string)($settings['sick_leave_requirement'] ?? 'medical certificate mandatory'));
+        $upl_text = trim((string)($settings['unpaid_leave_text'] ?? 'otherwise UPL'));
+        $unscheduled = trim((string)($settings['unscheduled_note'] ?? ''));
+        $updatedBy = (int)($updatedBy ?? 0);
+
+        if ($heading === '') $heading = 'CSSB Consultant Leave Policy';
+        if ($description === '') {
+            $description = 'Annual entitlement is ' . rtrim(rtrim(number_format($annual_entitlement_days, 2, '.', ''), '0'), '.') . ' days, earned gradually at 1 day for every ' . $working_days_per_leave_day . ' working days. SL ' . rtrim(rtrim(number_format($sl_days, 2, '.', ''), '0'), '.') . ' days/year (' . $sl_req . '); ' . $upl_text . '.';
+        }
+
+        $stmt = $conn->prepare("SELECT id FROM leave_policy_settings ORDER BY id ASC LIMIT 1");
+        if (!$stmt) return false;
+        $stmt->execute();
+        $res = $stmt->get_result();
+        $existingId = ($res && ($row = $res->fetch_assoc())) ? (int)$row['id'] : 0;
+        $stmt->close();
+
+        if ($existingId > 0) {
+            $stmt = $conn->prepare("UPDATE leave_policy_settings SET policy_heading = ?, policy_description = ?, annual_entitlement_days = ?, working_days_per_leave_day = ?, entitlement_note = ?, earned_leave_days = ?, earned_leave_notice_days = ?, sick_leave_days = ?, sick_leave_requirement = ?, unpaid_leave_text = ?, unscheduled_note = ?, updated_by = ?, updated_at = NOW() WHERE id = ?");
+            if (!$stmt) return false;
+            $stmt->bind_param('ssdisdidsssii', $heading, $description, $annual_entitlement_days, $working_days_per_leave_day, $entitlement_note, $el_days, $el_notice, $sl_days, $sl_req, $upl_text, $unscheduled, $updatedBy, $existingId);
+        } else {
+            $stmt = $conn->prepare("INSERT INTO leave_policy_settings (policy_heading, policy_description, annual_entitlement_days, working_days_per_leave_day, entitlement_note, earned_leave_days, earned_leave_notice_days, sick_leave_days, sick_leave_requirement, unpaid_leave_text, unscheduled_note, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            if (!$stmt) return false;
+            $stmt->bind_param('ssdisdidsssi', $heading, $description, $annual_entitlement_days, $working_days_per_leave_day, $entitlement_note, $el_days, $el_notice, $sl_days, $sl_req, $upl_text, $unscheduled, $updatedBy);
+        }
+
+        $ok = $stmt->execute();
+        $stmt->close();
+        return (bool)$ok;
+    }
+}
+
+if (!function_exists('leave_policy_resolve_attendance_role')) {
+    function leave_policy_resolve_attendance_role($role) {
+        $norm = strtolower(trim((string)$role));
+        if ($norm === '') return '';
+        if (strpos($norm, 'it support') !== false || $norm === 'it') return 'IT Support';
+        if (strpos($norm, 'specialist') !== false) return 'Specialist';
+        if (strpos($norm, 'frontdesk') !== false || strpos($norm, 'front desk') !== false) return 'Frontdesk';
+        if (strpos($norm, 'department head') !== false) return 'Department Head';
+        if ($norm === 'admin') return 'Admin';
+        if (strpos($norm, 'super admin') !== false) return 'Super Admin';
+        return trim((string)$role);
+    }
+}
+
+if (!function_exists('leave_policy_sync_earned_leave_balance')) {
+    function leave_policy_sync_earned_leave_balance($conn, $userId, $role = '', array $policy = null) {
+        $userId = (int)$userId;
+        if ($userId <= 0 || !$conn || $conn->connect_error) {
+            return ['working_days' => 0, 'earned_total' => 0.0, 'used_days' => 0.0, 'balance' => 0.0];
+        }
+
+        if ($policy === null) {
+            $policy = leave_policy_get_settings($conn);
+        }
+        $workingDaysPerLeaveDay = max(1, (int)($policy['working_days_per_leave_day'] ?? 20));
+        $annualEntitlement = max(0.0, (float)($policy['annual_entitlement_days'] ?? ($policy['earned_leave_days'] ?? 12)));
+
+        $resolvedRole = leave_policy_resolve_attendance_role($role);
+        if ($resolvedRole === '') {
+            $resolvedRole = leave_policy_resolve_attendance_role($_SESSION['role'] ?? '');
+        }
+
+        $yearStart = date('Y-01-01');
+        $today = date('Y-m-d');
+
+        $workingDays = 0;
+        $st = $conn->prepare("SELECT COUNT(*) AS c FROM staff_attendance WHERE user_id = ? AND role = ? AND attendance_date BETWEEN ? AND ? AND status = 'Present'");
+        if ($st) {
+            $st->bind_param('isss', $userId, $resolvedRole, $yearStart, $today);
+            $st->execute();
+            $res = $st->get_result();
+            if ($res && ($row = $res->fetch_assoc())) {
+                $workingDays = (int)($row['c'] ?? 0);
+            }
+            $st->close();
+        }
+
+        $earnedTotal = floor($workingDays / $workingDaysPerLeaveDay);
+        if ($annualEntitlement > 0) {
+            $earnedTotal = min($earnedTotal, (int)floor($annualEntitlement));
+        }
+
+        $usedDays = 0.0;
+        $st2 = $conn->prepare("SELECT COALESCE(SUM(COALESCE(no_of_days, 1)), 0) AS used_days FROM consultant_leave_applications WHERE user_id = ? AND role = ? AND leave_type = 'EL' AND status IN ('pending', 'approved') AND start_date BETWEEN ? AND ?");
+        if ($st2) {
+            $st2->bind_param('isss', $userId, $resolvedRole, $yearStart, $today);
+            $st2->execute();
+            $res2 = $st2->get_result();
+            if ($res2 && ($row2 = $res2->fetch_assoc())) {
+                $usedDays = (float)($row2['used_days'] ?? 0);
+            }
+            $st2->close();
+        }
+
+        $balance = max(0.0, (float)$earnedTotal - $usedDays);
+
+        $conn->query("CREATE TABLE IF NOT EXISTS consultant_leave_quotas (
+            user_id INT PRIMARY KEY,
+            el_balance DECIMAL(5,2) DEFAULT 12.00,
+            sl_balance DECIMAL(5,2) DEFAULT 6.00,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+        )");
+        $up = $conn->prepare("SELECT user_id FROM consultant_leave_quotas WHERE user_id = ? LIMIT 1");
+        if ($up) {
+            $up->bind_param('i', $userId);
+            $up->execute();
+            $exists = $up->get_result();
+            $up->close();
+            if ($exists && $exists->num_rows > 0) {
+                $stmt = $conn->prepare("UPDATE consultant_leave_quotas SET el_balance = ?, updated_at = NOW() WHERE user_id = ?");
+                if ($stmt) {
+                    $stmt->bind_param('di', $balance, $userId);
+                    $stmt->execute();
+                    $stmt->close();
+                }
+            } else {
+                $stmt = $conn->prepare("INSERT INTO consultant_leave_quotas (user_id, el_balance, sl_balance) VALUES (?, ?, 6.00)");
+                if ($stmt) {
+                    $stmt->bind_param('id', $userId, $balance);
+                    $stmt->execute();
+                    $stmt->close();
+                }
+            }
+        }
+
+        return [
+            'working_days' => $workingDays,
+            'earned_total' => (float)$earnedTotal,
+            'used_days' => (float)$usedDays,
+            'balance' => (float)$balance,
+            'role' => $resolvedRole,
+        ];
+    }
+}

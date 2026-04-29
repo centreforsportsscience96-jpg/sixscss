@@ -33,6 +33,10 @@ if (function_exists('mysqli_report')) {
 }
 $conn->query("SET time_zone = '+05:30'");
 
+require_once __DIR__ . '/includes/leave_policy_settings.php';
+$leave_policy = leave_policy_get_settings($conn);
+$earned_leave_notice_days = max(0, (int)($leave_policy['earned_leave_notice_days'] ?? 7));
+
 // Table: consultant leave applications (CSSB Consultant Leave Policy)
 $conn->query("CREATE TABLE IF NOT EXISTS consultant_leave_applications (
     id INT AUTO_INCREMENT PRIMARY KEY,
@@ -73,13 +77,15 @@ if (!$c6 || $c6->num_rows === 0) {
 // Table: consultant leave quotas
 $conn->query("CREATE TABLE IF NOT EXISTS consultant_leave_quotas (
     user_id INT PRIMARY KEY,
-    el_balance DECIMAL(5,2) DEFAULT 15.00,
+    el_balance DECIMAL(5,2) DEFAULT 12.00,
     sl_balance DECIMAL(5,2) DEFAULT 6.00,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 )");
 
-// Initialize quota if not exists
+// Initialize quota if not exists and keep EL balance synced to attendance
 $conn->query("INSERT IGNORE INTO consultant_leave_quotas (user_id) VALUES ($user_id)");
+
+$attendance_sync = leave_policy_sync_earned_leave_balance($conn, $user_id, $role, $leave_policy);
 
 $leave_type = strtoupper(trim($_POST['leave_type'] ?? ''));
 if (!in_array($leave_type, ['EL', 'SL', 'UPL'], true)) {
@@ -161,7 +167,7 @@ $today = date('Y-m-d');
 $final_leave_type = $leave_type;
 if ($leave_type === 'EL') {
     $notice_days = (int)floor(($start_ts - strtotime($today)) / 86400);
-    if ($notice_days < 7) {
+    if ($notice_days < $earned_leave_notice_days) {
         $final_leave_type = 'UPL';
     }
 }

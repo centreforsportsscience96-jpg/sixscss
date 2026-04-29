@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/includes/session_init.php';
 rbac_require_it_console_access();
+require_once __DIR__ . '/includes/leave_policy_settings.php';
 
 $servername = "localhost";
 $username = "ilitmysport_admin";
@@ -111,6 +112,41 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $error_msg = 'Failed to save holidays.';
             }
         }
+    } elseif (isset($_POST['save_leave_policy'])) {
+        $policy_heading = trim($_POST['policy_heading'] ?? '');
+        $policy_description = trim($_POST['policy_description'] ?? '');
+        $annual_entitlement_days = (float)($_POST['annual_entitlement_days'] ?? 12);
+        $working_days_per_leave_day = (int)($_POST['working_days_per_leave_day'] ?? 20);
+        $entitlement_note = trim($_POST['entitlement_note'] ?? '');
+        $earned_leave_days = (float)($_POST['earned_leave_days'] ?? 15);
+        $earned_leave_notice_days = (int)($_POST['earned_leave_notice_days'] ?? 7);
+        $sick_leave_days = (float)($_POST['sick_leave_days'] ?? 6);
+        $sick_leave_requirement = trim($_POST['sick_leave_requirement'] ?? 'medical certificate mandatory');
+        $unpaid_leave_text = trim($_POST['unpaid_leave_text'] ?? 'otherwise UPL');
+        $unscheduled_note = trim($_POST['unscheduled_note'] ?? '');
+
+        if ($annual_entitlement_days < 0 || $working_days_per_leave_day < 1 || $earned_leave_days < 0 || $sick_leave_days < 0 || $earned_leave_notice_days < 0) {
+            $error_msg = 'Leave policy values must be non-negative.';
+        } else {
+            $settings = [
+                'policy_heading' => $policy_heading,
+                'policy_description' => $policy_description,
+                'annual_entitlement_days' => $annual_entitlement_days,
+                'working_days_per_leave_day' => $working_days_per_leave_day,
+                'entitlement_note' => $entitlement_note,
+                'earned_leave_days' => $earned_leave_days,
+                'earned_leave_notice_days' => $earned_leave_notice_days,
+                'sick_leave_days' => $sick_leave_days,
+                'sick_leave_requirement' => $sick_leave_requirement,
+                'unpaid_leave_text' => $unpaid_leave_text,
+                'unscheduled_note' => $unscheduled_note,
+            ];
+            if (leave_policy_save_settings($conn, $settings, (int)($_SESSION['user_id'] ?? 0))) {
+                $success_msg = 'Leave policy updated successfully.';
+            } else {
+                $error_msg = 'Could not save leave policy.';
+            }
+        }
     } elseif (isset($_POST['add_rule'])) {
         $rule_name = trim($_POST['rule_name'] ?? '');
         $rule_description = trim($_POST['rule_description'] ?? '');
@@ -176,6 +212,19 @@ $res = $conn->query("SELECT id, rule_name, rule_description, applicable_to, appl
 if ($res && $res->num_rows > 0) {
     while ($row = $res->fetch_assoc()) $rules[] = $row;
 }
+
+$leave_policy = leave_policy_get_settings($conn);
+$policy_heading = (string)($leave_policy['policy_heading'] ?? 'CSSB Consultant Leave Policy');
+$policy_description = (string)($leave_policy['policy_description'] ?? 'Annual entitlement is 12 days, earned gradually at 1 day for every 20 working days. SL 6 days/year (medical certificate mandatory); otherwise UPL.');
+$annual_entitlement_days = (float)($leave_policy['annual_entitlement_days'] ?? ($leave_policy['earned_leave_days'] ?? 12));
+$working_days_per_leave_day = max(1, (int)($leave_policy['working_days_per_leave_day'] ?? 20));
+$entitlement_note = (string)($leave_policy['entitlement_note'] ?? 'Earned gradually: 1 day of EL for every 20 working days completed. Example: 100 working days = 5 days of EL.');
+$earned_leave_days = (float)($leave_policy['earned_leave_days'] ?? $annual_entitlement_days);
+$earned_leave_notice_days = max(0, (int)($leave_policy['earned_leave_notice_days'] ?? 7));
+$sick_leave_days = (float)($leave_policy['sick_leave_days'] ?? 6);
+$sick_leave_requirement = (string)($leave_policy['sick_leave_requirement'] ?? 'medical certificate mandatory');
+$unpaid_leave_text = (string)($leave_policy['unpaid_leave_text'] ?? 'otherwise UPL');
+$unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without prior notice (EL) or without medical certificate (SL) is treated as Unpaid Leave (UPL) with payout deduction.');
 $conn->close();
 ?>
 <!DOCTYPE html>
@@ -227,6 +276,84 @@ $conn->close();
                         Declare holidays
                     </button>
                     <p class="text-slate-400 text-sm">Holiday dates will override Absent in Staff Attendance and Super Admin export.</p>
+                </div>
+            </div>
+
+            <div id="leave-policies" class="bg-white rounded-2xl border border-slate-100 overflow-hidden shadow-sm mb-8">
+                <div class="p-6 border-b border-slate-100 flex flex-wrap justify-between items-center gap-4">
+                    <div>
+                        <h2 class="text-lg font-black text-slate-800">Leave policies</h2>
+                        <p class="text-slate-500 text-sm">Edit the leave policy text and thresholds used by IT Support and other leave forms.</p>
+                    </div>
+                </div>
+                <div class="p-6 grid grid-cols-1 lg:grid-cols-2 gap-8">
+                    <form method="post" class="space-y-4">
+                        <input type="hidden" name="save_leave_policy" value="1">
+                        <div>
+                            <label class="block text-slate-600 text-sm font-semibold mb-1">Policy heading</label>
+                            <input type="text" name="policy_heading" value="<?php echo htmlspecialchars($policy_heading); ?>" class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-slate-600 text-sm font-semibold mb-1">Policy description</label>
+                            <textarea name="policy_description" rows="3" class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none resize-none"><?php echo htmlspecialchars($policy_description); ?></textarea>
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <div>
+                                <label class="block text-slate-600 text-sm font-semibold mb-1">Annual entitlement days</label>
+                                <input type="number" step="0.5" min="0" name="annual_entitlement_days" value="<?php echo htmlspecialchars((string)$annual_entitlement_days); ?>" class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-slate-600 text-sm font-semibold mb-1">Working days per EL day</label>
+                                <input type="number" step="1" min="1" name="working_days_per_leave_day" value="<?php echo (int)$working_days_per_leave_day; ?>" class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-slate-600 text-sm font-semibold mb-1">EL notice days</label>
+                                <input type="number" step="1" min="0" name="earned_leave_notice_days" value="<?php echo (int)$earned_leave_notice_days; ?>" class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-slate-600 text-sm font-semibold mb-1">Accrual note</label>
+                            <textarea name="entitlement_note" rows="3" class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none resize-none"><?php echo htmlspecialchars($entitlement_note); ?></textarea>
+                        </div>
+                        <div>
+                            <label class="block text-slate-600 text-sm font-semibold mb-1">SL days / year</label>
+                            <input type="number" step="0.5" min="0" name="sick_leave_days" value="<?php echo htmlspecialchars((string)$sick_leave_days); ?>" class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-slate-600 text-sm font-semibold mb-1">SL requirement text</label>
+                            <input type="text" name="sick_leave_requirement" value="<?php echo htmlspecialchars($sick_leave_requirement); ?>" class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-slate-600 text-sm font-semibold mb-1">UPL label text</label>
+                            <input type="text" name="unpaid_leave_text" value="<?php echo htmlspecialchars($unpaid_leave_text); ?>" class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-slate-600 text-sm font-semibold mb-1">Unscheduled note</label>
+                            <textarea name="unscheduled_note" rows="3" class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none resize-none"><?php echo htmlspecialchars($unscheduled_note); ?></textarea>
+                        </div>
+                        <div class="flex flex-wrap gap-3 pt-2">
+                            <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold transition shadow-sm">Save leave policy</button>
+                        </div>
+                    </form>
+
+                    <div class="rounded-2xl border border-slate-200 bg-slate-50 p-5">
+                        <h3 class="text-sm font-black uppercase tracking-widest text-slate-500 mb-4">Current preview</h3>
+                        <div class="space-y-3 text-sm text-slate-600 leading-relaxed">
+                            <p class="font-bold text-slate-800"><?php echo htmlspecialchars($policy_heading); ?></p>
+                            <p><?php echo htmlspecialchars($policy_description); ?></p>
+                            <ul class="list-disc ml-5 space-y-1">
+                                <li>Annual entitlement: <?php echo htmlspecialchars(rtrim(rtrim(number_format($annual_entitlement_days, 2, '.', ''), '0'), '.')); ?> days.</li>
+                                <li>Accrual: 1 EL day for every <?php echo (int)$working_days_per_leave_day; ?> working days.</li>
+                                <li>Earned Leave label: <?php echo htmlspecialchars(rtrim(rtrim(number_format($earned_leave_days, 2, '.', ''), '0'), '.')); ?> days/year.</li>
+                                <li>Earned Leave notice: <?php echo (int)$earned_leave_notice_days; ?> days.</li>
+                                <li>Sick Leave: <?php echo htmlspecialchars(rtrim(rtrim(number_format($sick_leave_days, 2, '.', ''), '0'), '.')); ?> days/year.</li>
+                                <li>SL requirement: <?php echo htmlspecialchars($sick_leave_requirement); ?>.</li>
+                                <li>UPL: <?php echo htmlspecialchars($unpaid_leave_text); ?>.</li>
+                            </ul>
+                            <p class="text-slate-500"><?php echo htmlspecialchars($entitlement_note); ?></p>
+                            <p class="text-slate-500"><?php echo htmlspecialchars($unscheduled_note); ?></p>
+                        </div>
+                    </div>
                 </div>
             </div>
 

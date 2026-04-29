@@ -186,6 +186,10 @@ $lunch_deadline_epoch_ms = ($lunch_timer_active && $lunch_ooo_deadline) ? (int) 
                     <p class="text-xs text-slate-400 mt-2">Window: <?php echo htmlspecialchars($open_display); ?> &ndash; <?php echo htmlspecialchars($close_display); ?></p>
                 </div>
 
+                <div class="flex flex-wrap gap-3 mb-4">
+                    <a href="it_attendance.php#leave-policies" class="px-4 py-2 rounded-xl font-medium border-2 transition bg-slate-700 border-slate-600 text-white hover:bg-slate-600">Edit Leave Policies</a>
+                </div>
+
                 <?php $leave_apply_role = 'IT Support'; require_once __DIR__ . '/includes/leave_apply_ui.php'; ?>
 
                 <div id="message" class="hidden mb-6 p-4 rounded-xl text-sm"></div>

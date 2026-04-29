@@ -17,8 +17,21 @@ $border_class = $is_slate ? 'border-slate-600' : 'border-slate-100';
 $super_admin_options = [];
 $department_people_options = [];
 $default_hod_user_id = 0;
-$el_balance = 15.00;
+$el_balance = 12.00;
 $sl_balance = 6.00;
+$leave_policy = [
+    'policy_heading' => 'CSSB Consultant Leave Policy',
+    'policy_description' => 'Annual entitlement is 12 days, earned gradually at 1 day for every 20 working days. SL 6 days/year (medical certificate mandatory); otherwise UPL.',
+    'annual_entitlement_days' => 12.00,
+    'working_days_per_leave_day' => 20,
+    'entitlement_note' => 'Earned gradually: 1 day of EL for every 20 working days completed. Example: 100 working days = 5 days of EL.',
+    'earned_leave_days' => 12.00,
+    'earned_leave_notice_days' => 7,
+    'sick_leave_days' => 6.00,
+    'sick_leave_requirement' => 'medical certificate mandatory',
+    'unpaid_leave_text' => 'otherwise UPL',
+    'unscheduled_note' => 'Leave without prior notice (EL) or without medical certificate (SL) is treated as Unpaid Leave (UPL) with payout deduction.',
+];
 $current_user_id = (int)($_SESSION['user_id'] ?? 0);
 $leave_role_norm = strtolower(trim((string)$leave_apply_role));
 $session_role_norm = strtolower(trim((string)($_SESSION['role'] ?? '')));
@@ -52,7 +65,7 @@ if (!$conn_leave_ui->connect_error) {
         // Ensure tables exist
     $conn_leave_ui->query("CREATE TABLE IF NOT EXISTS consultant_leave_quotas (
         user_id INT PRIMARY KEY,
-        el_balance DECIMAL(5,2) DEFAULT 15.00,
+        el_balance DECIMAL(5,2) DEFAULT 12.00,
         sl_balance DECIMAL(5,2) DEFAULT 6.00,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
     )");
@@ -273,6 +286,10 @@ if (!$conn_leave_ui->connect_error) {
             $conn_leave_ui->query("INSERT IGNORE INTO consultant_leave_quotas (user_id) VALUES ($current_user_id)");
         }
 
+        require_once __DIR__ . '/leave_policy_settings.php';
+        $leave_policy = leave_policy_get_settings($conn_leave_ui);
+        leave_policy_sync_earned_leave_balance($conn_leave_ui, $current_user_id, (string)($_SESSION['role'] ?? ''), $leave_policy);
+
         // Fetch history
         $leave_history = [];
         $q_hist = $conn_leave_ui->query("SELECT leave_type, start_date, end_date, no_of_days, status, created_at FROM consultant_leave_applications WHERE user_id = $current_user_id ORDER BY created_at DESC LIMIT 10");
@@ -284,6 +301,17 @@ if (!$conn_leave_ui->connect_error) {
     $conn_leave_ui->close();
 }
 $default_super_admin_id = !empty($super_admin_options) ? (int)$super_admin_options[0]['id'] : 0;
+$policy_heading = (string)($leave_policy['policy_heading'] ?? 'CSSB Consultant Leave Policy');
+$policy_description = (string)($leave_policy['policy_description'] ?? 'Annual entitlement is 12 days, earned gradually at 1 day for every 20 working days. SL 6 days/year (medical certificate mandatory); otherwise UPL.');
+$annual_entitlement_days = (float)($leave_policy['annual_entitlement_days'] ?? ($leave_policy['earned_leave_days'] ?? 12));
+$working_days_per_leave_day = max(1, (int)($leave_policy['working_days_per_leave_day'] ?? 20));
+$entitlement_note = (string)($leave_policy['entitlement_note'] ?? 'Earned gradually: 1 day of EL for every 20 working days completed. Example: 100 working days = 5 days of EL.');
+$earned_leave_days = (float)($leave_policy['earned_leave_days'] ?? $annual_entitlement_days);
+$earned_leave_notice_days = max(0, (int)($leave_policy['earned_leave_notice_days'] ?? 7));
+$sick_leave_days = (float)($leave_policy['sick_leave_days'] ?? 6);
+$sick_leave_requirement = trim((string)($leave_policy['sick_leave_requirement'] ?? 'medical certificate mandatory'));
+$unpaid_leave_text = trim((string)($leave_policy['unpaid_leave_text'] ?? 'otherwise UPL'));
+$unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without prior notice (EL) or without medical certificate (SL) is treated as Unpaid Leave (UPL) with payout deduction.');
 ?>
 <div class="flex flex-wrap gap-3 mb-6">
     <button type="button" id="btnApplyLeave" class="<?php echo $btn_class; ?>">Apply for Leave</button>
@@ -306,7 +334,8 @@ $default_super_admin_id = !empty($super_admin_options) ? (int)$super_admin_optio
                     <p class="text-2xl font-black <?php echo $is_slate ? 'text-white' : 'text-slate-800'; ?>"><?php echo number_format($sl_balance, 1); ?> <span class="text-[0.65rem] font-bold opacity-50">days</span></p>
                 </div>
             </div>
-            <p class="text-[0.6rem] <?php echo $modal_desc; ?> mt-4 leading-relaxed">Counts decrease upon application. If rejected, the count is restored.</p>
+            <p class="text-[0.6rem] <?php echo $modal_desc; ?> mt-4 leading-relaxed"><?php echo htmlspecialchars($entitlement_note); ?></p>
+            <p class="text-[0.6rem] <?php echo $modal_desc; ?> mt-2 leading-relaxed">Counts decrease upon application. If rejected, the count is restored.</p>
         </div>
     </div>
 
@@ -365,7 +394,7 @@ $default_super_admin_id = !empty($super_admin_options) ? (int)$super_admin_optio
         <div class="relative <?php echo $modal_bg; ?> border rounded-2xl shadow-xl max-w-lg w-full max-h-[90vh] overflow-y-auto">
             <div class="p-6">
                 <h2 class="text-xl font-black border-b pb-4 mb-5 <?php echo $modal_title; ?>">Apply for Leave</h2>
-                <p class="text-xs <?php echo $modal_desc; ?> mb-6 leading-relaxed">CSSB Consultant Leave Policy: EL 15 days/year (min 7 days notice); SL 6 days/year (medical certificate mandatory); otherwise UPL.</p>
+                <p class="text-xs <?php echo $modal_desc; ?> mb-6 leading-relaxed"><?php echo htmlspecialchars($policy_heading . ': ' . $policy_description); ?></p>
                 <form id="leaveApplyForm">
                     <input type="hidden" name="leave_type" id="leaveApplyType" value="EL">
                     <input type="hidden" name="application_mode" value="scheduled">
@@ -373,12 +402,12 @@ $default_super_admin_id = !empty($super_admin_options) ? (int)$super_admin_optio
                         <div>
                             <label class="<?php echo $label_class; ?>">Leave type</label>
                             <select id="leaveTypeSelect" class="<?php echo $input_class; ?>">
-                                <option value="EL">Earned Leave (EL) – 15 days/year, min 7 days notice</option>
-                                <option value="SL">Sick Leave (SL) – 6 days/year, medical certificate required</option>
+                                <option value="EL">Earned Leave (EL) – <?php echo htmlspecialchars(rtrim(rtrim(number_format($annual_entitlement_days, 2, '.', ''), '0'), '.')); ?> days/year, earned 1 day per <?php echo (int)$working_days_per_leave_day; ?> working days</option>
+                                <option value="SL">Sick Leave (SL) – <?php echo htmlspecialchars(rtrim(rtrim(number_format($sick_leave_days, 2, '.', ''), '0'), '.')); ?> days/year, <?php echo htmlspecialchars($sick_leave_requirement); ?></option>
                                 <option value="UPL">Unpaid Leave (UPL)</option>
                             </select>
-                            <p id="leaveTypeHintEL" class="text-xs text-amber-400 mt-1">Less than 7 days notice will be treated as UPL.</p>
-                            <p id="leaveTypeHintSL" class="text-xs text-amber-400 mt-1 hidden">Medical certificate is mandatory. You may upload below or submit later via email.</p>
+                            <p id="leaveTypeHintEL" class="text-xs text-amber-400 mt-1">Earned gradually: 1 day for every <?php echo (int)$working_days_per_leave_day; ?> working days. <?php echo (int)$earned_leave_notice_days; ?> days notice required for EL.</p>
+                            <p id="leaveTypeHintSL" class="text-xs text-amber-400 mt-1 hidden"><?php echo htmlspecialchars($sick_leave_requirement); ?> You may upload below or submit later via email.</p>
                         </div>
                         <div>
                             <label for="leaveStartDate" class="<?php echo $label_class; ?>">From date <span class="text-red-400">*</span></label>
@@ -436,7 +465,7 @@ $default_super_admin_id = !empty($super_admin_options) ? (int)$super_admin_optio
         <div class="relative <?php echo $modal_bg; ?> border rounded-2xl shadow-xl max-w-lg w-full max-h-[90vh] overflow-y-auto">
             <div class="p-6">
                 <h2 class="text-xl font-black border-b pb-4 mb-5 <?php echo $modal_title; ?>">Unscheduled Leave</h2>
-                <p class="text-xs <?php echo $modal_desc; ?> mb-6 leading-relaxed">Leave without 7 days’ prior notice (EL) or without medical certificate (SL) is treated as <strong class="text-slate-700">Unpaid Leave (UPL)</strong> with payout deduction. Submit a request for record-keeping.</p>
+                <p class="text-xs <?php echo $modal_desc; ?> mb-6 leading-relaxed"><?php echo htmlspecialchars($unscheduled_note); ?> Submit a request for record-keeping.</p>
                 <form id="unscheduledLeaveForm">
                     <input type="hidden" name="leave_type" value="UPL">
                     <input type="hidden" name="application_mode" value="unscheduled">
@@ -532,7 +561,7 @@ $default_super_admin_id = !empty($super_admin_options) ? (int)$super_admin_optio
 
     function updateEarnedLeaveDateConstraint() {
         if (!leaveStartDate) return;
-        var minDate = (leaveTypeSelect && leaveTypeSelect.value === 'EL') ? dateOnlyOffset(7) : dateOnlyNow();
+        var minDate = (leaveTypeSelect && leaveTypeSelect.value === 'EL') ? dateOnlyOffset(<?php echo (int)$earned_leave_notice_days; ?>) : dateOnlyNow();
         leaveStartDate.min = minDate;
         if (leaveStartDate.value && leaveStartDate.value < minDate) {
             leaveStartDate.value = minDate;
