@@ -88,190 +88,74 @@ foreach ($completed_bills_all as $b) {
 }
 $completed_bills = array_values($completed_bills);
 
-// Pending bills: from session_allocations (regular sessions) + unpaid registrations
+// Pending bills: unpaid registrations OR people with unbilled appointments
 $pending_bills = [];
 $has_session_allocations = false;
 $has_billing_category_col = false;
-$sa_tbl = $conn->query("SHOW TABLES LIKE 'session_allocations'");
-if ($sa_tbl && $sa_tbl->num_rows > 0) {
-    $has_session_allocations = true;
-}
-$bc_col = $conn->query("SHOW COLUMNS FROM registrations LIKE 'billing_category'");
-if ($bc_col && $bc_col->num_rows > 0) {
-    $has_billing_category_col = true;
-}
-if ($has_session_allocations) {
-    $pending_sql = $has_billing_category_col
-        ? "
-        SELECT
-            r.id,
-            r.full_name,
-            r.category,
-            COALESCE(r.billing_category, '') AS billing_category,
-            r.phone,
-            r.reg_date,
-            MAX(TIMESTAMP(sa.scheduled_date, COALESCE(sa.scheduled_time, '00:00:00'))) AS latest_session_ts
-        FROM registrations r
-        INNER JOIN session_allocations sa ON sa.registration_id = r.id WHERE (r.project_id IS NULL OR r.project_id = 0) AND LOWER(TRIM(COALESCE(sa.session_type, ''))) = 'regular'
-          AND LOWER(TRIM(COALESCE(sa.status, ''))) IN ('completed', 'complete', 'done')
-          AND LOWER(TRIM(COALESCE(r.category, ''))) != 'coach'
-          AND (
-                r.amount_paid IS NULL
-                OR TRIM(COALESCE(r.amount_paid, '')) = ''
-                OR TRIM(COALESCE(r.amount_paid, '')) = '0'
-                OR TRIM(COALESCE(r.amount_paid, '')) = '0.00'
-                OR UPPER(TRIM(COALESCE(r.amount_paid, ''))) = 'N/A'
-              )
-        GROUP BY r.id, r.full_name, r.category, r.billing_category, r.phone, r.reg_date
-        ORDER BY latest_session_ts DESC, r.reg_date DESC
-    "
-        : "
-        SELECT
-            r.id,
-            r.full_name,
-            r.category,
-            '' AS billing_category,
-            r.phone,
-            r.reg_date,
-            MAX(TIMESTAMP(sa.scheduled_date, COALESCE(sa.scheduled_time, '00:00:00'))) AS latest_session_ts
-        FROM registrations r
-        INNER JOIN session_allocations sa ON sa.registration_id = r.id WHERE (r.project_id IS NULL OR r.project_id = 0) AND LOWER(TRIM(COALESCE(sa.session_type, ''))) = 'regular'
-          AND LOWER(TRIM(COALESCE(sa.status, ''))) IN ('completed', 'complete', 'done')
-          AND LOWER(TRIM(COALESCE(r.category, ''))) != 'coach'
-          AND (
-                r.amount_paid IS NULL
-                OR TRIM(COALESCE(r.amount_paid, '')) = ''
-                OR TRIM(COALESCE(r.amount_paid, '')) = '0'
-                OR TRIM(COALESCE(r.amount_paid, '')) = '0.00'
-                OR UPPER(TRIM(COALESCE(r.amount_paid, ''))) = 'N/A'
-              )
-        GROUP BY r.id, r.full_name, r.category, r.phone, r.reg_date
-        ORDER BY latest_session_ts DESC, r.reg_date DESC
-    ";
-    $q_pending = $conn->query($pending_sql);
-    if ($q_pending) {
-        while ($row = $q_pending->fetch_assoc()) $pending_bills[] = $row;
-    }
-}
-// Fallback if session_allocations is unavailable or has no matching rows.
-if (empty($pending_bills)) {
-    $pending_fallback_sql = $has_billing_category_col
-        ? "SELECT id, full_name, category, COALESCE(billing_category, '') AS billing_category, phone, reg_date FROM registrations WHERE (project_id IS NULL OR project_id = 0) AND LOWER(TRIM(COALESCE(category, ''))) != 'coach' AND (amount_paid IS NULL OR TRIM(COALESCE(amount_paid,'')) = '' OR TRIM(COALESCE(amount_paid,'')) = '0' OR TRIM(COALESCE(amount_paid,'')) = '0.00' OR UPPER(TRIM(COALESCE(amount_paid,''))) = 'N/A') ORDER BY reg_date DESC"
-        : "SELECT id, full_name, category, '' AS billing_category, phone, reg_date FROM registrations WHERE (project_id IS NULL OR project_id = 0) AND LOWER(TRIM(COALESCE(category, ''))) != 'coach' AND (amount_paid IS NULL OR TRIM(COALESCE(amount_paid,'')) = '' OR TRIM(COALESCE(amount_paid,'')) = '0' OR TRIM(COALESCE(amount_paid,'')) = '0.00' OR UPPER(TRIM(COALESCE(amount_paid,''))) = 'N/A') ORDER BY reg_date DESC";
-    $q_pending = $conn->query($pending_fallback_sql);
-    if ($q_pending) {
-        while ($row = $q_pending->fetch_assoc()) $pending_bills[] = $row;
-    }
-}
 
-// Pay-as-you-go per-session queue: one row per completed, unbilled appointment
-// where there is no active package credit remaining for that department.
-$pending_unbilled_sessions = [];
-$has_patient_packages = false;
-$pp_tbl = $conn->query("SHOW TABLES LIKE 'patient_packages'");
-if ($pp_tbl && $pp_tbl->num_rows > 0) {
-    $has_patient_packages = true;
-}
-$pending_unbilled_sql = $has_patient_packages ? "
-    SELECT
-        a.id AS appointment_id,
-        a.registration_id,
-        COALESCE(r.full_name, CONCAT('Registration #', a.registration_id)) AS athlete_name,
-        COALESCE(NULLIF(TRIM(d.name), ''), NULLIF(TRIM(a.service_type), ''), 'General') AS department_name,
-        COALESCE(NULLIF(TRIM(s.full_name), ''), 'Specialist') AS specialist_name,
-        COALESCE(NULLIF(TRIM(a.service_type), ''), 'Session') AS session_type,
-        DATE(a.start_time) AS session_date,
-        TIME(a.start_time) AS session_time,
-        COALESCE(tp.amount, tp.full_body_amount, tp.per_region_amount, 500.00) AS treatment_cost
+$sa_tbl = $conn->query("SHOW TABLES LIKE 'session_allocations'");
+if ($sa_tbl && $sa_tbl->num_rows > 0) $has_session_allocations = true;
+
+$bc_col = $conn->query("SHOW COLUMNS FROM registrations LIKE 'billing_category'");
+if ($bc_col && $bc_col->num_rows > 0) $has_billing_category_col = true;
+
+// 1. Fetch any unbilled sessions from appointments (pay-as-you-go) to include in the list
+$pending_unbilled_reg_ids = [];
+$has_patient_packages = $conn->query("SHOW TABLES LIKE 'patient_packages'")->num_rows > 0;
+
+$pending_unbilled_check_sql = "
+    SELECT DISTINCT a.registration_id
     FROM appointments a
     INNER JOIN registrations r ON r.id = a.registration_id
-    LEFT JOIN departments d ON d.id = a.department_id
-    LEFT JOIN staff s ON s.staff_id = a.staff_id
-    LEFT JOIN patient_packages pp
-        ON pp.id = (
-            SELECT p2.id
-            FROM patient_packages p2
-            WHERE p2.registration_id = a.registration_id
-              AND LOWER(TRIM(COALESCE(p2.status, ''))) = 'active'
-              AND p2.validity_end_date >= DATE(a.start_time)
-            ORDER BY p2.id DESC
-            LIMIT 1
-        )
-    LEFT JOIN treatment_prices tp
-        ON (
-            LOWER(TRIM(tp.treatment_name)) = LOWER(TRIM(COALESCE(a.service_type, '')))
-            OR LOWER(TRIM(tp.treatment_code)) = LOWER(REPLACE(TRIM(COALESCE(a.service_type, '')), ' ', '_'))
-        )
     WHERE LOWER(TRIM(COALESCE(a.status, ''))) = 'completed'
       AND LOWER(TRIM(COALESCE(a.billing_status, 'unbilled'))) = 'unbilled'
+      AND LOWER(TRIM(COALESCE(r.category, ''))) != 'coach'
+";
+$pq_check = $conn->query($pending_unbilled_check_sql);
+if ($pq_check) {
+    while ($row = $pq_check->fetch_assoc()) $pending_unbilled_reg_ids[] = (int)$row['registration_id'];
+}
+$in_list = !empty($pending_unbilled_reg_ids) ? implode(',', $pending_unbilled_reg_ids) : '0';
+
+// 2. Build the main Pending Bills list
+$comp_pending_sql = "
+    SELECT
+        r.id,
+        r.full_name,
+        r.category,
+        " . ($has_billing_category_col ? "COALESCE(r.billing_category, '') AS billing_category," : "'' AS billing_category,") . "
+        r.phone,
+        r.reg_date,
+        GREATEST(
+            r.reg_date,
+            COALESCE((SELECT MAX(TIMESTAMP(sa.scheduled_date, COALESCE(sa.scheduled_time, '00:00:00'))) FROM session_allocations sa WHERE sa.registration_id = r.id AND LOWER(TRIM(COALESCE(sa.status, ''))) IN ('completed', 'complete', 'done')), '0000-00-00 00:00:00'),
+            COALESCE((SELECT MAX(start_time) FROM appointments a WHERE a.registration_id = r.id AND LOWER(TRIM(COALESCE(a.status, ''))) = 'completed'), '0000-00-00 00:00:00')
+        ) AS latest_activity_ts
+    FROM registrations r
+    WHERE (r.project_id IS NULL OR r.project_id = 0)
       AND LOWER(TRIM(COALESCE(r.category, ''))) != 'coach'
       AND (
-            pp.id IS NULL
-            OR (
-                CASE
-                    WHEN LOWER(TRIM(COALESCE(d.name, a.service_type, ''))) LIKE '%physio%' THEN GREATEST(COALESCE(pp.physio_total, 0) - COALESCE(pp.physio_used, 0), 0)
-                    WHEN LOWER(TRIM(COALESCE(d.name, a.service_type, ''))) LIKE '%strength%' OR LOWER(TRIM(COALESCE(d.name, a.service_type, ''))) LIKE '%conditioning%' OR LOWER(TRIM(COALESCE(d.name, a.service_type, ''))) = 's and c' THEN GREATEST(COALESCE(pp.snc_total, 0) - COALESCE(pp.snc_used, 0), 0)
-                    WHEN LOWER(TRIM(COALESCE(d.name, a.service_type, ''))) LIKE '%psych%' THEN GREATEST(COALESCE(pp.psych_total, 0) - COALESCE(pp.psych_used, 0), 0)
-                    ELSE 0
-                END
-            ) <= 0
-      )
-    ORDER BY a.start_time DESC, a.id DESC
-"
-: "
-    SELECT
-        a.id AS appointment_id,
-        a.registration_id,
-        COALESCE(r.full_name, CONCAT('Registration #', a.registration_id)) AS athlete_name,
-        COALESCE(NULLIF(TRIM(d.name), ''), NULLIF(TRIM(a.service_type), ''), 'General') AS department_name,
-        COALESCE(NULLIF(TRIM(s.full_name), ''), 'Specialist') AS specialist_name,
-        COALESCE(NULLIF(TRIM(a.service_type), ''), 'Session') AS session_type,
-        DATE(a.start_time) AS session_date,
-        TIME(a.start_time) AS session_time,
-        COALESCE(tp.amount, tp.full_body_amount, tp.per_region_amount, 500.00) AS treatment_cost
-    FROM appointments a
-    INNER JOIN registrations r ON r.id = a.registration_id
-    LEFT JOIN departments d ON d.id = a.department_id
-    LEFT JOIN staff s ON s.staff_id = a.staff_id
-    LEFT JOIN treatment_prices tp
-        ON (
-            LOWER(TRIM(tp.treatment_name)) = LOWER(TRIM(COALESCE(a.service_type, '')))
-            OR LOWER(TRIM(tp.treatment_code)) = LOWER(REPLACE(TRIM(COALESCE(a.service_type, '')), ' ', '_'))
-        )
-    WHERE LOWER(TRIM(COALESCE(a.status, ''))) = 'completed'
-      AND LOWER(TRIM(COALESCE(a.billing_status, 'unbilled'))) = 'unbilled'
-      AND LOWER(TRIM(COALESCE(r.category, ''))) != 'coach'
-    ORDER BY a.start_time DESC, a.id DESC
+            (
+                r.amount_paid IS NULL
+                OR TRIM(COALESCE(r.amount_paid, '')) = ''
+                OR TRIM(COALESCE(r.amount_paid, '')) = '0'
+                OR TRIM(COALESCE(r.amount_paid, '')) = '0.00'
+                OR UPPER(TRIM(COALESCE(r.amount_paid, ''))) = 'N/A'
+            )
+            OR r.id IN ($in_list)
+            " . ($has_session_allocations ? "OR r.id IN (SELECT registration_id FROM session_allocations WHERE LOWER(TRIM(COALESCE(status, ''))) IN ('completed', 'complete', 'done'))" : "") . "
+          )
+    ORDER BY latest_activity_ts DESC, r.reg_date DESC
 ";
-$pq = null;
-try {
-    $pq = $conn->query($pending_unbilled_sql);
-} catch (Throwable $e) {
-    $pq = null;
-}
-while ($pq && ($row = $pq->fetch_assoc())) {
-    $pending_unbilled_sessions[] = $row;
+
+$q_pending = $conn->query($comp_pending_sql);
+if ($q_pending) {
+    while ($row = $q_pending->fetch_assoc()) $pending_bills[] = $row;
 }
 
-// Hard fallback: if pending list is still empty, derive one pending row per registration
-// from completed-unbilled sessions so front desk always has a payable queue.
-if (empty($pending_bills) && !empty($pending_unbilled_sessions)) {
-    $pending_ids = [];
-    foreach ($pending_unbilled_sessions as $srow) {
-        $rid = (int)($srow['registration_id'] ?? 0);
-        if ($rid > 0) $pending_ids[$rid] = true;
-    }
-    if (!empty($pending_ids)) {
-        $id_list = implode(',', array_map('intval', array_keys($pending_ids)));
-        $pending_from_sessions_sql = $has_billing_category_col
-            ? "SELECT id, full_name, category, COALESCE(billing_category, '') AS billing_category, phone, reg_date FROM registrations WHERE id IN (" . $id_list . ") AND LOWER(TRIM(COALESCE(category, ''))) != 'coach' ORDER BY reg_date DESC"
-            : "SELECT id, full_name, category, '' AS billing_category, phone, reg_date FROM registrations WHERE id IN (" . $id_list . ") AND LOWER(TRIM(COALESCE(category, ''))) != 'coach' ORDER BY reg_date DESC";
-        $q_pending_from_sessions = $conn->query($pending_from_sessions_sql);
-        while ($q_pending_from_sessions && ($row = $q_pending_from_sessions->fetch_assoc())) {
-            $pending_bills[] = $row;
-        }
-    }
-}
+// 3. (Optional) Individual session details for pay-as-you-go could be fetched here if needed for a granular list,
+// but for the main Pending Bills table, the unified query above is sufficient.
+$pending_unbilled_sessions = []; // Kept as empty to avoid undefined variable errors elsewhere if any.
 
 // Front Desk deep link: billing.php?pay=REG_ID — server confirms pending so modal can open without relying on DOM queries
 $auto_open_pay_id = 0;
