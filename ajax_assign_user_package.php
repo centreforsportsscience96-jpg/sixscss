@@ -4,7 +4,7 @@ require_once 'includes/session_init.php';
 header('Content-Type: application/json');
 
 // Ensure user has necessary access
-if (!function_exists('rbac_session_has_it_console_access') || !rbac_session_has_it_console_access()) {
+if (!isset($_SESSION['is_logged_in']) || (!rbac_session_has_it_console_access() && !rbac_user_is_admin_equivalent())) {
     echo json_encode(['success' => false, 'message' => 'Unauthorized access.']);
     exit;
 }
