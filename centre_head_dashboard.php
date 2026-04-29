@@ -231,11 +231,12 @@ if (!$tbl_att || $tbl_att->num_rows === 0) {
         KEY idx_role (role)
     )");
 }
-$conn->query("CREATE TABLE IF NOT EXISTS staff_holidays (
-    holiday_date DATE NOT NULL,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE KEY uk_holiday_date (holiday_date)
-)");
+    $conn->query("CREATE TABLE IF NOT EXISTS staff_holidays (
+        holiday_date DATE NOT NULL,
+        holiday_name VARCHAR(120) NULL DEFAULT '',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE KEY uk_holiday_date (holiday_date)
+    )");
 
 $attendance_date_filter = isset($_GET['att_date']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GET['att_date'])
     ? $_GET['att_date']

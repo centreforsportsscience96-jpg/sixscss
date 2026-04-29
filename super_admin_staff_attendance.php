@@ -37,6 +37,7 @@ if (!$tbl || $tbl->num_rows === 0) {
 // Ensure holidays table exists
 $conn->query("CREATE TABLE IF NOT EXISTS staff_holidays (
     holiday_date DATE NOT NULL,
+    holiday_name VARCHAR(120) NULL DEFAULT '',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY uk_holiday_date (holiday_date)
 )");
@@ -53,8 +54,16 @@ $isSunday = date('w', strtotime($date_filter)) === '0';
 $isHoliday = false;
 $holidayLabel = national_holidays_resolve_label($conn, $date_filter);
 $nationalHoliday = $holidayLabel !== '';
-// Fetch the year's national holidays for the banner/listing
-$national_holiday_rows = national_holidays_fetch_year($conn, $holidayYear);
+// Fetch staff-declared holidays for the selected year (IT declarations)
+$staff_declared_rows = [];
+$shStmt = $conn->prepare("SELECT holiday_date, holiday_name FROM staff_holidays WHERE YEAR(holiday_date) = ? ORDER BY holiday_date ASC");
+if ($shStmt) {
+    $shStmt->bind_param('i', $holidayYear);
+    $shStmt->execute();
+    $shRes = $shStmt->get_result();
+    while ($r = $shRes->fetch_assoc()) $staff_declared_rows[] = $r;
+    $shStmt->close();
+}
 
 $hStmt = $conn->prepare("SELECT 1 FROM staff_holidays WHERE holiday_date = ? LIMIT 1");
 if ($hStmt) {
@@ -228,29 +237,25 @@ $conn->close();
                     </div>
                 </div>
                 
-                <?php if (!empty($national_holiday_rows)): ?>
-                <div class="p-6 md:p-8">
-                    <div class="bg-amber-50 border border-amber-200 rounded-2xl p-6 md:p-8 flex flex-col md:flex-row items-center justify-between gap-4">
-                        <div class="flex-1">
-                            <div class="text-amber-700 text-xs font-bold uppercase tracking-widest">Mandatory National Holidays</div>
-                            <h3 class="mt-2 text-2xl md:text-3xl font-extrabold text-[#6b2f00] leading-tight">
-                                <?php
-                                    $names = [];
-                                    foreach ($national_holiday_rows as $nh) {
-                                        $names[] = $nh['holiday_name'];
-                                    }
-                                    echo htmlspecialchars(implode(', ', $names), ENT_QUOTES, 'UTF-8');
-                                ?>
-                            </h3>
-                            <p class="mt-3 text-sm text-amber-900/80">These holidays apply to all employees.</p>
-                        </div>
-                        <div class="flex-shrink-0 text-right">
-                            <?php foreach ($national_holiday_rows as $nh):
-                                $d = date('d M, Y', strtotime($nh['holiday_date']));
+                <?php if (!empty($staff_declared_rows)): ?>
+                <div class="mx-6 md:mx-8 mt-6 mb-8 rounded-[2rem] border border-amber-200 bg-[#fbf8ef] px-5 py-6 md:px-8 md:py-7 shadow-sm animate-in">
+                    <div class="max-w-5xl">
+                        <p class="text-[0.65rem] font-black uppercase tracking-[0.28em] text-[#f59e0b]">Declared Holidays</p>
+                        <p class="mt-3 text-sm md:text-base text-[#8a4f1d]">Holidays declared by IT Support for this year.</p>
+
+                        <div class="mt-6 md:mt-7 space-y-2 md:space-y-2.5">
+                            <?php foreach ($staff_declared_rows as $nh):
+                                $holiday_name = trim((string)($nh['holiday_name'] ?? ''));
+                                $holiday_date = !empty($nh['holiday_date']) ? date('d M, Y', strtotime((string)$nh['holiday_date'])) : '';
                             ?>
-                                <div class="text-sm font-bold text-amber-900"><?php echo htmlspecialchars($nh['holiday_name']); ?> — <?php echo $d; ?></div>
+                                <div class="grid grid-cols-[1fr_auto_auto] items-center gap-3 text-[#6f3c0f] text-sm md:text-base font-semibold">
+                                    <span class="min-w-0 truncate"><?php echo htmlspecialchars($holiday_name ?: 'Holiday'); ?></span>
+                                    <span class="px-1 text-[#b58b55]">—</span>
+                                    <span class="justify-self-end text-right font-black text-[#7a3c0b] whitespace-nowrap"><?php echo htmlspecialchars($holiday_date); ?></span>
+                                </div>
                             <?php endforeach; ?>
                         </div>
+
                     </div>
                 </div>
                 <?php endif; ?>

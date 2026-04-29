@@ -203,25 +203,27 @@ $end_ts = null;
                     <p class="text-xs text-slate-400 mt-2">Window: <?php echo htmlspecialchars($open_display); ?> &ndash; <?php echo htmlspecialchars($close_display); ?></p>
                 </div>
 
-                <div class="bg-amber-50 border border-amber-200 rounded-[2rem] p-6 shadow-sm mb-8 animate-in">
-                    <div class="flex flex-wrap items-start justify-between gap-4">
-                        <div>
-                            <p class="text-[0.6rem] font-black text-amber-500 uppercase tracking-[0.2em] mb-2">Mandatory national holidays</p>
-                            <?php if (!empty($today_holiday_label)): ?>
-                                <h3 class="text-lg font-black text-amber-900 mb-1"><?php echo htmlspecialchars($today_holiday_label); ?> today</h3>
-                                <p class="text-sm text-amber-800">Attendance marking is not required on this holiday.</p>
-                            <?php else: ?>
-                                <h3 class="text-lg font-black text-amber-900 mb-1">Republic Day, Independence Day, Gandhi Jayanti</h3>
-                                <p class="text-sm text-amber-800">These holidays apply to all employees.</p>
-                            <?php endif; ?>
-                        </div>
-                        <div class="text-sm text-amber-900/80">
-                            <?php foreach ($national_holiday_rows as $hrow): ?>
-                                <div class="font-semibold"><?php echo htmlspecialchars($hrow['holiday_name'] ?? ''); ?> — <?php echo htmlspecialchars(date('d M, Y', strtotime((string)($hrow['holiday_date'] ?? '')))); ?></div>
+                <?php if (!empty($national_holiday_rows)): ?>
+                <div class="mx-6 md:mx-8 mt-6 mb-8 rounded-[1.25rem] border border-amber-200 bg-[#fbf8ef] px-5 py-4 md:px-6 md:py-5 shadow-sm animate-in">
+                    <div class="max-w-5xl">
+                        <p class="text-[0.65rem] font-black uppercase tracking-[0.28em] text-[#f59e0b]">Mandatory National Holidays</p>
+                        <p class="mt-2 text-sm md:text-base text-[#8a4f1d]">These holidays apply to all employees.</p>
+
+                        <div class="mt-4 space-y-2">
+                            <?php foreach ($national_holiday_rows as $hrow):
+                                $holiday_name = (string)($hrow['holiday_name'] ?? '');
+                                $holiday_date = !empty($hrow['holiday_date']) ? date('d M, Y', strtotime((string)$hrow['holiday_date'])) : '';
+                            ?>
+                                <div class="grid grid-cols-[1fr_auto_auto] items-center gap-3 text-[#6f3c0f] text-sm font-semibold">
+                                    <span class="min-w-0 truncate"><?php echo htmlspecialchars($holiday_name); ?></span>
+                                    <span class="px-1 text-[#b58b55]">—</span>
+                                    <span class="justify-self-end text-right font-black text-[#7a3c0b] whitespace-nowrap"><?php echo htmlspecialchars($holiday_date); ?></span>
+                                </div>
                             <?php endforeach; ?>
                         </div>
                     </div>
                 </div>
+                <?php endif; ?>
 
                 <div class="flex flex-wrap gap-3 mb-4">
                     <a href="it_attendance.php#leave-policies" class="px-4 py-2 rounded-xl font-medium border-2 transition bg-slate-700 border-slate-600 text-white hover:bg-slate-600">Edit Leave Policies</a>

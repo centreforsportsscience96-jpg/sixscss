@@ -37,6 +37,7 @@ if (!$tbl || $tbl->num_rows === 0) {
 // Ensure holidays table exists
 $conn->query("CREATE TABLE IF NOT EXISTS staff_holidays (
     holiday_date DATE NOT NULL,
+    holiday_name VARCHAR(120) NULL DEFAULT '',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY uk_holiday_date (holiday_date)
 )");

@@ -31,16 +31,18 @@ function scheduling_calendar_date_blocks_booking(mysqli $conn, string $ymd): ?st
 
     $tbl = $conn->query("SHOW TABLES LIKE 'staff_holidays'");
     if ($tbl && $tbl->num_rows > 0) {
-        $h = $conn->prepare('SELECT 1 FROM staff_holidays WHERE holiday_date = ? LIMIT 1');
+        $h = $conn->prepare('SELECT holiday_name FROM staff_holidays WHERE holiday_date = ? LIMIT 1');
         if ($h) {
             $h->bind_param('s', $ymd);
             $h->execute();
             $hr = $h->get_result();
-            $blocked = $hr && $hr->num_rows > 0;
-            $h->close();
-            if ($blocked) {
+            if ($hr && ($row = $hr->fetch_assoc())) {
+                $h->close();
+                $label = trim((string)($row['holiday_name'] ?? ''));
+                if ($label !== '') return $label . ' is a declared holiday. Booking is not available.';
                 return 'This date is a declared holiday. Booking is not available.';
             }
+            $h->close();
         }
     }
 

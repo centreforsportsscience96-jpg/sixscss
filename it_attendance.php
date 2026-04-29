@@ -16,6 +16,18 @@ if ($conn->connect_error) {
 $currentHolidayYear = (int)date('Y');
 national_holidays_seed_year($conn, $currentHolidayYear);
 
+// Ensure declared holidays table exists with festival-name support
+$conn->query("CREATE TABLE IF NOT EXISTS staff_holidays (
+    holiday_date DATE NOT NULL,
+    holiday_name VARCHAR(120) NULL DEFAULT '',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_holiday_date (holiday_date)
+)");
+$staffHolidayCol = $conn->query("SHOW COLUMNS FROM staff_holidays LIKE 'holiday_name'");
+if (!$staffHolidayCol || $staffHolidayCol->num_rows === 0) {
+    $conn->query("ALTER TABLE staff_holidays ADD COLUMN holiday_name VARCHAR(120) NULL DEFAULT '' AFTER holiday_date");
+}
+
 // Ensure attendance_rules table exists
 $conn->query("CREATE TABLE IF NOT EXISTS attendance_rules (
     id INT AUTO_INCREMENT PRIMARY KEY,
@@ -87,33 +99,63 @@ $error_msg = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (isset($_POST['declare_holidays'])) {
-        $dates = isset($_POST['holiday_dates']) && is_array($_POST['holiday_dates']) ? $_POST['holiday_dates'] : [];
-        $clean = [];
-        foreach ($dates as $d) {
+        $raw_dates = isset($_POST['holiday_dates']) && is_array($_POST['holiday_dates']) ? $_POST['holiday_dates'] : [];
+        $raw_names = isset($_POST['holiday_names']) && is_array($_POST['holiday_names']) ? $_POST['holiday_names'] : [];
+        $seen = [];
+        $pairs = [];
+        foreach ($raw_dates as $idx => $d) {
             $d = trim((string)$d);
-            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $d)) $clean[] = $d;
+            if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $d)) continue;
+            if (isset($seen[$d])) continue;
+            $seen[$d] = true;
+            $name = trim((string)($raw_names[$idx] ?? ''));
+            $pairs[] = ['date' => $d, 'name' => $name];
         }
-        $clean = array_values(array_unique($clean));
 
-        if (empty($clean)) {
+        if (empty($pairs)) {
             $error_msg = 'Please select at least one valid holiday date.';
         } else {
+            // Ensure staff_holidays table has a holiday_name column
             $conn->query("CREATE TABLE IF NOT EXISTS staff_holidays (
                 holiday_date DATE NOT NULL,
+                holiday_name VARCHAR(120) NULL DEFAULT '',
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 UNIQUE KEY uk_holiday_date (holiday_date)
             )");
 
-            $ins = $conn->prepare("INSERT INTO staff_holidays (holiday_date) VALUES (?) ON DUPLICATE KEY UPDATE holiday_date = VALUES(holiday_date)");
+            $colCheck = $conn->query("SHOW COLUMNS FROM staff_holidays LIKE 'holiday_name'");
+            if (!$colCheck || $colCheck->num_rows === 0) {
+                $conn->query("ALTER TABLE staff_holidays ADD COLUMN holiday_name VARCHAR(120) NULL DEFAULT '' AFTER holiday_date");
+            }
+
+            $ins = $conn->prepare("INSERT INTO staff_holidays (holiday_date, holiday_name) VALUES (?, ?) ON DUPLICATE KEY UPDATE holiday_name = VALUES(holiday_name)");
             if ($ins) {
-                foreach ($clean as $d) {
-                    $ins->bind_param("s", $d);
+                foreach ($pairs as $p) {
+                    $ins->bind_param('ss', $p['date'], $p['name']);
                     $ins->execute();
                 }
                 $ins->close();
                 $success_msg = 'Holidays declared successfully.';
             } else {
                 $error_msg = 'Failed to save holidays.';
+            }
+        }
+    } elseif (isset($_POST['delete_declared_holiday_date'])) {
+        $deleteDate = trim((string)($_POST['delete_declared_holiday_date'] ?? ''));
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $deleteDate)) {
+            $error_msg = 'Invalid holiday date selected for deletion.';
+        } else {
+            $del = $conn->prepare("DELETE FROM staff_holidays WHERE holiday_date = ? LIMIT 1");
+            if ($del) {
+                $del->bind_param('s', $deleteDate);
+                if ($del->execute()) {
+                    $success_msg = 'Declared holiday removed successfully.';
+                } else {
+                    $error_msg = 'Failed to remove declared holiday.';
+                }
+                $del->close();
+            } else {
+                $error_msg = 'Failed to remove declared holiday.';
             }
         }
     } elseif (isset($_POST['save_national_holidays'])) {
@@ -271,6 +313,11 @@ $national_holiday_dates = [];
 foreach ($national_holiday_rows as $holiday_row) {
     $national_holiday_dates[(string)($holiday_row['holiday_key'] ?? '')] = (string)($holiday_row['holiday_date'] ?? '');
 }
+$declared_holiday_rows = [];
+$dhr = $conn->query("SELECT holiday_date, holiday_name FROM staff_holidays ORDER BY holiday_date ASC");
+if ($dhr) {
+    while ($row = $dhr->fetch_assoc()) $declared_holiday_rows[] = $row;
+}
 $conn->close();
 ?>
 <!DOCTYPE html>
@@ -322,6 +369,35 @@ $conn->close();
                         Declare holidays
                     </button>
                     <p class="text-slate-400 text-sm">Holiday dates will override Absent in Staff Attendance and Super Admin export.</p>
+                </div>
+
+                <div class="mt-6 border border-slate-200 rounded-xl overflow-hidden">
+                    <div class="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-3">
+                        <h3 class="text-sm font-black text-slate-700">All declared holidays</h3>
+                        <span class="text-xs text-slate-500 font-semibold"><?php echo count($declared_holiday_rows); ?> total</span>
+                    </div>
+                    <?php if (!empty($declared_holiday_rows)): ?>
+                        <div class="divide-y divide-slate-100 bg-white">
+                            <?php foreach ($declared_holiday_rows as $declared_row):
+                                $declared_date_raw = (string)($declared_row['holiday_date'] ?? '');
+                                $declared_name = trim((string)($declared_row['holiday_name'] ?? ''));
+                                $declared_date_label = $declared_date_raw !== '' ? date('d M, Y', strtotime($declared_date_raw)) : '';
+                            ?>
+                            <div class="px-4 py-3 flex items-center justify-between gap-3">
+                                <div class="min-w-0">
+                                    <p class="text-sm font-semibold text-slate-800 truncate"><?php echo htmlspecialchars($declared_name !== '' ? $declared_name : 'Holiday'); ?></p>
+                                    <p class="text-xs text-slate-500"><?php echo htmlspecialchars($declared_date_label); ?></p>
+                                </div>
+                                <form method="post" class="shrink-0" onsubmit="return confirm('Delete this declared holiday?');">
+                                    <input type="hidden" name="delete_declared_holiday_date" value="<?php echo htmlspecialchars($declared_date_raw, ENT_QUOTES, 'UTF-8'); ?>">
+                                    <button type="submit" class="px-3 py-1.5 text-xs rounded-lg border border-red-200 bg-red-50 text-red-600 hover:bg-red-100 font-semibold transition">Delete</button>
+                                </form>
+                            </div>
+                            <?php endforeach; ?>
+                        </div>
+                    <?php else: ?>
+                        <div class="px-4 py-4 bg-white text-sm text-slate-500">No declared holidays yet.</div>
+                    <?php endif; ?>
                 </div>
             </div>
 
@@ -733,11 +809,24 @@ $conn->close();
         function createHolidayDateRow() {
             var row = document.createElement('div');
             row.className = 'flex items-center gap-2';
+
+            var dateWrap = document.createElement('div');
+            dateWrap.className = 'flex-1';
             var input = document.createElement('input');
             input.type = 'date';
             input.name = 'holiday_dates[]';
             input.required = true;
-            input.className = 'flex-1 px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none transition';
+            input.className = 'w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none transition';
+            dateWrap.appendChild(input);
+
+            var nameWrap = document.createElement('div');
+            nameWrap.className = 'flex-1';
+            var nameInput = document.createElement('input');
+            nameInput.type = 'text';
+            nameInput.name = 'holiday_names[]';
+            nameInput.placeholder = 'Festival name (optional)';
+            nameInput.className = 'w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none transition';
+            nameWrap.appendChild(nameInput);
 
             var rm = document.createElement('button');
             rm.type = 'button';
@@ -747,7 +836,8 @@ $conn->close();
                 row.remove();
             });
 
-            row.appendChild(input);
+            row.appendChild(dateWrap);
+            row.appendChild(nameWrap);
             row.appendChild(rm);
             return row;
         }
