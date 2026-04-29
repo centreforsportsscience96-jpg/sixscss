@@ -150,6 +150,14 @@ if ($plq) {
     }
 }
 
+$all_packages = [];
+$pkgs_res = $conn->query("SELECT id, name FROM packages ORDER BY name ASC");
+if ($pkgs_res) {
+    while ($prow = $pkgs_res->fetch_assoc()) {
+        $all_packages[] = $prow;
+    }
+}
+
 $batch_counts = [];
 
 $cap_per_batch = 50;
@@ -895,7 +903,8 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                     }
                                     echo "<tr class='" . $row_classes . "' id='row-" . (int) $row['id'] . "' data-unattended='" . ($is_unattended ? "1" : "0") . "' data-selected-appt-ts='" . ($selected_appt_ts !== null ? (int) $selected_appt_ts : "") . "' data-reg-ts='" . ($reg_ts !== false ? (int) $reg_ts : "") . "'>";
                                     $is_vip_recent = !empty($recent_reg_vip_map[(int) $row['id']]);
-                                    echo "<td class='p-4 font-bold text-[#0a192f]'>" . htmlspecialchars($row['full_name'] ?? '');
+                                    echo "<td class='p-4 font-bold text-[#0a192f]'>";
+                                    echo "<a href='javascript:void(0)' onclick='openRegistrationDetailsModal(" . (int)$row['id'] . ")' class='hover:text-blue-600 transition'>" . htmlspecialchars($row['full_name'] ?? '') . "</a>";
                                     if ($is_vip_recent) {
                                         echo " <span title='VIP' class='inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 border border-amber-300 text-[10px] font-black uppercase tracking-wider align-middle'>👑 VIP</span>";
                                     }
@@ -1557,6 +1566,58 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
             </div>
         </div>
 
+
+        <div id="registrationDetailsModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true">
+            <div class="flex min-h-full items-center justify-center p-4 text-center sm:p-0">
+                <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm transition-opacity" onclick="closeRegistrationDetailsModal()"></div>
+                <div class="relative transform overflow-hidden rounded-2xl bg-white text-left shadow-xl transition-all sm:my-8 sm:w-full sm:max-w-3xl">
+                    <div class="bg-white px-4 pb-4 pt-5 sm:p-6 sm:pb-4">
+                        <div class="sm:flex sm:items-start">
+                            <div class="mt-3 text-center sm:ml-4 sm:mt-0 sm:text-left w-full">
+                                <div class="flex justify-between items-center border-b border-slate-100 pb-3 mb-4">
+                                    <h3 class="text-xl font-bold leading-6 text-[#0a192f]" id="regDetailsTitle">Registration Details</h3>
+                                    <button type="button" onclick="closeRegistrationDetailsModal()" class="text-slate-400 hover:text-slate-500">
+                                        <span class="sr-only">Close</span>
+                                        <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                                        </svg>
+                                    </button>
+                                </div>
+                                <div id="regDetailsContent" class="mt-2 space-y-6 max-h-[60vh] overflow-y-auto pr-2 custom-scrollbar">
+                                    <!-- Dynamic Content -->
+                                    <div class="animate-pulse flex space-y-4 flex-col">
+                                        <div class="h-4 bg-slate-200 rounded w-3/4"></div>
+                                        <div class="h-4 bg-slate-200 rounded"></div>
+                                        <div class="h-4 bg-slate-200 rounded w-5/6"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="bg-slate-50 px-4 py-3 sm:flex sm:flex-row-reverse sm:px-6 gap-2">
+                        <button type="button" onclick="closeRegistrationDetailsModal()" class="mt-3 inline-flex w-full justify-center rounded-lg bg-white px-3 py-2 text-sm font-semibold text-slate-900 shadow-sm ring-1 ring-inset ring-slate-300 hover:bg-slate-50 sm:mt-0 sm:w-auto transition">Close</button>
+                        
+                        <!-- Mark as VIP Button -->
+                        <button type="button" id="markVipBtn" onclick="toggleVipStatus()" class="inline-flex w-full justify-center rounded-lg px-3 py-2 text-sm font-semibold text-white shadow-sm sm:w-auto transition bg-amber-500 hover:bg-amber-600">
+                            Mark as VIP
+                        </button>
+
+                        <!-- Assign Package Section -->
+                        <div class="flex flex-col sm:flex-row items-center gap-2 mt-3 sm:mt-0">
+                            <select id="assignPackageSelect" class="block w-full rounded-lg border-0 py-1.5 text-slate-900 shadow-sm ring-1 ring-inset ring-slate-300 focus:ring-2 focus:ring-inset focus:ring-blue-600 sm:text-sm sm:leading-6">
+                                <option value="">— Select Package —</option>
+                                <?php foreach ($all_packages as $pkg): ?>
+                                    <option value="<?php echo (int)$pkg['id']; ?>"><?php echo htmlspecialchars($pkg['name']); ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                            <button type="button" onclick="assignPackageFromDetails()" class="inline-flex w-full justify-center rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-500 sm:w-auto transition">
+                                Assign Package
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
 
         <div id="notesModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true">
             <div class="flex min-h-full items-center justify-center p-4">
@@ -3256,6 +3317,170 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                             }
                         });
                     });
+
+                    var currentRegDetailsId = 0;
+                    var currentRegIsVip = false;
+
+                    function openRegistrationDetailsModal(regId) {
+                        currentRegDetailsId = regId;
+                        var modal = document.getElementById('registrationDetailsModal');
+                        var content = document.getElementById('regDetailsContent');
+                        var title = document.getElementById('regDetailsTitle');
+                        var vipBtn = document.getElementById('markVipBtn');
+                        var pkgSelect = document.getElementById('assignPackageSelect');
+
+                        modal.classList.remove('hidden');
+                        content.innerHTML = '<div class="animate-pulse flex space-y-4 flex-col"><div class="h-4 bg-slate-200 rounded w-3/4"></div><div class="h-4 bg-slate-200 rounded"></div><div class="h-4 bg-slate-200 rounded w-5/6"></div></div>';
+                        
+                        fetch('ajax_get_registration_details.php?registration_id=' + regId)
+                            .then(r => r.json())
+                            .then(data => {
+                                if (data.success) {
+                                    var reg = data.registration;
+                                    title.textContent = reg.full_name;
+                                    currentRegIsVip = !!reg.is_vip;
+                                    
+                                    updateVipButtonUI();
+
+                                    if (reg.current_package_id) {
+                                        pkgSelect.value = reg.current_package_id;
+                                    } else {
+                                        pkgSelect.value = '';
+                                    }
+
+                                    var html = `
+                                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                            <div class="space-y-4">
+                                                <h4 class="text-sm font-bold text-slate-500 uppercase tracking-wider">Personal Information</h4>
+                                                <div class="space-y-2 text-sm">
+                                                    <p><span class="font-semibold text-slate-400">Category:</span> ${reg.category || '—'}</p>
+                                                    <p><span class="font-semibold text-slate-400">Gender:</span> ${reg.gender || '—'}</p>
+                                                    <p><span class="font-semibold text-slate-400">DOB:</span> ${reg.dob || '—'}</p>
+                                                    <p><span class="font-semibold text-slate-400">Phone:</span> ${reg.phone || '—'}</p>
+                                                    <p><span class="font-semibold text-slate-400">Email:</span> ${reg.email || '—'}</p>
+                                                </div>
+                                                
+                                                <h4 class="text-sm font-bold text-slate-500 uppercase tracking-wider mt-6">Address</h4>
+                                                <div class="space-y-2 text-sm text-slate-600">
+                                                    <p>${reg.address || ''}</p>
+                                                    <p>${reg.city || ''}${reg.state ? ', ' + reg.state : ''} ${reg.postal_code || ''}</p>
+                                                </div>
+                                            </div>
+                                            
+                                            <div class="space-y-4">
+                                                <h4 class="text-sm font-bold text-slate-500 uppercase tracking-wider">Visit Information</h4>
+                                                <div class="space-y-2 text-sm">
+                                                    <p><span class="font-semibold text-slate-400">Purpose:</span> ${reg.visit_purpose || '—'}</p>
+                                                    <p><span class="font-semibold text-slate-400">Sport:</span> ${reg.sport_type || '—'}</p>
+                                                    <p><span class="font-semibold text-slate-400">Referred by:</span> ${reg.referred_by || '—'}</p>
+                                                    <p><span class="font-semibold text-slate-400">Registered on:</span> ${formatDate(reg.reg_date)}</p>
+                                                </div>
+
+                                                <h4 class="text-sm font-bold text-slate-500 uppercase tracking-wider mt-6">Contacts</h4>
+                                                <div class="space-y-3">
+                                                    <div class="p-3 rounded-lg bg-slate-50 border border-slate-100">
+                                                        <p class="text-[10px] font-bold text-slate-400 uppercase">Coach</p>
+                                                        <p class="text-sm font-semibold">${reg.coach_name || '—'}</p>
+                                                        <p class="text-xs text-slate-500">${reg.coach_phone || ''} ${reg.coach_email ? ' | ' + reg.coach_email : ''}</p>
+                                                    </div>
+                                                    <div class="p-3 rounded-lg bg-slate-50 border border-slate-100">
+                                                        <p class="text-[10px] font-bold text-slate-400 uppercase">Coordinator</p>
+                                                        <p class="text-sm font-semibold">${reg.coordinator_name || '—'}</p>
+                                                        <p class="text-xs text-slate-500">${reg.coordinator_phone || ''} ${reg.coordinator_email ? ' | ' + reg.coordinator_email : ''}</p>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div class="mt-6 border-t border-slate-100 pt-4">
+                                            <h4 class="text-sm font-bold text-slate-500 uppercase tracking-wider mb-2">Detailed Info</h4>
+                                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                                                <div class="p-3 rounded-lg bg-blue-50/50 border border-blue-100">
+                                                    <p class="text-[10px] font-bold text-blue-400 uppercase">Strong Areas</p>
+                                                    <p class="text-slate-600">${reg.strong_areas || '—'}</p>
+                                                </div>
+                                                <div class="p-3 rounded-lg bg-amber-50/50 border border-amber-100">
+                                                    <p class="text-[10px] font-bold text-amber-400 uppercase">Referred to Department</p>
+                                                    <p class="text-slate-600">${reg.referred_to_department || '—'}</p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    `;
+                                    content.innerHTML = html;
+                                } else {
+                                    content.innerHTML = '<p class="text-red-500">' + (data.message || 'Failed to load details.') + '</p>';
+                                }
+                            })
+                            .catch(err => {
+                                content.innerHTML = '<p class="text-red-500">Error loading details.</p>';
+                            });
+                    }
+
+                    function closeRegistrationDetailsModal() {
+                        document.getElementById('registrationDetailsModal').classList.add('hidden');
+                    }
+
+                    function updateVipButtonUI() {
+                        var vipBtn = document.getElementById('markVipBtn');
+                        if (currentRegIsVip) {
+                            vipBtn.textContent = 'Remove VIP Status';
+                            vipBtn.classList.remove('bg-amber-500', 'hover:bg-amber-600');
+                            vipBtn.classList.add('bg-slate-500', 'hover:bg-slate-600');
+                        } else {
+                            vipBtn.textContent = 'Mark as VIP';
+                            vipBtn.classList.remove('bg-slate-500', 'hover:bg-slate-600');
+                            vipBtn.classList.add('bg-amber-500', 'hover:bg-amber-600');
+                        }
+                    }
+
+                    function toggleVipStatus() {
+                        var newStatus = !currentRegIsVip;
+                        fetch('ajax_mark_vip.php', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ registration_id: currentRegDetailsId, is_vip: newStatus })
+                        })
+                        .then(r => r.json())
+                        .then(data => {
+                            if (data.success) {
+                                currentRegIsVip = newStatus;
+                                updateVipButtonUI();
+                                // Optional: Update the UI in the background table if needed, 
+                                // but a simple reload or just modal update is fine for now.
+                                alert(data.message);
+                            } else {
+                                alert(data.message || 'Operation failed');
+                            }
+                        });
+                    }
+
+                    function assignPackageFromDetails() {
+                        var pkgId = document.getElementById('assignPackageSelect').value;
+                        if (!pkgId) {
+                            alert('Please select a package first.');
+                            return;
+                        }
+
+                        fetch('ajax_assign_user_package.php', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                action: 'assign',
+                                registration_id: currentRegDetailsId,
+                                package_id: pkgId,
+                                completed_sessions: 0,
+                                remaining_sessions: 0 // Will be calculated by backend
+                            })
+                        })
+                        .then(r => r.json())
+                        .then(data => {
+                            if (data.success) {
+                                alert(data.message || 'Package assigned successfully.');
+                            } else {
+                                alert(data.message || 'Failed to assign package.');
+                            }
+                        });
+                    }
 
                     function refreshWalkinUrgencyUI() {
                         var nowSec = Math.floor(Date.now() / 1000);
