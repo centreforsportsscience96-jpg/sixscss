@@ -118,6 +118,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $annual_entitlement_days = (float)($_POST['annual_entitlement_days'] ?? 12);
         $working_days_per_leave_day = (int)($_POST['working_days_per_leave_day'] ?? 20);
         $entitlement_note = trim($_POST['entitlement_note'] ?? '');
+        $max_carryforward_days = (float)($_POST['max_carryforward_days'] ?? 30);
+        $carryforward_note = trim($_POST['carryforward_note'] ?? '');
         $earned_leave_days = (float)($_POST['earned_leave_days'] ?? 15);
         $earned_leave_notice_days = (int)($_POST['earned_leave_notice_days'] ?? 7);
         $sick_leave_days = (float)($_POST['sick_leave_days'] ?? 6);
@@ -125,7 +127,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $unpaid_leave_text = trim($_POST['unpaid_leave_text'] ?? 'otherwise UPL');
         $unscheduled_note = trim($_POST['unscheduled_note'] ?? '');
 
-        if ($annual_entitlement_days < 0 || $working_days_per_leave_day < 1 || $earned_leave_days < 0 || $sick_leave_days < 0 || $earned_leave_notice_days < 0) {
+        if ($annual_entitlement_days < 0 || $working_days_per_leave_day < 1 || $earned_leave_days < 0 || $sick_leave_days < 0 || $earned_leave_notice_days < 0 || $max_carryforward_days < 0) {
             $error_msg = 'Leave policy values must be non-negative.';
         } else {
             $settings = [
@@ -134,6 +136,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'annual_entitlement_days' => $annual_entitlement_days,
                 'working_days_per_leave_day' => $working_days_per_leave_day,
                 'entitlement_note' => $entitlement_note,
+                'max_carryforward_days' => $max_carryforward_days,
+                'carryforward_note' => $carryforward_note,
                 'earned_leave_days' => $earned_leave_days,
                 'earned_leave_notice_days' => $earned_leave_notice_days,
                 'sick_leave_days' => $sick_leave_days,
@@ -219,6 +223,8 @@ $policy_description = (string)($leave_policy['policy_description'] ?? 'Annual en
 $annual_entitlement_days = (float)($leave_policy['annual_entitlement_days'] ?? ($leave_policy['earned_leave_days'] ?? 12));
 $working_days_per_leave_day = max(1, (int)($leave_policy['working_days_per_leave_day'] ?? 20));
 $entitlement_note = (string)($leave_policy['entitlement_note'] ?? 'Earned gradually: 1 day of EL for every 20 working days completed. Example: 100 working days = 5 days of EL.');
+$max_carryforward_days = (float)($leave_policy['max_carryforward_days'] ?? 30);
+$carryforward_note = (string)($leave_policy['carryforward_note'] ?? 'Carry forward: Up to 30 days of unused EL can be carried to the next year. Any unused balance beyond 30 days will be forfeited.');
 $earned_leave_days = (float)($leave_policy['earned_leave_days'] ?? $annual_entitlement_days);
 $earned_leave_notice_days = max(0, (int)($leave_policy['earned_leave_notice_days'] ?? 7));
 $sick_leave_days = (float)($leave_policy['sick_leave_days'] ?? 6);
@@ -315,8 +321,18 @@ $conn->close();
                             <label class="block text-slate-600 text-sm font-semibold mb-1">Accrual note</label>
                             <textarea name="entitlement_note" rows="3" class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none resize-none"><?php echo htmlspecialchars($entitlement_note); ?></textarea>
                         </div>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-slate-600 text-sm font-semibold mb-1">Max carry forward days</label>
+                                <input type="number" step="0.5" min="0" name="max_carryforward_days" value="<?php echo htmlspecialchars((string)$max_carryforward_days); ?>" class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                                <p class="text-slate-400 text-xs mt-1">Maximum days that can be carried from previous year (e.g., 30)</p>
+                            </div>
+                        </div>
                         <div>
-                            <label class="block text-slate-600 text-sm font-semibold mb-1">SL days / year</label>
+                            <label class="block text-slate-600 text-sm font-semibold mb-1">Carry forward note</label>
+                            <textarea name="carryforward_note" rows="3" class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none resize-none"><?php echo htmlspecialchars($carryforward_note); ?></textarea>
+                        </div>
+                        <div>
                             <input type="number" step="0.5" min="0" name="sick_leave_days" value="<?php echo htmlspecialchars((string)$sick_leave_days); ?>" class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
                         </div>
                         <div>
@@ -346,11 +362,13 @@ $conn->close();
                                 <li>Accrual: 1 EL day for every <?php echo (int)$working_days_per_leave_day; ?> working days.</li>
                                 <li>Earned Leave label: <?php echo htmlspecialchars(rtrim(rtrim(number_format($earned_leave_days, 2, '.', ''), '0'), '.')); ?> days/year.</li>
                                 <li>Earned Leave notice: <?php echo (int)$earned_leave_notice_days; ?> days.</li>
+                                <li>Carry forward: Max <?php echo htmlspecialchars(rtrim(rtrim(number_format($max_carryforward_days, 2, '.', ''), '0'), '.')); ?> days can be carried to next year.</li>
                                 <li>Sick Leave: <?php echo htmlspecialchars(rtrim(rtrim(number_format($sick_leave_days, 2, '.', ''), '0'), '.')); ?> days/year.</li>
                                 <li>SL requirement: <?php echo htmlspecialchars($sick_leave_requirement); ?>.</li>
                                 <li>UPL: <?php echo htmlspecialchars($unpaid_leave_text); ?>.</li>
                             </ul>
-                            <p class="text-slate-500"><?php echo htmlspecialchars($entitlement_note); ?></p>
+                            <p class="text-slate-500"><strong>Accrual:</strong> <?php echo htmlspecialchars($entitlement_note); ?></p>
+                            <p class="text-slate-500"><strong>Carry Forward:</strong> <?php echo htmlspecialchars($carryforward_note); ?></p>
                             <p class="text-slate-500"><?php echo htmlspecialchars($unscheduled_note); ?></p>
                         </div>
                     </div>
