@@ -7,8 +7,20 @@ if (file_exists(__DIR__ . '/../includes/session_init.php')) {
     session_start();
 }
 
+if (!function_exists('project_module_current_base_url')) {
+    function project_module_current_base_url(): string
+    {
+        $scriptName = (string) ($_SERVER['SCRIPT_NAME'] ?? '');
+        $scriptDir = str_replace('\\', '/', dirname($scriptName));
+        if ($scriptDir === '/' || $scriptDir === '\\' || $scriptDir === '.') {
+            $scriptDir = '';
+        }
+        return rtrim($scriptDir, '/') . '/project_module';
+    }
+}
+
 if (!defined('PROJECT_MODULE_BASE_URL')) {
-    define('PROJECT_MODULE_BASE_URL', '/project_module');
+    define('PROJECT_MODULE_BASE_URL', project_module_current_base_url());
 }
 
 if (!defined('PROJECT_MODULE_DB_HOST')) {
@@ -318,8 +330,12 @@ function project_module_print_assets(): void
     }
     $printed = true;
     $base = rtrim(PROJECT_MODULE_BASE_URL, '/');
-    echo '<link rel="stylesheet" href="' . project_module_h($base . '/project_styles.css') . '">';
-    echo '<script defer src="' . project_module_h($base . '/project_scripts.js') . '"></script>';
+    $stylesPath = __DIR__ . '/project_styles.css';
+    $scriptsPath = __DIR__ . '/project_scripts.js';
+    $stylesVersion = is_file($stylesPath) ? (string) filemtime($stylesPath) : '1';
+    $scriptsVersion = is_file($scriptsPath) ? (string) filemtime($scriptsPath) : '1';
+    echo '<link rel="stylesheet" href="' . project_module_h($base . '/project_styles.css?v=' . $stylesVersion) . '">';
+    echo '<script defer src="' . project_module_h($base . '/project_scripts.js?v=' . $scriptsVersion) . '"></script>';
 }
 
 function project_module_require_access_admin(): void

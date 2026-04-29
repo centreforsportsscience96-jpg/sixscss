@@ -2,46 +2,47 @@
 declare(strict_types=1);
 require_once __DIR__ . '/project_bootstrap.php';
 
-$pdo = project_module_pdo();
-project_module_ensure_schema($pdo);
 project_module_print_assets();
+try {
+    $pdo = project_module_pdo();
+    project_module_ensure_schema($pdo);
 
-$sessionRole = project_module_user_role();
-$isProjectAccessAdmin = project_module_is_access_admin();
+    $sessionRole = project_module_user_role();
+    $isProjectAccessAdmin = project_module_is_access_admin();
 
-if (!$isProjectAccessAdmin) {
-    http_response_code(403);
-    ?>
-    <section class="pj-shell" id="pj-it-module" data-refresh-url="<?php echo project_module_h(rtrim(PROJECT_MODULE_BASE_URL, '/') . '/it_ui.php'); ?>">
-        <div class="pj-card pj-card--hero">
-            <div class="pj-card-head">
-                <div>
-                    <h2>Project Module Access</h2>
-                    <p>Your current session role is not allowed to manage PM and PL access.</p>
+    if (!$isProjectAccessAdmin) {
+        http_response_code(403);
+        ?>
+        <section class="pj-shell" id="pj-it-module" data-refresh-url="<?php echo project_module_h(rtrim(PROJECT_MODULE_BASE_URL, '/') . '/it_ui.php'); ?>">
+            <div class="pj-card pj-card--hero">
+                <div class="pj-card-head">
+                    <div>
+                        <h2>Project Module Access</h2>
+                        <p>Your current session role is not allowed to manage PM and PL access.</p>
+                    </div>
+                    <span class="pj-badge pj-badge--danger">Access Blocked</span>
                 </div>
-                <span class="pj-badge pj-badge--danger">Access Blocked</span>
+                <div class="pj-alert pj-alert--danger">
+                    Signed in as <strong><?php echo project_module_h($sessionRole !== '' ? $sessionRole : 'Unknown'); ?></strong>.
+                    Use an IT Support or Super Admin account to grant Project Module roles.
+                </div>
             </div>
-            <div class="pj-alert pj-alert--danger">
-                Signed in as <strong><?php echo project_module_h($sessionRole !== '' ? $sessionRole : 'Unknown'); ?></strong>.
-                Use an IT Support or Super Admin account to grant Project Module roles.
-            </div>
-        </div>
-    </section>
-    <?php
-    return;
-}
-
-$excludedRoles = ['Interns', 'Coach', 'Visitors', 'Director'];
-$users = array_values(array_filter(
-    project_module_fetch_users($pdo),
-    static function (array $user) use ($excludedRoles): bool {
-        $role = trim((string) ($user['role'] ?? ''));
-        return $role !== '' && !in_array($role, $excludedRoles, true);
+        </section>
+        <?php
+        return;
     }
-));
-$activeProjectUsers = project_module_fetch_active_project_roles($pdo);
-$base = rtrim(PROJECT_MODULE_BASE_URL, '/');
-?>
+
+    $excludedRoles = ['Interns', 'Coach', 'Visitors', 'Director'];
+    $users = array_values(array_filter(
+        project_module_fetch_users($pdo),
+        static function (array $user) use ($excludedRoles): bool {
+            $role = trim((string) ($user['role'] ?? ''));
+            return $role !== '' && !in_array($role, $excludedRoles, true);
+        }
+    ));
+    $activeProjectUsers = project_module_fetch_active_project_roles($pdo);
+    $base = rtrim(PROJECT_MODULE_BASE_URL, '/');
+    ?>
 <section class="pj-shell" id="pj-it-module" data-refresh-url="<?php echo project_module_h($base . '/it_ui.php'); ?>">
     <div class="pj-card pj-card--hero">
         <div class="pj-hero">
@@ -222,3 +223,7 @@ $base = rtrim(PROJECT_MODULE_BASE_URL, '/');
         <?php endif; ?>
     </div>
 </section>
+<?php
+} catch (Throwable $e) {
+    echo '<section class="pj-shell"><div class="pj-alert pj-alert--danger">Project Module failed to load: ' . project_module_h($e->getMessage()) . '</div></section>';
+}
