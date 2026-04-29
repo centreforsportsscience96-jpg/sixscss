@@ -47,6 +47,10 @@ $chief_complaint_prefill = htmlspecialchars((string)($physio_chief_complaint_pre
                         <label class="form-label">Report Date</label>
                         <input type="date" id="report-date-input" class="input-base" />
                     </div>
+                    <div>
+                        <label class="form-label">Referred by</label>
+                        <input type="text" id="physio-referred-by" placeholder="Enter referral name" class="input-base" />
+                    </div>
                     <?php if ($show_chief_complaints): ?>
                     <div class="lg:col-span-4">
                         <label class="form-label mb-1">Chief complaints</label>
@@ -276,7 +280,17 @@ $chief_complaint_prefill = htmlspecialchars((string)($physio_chief_complaint_pre
                     </div>
                     <div>
                         <label class="form-label font-bold text-sky-800">Final Diagnosis</label>
-                        <input type="text" class="input-base">
+                        <input type="text" id="physio-final-diagnosis" class="input-base">
+                    </div>
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <div>
+                            <label class="form-label">Differential Diagnosis</label>
+                            <textarea id="physio-differential-diagnosis" class="textarea-base" rows="3" placeholder="Enter differential diagnosis..."></textarea>
+                        </div>
+                        <div>
+                            <label class="form-label">Assessment of Investigation</label>
+                            <textarea id="physio-investigation-assessment" class="textarea-base" rows="3" placeholder="Enter assessment of investigation..."></textarea>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -299,15 +313,25 @@ $chief_complaint_prefill = htmlspecialchars((string)($physio_chief_complaint_pre
                         </div>
                     </div>
                     <div>
+                        <div class="grid gap-4 sm:grid-cols-2">
+                            <div><label class="form-label">Short Term Goals</label><textarea id="physio-short-term-goals" class="textarea-base" rows="3"></textarea></div>
+                            <div><label class="form-label">Long Term Goals</label><textarea id="physio-long-term-goals" class="textarea-base" rows="3"></textarea></div>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="form-label">Treatment Given</label>
+                        <textarea id="physio-treatment-given" class="textarea-base" rows="3" placeholder="Enter treatments given (e.g. IFT, TENS, Manual Therapy)..."></textarea>
+                    </div>
+                    <div>
                         <div class="flex items-center justify-between mb-2">
-                            <label class="form-label">Exercises & Treatment Notes</label>
+                            <label class="form-label">Treatment Plan / Exercise Notes</label>
                             <button type="button" onclick="openLibrary('exercises')" class="inline-flex items-center gap-2 rounded-lg border border-sky-300 bg-sky-50 px-3 py-1.5 text-xs font-medium text-sky-700 transition hover:bg-sky-100">
                                 <i class="fas fa-book-medical"></i> Exercise Library
                             </button>
                         </div>
                         <textarea id="textarea-exercises" class="textarea-base" rows="6" placeholder="Enter notes or use library..."></textarea>
                     </div>
-                    <div><label class="form-label">Home Advice</label><textarea class="textarea-base" rows="3"></textarea></div>
+                    <div><label class="form-label">Home Advice</label><textarea id="physio-home-advice" class="textarea-base" rows="3"></textarea></div>
                 </div>
             </div>
 

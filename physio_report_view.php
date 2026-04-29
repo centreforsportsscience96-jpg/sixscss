@@ -249,6 +249,12 @@ $report_payload = [
     'past_medical_history' => $report['past_medical_history'] ?? '',
     'past_surgical_history' => $report['past_surgical_history'] ?? '',
     'relevant_history' => $report['relevant_history'] ?? '',
+    'referred_by' => $report['referred_by'] ?? '',
+    'differential_diagnosis' => $report['differential_diagnosis'] ?? '',
+    'investigation_assessment' => $report['investigation_assessment'] ?? '',
+    'short_term_goals' => $report['short_term_goals'] ?? '',
+    'long_term_goals' => $report['long_term_goals'] ?? '',
+    'treatment_given' => $report['treatment_given'] ?? '',
     'local_observation' => json_decode((string)($report['local_observation'] ?? '[]'), true),
     'posture' => $report['posture'] ?? '',
     'gait' => $report['gait'] ?? '',
@@ -458,7 +464,16 @@ function applyPhysioPayload(payload) {
     }
 
     try {
-        // 1. Subjective
+        // 1. Identification & Referred by
+        const sectionInfo = document.getElementById('section-identification');
+        if (sectionInfo) {
+            const dateInp = sectionInfo.querySelector('input[type="date"]');
+            if (dateInp) dateInp.value = payload.report_date || '';
+            const refBy = sectionInfo.querySelector('#physio-referred-by');
+            if (refBy) refBy.value = payload.referred_by || '';
+        }
+
+        // 2. Subjective
         addRows('chief-complaints-container', payload.chief_complaints, 'Enter chief complaint');
         querySetVal(document.getElementById('section-subjective'), 'textarea', payload.hopi);
 
@@ -519,6 +534,9 @@ function applyPhysioPayload(payload) {
         const sectionDiag = document.getElementById('section-diagnosis');
         if (sectionDiag) {
             querySetVal(sectionDiag, 'textarea', payload.special_tests);
+            const diaTxt = sectionDiag.querySelectorAll('textarea');
+            if (diaTxt.length >= 2) diaTxt[1].value = payload.differential_diagnosis || '';
+            if (diaTxt.length >= 3) diaTxt[2].value = payload.investigation_assessment || '';
             querySetVal(sectionDiag, 'input', payload.final_diagnosis);
         }
 
@@ -539,8 +557,11 @@ function applyPhysioPayload(payload) {
                 }
             });
             const tas = sectionMgmt.querySelectorAll('textarea');
-            if (tas.length >= 1) tas[0].value = payload.treatment_notes || '';
-            if (tas.length >= 2) tas[1].value = payload.home_advice || '';
+            if (tas.length >= 1) tas[0].value = payload.short_term_goals || '';
+            if (tas.length >= 2) tas[1].value = payload.treatment_given || '';
+            if (tas.length >= 3) tas[2].value = payload.treatment_notes || '';
+            if (tas.length >= 4) tas[3].value = payload.long_term_goals || '';
+            if (tas.length >= 5) tas[4].value = payload.home_advice || '';
         }
     } catch (err) {
         console.error("Payload applied with errors:", err);

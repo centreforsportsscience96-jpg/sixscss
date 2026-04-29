@@ -62,6 +62,21 @@ function ensure_physio_reporting_tables(mysqli $conn): void {
         $conn->query("ALTER TABLE physio_session_reports ADD COLUMN report_json LONGTEXT NULL DEFAULT NULL");
     }
 
+    $cols_to_add = [
+        'referred_by' => 'VARCHAR(255) NULL',
+        'differential_diagnosis' => 'TEXT NULL',
+        'investigation_assessment' => 'TEXT NULL',
+        'short_term_goals' => 'TEXT NULL',
+        'long_term_goals' => 'TEXT NULL',
+        'treatment_given' => 'TEXT NULL'
+    ];
+    foreach ($cols_to_add as $col => $type) {
+        $check = $conn->query("SHOW COLUMNS FROM physio_session_reports LIKE '$col'");
+        if (!$check || $check->num_rows === 0) {
+            $conn->query("ALTER TABLE physio_session_reports ADD COLUMN $col $type");
+        }
+    }
+
     // Add phase step column for the new 5-step physio flow (Phase 1..Phase 5).
     $psCol = $conn->query("SHOW COLUMNS FROM physio_cases LIKE 'physio_phase_step'");
     if (!$psCol || $psCol->num_rows === 0) {
@@ -192,10 +207,6 @@ $case_id = (int)$case['id'];
 $status_msg = '';
 $status_err = '';
 
-$status_msg = '';
-$status_err = '';
-// AJAX Submission is now handled via includes/physio_report_workspace_scripts.php and ajax_save_physio_report.php
-
 // History timeline
 $history = [];
 $hr = $conn->prepare("SELECT * FROM physio_session_reports WHERE case_id = ? ORDER BY created_at DESC");
@@ -278,7 +289,6 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.0.1/dist/chartjs-plugin-annotation.min.js"></script>
     <style>
-
         .card-base { border-radius: 0.75rem; border: 1px solid #e2e8f0; background-color: #fff; padding: 1.5rem; box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05); }
         .input-base { margin-top: 0.25rem; display: block; width: 100%; border-radius: 0.375rem; border: 1px solid #cbd5e1; padding: 0.5rem 0.75rem; font-size: 0.875rem; color: #1e293b; outline: none; transition: all 0.2s; box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05); }
         .input-base:focus { border-color: #0ea5e9; box-shadow: 0 0 0 1px #0ea5e9; }
@@ -452,7 +462,6 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                             </div>
                         </div>
                     </div>
-      </div>
 
                     <div id="physio-form-view">
                     <?php if ($physio_phase_step <= 4): ?>
@@ -487,11 +496,12 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
 
                         <?php include __DIR__ . '/includes/physio_report_form.inc.php'; ?>
 
-                        <div class="flex flex-wrap gap-2 no-print px-2 pb-4">
-                            <button type="submit" name="workflow_action" value="draft" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-sm font-semibold">Save Session Report</button>
-                            <button type="submit" name="workflow_action" value="complete_phase" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold">Complete Phase - <?php echo (int) $physio_phase_step; ?></button>
-                            <button type="submit" name="workflow_action" value="complete_treatment" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold">Complete Treatment</button>
-                        </div>
+                         <div class="flex flex-wrap gap-2 no-print px-2 pb-4">
+                             <button type="button" id="btn-physio-preview-current" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-sm font-semibold">Preview Report</button>
+                             <button type="submit" name="workflow_action" value="draft" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-sm font-semibold">Save Session Report</button>
+                             <button type="submit" name="workflow_action" value="complete_phase" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold">Complete Phase - <?php echo (int) $physio_phase_step; ?></button>
+                             <button type="submit" name="workflow_action" value="complete_treatment" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold">Complete Treatment</button>
+                         </div>
                     </form>
                     <?php else: ?>
                     <!-- Phase 4: actions only (no report form, no draft) -->
@@ -571,159 +581,243 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                                     </div>
                                 </div>
                                 <div id="physio-report-flow-source" class="physio-report-flow-source fixed left-[-99999px] top-0 -z-10 opacity-0 pointer-events-none text-slate-800 text-sm leading-relaxed" style="width:186mm;box-sizing:border-box;" aria-hidden="true">
-                                    <div class="physio-flow-block">
-                                        <div class="border-b border-slate-200 pb-3 mb-3">
-                                            <h4 class="text-[0.65rem] font-black text-slate-400 uppercase tracking-[0.2em] mb-2">Athlete &amp; case</h4>
-                                            <p class="text-lg font-bold text-[#0a192f]"><?php echo htmlspecialchars((string) ($athlete['full_name'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></p>
-                                            <?php if (trim((string) ($case['primary_complaint'] ?? '')) !== ''): ?>
-                                            <p class="text-slate-600 mt-1"><span class="font-semibold">Primary complaint:</span> <?php echo htmlspecialchars((string) ($case['primary_complaint'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></p>
-                                            <?php endif; ?>
-                                            <p class="text-slate-600 text-xs mt-1">Case ID <?php echo (int) $case_id; ?> · Registration ID <?php echo (int) $registration_id; ?></p>
-                                        </div>
-                                    </div>
-                                    <?php if (empty($history_report_pdf)): ?>
-                                    <div class="physio-flow-block">
-                                        <p class="text-slate-500">No finalized session reports to include. Only saved (finalized) notes appear in this report.</p>
-                                    </div>
+                                     <div class="physio-flow-block">
+                                         <table style="width: 100%; border-collapse: collapse; margin-bottom: 25px; font-size: 0.85rem; border: 1px solid #cbd5e1;">
+                                             <thead>
+                                                 <tr>
+                                                     <th colspan="2" style="background: #0f172a; color: #ffffff; padding: 12px; text-align: center; font-size: 1.1rem; text-transform: uppercase; letter-spacing: 1px;">Physiotherapy Consultation Report</th>
+                                                 </tr>
+                                             </thead>
+                                             <tbody>
+                                                 <tr>
+                                                     <td style="width: 30%; padding: 10px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold; color: #475569;">Athlete Name</td>
+                                                     <td style="padding: 10px; border: 1px solid #cbd5e1; font-weight: 700; font-size: 1rem;"><?php echo htmlspecialchars((string) ($athlete['full_name'] ?? 'N/A'), ENT_QUOTES, 'UTF-8'); ?></td>
+                                                 </tr>
+                                                 <?php if (trim((string) ($case['primary_complaint'] ?? '')) !== ''): ?>
+                                                 <tr>
+                                                     <td style="padding: 10px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold; color: #475569;">Primary Complaint</td>
+                                                     <td style="padding: 10px; border: 1px solid #cbd5e1;"><?php echo htmlspecialchars((string) ($case['primary_complaint'] ?? 'N/A'), ENT_QUOTES, 'UTF-8'); ?></td>
+                                                 </tr>
+                                                 <?php endif; ?>
+                                                 <tr>
+                                                     <td style="padding: 10px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold; color: #475569;">Case Information</td>
+                                                     <td style="padding: 10px; border: 1px solid #cbd5e1;">Case ID: <?php echo (int) $case_id; ?> | Registration ID: <?php echo (int) $registration_id; ?></td>
+                                                 </tr>
+                                             </tbody>
+                                         </table>
+                                     </div>
+                                     <?php if (empty($history_report_pdf)): ?>
+                                     <div class="physio-flow-block">
+                                         <p class="text-slate-500" style="text-align: center; padding: 20px; border: 1px dashed #cbd5e1; border-radius: 8px;">No finalized session reports found for this case.</p>
+                                     </div>
                                     <?php else: ?>
-                                        <?php
-                                         $rep_i = 0;
-                                         foreach ($history_report_pdf as $hr):
-                                             $rep_i++;
-                                             if (!function_exists('renderPhysioSessionDetailed')) {
-                                                 function renderPhysioSessionDetailed($row) {
-                                                     $sections = [];
-                                                     
-                                                     // 1. Subjective
-                                                     $cc = json_decode((string)($row['chief_complaints'] ?? '[]'), true);
-                                                     $subj = [];
-                                                     if (!empty($cc)) $subj[] = '<strong>Chief Complaints:</strong> ' . htmlspecialchars(implode(', ', $cc));
-                                                     if (!empty($row['hopi'])) $subj[] = '<strong>HOPI:</strong> ' . nl2br(htmlspecialchars($row['hopi']));
-                                                     if ($subj) $sections[] = ['title' => 'Subjective Assessment', 'color' => '#38bdf8', 'body' => implode('<br>', $subj)];
+                                         <?php
+                                          $rep_i = 0;
+                                          foreach ($history_report_pdf as $hr):
+                                              $rep_i++;
+                                               if (!function_exists('renderPhysioSessionDetailed')) {
+                                                   function renderPhysioSessionDetailed($row, $athlete, $is_full_report = false) {
+                                                      $age = 'N/A';
+                                                      if (!empty($athlete['dob'])) {
+                                                          try {
+                                                              $birthDate = new DateTime($athlete['dob']);
+                                                              $today = new DateTime();
+                                                              $age = $today->diff($birthDate)->y;
+                                                          } catch (Exception $e) { $age = 'N/A'; }
+                                                      }
 
-                                                     // 2. Pain
-                                                     $pain = [];
-                                                     if (!empty($row['pain_location'])) $pain[] = '<strong>Location:</strong> ' . htmlspecialchars($row['pain_location']);
-                                                     if (isset($row['vas_score'])) $pain[] = '<strong>VAS Score:</strong> ' . (int)$row['vas_score'] . '/10';
-                                                     if (!empty($row['pain_type'])) $pain[] = '<strong>Type:</strong> ' . htmlspecialchars($row['pain_type']);
-                                                     if (!empty($row['aggravating_factors'])) $pain[] = '<strong>Aggravating Factors:</strong> ' . nl2br(htmlspecialchars($row['aggravating_factors']));
-                                                     if (!empty($row['relieving_factors'])) $pain[] = '<strong>Relieving Factors:</strong> ' . nl2br(htmlspecialchars($row['relieving_factors']));
-                                                     if ($pain) $sections[] = ['title' => 'Pain Assessment', 'color' => '#38bdf8', 'body' => implode('<br>', $pain)];
+                                                      $cc_json = json_decode((string)($row['chief_complaints'] ?? '[]'), true);
+                                                      $complaints = is_array($cc_json) ? $cc_json : [];
+                                                      $hopi = trim((string)($row['hopi'] ?? ''));
+                                                      
+                                                      $blocks = [];
+                                                      
+                                                      // 1. SUBJECTIVE ASSESSMENT TABLE
+                                                      $h = '<div class="physio-flow-block"><table style="width: 100%; border-collapse: collapse; margin-bottom: 20px; font-size: 0.8rem; border: 1px solid #cbd5e1;">';
+                                                      $h .= '<thead><tr><th colspan="2" style="background: #f1f5f9; color: #334155; padding: 10px; text-align: left; font-size: 0.85rem; text-transform: uppercase; border-bottom: 1px solid #cbd5e1;">Subjective Assessment</th></tr></thead>';
+                                                      $h .= '<tbody>';
+                                                      if (!empty($complaints)) {
+                                                          $h .= '<tr><td style="width: 25%; padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Chief Complaint</td>';
+                                                          $h .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . htmlspecialchars(implode(', ', $complaints)) . '</td></tr>';
+                                                      }
+                                                      if (!empty($hopi)) {
+                                                          $h .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">History (HOPI)</td>';
+                                                          $h .= '<td style="padding: 8px; border: 1px solid #cbd5e1; line-height: 1.6;">' . nl2br(htmlspecialchars($hopi)) . '</td></tr>';
+                                                      }
+                                                      
+                                                      $pain_bits = [];
+                                                      if (!empty($row['pain_location'])) $pain_bits[] = '<strong>Location:</strong> ' . htmlspecialchars($row['pain_location']);
+                                                      if (isset($row['vas_score'])) $pain_bits[] = '<strong>VAS Score:</strong> ' . (int)$row['vas_score'] . '/10';
+                                                      if (!empty($row['pain_type'])) $pain_bits[] = '<strong>Type:</strong> ' . htmlspecialchars($row['pain_type']);
+                                                      if (!empty($row['aggravating_factors'])) $pain_bits[] = '<strong>Aggravating:</strong> ' . htmlspecialchars($row['aggravating_factors']);
+                                                      if (!empty($row['relieving_factors'])) $pain_bits[] = '<strong>Relieving:</strong> ' . htmlspecialchars($row['relieving_factors']);
+                                                      
+                                                      if (!empty($pain_bits)) {
+                                                          $h .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Pain Assessment</td>';
+                                                          $h .= '<td style="padding: 8px; border: 1px solid #cbd5e1; line-height: 1.6;">' . implode(' | ', $pain_bits) . '</td></tr>';
+                                                      }
+                                                      $h .= '</tbody></table></div>';
+                                                      $blocks[] = $h;
 
-                                                     // 3. Medical History
-                                                     $med = [];
-                                                     if (!empty($row['past_medical_history'])) $med[] = '<strong>Medical:</strong> ' . nl2br(htmlspecialchars($row['past_medical_history']));
-                                                     if (!empty($row['past_surgical_history'])) $med[] = '<strong>Surgical:</strong> ' . nl2br(htmlspecialchars($row['past_surgical_history']));
-                                                     if (!empty($row['relevant_history'])) $med[] = '<strong>Relevant:</strong> ' . nl2br(htmlspecialchars($row['relevant_history']));
-                                                     if ($med) $sections[] = ['title' => 'Medical History', 'color' => '#818cf8', 'body' => implode('<br>', $med)];
+                                                      // 2. MEDICAL HISTORY TABLE
+                                                      $med_bits = [];
+                                                      if (!empty($row['past_medical_history'])) $med_bits[] = '<strong>Medical:</strong> ' . htmlspecialchars($row['past_medical_history']);
+                                                      if (!empty($row['past_surgical_history'])) $med_bits[] = '<strong>Surgical:</strong> ' . htmlspecialchars($row['past_surgical_history']);
+                                                      if (!empty($row['relevant_history'])) $med_bits[] = '<strong>Relevant:</strong> ' . htmlspecialchars($row['relevant_history']);
+                                                      
+                                                      if (!empty($med_bits)) {
+                                                          $h = '<div class="physio-flow-block"><table style="width: 100%; border-collapse: collapse; margin-bottom: 20px; font-size: 0.8rem; border: 1px solid #cbd5e1;">';
+                                                          $h .= '<thead><tr><th colspan="2" style="background: #f1f5f9; color: #334155; padding: 10px; text-align: left; font-size: 0.85rem; text-transform: uppercase; border-bottom: 1px solid #cbd5e1;">Medical History</th></tr></thead>';
+                                                          $h .= '<tbody><tr><td style="padding: 8px; border: 1px solid #cbd5e1;">' . implode('<br>', $med_bits) . '</td></tr></tbody></table></div>';
+                                                          $blocks[] = $h;
+                                                      }
 
-                                                     // 4. Observation & Palpation
-                                                     $obs = [];
-                                                     $lo = json_decode((string)($row['local_observation'] ?? '[]'), true);
-                                                     if (!empty($lo)) $obs[] = '<strong>Local Obs:</strong> ' . htmlspecialchars(implode(', ', $lo));
-                                                     if (!empty($row['posture'])) $obs[] = '<strong>Posture:</strong> ' . htmlspecialchars($row['posture']);
-                                                     if (!empty($row['gait'])) $obs[] = '<strong>Gait:</strong> ' . htmlspecialchars($row['gait']);
-                                                     
-                                                     $tend = json_decode((string)($row['tenderness'] ?? '[]'), true);
-                                                     if (!empty($tend)) $obs[] = '<strong>Tenderness:</strong> ' . htmlspecialchars(implode(', ', $tend));
-                                                     if (!empty($row['temperature'])) $obs[] = '<strong>Temp:</strong> ' . htmlspecialchars($row['temperature']);
-                                                     if (!empty($row['edema'])) $obs[] = '<strong>Edema:</strong> ' . htmlspecialchars($row['edema']);
-                                                     if ($obs) $sections[] = ['title' => 'Objective Assessment', 'color' => '#818cf8', 'body' => implode('<br>', $obs)];
+                                                      // 3. OBJECTIVE ASSESSMENT TABLE
+                                                      $h = '<div class="physio-flow-block"><table style="width: 100%; border-collapse: collapse; margin-bottom: 20px; font-size: 0.8rem; border: 1px solid #cbd5e1;">';
+                                                      $h .= '<thead><tr><th colspan="2" style="background: #f1f5f9; color: #334155; padding: 10px; text-align: left; font-size: 0.85rem; text-transform: uppercase; border-bottom: 1px solid #cbd5e1;">Objective Assessment</th></tr></thead>';
+                                                      $h .= '<tbody>';
+                                                      $obs_palp = [];
+                                                      $lo = json_decode((string)($row['local_observation'] ?? '[]'), true);
+                                                      if (!empty($lo)) $obs_palp[] = '<strong>Observation:</strong> ' . htmlspecialchars(implode(', ', $lo));
+                                                      if (!empty($row['posture'])) $obs_palp[] = '<strong>Posture:</strong> ' . htmlspecialchars($row['posture']);
+                                                      if (!empty($row['gait'])) $obs_palp[] = '<strong>Gait:</strong> ' . htmlspecialchars($row['gait']);
+                                                      $tend = json_decode((string)($row['tenderness'] ?? '[]'), true);
+                                                      if (!empty($tend)) $obs_palp[] = '<strong>Tenderness:</strong> ' . htmlspecialchars(implode(', ', $tend));
+                                                      if (!empty($row['temperature'])) $obs_palp[] = '<strong>Temperature:</strong> ' . htmlspecialchars($row['temperature']);
+                                                      if (!empty($row['edema'])) $obs_palp[] = '<strong>Edema:</strong> ' . htmlspecialchars($row['edema']);
+                                                      if (!empty($obs_palp)) {
+                                                          $h .= '<tr><td style="width: 25%; padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Observation & Palpation</td>';
+                                                          $h .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . implode('<br>', $obs_palp) . '</td></tr>';
+                                                      }
+                                                      $rom = json_decode((string)($row['rom_data'] ?? '[]'), true);
+                                                      if (!empty($rom)) {
+                                                          $h .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Range of Motion (ROM)</td>';
+                                                          $h .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . renderJointJsonTable($rom) . '</td></tr>';
+                                                      }
+                                                      $mmt = json_decode((string)($row['mmt_data'] ?? '[]'), true);
+                                                      if (!empty($mmt)) {
+                                                          $h .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">MMT Testing</td>';
+                                                          $h .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . renderJointJsonTable($mmt) . '</td></tr>';
+                                                      }
+                                                      $exam_notes = [];
+                                                      if (!empty($row['joint_play'])) $exam_notes[] = '<strong>Joint Play:</strong> ' . htmlspecialchars($row['joint_play']);
+                                                      if (!empty($row['accessory_joint_movement'])) $exam_notes[] = '<strong>Accessory:</strong> ' . htmlspecialchars($row['accessory_joint_movement']);
+                                                      if (!empty($row['additional_exam_notes'])) $exam_notes[] = '<strong>Notes:</strong> ' . htmlspecialchars($row['additional_exam_notes']);
+                                                      if (!empty($exam_notes)) {
+                                                          $h .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Exam Notes</td>';
+                                                          $h .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . implode('<br>', $exam_notes) . '</td></tr>';
+                                                      }
+                                                      $h .= '</tbody></table></div>';
+                                                      $blocks[] = $h;
 
-                                                     // 5. Examination (Tables)
-                                                     $exam = [];
-                                                     $rom = json_decode((string)($row['rom_data'] ?? '[]'), true);
-                                                     if (!empty($rom)) $exam[] = '<strong>Range of Motion:</strong><br>' . renderJointJsonTable($rom);
-                                                     $mmt = json_decode((string)($row['mmt_data'] ?? '[]'), true);
-                                                     if (!empty($mmt)) $exam[] = '<strong>Manual Muscle Testing:</strong><br>' . renderJointJsonTable($mmt);
-                                                     if (!empty($row['joint_play'])) $exam[] = '<strong>Joint Play:</strong> ' . htmlspecialchars($row['joint_play']);
-                                                     if (!empty($row['additional_exam_notes'])) $exam[] = '<strong>Notes:</strong> ' . nl2br(htmlspecialchars($row['additional_exam_notes']));
-                                                     if ($exam) $sections[] = ['title' => 'Examination', 'color' => '#fb7185', 'body' => implode('<br>', $exam)];
+                                                      // 4. DIAGNOSIS & INVESTIGATION
+                                                      $diag_bits = [];
+                                                      if (!empty($row['special_tests'])) $diag_bits[] = '<strong>Special Tests:</strong> ' . htmlspecialchars($row['special_tests']);
+                                                      if (!empty($row['differential_diagnosis'])) $diag_bits[] = '<strong>Diff. Diagnosis:</strong> ' . htmlspecialchars($row['differential_diagnosis']);
+                                                      if (!empty($row['investigation_assessment'])) $diag_bits[] = '<strong>Investigation:</strong> ' . htmlspecialchars($row['investigation_assessment']);
+                                                      if (!empty($row['final_diagnosis'])) $diag_bits[] = '<strong>Final Diagnosis:</strong> ' . htmlspecialchars($row['final_diagnosis']);
+                                                      if (!empty($diag_bits)) {
+                                                          $h = '<div class="physio-flow-block"><table style="width: 100%; border-collapse: collapse; margin-bottom: 20px; font-size: 0.8rem; border: 1px solid #cbd5e1;">';
+                                                          $h .= '<thead><tr><th colspan="2" style="background: #f1f5f9; color: #334155; padding: 10px; text-align: left; font-size: 0.85rem; text-transform: uppercase; border-bottom: 1px solid #cbd5e1;">Diagnosis & Investigation</th></tr></thead>';
+                                                          $h .= '<tbody><tr><td style="padding: 8px; border: 1px solid #cbd5e1; line-height: 1.6;">' . implode('<br>', $diag_bits) . '</td></tr></tbody></table></div>';
+                                                          $blocks[] = $h;
+                                                      }
 
-                                                     // 6. Diagnosis & Treatment
-                                                     $plan = [];
-                                                     if (!empty($row['special_tests'])) $plan[] = '<strong>Special Tests:</strong> ' . nl2br(htmlspecialchars($row['special_tests']));
-                                                     if (!empty($row['final_diagnosis'])) $plan[] = '<strong>Final Diagnosis:</strong> ' . htmlspecialchars($row['final_diagnosis']);
-                                                     $edu = json_decode((string)($row['patient_education'] ?? '[]'), true);
-                                                     if (!empty($edu)) $plan[] = '<strong>Education:</strong> ' . htmlspecialchars(implode(', ', $edu));
-                                                     if (!empty($row['treatment_notes'])) $plan[] = '<strong>Exercise/Treatment:</strong> ' . nl2br(htmlspecialchars($row['treatment_notes']));
-                                                     if (!empty($row['home_advice'])) $plan[] = '<strong>Home Advice:</strong> ' . nl2br(htmlspecialchars($row['home_advice']));
-                                                     if ($plan) $sections[] = ['title' => 'Management', 'color' => '#34d399', 'body' => implode('<br>', $plan)];
+                                                      // 5. MANAGEMENT PLAN
+                                                      $h = '<div class="physio-flow-block"><table style="width: 100%; border-collapse: collapse; margin-bottom: 20px; font-size: 0.8rem; border: 1px solid #cbd5e1;">';
+                                                      $h .= '<thead><tr><th colspan="2" style="background: #f1f5f9; color: #334155; padding: 10px; text-align: left; font-size: 0.85rem; text-transform: uppercase; border-bottom: 1px solid #cbd5e1;">Management Plan</th></tr></thead>';
+                                                      $h .= '<tbody>';
+                                                      if (!empty($row['short_term_goals'])) {
+                                                          $h .= '<tr><td style="width: 25%; padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Short Term Goals</td>';
+                                                          $h .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . nl2br(htmlspecialchars($row['short_term_goals'])) . '</td></tr>';
+                                                      }
+                                                      if (!empty($row['treatment_given'])) {
+                                                          $h .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Treatment Given</td>';
+                                                          $h .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . nl2br(htmlspecialchars($row['treatment_given'])) . '</td></tr>';
+                                                      }
+                                                      if (!empty($row['treatment_notes']) || !empty($row['plan'])) {
+                                                          $h .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Exercise / Plan</td>';
+                                                          $h .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . nl2br(htmlspecialchars($row['treatment_notes'] ?? $row['plan'] ?? '')) . '</td></tr>';
+                                                      }
+                                                      if (!empty($row['long_term_goals'])) {
+                                                          $h .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Long Term Goals</td>';
+                                                          $h .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . nl2br(htmlspecialchars($row['long_term_goals'])) . '</td></tr>';
+                                                      }
+                                                      if (!empty($row['home_advice'])) {
+                                                          $h .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Home Advice</td>';
+                                                          $h .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . nl2br(htmlspecialchars($row['home_advice'])) . '</td></tr>';
+                                                      }
+                                                      $h .= '</tbody></table></div>';
+                                                      $blocks[] = $h;
 
-                                                     $html = '';
-                                                     foreach ($sections as $s) {
-                                                         $html .= '<div style="margin-bottom: 12px;">';
-                                                         $html .= '<p style="margin-bottom: 2px; font-size: 0.7rem; font-weight: bold; color: ' . $s['color'] . '; text-transform: uppercase;">' . $s['title'] . '</p>';
-                                                         $html .= '<div style="padding-left: 10px; border-left: 2px solid ' . $s['color'] . '; font-size: 0.85rem; color: #334155;">' . $s['body'] . '</div>';
-                                                         $html .= '</div>';
-                                                     }
-                                                     return $html;
-                                                 }
+                                                      return implode("\n", $blocks);
+                                                  }
 
-                                                 function renderJointJsonTable($data) {
-                                                     if (!is_array($data) || empty($data)) return '';
-                                                     $html = '';
-                                                     foreach ($data as $j) {
-                                                         $html .= '<div style="margin-top: 5px; margin-bottom: 10px; border: 1px solid #e2e8f0; border-radius: 6px; overflow: hidden;">';
-                                                         $html .= '<div style="background: #f8fafc; padding: 4px 8px; font-weight: bold; font-size: 0.75rem; border-bottom: 1px solid #e2e8f0;">' . htmlspecialchars($j['jointName'] ?? '') . '</div>';
-                                                         $html .= '<table style="width: 100%; border-collapse: collapse; font-size: 0.7rem;">';
-                                                         $html .= '<tr style="background: #f1f5f9; text-align: left;"><th style="padding: 4px; border-bottom: 1px solid #e2e8f0;">Movement</th><th style="padding: 4px; border-bottom: 1px solid #e2e8f0;">Left</th><th style="padding: 4px; border-bottom: 1px solid #e2e8f0;">Right</th></tr>';
-                                                         foreach ($j['rows'] ?? [] as $r) {
-                                                             $html .= '<tr>';
-                                                             $html .= '<td style="padding: 4px; border-bottom: 1px solid #f1f5f9;">' . htmlspecialchars($r['movement'] ?? '') . '</td>';
-                                                             $html .= '<td style="padding: 4px; border-bottom: 1px solid #f1f5f9; text-align: center;">' . htmlspecialchars($r['left'] ?? '') . '</td>';
-                                                             $html .= '<td style="padding: 4px; border-bottom: 1px solid #f1f5f9; text-align: center;">' . htmlspecialchars($r['right'] ?? '') . '</td>';
-                                                             $html .= '</tr>';
-                                                         }
-                                                         $html .= '</table></div>';
-                                                     }
-                                                     return $html;
-                                                 }
-                                             }
-                                             ?>
-                                             <div class="physio-flow-block session-block" style="margin-bottom: 25px; padding-bottom: 15px; border-bottom: 1px solid #f1f5f9;">
-                                                 <div class="flex items-center justify-between gap-3 mb-4">
-                                                     <p style="font-size: 1.15rem; font-weight: 900; color: #0a192f; margin: 0;">Session <?php echo (int) $rep_i; ?></p>
-                                                     <p style="font-size: 0.75rem; color: #64748b; margin: 0;"><?php echo htmlspecialchars((string) ($hr['report_date'] ?? $hr['created_at'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></p>
-                                                 </div>
-                                                 <?php echo renderPhysioSessionDetailed($hr); ?>
+                                                  function renderJointJsonTable($data) {
+                                                      if (!is_array($data) || empty($data)) return '';
+                                                      $html = '';
+                                                      foreach ($data as $j) {
+                                                          $html .= '<div style="margin-top: 5px; margin-bottom: 10px; border: 1px solid #e2e8f0; border-radius: 6px; overflow: hidden;">';
+                                                          $html .= '<div style="background: #f8fafc; padding: 4px 8px; font-weight: bold; font-size: 0.75rem; border-bottom: 1px solid #e2e8f0;">' . htmlspecialchars($j['jointName'] ?? '') . '</div>';
+                                                          $html .= '<table style="width: 100%; border-collapse: collapse; font-size: 0.7rem;">';
+                                                          $html .= '<tr style="background: #f1f5f9; text-align: left;"><th style="padding: 4px; border-bottom: 1px solid #e2e8f0;">Movement</th><th style="padding: 4px; border-bottom: 1px solid #e2e8f0;">Left</th><th style="padding: 4px; border-bottom: 1px solid #e2e8f0;">Right</th></tr>';
+                                                          foreach ($j['rows'] ?? [] as $r) {
+                                                              $html .= '<tr>';
+                                                              $html .= '<td style="padding: 4px; border-bottom: 1px solid #f1f5f9;">' . htmlspecialchars($r['movement'] ?? '') . '</td>';
+                                                              $html .= '<td style="padding: 4px; border-bottom: 1px solid #f1f5f9; text-align: center;">' . htmlspecialchars($r['left'] ?? '') . '</td>';
+                                                              $html .= '<td style="padding: 4px; border-bottom: 1px solid #f1f5f9; text-align: center;">' . htmlspecialchars($r['right'] ?? '') . '</td>';
+                                                              $html .= '</tr>';
+                                                          }
+                                                          $html .= '</table></div>';
+                                                      }
+                                                      return $html;
+                                                  }
+                                               }
+                                              ?>
+                                              <div class="physio-flow-block session-header" style="margin-top: 30px; margin-bottom: 15px; padding-bottom: 8px; border-bottom: 2px solid #0f172a;">
+                                                  <div style="display: flex; align-items: center; justify-content: space-between;">
+                                                      <h3 style="font-size: 1.25rem; font-weight: 900; color: #0f172a; margin: 0; text-transform: uppercase;">Session <?php echo (int) $rep_i; ?></h3>
+                                                      <span style="font-size: 0.85rem; font-weight: 700; color: #475569; background: #f1f5f9; padding: 4px 10px; border-radius: 6px; border: 1px solid #e2e8f0;"><?php echo htmlspecialchars((string) ($hr['report_date'] ?? $hr['created_at'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></span>
+                                                  </div>
+                                              </div>
+                                              <?php echo renderPhysioSessionDetailed($hr, $athlete, true); ?>
+                                          <?php endforeach; ?>
+                                         <?php
+                                         if (!empty($history_report_pdf) && (int) $rep_i === 0):
+                                         ?>
+                                     <div class="physio-flow-block">
+                                         <p class="text-slate-500 text-sm">Finalized sessions exist but no SOAP fields were saved. Nothing to show under sessions.</p>
+                                     </div>
+                                         <?php endif; ?>
+                                     <?php endif; ?>
+                                         <?php if (trim($spec_name) !== ''): ?>
+                                         <div class="physio-flow-block pt-8">
+                                             <div class="mt-6 pt-6">
+                                                  <div style="display: flex; justify-content: flex-end;">
+                                                      <div style="text-align: center; min-width: 250px;">
+                                                          <p style="font-weight: 700; font-size: 0.9rem; color: #0f172a; margin-bottom: 5px;"><?php echo htmlspecialchars($spec_name, ENT_QUOTES, 'UTF-8'); ?></p>
+                                                          <div style="height: 1px; background: #94a3b8; margin: 5px 0;"></div>
+                                                          <p style="font-size: 0.7rem; font-weight: 800; color: #64748b; text-transform: uppercase; letter-spacing: 1px;">Physiotherapist & Dept Seal</p>
+                                                          <p style="font-size: 0.6rem; color: #94a3b8; margin-top: 4px;">Department of Physiotherapy</p>
+                                                      </div>
+                                                  </div>
                                              </div>
-                                         <?php endforeach; ?>
-                                        <?php
-                                        if (!empty($history_report_pdf) && (int) $rep_i === 0):
-                                        ?>
-                                    <div class="physio-flow-block">
-                                        <p class="text-slate-500 text-sm">Finalized sessions exist but no SOAP fields were saved. Nothing to show under sessions.</p>
-                                    </div>
-                                        <?php endif; ?>
-                                    <?php endif; ?>
-                                        <?php if (trim($spec_name) !== ''): ?>
-                                        <div class="physio-flow-block pt-8">
-                                            <div class="mt-6 pt-6 border-t border-slate-200">
-                                                <div class="flex flex-col items-end">
-                                                    <div class="text-center min-w-[200px]">
-                                                        <p class="font-bold text-[#0a192f] text-base"><?php echo htmlspecialchars($spec_name, ENT_QUOTES, 'UTF-8'); ?></p>
-                                                        <div class="h-px bg-slate-300 my-1"></div>
-                                                        <p class="text-[0.65rem] font-black text-slate-400 uppercase tracking-widest">Specialist</p>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                        <?php endif; ?>
-                                        <div class="physio-flow-block pt-3">
-                                            <p class="text-xs text-slate-400 mt-4 border-t border-slate-100">Generated <?php echo htmlspecialchars(date('Y-m-d H:i'), ENT_QUOTES, 'UTF-8'); ?> · Sports Science Engine — Clinical Physiotherapy</p>
-                                        </div>
-                                </div>
-                                <div id="physio-full-report-preview" class="physio-report-pages-mount flex flex-col items-center gap-6 pb-8 min-h-[200px]"></div>
-                            </div>
-                            <div class="flex flex-wrap gap-2 justify-end p-4 border-t border-slate-100 shrink-0 bg-slate-50 rounded-b-2xl no-print">
-                                <button type="button" id="physio-print-report" class="px-4 py-2 rounded-xl border border-slate-300 bg-white text-slate-700 text-sm font-semibold hover:bg-slate-100">Print</button>
-                                <button type="button" id="physio-download-pdf-report" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-sm font-semibold">Download PDF</button>
-                            </div>
-                        </div>
-                    </div>
-                    <?php endif; ?>
-                    </div> <!-- End #physio-form-view -->
+                                         </div>
+                                         <?php endif; ?>
+                                         <div class="physio-flow-block pt-3">
+                                             <p class="text-xs text-slate-400 mt-4 border-t border-slate-100">Generated <?php echo htmlspecialchars(date('Y-m-d H:i'), ENT_QUOTES, 'UTF-8'); ?> · Sports Science Engine — Clinical Physiotherapy</p>
+                                         </div>
+                                 </div>
+                                 <div id="physio-full-report-preview" class="physio-report-pages-mount flex flex-col items-center gap-6 pb-8 min-h-[200px]"></div>
+                             </div>
+                             <div class="flex flex-wrap gap-2 justify-end p-4 border-t border-slate-100 shrink-0 bg-slate-50 rounded-b-2xl no-print">
+                                 <button type="button" id="physio-print-report" class="px-4 py-2 rounded-xl border border-slate-300 bg-white text-slate-700 text-sm font-semibold hover:bg-slate-100">Print</button>
+                                 <button type="button" id="physio-download-pdf-report" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-sm font-semibold">Download PDF</button>
+                             </div>
+                         </div>
+                     </div>
+                     <?php endif; ?>
+                     </div> <!-- End #physio-form-view -->
                 </div>
             </section>
         </div>
@@ -1044,6 +1138,7 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
             color: #94a3b8;
             opacity: 0.14;
         }
+        .physio-pdf-page-num { text-align: center; color: #64748b; font-size: 10px; margin-bottom: 4px; font-weight: 600; }
         .physio-pdf-page-footer-wrap { flex-shrink: 0; margin-top: auto; padding-top: 6px; position: relative; z-index: 2; }
         @media (max-width: 900px) {
             .physio-pdf-page { width: 100%; min-height: 0; }
@@ -1160,8 +1255,7 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
             var footerWrap = document.createElement('div');
             footerWrap.className = 'physio-pdf-page-footer-wrap';
             var pageNum = document.createElement('div');
-            pageNum.className = 'text-center text-slate-500 mb-1 physio-pdf-page-num';
-            pageNum.style.fontSize = '10px';
+            pageNum.className = 'physio-pdf-page-num';
             pageNum.textContent = 'Page ' + pageIndex + ' of —';
             footerWrap.appendChild(pageNum);
             var fClone = cloneBrandPart('footer');

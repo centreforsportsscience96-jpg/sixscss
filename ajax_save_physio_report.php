@@ -149,6 +149,14 @@ $final_diagnosis = (string)($payload['final_diagnosis'] ?? '');
 $treatment_notes = (string)($payload['treatment_notes'] ?? '');
 $home_advice = (string)($payload['home_advice'] ?? '');
 
+$referred_by = (string)($payload['referred_by'] ?? '');
+$differential_diagnosis = (string)($payload['differential_diagnosis'] ?? '');
+$investigation_assessment = (string)($payload['investigation_assessment'] ?? '');
+$short_term_goals = (string)($payload['short_term_goals'] ?? '');
+$long_term_goals = (string)($payload['long_term_goals'] ?? '');
+$treatment_given = (string)($payload['treatment_given'] ?? '');
+$report_json = (string)($payload['report_json'] ?? '');
+
 // Insert detailed report
 $query = "INSERT INTO physio_session_reports (
     case_id, appointment_id, report_date, 
@@ -160,12 +168,14 @@ $query = "INSERT INTO physio_session_reports (
     rom_data, mmt_data, joint_play, accessory_joint_movement, additional_exam_notes,
     special_tests, final_diagnosis,
     patient_education, treatment_notes, home_advice,
-    report_status, report_phase_step, department_id
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+    report_status, report_phase_step, department_id,
+    referred_by, differential_diagnosis, investigation_assessment,
+    short_term_goals, long_term_goals, treatment_given, report_json
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
 $stmt = $conn->prepare($query);
 $stmt->bind_param(
-    "iissssisssssssssssssssssssssssii",
+    "iissssisssssssssssssssssssssssiisssssss",
     $case_id, $appointment_id, $report_date,
     $chief_complaints, $hopi,
     $pain_location, $vas_score, $pain_type, $aggravating_factors, $relieving_factors,
@@ -175,7 +185,9 @@ $stmt->bind_param(
     $rom_data, $mmt_data, $joint_play, $accessory_joint_movement, $additional_exam_notes,
     $special_tests, $final_diagnosis,
     $patient_education, $treatment_notes, $home_advice,
-    $status, $phase_step_now, $session_department_id
+    $status, $phase_step_now, $session_department_id,
+    $referred_by, $differential_diagnosis, $investigation_assessment,
+    $short_term_goals, $long_term_goals, $treatment_given, $report_json
 );
 
 $ok_save = $stmt->execute();

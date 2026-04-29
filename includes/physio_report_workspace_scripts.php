@@ -388,6 +388,7 @@ unset($_physio_ex_lib);
         });
         const hopiTextarea = document.querySelector('#section-subjective textarea');
         data.hopi = hopiTextarea ? hopiTextarea.value.trim() : '';
+        data.referred_by = document.getElementById('physio-referred-by')?.value.trim() || '';
 
         // 2. Pain
         data.pain_location = document.querySelector('#section-pain input[placeholder*="location"]')?.value.trim() || '';
@@ -431,7 +432,9 @@ unset($_physio_ex_lib);
 
         // 7. Diagnosis
         data.special_tests = document.getElementById('textarea-special-tests')?.value.trim() || '';
-        data.final_diagnosis = document.querySelector('#section-diagnosis input')?.value.trim() || '';
+        data.final_diagnosis = document.getElementById('physio-final-diagnosis')?.value.trim() || '';
+        data.differential_diagnosis = document.getElementById('physio-differential-diagnosis')?.value.trim() || '';
+        data.investigation_assessment = document.getElementById('physio-investigation-assessment')?.value.trim() || '';
 
         // 8. Management
         data.patient_education = [];
@@ -447,7 +450,10 @@ unset($_physio_ex_lib);
             }
         });
         data.treatment_notes = document.getElementById('textarea-exercises')?.value.trim() || '';
-        data.home_advice = document.querySelector('#section-management textarea:not(#textarea-exercises)')?.value.trim() || '';
+        data.home_advice = document.getElementById('physio-home-advice')?.value.trim() || '';
+        data.short_term_goals = document.getElementById('physio-short-term-goals')?.value.trim() || '';
+        data.long_term_goals = document.getElementById('physio-long-term-goals')?.value.trim() || '';
+        data.treatment_given = document.getElementById('physio-treatment-given')?.value.trim() || '';
 
         return data;
     }
@@ -986,11 +992,89 @@ unset($_physio_ex_lib);
             });
         }
 
-        const clinicalForm = document.getElementById('physio-clinical-form');
-        if (clinicalForm) clinicalForm.addEventListener('submit', submitPhysioReport);
-        
-        const phase4Form = document.getElementById('physio-phase-4-form');
-        if (phase4Form) phase4Form.addEventListener('submit', submitPhysioReport);
+         const clinicalForm = document.getElementById('physio-clinical-form');
+         if (clinicalForm) clinicalForm.addEventListener('submit', submitPhysioReport);
+         
+         const phase4Form = document.getElementById('physio-phase-4-form');
+         if (phase4Form) phase4Form.addEventListener('submit', submitPhysioReport);
+
+         const previewBtn = document.getElementById('btn-physio-preview-current');
+         if (previewBtn) {
+             previewBtn.addEventListener('click', function() {
+                 const payload = collectPhysioDetailedPayload();
+                 payload.registration_id = <?php echo (int)($registration_id); ?>;
+                 payload.report_date = document.getElementById('report-date-input')?.value || new Date().toISOString().split('T')[0];
+                 
+                 previewBtn.disabled = true;
+                 const originalText = previewBtn.textContent;
+                 previewBtn.textContent = 'Generating...';
+
+                 fetch('ajax_preview_physio_report.php', {
+                     method: 'POST',
+                     headers: { 'Content-Type': 'application/json' },
+                     body: JSON.stringify(payload)
+                 })
+                 .then(res => res.json())
+                 .then(data => {
+                     previewBtn.disabled = false;
+                     previewBtn.textContent = originalText;
+                     
+                     if (data.success) {
+                         const flow = document.getElementById('physio-report-flow-source');
+                         const modal = document.getElementById('physio-report-modal');
+                         const openBtn = document.getElementById('physio-open-report-modal');
+                         
+                         if (!flow || !modal) {
+                             alert('Report modal components not found.');
+                             return;
+                         }
+                         
+                         const tempBlock = document.createElement('div');
+                         tempBlock.className = 'physio-flow-block current-preview-block';
+                         tempBlock.style.marginTop = '20px';
+                         tempBlock.innerHTML = `
+                             <div style="background: #f1f5f9; padding: 12px; border-radius: 8px; margin-bottom: 20px; border: 2px solid #3b82f6;">
+                                 <h3 style="margin: 0; color: #1e40af; font-size: 1rem; font-weight: 800;">CURRENT SESSION PREVIEW</h3>
+                                 <p style="margin: 4px 0 0; font-size: 0.75rem; color: #64748b;">This is a preview of your unsaved data in the clinical layout format.</p>
+                             </div>
+                             ${data.html}
+                         `;
+                         
+                         const existing = flow.querySelector('.current-preview-block');
+                         if (existing) existing.remove();
+                         
+                         const finalizedStart = flow.querySelector('.session-block');
+                         if (finalizedStart) {
+                             flow.insertBefore(tempBlock, finalizedStart);
+                         } else {
+                             // Find the first block that isn't the main athlete header
+                             const blocks = flow.querySelectorAll('.physio-flow-block');
+                             if (blocks.length > 1) {
+                                 flow.insertBefore(tempBlock, blocks[1]);
+                             } else {
+                                 flow.appendChild(tempBlock);
+                             }
+                         }
+                         
+                         if (openBtn) {
+                             openBtn.click();
+                         } else {
+                             modal.classList.remove('hidden');
+                             // If the global pagination function is exposed
+                             if (window.physioBuildPaginatedPreview) window.physioBuildPaginatedPreview();
+                         }
+                     } else {
+                         alert('Preview failed: ' + data.message);
+                     }
+                 })
+                 .catch(err => {
+                     previewBtn.disabled = false;
+                     previewBtn.textContent = originalText;
+                     console.error('Preview failed:', err);
+                     alert('Preview failed: ' + err.message);
+                 });
+             });
+         }
 
         // Expose helpers for view mode (physio_report_view.php)
         window.buildJointTable = buildJointTable;
