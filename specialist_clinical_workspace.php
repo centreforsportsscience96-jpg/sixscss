@@ -619,7 +619,7 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                                           foreach ($history_report_pdf as $hr):
                                               $rep_i++;
                                                if (!function_exists('renderPhysioSessionDetailed')) {
-                                                   function renderPhysioSessionDetailed($row, $athlete, $is_full_report = false) {
+                                                   function renderPhysioSessionDetailed(array $row, array $athlete, $is_full_report = false) {
                                                       $age = 'N/A';
                                                       if (!empty($athlete['dob'])) {
                                                           try {
@@ -756,7 +756,7 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                                                       return implode("\n", $blocks);
                                                   }
 
-                                                  function renderJointJsonTable($data) {
+                                                  function renderJointJsonTable(array $data) {
                                                       if (!is_array($data) || empty($data)) return '';
                                                       $html = '';
                                                       foreach ($data as $j) {

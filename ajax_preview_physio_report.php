@@ -16,7 +16,7 @@ if (!$payload) {
 }
 
 $reg_id = (int)($payload['registration_id'] ?? 0);
-$athlete_query = $conn->prepare("SELECT * FROM user_profiles WHERE id = ?");
+$athlete_query = $conn->prepare("SELECT * FROM registrations WHERE id = ?");
 $athlete_query->bind_param("i", $reg_id);
 $athlete_query->execute();
 $athlete = $athlete_query->get_result()->fetch_assoc();
@@ -58,13 +58,7 @@ $row = [
     'home_advice' => $payload['home_advice'] ?? '',
 ];
 
-// We need the rendering functions. Since they are in specialist_clinical_workspace.php, 
-// we should probably extract them or include a file that has them.
-// For now, I'll copy the logic or include a shared file if I had one.
-// Let's assume I'll extract them to includes/physio_report_render.inc.php later.
-// For this task, I'll just redefine them here to be quick and accurate.
-
-function renderJointJsonTable($data) {
+function renderJointJsonTable(array $data) {
     if (!is_array($data) || empty($data)) return '';
     $html = '';
     foreach ($data as $j) {
@@ -84,7 +78,7 @@ function renderJointJsonTable($data) {
     return $html;
 }
 
-function renderPhysioSessionDetailed($row, $athlete) {
+function renderPhysioSessionDetailed(array $row, array $athlete) {
     $age = 'N/A';
     if (!empty($athlete['dob'])) {
         try {
@@ -98,60 +92,52 @@ function renderPhysioSessionDetailed($row, $athlete) {
     $complaints = is_array($cc_json) ? $cc_json : [];
     $hopi = trim((string)($row['hopi'] ?? ''));
     
-    $html = '<div style="font-family: \'Inter\', sans-serif; color: #1e293b;">';
+    $blocks = [];
     
-    $html .= '<table style="width: 100%; border-collapse: collapse; margin-bottom: 25px; font-size: 0.8rem; border: 1px solid #cbd5e1;">';
-    $html .= '<thead><tr><th colspan="4" style="background: #0f172a; color: #ffffff; padding: 10px; text-align: left; font-size: 0.9rem; text-transform: uppercase;">1. ATHLETE DETAILS</th></tr></thead>';
-    $html .= '<tbody>';
-    $html .= '<tr>';
-    $html .= '<td style="width: 20%; padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Athlete Name</td>';
-    $html .= '<td style="width: 30%; padding: 8px; border: 1px solid #cbd5e1;">' . htmlspecialchars($athlete['full_name'] ?? 'N/A') . '</td>';
-    $html .= '<td style="width: 20%; padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Reg ID</td>';
-    $html .= '<td style="width: 30%; padding: 8px; border: 1px solid #cbd5e1;">' . (int)($athlete['id'] ?? 0) . '</td>';
-    $html .= '</tr>';
-    $html .= '<tr>';
-    $html .= '<td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Age / Sex</td>';
-    $html .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . $age . ' / ' . htmlspecialchars($athlete['gender'] ?? 'N/A') . '</td>';
-    $html .= '<td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Report Date</td>';
-    $html .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . htmlspecialchars((string)($row['report_date'] ?? date('Y-m-d'))) . '</td>';
-    $html .= '</tr>';
-    if (!empty($row['referred_by'])) {
-        $html .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Referred By</td>';
-        $html .= '<td colspan="3" style="padding: 8px; border: 1px solid #cbd5e1;">' . htmlspecialchars($row['referred_by']) . '</td></tr>';
-    }
-    $html .= '</tbody></table>';
-
-    $html .= '<table style="width: 100%; border-collapse: collapse; margin-bottom: 25px; font-size: 0.8rem; border: 1px solid #cbd5e1;">';
-    $html .= '<thead><tr><th colspan="2" style="background: #f1f5f9; color: #334155; padding: 10px; text-align: left; font-size: 0.85rem; text-transform: uppercase; border-bottom: 1px solid #cbd5e1;">2. SUBJECTIVE ASSESSMENT</th></tr></thead>';
-    $html .= '<tbody>';
+    // 1. SUBJECTIVE ASSESSMENT TABLE
+    $h = '<div class="physio-flow-block"><table style="width: 100%; border-collapse: collapse; margin-bottom: 20px; font-size: 0.8rem; border: 1px solid #cbd5e1;">';
+    $h .= '<thead><tr><th colspan="2" style="background: #f1f5f9; color: #334155; padding: 10px; text-align: left; font-size: 0.85rem; text-transform: uppercase; border-bottom: 1px solid #cbd5e1;">Subjective Assessment</th></tr></thead>';
+    $h .= '<tbody>';
     if (!empty($complaints)) {
-        $html .= '<tr><td style="width: 25%; padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Chief Complaint</td>';
-        $html .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . htmlspecialchars(implode(', ', $complaints)) . '</td></tr>';
+        $h .= '<tr><td style="width: 25%; padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Chief Complaint</td>';
+        $h .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . htmlspecialchars(implode(', ', $complaints)) . '</td></tr>';
     }
     if (!empty($hopi)) {
-        $html .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">History (HOPI)</td>';
-        $html .= '<td style="padding: 8px; border: 1px solid #cbd5e1; line-height: 1.6;">' . nl2br(htmlspecialchars($hopi)) . '</td></tr>';
+        $h .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">History (HOPI)</td>';
+        $h .= '<td style="padding: 8px; border: 1px solid #cbd5e1; line-height: 1.6;">' . nl2br(htmlspecialchars($hopi)) . '</td></tr>';
     }
-    if (!empty($row['vas_score'])) {
-        $html .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Pain (VAS)</td>';
-        $html .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . (int)$row['vas_score'] . ' / 10</td></tr>';
+    
+    $pain_bits = [];
+    if (!empty($row['pain_location'])) $pain_bits[] = '<strong>Location:</strong> ' . htmlspecialchars($row['pain_location']);
+    if (isset($row['vas_score'])) $pain_bits[] = '<strong>VAS Score:</strong> ' . (int)$row['vas_score'] . '/10';
+    if (!empty($row['pain_type'])) $pain_bits[] = '<strong>Type:</strong> ' . htmlspecialchars($row['pain_type']);
+    if (!empty($row['aggravating_factors'])) $pain_bits[] = '<strong>Aggravating:</strong> ' . htmlspecialchars($row['aggravating_factors']);
+    if (!empty($row['relieving_factors'])) $pain_bits[] = '<strong>Relieving:</strong> ' . htmlspecialchars($row['relieving_factors']);
+    
+    if (!empty($pain_bits)) {
+        $h .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Pain Assessment</td>';
+        $h .= '<td style="padding: 8px; border: 1px solid #cbd5e1; line-height: 1.6;">' . implode(' | ', $pain_bits) . '</td></tr>';
     }
-    $html .= '</tbody></table>';
+    $h .= '</tbody></table></div>';
+    $blocks[] = $h;
 
+    // 2. MEDICAL HISTORY TABLE
     $med_bits = [];
     if (!empty($row['past_medical_history'])) $med_bits[] = '<strong>Medical:</strong> ' . htmlspecialchars($row['past_medical_history']);
     if (!empty($row['past_surgical_history'])) $med_bits[] = '<strong>Surgical:</strong> ' . htmlspecialchars($row['past_surgical_history']);
     if (!empty($row['relevant_history'])) $med_bits[] = '<strong>Relevant:</strong> ' . htmlspecialchars($row['relevant_history']);
     
     if (!empty($med_bits)) {
-        $html .= '<table style="width: 100%; border-collapse: collapse; margin-bottom: 25px; font-size: 0.8rem; border: 1px solid #cbd5e1;">';
-        $html .= '<thead><tr><th colspan="2" style="background: #f1f5f9; color: #334155; padding: 10px; text-align: left; font-size: 0.85rem; text-transform: uppercase; border-bottom: 1px solid #cbd5e1;">3. MEDICAL HISTORY</th></tr></thead>';
-        $html .= '<tbody><tr><td style="padding: 8px; border: 1px solid #cbd5e1;">' . implode('<br>', $med_bits) . '</td></tr></tbody></table>';
+        $h = '<div class="physio-flow-block"><table style="width: 100%; border-collapse: collapse; margin-bottom: 20px; font-size: 0.8rem; border: 1px solid #cbd5e1;">';
+        $h .= '<thead><tr><th colspan="2" style="background: #f1f5f9; color: #334155; padding: 10px; text-align: left; font-size: 0.85rem; text-transform: uppercase; border-bottom: 1px solid #cbd5e1;">Medical History</th></tr></thead>';
+        $h .= '<tbody><tr><td style="padding: 8px; border: 1px solid #cbd5e1;">' . implode('<br>', $med_bits) . '</td></tr></tbody></table></div>';
+        $blocks[] = $h;
     }
 
-    $html .= '<table style="width: 100%; border-collapse: collapse; margin-bottom: 25px; font-size: 0.8rem; border: 1px solid #cbd5e1;">';
-    $html .= '<thead><tr><th colspan="2" style="background: #f1f5f9; color: #334155; padding: 10px; text-align: left; font-size: 0.85rem; text-transform: uppercase; border-bottom: 1px solid #cbd5e1;">4. OBJECTIVE ASSESSMENT</th></tr></thead>';
-    $html .= '<tbody>';
+    // 3. OBJECTIVE ASSESSMENT TABLE
+    $h = '<div class="physio-flow-block"><table style="width: 100%; border-collapse: collapse; margin-bottom: 20px; font-size: 0.8rem; border: 1px solid #cbd5e1;">';
+    $h .= '<thead><tr><th colspan="2" style="background: #f1f5f9; color: #334155; padding: 10px; text-align: left; font-size: 0.85rem; text-transform: uppercase; border-bottom: 1px solid #cbd5e1;">Objective Assessment</th></tr></thead>';
+    $h .= '<tbody>';
     $obs_palp = [];
     $lo = json_decode((string)($row['local_observation'] ?? '[]'), true);
     if (!empty($lo)) $obs_palp[] = '<strong>Observation:</strong> ' . htmlspecialchars(implode(', ', $lo));
@@ -162,57 +148,71 @@ function renderPhysioSessionDetailed($row, $athlete) {
     if (!empty($row['temperature'])) $obs_palp[] = '<strong>Temperature:</strong> ' . htmlspecialchars($row['temperature']);
     if (!empty($row['edema'])) $obs_palp[] = '<strong>Edema:</strong> ' . htmlspecialchars($row['edema']);
     if (!empty($obs_palp)) {
-        $html .= '<tr><td style="width: 25%; padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Observation & Palpation</td>';
-        $html .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . implode('<br>', $obs_palp) . '</td></tr>';
+        $h .= '<tr><td style="width: 25%; padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Observation & Palpation</td>';
+        $h .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . implode('<br>', $obs_palp) . '</td></tr>';
     }
     $rom = json_decode((string)($row['rom_data'] ?? '[]'), true);
     if (!empty($rom)) {
-        $html .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Range of Motion (ROM)</td>';
-        $html .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . renderJointJsonTable($rom) . '</td></tr>';
+        $h .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Range of Motion (ROM)</td>';
+        $h .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . renderJointJsonTable($rom) . '</td></tr>';
     }
     $mmt = json_decode((string)($row['mmt_data'] ?? '[]'), true);
     if (!empty($mmt)) {
-        $html .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">MMT Testing</td>';
-        $html .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . renderJointJsonTable($mmt) . '</td></tr>';
+        $h .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">MMT Testing</td>';
+        $h .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . renderJointJsonTable($mmt) . '</td></tr>';
     }
     $exam_notes = [];
     if (!empty($row['joint_play'])) $exam_notes[] = '<strong>Joint Play:</strong> ' . htmlspecialchars($row['joint_play']);
     if (!empty($row['accessory_joint_movement'])) $exam_notes[] = '<strong>Accessory:</strong> ' . htmlspecialchars($row['accessory_joint_movement']);
     if (!empty($row['additional_exam_notes'])) $exam_notes[] = '<strong>Notes:</strong> ' . htmlspecialchars($row['additional_exam_notes']);
     if (!empty($exam_notes)) {
-        $html .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Exam Notes</td>';
-        $html .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . implode('<br>', $exam_notes) . '</td></tr>';
+        $h .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Exam Notes</td>';
+        $h .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . implode('<br>', $exam_notes) . '</td></tr>';
     }
-    $html .= '</tbody></table>';
+    $h .= '</tbody></table></div>';
+    $blocks[] = $h;
 
+    // 4. DIAGNOSIS & INVESTIGATION
     $diag_bits = [];
     if (!empty($row['special_tests'])) $diag_bits[] = '<strong>Special Tests:</strong> ' . htmlspecialchars($row['special_tests']);
     if (!empty($row['differential_diagnosis'])) $diag_bits[] = '<strong>Diff. Diagnosis:</strong> ' . htmlspecialchars($row['differential_diagnosis']);
     if (!empty($row['investigation_assessment'])) $diag_bits[] = '<strong>Investigation:</strong> ' . htmlspecialchars($row['investigation_assessment']);
     if (!empty($row['final_diagnosis'])) $diag_bits[] = '<strong>Final Diagnosis:</strong> ' . htmlspecialchars($row['final_diagnosis']);
     if (!empty($diag_bits)) {
-        $html .= '<table style="width: 100%; border-collapse: collapse; margin-bottom: 25px; font-size: 0.8rem; border: 1px solid #cbd5e1;">';
-        $html .= '<thead><tr><th colspan="2" style="background: #f1f5f9; color: #334155; padding: 10px; text-align: left; font-size: 0.85rem; text-transform: uppercase; border-bottom: 1px solid #cbd5e1;">5. DIAGNOSIS & INVESTIGATION</th></tr></thead>';
-        $html .= '<tbody><tr><td style="padding: 8px; border: 1px solid #cbd5e1; line-height: 1.6;">' . implode('<br>', $diag_bits) . '</td></tr></tbody></table>';
+        $h = '<div class="physio-flow-block"><table style="width: 100%; border-collapse: collapse; margin-bottom: 20px; font-size: 0.8rem; border: 1px solid #cbd5e1;">';
+        $h .= '<thead><tr><th colspan="2" style="background: #f1f5f9; color: #334155; padding: 10px; text-align: left; font-size: 0.85rem; text-transform: uppercase; border-bottom: 1px solid #cbd5e1;">Diagnosis & Investigation</th></tr></thead>';
+        $h .= '<tbody><tr><td style="padding: 8px; border: 1px solid #cbd5e1; line-height: 1.6;">' . implode('<br>', $diag_bits) . '</td></tr></tbody></table></div>';
+        $blocks[] = $h;
     }
 
-    $mgmt_bits = [];
-    if (!empty($row['short_term_goals'])) $mgmt_bits[] = '<strong>Short Term:</strong> ' . htmlspecialchars($row['short_term_goals']);
-    if (!empty($row['long_term_goals'])) $mgmt_bits[] = '<strong>Long Term:</strong> ' . htmlspecialchars($row['long_term_goals']);
-    if (!empty($row['treatment_given'])) $mgmt_bits[] = '<strong>Treatment Given:</strong> ' . htmlspecialchars($row['treatment_given']);
-    if (!empty($row['plan'])) $mgmt_bits[] = '<strong>Plan/Next Steps:</strong> ' . htmlspecialchars($row['plan']);
-    if (!empty($mgmt_bits)) {
-        $html .= '<table style="width: 100%; border-collapse: collapse; margin-bottom: 25px; font-size: 0.8rem; border: 1px solid #cbd5e1;">';
-        $html .= '<thead><tr><th colspan="2" style="background: #f1f5f9; color: #334155; padding: 10px; text-align: left; font-size: 0.85rem; text-transform: uppercase; border-bottom: 1px solid #cbd5e1;">6. MANAGEMENT PLAN</th></tr></thead>';
-        $html .= '<tbody><tr><td style="padding: 8px; border: 1px solid #cbd5e1; line-height: 1.6;">' . implode('<br>', $mgmt_bits) . '</td></tr></tbody></table>';
+    // 5. MANAGEMENT PLAN
+    $h = '<div class="physio-flow-block"><table style="width: 100%; border-collapse: collapse; margin-bottom: 20px; font-size: 0.8rem; border: 1px solid #cbd5e1;">';
+    $h .= '<thead><tr><th colspan="2" style="background: #f1f5f9; color: #334155; padding: 10px; text-align: left; font-size: 0.85rem; text-transform: uppercase; border-bottom: 1px solid #cbd5e1;">Management Plan</th></tr></thead>';
+    $h .= '<tbody>';
+    if (!empty($row['short_term_goals'])) {
+        $h .= '<tr><td style="width: 25%; padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Short Term Goals</td>';
+        $h .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . nl2br(htmlspecialchars($row['short_term_goals'])) . '</td></tr>';
+    }
+    if (!empty($row['treatment_given'])) {
+        $h .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Treatment Given</td>';
+        $h .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . nl2br(htmlspecialchars($row['treatment_given'])) . '</td></tr>';
+    }
+    if (!empty($row['treatment_notes']) || !empty($row['plan'])) {
+        $h .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Exercise / Plan</td>';
+        $h .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . nl2br(htmlspecialchars($row['treatment_notes'] ?? $row['plan'] ?? '')) . '</td></tr>';
+    }
+    if (!empty($row['long_term_goals'])) {
+        $h .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Long Term Goals</td>';
+        $h .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . nl2br(htmlspecialchars($row['long_term_goals'])) . '</td></tr>';
     }
     if (!empty($row['home_advice'])) {
-        $html .= '<table style="width: 100%; border-collapse: collapse; margin-bottom: 25px; font-size: 0.8rem; border: 1px solid #cbd5e1;">';
-        $html .= '<tbody><tr><td style="width: 25%; padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Home Advice</td>';
-        $html .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . nl2br(htmlspecialchars($row['home_advice'])) . '</td></tr></tbody></table>';
+        $h .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Home Advice</td>';
+        $h .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . nl2br(htmlspecialchars($row['home_advice'])) . '</td></tr>';
     }
-    $html .= '</div>';
-    return $html;
+    $h .= '</tbody></table></div>';
+    $blocks[] = $h;
+
+    return implode("\n", $blocks);
 }
 
 $html = renderPhysioSessionDetailed($row, $athlete);

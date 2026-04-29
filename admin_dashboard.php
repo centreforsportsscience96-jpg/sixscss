@@ -54,7 +54,7 @@ if ($dr) {
  * Must match billing.php: "Completed" only when amount_paid parses to a number > 0.
  * A non-empty string like "0" or a value MySQL casts to 0 still counts as pending on Billing.
  */
-function registration_payment_completed_for_billing($amount_paid)
+function registration_payment_completed_for_billing(?string $amount_paid)
 {
     $s = trim((string) ($amount_paid ?? ''));
     if ($s === '') {
@@ -71,7 +71,7 @@ function registration_payment_completed_for_billing($amount_paid)
  * Extract selected appointment timestamp from preferred_date + preferred_time_slot.
  * Returns Unix timestamp or null when not parseable.
  */
-function registration_selected_appointment_ts($preferred_date, $preferred_time_slot)
+function registration_selected_appointment_ts(?string $preferred_date, ?string $preferred_time_slot)
 {
     $d = trim((string) ($preferred_date ?? ''));
     if ($d === '' || $d === '0000-00-00' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $d)) {

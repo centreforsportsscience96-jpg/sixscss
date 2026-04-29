@@ -251,7 +251,7 @@ if ($intern_tpl_cfg === null) {
     ];
 }
 // Build bank details text from bank_accounts array
-function bank_accounts_to_text($cfg) {
+function bank_accounts_to_text(array $cfg) {
     $lines = [];
     if (!empty($cfg['bank_accounts']) && is_array($cfg['bank_accounts'])) {
         foreach ($cfg['bank_accounts'] as $acc) {
@@ -268,6 +268,11 @@ $intern_tpl_cfg['bank_details_text'] = bank_accounts_to_text($intern_tpl_cfg);
 
 // $conn->close(); moved to the end of the file to prevent premature closure during loops.
 
+/**
+ * Format numeric value as currency.
+ * @param float|int $n
+ * @return string
+ */
 function fmtMoney($n) {
     return '₹' . number_format($n, 2);
 }
