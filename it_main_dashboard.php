@@ -67,7 +67,11 @@ $it_nav_active = 'overview';
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>IT Dashboard Overview</title>
+    <?php if (is_file(__DIR__ . '/assets/tailwind.css')): ?>
+    <link rel="stylesheet" href="assets/tailwind.css?v=<?php echo urlencode((string) @filemtime(__DIR__ . '/assets/tailwind.css')); ?>">
+    <?php else: ?>
     <script src="https://cdn.tailwindcss.com"></script>
+    <?php endif; ?>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <style>
         body { font-family: 'Inter', sans-serif; }
@@ -97,6 +101,7 @@ $it_nav_active = 'overview';
         <!-- Main Content -->
         <div class="flex-1 overflow-y-auto p-8 custom-scrollbar">
             <?php if (($_GET['page'] ?? '') === 'projects'): ?>
+                <?php $_GET['project_view'] = 'it'; ?>
                 <?php include __DIR__ . '/project_module/project_router.php'; ?>
             <?php else: ?>
             
@@ -273,118 +278,114 @@ $it_nav_active = 'overview';
 
     <script>
         document.addEventListener('DOMContentLoaded', function() {
-            // Data for Role Chart
-            const roleData = <?= json_encode($role_counts) ?>;
-            const roleLabels = Object.keys(roleData);
-            const roleValues = Object.values(roleData);
-            
-            // Dynamic pretty colors for roles
-            const colors = [
-                '#3b82f6', '#8b5cf6', '#10b981', '#f59e0b', '#ef4444', '#ec4899', '#14b8a6', '#6366f1'
-            ];
+            const roleCanvas = document.getElementById('roleChart');
+            const loadCanvas = document.getElementById('loadChart');
 
-            const ctxRole = document.getElementById('roleChart').getContext('2d');
-            new Chart(ctxRole, {
-                type: 'doughnut',
-                data: {
-                    labels: roleLabels,
-                    datasets: [{
-                        data: roleValues,
-                        backgroundColor: colors.slice(0, roleLabels.length),
-                        borderWidth: 0,
-                        hoverOffset: 4
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    plugins: {
-                        legend: {
-                            position: 'right',
-                            labels: {
-                                font: {
-                                    family: "'Inter', sans-serif",
-                                    size: 12
-                                },
-                                usePointStyle: true,
-                                padding: 20
-                            }
-                        }
+            if (roleCanvas && loadCanvas && typeof Chart !== 'undefined') {
+                const roleData = <?= json_encode($role_counts) ?>;
+                const roleLabels = Object.keys(roleData);
+                const roleValues = Object.values(roleData);
+                const colors = [
+                    '#3b82f6', '#8b5cf6', '#10b981', '#f59e0b', '#ef4444', '#ec4899', '#14b8a6', '#6366f1'
+                ];
+
+                new Chart(roleCanvas.getContext('2d'), {
+                    type: 'doughnut',
+                    data: {
+                        labels: roleLabels,
+                        datasets: [{
+                            data: roleValues,
+                            backgroundColor: colors.slice(0, roleLabels.length),
+                            borderWidth: 0,
+                            hoverOffset: 4
+                        }]
                     },
-                    cutout: '70%'
-                }
-            });
-
-            // Simulated Server Load Chart
-            const ctxLoad = document.getElementById('loadChart').getContext('2d');
-            
-            // Mock recent history
-            const times = Array.from({length: 12}, (_, i) => {
-                let d = new Date();
-                d.setMinutes(d.getMinutes() - (11 - i) * 5);
-                return d.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
-            });
-            
-            // Randomish data ending in the real load
-            const currentLoad = <?= $sys_load[0] ?> * 100;
-            const loadValues = times.map((_, i) => {
-                if(i === 11) return Math.min(100, Math.max(0, currentLoad));
-                return Math.floor(Math.random() * 20) + 10; // Simulated usual load 10-30%
-            });
-
-            new Chart(ctxLoad, {
-                type: 'line',
-                data: {
-                    labels: times,
-                    datasets: [{
-                        label: 'CPU Usage (%)',
-                        data: loadValues,
-                        borderColor: '#3b82f6',
-                        backgroundColor: 'rgba(59, 130, 246, 0.1)',
-                        borderWidth: 2,
-                        tension: 0.4,
-                        fill: true,
-                        pointRadius: 3,
-                        pointBackgroundColor: '#fff',
-                        pointBorderColor: '#3b82f6',
-                        pointHoverRadius: 5
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    plugins: {
-                        legend: {
-                            display: false
-                        }
-                    },
-                    scales: {
-                        y: {
-                            beginAtZero: true,
-                            max: 100,
-                            grid: {
-                                color: '#f1f5f9',
-                                drawBorder: false
-                            },
-                            ticks: {
-                                font: { family: "'Inter', sans-serif" },
-                                color: '#94a3b8'
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: {
+                                position: 'right',
+                                labels: {
+                                    font: {
+                                        family: "'Inter', sans-serif",
+                                        size: 12
+                                    },
+                                    usePointStyle: true,
+                                    padding: 20
+                                }
                             }
                         },
-                        x: {
-                            grid: {
-                                display: false,
-                                drawBorder: false
+                        cutout: '70%'
+                    }
+                });
+
+                const times = Array.from({ length: 12 }, (_, i) => {
+                    let d = new Date();
+                    d.setMinutes(d.getMinutes() - (11 - i) * 5);
+                    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                });
+
+                const currentLoad = <?= $sys_load[0] ?> * 100;
+                const loadValues = times.map((_, i) => {
+                    if (i === 11) return Math.min(100, Math.max(0, currentLoad));
+                    return Math.floor(Math.random() * 20) + 10;
+                });
+
+                new Chart(loadCanvas.getContext('2d'), {
+                    type: 'line',
+                    data: {
+                        labels: times,
+                        datasets: [{
+                            label: 'CPU Usage (%)',
+                            data: loadValues,
+                            borderColor: '#3b82f6',
+                            backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                            borderWidth: 2,
+                            tension: 0.4,
+                            fill: true,
+                            pointRadius: 3,
+                            pointBackgroundColor: '#fff',
+                            pointBorderColor: '#3b82f6',
+                            pointHoverRadius: 5
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: {
+                                display: false
+                            }
+                        },
+                        scales: {
+                            y: {
+                                beginAtZero: true,
+                                max: 100,
+                                grid: {
+                                    color: '#f1f5f9',
+                                    drawBorder: false
+                                },
+                                ticks: {
+                                    font: { family: "'Inter', sans-serif" },
+                                    color: '#94a3b8'
+                                }
                             },
-                            ticks: {
-                                font: { family: "'Inter', sans-serif" },
-                                color: '#94a3b8',
-                                maxTicksLimit: 6
+                            x: {
+                                grid: {
+                                    display: false,
+                                    drawBorder: false
+                                },
+                                ticks: {
+                                    font: { family: "'Inter', sans-serif" },
+                                    color: '#94a3b8',
+                                    maxTicksLimit: 6
+                                }
                             }
                         }
                     }
-                }
-            });
+                });
+            }
         });
     </script>
 </body>

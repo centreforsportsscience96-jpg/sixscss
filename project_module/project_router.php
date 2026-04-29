@@ -6,10 +6,10 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-$pdo = project_module_pdo();
 project_module_print_assets();
 
 try {
+    $pdo = project_module_pdo();
     project_module_ensure_schema($pdo);
     $userId = project_module_user_id();
     if ($userId <= 0) {

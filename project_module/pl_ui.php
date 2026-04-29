@@ -2,15 +2,16 @@
 declare(strict_types=1);
 require_once __DIR__ . '/project_bootstrap.php';
 
-$pdo = project_module_pdo();
-project_module_require_pl($pdo);
 project_module_print_assets();
+try {
+    $pdo = project_module_pdo();
+    project_module_require_pl($pdo);
 
-$currentUserId = project_module_user_id();
-$projects = project_module_fetch_projects($pdo, $currentUserId);
-$staffUsers = project_module_fetch_users($pdo, ['Specialist', 'Interns']);
-$base = rtrim(PROJECT_MODULE_BASE_URL, '/');
-?>
+    $currentUserId = project_module_user_id();
+    $projects = project_module_fetch_projects($pdo, $currentUserId);
+    $staffUsers = project_module_fetch_users($pdo, ['Specialist', 'Interns']);
+    $base = rtrim(PROJECT_MODULE_BASE_URL, '/');
+    ?>
 <section class="pj-shell" id="pj-pl-module" data-refresh-url="<?php echo project_module_h($base . '/pl_ui.php'); ?>">
     <div class="pj-card">
         <div class="pj-card-head">
@@ -229,3 +230,7 @@ $base = rtrim(PROJECT_MODULE_BASE_URL, '/');
         </form>
     </div>
 </section>
+<?php
+} catch (Throwable $e) {
+    echo '<section class="pj-shell"><div class="pj-alert pj-alert--danger">Project Module failed to load: ' . project_module_h($e->getMessage()) . '</div></section>';
+}

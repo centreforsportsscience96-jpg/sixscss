@@ -2,63 +2,64 @@
 declare(strict_types=1);
 require_once __DIR__ . '/project_bootstrap.php';
 
-$pdo = project_module_pdo();
-project_module_require_pm($pdo);
 project_module_print_assets();
+try {
+    $pdo = project_module_pdo();
+    project_module_require_pm($pdo);
 
-$currentUserId = project_module_user_id();
-$projects = project_module_fetch_projects($pdo);
-$statusMap = project_module_status_map($pdo);
-$base = rtrim(PROJECT_MODULE_BASE_URL, '/');
+    $currentUserId = project_module_user_id();
+    $projects = project_module_fetch_projects($pdo);
+    $statusMap = project_module_status_map($pdo);
+    $base = rtrim(PROJECT_MODULE_BASE_URL, '/');
 
-$leadCandidates = array_values(array_filter(
-    project_module_fetch_users($pdo),
-    static function (array $user): bool {
-        $role = trim((string) ($user['role'] ?? ''));
-        return $role !== '' && !in_array($role, ['Interns', 'Coach', 'Visitors', 'Director', 'Athlete'], true);
-    }
-));
-
-$projectCards = [];
-$totalProjects = count($projects);
-$completedProjects = 0;
-$totalFeederGroups = 0;
-$totalGreenFeeders = 0;
-
-foreach ($projects as $project) {
-    $projectId = (int) $project['id'];
-    $subgroups = project_module_fetch_subgroups($pdo, $projectId);
-    $feederGroups = array_values(array_filter($subgroups, static function (array $subgroup): bool {
-        return (int) ($subgroup['is_feeder_level'] ?? 0) === 1;
-    }));
-
-    $greenCount = 0;
-    foreach ($feederGroups as $feederGroup) {
-        if (($statusMap[(int) $feederGroup['id']] ?? 'Red') === 'Green') {
-            $greenCount++;
+    $leadCandidates = array_values(array_filter(
+        project_module_fetch_users($pdo),
+        static function (array $user): bool {
+            $role = trim((string) ($user['role'] ?? ''));
+            return $role !== '' && !in_array($role, ['Interns', 'Coach', 'Visitors', 'Director', 'Athlete'], true);
         }
+    ));
+
+    $projectCards = [];
+    $totalProjects = count($projects);
+    $completedProjects = 0;
+    $totalFeederGroups = 0;
+    $totalGreenFeeders = 0;
+
+    foreach ($projects as $project) {
+        $projectId = (int) $project['id'];
+        $subgroups = project_module_fetch_subgroups($pdo, $projectId);
+        $feederGroups = array_values(array_filter($subgroups, static function (array $subgroup): bool {
+            return (int) ($subgroup['is_feeder_level'] ?? 0) === 1;
+        }));
+
+        $greenCount = 0;
+        foreach ($feederGroups as $feederGroup) {
+            if (($statusMap[(int) $feederGroup['id']] ?? 'Red') === 'Green') {
+                $greenCount++;
+            }
+        }
+
+        $feederCount = count($feederGroups);
+        $progress = $feederCount > 0 ? (int) round(($greenCount / $feederCount) * 100) : 0;
+        if (($project['signoff_status'] ?? '') === 'Completed') {
+            $completedProjects++;
+            $progress = 100;
+        }
+
+        $totalFeederGroups += $feederCount;
+        $totalGreenFeeders += $greenCount;
+
+        $projectCards[] = [
+            'project' => $project,
+            'subgroups' => $subgroups,
+            'parameters' => project_module_fetch_project_parameters($pdo, $projectId),
+            'feeder_count' => $feederCount,
+            'green_count' => $greenCount,
+            'progress' => $progress,
+        ];
     }
-
-    $feederCount = count($feederGroups);
-    $progress = $feederCount > 0 ? (int) round(($greenCount / $feederCount) * 100) : 0;
-    if (($project['signoff_status'] ?? '') === 'Completed') {
-        $completedProjects++;
-        $progress = 100;
-    }
-
-    $totalFeederGroups += $feederCount;
-    $totalGreenFeeders += $greenCount;
-
-    $projectCards[] = [
-        'project' => $project,
-        'subgroups' => $subgroups,
-        'parameters' => project_module_fetch_project_parameters($pdo, $projectId),
-        'feeder_count' => $feederCount,
-        'green_count' => $greenCount,
-        'progress' => $progress,
-    ];
-}
-?>
+    ?>
 <section class="pj-shell pj-shell--pm" id="pj-pm-module" data-refresh-url="<?php echo project_module_h($base . '/pm_ui.php'); ?>">
     <div class="pj-card pj-card--hero">
         <div class="pj-hero">
@@ -594,3 +595,7 @@ foreach ($projects as $project) {
         </div>
     </div>
 </section>
+<?php
+} catch (Throwable $e) {
+    echo '<section class="pj-shell"><div class="pj-alert pj-alert--danger">Project Module failed to load: ' . project_module_h($e->getMessage()) . '</div></section>';
+}
