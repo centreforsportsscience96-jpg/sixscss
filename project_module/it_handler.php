@@ -21,8 +21,17 @@ try {
         project_module_json(['ok' => false, 'message' => 'Your session has expired. Please log in again.'], 401);
     }
 
-    if ($action !== 'toggle_project_role') {
+    if (!in_array($action, ['toggle_project_role', 'delete_project'], true)) {
         project_module_json(['ok' => false, 'message' => 'Invalid action.'], 400);
+    }
+
+    if ($action === 'delete_project') {
+        $projectId = (int) ($_POST['project_id'] ?? 0);
+        if ($projectId <= 0) {
+            project_module_json(['ok' => false, 'message' => 'Project ID required for deletion.'], 422);
+        }
+        project_module_delete_project($pdo, $projectId);
+        project_module_json(['ok' => true, 'message' => 'Project deleted successfully. Data has been wiped across all dashboards.']);
     }
 
     $userId = (int) ($_POST['user_id'] ?? 0);

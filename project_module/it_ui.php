@@ -13,7 +13,8 @@ try {
     if (!$isProjectAccessAdmin) {
         http_response_code(403);
         ?>
-        <section class="pj-shell" id="pj-it-module" data-refresh-url="<?php echo project_module_h(rtrim(PROJECT_MODULE_BASE_URL, '/') . '/it_ui.php'); ?>">
+        <section class="pj-shell" id="pj-it-module"
+            data-refresh-url="<?php echo project_module_h(rtrim(PROJECT_MODULE_BASE_URL, '/') . '/it_ui.php'); ?>">
             <div class="pj-card pj-card--hero">
                 <div class="pj-card-head">
                     <div>
@@ -23,7 +24,8 @@ try {
                     <span class="pj-badge pj-badge--danger">Access Blocked</span>
                 </div>
                 <div class="pj-alert pj-alert--danger">
-                    Signed in as <strong><?php echo project_module_h($sessionRole !== '' ? $sessionRole : 'Unknown'); ?></strong>.
+                    Signed in as
+                    <strong><?php echo project_module_h($sessionRole !== '' ? $sessionRole : 'Unknown'); ?></strong>.
                     Use an IT Support or Super Admin account to grant Project Module roles.
                 </div>
             </div>
@@ -32,7 +34,7 @@ try {
         return;
     }
 
-    $excludedRoles = ['Interns', 'Coach', 'Visitors', 'Director'];
+    $excludedRoles = ['Interns', 'Coach', 'Visitors', 'Director', 'Athlete'];
     $users = array_values(array_filter(
         project_module_fetch_users($pdo),
         static function (array $user) use ($excludedRoles): bool {
@@ -41,189 +43,284 @@ try {
         }
     ));
     $activeProjectUsers = project_module_fetch_active_project_roles($pdo);
+    $allProjects = project_module_fetch_project_overview($pdo);
     $base = rtrim(PROJECT_MODULE_BASE_URL, '/');
     ?>
-<section class="pj-shell" id="pj-it-module" data-refresh-url="<?php echo project_module_h($base . '/it_ui.php'); ?>">
-    <div class="pj-card pj-card--hero">
-        <div class="pj-hero">
-            <div class="pj-hero__content">
-                <span class="pj-kicker">IT Control</span>
-                <h2>Project Module Access Control</h2>
-                <p>Grant Project Manager or Project Lead access without leaving the dashboard. Changes save instantly and refresh the access table in place.</p>
-            </div>
-            <div class="pj-hero__meta">
-                <span class="pj-badge">Live Role Control</span>
-                <div class="pj-stat-strip">
-                    <div class="pj-stat-chip">
-                        <strong><?php echo count($users); ?></strong>
-                        <span>Users Available</span>
-                    </div>
-                    <div class="pj-stat-chip">
-                        <strong><?php echo count($activeProjectUsers); ?></strong>
-                        <span>Active Roles</span>
-                    </div>
+    <section class="pj-shell" id="pj-it-module" data-refresh-url="<?php echo project_module_h($base . '/it_ui.php'); ?>">
+        <div class="pj-card pj-card--hero">
+            <div class="pj-hero">
+                <div class="pj-hero__content">
+                    <span class="pj-kicker">IT Control</span>
+                    <h2>Project Module Access Control</h2>
+                    <p>Grant Project Manager or Project Lead access without leaving the dashboard. Changes save instantly
+                        and refresh the access table in place.</p>
                 </div>
-            </div>
-        </div>
-
-        <form class="pj-form pj-access-form" data-pj-form data-endpoint="<?php echo project_module_h($base . '/it_handler.php'); ?>" data-refresh="#pj-it-module">
-            <input type="hidden" name="action" value="toggle_project_role">
-
-            <div class="pj-access-layout">
-                <div class="pj-access-panel">
-                    <div class="pj-field-head">
-                        <label for="pj-user-search">Search User</label>
-                        <span>Find by username, base role, or ID.</span>
-                    </div>
-                    <input
-                        id="pj-user-search"
-                        type="search"
-                        class="pj-input pj-input--search"
-                        placeholder="Type to filter users..."
-                        data-pj-user-filter
-                        data-pj-target="#pj-user-select">
-
-                    <label class="pj-sr-only" for="pj-user-select">Select User</label>
-                    <select id="pj-user-select" name="user_id" class="pj-user-select" size="8" required data-pj-user-select>
-                        <?php foreach ($users as $user): ?>
-                            <option
-                                value="<?php echo (int) $user['id']; ?>"
-                                data-search="<?php echo project_module_h(strtolower($user['username'] . ' ' . $user['role'] . ' ' . $user['id'])); ?>">
-                                #<?php echo (int) $user['id']; ?> - <?php echo project_module_h($user['username']); ?> [<?php echo project_module_h($user['role']); ?>]
-                            </option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-
-                <div class="pj-access-panel">
-                    <div class="pj-field-head">
-                        <label>Project Role</label>
-                        <span>Choose the workspace this user should open.</span>
-                    </div>
-                    <div class="pj-pill-group" role="radiogroup" aria-label="Project role">
-                        <label class="pj-pill">
-                            <input type="radio" name="role_code" value="PM" checked>
-                            <span>Project Manager</span>
-                            <small>Planning and hierarchy</small>
-                        </label>
-                        <label class="pj-pill">
-                            <input type="radio" name="role_code" value="PL">
-                            <span>Project Lead</span>
-                            <small>Testing and staffing</small>
-                        </label>
-                    </div>
-
-                    <div class="pj-field-head">
-                        <label>Status</label>
-                        <span>Enable access or revoke it.</span>
-                    </div>
-                    <div class="pj-segmented">
-                        <label class="pj-segmented__item">
-                            <input type="radio" name="is_active" value="1" checked>
-                            <span>Enable Access</span>
-                        </label>
-                        <label class="pj-segmented__item">
-                            <input type="radio" name="is_active" value="0">
-                            <span>Revoke Access</span>
-                        </label>
-                    </div>
-
-                    <div class="pj-access-actions">
-                        <button type="submit" class="pj-btn pj-btn--primary" data-pj-submit-button>
-                            <span class="pj-btn__label">Save Access</span>
-                            <span class="pj-spinner" aria-hidden="true"></span>
-                        </button>
-                        <div class="pj-note pj-note--inline">
-                            Specialists can be given PM access for the manager view, or PL access for the lead view inside `specialist_dashboard.php?page=projects`.
+                <div class="pj-hero__meta">
+                    <span class="pj-badge">Live Role Control</span>
+                    <div class="pj-stat-strip">
+                        <div class="pj-stat-chip">
+                            <strong><?php echo count($users); ?></strong>
+                            <span>Users Available</span>
+                        </div>
+                        <div class="pj-stat-chip">
+                            <strong><?php echo count($activeProjectUsers); ?></strong>
+                            <span>Active Roles</span>
                         </div>
                     </div>
                 </div>
             </div>
 
-            <div class="pj-response" data-pj-response></div>
-        </form>
-    </div>
+            <form class="pj-form pj-access-form" data-pj-form
+                data-endpoint="<?php echo project_module_h($base . '/it_handler.php'); ?>" data-refresh="#pj-it-module">
+                <input type="hidden" name="action" value="toggle_project_role">
 
-    <div class="pj-card">
-        <div class="pj-card-head">
-            <div>
-                <h3>Current Project Module Access</h3>
-                <p>Live list of all active PM and PL assignments.</p>
-            </div>
-            <span class="pj-badge pj-badge--subtle"><?php echo count($activeProjectUsers); ?> Active</span>
+                <div class="pj-access-layout">
+                    <div class="pj-access-panel">
+                        <div class="pj-field-head">
+                            <label for="pj-user-search">Search User</label>
+                            <span>Find by username, base role, or ID.</span>
+                        </div>
+                        <input id="pj-user-search" type="search" class="pj-input pj-input--search"
+                            placeholder="Type to filter users..." data-pj-user-filter data-pj-target="#pj-user-select">
+
+                        <label class="pj-sr-only" for="pj-user-select">Select User</label>
+                        <select id="pj-user-select" name="user_id" class="pj-user-select" size="8" required
+                            data-pj-user-select>
+                            <?php foreach ($users as $user): ?>
+                                <option value="<?php echo (int) $user['id']; ?>"
+                                    data-search="<?php echo project_module_h(strtolower($user['username'] . ' ' . $user['role'] . ' ' . $user['id'])); ?>">
+                                    #<?php echo (int) $user['id']; ?> - <?php echo project_module_h($user['username']); ?>
+                                    [<?php echo project_module_h($user['role']); ?>]
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+
+                    <div class="pj-access-panel">
+                        <div class="pj-field-head">
+                            <label>Project Role</label>
+                            <span>Choose the workspace this user should open.</span>
+                        </div>
+                        <div class="pj-pill-group" role="radiogroup" aria-label="Project role">
+                            <label class="pj-pill">
+                                <input type="radio" name="role_code" value="PM" checked>
+                                <span>Project Manager</span>
+                                <small>Planning and hierarchy</small>
+                            </label>
+                            <label class="pj-pill">
+                                <input type="radio" name="role_code" value="PL">
+                                <span>Project Lead</span>
+                                <small>Testing and staffing</small>
+                            </label>
+                        </div>
+
+                        <div class="pj-field-head">
+                            <label>Status</label>
+                            <span>Enable access or revoke it.</span>
+                        </div>
+                        <div class="pj-segmented">
+                            <label class="pj-segmented__item">
+                                <input type="radio" name="is_active" value="1" checked>
+                                <span>Enable Access</span>
+                            </label>
+                            <label class="pj-segmented__item">
+                                <input type="radio" name="is_active" value="0">
+                                <span>Revoke Access</span>
+                            </label>
+                        </div>
+
+                        <div class="pj-access-actions">
+                            <button type="submit" class="pj-btn pj-btn--primary" data-pj-submit-button>
+                                <span class="pj-btn__label">Save Access</span>
+                                <span class="pj-spinner" aria-hidden="true"></span>
+                            </button>
+                            <div class="pj-note pj-note--inline">
+                                Specialists can be given PM access for the manager view, or PL access for the lead view
+                                inside `specialist_dashboard.php?page=projects`.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="pj-response" data-pj-response></div>
+            </form>
         </div>
 
-        <?php if ($activeProjectUsers): ?>
-            <div class="pj-table-wrap">
-                <table class="pj-table pj-table--access">
-                    <thead>
-                        <tr>
-                            <th>User</th>
-                            <th>Base Role</th>
-                            <th>Module Access</th>
-                            <th>Assigned At</th>
-                            <th class="pj-table__actions">Action</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <?php foreach ($activeProjectUsers as $projectUser): ?>
-                            <?php
-                            $roleCode = strtoupper((string) $projectUser['role_code']);
-                            $badgeClass = $roleCode === 'PL' ? 'pj-status-badge--violet' : 'pj-status-badge--green';
-                            $badgeText = $roleCode === 'PL' ? 'Active PL' : 'Active PM';
-                            ?>
-                            <tr>
-                                <td>
-                                    <div class="pj-user-cell">
-                                        <div class="pj-user-avatar"><?php echo strtoupper(substr((string) $projectUser['username'], 0, 1)); ?></div>
-                                        <div>
-                                            <strong><?php echo project_module_h((string) $projectUser['username']); ?></strong>
-                                            <span>#<?php echo (int) $projectUser['user_id']; ?></span>
-                                        </div>
-                                    </div>
-                                </td>
-                                <td>
-                                    <span class="pj-role-chip"><?php echo project_module_h((string) $projectUser['role']); ?></span>
-                                </td>
-                                <td>
-                                    <span class="pj-status-badge <?php echo $badgeClass; ?>"><?php echo $badgeText; ?></span>
-                                </td>
-                                <td>
-                                    <span class="pj-date"><?php echo project_module_h(date('d M Y, h:i A', strtotime((string) $projectUser['assigned_at']))); ?></span>
-                                </td>
-                                <td class="pj-table__actions">
-                                    <form class="pj-action-form" data-pj-form data-endpoint="<?php echo project_module_h($base . '/it_handler.php'); ?>" data-refresh="#pj-it-module">
-                                        <input type="hidden" name="action" value="toggle_project_role">
-                                        <input type="hidden" name="user_id" value="<?php echo (int) $projectUser['user_id']; ?>">
-                                        <input type="hidden" name="role_code" value="<?php echo project_module_h($roleCode); ?>">
-                                        <input type="hidden" name="is_active" value="0">
-                                        <button type="submit" class="pj-btn pj-btn--danger pj-btn--icon" data-pj-submit-button>
-                                            <span class="pj-btn__icon" aria-hidden="true">🗑</span>
-                                            <span class="pj-btn__label">Revoke</span>
-                                            <span class="pj-spinner" aria-hidden="true"></span>
-                                        </button>
-                                        <div class="pj-response pj-response--inline" data-pj-response></div>
-                                    </form>
-                                </td>
-                            </tr>
-                        <?php endforeach; ?>
-                    </tbody>
-                </table>
-            </div>
-        <?php else: ?>
-            <div class="pj-empty-state">
-                <div class="pj-empty-state__art" aria-hidden="true">
-                    <span></span>
-                    <span></span>
-                    <span></span>
+        <div class="pj-card">
+            <div class="pj-card-head">
+                <div>
+                    <h3>System Project Registry</h3>
+                    <p>Global list of projects with their assigned Managers (PM) and Leads (PL).</p>
                 </div>
-                <h4>No projects assigned yet</h4>
-                <p>Once you grant PM or PL access, the assignment will appear here with instant refresh and quick revoke controls.</p>
+                <span class="pj-badge"><?php echo count($allProjects); ?> Total</span>
             </div>
-        <?php endif; ?>
-    </div>
-</section>
-<?php
+
+            <?php if ($allProjects): ?>
+                <div class="pj-table-wrap">
+                    <table class="pj-table">
+                        <thead>
+                            <tr>
+                                <th>Project</th>
+                                <th>Created By (PM)</th>
+                                <th>Project Lead (PL)</th>
+                                <th>Created At</th>
+                                <th class="pj-table__actions">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach ($allProjects as $p): ?>
+                                <tr>
+                                    <td>
+                                        <strong><?php echo project_module_h($p['project_name']); ?></strong>
+                                        <br><small><?php echo project_module_h($p['project_code']); ?></small>
+                                    </td>
+                                    <td>
+                                        <div class="pj-user-cell">
+                                            <div class="pj-user-avatar pj-user-avatar--small">
+                                                <?php echo strtoupper(substr((string) ($p['pm_name'] ?? '?'), 0, 1)); ?>
+                                            </div>
+                                            <strong><?php echo project_module_h((string) ($p['pm_name'] ?? 'System')); ?></strong>
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <div class="pj-user-cell">
+                                            <div class="pj-user-avatar pj-user-avatar--small">
+                                                <?php echo strtoupper(substr((string) ($p['pl_name'] ?? '?'), 0, 1)); ?>
+                                            </div>
+                                            <strong><?php echo project_module_h((string) ($p['pl_name'] ?? 'Not Assigned')); ?></strong>
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <span
+                                            class="pj-date"><?php echo project_module_h(date('d M Y', strtotime((string) $p['created_at']))); ?></span>
+                                    </td>
+                                    <td class="pj-table__actions">
+                                        <form data-pj-form
+                                            data-endpoint="<?php echo project_module_h($base . '/it_handler.php'); ?>"
+                                            data-refresh="#pj-it-module"
+                                            onsubmit="return confirm('WARNING: This will permanently delete the project and all associated athlete data. Proceed?');">
+                                            <input type="hidden" name="action" value="delete_project">
+                                            <input type="hidden" name="project_id" value="<?php echo (int) $p['id']; ?>">
+                                            <button type="submit" class="pj-btn pj-btn--danger pj-btn--icon" data-pj-submit-button>
+                                                <span class="pj-btn__icon" aria-hidden="true">🗑</span>
+                                                <span class="pj-btn__label">Delete</span>
+                                                <span class="pj-spinner" aria-hidden="true"></span>
+                                            </button>
+                                            <div class="pj-response pj-response--inline" data-pj-response></div>
+                                        </form>
+                                    </td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            <?php else: ?>
+                <div class="pj-empty">No projects have been created in the registry yet.</div>
+            <?php endif; ?>
+        </div>
+
+        <div class="pj-card">
+            <div class="pj-card-head">
+                <div>
+                    <h3>Current Project Module Access</h3>
+                    <p>Live list of all active PM and PL assignments.</p>
+                </div>
+                <span class="pj-badge pj-badge--subtle"><?php echo count($activeProjectUsers); ?> Active</span>
+            </div>
+
+            <?php if ($activeProjectUsers): ?>
+                <div class="pj-table-wrap">
+                    <table class="pj-table pj-table--access">
+                        <thead>
+                            <tr>
+                                <th>User</th>
+                                <th>Base Role</th>
+                                <th>Module Access</th>
+                                <th>Assigned At</th>
+                                <th class="pj-table__actions">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach ($activeProjectUsers as $projectUser): ?>
+                                <?php
+                                $roleCode = strtoupper((string) $projectUser['role_code']);
+                                $badgeClass = $roleCode === 'PL' ? 'pj-status-badge--violet' : 'pj-status-badge--green';
+                                $badgeText = $roleCode === 'PL' ? 'Active PL' : 'Active PM';
+                                ?>
+                                <tr>
+                                    <td>
+                                        <div class="pj-user-cell">
+                                            <div class="pj-user-avatar">
+                                                <?php echo strtoupper(substr((string) $projectUser['username'], 0, 1)); ?>
+                                            </div>
+                                            <div>
+                                                <strong><?php echo project_module_h((string) $projectUser['username']); ?></strong>
+                                                <span>#<?php echo (int) $projectUser['user_id']; ?></span>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <span
+                                            class="pj-role-chip"><?php echo project_module_h((string) $projectUser['role']); ?></span>
+                                    </td>
+                                    <td>
+                                        <div class="pj-access-cell">
+                                            <span
+                                                class="pj-status-badge <?php echo $badgeClass; ?>"><?php echo $badgeText; ?></span>
+                                            <?php if (!empty($projectUser['assigned_projects'])): ?>
+                                                <div class="pj-assigned-list">
+                                                    <strong>Projects:</strong>
+                                                    <?php echo project_module_h((string) $projectUser['assigned_projects']); ?>
+                                                </div>
+                                            <?php else: ?>
+                                                <div class="pj-assigned-list pj-assigned-list--empty">
+                                                    <em>No active projects found.</em>
+                                                </div>
+                                            <?php endif; ?>
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <span
+                                            class="pj-date"><?php echo project_module_h(date('d M Y, h:i A', strtotime((string) $projectUser['assigned_at']))); ?></span>
+                                    </td>
+                                    <td class="pj-table__actions">
+                                        <form class="pj-action-form" data-pj-form
+                                            data-endpoint="<?php echo project_module_h($base . '/it_handler.php'); ?>"
+                                            data-refresh="#pj-it-module">
+                                            <input type="hidden" name="action" value="toggle_project_role">
+                                            <input type="hidden" name="user_id"
+                                                value="<?php echo (int) $projectUser['user_id']; ?>">
+                                            <input type="hidden" name="role_code"
+                                                value="<?php echo project_module_h($roleCode); ?>">
+                                            <input type="hidden" name="is_active" value="0">
+                                            <button type="submit" class="pj-btn pj-btn--danger pj-btn--icon" data-pj-submit-button>
+                                                <span class="pj-btn__icon" aria-hidden="true">🗑</span>
+                                                <span class="pj-btn__label">Revoke</span>
+                                                <span class="pj-spinner" aria-hidden="true"></span>
+                                            </button>
+                                            <div class="pj-response pj-response--inline" data-pj-response></div>
+                                        </form>
+                                    </td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            <?php else: ?>
+                <div class="pj-empty-state">
+                    <div class="pj-empty-state__art" aria-hidden="true">
+                        <span></span>
+                        <span></span>
+                        <span></span>
+                    </div>
+                    <h4>No projects assigned yet</h4>
+                    <p>Once you grant PM or PL access, the assignment will appear here with instant refresh and quick revoke
+                        controls.</p>
+                </div>
+            <?php endif; ?>
+        </div>
+    </section>
+    <?php
 } catch (Throwable $e) {
     echo '<section class="pj-shell"><div class="pj-alert pj-alert--danger">Project Module failed to load: ' . project_module_h($e->getMessage()) . '</div></section>';
 }

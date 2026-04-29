@@ -10,11 +10,19 @@ if (file_exists(__DIR__ . '/../includes/session_init.php')) {
 if (!function_exists('project_module_current_base_url')) {
     function project_module_current_base_url(): string
     {
+        // Use a more robust detection that works even when included from different levels
         $scriptName = (string) ($_SERVER['SCRIPT_NAME'] ?? '');
         $scriptDir = str_replace('\\', '/', dirname($scriptName));
         if ($scriptDir === '/' || $scriptDir === '\\' || $scriptDir === '.') {
             $scriptDir = '';
         }
+
+        // If we are currently inside the project_module folder (e.g. an AJAX refresh), 
+        // we should not append it again.
+        if (basename(rtrim($scriptDir, '/')) === 'project_module') {
+            return rtrim($scriptDir, '/');
+        }
+
         return rtrim($scriptDir, '/') . '/project_module';
     }
 }
@@ -314,6 +322,14 @@ function project_module_h(string $value): string
     return htmlspecialchars($value, ENT_QUOTES, 'UTF-8');
 }
 
+function project_module_slug(string $text): string
+{
+    // Basic slug generation: lowercase, replace non-alphanumeric with underscores
+    $slug = strtolower(trim($text));
+    $slug = (string) preg_replace('/[^a-z0-9]+/', '_', $slug);
+    return trim($slug, '_');
+}
+
 function project_module_json(array $payload, int $status = 200): void
 {
     http_response_code($status);
@@ -362,9 +378,27 @@ function project_module_has_role(PDO $pdo, int $userId, string $roleCode): bool
 function project_module_require_pm(PDO $pdo): void
 {
     $userId = project_module_user_id();
+    $sessionRole = project_module_user_role();
     if ($userId <= 0 || (!project_module_is_access_admin() && !project_module_has_role($pdo, $userId, 'PM'))) {
         http_response_code(403);
-        echo '<div class="pj-shell"><div class="pj-alert pj-alert--danger">Project Manager access required.</div></div>';
+        ?>
+        <div class="pj-shell">
+            <div class="pj-card pj-card--hero">
+                <div class="pj-card-head">
+                    <div>
+                        <h3>Access Denied / Project Deleted</h3>
+                        <p>The Project Manager workspace is unavailable for your current account.</p>
+                    </div>
+                    <span class="pj-badge pj-badge--danger">Restricted</span>
+                </div>
+                <div class="pj-alert pj-alert--danger">
+                    Signed in as
+                    <strong><?php echo project_module_h($sessionRole !== '' ? $sessionRole : 'Unknown'); ?></strong>.
+                    You must have **Active PM** access granted by an IT Support administrator to view this module.
+                </div>
+            </div>
+        </div>
+        <?php
         exit;
     }
 }
@@ -372,9 +406,27 @@ function project_module_require_pm(PDO $pdo): void
 function project_module_require_pl(PDO $pdo): void
 {
     $userId = project_module_user_id();
+    $sessionRole = project_module_user_role();
     if ($userId <= 0 || (!project_module_is_access_admin() && !project_module_has_role($pdo, $userId, 'PL'))) {
         http_response_code(403);
-        echo '<div class="pj-shell"><div class="pj-alert pj-alert--danger">Project Lead access required.</div></div>';
+        ?>
+        <div class="pj-shell">
+            <div class="pj-card pj-card--hero">
+                <div class="pj-card-head">
+                    <div>
+                        <h3>Access Denied / Project Deleted</h3>
+                        <p>The Project Lead workspace is unavailable for your current account.</p>
+                    </div>
+                    <span class="pj-badge pj-badge--danger">Restricted</span>
+                </div>
+                <div class="pj-alert pj-alert--danger">
+                    Signed in as
+                    <strong><?php echo project_module_h($sessionRole !== '' ? $sessionRole : 'Unknown'); ?></strong>.
+                    You must have **Active PL** access granted by an IT Support administrator to view this module.
+                </div>
+            </div>
+        </div>
+        <?php
         exit;
     }
 }
@@ -403,14 +455,17 @@ function project_module_user_exists(PDO $pdo, int $userId): bool
 
 function project_module_fetch_active_project_roles(PDO $pdo): array
 {
-    $stmt = $pdo->query(
-        "SELECT pr.user_id, pr.role_code, pr.assigned_at, u.username, u.role
-         FROM project_roles pr
-         INNER JOIN users u ON u.id = pr.user_id
-         WHERE pr.is_active = 1
-         ORDER BY pr.assigned_at DESC, pr.user_id ASC"
-    );
-    return $stmt->fetchAll();
+    $sql = "SELECT pr.user_id, pr.role_code, pr.assigned_at, u.username, u.role,
+                   (SELECT GROUP_CONCAT(project_name SEPARATOR ', ') 
+                    FROM projects 
+                    WHERE (pr.role_code = 'PL' AND project_lead_user_id = pr.user_id)
+                       OR (pr.role_code = 'PM' AND created_by_user_id = pr.user_id)
+                   ) AS assigned_projects
+            FROM project_roles pr
+            INNER JOIN users u ON u.id = pr.user_id
+            WHERE pr.is_active = 1
+            ORDER BY pr.assigned_at DESC, pr.user_id ASC";
+    return $pdo->query($sql)->fetchAll();
 }
 
 function project_module_fetch_projects(PDO $pdo, ?int $leadUserId = null): array
@@ -427,6 +482,39 @@ function project_module_fetch_projects(PDO $pdo, ?int $leadUserId = null): array
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);
     return $stmt->fetchAll();
+}
+
+function project_module_fetch_project_overview(PDO $pdo): array
+{
+    $sql = 'SELECT p.*,
+                   u_pm.username AS pm_name,
+                   u_pl.username AS pl_name
+            FROM projects p
+            LEFT JOIN users u_pm ON u_pm.id = p.created_by_user_id
+            LEFT JOIN users u_pl ON u_pl.id = p.project_lead_user_id
+            ORDER BY p.created_at DESC, p.id DESC';
+    return $pdo->query($sql)->fetchAll();
+}
+
+function project_module_delete_project(PDO $pdo, int $projectId): void
+{
+    $pdo->beginTransaction();
+    try {
+        // Delete dependencies
+        $pdo->prepare('DELETE FROM athlete_status WHERE project_id = :id')->execute(['id' => $projectId]);
+        $pdo->prepare('DELETE FROM project_staffing WHERE subgroup_id IN (SELECT id FROM project_subgroups WHERE project_id = :id)')->execute(['id' => $projectId]);
+        $pdo->prepare('DELETE FROM project_testing_parameters WHERE project_id = :id')->execute(['id' => $projectId]);
+        $pdo->prepare('DELETE FROM project_subgroups WHERE project_id = :id')->execute(['id' => $projectId]);
+        $pdo->prepare('DELETE FROM project_projects WHERE id = :id')->execute(['id' => $projectId]);
+
+        // Delete project itself
+        $pdo->prepare('DELETE FROM projects WHERE id = :id')->execute(['id' => $projectId]);
+
+        $pdo->commit();
+    } catch (Throwable $e) {
+        $pdo->rollBack();
+        throw $e;
+    }
 }
 
 function project_module_fetch_subgroups(PDO $pdo, int $projectId): array
@@ -448,7 +536,6 @@ function project_module_status_map(PDO $pdo): array
         $stmt = $pdo->query(
             "SELECT subgroup_id,
                     CASE
-                        WHEN SUM(CASE WHEN status_flag = 'Absent' THEN 1 ELSE 0 END) > 0 THEN 'Red'
                         WHEN COUNT(*) > 0 AND SUM(CASE WHEN status_flag = 'Complete' THEN 1 ELSE 0 END) = COUNT(*) THEN 'Green'
                         ELSE 'Red'
                     END AS status_label
@@ -462,6 +549,39 @@ function project_module_status_map(PDO $pdo): array
         return [];
     }
     return $map;
+}
+
+function project_module_is_assigned_specialist(PDO $pdo, int $userId): bool
+{
+    $stmt = $pdo->prepare('SELECT 1 FROM project_staffing WHERE user_id = :user_id LIMIT 1');
+    $stmt->execute(['user_id' => $userId]);
+    return (bool) $stmt->fetchColumn();
+}
+
+function project_module_fetch_specialist_assignments(PDO $pdo, int $userId): array
+{
+    $stmt = $pdo->prepare(
+        'SELECT ps.subgroup_id, ps.staffing_role, s.subgroup_name, s.project_id, p.project_name, p.project_code
+         FROM project_staffing ps
+         INNER JOIN project_subgroups s ON s.id = ps.subgroup_id
+         INNER JOIN projects p ON p.id = s.project_id
+         WHERE ps.user_id = :user_id
+         ORDER BY p.project_name ASC, s.subgroup_name ASC'
+    );
+    $stmt->execute(['user_id' => $userId]);
+    return $stmt->fetchAll();
+}
+
+function project_module_fetch_athletes_by_subgroup(PDO $pdo, int $subgroupId): array
+{
+    $stmt = $pdo->prepare(
+        'SELECT id, athlete_name, athlete_identifier, status_flag, captured_payload, captured_at
+         FROM athlete_status
+         WHERE subgroup_id = :subgroup_id
+         ORDER BY athlete_name ASC'
+    );
+    $stmt->execute(['subgroup_id' => $subgroupId]);
+    return $stmt->fetchAll();
 }
 
 function project_module_project_belongs_to_pl(PDO $pdo, int $projectId, int $userId): bool
@@ -590,6 +710,9 @@ function project_module_detect_view(PDO $pdo): string
     }
     if (project_module_has_role($pdo, $userId, 'PM')) {
         return 'pm';
+    }
+    if (project_module_is_assigned_specialist($pdo, $userId)) {
+        return 'specialist';
     }
     return 'denied';
 }

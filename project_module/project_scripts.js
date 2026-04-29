@@ -245,6 +245,47 @@
         refreshHierarchyRows();
     }
 
+    function bindParamBuilder(container) {
+        if (!container || container.dataset.pjBound === '1') return;
+        container.dataset.pjBound = '1';
+
+        function rowTemplate() {
+            var template = container.querySelector('template[data-pj-param-row-template]');
+            if (!template) return null;
+            var wrapper = document.createElement('div');
+            wrapper.innerHTML = template.innerHTML.trim();
+            return wrapper.firstElementChild;
+        }
+
+        container.addEventListener('click', function (event) {
+            var addBtn = event.target.closest('[data-pj-add-param]');
+            if (addBtn) {
+                event.preventDefault();
+                var rows = container.querySelector('[data-pj-param-rows]');
+                var newRow = rowTemplate();
+                if (rows && newRow) {
+                    rows.appendChild(newRow);
+                }
+                return;
+            }
+
+            var removeBtn = event.target.closest('[data-pj-remove-row]');
+            if (removeBtn) {
+                event.preventDefault();
+                var row = removeBtn.closest('[data-pj-row]');
+                if (row) {
+                    var allRows = container.querySelectorAll('[data-pj-row]');
+                    if (allRows.length > 1) {
+                        row.remove();
+                    } else {
+                        // Just clear inputs if it's the last row
+                        row.querySelectorAll('input, select').forEach(function (el) { el.value = ''; });
+                    }
+                }
+            }
+        });
+    }
+
     function bindUserFilter(container) {
         if (!container || container.dataset.pjUserFilterBound === '1') return;
         container.dataset.pjUserFilterBound = '1';
@@ -289,6 +330,9 @@
     function initInteractive(scope) {
         var root = scope || document;
         root.querySelectorAll('[data-pj-row-builder]').forEach(bindRowBuilder);
+        root.querySelectorAll('[data-pj-param-rows]').forEach(function (el) {
+            bindParamBuilder(el.closest('form') || el.parentElement);
+        });
         root.querySelectorAll('.pj-shell').forEach(bindUserFilter);
         root.querySelectorAll('[data-pj-tabs]').forEach(bindTabs);
     }
