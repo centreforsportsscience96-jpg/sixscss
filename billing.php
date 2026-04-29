@@ -720,8 +720,11 @@ function fmtMoney($n) {
                                 <input type="text" id="invRef" class="w-full border border-slate-300 rounded px-3 py-2 text-sm">
                             </div>
                             <div>
-                                <label class="block text-xs text-slate-600 mb-1">Company's Bank Details</label>
                                 <textarea id="invBankDetails" class="w-full border border-slate-300 rounded px-3 py-2 text-sm" rows="3"><?php echo htmlspecialchars($active_tpl_cfg['bank_details_text']); ?></textarea>
+                            </div>
+                            <div>
+                                <label class="block text-xs text-slate-600 mb-1">Remarks</label>
+                                <textarea id="invRemarks" class="w-full border border-slate-300 rounded px-3 py-2 text-sm" rows="2" placeholder="Optional notes..."></textarea>
                             </div>
                         </div>
                         <div class="bg-white border border-slate-200 rounded-lg p-3">
@@ -1119,6 +1122,7 @@ function fmtMoney($n) {
         var invCgstRate = document.getElementById('invCgstRate');
         var invSgstRate = document.getElementById('invSgstRate');
         var invBankDetails = document.getElementById('invBankDetails');
+        var invRemarks = document.getElementById('invRemarks');
         var invPreviewContent = document.getElementById('taxInvoiceContent');
         var invGenerateBtn = document.getElementById('taxInvoiceGenerateBtn');
         var currentInvoiceRegId = 0;
@@ -1147,6 +1151,9 @@ function fmtMoney($n) {
             var wordsTotal = numberToWordsRupees(total).toUpperCase();
             var wordsTax = numberToWordsRupees(cgst + sgst).toUpperCase();
             var bankLines = (invBankDetails.value || '').split('\n').map(function (x) { return x.trim() ? '<div>' + escHtml(x.trim()) + '</div>' : ''; }).join('');
+            var remarksHtml = (invRemarks && invRemarks.value && invRemarks.value.trim()) 
+                ? '<div class="p-2 border-t border-black"><div class="font-bold">Remarks:</div><div>' + escHtml(invRemarks.value.trim()) + '</div></div>'
+                : '';
             if (currentInvoiceCategory === 'intern' || currentInvoiceCategory === 'interns') {
                 var logoHtml = tplIntern.logo_path ? '<div class="w-20 h-20 -ml-1 -mt-1 flex items-center justify-center bg-white p-1 mb-2 border border-slate-100 rounded self-start flex-shrink-0"><img src="' + escHtml(tplIntern.logo_path) + '" alt="Logo" class="max-w-full max-h-full object-contain"></div>' : '';
                 invPreviewContent.innerHTML = 
@@ -1303,13 +1310,14 @@ function fmtMoney($n) {
                     '<tfoot><tr class="border-t border-black font-bold"><td class="border-r border-black p-1 text-right" colspan="6">Total</td><td class="p-1 text-right">' + total.toFixed(2) + '</td></tr></tfoot></table>' +
                     '<div class="p-2 border-t border-black"><div class="font-bold">Amount Chargeable (in words):</div><div class="font-semibold">' + escHtml(wordsTotal) + '</div></div>' +
                     '<div class="p-2 border-t border-black"><div class="font-bold">Tax Amount (in words):</div><div class="font-semibold">' + escHtml(wordsTax) + '</div></div>' +
+                    remarksHtml +
                     '<div class="grid grid-cols-2 border-t border-black"><div class="p-2 border-r border-black"><div class="font-bold underline">Declaration</div><p>We declare that this invoice shows the actual price of the services described and that all particulars are true and correct.</p></div><div class="p-2"><div class="font-bold underline">Company\'s Bank Details</div>' + bankLines + '</div></div>' +
                     '<div class="grid grid-cols-2 border-t border-black h-20"><div class="border-r border-black"></div><div class="p-2 text-right"><div class="font-bold">FOR ' + escHtml(tplStandard.company_name || 'CENTRE FOR SPORTS AND SCIENCE') + '</div><div class="mt-8 font-bold">Authorised Signatory</div></div></div>' +
                     '</div>';
             }
 
         }
-        [invNo, invDate, invPaymentMode, invRef, invBilledName, invBilledAddr, invCity, invRate, invDesc, invHsn, invCgstRate, invSgstRate, invBankDetails].forEach(function(el){
+        [invNo, invDate, invPaymentMode, invRef, invBilledName, invBilledAddr, invCity, invRate, invDesc, invHsn, invCgstRate, invSgstRate, invBankDetails, invRemarks].forEach(function(el){
             if (el) el.addEventListener('input', updateInvoiceTotals);
             if (el && el.tagName === 'SELECT') el.addEventListener('change', updateInvoiceTotals);
         });
@@ -1326,6 +1334,7 @@ function fmtMoney($n) {
             var regCity = String(p.city || '').trim();
             var regState = String(p.state || '').trim();
             var regPostal = String(p.postal_code || '').trim();
+            if (invRemarks) invRemarks.value = p.remarks || '';
             var addrParts = [regAddr, regCity, regState].filter(function(x) { return x !== ''; });
             var fullAddr = addrParts.join(', ');
             if (regPostal) fullAddr += (fullAddr ? ' - ' : '') + regPostal;

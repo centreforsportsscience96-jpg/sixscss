@@ -281,6 +281,11 @@ $conn->close();
                     </div>
                 </div>
 
+                <div>
+                    <label for="module_remarks" class="block text-sm font-semibold mb-2">Remarks</label>
+                    <textarea id="module_remarks" name="remarks" rows="2" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-[#0a192f] placeholder-slate-400 focus:ring-blue-500 focus:border-blue-500 outline-none transition" placeholder="Any additional notes..."></textarea>
+                </div>
+
                 <div class="flex items-center gap-2">
                     <button type="submit" class="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-semibold">Complete payment</button>
                     <span id="saveMsg" class="text-sm text-slate-500"></span>

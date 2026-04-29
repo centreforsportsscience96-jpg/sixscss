@@ -585,7 +585,7 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                                 </div>
                                 <div id="physio-report-flow-source" class="physio-report-flow-source fixed left-[-99999px] top-0 -z-10 opacity-0 pointer-events-none text-slate-800 text-sm leading-relaxed" style="width:186mm;box-sizing:border-box;" aria-hidden="true">
                                      <div class="physio-flow-block">
-                                         <table style="width: 100%; border-collapse: collapse; margin-bottom: 25px; font-size: 0.85rem; border: 1px solid #cbd5e1;">
+                                         <table style="width: 100%; border-collapse: collapse; margin-bottom: 10px; font-size: 0.85rem; border: 1px solid #cbd5e1;">
                                              <thead>
                                                  <tr>
                                                      <th colspan="2" style="background: #0f172a; color: #ffffff; padding: 12px; text-align: center; font-size: 1.1rem; text-transform: uppercase; letter-spacing: 1px;">Physiotherapy Consultation Report</th>
@@ -636,7 +636,7 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                                                       $blocks = [];
                                                       
                                                       // 1. SUBJECTIVE ASSESSMENT TABLE
-                                                      $h = '<div class="physio-flow-block"><table style="width: 100%; border-collapse: collapse; margin-bottom: 20px; font-size: 0.8rem; border: 1px solid #cbd5e1;">';
+                                                      $h = '<div class="physio-flow-block"><table style="width: 100%; border-collapse: collapse; margin-bottom: 15px; font-size: 0.8rem; border: 1px solid #cbd5e1;">';
                                                       $h .= '<thead><tr><th colspan="2" style="background: #f1f5f9; color: #334155; padding: 10px; text-align: left; font-size: 0.85rem; text-transform: uppercase; border-bottom: 1px solid #cbd5e1;">Subjective Assessment</th></tr></thead>';
                                                       $h .= '<tbody>';
                                                       if (!empty($complaints)) {
@@ -669,14 +669,14 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                                                       if (!empty($row['relevant_history'])) $med_bits[] = '<strong>Relevant:</strong> ' . htmlspecialchars($row['relevant_history']);
                                                       
                                                       if (!empty($med_bits)) {
-                                                          $h = '<div class="physio-flow-block"><table style="width: 100%; border-collapse: collapse; margin-bottom: 20px; font-size: 0.8rem; border: 1px solid #cbd5e1;">';
+                                                          $h = '<div class="physio-flow-block"><table style="width: 100%; border-collapse: collapse; margin-bottom: 15px; font-size: 0.8rem; border: 1px solid #cbd5e1;">';
                                                           $h .= '<thead><tr><th colspan="2" style="background: #f1f5f9; color: #334155; padding: 10px; text-align: left; font-size: 0.85rem; text-transform: uppercase; border-bottom: 1px solid #cbd5e1;">Medical History</th></tr></thead>';
                                                           $h .= '<tbody><tr><td style="padding: 8px; border: 1px solid #cbd5e1;">' . implode('<br>', $med_bits) . '</td></tr></tbody></table></div>';
                                                           $blocks[] = $h;
                                                       }
 
                                                       // 3. OBJECTIVE ASSESSMENT TABLE
-                                                      $h = '<div class="physio-flow-block"><table style="width: 100%; border-collapse: collapse; margin-bottom: 20px; font-size: 0.8rem; border: 1px solid #cbd5e1;">';
+                                                      $h = '<div class="physio-flow-block"><table style="width: 100%; border-collapse: collapse; margin-bottom: 15px; font-size: 0.8rem; border: 1px solid #cbd5e1;">';
                                                       $h .= '<thead><tr><th colspan="2" style="background: #f1f5f9; color: #334155; padding: 10px; text-align: left; font-size: 0.85rem; text-transform: uppercase; border-bottom: 1px solid #cbd5e1;">Objective Assessment</th></tr></thead>';
                                                       $h .= '<tbody>';
                                                       $obs_palp = [];
@@ -720,14 +720,14 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                                                       if (!empty($row['investigation_assessment'])) $diag_bits[] = '<strong>Investigation:</strong> ' . htmlspecialchars($row['investigation_assessment']);
                                                       if (!empty($row['final_diagnosis'])) $diag_bits[] = '<strong>Final Diagnosis:</strong> ' . htmlspecialchars($row['final_diagnosis']);
                                                       if (!empty($diag_bits)) {
-                                                          $h = '<div class="physio-flow-block"><table style="width: 100%; border-collapse: collapse; margin-bottom: 20px; font-size: 0.8rem; border: 1px solid #cbd5e1;">';
+                                                          $h = '<div class="physio-flow-block"><table style="width: 100%; border-collapse: collapse; margin-bottom: 15px; font-size: 0.8rem; border: 1px solid #cbd5e1;">';
                                                           $h .= '<thead><tr><th colspan="2" style="background: #f1f5f9; color: #334155; padding: 10px; text-align: left; font-size: 0.85rem; text-transform: uppercase; border-bottom: 1px solid #cbd5e1;">Diagnosis & Investigation</th></tr></thead>';
                                                           $h .= '<tbody><tr><td style="padding: 8px; border: 1px solid #cbd5e1; line-height: 1.6;">' . implode('<br>', $diag_bits) . '</td></tr></tbody></table></div>';
                                                           $blocks[] = $h;
                                                       }
 
                                                       // 5. MANAGEMENT PLAN
-                                                      $h = '<div class="physio-flow-block"><table style="width: 100%; border-collapse: collapse; margin-bottom: 20px; font-size: 0.8rem; border: 1px solid #cbd5e1;">';
+                                                      $h = '<div class="physio-flow-block"><table style="width: 100%; border-collapse: collapse; margin-bottom: 15px; font-size: 0.8rem; border: 1px solid #cbd5e1;">';
                                                       $h .= '<thead><tr><th colspan="2" style="background: #f1f5f9; color: #334155; padding: 10px; text-align: left; font-size: 0.85rem; text-transform: uppercase; border-bottom: 1px solid #cbd5e1;">Management Plan</th></tr></thead>';
                                                       $h .= '<tbody>';
                                                       if (!empty($row['short_term_goals'])) {
@@ -777,7 +777,7 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                                                   }
                                                }
                                               ?>
-                                              <div class="physio-flow-block session-header" style="margin-top: 30px; margin-bottom: 15px; padding-bottom: 8px; border-bottom: 2px solid #0f172a;">
+                                              <div class="physio-flow-block session-header" style="margin-top: 15px; margin-bottom: 10px; padding-bottom: 4px; border-bottom: 1px solid #0f172a;">
                                                   <div style="display: flex; align-items: center; justify-content: space-between;">
                                                       <h3 style="font-size: 1.25rem; font-weight: 900; color: #0f172a; margin: 0; text-transform: uppercase;">Session <?php echo (int) $rep_i; ?></h3>
                                                       <span style="font-size: 0.85rem; font-weight: 700; color: #475569; background: #f1f5f9; padding: 4px 10px; border-radius: 6px; border: 1px solid #e2e8f0;"><?php echo htmlspecialchars((string) ($hr['report_date'] ?? $hr['created_at'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></span>

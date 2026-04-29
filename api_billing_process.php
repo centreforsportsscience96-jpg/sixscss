@@ -147,7 +147,9 @@ try {
         }
     }
 
-    foreach (['amount_paid', 'payment_mode', 'billing_category', 'gst_amount', 'bank'] as $col) {
+    $remarks = trim((string)($_POST['remarks'] ?? ''));
+
+    foreach (['amount_paid', 'payment_mode', 'billing_category', 'gst_amount', 'bank', 'remarks'] as $col) {
         $cr = $conn->query("SHOW COLUMNS FROM registrations LIKE '" . $conn->real_escape_string($col) . "'");
         if (!$cr || $cr->num_rows === 0) {
             if ($col === 'amount_paid') {
@@ -165,15 +167,18 @@ try {
             if ($col === 'bank') {
                 $conn->query("ALTER TABLE registrations ADD COLUMN bank VARCHAR(100) NULL DEFAULT NULL AFTER payment_mode");
             }
+            if ($col === 'remarks') {
+                $conn->query("ALTER TABLE registrations ADD COLUMN remarks TEXT NULL DEFAULT NULL");
+            }
         }
     }
 
     $billing_category_save = in_array($resolved_category, ['DYES', 'GETHNA', 'VIP', 'Regular', 'Athlete', 'Visitor', 'Special Athlete'], true) ? $resolved_category : 'Regular';
-    $stUp = $conn->prepare("UPDATE registrations SET amount_paid = ?, payment_mode = ?, billing_category = ?, gst_amount = ?, bank = ? WHERE id = ?");
+    $stUp = $conn->prepare("UPDATE registrations SET amount_paid = ?, payment_mode = ?, billing_category = ?, gst_amount = ?, bank = ?, remarks = ? WHERE id = ?");
     if (!$stUp) {
         throw new Exception('Could not update payment status.');
     }
-    $stUp->bind_param("sssdsi", $amount_paid_str, $payment_mode_label, $billing_category_save, $gst_paid_str, $bank_name, $athlete_id);
+    $stUp->bind_param("sssdssi", $amount_paid_str, $payment_mode_label, $billing_category_save, $gst_paid_str, $bank_name, $remarks, $athlete_id);
     if (!$stUp->execute()) {
         $stUp->close();
         throw new Exception('Failed to mark payment complete.');
@@ -192,6 +197,7 @@ try {
         'amount_paid' => $amount_paid_str,
         'payment_mode' => $payment_mode_label,
         'gst_exempt' => !empty($computed['preview']['gst_exempt_due_to_physio']),
+        'remarks' => $remarks,
     ];
     $stMeta = $conn->prepare("SELECT full_name, category, COALESCE(address,'') AS address, COALESCE(city,'') AS city, COALESCE(state,'') AS state, COALESCE(postal_code,'') AS postal_code FROM registrations WHERE id = ? LIMIT 1");
     if ($stMeta) {
