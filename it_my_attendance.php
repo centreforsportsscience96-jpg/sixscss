@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/includes/session_init.php';
 date_default_timezone_set('Asia/Kolkata');
+require_once __DIR__ . '/includes/national_holidays.php';
 
 header("Cache-Control: no-store, no-cache, must-revalidate, max-age=0");
 header("Cache-Control: post-check=0, pre-check=0", false);
@@ -23,10 +24,15 @@ $today_record = null;
 $today_log = [];
 $lunch_already_used_today = false;
 $attendance_config = null;
+$today_holiday_label = '';
+$is_national_holiday_today = false;
+$national_holiday_rows = [];
 
 $conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
 if (!$conn->connect_error) {
     $conn->query("SET time_zone = '+05:30'");
+    $holidayYear = (int)date('Y');
+    national_holidays_seed_year($conn, $holidayYear);
     $tbl = $conn->query("SHOW TABLES LIKE 'staff_attendance'");
     if (!$tbl || $tbl->num_rows === 0) {
         $conn->query("CREATE TABLE staff_attendance (
@@ -85,6 +91,9 @@ if (!$conn->connect_error) {
     }
     require_once __DIR__ . '/attendance_rules_config.php';
     $attendance_config = get_attendance_time_config($conn);
+    $today_holiday_label = national_holidays_resolve_label($conn, $today);
+    $is_national_holiday_today = $today_holiday_label !== '';
+    $national_holiday_rows = national_holidays_fetch_year($conn, $holidayYear);
     // Check for approved leave today
     $approved_leave_today = false;
     $leave_stmt = $conn->prepare("SELECT id FROM consultant_leave_applications WHERE user_id = ? AND ? BETWEEN start_date AND end_date AND status = 'approved' LIMIT 1");
@@ -114,9 +123,9 @@ $current_minutes = $hour * 60 + $min;
 $before_open = $current_minutes < $open_minutes;
 $window_open = $current_minutes >= $open_minutes && $current_minutes <= $close_minutes;
 $after_close = $current_minutes > $close_minutes;
-$show_start_ui = ($today_record === null && ($window_open || $before_open) && !$approved_leave_today);
+$show_start_ui = ($today_record === null && ($window_open || $before_open) && !$approved_leave_today && !$is_national_holiday_today);
 $show_locked_absent = ($today_record === null && $after_close);
-$can_mark_start = ($today_record === null && $window_open && !$approved_leave_today);
+$can_mark_start = ($today_record === null && $window_open && !$approved_leave_today && !$is_national_holiday_today);
 
 $start_type_labels = ['in_office' => 'In Office', 'out_of_office' => 'Out of Office', 'leave' => 'Leave', 'unscheduled_leave' => 'Unscheduled Leave'];
 
@@ -129,6 +138,10 @@ if ($today_record && ($today_record['start_type'] ?? '') === 'out_of_office' && 
     }
 }
 $lunch_deadline_epoch_ms = ($lunch_timer_active && $lunch_ooo_deadline) ? (int) round(strtotime($lunch_ooo_deadline) * 1000) : 0;
+$start_type = '';
+$start_ts = null;
+$location = '';
+$end_ts = null;
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -174,6 +187,10 @@ $lunch_deadline_epoch_ms = ($lunch_timer_active && $lunch_ooo_deadline) ? (int) 
                         <?php
                         $badge_label = 'Pending';
                         $badge_cls   = 'bg-blue-50 text-blue-600 border-blue-100';
+                        if ($today_record === null && $is_national_holiday_today) {
+                            $badge_label = 'Holiday';
+                            $badge_cls   = 'bg-amber-50 text-amber-700 border-amber-100';
+                        }
                         if ($show_locked_absent) {
                             $badge_label = 'Absent'; $badge_cls = 'bg-red-50 text-red-600 border-red-100';
                         } elseif ($today_record !== null) {
@@ -184,6 +201,26 @@ $lunch_deadline_epoch_ms = ($lunch_timer_active && $lunch_ooo_deadline) ? (int) 
                         <span class="px-4 py-1.5 rounded-full text-[0.65rem] font-black uppercase tracking-widest border <?php echo $badge_cls; ?>"><?php echo $badge_label; ?></span>
                     </div>
                     <p class="text-xs text-slate-400 mt-2">Window: <?php echo htmlspecialchars($open_display); ?> &ndash; <?php echo htmlspecialchars($close_display); ?></p>
+                </div>
+
+                <div class="bg-amber-50 border border-amber-200 rounded-[2rem] p-6 shadow-sm mb-8 animate-in">
+                    <div class="flex flex-wrap items-start justify-between gap-4">
+                        <div>
+                            <p class="text-[0.6rem] font-black text-amber-500 uppercase tracking-[0.2em] mb-2">Mandatory national holidays</p>
+                            <?php if (!empty($today_holiday_label)): ?>
+                                <h3 class="text-lg font-black text-amber-900 mb-1"><?php echo htmlspecialchars($today_holiday_label); ?> today</h3>
+                                <p class="text-sm text-amber-800">Attendance marking is not required on this holiday.</p>
+                            <?php else: ?>
+                                <h3 class="text-lg font-black text-amber-900 mb-1">Republic Day, Independence Day, Gandhi Jayanti</h3>
+                                <p class="text-sm text-amber-800">These holidays apply to all employees.</p>
+                            <?php endif; ?>
+                        </div>
+                        <div class="text-sm text-amber-900/80">
+                            <?php foreach ($national_holiday_rows as $hrow): ?>
+                                <div class="font-semibold"><?php echo htmlspecialchars($hrow['holiday_name'] ?? ''); ?> — <?php echo htmlspecialchars(date('d M, Y', strtotime((string)($hrow['holiday_date'] ?? '')))); ?></div>
+                            <?php endforeach; ?>
+                        </div>
+                    </div>
                 </div>
 
                 <div class="flex flex-wrap gap-3 mb-4">
@@ -209,7 +246,16 @@ $lunch_deadline_epoch_ms = ($lunch_timer_active && $lunch_ooo_deadline) ? (int) 
                     <!-- Left: Action Area -->
                     <div class="lg:col-span-7 space-y-6">
 
-                    <?php if ($show_locked_absent): ?>
+                    <?php if (!empty($today_holiday_label)): ?>
+                        <div class="bg-amber-50 border border-amber-200 rounded-[2rem] p-8 animate-in">
+                            <div class="w-12 h-12 bg-amber-100 text-amber-600 rounded-2xl flex items-center justify-center mb-4">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                            </div>
+                            <h3 class="font-black text-amber-900 text-lg mb-1"><?php echo htmlspecialchars($today_holiday_label); ?></h3>
+                            <p class="text-amber-800 text-sm">This is a mandatory national holiday for all employees.</p>
+                        </div>
+
+                    <?php elseif ($show_locked_absent): ?>
                         <div class="bg-red-50 border border-red-200 rounded-[2rem] p-8 animate-in">
                             <div class="w-12 h-12 bg-red-100 text-red-500 rounded-2xl flex items-center justify-center mb-4">
                                 <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>

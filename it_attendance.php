@@ -2,6 +2,7 @@
 require_once __DIR__ . '/includes/session_init.php';
 rbac_require_it_console_access();
 require_once __DIR__ . '/includes/leave_policy_settings.php';
+require_once __DIR__ . '/includes/national_holidays.php';
 
 $servername = "localhost";
 $username = "ilitmysport_admin";
@@ -11,6 +12,9 @@ $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) {
     die("Database connection failed.");
 }
+
+$currentHolidayYear = (int)date('Y');
+national_holidays_seed_year($conn, $currentHolidayYear);
 
 // Ensure attendance_rules table exists
 $conn->query("CREATE TABLE IF NOT EXISTS attendance_rules (
@@ -111,6 +115,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } else {
                 $error_msg = 'Failed to save holidays.';
             }
+        }
+    } elseif (isset($_POST['save_national_holidays'])) {
+        national_holidays_ensure_table($conn);
+        $submitted = isset($_POST['national_holiday_dates']) && is_array($_POST['national_holiday_dates']) ? $_POST['national_holiday_dates'] : [];
+        $defs = national_holidays_get_defaults();
+        $ok = true;
+        $stmt = $conn->prepare("INSERT INTO national_holidays (holiday_key, holiday_name, holiday_date, is_active) VALUES (?, ?, ?, 1) ON DUPLICATE KEY UPDATE holiday_name = VALUES(holiday_name), holiday_date = VALUES(holiday_date), is_active = 1");
+        if ($stmt) {
+            foreach ($defs as $def) {
+                $key = $currentHolidayYear . '_' . $def['key'];
+                $name = $def['name'];
+                $date = trim((string)($submitted[$def['key']] ?? ''));
+                if ($date === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+                    $ok = false;
+                    break;
+                }
+                $stmt->bind_param('sss', $key, $name, $date);
+                if (!$stmt->execute()) {
+                    $ok = false;
+                    break;
+                }
+            }
+            $stmt->close();
+        } else {
+            $ok = false;
+        }
+
+        if ($ok) {
+            $success_msg = 'National holidays updated successfully.';
+        } else {
+            $error_msg = 'Could not save national holidays.';
         }
     } elseif (isset($_POST['save_leave_policy'])) {
         $policy_heading = trim($_POST['policy_heading'] ?? '');
@@ -231,6 +266,11 @@ $sick_leave_days = (float)($leave_policy['sick_leave_days'] ?? 6);
 $sick_leave_requirement = (string)($leave_policy['sick_leave_requirement'] ?? 'medical certificate mandatory');
 $unpaid_leave_text = (string)($leave_policy['unpaid_leave_text'] ?? 'otherwise UPL');
 $unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without prior notice (EL) or without medical certificate (SL) is treated as Unpaid Leave (UPL) with payout deduction.');
+$national_holiday_rows = national_holidays_fetch_year($conn, $currentHolidayYear);
+$national_holiday_dates = [];
+foreach ($national_holiday_rows as $holiday_row) {
+    $national_holiday_dates[(string)($holiday_row['holiday_key'] ?? '')] = (string)($holiday_row['holiday_date'] ?? '');
+}
 $conn->close();
 ?>
 <!DOCTYPE html>
@@ -283,6 +323,37 @@ $conn->close();
                     </button>
                     <p class="text-slate-400 text-sm">Holiday dates will override Absent in Staff Attendance and Super Admin export.</p>
                 </div>
+            </div>
+
+            <div class="mb-8 bg-white rounded-2xl border border-slate-100 overflow-hidden shadow-sm">
+                <div class="p-6 border-b border-slate-100 flex flex-wrap justify-between items-center gap-4">
+                    <div>
+                        <h2 class="text-lg font-black text-slate-800">Mandatory national holidays</h2>
+                        <p class="text-slate-500 text-sm">Edit these dates in IT Support. They apply to all employees and recur every year.</p>
+                    </div>
+                    <span class="px-3 py-1 rounded-full bg-amber-100 text-amber-700 text-xs font-bold uppercase tracking-widest">3 days</span>
+                </div>
+                <form method="post" class="p-6 space-y-4">
+                    <input type="hidden" name="save_national_holidays" value="1">
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div>
+                            <label class="block text-slate-600 text-sm font-semibold mb-1">Republic Day</label>
+                            <input type="date" name="national_holiday_dates[republic_day]" value="<?php echo htmlspecialchars($national_holiday_dates['republic_day'] ?? ($currentHolidayYear . '-01-26')); ?>" class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-slate-600 text-sm font-semibold mb-1">Independence Day</label>
+                            <input type="date" name="national_holiday_dates[independence_day]" value="<?php echo htmlspecialchars($national_holiday_dates['independence_day'] ?? ($currentHolidayYear . '-08-15')); ?>" class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-slate-600 text-sm font-semibold mb-1">Gandhi Jayanti</label>
+                            <input type="date" name="national_holiday_dates[gandhi_jayanti]" value="<?php echo htmlspecialchars($national_holiday_dates['gandhi_jayanti'] ?? ($currentHolidayYear . '-10-02')); ?>" class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-3 pt-1">
+                        <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold transition shadow-sm">Save national holidays</button>
+                        <p class="text-slate-400 text-sm">These dates will be shown as holidays on all attendance pages.</p>
+                    </div>
+                </form>
             </div>
 
             <div id="leave-policies" class="bg-white rounded-2xl border border-slate-100 overflow-hidden shadow-sm mb-8">

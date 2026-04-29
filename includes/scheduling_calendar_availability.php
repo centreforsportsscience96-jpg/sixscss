@@ -6,6 +6,8 @@
  */
 declare(strict_types=1);
 
+require_once __DIR__ . '/national_holidays.php';
+
 /**
  * @return string|null Error message if $ymd cannot be used for booking; null if the calendar date is allowed
  */
@@ -20,6 +22,11 @@ function scheduling_calendar_date_blocks_booking(mysqli $conn, string $ymd): ?st
     }
     if ((int) date('w', $ts) === 0) {
         return 'Appointments cannot be booked on Sundays.';
+    }
+
+    $nationalHolidayLabel = national_holidays_resolve_label($conn, $ymd);
+    if ($nationalHolidayLabel !== '') {
+        return $nationalHolidayLabel . ' is a mandatory holiday. Booking is not available.';
     }
 
     $tbl = $conn->query("SHOW TABLES LIKE 'staff_holidays'");

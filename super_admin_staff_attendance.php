@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/includes/session_init.php';
 date_default_timezone_set('Asia/Kolkata');
+require_once __DIR__ . '/includes/national_holidays.php';
 
 rbac_require_super_admin_or_director();
 
@@ -43,11 +44,15 @@ $conn->query("CREATE TABLE IF NOT EXISTS staff_holidays (
 $date_filter = isset($_GET['date']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$_GET['date'])
     ? (string)$_GET['date']
     : date('Y-m-d');
+$holidayYear = (int)date('Y', strtotime($date_filter));
+national_holidays_seed_year($conn, $holidayYear);
 $status_filter = isset($_GET['status']) ? (string)$_GET['status'] : 'All';
 $allow_visible_super_admin_users = rbac_session_effective_role() === 'Director';
 $page_role_label = rbac_session_effective_role() === 'Director' ? 'Director' : 'Super Admin';
 $isSunday = date('w', strtotime($date_filter)) === '0';
 $isHoliday = false;
+$holidayLabel = national_holidays_resolve_label($conn, $date_filter);
+$nationalHoliday = $holidayLabel !== '';
 
 $hStmt = $conn->prepare("SELECT 1 FROM staff_holidays WHERE holiday_date = ? LIMIT 1");
 if ($hStmt) {
@@ -106,7 +111,7 @@ if ($stmt) {
         $row['attendance_date'] = $date_filter;
         $rawStatus = $row['status'] === null ? 'Absent' : (string)$row['status'];
         
-        if ($isHoliday && $rawStatus === 'Absent') $rawStatus = 'Holiday';
+        if (($isHoliday || $nationalHoliday) && $rawStatus === 'Absent') $rawStatus = $holidayLabel !== '' ? $holidayLabel : 'Holiday';
         if (!$isHoliday && $isSunday && $rawStatus === 'Absent') $rawStatus = 'Sunday';
         
         $row['status'] = $rawStatus;
