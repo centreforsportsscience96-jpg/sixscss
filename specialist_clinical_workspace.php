@@ -149,6 +149,9 @@ if (!$athlete) {
     header("Location: specialist_scheduler.php");
     exit;
 }
+$is_visitor = (strtolower(trim((string)($athlete['category'] ?? ''))) === 'visitor');
+$name_label = $is_visitor ? 'Name' : 'Athlete Name';
+
 
 $activeReg = $conn->prepare("SELECT id FROM registrations WHERE id = ? AND allotted_staff_id = ? AND COALESCE(appointment_status,'') IN ('Allotted','Extended') LIMIT 1");
 if ($activeReg) {
@@ -328,7 +331,7 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
 
         <div class="bg-white border border-slate-200 rounded-2xl p-4 mb-4 shadow-sm">
             <div class="grid grid-cols-2 md:grid-cols-4 gap-4 text-xs md:text-sm">
-                <div class="space-y-0.5"><span class="text-slate-500 font-medium">Athlete</span><p class="font-bold text-[#0a192f] truncate"><?php echo htmlspecialchars($athlete['full_name'] ?? ''); ?></p></div>
+                <div class="space-y-0.5"><span class="text-slate-500 font-medium"><?php echo $is_visitor ? 'Name' : 'Athlete'; ?></span><p class="font-bold text-[#0a192f] truncate"><?php echo htmlspecialchars($athlete['full_name'] ?? ''); ?></p></div>
                 <div class="space-y-0.5"><span class="text-slate-500 font-medium">Complaint</span><p class="font-bold text-[#0a192f] truncate"><?php echo htmlspecialchars($case['primary_complaint'] ?? ''); ?></p></div>
                 <div class="space-y-0.5 hidden md:block"><span class="text-slate-500 font-medium">Specialist</span><p class="font-bold text-[#0a192f]"><?php echo htmlspecialchars($spec_name); ?></p></div>
                 <div class="space-y-0.5 col-span-1"><span class="text-slate-500 font-medium">Current Phase</span><p class="font-bold text-blue-700"><?php echo str_replace('Phase ', 'P', htmlspecialchars($physio_phase_label)); ?></p></div>
@@ -590,7 +593,7 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                                              </thead>
                                              <tbody>
                                                  <tr>
-                                                     <td style="width: 30%; padding: 10px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold; color: #475569;">Athlete Name</td>
+                                                     <td style="width: 30%; padding: 10px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold; color: #475569;"><?php echo $name_label; ?></td>
                                                      <td style="padding: 10px; border: 1px solid #cbd5e1; font-weight: 700; font-size: 1rem;"><?php echo htmlspecialchars((string) ($athlete['full_name'] ?? 'N/A'), ENT_QUOTES, 'UTF-8'); ?></td>
                                                  </tr>
                                                  <?php if (trim((string) ($case['primary_complaint'] ?? '')) !== ''): ?>
