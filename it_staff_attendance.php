@@ -3,6 +3,7 @@ require_once __DIR__ . '/includes/session_init.php';
 date_default_timezone_set('Asia/Kolkata');
 
 rbac_require_it_console_access();
+require_once __DIR__ . '/includes/national_holidays.php';
 
 $conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
 if ($conn->connect_error) {
@@ -55,6 +56,8 @@ if (!$sp_tbl || $sp_tbl->num_rows === 0) {
 }
 
 $date_filter = isset($_GET['date']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GET['date']) ? $_GET['date'] : date('Y-m-d');
+$holidayYear = (int)date('Y', strtotime($date_filter));
+national_holidays_seed_year($conn, $holidayYear);
 
 require_once __DIR__ . '/includes/attendance_lunch_helpers.php';
 attendance_lunch_ensure_staff_columns($conn);
@@ -64,6 +67,8 @@ $conn->query("UPDATE specialist_attendance SET lunch_ooo_miss_blocked = 1, updat
 
 $isHoliday = false;
 $isSunday = date('w', strtotime($date_filter)) === '0';
+$holidayLabel = national_holidays_resolve_label($conn, $date_filter);
+$nationalHoliday = $holidayLabel !== '';
 $hStmt = $conn->prepare("SELECT 1 FROM staff_holidays WHERE holiday_date = ? LIMIT 1");
 if ($hStmt) {
     $hStmt->bind_param("s", $date_filter);
@@ -91,6 +96,8 @@ if ($stmt) {
     while ($row = $res->fetch_assoc()) {
         $row['attendance_date'] = $date_filter;
         if ($row['status'] === null) $row['status'] = 'Absent';
+        if (($isHoliday || $nationalHoliday) && $row['status'] === 'Absent') $row['status'] = $holidayLabel !== '' ? $holidayLabel : 'Holiday';
+        if (!$isHoliday && $isSunday && $row['status'] === 'Absent') $row['status'] = 'Sunday';
         $r = trim($row['role'] ?? '');
         if (in_array($r, ['Specialist', 'Department Head'], true)) {
             $row['lunch_ooo_miss_blocked'] = (int)($row['spec_lunch_blocked'] ?? 0);

@@ -2,6 +2,7 @@
 require_once __DIR__ . '/includes/session_init.php';
 rbac_require_it_console_access();
 require_once __DIR__ . '/includes/leave_policy_settings.php';
+require_once __DIR__ . '/includes/national_holidays.php';
 
 $servername = "localhost";
 $username = "ilitmysport_admin";
@@ -11,6 +12,9 @@ $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) {
     die("Database connection failed.");
 }
+
+$currentHolidayYear = (int)date('Y');
+national_holidays_seed_year($conn, $currentHolidayYear);
 
 // Ensure attendance_rules table exists
 $conn->query("CREATE TABLE IF NOT EXISTS attendance_rules (
@@ -112,12 +116,45 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $error_msg = 'Failed to save holidays.';
             }
         }
+    } elseif (isset($_POST['save_national_holidays'])) {
+        national_holidays_ensure_table($conn);
+        $submitted = isset($_POST['national_holiday_dates']) && is_array($_POST['national_holiday_dates']) ? $_POST['national_holiday_dates'] : [];
+        $defs = national_holidays_get_defaults();
+        $ok = true;
+        $stmt = $conn->prepare("INSERT INTO national_holidays (holiday_key, holiday_name, holiday_date, is_active) VALUES (?, ?, ?, 1) ON DUPLICATE KEY UPDATE holiday_name = VALUES(holiday_name), holiday_date = VALUES(holiday_date), is_active = 1");
+        if ($stmt) {
+            foreach ($defs as $def) {
+                $key = $currentHolidayYear . '_' . $def['key'];
+                $name = $def['name'];
+                $date = trim((string)($submitted[$def['key']] ?? ''));
+                if ($date === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+                    $ok = false;
+                    break;
+                }
+                $stmt->bind_param('sss', $key, $name, $date);
+                if (!$stmt->execute()) {
+                    $ok = false;
+                    break;
+                }
+            }
+            $stmt->close();
+        } else {
+            $ok = false;
+        }
+
+        if ($ok) {
+            $success_msg = 'National holidays updated successfully.';
+        } else {
+            $error_msg = 'Could not save national holidays.';
+        }
     } elseif (isset($_POST['save_leave_policy'])) {
         $policy_heading = trim($_POST['policy_heading'] ?? '');
         $policy_description = trim($_POST['policy_description'] ?? '');
         $annual_entitlement_days = (float)($_POST['annual_entitlement_days'] ?? 12);
         $working_days_per_leave_day = (int)($_POST['working_days_per_leave_day'] ?? 20);
         $entitlement_note = trim($_POST['entitlement_note'] ?? '');
+        $max_carryforward_days = (float)($_POST['max_carryforward_days'] ?? 30);
+        $carryforward_note = trim($_POST['carryforward_note'] ?? '');
         $earned_leave_days = (float)($_POST['earned_leave_days'] ?? 15);
         $earned_leave_notice_days = (int)($_POST['earned_leave_notice_days'] ?? 7);
         $sick_leave_days = (float)($_POST['sick_leave_days'] ?? 6);
@@ -125,7 +162,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $unpaid_leave_text = trim($_POST['unpaid_leave_text'] ?? 'otherwise UPL');
         $unscheduled_note = trim($_POST['unscheduled_note'] ?? '');
 
-        if ($annual_entitlement_days < 0 || $working_days_per_leave_day < 1 || $earned_leave_days < 0 || $sick_leave_days < 0 || $earned_leave_notice_days < 0) {
+        if ($annual_entitlement_days < 0 || $working_days_per_leave_day < 1 || $earned_leave_days < 0 || $sick_leave_days < 0 || $earned_leave_notice_days < 0 || $max_carryforward_days < 0) {
             $error_msg = 'Leave policy values must be non-negative.';
         } else {
             $settings = [
@@ -134,6 +171,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'annual_entitlement_days' => $annual_entitlement_days,
                 'working_days_per_leave_day' => $working_days_per_leave_day,
                 'entitlement_note' => $entitlement_note,
+                'max_carryforward_days' => $max_carryforward_days,
+                'carryforward_note' => $carryforward_note,
                 'earned_leave_days' => $earned_leave_days,
                 'earned_leave_notice_days' => $earned_leave_notice_days,
                 'sick_leave_days' => $sick_leave_days,
@@ -219,12 +258,19 @@ $policy_description = (string)($leave_policy['policy_description'] ?? 'Annual en
 $annual_entitlement_days = (float)($leave_policy['annual_entitlement_days'] ?? ($leave_policy['earned_leave_days'] ?? 12));
 $working_days_per_leave_day = max(1, (int)($leave_policy['working_days_per_leave_day'] ?? 20));
 $entitlement_note = (string)($leave_policy['entitlement_note'] ?? 'Earned gradually: 1 day of EL for every 20 working days completed. Example: 100 working days = 5 days of EL.');
+$max_carryforward_days = (float)($leave_policy['max_carryforward_days'] ?? 30);
+$carryforward_note = (string)($leave_policy['carryforward_note'] ?? 'Carry forward: Up to 30 days of unused EL can be carried to the next year. Any unused balance beyond 30 days will be forfeited.');
 $earned_leave_days = (float)($leave_policy['earned_leave_days'] ?? $annual_entitlement_days);
 $earned_leave_notice_days = max(0, (int)($leave_policy['earned_leave_notice_days'] ?? 7));
 $sick_leave_days = (float)($leave_policy['sick_leave_days'] ?? 6);
 $sick_leave_requirement = (string)($leave_policy['sick_leave_requirement'] ?? 'medical certificate mandatory');
 $unpaid_leave_text = (string)($leave_policy['unpaid_leave_text'] ?? 'otherwise UPL');
 $unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without prior notice (EL) or without medical certificate (SL) is treated as Unpaid Leave (UPL) with payout deduction.');
+$national_holiday_rows = national_holidays_fetch_year($conn, $currentHolidayYear);
+$national_holiday_dates = [];
+foreach ($national_holiday_rows as $holiday_row) {
+    $national_holiday_dates[(string)($holiday_row['holiday_key'] ?? '')] = (string)($holiday_row['holiday_date'] ?? '');
+}
 $conn->close();
 ?>
 <!DOCTYPE html>
@@ -279,6 +325,37 @@ $conn->close();
                 </div>
             </div>
 
+            <div class="mb-8 bg-white rounded-2xl border border-slate-100 overflow-hidden shadow-sm">
+                <div class="p-6 border-b border-slate-100 flex flex-wrap justify-between items-center gap-4">
+                    <div>
+                        <h2 class="text-lg font-black text-slate-800">Mandatory national holidays</h2>
+                        <p class="text-slate-500 text-sm">Edit these dates in IT Support. They apply to all employees and recur every year.</p>
+                    </div>
+                    <span class="px-3 py-1 rounded-full bg-amber-100 text-amber-700 text-xs font-bold uppercase tracking-widest">3 days</span>
+                </div>
+                <form method="post" class="p-6 space-y-4">
+                    <input type="hidden" name="save_national_holidays" value="1">
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div>
+                            <label class="block text-slate-600 text-sm font-semibold mb-1">Republic Day</label>
+                            <input type="date" name="national_holiday_dates[republic_day]" value="<?php echo htmlspecialchars($national_holiday_dates['republic_day'] ?? ($currentHolidayYear . '-01-26')); ?>" class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-slate-600 text-sm font-semibold mb-1">Independence Day</label>
+                            <input type="date" name="national_holiday_dates[independence_day]" value="<?php echo htmlspecialchars($national_holiday_dates['independence_day'] ?? ($currentHolidayYear . '-08-15')); ?>" class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-slate-600 text-sm font-semibold mb-1">Gandhi Jayanti</label>
+                            <input type="date" name="national_holiday_dates[gandhi_jayanti]" value="<?php echo htmlspecialchars($national_holiday_dates['gandhi_jayanti'] ?? ($currentHolidayYear . '-10-02')); ?>" class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-3 pt-1">
+                        <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold transition shadow-sm">Save national holidays</button>
+                        <p class="text-slate-400 text-sm">These dates will be shown as holidays on all attendance pages.</p>
+                    </div>
+                </form>
+            </div>
+
             <div id="leave-policies" class="bg-white rounded-2xl border border-slate-100 overflow-hidden shadow-sm mb-8">
                 <div class="p-6 border-b border-slate-100 flex flex-wrap justify-between items-center gap-4">
                     <div>
@@ -315,8 +392,18 @@ $conn->close();
                             <label class="block text-slate-600 text-sm font-semibold mb-1">Accrual note</label>
                             <textarea name="entitlement_note" rows="3" class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none resize-none"><?php echo htmlspecialchars($entitlement_note); ?></textarea>
                         </div>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-slate-600 text-sm font-semibold mb-1">Max carry forward days</label>
+                                <input type="number" step="0.5" min="0" name="max_carryforward_days" value="<?php echo htmlspecialchars((string)$max_carryforward_days); ?>" class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                                <p class="text-slate-400 text-xs mt-1">Maximum days that can be carried from previous year (e.g., 30)</p>
+                            </div>
+                        </div>
                         <div>
-                            <label class="block text-slate-600 text-sm font-semibold mb-1">SL days / year</label>
+                            <label class="block text-slate-600 text-sm font-semibold mb-1">Carry forward note</label>
+                            <textarea name="carryforward_note" rows="3" class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none resize-none"><?php echo htmlspecialchars($carryforward_note); ?></textarea>
+                        </div>
+                        <div>
                             <input type="number" step="0.5" min="0" name="sick_leave_days" value="<?php echo htmlspecialchars((string)$sick_leave_days); ?>" class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
                         </div>
                         <div>
@@ -346,11 +433,13 @@ $conn->close();
                                 <li>Accrual: 1 EL day for every <?php echo (int)$working_days_per_leave_day; ?> working days.</li>
                                 <li>Earned Leave label: <?php echo htmlspecialchars(rtrim(rtrim(number_format($earned_leave_days, 2, '.', ''), '0'), '.')); ?> days/year.</li>
                                 <li>Earned Leave notice: <?php echo (int)$earned_leave_notice_days; ?> days.</li>
+                                <li>Carry forward: Max <?php echo htmlspecialchars(rtrim(rtrim(number_format($max_carryforward_days, 2, '.', ''), '0'), '.')); ?> days can be carried to next year.</li>
                                 <li>Sick Leave: <?php echo htmlspecialchars(rtrim(rtrim(number_format($sick_leave_days, 2, '.', ''), '0'), '.')); ?> days/year.</li>
                                 <li>SL requirement: <?php echo htmlspecialchars($sick_leave_requirement); ?>.</li>
                                 <li>UPL: <?php echo htmlspecialchars($unpaid_leave_text); ?>.</li>
                             </ul>
-                            <p class="text-slate-500"><?php echo htmlspecialchars($entitlement_note); ?></p>
+                            <p class="text-slate-500"><strong>Accrual:</strong> <?php echo htmlspecialchars($entitlement_note); ?></p>
+                            <p class="text-slate-500"><strong>Carry Forward:</strong> <?php echo htmlspecialchars($carryforward_note); ?></p>
                             <p class="text-slate-500"><?php echo htmlspecialchars($unscheduled_note); ?></p>
                         </div>
                     </div>

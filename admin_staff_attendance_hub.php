@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/includes/session_init.php';
 date_default_timezone_set('Asia/Kolkata');
+require_once __DIR__ . '/includes/national_holidays.php';
 
 $role = $_SESSION['role'] ?? '';
 $effective = rbac_session_effective_role();
@@ -46,12 +47,16 @@ $conn->query("CREATE TABLE IF NOT EXISTS staff_holidays (
 )");
 
 $date_filter = isset($_GET['date']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GET['date']) ? $_GET['date'] : date('Y-m-d');
+$holidayYear = (int)date('Y', strtotime($date_filter));
+national_holidays_seed_year($conn, $holidayYear);
 $status_filter = isset($_GET['status']) ? strtolower(trim((string)$_GET['status'])) : '';
 if (!in_array($status_filter, ['present', 'absent'], true)) {
     $status_filter = '';
 }
 $isSunday = date('w', strtotime($date_filter)) === '0';
 $isHoliday = false;
+$holidayLabel = national_holidays_resolve_label($conn, $date_filter);
+$nationalHoliday = $holidayLabel !== '';
 $hStmt = $conn->prepare("SELECT 1 FROM staff_holidays WHERE holiday_date = ? LIMIT 1");
 if ($hStmt) {
     $hStmt->bind_param("s", $date_filter);
@@ -76,7 +81,7 @@ if ($stmt) {
     while ($row = $res->fetch_assoc()) {
         $row['attendance_date'] = $date_filter;
         $rawStatus = $row['status'] === null ? 'Absent' : (string)$row['status'];
-        if ($isHoliday && $rawStatus === 'Absent') $rawStatus = 'Holiday';
+        if (($isHoliday || $nationalHoliday) && $rawStatus === 'Absent') $rawStatus = $holidayLabel !== '' ? $holidayLabel : 'Holiday';
         if (!$isHoliday && $isSunday && $rawStatus === 'Absent') $rawStatus = 'Sunday';
         $row['status'] = $rawStatus;
         $list[] = $row;

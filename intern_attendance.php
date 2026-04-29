@@ -2,6 +2,12 @@
 require_once __DIR__ . '/includes/session_init.php';
 date_default_timezone_set('Asia/Kolkata');
 
+require_once __DIR__ . '/includes/national_holidays.php';
+
+$today_holiday_label = '';
+$is_national_holiday_today = false;
+$national_holiday_rows = [];
+
 // Enable error output only for debugging (avoid exposing errors for normal users).
 if (isset($_GET['debug']) && $_GET['debug'] == '1') {
     ini_set('display_errors', 1);
@@ -83,6 +89,12 @@ $total_attendance_days = 24;
 
         require_once __DIR__ . '/attendance_rules_config.php';
         $attendance_config = get_attendance_time_config($conn, 'Interns', $intern_college);
+        // Seed and fetch national holidays for the year; resolve today's holiday label
+        $holidayYear = (int)date('Y');
+        national_holidays_seed_year($conn, $holidayYear);
+        $today_holiday_label = national_holidays_resolve_label($conn, $today);
+        $is_national_holiday_today = $today_holiday_label !== '';
+        $national_holiday_rows = national_holidays_fetch_year($conn, $holidayYear);
         // Official days present: specialist override (intern_attendance present) OR intern marked start of day (intern_self_attendance, no override)
         $t_ia = $conn->query("SHOW TABLES LIKE 'intern_attendance'");
         $has_ia = $t_ia && $t_ia->num_rows > 0;
@@ -191,8 +203,29 @@ $can_mark_start = $today_record === null && $window_open;
                     </div>
                     <p class="text-xs text-slate-400 mt-3">Days attended: <span class="font-black text-slate-700"><?php echo $days_attended; ?> / <?php echo $total_attendance_days; ?></span></p>
                 </div>
-                <div id="message" class="hidden mb-6 p-4 rounded-xl text-sm"></div>
+                <?php if (!empty($national_holiday_rows)): ?>
+                <div class="bg-amber-50 border border-amber-200 rounded-[2rem] p-6 shadow-sm mb-8 animate-in">
+                    <div class="flex flex-wrap items-start justify-between gap-4">
+                        <div>
+                            <p class="text-[0.6rem] font-black text-amber-500 uppercase tracking-[0.2em] mb-2">Mandatory national holidays</p>
+                            <?php if (!empty($today_holiday_label)): ?>
+                                <h3 class="text-lg font-black text-amber-900 mb-1"><?php echo htmlspecialchars($today_holiday_label); ?> today</h3>
+                                <p class="text-sm text-amber-800">Attendance marking is not required on this holiday.</p>
+                            <?php else: ?>
+                                <h3 class="text-lg font-black text-amber-900 mb-1">Republic Day, Independence Day, Gandhi Jayanti</h3>
+                                <p class="text-sm text-amber-800">These holidays apply to all employees.</p>
+                            <?php endif; ?>
+                        </div>
+                        <div class="text-sm text-amber-900/80">
+                            <?php foreach ($national_holiday_rows as $hrow): ?>
+                                <div class="font-semibold"><?php echo htmlspecialchars($hrow['holiday_name'] ?? ''); ?> — <?php echo htmlspecialchars(date('d M, Y', strtotime((string)($hrow['holiday_date'] ?? '')))); ?></div>
+                            <?php endforeach; ?>
+                        </div>
+                    </div>
+                </div>
+                <?php endif; ?>
 
+                <div id="message" class="hidden mb-6 p-4 rounded-xl text-sm"></div>
                 <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
 
                     <!-- Left: Action Area -->
