@@ -10,6 +10,15 @@ $action = (string) ($_POST['action'] ?? '');
 $currentUserId = project_module_user_id();
 
 try {
+    $projectId = (int) ($_POST['project_id'] ?? 0);
+    if ($projectId > 0 && $action !== 'create_project') {
+        $check = $pdo->prepare('SELECT 1 FROM projects WHERE id = :id');
+        $check->execute(['id' => $projectId]);
+        if (!$check->fetch()) {
+            project_module_json(['ok' => false, 'message' => 'This project has been deleted or is no longer available.'], 404);
+        }
+    }
+
     if ($action === 'create_project') {
         $projectName = trim((string) ($_POST['project_name'] ?? ''));
         $projectCode = trim((string) ($_POST['project_code'] ?? ''));
@@ -58,12 +67,16 @@ try {
 
     if ($action === 'save_project_parameter') {
         $projectId = (int) ($_POST['project_id'] ?? 0);
-        $parameterKey = trim((string) ($_POST['parameter_key'] ?? ''));
         $parameterLabel = trim((string) ($_POST['parameter_label'] ?? ''));
         $parameterType = trim((string) ($_POST['parameter_type'] ?? 'number'));
+        $parameterKey = trim((string) ($_POST['parameter_key'] ?? ''));
+
+        if ($parameterKey === '' && $parameterLabel !== '') {
+            $parameterKey = project_module_slug($parameterLabel);
+        }
 
         if ($projectId <= 0 || $parameterKey === '' || $parameterLabel === '') {
-            project_module_json(['ok' => false, 'message' => 'Project, parameter key, and label are required.'], 422);
+            project_module_json(['ok' => false, 'message' => 'Project and parameter label are required.'], 422);
         }
         if (!in_array($parameterType, ['text', 'number', 'select'], true)) {
             project_module_json(['ok' => false, 'message' => 'Invalid parameter type selected.'], 422);
@@ -85,7 +98,48 @@ try {
             'created_by_user_id' => $currentUserId,
         ]);
 
-        project_module_json(['ok' => true, 'message' => 'Parameter saved successfully.']);
+        project_module_json(['ok' => true, 'message' => 'Testing parameter saved.']);
+    }
+
+    if ($action === 'save_project_parameters_batch') {
+        $projectId = (int) ($_POST['project_id'] ?? 0);
+        $labels = $_POST['parameter_label'] ?? [];
+        $types = $_POST['parameter_type'] ?? [];
+
+        if ($projectId <= 0 || empty($labels)) {
+            project_module_json(['ok' => false, 'message' => 'Project and at least one parameter are required.'], 422);
+        }
+
+        $pdo->beginTransaction();
+        try {
+            $stmt = $pdo->prepare(
+                'INSERT INTO project_testing_parameters (project_id, parameter_key, parameter_label, parameter_type, created_by_user_id)
+                 VALUES (:project_id, :parameter_key, :parameter_label, :parameter_type, :created_by_user_id)
+                 ON DUPLICATE KEY UPDATE parameter_label = VALUES(parameter_label), parameter_type = VALUES(parameter_type)'
+            );
+
+            foreach ($labels as $i => $label) {
+                $label = trim((string) $label);
+                if ($label === '')
+                    continue;
+
+                $type = trim((string) ($types[$i] ?? 'number'));
+                $key = project_module_slug($label);
+
+                $stmt->execute([
+                    'project_id' => $projectId,
+                    'parameter_key' => $key,
+                    'parameter_label' => $label,
+                    'parameter_type' => $type,
+                    'created_by_user_id' => $currentUserId,
+                ]);
+            }
+            $pdo->commit();
+            project_module_json(['ok' => true, 'message' => 'Testing parameters saved successfully.']);
+        } catch (Throwable $e) {
+            $pdo->rollBack();
+            throw $e;
+        }
     }
 
     if ($action === 'delete_project_parameter') {

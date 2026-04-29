@@ -26,7 +26,10 @@ try {
             include __DIR__ . '/pm_ui.php';
             break;
         case 'pl':
-            include __DIR__ . '/pl_ui.php';
+            require_once __DIR__ . '/pl_ui.php';
+            break;
+        case 'specialist':
+            require_once __DIR__ . '/specialist_ui.php';
             break;
         default:
             echo '<section class="pj-shell"><div class="pj-alert pj-alert--danger">Access Denied. You do not have Project Module access yet. Ask IT or Super Admin to grant PM or PL access for your user account.</div></section>';

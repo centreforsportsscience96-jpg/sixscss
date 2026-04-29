@@ -10,14 +10,37 @@ $action = (string) ($_POST['action'] ?? '');
 $currentUserId = project_module_user_id();
 
 try {
+    $projectId = (int) ($_POST['project_id'] ?? 0);
+    $subgroupId = (int) ($_POST['subgroup_id'] ?? 0);
+
+    if ($projectId > 0) {
+        $check = $pdo->prepare('SELECT 1 FROM projects WHERE id = :id');
+        $check->execute(['id' => $projectId]);
+        if (!$check->fetch()) {
+            project_module_json(['ok' => false, 'message' => 'This project has been deleted or is no longer available.'], 404);
+        }
+    }
+
+    if ($subgroupId > 0) {
+        $check = $pdo->prepare('SELECT 1 FROM project_subgroups WHERE id = :id');
+        $check->execute(['id' => $subgroupId]);
+        if (!$check->fetch()) {
+            project_module_json(['ok' => false, 'message' => 'The selected subgroup / feeder has been deleted.'], 404);
+        }
+    }
+
     if ($action === 'add_testing_parameter') {
         $projectId = (int) ($_POST['project_id'] ?? 0);
-        $parameterKey = trim((string) ($_POST['parameter_key'] ?? ''));
         $parameterLabel = trim((string) ($_POST['parameter_label'] ?? ''));
         $parameterType = trim((string) ($_POST['parameter_type'] ?? 'number'));
+        $parameterKey = trim((string) ($_POST['parameter_key'] ?? ''));
+
+        if ($parameterKey === '' && $parameterLabel !== '') {
+            $parameterKey = project_module_slug($parameterLabel);
+        }
 
         if ($projectId <= 0 || $parameterKey === '' || $parameterLabel === '') {
-            project_module_json(['ok' => false, 'message' => 'Project and parameter details are required.'], 422);
+            project_module_json(['ok' => false, 'message' => 'Project and parameter label are required.'], 422);
         }
         if (!project_module_is_access_admin() && !project_module_project_belongs_to_pl($pdo, $projectId, $currentUserId)) {
             project_module_json(['ok' => false, 'message' => 'You can only edit projects assigned to you as PL.'], 403);
