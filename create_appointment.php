@@ -185,15 +185,10 @@ if (!$at_check['approved']) {
     exit;
 }
 
-$staff_dept = $conn->prepare("SELECT department FROM staff WHERE staff_id = ? LIMIT 1");
-$staff_dept->bind_param("i", $staff_id);
-$staff_dept->execute();
-$sd = $staff_dept->get_result()->fetch_assoc();
-$staff_dept->close();
-$dept_lower = $sd ? strtolower(trim($sd['department'] ?? '')) : '';
+$dept_lower = strtolower($dept_name_for_buffer);
 $credit_type = null;
 if (strpos($dept_lower, 'physio') !== false) $credit_type = 'physio';
-elseif (strpos($dept_lower, 'strength') !== false || strpos($dept_lower, 'conditioning') !== false || $dept_lower === 's and c') $credit_type = 'snc';
+elseif (strpos($dept_lower, 'strength') !== false || strpos($dept_lower, 'conditioning') !== false || $dept_lower === 's and c' || $dept_lower === 's&c') $credit_type = 'snc';
 elseif (strpos($dept_lower, 'psych') !== false) $credit_type = 'psych';
 
 // Optional package wallet: front desk can book without a package. Deduct only if an active package has credits left.
