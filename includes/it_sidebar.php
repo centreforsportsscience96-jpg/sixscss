@@ -8,6 +8,7 @@ $it_on_dashboard = !empty($it_on_dashboard);
 $it_page = (string)($_GET['page'] ?? '');
 $it_dashboard_href = 'it_main_dashboard.php';
 $it_project_href = $it_dashboard_href . '?page=projects';
+$it_current_script = basename((string)($_SERVER['SCRIPT_NAME'] ?? ''));
 
 $it_pending_report_requests = 0;
 $it_pending_tickets = 0;
@@ -139,6 +140,8 @@ function it_nav_tab($label, $tab_id, $is_active, $icon = '') {
         ?>
         <?php it_nav_link('Reports Configuration', 'it_reports_configuration.php', $it_nav_active === 'reports_configuration', '📄'); ?>
         <?php it_nav_link('FAQ & Roles', 'it_faq_roles.php', $it_nav_active === 'faq_roles', '💡'); ?>
+
+        <?php it_nav_link('Benchmarks Library', 'biomech_benchmark_library.php', $it_nav_active === 'benchmarks' || $it_current_script === 'biomech_benchmark_library.php', 'Bench'); ?>
 
         <p class="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] px-4 mt-6 mb-2">Scheduling</p>
         <?php it_nav_link('Scheduler', 'central_scheduler.php', $it_nav_active === 'calendar', '📅'); ?>

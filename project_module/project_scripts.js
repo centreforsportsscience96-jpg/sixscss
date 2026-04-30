@@ -327,6 +327,43 @@
         });
     }
 
+    function bindTableSearch(container) {
+        if (!container || container.dataset.pjSearchBound === '1') return;
+        container.dataset.pjSearchBound = '1';
+
+        var searchInput = container.querySelector('[data-pj-table-search]');
+        if (!searchInput) return;
+
+        searchInput.addEventListener('input', function () {
+            var query = String(searchInput.value || '').toLowerCase().trim();
+            var tables = container.querySelectorAll('[data-pj-searchable-table]');
+
+            Array.prototype.forEach.call(tables, function (table) {
+                var rows = table.querySelectorAll('tbody tr:not(.pj-table-group-row)');
+                var groupRows = table.querySelectorAll('.pj-table-group-row');
+
+                Array.prototype.forEach.call(rows, function (row) {
+                    var content = String(row.getAttribute('data-search-content') || row.textContent || '').toLowerCase();
+                    row.hidden = query !== '' && content.indexOf(query) === -1;
+                });
+
+                // Hide group headers if all rows in that group are hidden
+                Array.prototype.forEach.call(groupRows, function (groupRow) {
+                    var pointer = groupRow.nextElementSibling;
+                    var hasVisible = false;
+                    while (pointer && !pointer.matches('.pj-table-group-row')) {
+                        if (!pointer.hidden) {
+                            hasVisible = true;
+                            break;
+                        }
+                        pointer = pointer.nextElementSibling;
+                    }
+                    groupRow.hidden = !hasVisible;
+                });
+            });
+        });
+    }
+
     function initInteractive(scope) {
         var root = scope || document;
         root.querySelectorAll('[data-pj-row-builder]').forEach(bindRowBuilder);
@@ -335,6 +372,7 @@
         });
         root.querySelectorAll('.pj-shell').forEach(bindUserFilter);
         root.querySelectorAll('[data-pj-tabs]').forEach(bindTabs);
+        root.querySelectorAll('[data-pj-tabs]').forEach(bindTableSearch);
     }
 
     document.addEventListener('submit', function (event) {

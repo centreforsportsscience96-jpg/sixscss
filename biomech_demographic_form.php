@@ -37,6 +37,14 @@ function demographic_form_fields(): array
             ['dominant_leg', 'Dominant Leg', 'select', ['Right', 'Left', 'Both']],
             ['date_of_assessment', 'Date of Assessment', 'date'],
         ],
+        'Anthropometry' => [
+            ['height', 'Height (cm)', 'number'],
+            ['weight', 'Weight (kg)', 'number'],
+            ['bmi', 'BMI (kg/m²)', 'number'],
+            ['body_fat_percentage', 'Body Fat %', 'number'],
+            ['body_water_percentage', 'Body Water %', 'number'],
+            ['bone_mass', 'Bone Mass (kg)', 'number'],
+        ],
         'Sport History' => [
             ['events', 'Events', 'text'],
             ['duration_playing_sport_years', 'Duration of Playing Sport (in years)', 'number'],
@@ -261,8 +269,10 @@ $defaults = [
                     </select>
                   <?php elseif ($type === 'textarea'): ?>
                     <textarea name="demographic[<?php echo htmlspecialchars($key, ENT_QUOTES, 'UTF-8'); ?>]" rows="3" class="<?php echo $common; ?> resize-none" <?php echo $disabled; ?>><?php echo htmlspecialchars($value, ENT_QUOTES, 'UTF-8'); ?></textarea>
-                  <?php else: ?>
-                    <input type="<?php echo htmlspecialchars($type, ENT_QUOTES, 'UTF-8'); ?>" name="demographic[<?php echo htmlspecialchars($key, ENT_QUOTES, 'UTF-8'); ?>]" value="<?php echo htmlspecialchars($value, ENT_QUOTES, 'UTF-8'); ?>" <?php echo $key === 'personal_best_time' ? 'placeholder="mm:ss"' : ''; ?> class="<?php echo $common; ?>" <?php echo $disabled; ?>>
+                  <?php else:
+                        $step_attr = $type === 'number' ? 'step="any"' : '';
+                  ?>
+                    <input type="<?php echo htmlspecialchars($type, ENT_QUOTES, 'UTF-8'); ?>" name="demographic[<?php echo htmlspecialchars($key, ENT_QUOTES, 'UTF-8'); ?>]" value="<?php echo htmlspecialchars($value, ENT_QUOTES, 'UTF-8'); ?>" <?php echo $key === 'personal_best_time' ? 'placeholder="mm:ss"' : ''; ?> <?php echo $step_attr; ?> class="<?php echo $common; ?>" <?php echo $disabled; ?>>
                   <?php endif; ?>
                 </div>
               <?php endforeach; ?>
