@@ -327,6 +327,10 @@ $unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without
 <div class="flex flex-wrap gap-3 mb-6">
     <button type="button" id="btnApplyLeave" class="<?php echo $btn_class; ?>">Apply for Leave</button>
     <button type="button" id="btnUnscheduledLeave" class="<?php echo $btn_class; ?>">Unscheduled Leave</button>
+    <button type="button" id="btnViewPoliciesPdf" class="<?php echo $btn_class; ?> !bg-green-600 !border-green-500 !text-white hover:!bg-green-700 flex items-center gap-2">
+        <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path d="M5.5 13a3.5 3.5 0 01-.369-6.98 4 4 0 117.753-1 4.5 4.5 0 11-4.814 6.049zM9.5 13H8v-2h1.5a1.5 1.5 0 110-3H8v2h1.5a1.5 1.5 0 110 3z"></path></svg>
+        View Leave Policies
+    </button>
 </div>
 
 <!-- Leave Status and History Section -->
@@ -673,6 +677,9 @@ $unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without
 
     document.getElementById('btnApplyLeave') && document.getElementById('btnApplyLeave').addEventListener('click', openApplyModal);
     document.getElementById('btnUnscheduledLeave') && document.getElementById('btnUnscheduledLeave').addEventListener('click', openUnscheduledModal);
+    document.getElementById('btnViewPoliciesPdf') && document.getElementById('btnViewPoliciesPdf').addEventListener('click', function() {
+        window.open('/assets/policies/leave_policy.pdf', '_blank');
+    });
     document.getElementById('leaveApplyModalBackdrop') && document.getElementById('leaveApplyModalBackdrop').addEventListener('click', closeApplyModal);
     document.getElementById('leaveApplyModalClose') && document.getElementById('leaveApplyModalClose').addEventListener('click', closeApplyModal);
     document.getElementById('unscheduledLeaveModalBackdrop') && document.getElementById('unscheduledLeaveModalBackdrop').addEventListener('click', closeUnscheduledModal);
