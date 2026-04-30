@@ -5,39 +5,17 @@ date_default_timezone_set('Asia/Kolkata');
 
 header('Content-Type: application/json; charset=utf-8');
 
-function sendJson($data) {
+function sendJson(array $data) {
     echo json_encode($data);
     exit;
 }
 
-// ... [Existing authorization and method checks] ...
-
-$servername = "localhost";
-$username = "ilitmysport_admin";
-$password = "CSSsixs@123";
-$dbname = "ilitmysport_sportdb";
-$conn = new mysqli($servername, $username, $password, $dbname);
-
-if ($conn->connect_error) {
-    sendJson(['ok' => false, 'message' => 'Database error']);
+// Set the MySQL session to Indian Standard Time offset
+$conn_init = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+if (!$conn_init->connect_error) {
+    $conn_init->query("SET time_zone = '+05:30'");
+    $conn_init->close();
 }
-
-// ADD THIS: Set the MySQL session to Indian Standard Time offset
-$conn->query("SET time_zone = '+05:30'");
-
-// Ensure specialist_attendance_log table exists
-$check_log = $conn->query("SHOW TABLES LIKE 'specialist_attendance_log'");
-// ... [Existing table creation and logic] ...
-
-// All timestamps now use Asia/Kolkata system time
-$today = date('Y-m-d');
-
-if ($action === 'start') {
-    $now = date('Y-m-d H:i:s'); // This will now be correct IST
-    // ... rest of the start logic ...
-}
-
-// ... [rest of the file remains the same] ...
 
 if (!isset($_SESSION['is_logged_in']) || !rbac_user_is_specialist_equivalent()) {
     sendJson(['ok' => false, 'message' => 'Unauthorized']);
