@@ -142,6 +142,16 @@ $db->close();
                     <p class="text-xs text-slate-500 mt-1">Athlete booking requests. Rows in <span class="text-red-600 font-semibold">red</span> are still waiting for the department HOD to assign a specialist.</p>
                 </div>
             </div>
+            
+            <div class="relative flex-1 max-w-md w-full md:w-auto">
+                <input type="text" id="appointmentSearch" placeholder="Search athlete, ID, department or specialist..." 
+                    class="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-none transition-all shadow-sm">
+                <div class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                    </svg>
+                </div>
+            </div>
         </header>
 
         <div class="flex-1 overflow-y-auto p-4 md:p-6">
@@ -211,6 +221,38 @@ $db->close();
                 </div>
             </div>
         </div>
-    </main>
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const searchInput = document.getElementById('appointmentSearch');
+            const tableRows = document.querySelectorAll('tbody tr');
+            
+            if (searchInput) {
+                searchInput.addEventListener('input', function() {
+                    const query = this.value.toLowerCase().trim();
+                    
+                    tableRows.forEach(row => {
+                        // Skip the "No results" row if it exists
+                        if (row.cells.length < 2) return;
+                        
+                        const text = row.textContent.toLowerCase();
+                        if (text.includes(query)) {
+                            row.style.display = '';
+                        } else {
+                            row.style.display = 'none';
+                        }
+                    });
+                });
+            }
+
+            // Mobile menu toggle logic
+            const mobileMenuBtn = document.getElementById('mobile-menu-btn');
+            const sidebar = document.querySelector('aside');
+            if (mobileMenuBtn && sidebar) {
+                mobileMenuBtn.addEventListener('click', function() {
+                    sidebar.classList.toggle('-translate-x-full');
+                });
+            }
+        });
+    </script>
 </body>
 </html>
