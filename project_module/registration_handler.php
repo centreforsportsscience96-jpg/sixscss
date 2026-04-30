@@ -10,8 +10,18 @@ try {
     $athleteName = trim((string) ($_POST['athlete_name'] ?? ''));
     $meta = $_POST['meta'] ?? [];
 
+    // If athlete_name is empty, try to find it in the meta array (e.g. if the user used a custom 'Athlete name' parameter)
+    if ($athleteName === '') {
+        foreach ($meta as $key => $val) {
+            if (str_contains(strtolower($key), 'name')) {
+                $athleteName = trim((string) $val);
+                break;
+            }
+        }
+    }
+
     if ($projectId <= 0 || $subgroupId <= 0 || $athleteName === '') {
-        project_module_json(['ok' => false, 'message' => 'Full Name and Group are required.'], 422);
+        project_module_json(['ok' => false, 'message' => 'Athlete Name and Group are required.'], 422);
     }
 
     // Verify project and subgroup exist and are linked
