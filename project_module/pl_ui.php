@@ -158,29 +158,57 @@ try {
                 <div class="pj-card-head">
                     <div>
                         <h3>Structure Builder</h3>
-                        <p>Build the 3-level hierarchy: School > Location > Class.</p>
+                        <p data-pj-structure-description>Build the 3-level hierarchy: School > Location > Class.</p>
                     </div>
                 </div>
+
+                <div class="pj-form-group" style="padding: 0 1.5rem 1rem;">
+                    <label><span>Structural Hierarchy Type</span></label>
+                    <div class="pj-segmented-control" data-pj-structure-type-toggle>
+                        <button type="button" class="pj-segment is-active" data-value="school">
+                            <span class="pj-segment-label">School Mode</span>
+                            <span class="pj-segment-sub">Standard hierarchy</span>
+                        </button>
+                        <button type="button" class="pj-segment" data-value="organization">
+                            <span class="pj-segment-label">Organization Mode</span>
+                            <span class="pj-segment-sub">DYES / Hostel structure</span>
+                        </button>
+                    </div>
+                </div>
+
                 <div class="pj-card pj-card--nested" data-pj-row-builder>
                     <form class="pj-form" data-pj-form
                         data-endpoint="<?php echo project_module_h($base . '/pl_handler.php'); ?>"
                         data-refresh="#pj-pl-module">
                         <input type="hidden" name="action" value="save_subgroups_batch">
+                        <input type="hidden" name="structure_type" value="school" data-pj-structure-type-input>
+
+                        <datalist id="pj-sports-list">
+                            <option value="Kabaddi">
+                            <option value="Athletics">
+                            <option value="Cycling">
+                            <option value="Gymnastics">
+                            <option value="Field Hockey">
+                            <option value="Football (Soccer)">
+                        </datalist>
 
                         <template data-pj-row-template>
                             <div class="pj-subgroup-row" data-pj-row>
                                 <input type="hidden" name="parent_ref[]" value="" data-pj-parent-ref>
                                 <label>
-                                    <span>Level</span>
+                                    <span data-pj-label-text>Level</span>
                                     <select name="subgroup_level[]" required data-pj-level>
-                                        <option value="1">1 - School</option>
-                                        <option value="2">2 - Location</option>
-                                        <option value="3">3 - Class / Feeder</option>
+                                        <option value="1" data-school="1 - School" data-organization="1 - Organization">1 -
+                                            School</option>
+                                        <option value="2" data-school="2 - Location"
+                                            data-organization="2 - Hostel / Center">2 - Location</option>
+                                        <option value="3" data-school="3 - Class / Feeder"
+                                            data-organization="3 - Sport Discipline">3 - Class / Feeder</option>
                                     </select>
                                 </label>
                                 <label>
-                                    <span>Subgroup Name</span>
-                                    <input type="text" name="subgroup_name[]" required>
+                                    <span data-pj-name-label>Subgroup Name</span>
+                                    <input type="text" name="subgroup_name[]" required data-pj-name-input>
                                 </label>
                                 <div class="pj-subgroup-actions">
                                     <button type="button" class="pj-btn pj-btn--ghost" data-pj-add-child>Add Child</button>
@@ -192,40 +220,65 @@ try {
                         <div class="pj-grid pj-grid--2">
                             <label>
                                 <span>Project</span>
-                                <select name="project_id" required>
+                                <select name="project_id" required data-pj-project-selector>
                                     <option value="">Select project</option>
                                     <?php foreach ($projects as $project): ?>
-                                        <option value="<?php echo (int) $project['id']; ?>">
+                                        <option value="<?php echo (int) $project['id']; ?>"
+                                            data-structure-type="<?php echo project_module_h($project['structure_type'] ?? 'school'); ?>">
                                             <?php echo project_module_h((string) $project['project_name']); ?>
                                         </option>
                                     <?php endforeach; ?>
                                 </select>
                             </label>
-                            <div style="display: flex; align-items: flex-end; padding-bottom: 0.5rem;">
-                                <button type="button" class="pj-btn pj-btn--secondary" data-pj-add-root>Add Top-Level
-                                    School</button>
+                            <div style="display: flex; align-items: flex-end; padding-bottom: 0.5rem; gap: 0.5rem;">
+                                <button type="button" class="pj-btn pj-btn--secondary" data-pj-add-root
+                                    data-school="Add Top-Level School" data-organization="Add Top-Level Organization">Add
+                                    Top-Level School</button>
                             </div>
                         </div>
                         <div class="pj-row-builder" data-pj-rows>
                             <div class="pj-subgroup-row pj-subgroup-row--level-1" data-pj-row>
                                 <input type="hidden" name="parent_ref[]" value="" data-pj-parent-ref>
                                 <label>
-                                    <span>Level</span>
+                                    <span data-pj-label-text>Level</span>
                                     <select name="subgroup_level[]" required data-pj-level>
-                                        <option value="1">1 - School</option>
-                                        <option value="2">2 - Location</option>
-                                        <option value="3">3 - Class / Feeder</option>
+                                        <option value="1" data-school="1 - School" data-organization="1 - Organization">1 -
+                                            School</option>
+                                        <option value="2" data-school="2 - Location"
+                                            data-organization="2 - Hostel / Center">2 - Location</option>
+                                        <option value="3" data-school="3 - Class / Feeder"
+                                            data-organization="3 - Sport Discipline">3 - Class / Feeder</option>
                                     </select>
                                 </label>
                                 <label>
-                                    <span>Subgroup Name</span>
-                                    <input type="text" name="subgroup_name[]" required>
+                                    <span data-pj-name-label>Subgroup Name</span>
+                                    <input type="text" name="subgroup_name[]" required data-pj-name-input>
                                 </label>
                                 <div class="pj-subgroup-actions">
-                                    <button type="button" class="pj-btn pj-btn--ghost" data-pj-add-child>Add
-                                        Location</button>
+                                    <button type="button" class="pj-btn pj-btn--ghost" data-pj-add-child
+                                        data-school="Add Location" data-organization="Add Hostel">Add Location</button>
                                     <button type="button" class="pj-btn pj-btn--ghost" data-pj-remove-row>Remove</button>
                                 </div>
+                            </div>
+                        </div>
+
+                        <!-- Bulk Sports Modal Placeholder (Simple implementation using a hidden list for now) -->
+                        <div id="pj-bulk-sports-container"
+                            style="display:none; margin-bottom: 1rem; padding: 1rem; background: var(--pj-bg-subtle); border-radius: 0.5rem; border: 1px solid var(--pj-border);">
+                            <p style="margin-bottom: 0.5rem; font-weight: bold;">Select Sports to Add to current Hostel:</p>
+                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem;">
+                                <?php foreach (['Kabaddi', 'Athletics', 'Cycling', 'Gymnastics', 'Field Hockey', 'Football (Soccer)'] as $sport): ?>
+                                    <label style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.9rem;">
+                                        <input type="checkbox" class="pj-bulk-sport-check" value="<?php echo $sport; ?>">
+                                        <?php echo $sport; ?>
+                                    </label>
+                                <?php endforeach; ?>
+                            </div>
+                            <div style="margin-top: 1rem; display: flex; gap: 0.5rem;">
+                                <button type="button" class="pj-btn pj-btn--secondary pj-btn--sm"
+                                    id="pj-bulk-sports-add">Add Selected</button>
+                                <button type="button" class="pj-btn pj-btn--ghost pj-btn--sm"
+                                    id="pj-bulk-sports-cancel">Cancel</button>
                             </div>
                         </div>
                         <button type="submit" class="pj-btn pj-btn--primary" data-pj-submit-button>

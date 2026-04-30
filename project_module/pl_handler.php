@@ -76,11 +76,22 @@ try {
 
         $pdo->beginTransaction();
         try {
+            // Update structure type for the project
+            $type = trim((string) ($_POST['structure_type'] ?? 'school'));
+            if (in_array($type, ['school', 'organization'], true)) {
+                $upd = $pdo->prepare('UPDATE projects SET structure_type = :type WHERE id = :id');
+                $upd->execute(['type' => $type, 'id' => $projectId]);
+            }
+
+            // Wipe existing subgroups for this project (standard behavior for this simplified builder)
+            $pdo->prepare('DELETE FROM project_subgroups WHERE project_id = :id')->execute(['id' => $projectId]);
+
             $stmt = $pdo->prepare(
                 'INSERT INTO project_subgroups (project_id, parent_id, subgroup_level, subgroup_name, is_feeder_level)
                  VALUES (:pid, :parent, :level, :name, :is_feeder)'
             );
 
+            $insertedIds = [];
             foreach ($names as $idx => $name) {
                 $name = trim((string) $name);
                 if ($name === '')
@@ -89,13 +100,17 @@ try {
                 $level = (int) ($levels[$idx] ?? 1);
                 $isFeeder = ($level === 3 ? 1 : 0);
 
+                $parentIdx = $parentRefs[$idx] ?? '';
+                $parentId = ($parentIdx !== '' && isset($insertedIds[$parentIdx])) ? $insertedIds[$parentIdx] : null;
+
                 $stmt->execute([
                     'pid' => $projectId,
-                    'parent' => null, // Simplified for now, auto-linked by level logic in ensure_project_subgroup_columns if needed
+                    'parent' => $parentId,
                     'level' => $level,
                     'name' => $name,
                     'is_feeder' => $isFeeder,
                 ]);
+                $insertedIds[$idx] = (int) $pdo->lastInsertId();
             }
             $pdo->commit();
             project_module_json(['ok' => true, 'message' => 'Structure saved. Check the overview for the updated hierarchy.']);

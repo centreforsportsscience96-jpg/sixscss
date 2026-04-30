@@ -1648,3 +1648,44 @@
     padding: 8px 14px;
     font-size: 12px;
 }
+
+/* Hierarchy Row Enhancements */
+.pj-subgroup-row {
+    transition: all 0.2s ease;
+    border-radius: 12px;
+    margin-bottom: 0.5rem;
+    padding: 1rem;
+    border: 1px solid #e2e8f0;
+}
+
+.pj-subgroup-row--level-1 {
+    background: #f8fafc;
+    border-left: 6px solid #3b82f6 !important;
+}
+
+.pj-subgroup-row--level-2 {
+    margin-left: 2rem;
+    background: #fff;
+    border-left: 6px solid #10b981 !important;
+}
+
+.pj-subgroup-row--level-3 {
+    margin-left: 4rem;
+    background: #fff;
+    border-left: 6px solid #f59e0b !important;
+}
+
+/* Bulk Sports Selection */
+.pj-bulk-sport-check {
+    width: 1.2rem;
+    height: 1.2rem;
+    cursor: pointer;
+}
+
+.pj-btn--sm {
+    min-height: 32px;
+    padding: 4px 10px;
+    font-size: 11px;
+    border-radius: 8px;
+    margin-top: 0;
+}

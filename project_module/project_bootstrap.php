@@ -86,7 +86,8 @@ function project_module_ensure_schema(PDO $pdo): void
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             UNIQUE KEY uk_projects_code (project_code),
-            KEY idx_projects_lead (project_lead_user_id)
+            KEY idx_projects_lead (project_lead_user_id),
+            structure_type ENUM('school', 'organization') NOT NULL DEFAULT 'school'
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         "CREATE TABLE IF NOT EXISTS project_projects (
             id INT PRIMARY KEY,
@@ -165,12 +166,20 @@ function project_module_ensure_schema(PDO $pdo): void
         $pdo->exec($sql);
     }
 
+    project_module_ensure_project_columns($pdo);
     project_module_ensure_project_subgroup_columns($pdo);
     project_module_ensure_testing_param_columns($pdo);
     project_module_ensure_athlete_status_columns($pdo);
     project_module_sync_project_compat_table($pdo);
 
     $ensured = true;
+}
+
+function project_module_ensure_project_columns(PDO $pdo): void
+{
+    if (!project_module_column_exists($pdo, 'projects', 'structure_type')) {
+        $pdo->exec("ALTER TABLE projects ADD COLUMN structure_type ENUM('school', 'organization') NOT NULL DEFAULT 'school' AFTER project_code");
+    }
 }
 
 function project_module_ensure_testing_param_columns(PDO $pdo): void
@@ -285,6 +294,7 @@ function project_module_sync_project_compat_table(PDO $pdo, ?int $projectId = nu
         'id' => 'id',
         'project_name' => 'project_name',
         'project_code' => 'project_code',
+        'structure_type' => 'structure_type',
         'project_lead_user_id' => 'project_lead_user_id',
         'specialist_budget' => 'specialist_budget',
         'intern_budget' => 'intern_budget',

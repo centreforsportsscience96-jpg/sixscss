@@ -101,6 +101,15 @@
         if (!container || container.dataset.pjBound === '1') return;
         container.dataset.pjBound = '1';
 
+        var typeInput = container.querySelector('[data-pj-structure-type-input]');
+        var bulkBtn = container.querySelector('#pj-bulk-sports-btn');
+        var bulkContainer = container.querySelector('#pj-bulk-sports-container');
+        var currentHostelRow = null;
+
+        function getStructureType() {
+            return typeInput ? typeInput.value : 'school';
+        }
+
         function levelValue(row) {
             var select = row ? row.querySelector('[data-pj-level]') : null;
             var level = parseInt(select && select.value ? select.value : '1', 10);
@@ -110,15 +119,17 @@
         }
 
         function childButtonLabel(level) {
-            if (level === 1) return 'Add Location';
-            if (level === 2) return 'Add Class';
+            var type = getStructureType();
+            if (level === 1) return type === 'school' ? 'Add Location' : 'Add Hostel';
+            if (level === 2) return type === 'school' ? 'Add Class' : 'Add Sport';
             return 'Add Peer Row';
         }
 
         function parentLabel(level) {
-            if (level === 1) return 'Top-level School';
-            if (level === 2) return 'Linked to the nearest School above';
-            return 'Linked to the nearest Location above';
+            var type = getStructureType();
+            if (level === 1) return type === 'school' ? 'Top-level School' : 'Top-level Organization';
+            if (level === 2) return type === 'school' ? 'Linked to the nearest School above' : 'Linked to the nearest Organization above';
+            return type === 'school' ? 'Linked to the nearest Location above' : 'Linked to the nearest Hostel above';
         }
 
         function insertAfter(referenceRow, newRow) {
@@ -153,18 +164,58 @@
         }
 
         function refreshHierarchyRows() {
+            var type = getStructureType();
             var rows = container.querySelectorAll('.pj-subgroup-row');
             var lastByLevel = {};
+
+            var desc = document.querySelector('[data-pj-structure-description]');
+            if (desc) {
+                desc.textContent = type === 'school'
+                    ? 'Build the 3-level hierarchy: School > Location > Class.'
+                    : 'Build the 3-level hierarchy: Organization > Hostel > Sport.';
+            }
+
+            var addRoot = container.querySelector('[data-pj-add-root]');
+            if (addRoot) {
+                addRoot.textContent = addRoot.getAttribute('data-' + type) || addRoot.textContent;
+            }
+
+            if (bulkBtn) bulkBtn.style.display = type === 'organization' ? 'inline-flex' : 'none';
 
             Array.prototype.forEach.call(rows, function (row, index) {
                 var level = levelValue(row);
                 var parentInput = row.querySelector('[data-pj-parent-ref]');
                 var parentHint = row.querySelector('[data-pj-parent-label]');
                 var childButton = row.querySelector('[data-pj-add-child]');
+                var levelSelect = row.querySelector('[data-pj-level]');
+                var nameLabel = row.querySelector('[data-pj-name-label]');
+                var nameInput = row.querySelector('[data-pj-name-input]');
 
                 row.dataset.rowIndex = String(index);
                 row.classList.remove('pj-subgroup-row--level-1', 'pj-subgroup-row--level-2', 'pj-subgroup-row--level-3');
                 row.classList.add('pj-subgroup-row--level-' + level);
+
+                if (levelSelect) {
+                    Array.prototype.forEach.call(levelSelect.options, function (opt) {
+                        opt.textContent = opt.getAttribute('data-' + type) || opt.textContent;
+                    });
+                }
+
+                if (nameLabel) {
+                    nameLabel.textContent = (level === 1 ? (type === 'school' ? 'School Name' : 'Organization Name') :
+                        (level === 2 ? (type === 'school' ? 'Location Name' : 'Hostel / Center Name') :
+                            (type === 'school' ? 'Class Name' : 'Sport Discipline')));
+                }
+
+                if (nameInput) {
+                    if (type === 'organization' && level === 3) {
+                        nameInput.setAttribute('list', 'pj-sports-list');
+                        nameInput.placeholder = "Select or type sport...";
+                    } else {
+                        nameInput.removeAttribute('list');
+                        nameInput.placeholder = "";
+                    }
+                }
 
                 if (parentInput) {
                     if (level === 1) {
@@ -179,7 +230,7 @@
                 }
 
                 if (childButton) {
-                    childButton.textContent = childButtonLabel(level);
+                    childButton.textContent = childButton.getAttribute('data-' + type) || childButtonLabel(level);
                 }
 
                 lastByLevel[level] = index;
@@ -194,6 +245,12 @@
             var newRow = rowTemplate();
             if (!rows || !newRow) return;
             applyRowLevel(newRow, 1);
+
+            if (getStructureType() === 'organization') {
+                var nameInput = newRow.querySelector('[data-pj-name-input]');
+                if (nameInput) nameInput.value = 'DYES';
+            }
+
             rows.appendChild(newRow);
             refreshHierarchyRows();
         }
@@ -201,6 +258,19 @@
         function addChildRow(row) {
             if (!row) return;
             var currentLevel = levelValue(row);
+            var type = getStructureType();
+
+            // Special Case: Organization Mode adding Sport (Level 3) under Hostel (Level 2)
+            if (type === 'organization' && currentLevel === 2) {
+                currentHostelRow = row;
+                if (bulkContainer) {
+                    insertAfter(row, bulkContainer);
+                    bulkContainer.style.display = 'block';
+                    bulkContainer.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+                return;
+            }
+
             var targetLevel = currentLevel < 3 ? currentLevel + 1 : 3;
             var newRow = rowTemplate();
             if (!newRow) return;
@@ -209,6 +279,24 @@
             insertAfter(findInsertPoint(row, currentLevel), newRow);
             refreshHierarchyRows();
         }
+
+        var toggles = document.querySelectorAll('[data-pj-structure-type-toggle] .pj-segment');
+        Array.prototype.forEach.call(toggles, function (btn) {
+            btn.addEventListener('click', function () {
+                Array.prototype.forEach.call(toggles, function (b) { b.classList.remove('is-active'); });
+                btn.classList.add('is-active');
+                if (typeInput) {
+                    typeInput.value = btn.getAttribute('data-value');
+                    refreshHierarchyRows();
+
+                    var firstRow = container.querySelector('.pj-subgroup-row');
+                    if (typeInput.value === 'organization' && firstRow && levelValue(firstRow) === 1) {
+                        var nameInput = firstRow.querySelector('[data-pj-name-input]');
+                        if (nameInput && !nameInput.value) nameInput.value = 'DYES';
+                    }
+                }
+            });
+        });
 
         container.addEventListener('click', function (event) {
             var addRootBtn = event.target.closest('[data-pj-add-root]');
@@ -234,6 +322,29 @@
                     refreshHierarchyRows();
                 }
             }
+
+            if (event.target.closest('#pj-bulk-sports-cancel')) {
+                bulkContainer.style.display = 'none';
+                return;
+            }
+
+            if (event.target.closest('#pj-bulk-sports-add')) {
+                var checks = bulkContainer.querySelectorAll('.pj-bulk-sport-check:checked');
+                if (checks.length === 0) {
+                    alert('Select at least one sport.');
+                    return;
+                }
+                Array.prototype.forEach.call(checks, function (chk) {
+                    var newRow = rowTemplate();
+                    applyRowLevel(newRow, 3);
+                    var nameInput = newRow.querySelector('[data-pj-name-input]');
+                    if (nameInput) nameInput.value = chk.value;
+                    insertAfter(findInsertPoint(currentHostelRow, 2), newRow);
+                    chk.checked = false;
+                });
+                bulkContainer.style.display = 'none';
+                refreshHierarchyRows();
+            }
         });
 
         container.addEventListener('change', function (event) {
@@ -241,6 +352,23 @@
                 refreshHierarchyRows();
             }
         });
+
+        var projectSelector = container.querySelector('[data-pj-project-selector]');
+        if (projectSelector) {
+            projectSelector.addEventListener('change', function () {
+                var opt = projectSelector.selectedOptions[0];
+                if (!opt) return;
+                var type = opt.getAttribute('data-structure-type') || 'school';
+                if (typeInput) typeInput.value = type;
+
+                // Sync toggles
+                Array.prototype.forEach.call(toggles, function (b) {
+                    b.classList.toggle('is-active', b.getAttribute('data-value') === type);
+                });
+
+                refreshHierarchyRows();
+            });
+        }
 
         refreshHierarchyRows();
     }
