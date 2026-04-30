@@ -10,15 +10,13 @@ if (file_exists(__DIR__ . '/../includes/session_init.php')) {
 if (!function_exists('project_module_current_base_url')) {
     function project_module_current_base_url(): string
     {
-        // Use a more robust detection that works even when included from different levels
-        $scriptName = (string) ($_SERVER['SCRIPT_NAME'] ?? '');
-        $scriptDir = str_replace('\\', '/', dirname($scriptName));
-        if ($scriptDir === '/' || $scriptDir === '\\' || $scriptDir === '.') {
+        $scriptName = $_SERVER['SCRIPT_NAME'] ?? '';
+        $scriptDir = dirname($scriptName);
+        if ($scriptDir === '\\' || $scriptDir === '.')
             $scriptDir = '';
-        }
+        $scriptDir = str_replace('\\', '/', $scriptDir);
 
-        // If we are currently inside the project_module folder (e.g. an AJAX refresh), 
-        // we should not append it again.
+        // If we are already in project_module, return the parent's project_module path
         if (basename(rtrim($scriptDir, '/')) === 'project_module') {
             return rtrim($scriptDir, '/');
         }
@@ -60,6 +58,8 @@ function project_module_pdo(): PDO
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
     ]);
+
+    project_module_ensure_schema($pdo);
 
     return $pdo;
 }
@@ -131,6 +131,8 @@ function project_module_ensure_schema(PDO $pdo): void
             parameter_key VARCHAR(100) NOT NULL,
             parameter_label VARCHAR(150) NOT NULL,
             parameter_type ENUM('text', 'number', 'select') NOT NULL DEFAULT 'number',
+            parameter_purpose ENUM('Testing', 'Registration') NOT NULL DEFAULT 'Testing',
+            is_required TINYINT(1) NOT NULL DEFAULT 0,
             created_by_user_id INT NOT NULL,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             UNIQUE KEY uk_project_testing_parameter (project_id, parameter_key)
@@ -143,9 +145,11 @@ function project_module_ensure_schema(PDO $pdo): void
             athlete_identifier VARCHAR(100) NULL,
             status_flag ENUM('Complete', 'Absent') NOT NULL DEFAULT 'Absent',
             captured_payload JSON NULL,
+            athlete_id_code VARCHAR(50) NULL,
             captured_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             KEY idx_athlete_status_project (project_id),
-            KEY idx_athlete_status_subgroup (subgroup_id)
+            KEY idx_athlete_status_subgroup (subgroup_id),
+            UNIQUE KEY uk_project_athlete_id (project_id, athlete_id_code)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         "CREATE TABLE IF NOT EXISTS project_access_log (
             id INT AUTO_INCREMENT PRIMARY KEY,
@@ -162,9 +166,35 @@ function project_module_ensure_schema(PDO $pdo): void
     }
 
     project_module_ensure_project_subgroup_columns($pdo);
+    project_module_ensure_testing_param_columns($pdo);
+    project_module_ensure_athlete_status_columns($pdo);
     project_module_sync_project_compat_table($pdo);
 
     $ensured = true;
+}
+
+function project_module_ensure_testing_param_columns(PDO $pdo): void
+{
+    if (!project_module_column_exists($pdo, 'project_testing_parameters', 'parameter_purpose')) {
+        $pdo->exec("ALTER TABLE project_testing_parameters ADD COLUMN parameter_purpose ENUM('Testing', 'Registration') NOT NULL DEFAULT 'Testing' AFTER parameter_type");
+    }
+    if (!project_module_column_exists($pdo, 'project_testing_parameters', 'is_required')) {
+        $pdo->exec("ALTER TABLE project_testing_parameters ADD COLUMN is_required TINYINT(1) NOT NULL DEFAULT 0 AFTER parameter_purpose");
+    }
+}
+
+function project_module_ensure_athlete_status_columns(PDO $pdo): void
+{
+    if (!project_module_column_exists($pdo, 'athlete_status', 'athlete_id_code')) {
+        $pdo->exec("ALTER TABLE athlete_status ADD COLUMN athlete_id_code VARCHAR(50) NULL AFTER captured_payload");
+    }
+
+    // Ensure unique index
+    try {
+        $pdo->exec("CREATE UNIQUE INDEX uk_project_athlete_id ON athlete_status(project_id, athlete_id_code)");
+    } catch (Throwable $e) {
+        // Already exists
+    }
 }
 
 function project_module_column_exists(PDO $pdo, string $table, string $column): bool
@@ -194,6 +224,9 @@ function project_module_ensure_project_subgroup_columns(PDO $pdo): void
     }
     if (!project_module_column_exists($pdo, 'project_subgroups', 'subgroup_name')) {
         $pdo->exec("ALTER TABLE project_subgroups ADD COLUMN subgroup_name VARCHAR(255) NOT NULL DEFAULT '' AFTER subgroup_level");
+        if (!project_module_column_exists($pdo, 'project_testing_parameters', 'is_required')) {
+            $pdo->exec("ALTER TABLE project_testing_parameters ADD COLUMN is_required TINYINT(1) NOT NULL DEFAULT 0 AFTER parameter_purpose");
+        }
     }
     if (!project_module_column_exists($pdo, 'project_subgroups', 'is_feeder_level')) {
         $pdo->exec("ALTER TABLE project_subgroups ADD COLUMN is_feeder_level TINYINT(1) NOT NULL DEFAULT 0 AFTER subgroup_name");
@@ -834,4 +867,55 @@ function project_module_detect_view(PDO $pdo): string
         return 'specialist';
     }
     return 'denied';
+}
+
+function project_module_get_registration_parameters(): array
+{
+    return [
+        'User Role',
+        'Address',
+        'PhoneNo',
+        'Email',
+        'Password',
+        'EmergencyContact Name',
+        'EmergencyContact Relationship',
+        'EmergencyContact PhoneNo',
+        'Allergies',
+        'CurrentMedications',
+        'PreviousInjuries',
+        'ChronicConditions',
+        'Surgeries',
+        'FamilyMedicalHistory',
+        'SleepPatterns',
+        'Diet',
+        'Hydration',
+        'StressLevels',
+        'PrimarySport',
+        'Sports_Role',
+        'SecondarySport',
+        'TeamName',
+        'CoachName',
+        'Coach Mail',
+        'Category',
+        'Event',
+        'TrainingFrequency',
+        'TrainingDuration',
+        'CompetitionLevel',
+        'CareerHighlights',
+        'ShortTermGoals',
+        'LongTermGoals'
+    ];
+}
+
+function project_module_fetch_registrations(PDO $pdo, int $projectId): array
+{
+    $stmt = $pdo->prepare(
+        'SELECT a.*, s.subgroup_name 
+         FROM athlete_status a
+         LEFT JOIN project_subgroups s ON s.id = a.subgroup_id
+         WHERE a.project_id = :pid 
+         ORDER BY a.captured_at DESC'
+    );
+    $stmt->execute(['pid' => $projectId]);
+    return $stmt->fetchAll();
 }
