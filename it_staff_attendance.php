@@ -120,6 +120,7 @@ $conn->close();
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
     <title>Admin / Staff Attendance | IT Control</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <style>
         body { font-family: 'Inter', sans-serif; }
         ::-webkit-scrollbar { height: 6px; width: 6px; }
@@ -154,6 +155,16 @@ $conn->close();
                         <option value="present">Present Only</option>
                         <option value="absent">Absent Only</option>
                     </select>
+                </div>
+                <div class="hidden md:block h-6 w-px bg-slate-200"></div>
+                <div class="flex items-center gap-3">
+                    <button type="button" id="btn-import-excel" class="px-4 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+                        </svg>
+                        Import Excel
+                    </button>
+                    <input type="file" id="excel-import-input" class="hidden" accept=".xlsx, .xls">
                 </div>
             </div>
 
@@ -239,6 +250,69 @@ $conn->close();
     </main>
     <?php include __DIR__ . '/includes/staff_attendance_detail_modal.php'; ?>
     <script>
+    const btnImport = document.getElementById('btn-import-excel');
+    const fileInput = document.getElementById('excel-import-input');
+
+    if (btnImport && fileInput) {
+        btnImport.addEventListener('click', () => fileInput.click());
+
+        fileInput.addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(evt) {
+                try {
+                    const data = evt.target.result;
+                    const workbook = XLSX.read(data, { type: 'binary', cellDates: true, dateNF: 'yyyy-mm-dd' });
+                    const firstSheetName = workbook.SheetNames[0];
+                    const worksheet = workbook.Sheets[firstSheetName];
+                    const jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
+
+                    if (!jsonData || jsonData.length === 0) {
+                        alert("The uploaded Excel file is empty.");
+                        return;
+                    }
+
+                    if (!confirm(`Found ${jsonData.length} rows. Proceed with import?`)) {
+                        fileInput.value = '';
+                        return;
+                    }
+
+                    btnImport.disabled = true;
+                    btnImport.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i> Importing...';
+
+                    fetch('ajax_import_staff_attendance.php', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ rows: jsonData })
+                    })
+                    .then(r => r.json())
+                    .then(res => {
+                        alert(res.message);
+                        if (res.ok) window.location.reload();
+                        else {
+                            btnImport.disabled = false;
+                            btnImport.innerHTML = 'Import Excel';
+                        }
+                    })
+                    .catch(err => {
+                        console.error(err);
+                        alert("An error occurred during import.");
+                        btnImport.disabled = false;
+                        btnImport.innerHTML = 'Import Excel';
+                    });
+
+                } catch (err) {
+                    console.error('Excel Parse Error:', err);
+                    alert("Failed to parse the Excel file.");
+                }
+                fileInput.value = '';
+            };
+            reader.readAsBinaryString(file);
+        });
+    }
+
     document.querySelectorAll('.js-clear-lunch-lock').forEach(function(btn) {
         btn.addEventListener('click', function() {
             if (!confirm('Clear the lunch overtime lock for this staff member? They will be able to Mark In Office again.')) return;
