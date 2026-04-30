@@ -872,6 +872,8 @@ function project_module_detect_view(PDO $pdo): string
 function project_module_get_registration_parameters(): array
 {
     return [
+        'Athlete Name',
+        'Class / Feeder Group',
         'User Role',
         'Address',
         'PhoneNo',

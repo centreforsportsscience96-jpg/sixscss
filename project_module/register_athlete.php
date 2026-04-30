@@ -139,57 +139,56 @@ $base = rtrim(PROJECT_MODULE_BASE_URL, '/');
                 <form class="pj-reg-form" id="pj-registration-form">
                     <input type="hidden" name="project_id" value="<?php echo (int) $project['id']; ?>">
 
-                    <?php 
-                    // Check if a name-like parameter already exists in the dynamic list
-                    $hasNameParam = false;
-                    foreach ($registrationParams as $p) {
-                        $label = strtolower($p['parameter_label']);
-                        if (str_contains($label, 'name')) {
-                            $hasNameParam = true;
-                            break;
-                        }
-                    }
-                    
-                    // Only show a standalone name field if the user hasn't added one as a parameter
-                    if (!$hasNameParam): ?>
-                        <label>
-                            <span>Athlete Name</span>
-                            <input type="text" name="athlete_name" placeholder="Enter athlete name" required>
-                        </label>
-                    <?php endif; ?>
-
-                    <label>
-                        <span>Class / Feeder Group</span>
-                        <select name="subgroup_id" required>
-                            <option value="">Select your group</option>
-                            <?php foreach ($feederGroups as $group): ?>
-                                <option value="<?php echo (int) $group['id']; ?>">
-                                    <?php 
-                                    $levelName = '';
-                                    if ((int)$group['subgroup_level'] === 1) $levelName = ' (School)';
-                                    elseif ((int)$group['subgroup_level'] === 2) $levelName = ' (Location)';
-                                    echo project_module_h($group['subgroup_name'] . $levelName); 
-                                    ?>
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
-                    </label>
-
                     <?php foreach ($registrationParams as $param): ?>
-                        <?php $required = (int)($param['is_required'] ?? 0) === 1 ? 'required' : ''; ?>
-                        <label>
-                            <span><?php echo project_module_h($param['parameter_label']); ?> <?php echo $required ? '<span style="color:red;">*</span>' : ''; ?></span>
-                            <?php if ($param['parameter_type'] === 'select'): ?>
-                                <select name="meta[<?php echo project_module_h($param['parameter_key']); ?>]" <?php echo $required; ?>>
-                                    <option value="">Select option</option>
-                                    <!-- Options would normally come from another table, but we use text for simple demo -->
+                        <?php
+                        $required = (int) ($param['is_required'] ?? 0) === 1 ? 'required' : '';
+                        $key = $param['parameter_key'];
+                        $label = $param['parameter_label'];
+                        $type = $param['parameter_type'];
+                        ?>
+
+                        <?php if ($key === 'athlete_name'): ?>
+                            <label>
+                                <span><?php echo project_module_h($label); ?>
+                                    <?php echo $required ? '<span style="color:red;">*</span>' : ''; ?></span>
+                                <input type="text" name="athlete_name" placeholder="Enter <?php echo project_module_h($label); ?>"
+                                    <?php echo $required; ?>>
+                            </label>
+                        <?php elseif ($key === 'class_feeder_group'): ?>
+                            <label>
+                                <span><?php echo project_module_h($label); ?>
+                                    <?php echo $required ? '<span style="color:red;">*</span>' : ''; ?></span>
+                                <select name="subgroup_id" <?php echo $required; ?>>
+                                    <option value="">Select your group</option>
+                                    <?php foreach ($feederGroups as $group): ?>
+                                        <option value="<?php echo (int) $group['id']; ?>">
+                                            <?php
+                                            $levelName = '';
+                                            if ((int) $group['subgroup_level'] === 1)
+                                                $levelName = ' (School)';
+                                            elseif ((int) $group['subgroup_level'] === 2)
+                                                $levelName = ' (Location)';
+                                            echo project_module_h($group['subgroup_name'] . $levelName);
+                                            ?>
+                                        </option>
+                                    <?php endforeach; ?>
                                 </select>
-                            <?php else: ?>
-                                <input type="<?php echo $param['parameter_type'] === 'number' ? 'number' : 'text'; ?>"
-                                    name="meta[<?php echo project_module_h($param['parameter_key']); ?>]"
-                                    placeholder="Enter <?php echo project_module_h($param['parameter_label']); ?>" <?php echo $required; ?>>
-                            <?php endif; ?>
-                        </label>
+                            </label>
+                        <?php else: ?>
+                            <label>
+                                <span><?php echo project_module_h($label); ?>
+                                    <?php echo $required ? '<span style="color:red;">*</span>' : ''; ?></span>
+                                <?php if ($type === 'select'): ?>
+                                    <select name="meta[<?php echo project_module_h($key); ?>]" <?php echo $required; ?>>
+                                        <option value="">Select option</option>
+                                    </select>
+                                <?php else: ?>
+                                    <input type="<?php echo $type === 'number' ? 'number' : 'text'; ?>"
+                                        name="meta[<?php echo project_module_h($key); ?>]"
+                                        placeholder="Enter <?php echo project_module_h($label); ?>" <?php echo $required; ?>>
+                                <?php endif; ?>
+                            </label>
+                        <?php endif; ?>
                     <?php endforeach; ?>
 
                     <button type="submit" class="pj-btn pj-btn--primary" id="pj-submit-btn">

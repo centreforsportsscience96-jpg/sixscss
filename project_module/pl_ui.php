@@ -59,15 +59,6 @@ try {
                 </div>
             </div>
 
-            <?php if ($assignedProjects): ?>
-                <div class="pj-alert pj-alert--info" style="margin-top: 1rem;">
-                    <strong>Assignment Notification:</strong> You have been assigned as a Lead for:
-                    <?php
-                    $names = array_map(fn($p) => project_module_h($p['project_name']), $assignedProjects);
-                    echo implode(', ', $names);
-                    ?>.
-                </div>
-            <?php endif; ?>
         </div>
 
         <div class="pj-card">
@@ -124,8 +115,6 @@ try {
                             <div class="pj-project-card__stats">
                                 <span><?php echo (int) $card['green_count']; ?>/<?php echo (int) $card['feeder_count']; ?>
                                     feeders green</span>
-                                <span><?php echo (int) $card['project']['specialist_budget']; ?> Specialists</span>
-                                <span><?php echo (int) $card['project']['intern_budget']; ?> Interns</span>
                             </div>
                         </article>
                     <?php endforeach; ?>
@@ -146,7 +135,7 @@ try {
                 <form class="pj-form" data-pj-form
                     data-endpoint="<?php echo project_module_h($base . '/pl_handler.php'); ?>" data-refresh="#pj-pl-module">
                     <input type="hidden" name="action" value="create_project">
-                    <div class="pj-grid pj-grid--4">
+                    <div class="pj-grid pj-grid--2">
                         <label>
                             <span>Project Name</span>
                             <input type="text" name="project_name" required>
@@ -154,14 +143,6 @@ try {
                         <label>
                             <span>Project Code</span>
                             <input type="text" name="project_code" required>
-                        </label>
-                        <label>
-                            <span>Specialist Budget</span>
-                            <input type="number" name="specialist_budget" min="0" required>
-                        </label>
-                        <label>
-                            <span>Intern Budget</span>
-                            <input type="number" name="intern_budget" min="0" required>
                         </label>
                     </div>
                     <button type="submit" class="pj-btn pj-btn--primary" data-pj-submit-button>
@@ -313,29 +294,40 @@ try {
                             <p>Choose predefined demographics or add custom fields.</p>
                         </div>
                         <div class="pj-form-group">
-                            <label>
-                                <span>Target Project</span>
-                                <select name="project_id" required data-pj-registration-project>
-                                    <option value="">Select project</option>
+                            <label><span>Target Project</span></label>
+                            <div class="pj-custom-select-wrap">
+                                <select class="pj-select-btn" name="project_id" required data-pj-registration-project>
+                                    <option value="">Select a project to configure...</option>
                                     <?php foreach ($projects as $project): ?>
                                         <option value="<?php echo (int) $project['id']; ?>"
                                             data-code="<?php echo project_module_h($project['project_code']); ?>">
                                             <?php echo project_module_h((string) $project['project_name']); ?>
+                                            (<?php echo project_module_h($project['project_code']); ?>)
                                         </option>
                                     <?php endforeach; ?>
                                 </select>
-                            </label>
+                                <span class="pj-select-icon">
+                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                        stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="m6 9 6 6 6-6" />
+                                    </svg>
+                                </span>
+                            </div>
                         </div>
 
                         <div class="pj-form-group">
-                            <label>
-                                <span>Parameter Purpose</span>
-                                <select data-pj-param-purpose>
-                                    <option value="Testing">Option A: Testing Parameters (Metric-based)</option>
-                                    <option value="Registration" selected>Option B: Registration Demographics (Word-based)
-                                    </option>
-                                </select>
-                            </label>
+                            <label><span>Configuration Strategy</span></label>
+                            <div class="pj-segmented-control" data-pj-purpose-toggle>
+                                <button type="button" class="pj-segment" data-value="Testing">
+                                    <span class="pj-segment-label">Option A: Testing</span>
+                                    <span class="pj-segment-sub">Metrics & Scores</span>
+                                </button>
+                                <button type="button" class="pj-segment is-active" data-value="Registration">
+                                    <span class="pj-segment-label">Option B: Registration</span>
+                                    <span class="pj-segment-sub">Demographics</span>
+                                </button>
+                                <input type="hidden" name="parameter_purpose" value="Registration" data-pj-param-purpose>
+                            </div>
                         </div>
 
                         <div data-pj-registration-selection-box>
@@ -343,13 +335,15 @@ try {
                                 Predefined Demographics:
                             </div>
                             <div class="pj-parameter-selection-grid"
-                                style="max-height: 350px; overflow-y: auto; border: 1px solid var(--pj-border); padding: 1rem; border-radius: 0.5rem; background: var(--pj-bg-subtle); display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 0.5rem;">
+                                style="max-height: 400px; overflow-y: auto; border: 1px solid var(--pj-border); padding: 1.25rem; border-radius: 1rem; background: #fff; display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 0.75rem; box-shadow: inset 0 2px 4px rgba(0,0,0,0.02);">
                                 <?php foreach (project_module_get_registration_parameters() as $param): ?>
-                                    <label class="pj-selection-item"
-                                        style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.85rem; cursor: pointer;">
+                                    <label class="pj-chip-select">
                                         <input type="checkbox" data-pj-predefined-check
                                             value="<?php echo project_module_h($param); ?>">
-                                        <span><?php echo project_module_h($param); ?></span>
+                                        <div class="pj-chip-inner">
+                                            <span class="pj-chip-icon">+</span>
+                                            <span class="pj-chip-label"><?php echo project_module_h($param); ?></span>
+                                        </div>
                                     </label>
                                 <?php endforeach; ?>
                             </div>

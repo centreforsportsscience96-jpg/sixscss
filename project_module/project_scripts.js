@@ -392,15 +392,18 @@
                 previewBox.innerHTML = '';
                 state.chosenParams.forEach(function (param, index) {
                     var card = document.createElement('div');
-                    card.className = 'pj-mini-card';
-                    card.style = 'background: #f8fafc; border: 1px solid var(--pj-border); border-radius: 0.5rem; padding: 0.75rem; margin-bottom: 0.5rem; display: flex; align-items: center; gap: 0.75rem;';
+                    card.className = 'pj-chosen-card';
                     card.innerHTML = `
-                        <input type="text" class="pj-input pj-input--sm" value="${param.label}" style="flex: 1;" data-index="${index}" data-pj-card-label>
-                        <label style="display: flex; align-items: center; gap: 0.25rem; font-size: 0.8rem; white-space: nowrap; cursor: pointer;">
-                            <input type="checkbox" ${param.required ? 'checked' : ''} data-index="${index}" data-pj-card-required>
-                            Mandatory
-                        </label>
-                        <button type="button" class="pj-btn pj-btn--sm pj-btn--danger pj-btn--icon" data-index="${index}" data-pj-card-remove title="Remove">✕</button>
+                        <div class="pj-chosen-card__main">
+                            <input type="text" class="pj-input pj-input--sm" value="${param.label}" data-index="${index}" data-pj-card-label>
+                        </div>
+                        <div class="pj-chosen-card__actions">
+                            <label class="pj-toggle">
+                                <input type="checkbox" ${param.required ? 'checked' : ''} data-index="${index}" data-pj-card-required>
+                                <span class="pj-toggle-label">Required</span>
+                            </label>
+                            <button type="button" class="pj-btn-remove" data-index="${index}" data-pj-card-remove title="Remove">✕</button>
+                        </div>
                     `;
                     previewBox.appendChild(card);
                 });
@@ -617,6 +620,26 @@
         root.querySelectorAll('[data-pj-tabs]').forEach(bindTabs);
         root.querySelectorAll('[data-pj-tabs]').forEach(bindTableSearch);
         root.querySelectorAll('#pj-pl-parameters').forEach(bindPLParameters);
+
+        // Segmented Control Logic
+        root.querySelectorAll('[data-pj-purpose-toggle]').forEach(control => {
+            control.addEventListener('click', e => {
+                const btn = e.target.closest('.pj-segment');
+                if (!btn) return;
+                const value = btn.getAttribute('data-value');
+                const input = control.querySelector('[data-pj-param-purpose]');
+                control.querySelectorAll('.pj-segment').forEach(s => s.classList.remove('is-active'));
+                btn.classList.add('is-active');
+                input.value = value;
+                input.dispatchEvent(new Event('change', { bubbles: true }));
+
+                // Toggle visibility of registration selection box if needed
+                const regBox = document.querySelector('[data-pj-registration-selection-box]');
+                if (regBox) {
+                    regBox.hidden = (value !== 'Registration');
+                }
+            });
+        });
     }
 
     document.addEventListener('submit', function (event) {

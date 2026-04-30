@@ -10,25 +10,33 @@ try {
     $athleteName = trim((string) ($_POST['athlete_name'] ?? ''));
     $meta = $_POST['meta'] ?? [];
 
-    // If athlete_name is empty, try to find it in the meta array (e.g. if the user used a custom 'Athlete name' parameter)
+    // Fallback for athleteName: Check meta for common keys, or use a default
     if ($athleteName === '') {
-        foreach ($meta as $key => $val) {
-            if (str_contains(strtolower($key), 'name')) {
-                $athleteName = trim((string) $val);
+        $nameKeys = ['email', 'phone_no', 'phone', 'athlete_name', 'name', 'full_name'];
+        foreach ($nameKeys as $nk) {
+            if (!empty($meta[$nk])) {
+                $athleteName = trim((string) $meta[$nk]);
                 break;
             }
         }
+        if ($athleteName === '') {
+            $athleteName = 'Registered Athlete ' . date('Ymd-His');
+        }
     }
 
-    if ($projectId <= 0 || $subgroupId <= 0 || $athleteName === '') {
-        project_module_json(['ok' => false, 'message' => 'Athlete Name and Group are required.'], 422);
+    if ($projectId <= 0) {
+        project_module_json(['ok' => false, 'message' => 'Invalid Project ID.'], 422);
     }
 
-    // Verify project and subgroup exist and are linked
-    $stmt = $pdo->prepare('SELECT 1 FROM project_subgroups WHERE id = :sid AND project_id = :pid');
-    $stmt->execute(['sid' => $subgroupId, 'pid' => $projectId]);
-    if (!$stmt->fetch()) {
-        project_module_json(['ok' => false, 'message' => 'Invalid group selected for this project.'], 422);
+    // If subgroupId is missing, try to find the first level 3 subgroup, or level 1, or level 2
+    if ($subgroupId <= 0) {
+        $stmt = $pdo->prepare('SELECT id FROM project_subgroups WHERE project_id = :pid ORDER BY subgroup_level DESC, id ASC LIMIT 1');
+        $stmt->execute(['pid' => $projectId]);
+        $subgroupId = (int) ($stmt->fetchColumn() ?: 0);
+    }
+
+    if ($subgroupId <= 0) {
+        project_module_json(['ok' => false, 'message' => 'No registration groups found for this project.'], 422);
     }
 
     // 1. Fetch Project Name for Prefix

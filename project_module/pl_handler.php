@@ -32,8 +32,8 @@ try {
     if ($action === 'create_project') {
         $projectName = trim((string) ($_POST['project_name'] ?? ''));
         $projectCode = trim((string) ($_POST['project_code'] ?? ''));
-        $specialistBudget = (int) ($_POST['specialist_budget'] ?? 0);
-        $internBudget = (int) ($_POST['intern_budget'] ?? 0);
+        $specialistBudget = 0; // Managed via Resources tab
+        $internBudget = 0;     // Managed via Resources tab
 
         if ($projectName === '' || $projectCode === '') {
             project_module_json(['ok' => false, 'message' => 'Project Name and Code are required.'], 422);
