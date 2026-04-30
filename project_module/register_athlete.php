@@ -139,10 +139,24 @@ $base = rtrim(PROJECT_MODULE_BASE_URL, '/');
                 <form class="pj-reg-form" id="pj-registration-form">
                     <input type="hidden" name="project_id" value="<?php echo (int) $project['id']; ?>">
 
-                    <label>
-                        <span>Full Name</span>
-                        <input type="text" name="athlete_name" placeholder="John Doe" required>
-                    </label>
+                    <?php 
+                    // Check if a name-like parameter already exists in the dynamic list
+                    $hasNameParam = false;
+                    foreach ($registrationParams as $p) {
+                        $label = strtolower($p['parameter_label']);
+                        if (str_contains($label, 'name')) {
+                            $hasNameParam = true;
+                            break;
+                        }
+                    }
+                    
+                    // Only show a standalone name field if the user hasn't added one as a parameter
+                    if (!$hasNameParam): ?>
+                        <label>
+                            <span>Athlete Name</span>
+                            <input type="text" name="athlete_name" placeholder="Enter athlete name" required>
+                        </label>
+                    <?php endif; ?>
 
                     <label>
                         <span>Class / Feeder Group</span>

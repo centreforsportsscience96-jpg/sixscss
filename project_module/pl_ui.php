@@ -112,391 +112,390 @@ try {
                 </div>
                 <div class="pj-grid pj-grid--2">
                     <?php foreach ($projectCards as $card): ?>
-                                <article class="pj-project-card">
-                                    <div class="pj-project-card__head">
-                                        <div>
-                                            <h4><?php echo project_module_h((string) $card['project']['project_name']); ?></h4>
-                                            <p><?php echo project_module_h((string) $card['project']['project_code']); ?></p>
-                                        </div>
-                                        <span
-                                            class="pj-badge pj-badge--subtle"><?php echo project_module_h((string) $card['project']['signoff_status']); ?></span>
-                                    </div>
-                                    <div class="pj-project-card__stats">
-                                        <span><?php echo (int) $card['green_count']; ?>/<?php echo (int) $card['feeder_count']; ?>
-                                            feeders green</span>
-                                        <span><?php echo (int) $card['project']['specialist_budget']; ?> Specialists</span>
-                                        <span><?php echo (int) $card['project']['intern_budget']; ?> Interns</span>
-                                    </div>
-                                </article>
-                        <?php endforeach; ?>
-                        <?php if (!$projectCards): ?>
-                                <div class="pj-empty">No projects found. Use the Create Project tab to start.</div>
-                        <?php endif; ?>
-                    </div>
-                </div>
-
-                <!-- CREATE PROJECT TAB -->
-                <div id="pj-pl-create" class="pj-tab-panel" data-pj-tab-panel hidden>
-                    <div class="pj-card-head">
-                        <div>
-                            <h3>Create New Project</h3>
-                            <p>Launch a new project workspace. You will automatically be assigned as the Lead.</p>
-                        </div>
-                    </div>
-                    <form class="pj-form" data-pj-form
-                        data-endpoint="<?php echo project_module_h($base . '/pl_handler.php'); ?>" data-refresh="#pj-pl-module">
-                        <input type="hidden" name="action" value="create_project">
-                        <div class="pj-grid pj-grid--4">
-                            <label>
-                                <span>Project Name</span>
-                                <input type="text" name="project_name" required>
-                            </label>
-                            <label>
-                                <span>Project Code</span>
-                                <input type="text" name="project_code" required>
-                            </label>
-                            <label>
-                                <span>Specialist Budget</span>
-                                <input type="number" name="specialist_budget" min="0" required>
-                            </label>
-                            <label>
-                                <span>Intern Budget</span>
-                                <input type="number" name="intern_budget" min="0" required>
-                            </label>
-                        </div>
-                        <button type="submit" class="pj-btn pj-btn--primary" data-pj-submit-button>
-                            <span class="pj-btn__label">Create Project</span>
-                            <span class="pj-spinner" aria-hidden="true"></span>
-                        </button>
-                        <div class="pj-response" data-pj-response></div>
-                    </form>
-                </div>
-
-                <!-- STRUCTURE BUILDER TAB -->
-                <div id="pj-pl-structure" class="pj-tab-panel" data-pj-tab-panel hidden>
-                    <div class="pj-card-head">
-                        <div>
-                            <h3>Structure Builder</h3>
-                            <p>Build the 3-level hierarchy: School > Location > Class.</p>
-                        </div>
-                    </div>
-                    <div class="pj-card pj-card--nested" data-pj-row-builder>
-                        <form class="pj-form" data-pj-form
-                            data-endpoint="<?php echo project_module_h($base . '/pl_handler.php'); ?>"
-                            data-refresh="#pj-pl-module">
-                            <input type="hidden" name="action" value="save_subgroups_batch">
-
-                            <template data-pj-row-template>
-                                <div class="pj-subgroup-row" data-pj-row>
-                                    <input type="hidden" name="parent_ref[]" value="" data-pj-parent-ref>
-                                    <label>
-                                        <span>Level</span>
-                                        <select name="subgroup_level[]" required data-pj-level>
-                                            <option value="1">1 - School</option>
-                                            <option value="2">2 - Location</option>
-                                            <option value="3">3 - Class / Feeder</option>
-                                        </select>
-                                    </label>
-                                    <label>
-                                        <span>Subgroup Name</span>
-                                        <input type="text" name="subgroup_name[]" required>
-                                    </label>
-                                    <div class="pj-subgroup-actions">
-                                        <button type="button" class="pj-btn pj-btn--ghost" data-pj-add-child>Add Child</button>
-                                        <button type="button" class="pj-btn pj-btn--ghost" data-pj-remove-row>Remove</button>
-                                    </div>
+                        <article class="pj-project-card">
+                            <div class="pj-project-card__head">
+                                <div>
+                                    <h4><?php echo project_module_h((string) $card['project']['project_name']); ?></h4>
+                                    <p><?php echo project_module_h((string) $card['project']['project_code']); ?></p>
                                 </div>
-                            </template>
+                                <span
+                                    class="pj-badge pj-badge--subtle"><?php echo project_module_h((string) $card['project']['signoff_status']); ?></span>
+                            </div>
+                            <div class="pj-project-card__stats">
+                                <span><?php echo (int) $card['green_count']; ?>/<?php echo (int) $card['feeder_count']; ?>
+                                    feeders green</span>
+                                <span><?php echo (int) $card['project']['specialist_budget']; ?> Specialists</span>
+                                <span><?php echo (int) $card['project']['intern_budget']; ?> Interns</span>
+                            </div>
+                        </article>
+                    <?php endforeach; ?>
+                    <?php if (!$projectCards): ?>
+                        <div class="pj-empty">No projects found. Use the Create Project tab to start.</div>
+                    <?php endif; ?>
+                </div>
+            </div>
 
-                            <div class="pj-grid pj-grid--2">
+            <!-- CREATE PROJECT TAB -->
+            <div id="pj-pl-create" class="pj-tab-panel" data-pj-tab-panel hidden>
+                <div class="pj-card-head">
+                    <div>
+                        <h3>Create New Project</h3>
+                        <p>Launch a new project workspace. You will automatically be assigned as the Lead.</p>
+                    </div>
+                </div>
+                <form class="pj-form" data-pj-form
+                    data-endpoint="<?php echo project_module_h($base . '/pl_handler.php'); ?>" data-refresh="#pj-pl-module">
+                    <input type="hidden" name="action" value="create_project">
+                    <div class="pj-grid pj-grid--4">
+                        <label>
+                            <span>Project Name</span>
+                            <input type="text" name="project_name" required>
+                        </label>
+                        <label>
+                            <span>Project Code</span>
+                            <input type="text" name="project_code" required>
+                        </label>
+                        <label>
+                            <span>Specialist Budget</span>
+                            <input type="number" name="specialist_budget" min="0" required>
+                        </label>
+                        <label>
+                            <span>Intern Budget</span>
+                            <input type="number" name="intern_budget" min="0" required>
+                        </label>
+                    </div>
+                    <button type="submit" class="pj-btn pj-btn--primary" data-pj-submit-button>
+                        <span class="pj-btn__label">Create Project</span>
+                        <span class="pj-spinner" aria-hidden="true"></span>
+                    </button>
+                    <div class="pj-response" data-pj-response></div>
+                </form>
+            </div>
+
+            <!-- STRUCTURE BUILDER TAB -->
+            <div id="pj-pl-structure" class="pj-tab-panel" data-pj-tab-panel hidden>
+                <div class="pj-card-head">
+                    <div>
+                        <h3>Structure Builder</h3>
+                        <p>Build the 3-level hierarchy: School > Location > Class.</p>
+                    </div>
+                </div>
+                <div class="pj-card pj-card--nested" data-pj-row-builder>
+                    <form class="pj-form" data-pj-form
+                        data-endpoint="<?php echo project_module_h($base . '/pl_handler.php'); ?>"
+                        data-refresh="#pj-pl-module">
+                        <input type="hidden" name="action" value="save_subgroups_batch">
+
+                        <template data-pj-row-template>
+                            <div class="pj-subgroup-row" data-pj-row>
+                                <input type="hidden" name="parent_ref[]" value="" data-pj-parent-ref>
                                 <label>
-                                    <span>Project</span>
-                                    <select name="project_id" required>
-                                        <option value="">Select project</option>
-                                        <?php foreach ($projects as $project): ?>
-                                                <option value="<?php echo (int) $project['id']; ?>">
-                                                    <?php echo project_module_h((string) $project['project_name']); ?>
-                                                </option>
-                                        <?php endforeach; ?>
+                                    <span>Level</span>
+                                    <select name="subgroup_level[]" required data-pj-level>
+                                        <option value="1">1 - School</option>
+                                        <option value="2">2 - Location</option>
+                                        <option value="3">3 - Class / Feeder</option>
                                     </select>
                                 </label>
-                                <div style="display: flex; align-items: flex-end; padding-bottom: 0.5rem;">
-                                    <button type="button" class="pj-btn pj-btn--secondary" data-pj-add-root>Add Top-Level
-                                        School</button>
+                                <label>
+                                    <span>Subgroup Name</span>
+                                    <input type="text" name="subgroup_name[]" required>
+                                </label>
+                                <div class="pj-subgroup-actions">
+                                    <button type="button" class="pj-btn pj-btn--ghost" data-pj-add-child>Add Child</button>
+                                    <button type="button" class="pj-btn pj-btn--ghost" data-pj-remove-row>Remove</button>
                                 </div>
                             </div>
-                            <div class="pj-row-builder" data-pj-rows>
-                                <div class="pj-subgroup-row pj-subgroup-row--level-1" data-pj-row>
-                                    <input type="hidden" name="parent_ref[]" value="" data-pj-parent-ref>
-                                    <label>
-                                        <span>Level</span>
-                                        <select name="subgroup_level[]" required data-pj-level>
-                                            <option value="1">1 - School</option>
-                                            <option value="2">2 - Location</option>
-                                            <option value="3">3 - Class / Feeder</option>
-                                        </select>
-                                    </label>
-                                    <label>
-                                        <span>Subgroup Name</span>
-                                        <input type="text" name="subgroup_name[]" required>
-                                    </label>
-                                    <div class="pj-subgroup-actions">
-                                        <button type="button" class="pj-btn pj-btn--ghost" data-pj-add-child>Add
-                                            Location</button>
-                                        <button type="button" class="pj-btn pj-btn--ghost" data-pj-remove-row>Remove</button>
-                                    </div>
-                                </div>
-                            </div>
-                            <button type="submit" class="pj-btn pj-btn--primary" data-pj-submit-button>
-                                <span class="pj-btn__label">Save Structure</span>
-                                <span class="pj-spinner" aria-hidden="true"></span>
-                            </button>
-                            <div class="pj-response" data-pj-response></div>
-                        </form>
-                    </div>
-                </div>
+                        </template>
 
-                <!-- RESOURCES TAB -->
-                <div id="pj-pl-resources" class="pj-tab-panel" data-pj-tab-panel hidden>
-                    <div class="pj-card-head">
-                        <div>
-                            <h3>Resource Planning</h3>
-                            <p>Set specialist and intern demand.</p>
-                        </div>
-                    </div>
-                    <form class="pj-form" data-pj-form
-                        data-endpoint="<?php echo project_module_h($base . '/pl_handler.php'); ?>" data-refresh="#pj-pl-module">
-                        <input type="hidden" name="action" value="update_project_budget">
-                        <label>
-                            <span>Project</span>
-                            <select name="project_id" required>
-                                <option value="">Select project</option>
-                                <?php foreach ($projects as $project): ?>
+                        <div class="pj-grid pj-grid--2">
+                            <label>
+                                <span>Project</span>
+                                <select name="project_id" required>
+                                    <option value="">Select project</option>
+                                    <?php foreach ($projects as $project): ?>
                                         <option value="<?php echo (int) $project['id']; ?>">
                                             <?php echo project_module_h((string) $project['project_name']); ?>
                                         </option>
-                                <?php endforeach; ?>
-                            </select>
-                        </label>
-                        <div class="pj-grid pj-grid--2">
-                            <label>
-                                <span>Specialists Needed</span>
-                                <input type="number" name="specialist_budget" min="0" required>
+                                    <?php endforeach; ?>
+                                </select>
                             </label>
-                            <label>
-                                <span>Interns Needed</span>
-                                <input type="number" name="intern_budget" min="0" required>
-                            </label>
+                            <div style="display: flex; align-items: flex-end; padding-bottom: 0.5rem;">
+                                <button type="button" class="pj-btn pj-btn--secondary" data-pj-add-root>Add Top-Level
+                                    School</button>
+                            </div>
+                        </div>
+                        <div class="pj-row-builder" data-pj-rows>
+                            <div class="pj-subgroup-row pj-subgroup-row--level-1" data-pj-row>
+                                <input type="hidden" name="parent_ref[]" value="" data-pj-parent-ref>
+                                <label>
+                                    <span>Level</span>
+                                    <select name="subgroup_level[]" required data-pj-level>
+                                        <option value="1">1 - School</option>
+                                        <option value="2">2 - Location</option>
+                                        <option value="3">3 - Class / Feeder</option>
+                                    </select>
+                                </label>
+                                <label>
+                                    <span>Subgroup Name</span>
+                                    <input type="text" name="subgroup_name[]" required>
+                                </label>
+                                <div class="pj-subgroup-actions">
+                                    <button type="button" class="pj-btn pj-btn--ghost" data-pj-add-child>Add
+                                        Location</button>
+                                    <button type="button" class="pj-btn pj-btn--ghost" data-pj-remove-row>Remove</button>
+                                </div>
+                            </div>
                         </div>
                         <button type="submit" class="pj-btn pj-btn--primary" data-pj-submit-button>
-                            <span class="pj-btn__label">Save Budget</span>
+                            <span class="pj-btn__label">Save Structure</span>
                             <span class="pj-spinner" aria-hidden="true"></span>
                         </button>
                         <div class="pj-response" data-pj-response></div>
                     </form>
                 </div>
+            </div>
 
-                <!-- PARAMETERS & LINKS TAB -->
-                <div id="pj-pl-parameters" class="pj-tab-panel" data-pj-tab-panel
-                    data-endpoint="<?php echo project_module_h($base . '/pl_handler.php'); ?>" hidden>
-                    <div class="pj-card-head">
-                        <div>
-                            <h3>Parameters & Registration Links</h3>
-                            <p>Configure metrics or demographics, then generate public registration links.</p>
-                        </div>
+            <!-- RESOURCES TAB -->
+            <div id="pj-pl-resources" class="pj-tab-panel" data-pj-tab-panel hidden>
+                <div class="pj-card-head">
+                    <div>
+                        <h3>Resource Planning</h3>
+                        <p>Set specialist and intern demand.</p>
                     </div>
-                    <div class="pj-grid pj-grid--2" style="align-items: stretch;">
-                        <!-- Left Panel: Selection Engine -->
-                        <div class="pj-card pj-card--nested">
-                            <div class="pj-card-head">
-                                <h3>Selection Engine</h3>
-                                <p>Choose predefined demographics or add custom fields.</p>
-                            </div>
-                            <div class="pj-form-group">
-                                <label>
-                                    <span>Target Project</span>
-                                    <select name="project_id" required data-pj-registration-project>
-                                        <option value="">Select project</option>
-                                        <?php foreach ($projects as $project): ?>
-                                                <option value="<?php echo (int) $project['id']; ?>"
-                                                    data-code="<?php echo project_module_h($project['project_code']); ?>">
-                                                    <?php echo project_module_h((string) $project['project_name']); ?>
-                                                </option>
-                                        <?php endforeach; ?>
-                                    </select>
-                                </label>
-                            </div>
-
-                            <div class="pj-form-group">
-                                <label>
-                                    <span>Parameter Purpose</span>
-                                    <select data-pj-param-purpose>
-                                        <option value="Testing">Option A: Testing Parameters (Metric-based)</option>
-                                        <option value="Registration" selected>Option B: Registration Demographics (Word-based)
-                                        </option>
-                                    </select>
-                                </label>
-                            </div>
-
-                            <div data-pj-registration-selection-box>
-                                <div class="pj-note" style="margin-bottom: 1rem;">
-                                    Predefined Demographics:
-                                </div>
-                                <div class="pj-parameter-selection-grid"
-                                    style="max-height: 350px; overflow-y: auto; border: 1px solid var(--pj-border); padding: 1rem; border-radius: 0.5rem; background: var(--pj-bg-subtle); display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 0.5rem;">
-                                    <?php foreach (project_module_get_registration_parameters() as $param): ?>
-                                            <label class="pj-selection-item"
-                                                style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.85rem; cursor: pointer;">
-                                                <input type="checkbox" data-pj-predefined-check
-                                                    value="<?php echo project_module_h($param); ?>">
-                                                <span><?php echo project_module_h($param); ?></span>
-                                            </label>
-                                    <?php endforeach; ?>
-                                </div>
-
-                                <div class="pj-form-group"
-                                    style="margin-top: 1.5rem; border-top: 1px solid var(--pj-border); padding-top: 1rem;">
-                                    <label>
-                                        <span>Add Custom Parameter</span>
-                                        <div style="display: flex; gap: 0.5rem;">
-                                            <input type="text" id="pj-custom-param-input" placeholder="e.g. Favorite Color"
-                                                class="pj-input">
-                                            <button type="button" class="pj-btn pj-btn--secondary"
-                                                id="pj-add-custom-param-btn">Add</button>
-                                        </div>
-                                    </label>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Right Panel: Preview & Link -->
-                        <div class="pj-card pj-card--nested" style="display: flex; flex-direction: column;">
-                            <div class="pj-card-head">
-                                <h3>Chosen Parameters & Link</h3>
-                                <p>Live preview of your registration form configuration.</p>
-                            </div>
-
-                            <div class="pj-preview-scroll-box" id="pj-chosen-parameters-container"
-                                style="flex: 1; min-height: 300px; max-height: 500px; overflow-y: auto; border: 1px solid var(--pj-border); border-radius: 0.5rem; padding: 1rem; background: #fff; margin-bottom: 1.5rem;">
-                                <div class="pj-empty-state" style="text-align: center; color: #64748b; padding: 3rem 0;">
-                                    <p>No parameters selected yet.</p>
-                                </div>
-                            </div>
-
-                            <div class="pj-link-engine"
-                                style="margin-top: auto; padding-top: 1.5rem; border-top: 1px solid var(--pj-border);">
-                                <button type="button" class="pj-btn pj-btn--primary pj-btn--full" id="pj-generate-save-btn"
-                                    disabled>
-                                    Generate & Save Registration Link
-                                </button>
-
-                                <div id="pj-generated-link-area" hidden
-                                    style="margin-top: 1.5rem; padding: 1rem; background: var(--pj-bg-success-subtle); border-radius: 0.5rem; border: 1px solid var(--pj-success);">
-                                    <label>
-                                        <span>Public Registration URL</span>
-                                        <input type="text" readonly class="pj-input" id="pj-final-registration-url">
-                                    </label>
-                                    <div style="display: flex; gap: 0.5rem; margin-top: 0.75rem;">
-                                        <button type="button" class="pj-btn pj-btn--sm" id="pj-copy-link-btn">Copy Link</button>
-                                        <a href="#" target="_blank" class="pj-btn pj-btn--sm pj-btn--ghost"
-                                            id="pj-test-link-btn">Test Link</a>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div style="margin-top: 2rem;">
-                        <h3>Active Configuration</h3>
-                        <div id="pj-active-params-table-container">
-                            <?php foreach ($projectCards as $card): ?>
-                                    <div class="pj-tree-card pj-active-config-card"
-                                        data-project-id="<?php echo (int) $card['project']['id']; ?>" hidden>
-                                        <div class="pj-tree-head">
-                                            <h4><?php echo project_module_h($card['project']['project_name']); ?> Parameters</h4>
-                                            <?php
-                                            $hasReg = false;
-                                            foreach ($card['parameters'] as $p) {
-                                                if (($p['parameter_purpose'] ?? '') === 'Registration') {
-                                                    $hasReg = true;
-                                                    break;
-                                                }
-                                            }
-                                            if ($hasReg):
-                                                $regUrl = rtrim(PROJECT_MODULE_BASE_URL, '/') . '/register_athlete.php?project_code=' . urlencode($card['project']['project_code']);
-                                                ?>
-                                                    <div class="pj-reg-link-display"
-                                                        style="margin-left: auto; display: flex; align-items: center; gap: 0.75rem;">
-                                                        <span style="font-size: 0.8rem; font-weight: bold; color: var(--pj-success);">🔗
-                                                            Registration Link:</span>
-                                                        <code
-                                                            style="background: #f1f5f9; padding: 0.25rem 0.5rem; border-radius: 0.25rem; font-size: 0.85rem; color: #334155; border: 1px solid #e2e8f0; max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"
-                                                            title="<?php echo project_module_h($regUrl); ?>"><?php echo project_module_h($regUrl); ?></code>
-                                                        <button type="button" class="pj-btn pj-btn--sm pj-btn--subtle"
-                                                            onclick="navigator.clipboard.writeText('<?php echo addslashes($regUrl); ?>').then(() => alert('Link copied!'))">Copy</button>
-                                                    </div>
-                                            <?php endif; ?>
-                                        </div>
-                                        <div class="pj-table-wrap">
-                                            <table class="pj-table">
-                                                <thead>
-                                                    <tr>
-                                                        <th>Label</th>
-                                                        <th>Type</th>
-                                                        <th>Purpose</th>
-                                                        <th>Mandatory</th>
-                                                        <th>Actions</th>
-                                                    </tr>
-                                                </thead>
-                                                <tbody>
-                                                    <?php foreach ($card['parameters'] as $p): ?>
-                                                            <tr>
-                                                                <td colspan="5" style="padding: 0;">
-                                                                    <form data-pj-form
-                                                                        data-endpoint="<?php echo project_module_h($base . '/pl_handler.php'); ?>"
-                                                                        data-refresh="#pj-pl-module" style="display: contents;">
-                                                                        <input type="hidden" name="action" value="update_parameter">
-                                                                        <input type="hidden" name="parameter_id"
-                                                                            value="<?php echo (int) $p['id']; ?>">
-                                                                        <div
-                                                                            style="display: grid; grid-template-columns: 1fr 120px 140px 100px 100px; align-items: center; padding: 0.5rem 1rem; gap: 0.5rem;">
-                                                                            <input type="text" name="parameter_label"
-                                                                                value="<?php echo project_module_h($p['parameter_label']); ?>"
-                                                                                class="pj-input pj-input--sm">
-                                                                            <select name="parameter_type" class="pj-input pj-input--sm">
-                                                                                <option value="number" <?php echo $p['parameter_type'] === 'number' ? 'selected' : ''; ?>>Number
-                                                                                </option>
-                                                                                <option value="text" <?php echo $p['parameter_type'] === 'text' ? 'selected' : ''; ?>>Text</option>
-                                                                                <option value="select" <?php echo $p['parameter_type'] === 'select' ? 'selected' : ''; ?>>Select
-                                                                                </option>
-                                                                            </select>
-                                                                            <select name="parameter_purpose" class="pj-input pj-input--sm">
-                                                                                <option value="Testing" <?php echo ($p['parameter_purpose'] ?? '') === 'Testing' ? 'selected' : ''; ?>>Testing</option>
-                                                                                <option value="Registration" <?php echo ($p['parameter_purpose'] ?? '') === 'Registration' ? 'selected' : ''; ?>>Registration
-                                                                                </option>
-                                                                            </select>
-                                                                            <label style="display: flex; justify-content: center;">
-                                                                                <input type="checkbox" name="is_required" value="1" <?php echo (int) ($p['is_required'] ?? 0) === 1 ? 'checked' : ''; ?>>
-                                                                            </label>
-                                                                            <div style="display: flex; gap: 0.25rem;">
-                                                                                <button type="submit" class="pj-btn pj-btn--sm pj-btn--icon"
-                                                                                    title="Save">💾</button>
-                                                                                <button type="button"
-                                                                                    class="pj-btn pj-btn--sm pj-btn--danger pj-btn--icon"
-                                                                                    data-pj-delete-param data-id="<?php echo (int) $p['id']; ?>"
-                                                                                    title="Delete">🗑</button>
-                                                                            </div>
-                                                                        </div>
-                                                                    </form>
-                                                                </td>
-                                                            </tr>
-                                                    <?php endforeach; ?>
-                                                </tbody>
-                                            </table>
-                                        </div>
-                                    </div>
+                </div>
+                <form class="pj-form" data-pj-form
+                    data-endpoint="<?php echo project_module_h($base . '/pl_handler.php'); ?>" data-refresh="#pj-pl-module">
+                    <input type="hidden" name="action" value="update_project_budget">
+                    <label>
+                        <span>Project</span>
+                        <select name="project_id" required>
+                            <option value="">Select project</option>
+                            <?php foreach ($projects as $project): ?>
+                                <option value="<?php echo (int) $project['id']; ?>">
+                                    <?php echo project_module_h((string) $project['project_name']); ?>
+                                </option>
                             <?php endforeach; ?>
+                        </select>
+                    </label>
+                    <div class="pj-grid pj-grid--2">
+                        <label>
+                            <span>Specialists Needed</span>
+                            <input type="number" name="specialist_budget" min="0" required>
+                        </label>
+                        <label>
+                            <span>Interns Needed</span>
+                            <input type="number" name="intern_budget" min="0" required>
+                        </label>
+                    </div>
+                    <button type="submit" class="pj-btn pj-btn--primary" data-pj-submit-button>
+                        <span class="pj-btn__label">Save Budget</span>
+                        <span class="pj-spinner" aria-hidden="true"></span>
+                    </button>
+                    <div class="pj-response" data-pj-response></div>
+                </form>
+            </div>
+
+            <!-- PARAMETERS & LINKS TAB -->
+            <div id="pj-pl-parameters" class="pj-tab-panel" data-pj-tab-panel
+                data-endpoint="<?php echo project_module_h($base . '/pl_handler.php'); ?>" hidden>
+                <div class="pj-card-head">
+                    <div>
+                        <h3>Parameters & Registration Links</h3>
+                        <p>Configure metrics or demographics, then generate public registration links.</p>
+                    </div>
+                </div>
+                <div class="pj-grid pj-grid--2" style="align-items: stretch;">
+                    <!-- Left Panel: Selection Engine -->
+                    <div class="pj-card pj-card--nested">
+                        <div class="pj-card-head">
+                            <h3>Selection Engine</h3>
+                            <p>Choose predefined demographics or add custom fields.</p>
                         </div>
+                        <div class="pj-form-group">
+                            <label>
+                                <span>Target Project</span>
+                                <select name="project_id" required data-pj-registration-project>
+                                    <option value="">Select project</option>
+                                    <?php foreach ($projects as $project): ?>
+                                        <option value="<?php echo (int) $project['id']; ?>"
+                                            data-code="<?php echo project_module_h($project['project_code']); ?>">
+                                            <?php echo project_module_h((string) $project['project_name']); ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </label>
+                        </div>
+
+                        <div class="pj-form-group">
+                            <label>
+                                <span>Parameter Purpose</span>
+                                <select data-pj-param-purpose>
+                                    <option value="Testing">Option A: Testing Parameters (Metric-based)</option>
+                                    <option value="Registration" selected>Option B: Registration Demographics (Word-based)
+                                    </option>
+                                </select>
+                            </label>
+                        </div>
+
+                        <div data-pj-registration-selection-box>
+                            <div class="pj-note" style="margin-bottom: 1rem;">
+                                Predefined Demographics:
+                            </div>
+                            <div class="pj-parameter-selection-grid"
+                                style="max-height: 350px; overflow-y: auto; border: 1px solid var(--pj-border); padding: 1rem; border-radius: 0.5rem; background: var(--pj-bg-subtle); display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 0.5rem;">
+                                <?php foreach (project_module_get_registration_parameters() as $param): ?>
+                                    <label class="pj-selection-item"
+                                        style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.85rem; cursor: pointer;">
+                                        <input type="checkbox" data-pj-predefined-check
+                                            value="<?php echo project_module_h($param); ?>">
+                                        <span><?php echo project_module_h($param); ?></span>
+                                    </label>
+                                <?php endforeach; ?>
+                            </div>
+
+                            <div class="pj-form-group"
+                                style="margin-top: 1.5rem; border-top: 1px solid var(--pj-border); padding-top: 1rem;">
+                                <label>
+                                    <span>Add Custom Parameter</span>
+                                    <div style="display: flex; gap: 0.5rem;">
+                                        <input type="text" id="pj-custom-param-input" placeholder="e.g. Favorite Color"
+                                            class="pj-input">
+                                        <button type="button" class="pj-btn pj-btn--secondary"
+                                            id="pj-add-custom-param-btn">Add</button>
+                                    </div>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Right Panel: Preview & Link -->
+                    <div class="pj-card pj-card--nested" style="display: flex; flex-direction: column;">
+                        <div class="pj-card-head">
+                            <h3>Chosen Parameters & Link</h3>
+                            <p>Live preview of your registration form configuration.</p>
+                        </div>
+
+                        <div class="pj-preview-scroll-box" id="pj-chosen-parameters-container"
+                            style="flex: 1; min-height: 300px; max-height: 500px; overflow-y: auto; border: 1px solid var(--pj-border); border-radius: 0.5rem; padding: 1rem; background: #fff; margin-bottom: 1.5rem;">
+                            <div class="pj-empty-state" style="text-align: center; color: #64748b; padding: 3rem 0;">
+                                <p>No parameters selected yet.</p>
+                            </div>
+                        </div>
+
+                        <div class="pj-link-engine"
+                            style="margin-top: auto; padding-top: 1.5rem; border-top: 1px solid var(--pj-border);">
+                            <button type="button" class="pj-btn pj-btn--primary pj-btn--full" id="pj-generate-save-btn"
+                                disabled>
+                                Generate & Save Registration Link
+                            </button>
+
+                            <div id="pj-generated-link-area" hidden
+                                style="margin-top: 1.5rem; padding: 1rem; background: var(--pj-bg-success-subtle); border-radius: 0.5rem; border: 1px solid var(--pj-success);">
+                                <label>
+                                    <span>Public Registration URL</span>
+                                    <input type="text" readonly class="pj-input" id="pj-final-registration-url">
+                                </label>
+                                <div style="display: flex; gap: 0.5rem; margin-top: 0.75rem;">
+                                    <button type="button" class="pj-btn pj-btn--sm" id="pj-copy-link-btn">Copy Link</button>
+                                    <a href="#" target="_blank" class="pj-btn pj-btn--sm pj-btn--ghost"
+                                        id="pj-test-link-btn">Test Link</a>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div style="margin-top: 2rem;">
+                    <h3>Active Configuration</h3>
+                    <div id="pj-active-params-table-container">
+                        <?php foreach ($projectCards as $card): ?>
+                            <div class="pj-tree-card pj-active-config-card"
+                                data-project-id="<?php echo (int) $card['project']['id']; ?>" hidden>
+                                <div class="pj-tree-head">
+                                    <h4><?php echo project_module_h($card['project']['project_name']); ?> Parameters</h4>
+                                    <?php
+                                    $hasReg = false;
+                                    foreach ($card['parameters'] as $p) {
+                                        if (($p['parameter_purpose'] ?? '') === 'Registration') {
+                                            $hasReg = true;
+                                            break;
+                                        }
+                                    }
+                                    if ($hasReg):
+                                        $regUrl = rtrim(PROJECT_MODULE_BASE_URL, '/') . '/register_athlete.php?project_code=' . urlencode($card['project']['project_code']);
+                                        ?>
+                                        <div class="pj-reg-link-display"
+                                            style="margin-left: auto; display: flex; align-items: center; gap: 0.75rem;">
+                                            <span style="font-size: 0.8rem; font-weight: bold; color: var(--pj-success);">🔗
+                                                Registration Link:</span>
+                                            <code
+                                                style="background: #f1f5f9; padding: 0.25rem 0.5rem; border-radius: 0.25rem; font-size: 0.85rem; color: #334155; border: 1px solid #e2e8f0; max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"
+                                                title="<?php echo project_module_h($regUrl); ?>"><?php echo project_module_h($regUrl); ?></code>
+                                            <button type="button" class="pj-btn pj-btn--sm pj-btn--subtle"
+                                                onclick="navigator.clipboard.writeText('<?php echo addslashes($regUrl); ?>').then(() => alert('Link copied!'))">Copy</button>
+                                        </div>
+                                    <?php endif; ?>
+                                </div>
+                                <div class="pj-table-wrap">
+                                    <table class="pj-table">
+                                        <thead>
+                                            <tr>
+                                                <th>Label</th>
+                                                <th>Type</th>
+                                                <th>Purpose</th>
+                                                <th>Mandatory</th>
+                                                <th>Actions</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <?php foreach ($card['parameters'] as $p): ?>
+                                                <tr>
+                                                    <td colspan="5" style="padding: 0;">
+                                                        <form data-pj-form
+                                                            data-endpoint="<?php echo project_module_h($base . '/pl_handler.php'); ?>"
+                                                            data-refresh="#pj-pl-module" style="display: contents;">
+                                                            <input type="hidden" name="action" value="update_parameter">
+                                                            <input type="hidden" name="parameter_id"
+                                                                value="<?php echo (int) $p['id']; ?>">
+                                                            <div
+                                                                style="display: grid; grid-template-columns: 1fr 120px 140px 100px 100px; align-items: center; padding: 0.5rem 1rem; gap: 0.5rem;">
+                                                                <input type="text" name="parameter_label"
+                                                                    value="<?php echo project_module_h($p['parameter_label']); ?>"
+                                                                    class="pj-input pj-input--sm">
+                                                                <select name="parameter_type" class="pj-input pj-input--sm">
+                                                                    <option value="number" <?php echo $p['parameter_type'] === 'number' ? 'selected' : ''; ?>>Number
+                                                                    </option>
+                                                                    <option value="text" <?php echo $p['parameter_type'] === 'text' ? 'selected' : ''; ?>>Text</option>
+                                                                    <option value="select" <?php echo $p['parameter_type'] === 'select' ? 'selected' : ''; ?>>Select
+                                                                    </option>
+                                                                </select>
+                                                                <select name="parameter_purpose" class="pj-input pj-input--sm">
+                                                                    <option value="Testing" <?php echo ($p['parameter_purpose'] ?? '') === 'Testing' ? 'selected' : ''; ?>>Testing</option>
+                                                                    <option value="Registration" <?php echo ($p['parameter_purpose'] ?? '') === 'Registration' ? 'selected' : ''; ?>>Registration
+                                                                    </option>
+                                                                </select>
+                                                                <label style="display: flex; justify-content: center;">
+                                                                    <input type="checkbox" name="is_required" value="1" <?php echo (int) ($p['is_required'] ?? 0) === 1 ? 'checked' : ''; ?>>
+                                                                </label>
+                                                                <div style="display: flex; gap: 0.25rem;">
+                                                                    <button type="submit" class="pj-btn pj-btn--sm pj-btn--icon"
+                                                                        title="Save">💾</button>
+                                                                    <button type="button"
+                                                                        class="pj-btn pj-btn--sm pj-btn--danger pj-btn--icon"
+                                                                        data-pj-delete-param data-id="<?php echo (int) $p['id']; ?>"
+                                                                        title="Delete">🗑</button>
+                                                                </div>
+                                                            </div>
+                                                        </form>
+                                                    </td>
+                                                </tr>
+                                            <?php endforeach; ?>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        <?php endforeach; ?>
                     </div>
                 </div>
             </div>
@@ -518,11 +517,11 @@ try {
                                     <select name="subgroup_id" required>
                                         <option value="">Select feeder subgroup</option>
                                         <?php foreach ($projects as $project): ?>
-                                                <?php foreach (project_module_fetch_feeder_subgroups($pdo, (int) $project['id']) as $feeder): ?>
-                                                        <option value="<?php echo (int) $feeder['id']; ?>">
-                                                            <?php echo project_module_h($project['project_name'] . ' / ' . $feeder['subgroup_name']); ?>
-                                                        </option>
-                                                <?php endforeach; ?>
+                                            <?php foreach (project_module_fetch_feeder_subgroups($pdo, (int) $project['id']) as $feeder): ?>
+                                                <option value="<?php echo (int) $feeder['id']; ?>">
+                                                    <?php echo project_module_h($project['project_name'] . ' / ' . $feeder['subgroup_name']); ?>
+                                                </option>
+                                            <?php endforeach; ?>
                                         <?php endforeach; ?>
                                     </select>
                                 </label>
@@ -531,9 +530,9 @@ try {
                                     <select name="user_id" required>
                                         <option value="">Select staff</option>
                                         <?php foreach ($staffUsers as $user): ?>
-                                                <option value="<?php echo (int) $user['id']; ?>">
-                                                    <?php echo project_module_h($user['username'] . ' [' . $user['role'] . ']'); ?>
-                                                </option>
+                                            <option value="<?php echo (int) $user['id']; ?>">
+                                                <?php echo project_module_h($user['username'] . ' [' . $user['role'] . ']'); ?>
+                                            </option>
                                         <?php endforeach; ?>
                                     </select>
                                 </label>
@@ -564,11 +563,11 @@ try {
                             }
                             ?>
                             <?php foreach ($athletes as $athlete): ?>
-                                    <div
-                                        class="pj-athlete-card <?php echo $athlete['status_flag'] === 'Complete' ? 'pj-athlete-card--green' : 'pj-athlete-card--red'; ?>">
-                                        <strong><?php echo project_module_h($athlete['athlete_name']); ?></strong>
-                                        <span><?php echo project_module_h($athlete['project_name']); ?></span>
-                                    </div>
+                                <div
+                                    class="pj-athlete-card <?php echo $athlete['status_flag'] === 'Complete' ? 'pj-athlete-card--green' : 'pj-athlete-card--red'; ?>">
+                                    <strong><?php echo project_module_h($athlete['athlete_name']); ?></strong>
+                                    <span><?php echo project_module_h($athlete['project_name']); ?></span>
+                                </div>
                             <?php endforeach; ?>
                         </div>
                     </div>
@@ -588,79 +587,93 @@ try {
                 // Re-fetch projects to be absolutely sure we have the context
                 $myProjects = project_module_fetch_projects($pdo, $currentUserId);
                 if (!$myProjects): ?>
-                        <div class="pj-empty">No projects assigned as Lead.</div>
+                    <div class="pj-empty">No projects assigned as Lead.</div>
                 <?php else: ?>
-                        <?php foreach ($myProjects as $p): ?>
-                                <div class="pj-card pj-card--nested" style="margin-bottom: 2rem; border-left: 4px solid #3b82f6;">
-                                    <div class="pj-card-head">
-                                        <h4 style="margin:0;"><?php echo project_module_h($p['project_name']); ?> Submissions</h4>
-                                    </div>
-                                    <div class="pj-table-wrap" style="margin-top: 1rem;">
-                                        <table class="pj-table">
-                                            <thead>
+                    <?php foreach ($myProjects as $p): ?>
+                        <div class="pj-card pj-card--nested" style="margin-bottom: 2rem; border-left: 4px solid #3b82f6;">
+                            <div class="pj-card-head">
+                                <h4 style="margin:0;"><?php echo project_module_h($p['project_name']); ?> Submissions</h4>
+                            </div>
+                            <div class="pj-table-wrap" style="margin-top: 1rem;">
+                                <table class="pj-table">
+                                    <thead>
+                                        <?php
+                                        try {
+                                            // Fetch dynamic registration parameters for this project
+                                            $stmt = $pdo->prepare("SELECT parameter_key, parameter_label FROM project_testing_parameters WHERE project_id = ? AND parameter_purpose = 'Registration' ORDER BY id ASC");
+                                            $stmt->execute([(int) $p['id']]);
+                                            $regParams = $stmt->fetchAll();
+                                            ?>
+                                            <tr>
+                                                <th>ID</th>
+                                                <th>Date</th>
                                                 <?php
-                                                try {
-                                                    // Fetch dynamic registration parameters for this project
-                                                    $stmt = $pdo->prepare("SELECT parameter_key, parameter_label FROM project_testing_parameters WHERE project_id = ? AND parameter_purpose = 'Registration' ORDER BY id ASC");
-                                                    $stmt->execute([(int) $p['id']]);
-                                                    $regParams = $stmt->fetchAll();
-                                                    ?>
-                                                        <tr>
-                                                            <th>ID</th>
-                                                            <th>Date</th>
-                                                            <th>Athlete Name</th>
-                                                            <th>Group</th>
-                                                            <?php foreach ($regParams as $rp): ?>
-                                                                    <th><?php echo project_module_h($rp['parameter_label']); ?></th>
-                                                            <?php endforeach; ?>
-                                                        </tr>
-                                                    </thead>
-                                                    <tbody>
-                                                        <?php
-                                                        $registrations = project_module_fetch_registrations($pdo, (int) $p['id']);
-                                                        if (!$registrations): ?>
-                                                                <tr>
-                                                                    <td colspan="<?php echo 4 + count($regParams); ?>" class="pj-empty">No registrations yet for
-                                                                        this project.</td>
-                                                                </tr>
-                                                        <?php else:
-                                                            foreach ($registrations as $reg):
-                                                                $payload = json_decode((string) ($reg['captured_payload'] ?? '{}'), true);
-                                                                ?>
-                                                                        <tr>
-                                                                            <td style="font-weight: 800; color: #1e40af; font-family: monospace;">
-                                                                                <?php echo project_module_h($reg['athlete_id_code'] ?? 'N/A'); ?>
-                                                                            </td>
-                                                                            <td style="white-space: nowrap; font-size: 0.8rem;">
-                                                                                <?php echo date('d M, H:i', strtotime($reg['captured_at'] ?? 'now')); ?>
-                                                                            </td>
-                                                                            <td style="font-weight: 700;">
-                                                                                <?php echo project_module_h($reg['athlete_name'] ?? 'Unknown'); ?>
-                                                                            </td>
-                                                                            <td>
-                                                                                <span class="pj-badge pj-badge--subtle">
-                                                                                    <?php echo project_module_h(($reg['subgroup_name'] ?? '') ?: 'General'); ?>
-                                                                                </span>
-                                                                            </td>
-                                                                            <?php foreach ($regParams as $rp):
-                                                                                $val = $payload[$rp['parameter_key']] ?? $payload[str_replace(' ', '_', strtolower($rp['parameter_label']))] ?? '';
-                                                                                ?>
-                                                                                    <td style="font-size: 0.85rem;">
-                                                                                        <?php echo project_module_h((string) $val); ?>
-                                                                                    </td>
-                                                                            <?php endforeach; ?>
-                                                                        </tr>
-                                                                <?php endforeach;
-                                                        endif;
-                                                } catch (Throwable $err) {
-                                                    echo '<tr><td colspan="10" style="color:red; padding: 1rem;">Error: ' . project_module_h($err->getMessage()) . '</td></tr>';
+                                                // Only show default name column if not provided as a parameter
+                                                $hasNameInParams = false;
+                                                foreach ($regParams as $rp) {
+                                                    if (str_contains(strtolower($rp['parameter_label']), 'name')) {
+                                                        $hasNameInParams = true;
+                                                        break;
+                                                    }
                                                 }
-                                                ?>
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                </div>
-                        <?php endforeach; ?>
+                                                if (!$hasNameInParams): ?>
+                                                    <th>Athlete Name</th>
+                                                <?php endif; ?>
+                                                <th>Group</th>
+                                                <?php foreach ($regParams as $rp): ?>
+                                                    <th><?php echo project_module_h($rp['parameter_label']); ?></th>
+                                                <?php endforeach; ?>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <?php
+                                            $registrations = project_module_fetch_registrations($pdo, (int) $p['id']);
+                                            if (!$registrations): ?>
+                                                <tr>
+                                                    <td colspan="<?php echo 4 + count($regParams); ?>" class="pj-empty">No registrations yet
+                                                        for
+                                                        this project.</td>
+                                                </tr>
+                                            <?php else:
+                                                foreach ($registrations as $reg):
+                                                    $payload = json_decode((string) ($reg['captured_payload'] ?? '{}'), true);
+                                                    ?>
+                                                    <tr>
+                                                        <td style="font-weight: 800; color: #1e40af; font-family: monospace;">
+                                                            <?php echo project_module_h($reg['athlete_id_code'] ?? 'N/A'); ?>
+                                                        </td>
+                                                        <td style="white-space: nowrap; font-size: 0.8rem;">
+                                                            <?php echo date('d M, H:i', strtotime($reg['captured_at'] ?? 'now')); ?>
+                                                        </td>
+                                                        <?php if (!$hasNameInParams): ?>
+                                                            <td style="font-weight: 700;">
+                                                                <?php echo project_module_h($reg['athlete_name'] ?? 'Unknown'); ?>
+                                                            </td>
+                                                        <?php endif; ?>
+                                                        <td>
+                                                            <span class="pj-badge pj-badge--subtle">
+                                                                <?php echo project_module_h(($reg['subgroup_name'] ?? '') ?: 'General'); ?>
+                                                            </span>
+                                                        </td>
+                                                        <?php foreach ($regParams as $rp):
+                                                            $val = $payload[$rp['parameter_key']] ?? $payload[str_replace(' ', '_', strtolower($rp['parameter_label']))] ?? '';
+                                                            ?>
+                                                            <td style="font-size: 0.85rem;">
+                                                                <?php echo project_module_h((string) $val); ?>
+                                                            </td>
+                                                        <?php endforeach; ?>
+                                                    </tr>
+                                                <?php endforeach;
+                                            endif;
+                                        } catch (Throwable $err) {
+                                            echo '<tr><td colspan="10" style="color:red; padding: 1rem;">Error: ' . project_module_h($err->getMessage()) . '</td></tr>';
+                                        }
+                                        ?>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    <?php endforeach; ?>
                 <?php endif; ?>
             </div>
 
@@ -670,26 +683,25 @@ try {
                     <h3>Project Sign Off</h3>
                     <p>Finalize the project once data review is complete.</p>
                 </div>
-                <form class="pj-form" data-pj-form data-endpoint="<?php echo project_module_h($base . '/pl_handler.php'); ?>"
-                    data-refresh="#pj-pl-module">
+                <form class="pj-form" data-pj-form
+                    data-endpoint="<?php echo project_module_h($base . '/pl_handler.php'); ?>" data-refresh="#pj-pl-module">
                     <input type="hidden" name="action" value="sign_off_project">
                     <label>
                         <span>Project</span>
                         <select name="project_id" required>
                             <option value="">Select project</option>
                             <?php foreach ($projects as $project): ?>
-                                    <option value="<?php echo (int) $project['id']; ?>">
-                                        <?php echo project_module_h($project['project_name']); ?>
-                                    </option>
+                                <option value="<?php echo (int) $project['id']; ?>">
+                                    <?php echo project_module_h($project['project_name']); ?>
+                                </option>
                             <?php endforeach; ?>
                         </select>
                     </label>
                     <button type="submit" class="pj-btn pj-btn--secondary">Sign Off Project</button>
                 </form>
             </div>
-            </div>
-        </section>
-        <?php
+    </section>
+    <?php
 } catch (Throwable $e) {
     echo '<section class="pj-shell"><div class="pj-alert pj-alert--danger">' . project_module_h($e->getMessage()) . '</div></section>';
 }
