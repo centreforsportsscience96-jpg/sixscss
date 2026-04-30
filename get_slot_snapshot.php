@@ -144,12 +144,26 @@ if ($dr) {
 }
 
 $specialist_rows = [];
-$st = $conn->query("SELECT s.staff_id, s.full_name, u.department_id FROM staff s LEFT JOIN users u ON u.id = s.user_id WHERE s.role IN ('Specialist','Department Head') ORDER BY s.full_name");
+$map_ids = [];
+if ($department_id > 0) {
+    // Get all staff mapped to this department (either primary or secondary)
+    $mq = $conn->query("SELECT user_id FROM user_department_mapping WHERE department_id = $department_id");
+    if ($mq) {
+        while ($mr = $mq->fetch_assoc()) $map_ids[] = (int)$mr['user_id'];
+    }
+}
+
+$st = $conn->query("SELECT s.staff_id, s.full_name, u.department_id, u.id AS user_id FROM staff s LEFT JOIN users u ON u.id = s.user_id WHERE s.role IN ('Specialist','Department Head') ORDER BY s.full_name");
 if ($st) {
     while ($row = $st->fetch_assoc()) {
-        $dept_id = (int)($row['department_id'] ?? 0);
-        if ($department_id > 0 && $dept_id > 0 && $dept_id !== $department_id) {
-            continue;
+        $u_dept_id = (int)($row['department_id'] ?? 0);
+        $u_id = (int)($row['user_id'] ?? 0);
+        
+        if ($department_id > 0) {
+            // Include if primary matches OR if user_id is in mapping table for this dept
+            if ($u_dept_id !== $department_id && !in_array($u_id, $map_ids, true)) {
+                continue;
+            }
         }
         $specialist_rows[] = $row;
     }
@@ -178,11 +192,12 @@ foreach ($specialist_rows as $row) {
     } elseif (!$buffer_ok) {
         $reason = 'Busy — ' . $buf['reason'];
     }
+    $disp_dept_id = ($department_id > 0) ? $department_id : (int)($row['department_id'] ?? 0);
     $specialists[] = [
         'staff_id' => $sid,
         'full_name' => $row['full_name'] ?: ('Staff #' . $sid),
-        'department_id' => (int)($row['department_id'] ?? 0),
-        'department_name' => $departments[(int)($row['department_id'] ?? 0)] ?? '',
+        'department_id' => $disp_dept_id,
+        'department_name' => $departments[$disp_dept_id] ?? '',
         'is_busy' => $is_busy,
         'busy_reason' => $reason,
         'buffer_rule' => $buffer_ok ? '' : ($buf['rule'] ?? ''),

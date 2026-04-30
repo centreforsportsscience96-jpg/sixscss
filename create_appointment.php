@@ -87,7 +87,7 @@ if ($duration_mins <= 0) {
 $end_dt = date('Y-m-d H:i:s', strtotime($start_dt . ' +' . $duration_mins . ' minutes'));
 $end_ts = strtotime($end_dt);
 
-function has_staff_conflict($conn, $staff_id, $start_dt, $end_dt) {
+function has_staff_conflict(mysqli $conn, int $staff_id, string $start_dt, string $end_dt) {
     $busy_windows = [];
 
     $stmt_app = $conn->prepare("SELECT start_time, end_time, 'Appointment' AS source_label FROM appointments WHERE staff_id = ? AND status != 'Cancelled' AND start_time < ? AND end_time > ?");
