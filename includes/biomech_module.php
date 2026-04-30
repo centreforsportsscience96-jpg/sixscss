@@ -166,6 +166,39 @@ function biomech_ensure_tables(mysqli $conn): void
         INDEX idx_biomech_running_assessment_status (status)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
+    $conn->query("CREATE TABLE IF NOT EXISTS biomech_benchmarks (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        test_name VARCHAR(180) NOT NULL,
+        category VARCHAR(100) NOT NULL,
+        sub_category VARCHAR(120) NULL,
+        min_age INT NULL,
+        max_age INT NULL,
+        gender ENUM('All','Male','Female') NOT NULL DEFAULT 'All',
+        direction ENUM('higher_better','lower_better','within_range') NOT NULL DEFAULT 'higher_better',
+        excellent_min DECIMAL(12,3) NULL,
+        excellent_max DECIMAL(12,3) NULL,
+        excellent_label VARCHAR(80) NULL,
+        good_min DECIMAL(12,3) NULL,
+        good_max DECIMAL(12,3) NULL,
+        good_label VARCHAR(80) NULL,
+        average_min DECIMAL(12,3) NULL,
+        average_max DECIMAL(12,3) NULL,
+        average_label VARCHAR(80) NULL,
+        poor_label VARCHAR(80) NULL,
+        interpretation_excellent TEXT NULL,
+        interpretation_good TEXT NULL,
+        interpretation_average TEXT NULL,
+        interpretation_poor TEXT NULL,
+        unit VARCHAR(40) NULL,
+        reference_source VARCHAR(255) NULL,
+        is_active TINYINT(1) NOT NULL DEFAULT 1,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        INDEX idx_biomech_benchmark_category (category),
+        INDEX idx_biomech_benchmark_test (test_name),
+        INDEX idx_biomech_benchmark_active (is_active)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
     biomech_ensure_columns($conn, 'biomech_test_catalog', [
         'parameter_group' => 'VARCHAR(100) NULL',
         'unit' => 'VARCHAR(40) NULL',
@@ -229,6 +262,34 @@ function biomech_ensure_tables(mysqli $conn): void
         'created_at' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
         'updated_at' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP',
     ]);
+    biomech_ensure_columns($conn, 'biomech_benchmarks', [
+        'test_name' => 'VARCHAR(180) NOT NULL',
+        'category' => 'VARCHAR(100) NOT NULL',
+        'sub_category' => 'VARCHAR(120) NULL',
+        'min_age' => 'INT NULL',
+        'max_age' => 'INT NULL',
+        'gender' => "ENUM('All','Male','Female') NOT NULL DEFAULT 'All'",
+        'direction' => "ENUM('higher_better','lower_better','within_range') NOT NULL DEFAULT 'higher_better'",
+        'excellent_min' => 'DECIMAL(12,3) NULL',
+        'excellent_max' => 'DECIMAL(12,3) NULL',
+        'excellent_label' => 'VARCHAR(80) NULL',
+        'good_min' => 'DECIMAL(12,3) NULL',
+        'good_max' => 'DECIMAL(12,3) NULL',
+        'good_label' => 'VARCHAR(80) NULL',
+        'average_min' => 'DECIMAL(12,3) NULL',
+        'average_max' => 'DECIMAL(12,3) NULL',
+        'average_label' => 'VARCHAR(80) NULL',
+        'poor_label' => 'VARCHAR(80) NULL',
+        'interpretation_excellent' => 'TEXT NULL',
+        'interpretation_good' => 'TEXT NULL',
+        'interpretation_average' => 'TEXT NULL',
+        'interpretation_poor' => 'TEXT NULL',
+        'unit' => 'VARCHAR(40) NULL',
+        'reference_source' => 'VARCHAR(255) NULL',
+        'is_active' => 'TINYINT(1) NOT NULL DEFAULT 1',
+        'created_at' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+        'updated_at' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP',
+    ]);
 
     foreach (['biomech_test_catalog', 'biomech_session_data', 'biomech_assessment_values'] as $table) {
         $safe_table = preg_replace('/[^A-Za-z0-9_]/', '', $table);
@@ -270,6 +331,14 @@ function biomech_seed_catalog(mysqli $conn): void
     if (!$st) {
         return;
     }
+    $existing_body_fat = $conn->query("SELECT 1 FROM biomech_test_catalog WHERE category='Anthropometry' AND test_name='Body Fat %' LIMIT 1");
+    if ($existing_body_fat && $existing_body_fat->num_rows === 0) {
+        @$conn->query("UPDATE biomech_test_catalog SET test_name='Body Fat %' WHERE category='Anthropometry' AND test_name='Body fat'");
+    } else {
+        @$conn->query("DELETE FROM biomech_test_catalog WHERE category='Anthropometry' AND test_name='Body fat'");
+    }
+    @$conn->query("DELETE FROM biomech_test_catalog WHERE category='Anthropometry' AND test_name IN ('Height / Weight / Body composition', 'Height / Weight / Body Composition', 'Height/Weight/Body composition', 'Height/Weight/Body Composition')");
+
     foreach ($seed as $row) {
         [$cat, $test, $type, $group, $unit, $aggregation, $min, $max, $required] = $row;
         $required = (int)$required;
@@ -306,7 +375,10 @@ function biomech_catalog_seed_rows(): array
         ['History & Demographics', 'Injury History', 'Single', 'Medical', '', 'NONE', null, null, 0],
         ['Anthropometry', 'Height', 'Single', 'Anthropometry', 'cm', 'NONE', 40, 260, 1],
         ['Anthropometry', 'Weight', 'Single', 'Anthropometry', 'kg', 'NONE', 10, 250, 1],
-        ['Anthropometry', 'Body fat', 'Single', 'Anthropometry', '%', 'NONE', 1, 70, 0],
+        ['Anthropometry', 'BMI', 'Single', 'Anthropometry', 'kg/m2', 'NONE', 10, 60, 0],
+        ['Anthropometry', 'Body Fat %', 'Single', 'Anthropometry', '%', 'NONE', 1, 70, 0],
+        ['Anthropometry', 'Body Water %', 'Single', 'Anthropometry', '%', 'NONE', 20, 80, 0],
+        ['Anthropometry', 'Bone Mass', 'Single', 'Anthropometry', 'kg', 'NONE', 0, 20, 0],
         ['Anthropometry', 'Arm length', 'Single', 'Anthropometry', 'cm', 'NONE', 10, 120, 0],
         ['Anthropometry', 'Forearm length', 'Single', 'Anthropometry', 'cm', 'NONE', 5, 80, 0],
         ['Anthropometry', 'Hand length', 'Single', 'Anthropometry', 'cm', 'NONE', 5, 35, 0],

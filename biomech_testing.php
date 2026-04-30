@@ -634,6 +634,12 @@ while ($rs && ($r = $rs->fetch_assoc())) {
 }
 $sv->close();
 
+$benchmark_rows = [];
+$br = $conn->query("SELECT category, test_name, min_age, max_age, gender, direction, excellent_min, excellent_max, excellent_label, good_min, good_max, good_label, average_min, average_max, average_label, poor_label, interpretation_excellent, interpretation_good, interpretation_average, interpretation_poor, unit, reference_source FROM biomech_benchmarks WHERE is_active = 1 ORDER BY category, test_name, COALESCE(min_age, 0)");
+while ($br && ($r = $br->fetch_assoc())) {
+    $benchmark_rows[] = $r;
+}
+
 $history_cases = [];
 $hq = $conn->prepare(
     "SELECT bc.id, bc.status, bc.created_at, bc.updated_at, "
@@ -1109,6 +1115,9 @@ $biomech_view_prefix = ($biomech_script_dir === '' || $biomech_script_dir === '.
 <script>
 const catalog = <?php echo json_encode($catalog, JSON_UNESCAPED_UNICODE); ?>;
 const saved = <?php echo json_encode($saved, JSON_UNESCAPED_UNICODE); ?>;
+const BENCHMARK_ROWS = <?php echo json_encode($benchmark_rows, JSON_UNESCAPED_UNICODE); ?>;
+const ATHLETE_DOB = <?php echo json_encode((string)($ath['dob'] ?? '')); ?>;
+const ATHLETE_AGE = <?php echo json_encode($demographic_defaults['age']); ?>;
 const caseId = <?php echo (int)$case_id; ?>;
 const CATEGORY_ORDER = ['History & Demographics','Anthropometry','Posture','Mobility & Flexibility','Balance','Power','Strength','Speed','Agility','Endurance','Movement Analysis'];
 const FPI6_TEST_NAME = 'Foot Posture Index (FPI-6)';
@@ -1175,6 +1184,190 @@ CATEGORY_ORDER.forEach(c=>{ if(byCat[c]) { const o=document.createElement('optio
 function cleanNumber(v) {
   const n = parseFloat(String(v || '').replace(/,/g, ''));
   return Number.isFinite(n) ? n : null;
+}
+
+function normalizeBenchmarkName(name) {
+  return String(name || '')
+    .toLowerCase()
+    .replace(/\([^)]*\)/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function athleteAgeYears() {
+  const direct = parseInt(String(ATHLETE_AGE || '').replace(/[^\d-]/g, ''), 10);
+  if (Number.isFinite(direct) && direct > 0) return direct;
+  if (!ATHLETE_DOB) return null;
+  const dob = new Date(ATHLETE_DOB);
+  if (Number.isNaN(dob.getTime())) return null;
+  const today = new Date();
+  let age = today.getFullYear() - dob.getFullYear();
+  const monthDelta = today.getMonth() - dob.getMonth();
+  if (monthDelta < 0 || (monthDelta === 0 && today.getDate() < dob.getDate())) age--;
+  return age > 0 ? age : null;
+}
+
+const benchmarkIndex = BENCHMARK_ROWS.reduce((acc, row) => {
+  const key = normalizeBenchmarkName(row.test_name);
+  if (!acc[key]) acc[key] = [];
+  acc[key].push(row);
+  return acc;
+}, {});
+
+function findBenchmarkRows(testName) {
+  const key = normalizeBenchmarkName(testName);
+  if (benchmarkIndex[key]) return benchmarkIndex[key];
+  const aliases = {
+    'height weight body composition': ['height', 'weight', 'bmi', 'body fat', 'body water', 'bone mass'],
+    'body composition': ['bmi', 'body fat', 'body water', 'bone mass'],
+    'body fat': ['body fat'],
+    'body fat percentage': ['body fat'],
+    'reactive strength index': ['reactive strength index', 'rsi'],
+    'rsi': ['reactive strength index', 'rsi']
+  };
+  if (aliases[key]) {
+    for (const alias of aliases[key]) {
+      const aliasKey = normalizeBenchmarkName(alias);
+      if (benchmarkIndex[aliasKey]) return benchmarkIndex[aliasKey];
+    }
+  }
+  const compactKey = key.replace(/\s+/g, '');
+  const matchedKey = Object.keys(benchmarkIndex).find(k => {
+    const compact = k.replace(/\s+/g, '');
+    return compact === compactKey || compact.includes(compactKey) || compactKey.includes(compact);
+  });
+  return matchedKey ? benchmarkIndex[matchedKey] : [];
+}
+
+function pickBenchmarkRow(testName) {
+  const rows = findBenchmarkRows(testName);
+  if (!rows.length) return null;
+  const age = athleteAgeYears();
+  if (age !== null) {
+    const exact = rows.find(row => {
+      const minAge = row.min_age === null || row.min_age === '' ? null : parseInt(row.min_age, 10);
+      const maxAge = row.max_age === null || row.max_age === '' ? null : parseInt(row.max_age, 10);
+      if (minAge === null && maxAge === null) return false;
+      if (minAge !== null && age < minAge) return false;
+      if (maxAge !== null && age > maxAge) return false;
+      return true;
+    });
+    if (exact) return exact;
+  }
+  return rows.find(row => (row.min_age === null || row.min_age === '') && (row.max_age === null || row.max_age === '')) || rows[0];
+}
+
+function parseBenchmarkLabel(label, direction) {
+  const raw = String(label || '').trim();
+  if (!raw || raw === '-') return null;
+  const clean = raw
+    .replace(/[\u2013\u2014]/g, '-')
+    .replace(/\u2265/g, '>=')
+    .replace(/\u2264/g, '<=')
+    .replace(/\s+/g, ' ');
+  const nums = (clean.match(/-?\d+(?:\.\d+)?/g) || []).map(Number);
+
+  if (/\bor\b/i.test(clean) && nums.length >= 2) {
+    return { type: 'outside', low: nums[0], high: nums[1], raw };
+  }
+  if (/^>=|^>/.test(clean) && nums.length) return { type: 'min', min: nums[0], raw };
+  if (/^<=|^</.test(clean) && nums.length) return { type: 'max', max: nums[0], raw };
+  if (nums.length >= 2) return { type: 'range', min: Math.min(nums[0], nums[1]), max: Math.max(nums[0], nums[1]), raw };
+  if (nums.length === 1) {
+    if (direction === 'lower_better') return { type: 'max', max: nums[0], raw };
+    if (direction === 'within_range') return { type: 'range', min: nums[0], max: nums[0], raw };
+    return { type: 'min', min: nums[0], raw };
+  }
+  return null;
+}
+function valueMatchesRule(value, rule) {
+  if (!rule) return false;
+  if (rule.type === 'min') return value >= rule.min;
+  if (rule.type === 'max') return value <= rule.max;
+  if (rule.type === 'range') return value >= rule.min && value <= rule.max;
+  if (rule.type === 'outside') return value < rule.low || value >= rule.high;
+  return false;
+}
+
+function benchmarkRuleText(row, gradeKey) {
+  const label = row[gradeKey + '_label'];
+  if (label) return label;
+  const minRaw = row[gradeKey + '_min'];
+  const maxRaw = row[gradeKey + '_max'];
+  const hasMin = minRaw !== null && minRaw !== '';
+  const hasMax = maxRaw !== null && maxRaw !== '';
+  const min = hasMin ? Number(minRaw) : null;
+  const max = hasMax ? Number(maxRaw) : null;
+  if (hasMin && hasMax) return `${min} - ${max}`;
+  if (hasMin && row.direction !== 'lower_better') return `>= ${min}`;
+  if (hasMax) return `<= ${max}`;
+  return '';
+}
+
+function gradeValue(testName, rawValue) {
+  const value = cleanNumber(rawValue);
+  if (value === null) return null;
+  const row = pickBenchmarkRow(testName);
+  if (!row) return null;
+  const direction = row.direction || 'higher_better';
+  const grades = [
+    ['Excellent', benchmarkRuleText(row, 'excellent'), 'excellent', row.interpretation_excellent],
+    ['Good', benchmarkRuleText(row, 'good'), 'good', row.interpretation_good],
+    ['Average', benchmarkRuleText(row, 'average'), 'average', row.interpretation_average],
+    ['Poor', row.poor_label || '', 'poor', row.interpretation_poor]
+  ];
+
+  for (const [label, display, key, interpretation] of grades) {
+    const rule = parseBenchmarkLabel(display, direction);
+    if (valueMatchesRule(value, rule)) {
+      return { grade: label, key, benchmark: row, ruleText: display || '', interpretation: interpretation || '' };
+    }
+  }
+  return { grade: 'Poor', key: 'poor', benchmark: row, ruleText: row.poor_label || 'Outside benchmark', interpretation: row.interpretation_poor || '' };
+}
+
+function gradeClass(key) {
+  if (key === 'excellent') return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+  if (key === 'good') return 'bg-blue-50 text-blue-700 border-blue-200';
+  if (key === 'average') return 'bg-amber-50 text-amber-700 border-amber-200';
+  if (key === 'poor') return 'bg-rose-50 text-rose-700 border-rose-200';
+  return 'bg-slate-50 text-slate-400 border-slate-200';
+}
+
+function inputGradeClass(key) {
+  if (key === 'excellent') return 'bg-emerald-50 border-emerald-300 text-emerald-900';
+  if (key === 'good') return 'bg-blue-50 border-blue-300 text-blue-900';
+  if (key === 'average') return 'bg-amber-50 border-amber-300 text-amber-900';
+  if (key === 'poor') return 'bg-rose-50 border-rose-300 text-rose-900';
+  return '';
+}
+
+function resetInputGrade(input) {
+  input.classList.remove(
+    'bg-emerald-50', 'border-emerald-300', 'text-emerald-900',
+    'bg-blue-50', 'border-blue-300', 'text-blue-900',
+    'bg-amber-50', 'border-amber-300', 'text-amber-900',
+    'bg-rose-50', 'border-rose-300', 'text-rose-900'
+  );
+}
+
+function setBadge(badge, result, emptyText) {
+  if (!badge) return;
+  badge.className = 'mt-1 inline-flex items-center rounded-full border px-2.5 py-1 text-[10px] font-black uppercase tracking-wider ' + (result ? gradeClass(result.key) : 'bg-slate-50 text-slate-400 border-slate-200');
+  badge.textContent = result ? `${result.grade}${result.ruleText ? ' / ' + result.ruleText : ''}` : emptyText;
+  badge.title = result && result.interpretation ? result.interpretation : '';
+  const interpretationEl = document.querySelector(`[data-grade-interpretation-for="${badge.id}"]`);
+  if (interpretationEl) {
+    interpretationEl.textContent = result && result.interpretation ? result.interpretation : '';
+  }
+}
+
+function applyBenchmarkGrade(input, testName, badgeId) {
+  resetInputGrade(input);
+  const result = gradeValue(testName, input.value);
+  if (result) input.classList.add(...inputGradeClass(result.key).split(' '));
+  setBadge(document.getElementById(badgeId), result, 'Awaiting grade');
+  return result;
 }
 
 function calcFinal(values, aggregation) {
@@ -1316,13 +1509,17 @@ function rowHtmlDynamic(t){
     <div class="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-6 gap-4">
       ${[1,2,3,4,5,6].map(i => `<div class="space-y-1.5" data-trial-slot="${t.id}" data-trial-index="${i}" ${i > trialCount ? 'style="display:none"' : ''}>
         <label class="text-[10px] font-bold text-slate-400 uppercase ml-1">${isFpi6 ? escHtml(FPI6_CRITERIA[i - 1]) : 'Trial ' + i}${unit && !isFpi6 ? ' (' + escHtml(unit) + ')' : ''}</label>
-        <input type="${numericType}" inputmode="${inputMode}" step="any" ${min} ${max} data-trial-input="${t.id}" name="trial_${i}[${t.id}]" value="${escAttr(s['trial_' + i + '_value']||'')}" placeholder="${isFpi6 ? '-2 to +2' : '0.00'}" class="w-full rounded-2xl border-slate-200 bg-slate-50 px-4 py-3 text-sm font-bold focus:bg-white focus:ring-4 focus:ring-blue-500/10 transition outline-none">
+        <input type="${numericType}" inputmode="${inputMode}" step="any" ${min} ${max} data-trial-input="${t.id}" data-test-name="${escAttr(t.test_name)}" data-grade-badge-id="grade_${t.id}_${i}" name="trial_${i}[${t.id}]" value="${escAttr(s['trial_' + i + '_value']||'')}" placeholder="${isFpi6 ? '-2 to +2' : '0.00'}" class="w-full rounded-2xl border-slate-200 bg-slate-50 px-4 py-3 text-sm font-bold focus:bg-white focus:ring-4 focus:ring-blue-500/10 transition outline-none">
+        <span id="grade_${t.id}_${i}" class="mt-1 inline-flex items-center rounded-full border px-2.5 py-1 text-[10px] font-black uppercase tracking-wider bg-slate-50 text-slate-400 border-slate-200">Awaiting grade</span>
+        <p data-grade-interpretation-for="grade_${t.id}_${i}" class="mt-1 text-[10px] font-semibold text-slate-400 leading-snug"></p>
       </div>`).join('')}
     </div>` : `
     <div class="grid grid-cols-1 gap-4">
       <div class="space-y-1.5">
         <label class="text-[10px] font-bold text-slate-400 uppercase ml-1">${isFileOnly ? 'Observation / Summary' : 'Value'}${unit ? ' (' + escHtml(unit) + ')' : ''}</label>
-        ${isFileOnly ? `<textarea data-trial-input="${t.id}" name="trial_1[${t.id}]" rows="3" placeholder="Add observational input or paste extracted text..." class="w-full rounded-2xl border-slate-200 bg-slate-50 px-4 py-3 text-sm font-medium focus:bg-white focus:ring-4 focus:ring-blue-500/10 transition outline-none resize-none">${escHtml(s.trial_1_value||'')}</textarea>` : `<input type="${numericType}" inputmode="${inputMode}" step="any" ${min} ${max} data-trial-input="${t.id}" name="trial_1[${t.id}]" value="${escAttr(s.trial_1_value||'')}" placeholder="${unit ? 'Enter ' + escAttr(unit) : 'Enter value'}" class="w-full rounded-2xl border-slate-200 bg-slate-50 px-4 py-3 text-sm font-bold focus:bg-white focus:ring-4 focus:ring-blue-500/10 transition outline-none">`}
+        ${isFileOnly ? `<textarea data-trial-input="${t.id}" data-test-name="${escAttr(t.test_name)}" data-grade-badge-id="grade_${t.id}_1" name="trial_1[${t.id}]" rows="3" placeholder="Add observational input or paste extracted text..." class="w-full rounded-2xl border-slate-200 bg-slate-50 px-4 py-3 text-sm font-medium focus:bg-white focus:ring-4 focus:ring-blue-500/10 transition outline-none resize-none">${escHtml(s.trial_1_value||'')}</textarea>` : `<input type="${numericType}" inputmode="${inputMode}" step="any" ${min} ${max} data-trial-input="${t.id}" data-test-name="${escAttr(t.test_name)}" data-grade-badge-id="grade_${t.id}_1" name="trial_1[${t.id}]" value="${escAttr(s.trial_1_value||'')}" placeholder="${unit ? 'Enter ' + escAttr(unit) : 'Enter value'}" class="w-full rounded-2xl border-slate-200 bg-slate-50 px-4 py-3 text-sm font-bold focus:bg-white focus:ring-4 focus:ring-blue-500/10 transition outline-none">`}
+        <span id="grade_${t.id}_1" class="mt-1 inline-flex items-center rounded-full border px-2.5 py-1 text-[10px] font-black uppercase tracking-wider bg-slate-50 text-slate-400 border-slate-200">Awaiting grade</span>
+        <p data-grade-interpretation-for="grade_${t.id}_1" class="mt-1 text-[10px] font-semibold text-slate-400 leading-snug"></p>
         <input type="hidden" name="trial_count[${t.id}]" value="1">
         <input type="hidden" name="aggregation_method[${t.id}]" value="${escAttr(aggregation)}">
         <input type="hidden" name="trial_2[${t.id}]" value="">
@@ -1344,6 +1541,8 @@ function rowHtmlDynamic(t){
        <div class="text-right min-w-[120px]">
          <p class="text-[10px] font-black uppercase tracking-widest text-slate-400">${aggregationLabel(aggregation)}</p>
          <p class="text-lg font-black text-[#0a192f]"><span id="final_${t.id}">${escHtml(finalValue)}</span>${unit ? ' <span class="text-xs text-slate-400">' + escHtml(unit) + '</span>' : ''}</p>
+         <span id="grade_final_${t.id}" class="mt-1 inline-flex items-center rounded-full border px-2.5 py-1 text-[10px] font-black uppercase tracking-wider bg-slate-50 text-slate-400 border-slate-200">Awaiting grade</span>
+         <p data-grade-interpretation-for="grade_final_${t.id}" class="mt-1 text-[10px] font-semibold text-slate-400 leading-snug"></p>
          ${isFpi6 ? `<span id="foot_type_${t.id}" class="mt-1 inline-flex items-center rounded-full border px-2.5 py-1 text-[10px] font-black uppercase tracking-wider ${escAttr(footType.className)}">${escHtml(footType.label)}</span>` : ''}
        </div>
     </div>
@@ -1409,6 +1608,16 @@ function bindCalculation(t) {
     const method = isFpi6 ? 'sum' : (aggregationSelect ? aggregationSelect.value : (t.aggregation_method || 'mean'));
     const finalValue = calcFinal(inputs.slice(0, trialCount).map(input => input.value), method);
     finalEl.textContent = finalValue;
+    inputs.forEach((input, index) => {
+      const idx = index + 1;
+      if (index < trialCount && String(input.value || '').trim() !== '') {
+        applyBenchmarkGrade(input, t.test_name, input.getAttribute('data-grade-badge-id') || `grade_${t.id}_${idx}`);
+      } else {
+        resetInputGrade(input);
+        setBadge(document.getElementById(input.getAttribute('data-grade-badge-id') || `grade_${t.id}_${idx}`), null, 'Awaiting grade');
+      }
+    });
+    setBadge(document.getElementById('grade_final_' + t.id), gradeValue(t.test_name, finalValue), 'No benchmark');
     if (footTypeEl && String(t.test_name || '').includes('FPI-6')) {
       const meta = footTypeMeta(finalValue);
       footTypeEl.textContent = meta.label;
