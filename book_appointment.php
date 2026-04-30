@@ -287,10 +287,10 @@ if (!$can_skip_package_requirement && $tbl_pp && $tbl_pp->num_rows > 0 && $credi
 
 $conn->begin_transaction();
 try {
-    $dept_id = ($requested_department_id > 0 && dept_session_staff_is_mapped_to_department($conn, $staff_id, $requested_department_id))
-        ? $requested_department_id
-        : 0;
-    if ($dept_id <= 0) {
+    $dept_id = 0;
+    if ($requested_department_id > 0) {
+        $dept_id = $requested_department_id;
+    } else {
         $rd = $conn->prepare("SELECT allotted_department_id FROM registrations WHERE id = ? LIMIT 1");
         if ($rd) {
             $rd->bind_param("i", $registration_id);
@@ -298,19 +298,21 @@ try {
             $rr = $rd->get_result()->fetch_assoc();
             $rd->close();
             $reg_dept_id = (int) ($rr['allotted_department_id'] ?? 0);
-            if ($reg_dept_id > 0 && dept_session_staff_is_mapped_to_department($conn, $staff_id, $reg_dept_id)) {
+            if ($reg_dept_id > 0) {
                 $dept_id = $reg_dept_id;
             }
         }
     }
-    $ud = $conn->prepare("SELECT u.department_id FROM users u INNER JOIN staff s ON s.user_id = u.id WHERE s.staff_id = ? LIMIT 1");
-    if ($dept_id <= 0 && $ud) {
-        $ud->bind_param("i", $staff_id);
-        $ud->execute();
-        $ur = $ud->get_result()->fetch_assoc();
-        $ud->close();
-        if ($ur && !empty($ur['department_id'])) {
-            $dept_id = (int)$ur['department_id'];
+    if ($dept_id <= 0) {
+        $ud = $conn->prepare("SELECT u.department_id FROM users u INNER JOIN staff s ON s.user_id = u.id WHERE s.staff_id = ? LIMIT 1");
+        if ($ud) {
+            $ud->bind_param("i", $staff_id);
+            $ud->execute();
+            $ur = $ud->get_result()->fetch_assoc();
+            $ud->close();
+            if ($ur && !empty($ur['department_id'])) {
+                $dept_id = (int)$ur['department_id'];
+            }
         }
     }
 
