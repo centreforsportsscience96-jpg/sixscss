@@ -231,8 +231,10 @@
 }
 
 .pj-tab-panel.is-active {
-    display: grid;
+    display: grid !important;
     gap: 20px;
+    visibility: visible !important;
+    opacity: 1 !important;
 }
 
 .pj-access-panel {

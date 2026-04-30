@@ -364,6 +364,249 @@
         });
     }
 
+    function bindPLParameters(container) {
+        if (!container || container.dataset.pjPLBound === '1') return;
+        container.dataset.pjPLBound = '1';
+
+        if (!container.pjState) {
+            container.pjState = {
+                chosenParams: []
+            };
+        }
+        var state = container.pjState;
+
+        var projectSelect = container.querySelector('[data-pj-registration-project]');
+        var previewBox = container.querySelector('#pj-chosen-parameters-container');
+        var generateBtn = container.querySelector('#pj-generate-save-btn');
+        var customInput = container.querySelector('#pj-custom-param-input');
+        var linkArea = container.querySelector('#pj-generated-link-area');
+        var endpoint = container.dataset.endpoint || 'pl_handler.php';
+
+        function updatePreview() {
+            var hasParams = state.chosenParams.length > 0;
+            if (!hasParams) {
+                previewBox.innerHTML = '<div class="pj-empty-state" style="text-align: center; color: #64748b; padding: 3rem 0;"><p>No parameters selected yet.</p></div>';
+                generateBtn.disabled = true;
+            } else {
+                generateBtn.disabled = false;
+                previewBox.innerHTML = '';
+                state.chosenParams.forEach(function (param, index) {
+                    var card = document.createElement('div');
+                    card.className = 'pj-mini-card';
+                    card.style = 'background: #f8fafc; border: 1px solid var(--pj-border); border-radius: 0.5rem; padding: 0.75rem; margin-bottom: 0.5rem; display: flex; align-items: center; gap: 0.75rem;';
+                    card.innerHTML = `
+                        <input type="text" class="pj-input pj-input--sm" value="${param.label}" style="flex: 1;" data-index="${index}" data-pj-card-label>
+                        <label style="display: flex; align-items: center; gap: 0.25rem; font-size: 0.8rem; white-space: nowrap; cursor: pointer;">
+                            <input type="checkbox" ${param.required ? 'checked' : ''} data-index="${index}" data-pj-card-required>
+                            Mandatory
+                        </label>
+                        <button type="button" class="pj-btn pj-btn--sm pj-btn--danger pj-btn--icon" data-index="${index}" data-pj-card-remove title="Remove">✕</button>
+                    `;
+                    previewBox.appendChild(card);
+                });
+            }
+
+            // LINK VISIBILITY: Show the link area if a project is selected and has parameters (assuming it's saved if we fetched it)
+            var projectId = projectSelect.value;
+            if (projectId && hasParams) {
+                var projectCode = projectSelect.selectedOptions[0].getAttribute('data-code');
+                var pathParts = window.location.pathname.split('/');
+                pathParts.pop();
+                var baseUrl = window.location.origin + pathParts.join('/');
+                if (!baseUrl.endsWith('/project_module')) {
+                    baseUrl = baseUrl.replace(/\/$/, '') + '/project_module';
+                }
+                var regUrl = baseUrl + '/register_athlete.php?project_code=' + encodeURIComponent(projectCode);
+
+                container.querySelector('#pj-final-registration-url').value = regUrl;
+                container.querySelector('#pj-test-link-btn').href = regUrl;
+                linkArea.hidden = false;
+            } else {
+                linkArea.hidden = true;
+                if (generateBtn) {
+                    generateBtn.disabled = !hasParams;
+                    generateBtn.textContent = 'Generate & Save Registration Link';
+                }
+            }
+
+            // REAL-TIME SYNC: Update the bottom "Active Configuration" table visibility
+            var projectId = projectSelect.value;
+            if (projectId) {
+                var activeConfigCard = container.querySelector(`.pj-active-config-card[data-project-id="${projectId}"]`);
+                if (activeConfigCard) {
+                    activeConfigCard.querySelectorAll('tbody tr').forEach(row => {
+                        var labelInput = row.querySelector('input[name="parameter_label"]');
+                        if (labelInput) {
+                            var isSelected = state.chosenParams.some(p => p.label === labelInput.value);
+                            if (isSelected) {
+                                row.style.background = 'rgba(16, 185, 129, 0.1)';
+                                var purposeSelect = row.querySelector('select[name="parameter_purpose"]');
+                                if (purposeSelect) purposeSelect.value = 'Registration';
+                            } else {
+                                row.style.background = '';
+                            }
+                        }
+                    });
+                }
+            }
+        }
+
+        function togglePredefined(label, checked) {
+            if (checked) {
+                if (!state.chosenParams.some(p => p.label === label)) {
+                    state.chosenParams.push({ label: label, required: false, predefined: true });
+                }
+            } else {
+                state.chosenParams = state.chosenParams.filter(p => p.label !== label);
+            }
+            updatePreview();
+        }
+
+        container.addEventListener('change', function (e) {
+            var check = e.target.closest('[data-pj-predefined-check]');
+            if (check) {
+                togglePredefined(check.value, check.checked);
+                return;
+            }
+
+            var cardLabel = e.target.closest('[data-pj-card-label]');
+            if (cardLabel) {
+                var idx = parseInt(cardLabel.dataset.index, 10);
+                if (state.chosenParams[idx]) state.chosenParams[idx].label = cardLabel.value;
+                return;
+            }
+
+            var cardReq = e.target.closest('[data-pj-card-required]');
+            if (cardReq) {
+                var idx = parseInt(cardReq.dataset.index, 10);
+                if (state.chosenParams[idx]) state.chosenParams[idx].required = cardReq.checked;
+                return;
+            }
+
+            if (e.target === projectSelect) {
+                var projectId = projectSelect.value;
+                container.querySelectorAll('.pj-active-config-card').forEach(function (card) {
+                    card.hidden = card.dataset.projectId !== projectId;
+                });
+
+                if (projectId) {
+                    fetch(endpoint + '?action=get_project_config&project_id=' + projectId)
+                        .then(r => r.json())
+                        .then(data => {
+                            if (data.ok) {
+                                state.chosenParams = data.config;
+                                // Update checkboxes on the left
+                                container.querySelectorAll('[data-pj-predefined-check]').forEach(check => {
+                                    check.checked = state.chosenParams.some(p => p.label === check.value && p.predefined);
+                                });
+                                updatePreview();
+                            }
+                        });
+                } else {
+                    state.chosenParams = [];
+                    container.querySelectorAll('[data-pj-predefined-check]').forEach(check => check.checked = false);
+                    updatePreview();
+                }
+            }
+        });
+
+        container.addEventListener('click', async function (e) {
+            var addCustomBtn = e.target.closest('#pj-add-custom-param-btn');
+            if (addCustomBtn) {
+                var val = customInput.value.trim();
+                if (val) {
+                    state.chosenParams.push({ label: val, required: false, predefined: false });
+                    customInput.value = '';
+                    updatePreview();
+                }
+                return;
+            }
+
+            var removeBtn = e.target.closest('[data-pj-card-remove]');
+            if (removeBtn) {
+                var idx = parseInt(removeBtn.dataset.index, 10);
+                var param = state.chosenParams[idx];
+                if (param) {
+                    if (param.predefined) {
+                        var check = container.querySelector(`[data-pj-predefined-check][value="${param.label}"]`);
+                        if (check) check.checked = false;
+                    }
+                    state.chosenParams.splice(idx, 1);
+                    updatePreview();
+                }
+                return;
+            }
+
+            var saveBtn = e.target.closest('#pj-generate-save-btn');
+            if (saveBtn) {
+                var projectId = projectSelect.value;
+                if (!projectId) { alert('Select a project first.'); return; }
+
+                var payload = new FormData();
+                payload.append('action', 'save_registration_config');
+                payload.append('project_id', projectId);
+                payload.append('params_json', JSON.stringify(state.chosenParams));
+
+                saveBtn.disabled = true;
+                saveBtn.textContent = 'Saving...';
+
+                try {
+                    var resp = await fetch(endpoint, {
+                        method: 'POST',
+                        body: payload,
+                        headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                    });
+                    var data = await resp.json();
+                    if (data.ok) {
+                        // Lockdown UI
+                        container.querySelectorAll('input, select, button').forEach(el => {
+                            if (!el.closest('#pj-generated-link-area')) el.disabled = true;
+                        });
+
+                        var projectCode = projectSelect.selectedOptions[0].getAttribute('data-code');
+                        var pathParts = window.location.pathname.split('/');
+                        pathParts.pop(); // remove current script
+                        var baseUrl = window.location.origin + pathParts.join('/');
+                        if (!baseUrl.endsWith('/project_module')) {
+                            baseUrl = baseUrl.replace(/\/$/, '') + '/project_module';
+                        }
+                        var regUrl = baseUrl + '/register_athlete.php?project_code=' + encodeURIComponent(projectCode);
+
+                        container.querySelector('#pj-final-registration-url').value = regUrl;
+                        container.querySelector('#pj-test-link-btn').href = regUrl;
+                        linkArea.hidden = false;
+                        saveBtn.textContent = 'Configuration Locked & Saved';
+
+                        // Refresh the bottom table and other parts of the UI
+                        setTimeout(() => {
+                            refreshContainer('#pj-pl-module', 'pj-pl-parameters');
+                        }, 500);
+                    } else {
+                        alert(data.message);
+                        saveBtn.disabled = false;
+                        saveBtn.textContent = 'Generate & Save Registration Link';
+                    }
+                } catch (err) {
+                    alert('Server error saving configuration.');
+                    saveBtn.disabled = false;
+                }
+                return;
+            }
+
+            if (e.target.closest('#pj-copy-link-btn')) {
+                var urlInput = container.querySelector('#pj-final-registration-url');
+                urlInput.select();
+                document.execCommand('copy');
+                alert('Link copied!');
+            }
+        });
+
+        // AUTO-LOAD: If a project is already selected, load its config
+        if (projectSelect && projectSelect.value) {
+            projectSelect.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+    }
+
     function initInteractive(scope) {
         var root = scope || document;
         root.querySelectorAll('[data-pj-row-builder]').forEach(bindRowBuilder);
@@ -373,6 +616,7 @@
         root.querySelectorAll('.pj-shell').forEach(bindUserFilter);
         root.querySelectorAll('[data-pj-tabs]').forEach(bindTabs);
         root.querySelectorAll('[data-pj-tabs]').forEach(bindTableSearch);
+        root.querySelectorAll('#pj-pl-parameters').forEach(bindPLParameters);
     }
 
     document.addEventListener('submit', function (event) {
