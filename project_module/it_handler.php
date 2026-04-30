@@ -21,7 +21,7 @@ try {
         project_module_json(['ok' => false, 'message' => 'Your session has expired. Please log in again.'], 401);
     }
 
-    if (!in_array($action, ['toggle_project_role', 'delete_project'], true)) {
+    if (!in_array($action, ['toggle_project_role', 'delete_project', 'clear_access_log', 'clear_inactive_roles'], true)) {
         project_module_json(['ok' => false, 'message' => 'Invalid action.'], 400);
     }
 
@@ -31,7 +31,19 @@ try {
             project_module_json(['ok' => false, 'message' => 'Project ID required for deletion.'], 422);
         }
         project_module_delete_project($pdo, $projectId);
-        project_module_json(['ok' => true, 'message' => 'Project deleted successfully. Data has been wiped across all dashboards.']);
+        project_module_json(['ok' => true, 'message' => 'Project deleted successfully. Data has been wiped across all dashboards. Entry moved to History.']);
+    }
+
+    if ($action === 'clear_access_log') {
+        $logId = (int) ($_POST['log_id'] ?? 0);
+        project_module_clear_access_log($pdo, $logId);
+        $msg = $logId > 0 ? 'Log entry cleared.' : 'All historical logs cleared.';
+        project_module_json(['ok' => true, 'message' => $msg]);
+    }
+
+    if ($action === 'clear_inactive_roles') {
+        $count = project_module_clear_inactive_roles($pdo);
+        project_module_json(['ok' => true, 'message' => "Purged $count inactive 'No active projects found' entries from the registry."]);
     }
 
     $userId = (int) ($_POST['user_id'] ?? 0);
@@ -56,6 +68,14 @@ try {
     $targetUser = $userStmt->fetch();
     if (!$targetUser) {
         project_module_json(['ok' => false, 'message' => 'That user record could not be found.'], 404);
+    }
+
+    $excludedRoles = ['Interns', 'Intern', 'Coach', 'Visitors', 'Visitor', 'Director', 'Athlete', 'Athletes'];
+    if ($isActive === 1 && in_array($targetUser['role'], $excludedRoles, true)) {
+        project_module_json([
+            'ok' => false,
+            'message' => 'Users with role "' . $targetUser['role'] . '" cannot be assigned Project Manager or Project Lead access.'
+        ], 422);
     }
 
     project_module_set_role_active($pdo, $userId, $roleCode, $isActive, $currentUserId);

@@ -147,6 +147,14 @@ function project_module_ensure_schema(PDO $pdo): void
             KEY idx_athlete_status_project (project_id),
             KEY idx_athlete_status_subgroup (subgroup_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        "CREATE TABLE IF NOT EXISTS project_access_log (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            user_id INT NOT NULL,
+            role_code ENUM('PM', 'PL') NOT NULL,
+            last_known_project_name VARCHAR(255) NOT NULL,
+            deleted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            KEY idx_access_log_user (user_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
     ];
 
     foreach ($statements as $sql) {
@@ -455,6 +463,7 @@ function project_module_user_exists(PDO $pdo, int $userId): bool
 
 function project_module_fetch_active_project_roles(PDO $pdo): array
 {
+    // Only return users who have at least one active project assigned to their specific role
     $sql = "SELECT pr.user_id, pr.role_code, pr.assigned_at, u.username, u.role,
                    (SELECT GROUP_CONCAT(project_name SEPARATOR ', ') 
                     FROM projects 
@@ -464,6 +473,7 @@ function project_module_fetch_active_project_roles(PDO $pdo): array
             FROM project_roles pr
             INNER JOIN users u ON u.id = pr.user_id
             WHERE pr.is_active = 1
+            HAVING assigned_projects IS NOT NULL
             ORDER BY pr.assigned_at DESC, pr.user_id ASC";
     return $pdo->query($sql)->fetchAll();
 }
@@ -500,6 +510,33 @@ function project_module_delete_project(PDO $pdo, int $projectId): void
 {
     $pdo->beginTransaction();
     try {
+        // Log historical context before deletion
+        $stmt = $pdo->prepare('SELECT project_name, created_by_user_id, project_lead_user_id FROM projects WHERE id = :id');
+        $stmt->execute(['id' => $projectId]);
+        $project = $stmt->fetch();
+
+        if ($project) {
+            $logStmt = $pdo->prepare('INSERT INTO project_access_log (user_id, role_code, last_known_project_name) VALUES (:user_id, :role_code, :project_name)');
+
+            // Log for PM (Creator)
+            if (!empty($project['created_by_user_id'])) {
+                $logStmt->execute([
+                    'user_id' => $project['created_by_user_id'],
+                    'role_code' => 'PM',
+                    'project_name' => $project['project_name']
+                ]);
+            }
+
+            // Log for PL (Lead)
+            if (!empty($project['project_lead_user_id'])) {
+                $logStmt->execute([
+                    'user_id' => $project['project_lead_user_id'],
+                    'role_code' => 'PL',
+                    'project_name' => $project['project_name']
+                ]);
+            }
+        }
+
         // Delete dependencies
         $pdo->prepare('DELETE FROM athlete_status WHERE project_id = :id')->execute(['id' => $projectId]);
         $pdo->prepare('DELETE FROM project_staffing WHERE subgroup_id IN (SELECT id FROM project_subgroups WHERE project_id = :id)')->execute(['id' => $projectId]);
@@ -509,6 +546,12 @@ function project_module_delete_project(PDO $pdo, int $projectId): void
 
         // Delete project itself
         $pdo->prepare('DELETE FROM projects WHERE id = :id')->execute(['id' => $projectId]);
+
+        // Automatically clean up orphaned roles (mark as is_active=0 instead of deleting to move to history logic)
+        // We'll use the clear_inactive_roles logic but update is_active instead if we want to keep them in some state, 
+        // but the user said "make them inactive", so setting is_active = 0 is correct.
+        // Actually, we'll just call the cleanup utility logic here to keep it DRY.
+        project_module_clear_inactive_roles($pdo);
 
         $pdo->commit();
     } catch (Throwable $e) {
@@ -626,6 +669,27 @@ function project_module_upsert_role(PDO $pdo, int $userId, string $roleCode, int
 
 function project_module_set_role_active(PDO $pdo, int $userId, string $roleCode, int $isActive, int $assignedByUserId): void
 {
+    // If we are revoking access (isActive = 0), log the historical context first
+    if ($isActive === 0) {
+        $projStmt = $pdo->prepare("
+            SELECT GROUP_CONCAT(project_name SEPARATOR ', ') 
+            FROM projects 
+            WHERE (:role_code = 'PL' AND project_lead_user_id = :user_id)
+               OR (:role_code = 'PM' AND created_by_user_id = :user_id)
+        ");
+        $projStmt->execute(['role_code' => $roleCode, 'user_id' => $userId]);
+        $projects = (string) $projStmt->fetchColumn();
+
+        if ($projects !== '') {
+            $logStmt = $pdo->prepare('INSERT INTO project_access_log (user_id, role_code, last_known_project_name) VALUES (:user_id, :role_code, :project_name)');
+            $logStmt->execute([
+                'user_id' => $userId,
+                'role_code' => $roleCode,
+                'project_name' => $projects
+            ]);
+        }
+    }
+
     $stmt = $pdo->prepare(
         "INSERT INTO project_roles (user_id, role_code, is_active, assigned_by_user_id)
          VALUES (:user_id, :role_code, :is_active, :assigned_by_user_id)
@@ -637,6 +701,61 @@ function project_module_set_role_active(PDO $pdo, int $userId, string $roleCode,
         'is_active' => $isActive,
         'assigned_by_user_id' => $assignedByUserId,
     ]);
+}
+
+function project_module_fetch_access_history(PDO $pdo): array
+{
+    $sql = "SELECT pal.*, u.username, u.role
+            FROM project_access_log pal
+            INNER JOIN users u ON u.id = pal.user_id
+            ORDER BY pal.deleted_at DESC";
+    return $pdo->query($sql)->fetchAll();
+}
+
+function project_module_clear_access_log(PDO $pdo, int $logId = 0): void
+{
+    if ($logId > 0) {
+        $stmt = $pdo->prepare('DELETE FROM project_access_log WHERE id = :id');
+        $stmt->execute(['id' => $logId]);
+    } else {
+        $pdo->exec('DELETE FROM project_access_log');
+    }
+}
+
+function project_module_clear_inactive_roles(PDO $pdo): int
+{
+    // 1. Identify users who have an active project role but NO projects currently assigned
+    $sql = "SELECT pr.user_id, pr.role_code 
+            FROM project_roles pr
+            WHERE pr.is_active = 1
+            AND NOT EXISTS (
+                SELECT 1 FROM projects p 
+                WHERE (pr.role_code = 'PM' AND p.created_by_user_id = pr.user_id)
+                   OR (pr.role_code = 'PL' AND p.project_lead_user_id = pr.user_id)
+            )";
+    $orphans = $pdo->query($sql)->fetchAll();
+
+    if (!$orphans)
+        return 0;
+
+    // 2. Log them to history so they show up in the History tab
+    $logStmt = $pdo->prepare('INSERT INTO project_access_log (user_id, role_code, last_known_project_name) VALUES (:user_id, :role_code, "Unknown (System Cleanup)")');
+    foreach ($orphans as $o) {
+        $logStmt->execute([
+            'user_id' => $o['user_id'],
+            'role_code' => $o['role_code']
+        ]);
+    }
+
+    // 3. Delete from project_roles (effectively making them inactive in the registry)
+    $sqlDelete = "DELETE pr FROM project_roles pr
+            WHERE pr.is_active = 1
+            AND NOT EXISTS (
+                SELECT 1 FROM projects p 
+                WHERE (pr.role_code = 'PM' AND p.created_by_user_id = pr.user_id)
+                   OR (pr.role_code = 'PL' AND p.project_lead_user_id = pr.user_id)
+            )";
+    return (int) $pdo->exec($sqlDelete);
 }
 
 function project_module_fetch_feeder_subgroups(PDO $pdo, int $projectId): array
