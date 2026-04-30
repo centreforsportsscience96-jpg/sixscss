@@ -18,6 +18,7 @@ $super_admin_options = [];
 $department_people_options = [];
 $default_hod_user_id = 0;
 $el_balance = 12.00;
+$rh_balance = 2.00;
 $sl_balance = 6.00;
 $leave_policy = [
     'policy_heading' => 'CSSB Consultant Leave Policy',
@@ -27,6 +28,8 @@ $leave_policy = [
     'entitlement_note' => 'Earned gradually: 1 day of EL for every 20 working days completed. Example: 100 working days = 5 days of EL.',
     'earned_leave_days' => 12.00,
     'earned_leave_notice_days' => 7,
+    'restricted_holidays_days' => 2.00,
+    'restricted_holidays_note' => 'Restricted holidays: 2 days per year for any two festivals of choice, excluding declared holidays.',
     'sick_leave_days' => 6.00,
     'sick_leave_requirement' => 'medical certificate mandatory',
     'unpaid_leave_text' => 'otherwise UPL',
@@ -66,14 +69,19 @@ if (!$conn_leave_ui->connect_error) {
     $conn_leave_ui->query("CREATE TABLE IF NOT EXISTS consultant_leave_quotas (
         user_id INT PRIMARY KEY,
         el_balance DECIMAL(5,2) DEFAULT 12.00,
+        rh_balance DECIMAL(5,2) DEFAULT 2.00,
         sl_balance DECIMAL(5,2) DEFAULT 6.00,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
     )");
+    $quotaRhCol = $conn_leave_ui->query("SHOW COLUMNS FROM consultant_leave_quotas LIKE 'rh_balance'");
+    if (!$quotaRhCol || $quotaRhCol->num_rows === 0) {
+        $conn_leave_ui->query("ALTER TABLE consultant_leave_quotas ADD COLUMN rh_balance DECIMAL(5,2) DEFAULT 2.00 AFTER el_balance");
+    }
     $conn_leave_ui->query("CREATE TABLE IF NOT EXISTS consultant_leave_applications (
         id INT AUTO_INCREMENT PRIMARY KEY,
         user_id INT NOT NULL,
         role VARCHAR(50) NOT NULL,
-        leave_type ENUM('EL','SL','UPL') NOT NULL,
+        leave_type ENUM('EL','SL','RH','UPL') NOT NULL,
         start_date DATE NOT NULL,
         end_date DATE NOT NULL,
         no_of_days INT NULL,
@@ -278,9 +286,10 @@ if (!$conn_leave_ui->connect_error) {
     }
     // Fetch balances
     if ($current_user_id > 0) {
-        $q_bal = $conn_leave_ui->query("SELECT el_balance, sl_balance FROM consultant_leave_quotas WHERE user_id = $current_user_id LIMIT 1");
+        $q_bal = $conn_leave_ui->query("SELECT el_balance, rh_balance, sl_balance FROM consultant_leave_quotas WHERE user_id = $current_user_id LIMIT 1");
         if ($q_bal && ($r_bal = $q_bal->fetch_assoc())) {
             $el_balance = (float)$r_bal['el_balance'];
+            $rh_balance = isset($r_bal['rh_balance']) ? (float)$r_bal['rh_balance'] : 2.00;
             $sl_balance = (float)$r_bal['sl_balance'];
         } else {
             $conn_leave_ui->query("INSERT IGNORE INTO consultant_leave_quotas (user_id) VALUES ($current_user_id)");
@@ -308,6 +317,8 @@ $working_days_per_leave_day = max(1, (int)($leave_policy['working_days_per_leave
 $entitlement_note = (string)($leave_policy['entitlement_note'] ?? 'Earned gradually: 1 day of EL for every 20 working days completed. Example: 100 working days = 5 days of EL.');
 $earned_leave_days = (float)($leave_policy['earned_leave_days'] ?? $annual_entitlement_days);
 $earned_leave_notice_days = max(0, (int)($leave_policy['earned_leave_notice_days'] ?? 7));
+$restricted_holidays_days = max(0, (float)($leave_policy['restricted_holidays_days'] ?? 2));
+$restricted_holidays_note = (string)($leave_policy['restricted_holidays_note'] ?? 'Restricted holidays: 2 days per year for any two festivals of choice, excluding declared holidays.');
 $sick_leave_days = (float)($leave_policy['sick_leave_days'] ?? 6);
 $sick_leave_requirement = trim((string)($leave_policy['sick_leave_requirement'] ?? 'medical certificate mandatory'));
 $unpaid_leave_text = trim((string)($leave_policy['unpaid_leave_text'] ?? 'otherwise UPL'));
@@ -404,10 +415,12 @@ $unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without
                             <select id="leaveTypeSelect" class="<?php echo $input_class; ?>">
                                 <option value="EL">Earned Leave (EL) – <?php echo htmlspecialchars(rtrim(rtrim(number_format($annual_entitlement_days, 2, '.', ''), '0'), '.')); ?> days/year, earned 1 day per <?php echo (int)$working_days_per_leave_day; ?> working days</option>
                                 <option value="SL">Sick Leave (SL) – <?php echo htmlspecialchars(rtrim(rtrim(number_format($sick_leave_days, 2, '.', ''), '0'), '.')); ?> days/year, <?php echo htmlspecialchars($sick_leave_requirement); ?></option>
+                                <option value="RH">Restricted Holiday (RH) – <?php echo htmlspecialchars(rtrim(rtrim(number_format($restricted_holidays_days, 2, '.', ''), '0'), '.')); ?> days/year, <?php echo htmlspecialchars($restricted_holidays_note); ?></option>
                                 <option value="UPL">Unpaid Leave (UPL)</option>
                             </select>
                             <p id="leaveTypeHintEL" class="text-xs text-amber-400 mt-1">Earned gradually: 1 day for every <?php echo (int)$working_days_per_leave_day; ?> working days. <?php echo (int)$earned_leave_notice_days; ?> days notice required for EL.</p>
                             <p id="leaveTypeHintSL" class="text-xs text-amber-400 mt-1 hidden"><?php echo htmlspecialchars($sick_leave_requirement); ?> You may upload below or submit later via email.</p>
+                            <p id="leaveTypeHintRH" class="text-xs text-amber-400 mt-1 hidden"><?php echo htmlspecialchars($restricted_holidays_note); ?> Use for festival leave only. Declared holidays cannot be selected.</p>
                         </div>
                         <div>
                             <label for="leaveStartDate" class="<?php echo $label_class; ?>">From date <span class="text-red-400">*</span></label>
@@ -525,6 +538,8 @@ $unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without
 
     var elBalance = <?php echo (float)$el_balance; ?>;
     var slBalance = <?php echo (float)$sl_balance; ?>;
+    var rhBalance = <?php echo (float)($rh_balance ?? 2.0); ?>;
+    var elBalanceShown = <?php echo (float)$el_balance; ?>;
 
     function checkBalances() {
         if (!leaveTypeSelect) return;
@@ -535,6 +550,10 @@ $unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without
                 options[i].text += ' (Insufficient balance)';
             }
             if (options[i].value === 'SL' && slBalance <= 0) {
+                options[i].disabled = true;
+                options[i].text += ' (Insufficient balance)';
+            }
+            if (options[i].value === 'RH' && rhBalance <= 0) {
                 options[i].disabled = true;
                 options[i].text += ' (Insufficient balance)';
             }
@@ -595,6 +614,21 @@ $unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without
         }
     }
 
+    function updateLeaveTypeAvailability() {
+        if (!leaveTypeSelect) return;
+        for (var i = 0; i < leaveTypeSelect.options.length; i++) {
+            var opt = leaveTypeSelect.options[i];
+            if (opt.value === 'EL') {
+                opt.disabled = elBalanceShown <= 0;
+                opt.text = 'Earned Leave (EL) – <?php echo htmlspecialchars(rtrim(rtrim(number_format($annual_entitlement_days, 2, '.', ''), '0'), '.')); ?> days/year, earned 1 day per <?php echo (int)$working_days_per_leave_day; ?> working days' + (elBalanceShown <= 0 ? ' (Insufficient balance)' : '');
+            }
+            if (opt.value === 'SL') {
+                opt.disabled = slBalance <= 0;
+                opt.text = 'Sick Leave (SL) – <?php echo htmlspecialchars(rtrim(rtrim(number_format($sick_leave_days, 2, '.', ''), '0'), '.')); ?> days/year, <?php echo htmlspecialchars($sick_leave_requirement); ?>' + (slBalance <= 0 ? ' (Insufficient balance)' : '');
+            }
+        }
+    }
+
     function openApplyModal() {
         updateEarnedLeaveDateConstraint();
         if (leaveApplyModal) leaveApplyModal.classList.remove('hidden');
@@ -620,9 +654,12 @@ $unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without
             if (leaveApplyType) leaveApplyType.value = v;
             if (leaveTypeHintEL) leaveTypeHintEL.classList.toggle('hidden', v !== 'EL');
             if (leaveTypeHintSL) leaveTypeHintSL.classList.toggle('hidden', v !== 'SL');
+            var leaveTypeHintRH = document.getElementById('leaveTypeHintRH');
+            if (leaveTypeHintRH) leaveTypeHintRH.classList.toggle('hidden', v !== 'RH');
             if (medicalCertWrap) medicalCertWrap.classList.toggle('hidden', v !== 'SL');
             updateEarnedLeaveDateConstraint();
             updateNoOfDays();
+            updateLeaveTypeAvailability();
         }
         leaveTypeSelect.addEventListener('change', updateLeaveTypeHints);
         updateLeaveTypeHints();

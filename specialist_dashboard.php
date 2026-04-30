@@ -1638,6 +1638,17 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
             </div>
 
             <div class="flex items-center gap-3">
+                <?php if ($is_biomech_specialist): ?>
+                    <a href="biomech_benchmark_library.php"
+                        class="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-white/80 border border-slate-200 text-slate-600 hover:text-[#005af5] hover:border-blue-200 hover:bg-white transition shadow-sm"
+                        title="Benchmark Library" aria-label="Benchmark Library">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5S19.832 5.477 21 6.253v13C19.832 18.477 18.246 18 16.5 18s-3.332.477-4.5 1.253" />
+                        </svg>
+                        <span class="hidden lg:inline text-xs font-black">Benchmarks</span>
+                    </a>
+                <?php endif; ?>
                 <div class="relative">
                     <button type="button" id="notificationBell"
                         class="p-2 rounded-lg text-slate-500 hover:text-[#005af5] hover:bg-white transition relative"
