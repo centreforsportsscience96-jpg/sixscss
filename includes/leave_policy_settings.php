@@ -21,6 +21,8 @@ if (!function_exists('leave_policy_ensure_table')) {
             carryforward_note TEXT NULL,
             earned_leave_days DECIMAL(5,2) NOT NULL DEFAULT 15.00,
             earned_leave_notice_days INT NOT NULL DEFAULT 7,
+            restricted_holidays_days DECIMAL(5,2) NOT NULL DEFAULT 2.00,
+            restricted_holidays_note TEXT NULL,
             sick_leave_days DECIMAL(5,2) NOT NULL DEFAULT 6.00,
             sick_leave_requirement VARCHAR(255) NOT NULL DEFAULT 'medical certificate mandatory',
             unpaid_leave_text VARCHAR(255) NOT NULL DEFAULT 'otherwise UPL',
@@ -39,6 +41,8 @@ if (!function_exists('leave_policy_ensure_table')) {
             'carryforward_note' => "ALTER TABLE leave_policy_settings ADD COLUMN carryforward_note TEXT NULL AFTER max_carryforward_days",
             'earned_leave_days' => "ALTER TABLE leave_policy_settings ADD COLUMN earned_leave_days DECIMAL(5,2) NOT NULL DEFAULT 15.00 AFTER carryforward_note",
             'earned_leave_notice_days' => "ALTER TABLE leave_policy_settings ADD COLUMN earned_leave_notice_days INT NOT NULL DEFAULT 7 AFTER earned_leave_days",
+            'restricted_holidays_days' => "ALTER TABLE leave_policy_settings ADD COLUMN restricted_holidays_days DECIMAL(5,2) NOT NULL DEFAULT 2.00 AFTER earned_leave_notice_days",
+            'restricted_holidays_note' => "ALTER TABLE leave_policy_settings ADD COLUMN restricted_holidays_note TEXT NULL AFTER restricted_holidays_days",
             'sick_leave_days' => "ALTER TABLE leave_policy_settings ADD COLUMN sick_leave_days DECIMAL(5,2) NOT NULL DEFAULT 6.00 AFTER earned_leave_notice_days",
             'sick_leave_requirement' => "ALTER TABLE leave_policy_settings ADD COLUMN sick_leave_requirement VARCHAR(255) NOT NULL DEFAULT 'medical certificate mandatory' AFTER sick_leave_days",
             'unpaid_leave_text' => "ALTER TABLE leave_policy_settings ADD COLUMN unpaid_leave_text VARCHAR(255) NOT NULL DEFAULT 'otherwise UPL' AFTER sick_leave_requirement",
@@ -54,7 +58,7 @@ if (!function_exists('leave_policy_ensure_table')) {
 
         $res = $conn->query("SELECT id FROM leave_policy_settings ORDER BY id ASC LIMIT 1");
         if (!$res || $res->num_rows === 0) {
-            $stmt = $conn->prepare("INSERT INTO leave_policy_settings (policy_heading, policy_description, annual_entitlement_days, working_days_per_leave_day, entitlement_note, max_carryforward_days, carryforward_note, earned_leave_days, earned_leave_notice_days, sick_leave_days, sick_leave_requirement, unpaid_leave_text, unscheduled_note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            $stmt = $conn->prepare("INSERT INTO leave_policy_settings (policy_heading, policy_description, annual_entitlement_days, working_days_per_leave_day, entitlement_note, max_carryforward_days, carryforward_note, earned_leave_days, earned_leave_notice_days, restricted_holidays_days, restricted_holidays_note, sick_leave_days, sick_leave_requirement, unpaid_leave_text, unscheduled_note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
             if ($stmt) {
                 $heading = 'CSSB Consultant Leave Policy';
                 $description = 'Annual entitlement is 12 days, earned gradually at 1 day for every 20 working days. SL 6 days/year (medical certificate mandatory); otherwise UPL.';
@@ -65,12 +69,14 @@ if (!function_exists('leave_policy_ensure_table')) {
                 $carryforward_note = 'Carry forward: Up to 30 days of unused EL can be carried to the next year. Any unused balance beyond 30 days will be forfeited.';
                 $el_days = 12.00;
                 $el_notice = 7;
+                $rh_days = 2.00;
+                $rh_note = 'Restricted holidays: 2 days per year for any two festivals of choice, excluding declared holidays.';
                 $sl_days = 6.00;
                 $sl_req = 'medical certificate mandatory';
                 $upl_text = 'otherwise UPL';
                 $unscheduled = 'Leave without prior notice (EL) or without medical certificate (SL) is treated as Unpaid Leave (UPL) with payout deduction.';
                 $updatedBy = 0;
-                $stmt->bind_param('ssdisdsididsssss', $heading, $description, $annual_entitlement_days, $working_days_per_leave_day, $entitlement_note, $max_carryforward_days, $carryforward_note, $el_days, $el_notice, $sl_days, $sl_req, $upl_text, $unscheduled);
+                $stmt->bind_param('ssdisdsidissdssss', $heading, $description, $annual_entitlement_days, $working_days_per_leave_day, $entitlement_note, $max_carryforward_days, $carryforward_note, $el_days, $el_notice, $rh_days, $rh_note, $sl_days, $sl_req, $upl_text, $unscheduled);
                 $stmt->execute();
                 $stmt->close();
             }
@@ -92,6 +98,8 @@ if (!function_exists('leave_policy_get_settings')) {
             'carryforward_note' => 'Carry forward: Up to 30 days of unused EL can be carried to the next year. Any unused balance beyond 30 days will be forfeited.',
             'earned_leave_days' => 12.00,
             'earned_leave_notice_days' => 7,
+            'restricted_holidays_days' => 2.00,
+            'restricted_holidays_note' => 'Restricted holidays: 2 days per year for any two festivals of choice, excluding declared holidays.',
             'sick_leave_days' => 6.00,
             'sick_leave_requirement' => 'medical certificate mandatory',
             'unpaid_leave_text' => 'otherwise UPL',
@@ -104,7 +112,7 @@ if (!function_exists('leave_policy_get_settings')) {
         }
 
         leave_policy_ensure_table($conn);
-        $res = $conn->query("SELECT policy_heading, policy_description, annual_entitlement_days, working_days_per_leave_day, entitlement_note, max_carryforward_days, carryforward_note, earned_leave_days, earned_leave_notice_days, sick_leave_days, sick_leave_requirement, unpaid_leave_text, unscheduled_note, updated_by FROM leave_policy_settings ORDER BY id ASC LIMIT 1");
+        $res = $conn->query("SELECT policy_heading, policy_description, annual_entitlement_days, working_days_per_leave_day, entitlement_note, max_carryforward_days, carryforward_note, earned_leave_days, earned_leave_notice_days, restricted_holidays_days, restricted_holidays_note, sick_leave_days, sick_leave_requirement, unpaid_leave_text, unscheduled_note, updated_by FROM leave_policy_settings ORDER BY id ASC LIMIT 1");
         if ($res && ($row = $res->fetch_assoc())) {
             $row['earned_leave_days'] = isset($row['annual_entitlement_days']) ? (float)$row['annual_entitlement_days'] : (float)($row['earned_leave_days'] ?? 12);
             return array_merge($defaults, $row);
@@ -131,6 +139,8 @@ if (!function_exists('leave_policy_save_settings')) {
         $carryforward_note = trim((string)($settings['carryforward_note'] ?? ''));
         $el_days = (float)($settings['earned_leave_days'] ?? $annual_entitlement_days);
         $el_notice = (int)($settings['earned_leave_notice_days'] ?? 7);
+        $rh_days = (float)($settings['restricted_holidays_days'] ?? 2);
+        $rh_note = trim((string)($settings['restricted_holidays_note'] ?? ''));
         $sl_days = (float)($settings['sick_leave_days'] ?? 6);
         $sl_req = trim((string)($settings['sick_leave_requirement'] ?? 'medical certificate mandatory'));
         $upl_text = trim((string)($settings['unpaid_leave_text'] ?? 'otherwise UPL'));
@@ -150,13 +160,13 @@ if (!function_exists('leave_policy_save_settings')) {
         $stmt->close();
 
         if ($existingId > 0) {
-            $stmt = $conn->prepare("UPDATE leave_policy_settings SET policy_heading = ?, policy_description = ?, annual_entitlement_days = ?, working_days_per_leave_day = ?, entitlement_note = ?, max_carryforward_days = ?, carryforward_note = ?, earned_leave_days = ?, earned_leave_notice_days = ?, sick_leave_days = ?, sick_leave_requirement = ?, unpaid_leave_text = ?, unscheduled_note = ?, updated_by = ?, updated_at = NOW() WHERE id = ?");
+            $stmt = $conn->prepare("UPDATE leave_policy_settings SET policy_heading = ?, policy_description = ?, annual_entitlement_days = ?, working_days_per_leave_day = ?, entitlement_note = ?, max_carryforward_days = ?, carryforward_note = ?, earned_leave_days = ?, earned_leave_notice_days = ?, restricted_holidays_days = ?, restricted_holidays_note = ?, sick_leave_days = ?, sick_leave_requirement = ?, unpaid_leave_text = ?, unscheduled_note = ?, updated_by = ?, updated_at = NOW() WHERE id = ?");
             if (!$stmt) return false;
-            $stmt->bind_param('ssdisdsdidsssii', $heading, $description, $annual_entitlement_days, $working_days_per_leave_day, $entitlement_note, $max_carryforward_days, $carryforward_note, $el_days, $el_notice, $sl_days, $sl_req, $upl_text, $unscheduled, $updatedBy, $existingId);
+            $stmt->bind_param('ssdisdsdidisdssii', $heading, $description, $annual_entitlement_days, $working_days_per_leave_day, $entitlement_note, $max_carryforward_days, $carryforward_note, $el_days, $el_notice, $rh_days, $rh_note, $sl_days, $sl_req, $upl_text, $unscheduled, $updatedBy, $existingId);
         } else {
-            $stmt = $conn->prepare("INSERT INTO leave_policy_settings (policy_heading, policy_description, annual_entitlement_days, working_days_per_leave_day, entitlement_note, max_carryforward_days, carryforward_note, earned_leave_days, earned_leave_notice_days, sick_leave_days, sick_leave_requirement, unpaid_leave_text, unscheduled_note, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            $stmt = $conn->prepare("INSERT INTO leave_policy_settings (policy_heading, policy_description, annual_entitlement_days, working_days_per_leave_day, entitlement_note, max_carryforward_days, carryforward_note, earned_leave_days, earned_leave_notice_days, restricted_holidays_days, restricted_holidays_note, sick_leave_days, sick_leave_requirement, unpaid_leave_text, unscheduled_note, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
             if (!$stmt) return false;
-            $stmt->bind_param('ssdisdsdidsssi', $heading, $description, $annual_entitlement_days, $working_days_per_leave_day, $entitlement_note, $max_carryforward_days, $carryforward_note, $el_days, $el_notice, $sl_days, $sl_req, $upl_text, $unscheduled, $updatedBy);
+            $stmt->bind_param('ssdisdsdidisdsss', $heading, $description, $annual_entitlement_days, $working_days_per_leave_day, $entitlement_note, $max_carryforward_days, $carryforward_note, $el_days, $el_notice, $rh_days, $rh_note, $sl_days, $sl_req, $upl_text, $unscheduled, $updatedBy);
         }
 
         $ok = $stmt->execute();
@@ -191,6 +201,7 @@ if (!function_exists('leave_policy_sync_earned_leave_balance')) {
         }
         $workingDaysPerLeaveDay = max(1, (int)($policy['working_days_per_leave_day'] ?? 20));
         $annualEntitlement = max(0.0, (float)($policy['annual_entitlement_days'] ?? ($policy['earned_leave_days'] ?? 12)));
+        $restrictedHolidayDays = max(0.0, (float)($policy['restricted_holidays_days'] ?? 2));
         $maxCarryForwardDays = max(0.0, (float)($policy['max_carryforward_days'] ?? 30));
 
         $resolvedRole = leave_policy_resolve_attendance_role($role);
@@ -268,12 +279,30 @@ if (!function_exists('leave_policy_sync_earned_leave_balance')) {
 
         $balance = max(0.0, (float)$carryForward + (float)$earnedTotal - $usedDays);
 
+        $rhUsedDays = 0.0;
+        $stRhUsed = $conn->prepare("SELECT COALESCE(SUM(COALESCE(no_of_days, 1)), 0) AS used_days FROM consultant_leave_applications WHERE user_id = ? AND role = ? AND leave_type = 'RH' AND status IN ('pending', 'approved') AND start_date BETWEEN ? AND ?");
+        if ($stRhUsed) {
+            $stRhUsed->bind_param('isss', $userId, $resolvedRole, $yearStart, $today);
+            $stRhUsed->execute();
+            $resRhUsed = $stRhUsed->get_result();
+            if ($resRhUsed && ($rowRhUsed = $resRhUsed->fetch_assoc())) {
+                $rhUsedDays = (float)($rowRhUsed['used_days'] ?? 0);
+            }
+            $stRhUsed->close();
+        }
+        $rhBalance = max(0.0, $restrictedHolidayDays - $rhUsedDays);
+
         $conn->query("CREATE TABLE IF NOT EXISTS consultant_leave_quotas (
             user_id INT PRIMARY KEY,
             el_balance DECIMAL(5,2) DEFAULT 12.00,
+            rh_balance DECIMAL(5,2) DEFAULT 2.00,
             sl_balance DECIMAL(5,2) DEFAULT 6.00,
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
         )");
+        $quotaRhCol = $conn->query("SHOW COLUMNS FROM consultant_leave_quotas LIKE 'rh_balance'");
+        if (!$quotaRhCol || $quotaRhCol->num_rows === 0) {
+            $conn->query("ALTER TABLE consultant_leave_quotas ADD COLUMN rh_balance DECIMAL(5,2) DEFAULT 2.00 AFTER el_balance");
+        }
         $up = $conn->prepare("SELECT user_id FROM consultant_leave_quotas WHERE user_id = ? LIMIT 1");
         if ($up) {
             $up->bind_param('i', $userId);
@@ -281,16 +310,16 @@ if (!function_exists('leave_policy_sync_earned_leave_balance')) {
             $exists = $up->get_result();
             $up->close();
             if ($exists && $exists->num_rows > 0) {
-                $stmt = $conn->prepare("UPDATE consultant_leave_quotas SET el_balance = ?, updated_at = NOW() WHERE user_id = ?");
+                $stmt = $conn->prepare("UPDATE consultant_leave_quotas SET el_balance = ?, rh_balance = ?, updated_at = NOW() WHERE user_id = ?");
                 if ($stmt) {
-                    $stmt->bind_param('di', $balance, $userId);
+                    $stmt->bind_param('ddi', $balance, $rhBalance, $userId);
                     $stmt->execute();
                     $stmt->close();
                 }
             } else {
-                $stmt = $conn->prepare("INSERT INTO consultant_leave_quotas (user_id, el_balance, sl_balance) VALUES (?, ?, 6.00)");
+                $stmt = $conn->prepare("INSERT INTO consultant_leave_quotas (user_id, el_balance, rh_balance, sl_balance) VALUES (?, ?, ?, 6.00)");
                 if ($stmt) {
-                    $stmt->bind_param('id', $userId, $balance);
+                    $stmt->bind_param('idd', $userId, $balance, $rhBalance);
                     $stmt->execute();
                     $stmt->close();
                 }
@@ -303,6 +332,7 @@ if (!function_exists('leave_policy_sync_earned_leave_balance')) {
             'used_days' => (float)$usedDays,
             'carry_forward' => (float)$carryForward,
             'balance' => (float)$balance,
+            'restricted_holidays_balance' => (float)$rhBalance,
             'role' => $resolvedRole,
         ];
     }

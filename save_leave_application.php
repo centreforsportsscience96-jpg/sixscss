@@ -34,15 +34,17 @@ if (function_exists('mysqli_report')) {
 $conn->query("SET time_zone = '+05:30'");
 
 require_once __DIR__ . '/includes/leave_policy_settings.php';
+require_once __DIR__ . '/includes/national_holidays.php';
 $leave_policy = leave_policy_get_settings($conn);
 $earned_leave_notice_days = max(0, (int)($leave_policy['earned_leave_notice_days'] ?? 7));
+$restricted_holidays_days = max(0, (float)($leave_policy['restricted_holidays_days'] ?? 2));
 
 // Table: consultant leave applications (CSSB Consultant Leave Policy)
 $conn->query("CREATE TABLE IF NOT EXISTS consultant_leave_applications (
     id INT AUTO_INCREMENT PRIMARY KEY,
     user_id INT NOT NULL,
     role VARCHAR(50) NOT NULL,
-    leave_type ENUM('EL','SL','UPL') NOT NULL,
+    leave_type ENUM('EL','SL','RH','UPL') NOT NULL,
     start_date DATE NOT NULL,
     end_date DATE NOT NULL,
     reason TEXT NULL,
@@ -73,14 +75,30 @@ $c6 = $conn->query("SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA 
 if (!$c6 || $c6->num_rows === 0) {
     $conn->query("ALTER TABLE consultant_leave_applications ADD COLUMN notice_days INT NULL");
 }
+$c7 = $conn->query("SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'consultant_leave_applications' AND COLUMN_NAME = 'application_mode'");
+if (!$c7 || $c7->num_rows === 0) {
+    $conn->query("ALTER TABLE consultant_leave_applications ADD COLUMN application_mode ENUM('scheduled','unscheduled') NOT NULL DEFAULT 'scheduled' AFTER leave_type");
+}
+$ltCol = $conn->query("SHOW COLUMNS FROM consultant_leave_applications LIKE 'leave_type'");
+if ($ltCol && ($ltRow = $ltCol->fetch_assoc())) {
+    $typeDef = (string)($ltRow['Type'] ?? '');
+    if (strpos($typeDef, "'RH'") === false) {
+        $conn->query("ALTER TABLE consultant_leave_applications MODIFY leave_type ENUM('EL','SL','RH','UPL') NOT NULL");
+    }
+}
 
 // Table: consultant leave quotas
 $conn->query("CREATE TABLE IF NOT EXISTS consultant_leave_quotas (
     user_id INT PRIMARY KEY,
     el_balance DECIMAL(5,2) DEFAULT 12.00,
+    rh_balance DECIMAL(5,2) DEFAULT 2.00,
     sl_balance DECIMAL(5,2) DEFAULT 6.00,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 )");
+$quotaRhCol = $conn->query("SHOW COLUMNS FROM consultant_leave_quotas LIKE 'rh_balance'");
+if (!$quotaRhCol || $quotaRhCol->num_rows === 0) {
+    $conn->query("ALTER TABLE consultant_leave_quotas ADD COLUMN rh_balance DECIMAL(5,2) DEFAULT 2.00 AFTER el_balance");
+}
 
 // Initialize quota if not exists and keep EL balance synced to attendance
 $conn->query("INSERT IGNORE INTO consultant_leave_quotas (user_id) VALUES ($user_id)");
@@ -88,8 +106,8 @@ $conn->query("INSERT IGNORE INTO consultant_leave_quotas (user_id) VALUES ($user
 $attendance_sync = leave_policy_sync_earned_leave_balance($conn, $user_id, $role, $leave_policy);
 
 $leave_type = strtoupper(trim($_POST['leave_type'] ?? ''));
-if (!in_array($leave_type, ['EL', 'SL', 'UPL'], true)) {
-    sendJson(['ok' => false, 'message' => 'Invalid leave type. Use EL (Earned Leave), SL (Sick Leave), or UPL (Unpaid Leave).']);
+if (!in_array($leave_type, ['EL', 'SL', 'RH', 'UPL'], true)) {
+    sendJson(['ok' => false, 'message' => 'Invalid leave type. Use EL (Earned Leave), SL (Sick Leave), RH (Restricted Holiday), or UPL (Unpaid Leave).']);
 }
 
 $start_date = trim($_POST['start_date'] ?? '');
@@ -116,6 +134,27 @@ $start_date = date('Y-m-d', $start_ts);
 $end_date = date('Y-m-d', $end_ts);
 $no_of_days = (int)floor(($end_ts - $start_ts) / 86400) + 1;
 if ($no_of_days < 1) $no_of_days = 1;
+
+if ($leave_type === 'RH') {
+    if ($start_date !== $end_date || $no_of_days !== 1) {
+        sendJson(['ok' => false, 'message' => 'Restricted Holiday can only be applied for one day at a time.']);
+    }
+    $declaredName = national_holidays_resolve_label($conn, $start_date);
+    $staffHolidayName = '';
+    $sh = $conn->prepare("SELECT holiday_name FROM staff_holidays WHERE holiday_date = ? LIMIT 1");
+    if ($sh) {
+        $sh->bind_param('s', $start_date);
+        $sh->execute();
+        $shr = $sh->get_result();
+        if ($shr && ($shrRow = $shr->fetch_assoc())) {
+            $staffHolidayName = trim((string)($shrRow['holiday_name'] ?? ''));
+        }
+        $sh->close();
+    }
+    if ($declaredName !== '' || $staffHolidayName !== '') {
+        sendJson(['ok' => false, 'message' => 'Restricted Holiday cannot be applied on declared holidays.']);
+    }
+}
 
 if ($request_leave_from_user_id <= 0) {
     sendJson(['ok' => false, 'message' => 'Please select Request leave from.']);
@@ -173,8 +212,8 @@ if ($leave_type === 'EL') {
 }
 
 // Check Quota Balance
-if ($final_leave_type === 'EL' || $final_leave_type === 'SL') {
-    $col = ($final_leave_type === 'EL') ? 'el_balance' : 'sl_balance';
+if ($final_leave_type === 'EL' || $final_leave_type === 'SL' || $final_leave_type === 'RH') {
+    $col = ($final_leave_type === 'EL') ? 'el_balance' : (($final_leave_type === 'SL') ? 'sl_balance' : 'rh_balance');
     $qres = $conn->query("SELECT $col FROM consultant_leave_quotas WHERE user_id = $user_id LIMIT 1");
     if ($qres && ($qrow = $qres->fetch_assoc())) {
         $balance = (float)$qrow[$col];
@@ -210,8 +249,8 @@ $med_path_bind = $medical_certificate_path !== null ? (string) $medical_certific
 $stmt->bind_param("isssssisiisi", $user_id, $role_val, $final_leave_type, $application_mode, $start_date, $end_date, $no_of_days, $reason, $request_leave_from_user_id, $handover_duties_user_id, $med_path_bind, $notice_days);
 if ($stmt->execute()) {
     // Deduct from quota
-    if ($final_leave_type === 'EL' || $final_leave_type === 'SL') {
-        $col = ($final_leave_type === 'EL') ? 'el_balance' : 'sl_balance';
+    if ($final_leave_type === 'EL' || $final_leave_type === 'SL' || $final_leave_type === 'RH') {
+        $col = ($final_leave_type === 'EL') ? 'el_balance' : (($final_leave_type === 'SL') ? 'sl_balance' : 'rh_balance');
         $conn->query("UPDATE consultant_leave_quotas SET $col = $col - $no_of_days WHERE user_id = $user_id");
     }
     $stmt->close();
