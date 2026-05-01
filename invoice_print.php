@@ -37,7 +37,7 @@ if (!$inv) {
 }
 
 $lines = [];
-$ls = $conn->prepare("SELECT description, amount FROM invoice_lines WHERE invoice_pk = ? ORDER BY id ASC");
+$ls = $conn->prepare("SELECT description, qty, amount FROM invoice_lines WHERE invoice_pk = ? ORDER BY id ASC");
 $pk = (int)$inv['id'];
 $ls->bind_param("i", $pk);
 $ls->execute();
@@ -74,7 +74,10 @@ function number_to_words_rupees($number) {
 }
 
 $sum = 0.0;
-foreach ($lines as $ln) $sum += (float)($ln['amount'] ?? 0);
+foreach ($lines as $ln) {
+    $q = max(1, (int)($ln['qty'] ?? 1));
+    $sum += (float)($ln['amount'] ?? 0) * $q;
+}
 if ($sum <= 0) $sum = (float)$inv['total_amount'];
 
 $is_intern = stripos((string)$inv['category'], 'intern') !== false;
@@ -359,15 +362,18 @@ HTML;
     } else {
         $i = 1;
         foreach ($lines as $ln) {
-            $amt = number_format((float)$ln['amount'], 2);
+            $q = max(1, (int)($ln['qty'] ?? 1));
+            $rate = (float)$ln['amount'];
+            $line_total = $rate * $q;
+            
             $item_rows .= '<tr class="text-xs align-top">'
                 . '<td class="border-r-only p-2 text-center">' . $i++ . '</td>'
                 . '<td class="border-r-only p-2"><span class="font-semibold">' . htmlspecialchars((string)$ln['description']) . '</span></td>'
                 . '<td class="border-r-only p-2 text-center">9993</td>'
-                . '<td class="border-r-only p-2 text-center">1</td>'
-                . '<td class="border-r-only p-2 text-right">' . $amt . '</td>'
-                . '<td class="border-r-only p-2 text-center">Session</td>'
-                . '<td class="p-2 text-right font-bold">' . $amt . '</td>'
+                . '<td class="border-r-only p-2 text-center">' . $q . '</td>'
+                . '<td class="border-r-only p-2 text-right">' . number_format($rate, 2) . '</td>'
+                . '<td class="border-r-only p-2 text-center">Unit</td>'
+                . '<td class="p-2 text-right font-bold">' . number_format($line_total, 2) . '</td>'
                 . '</tr>';
         }
     }

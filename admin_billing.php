@@ -29,6 +29,10 @@ $rq = $conn->query("SELECT i.invoice_id, i.billed_to, i.total_amount, i.status, 
                     ORDER BY i.created_at DESC LIMIT 20");
 while ($rq && ($r = $rq->fetch_assoc())) $recent[] = $r;
 
+$banks = [];
+$bq = $conn->query("SELECT bank_name FROM billing_banks WHERE is_active = 1 ORDER BY bank_name ASC");
+while ($bq && ($br = $bq->fetch_assoc())) $banks[] = $br['bank_name'];
+
 $pending_unbilled_sessions = [];
 $has_patient_packages = false;
 $pp_tbl = $conn->query("SHOW TABLES LIKE 'patient_packages'");
@@ -151,7 +155,12 @@ $conn->close();
                 </div>
             <?php endif; ?>
         </div>
-        <div id="billingModuleCard" class="bg-white/90 border border-white/50 rounded-2xl shadow p-6">
+        <div class="mb-6 flex border-b border-slate-200">
+            <button id="tabProcessBill" class="px-6 py-3 border-b-2 border-blue-600 text-blue-600 font-bold text-sm transition-all">Process Bill</button>
+            <button id="tabCustomBill" class="px-6 py-3 border-b-2 border-transparent text-slate-500 font-bold text-sm hover:text-slate-700 transition-all">Customisable Bill</button>
+        </div>
+
+        <div id="panelProcessBill" class="bg-white/90 border border-white/50 rounded-2xl shadow p-6">
             <h2 class="text-lg font-bold mb-4">Process Bill</h2>
 
             <form id="billingForm" class="space-y-5">
@@ -293,11 +302,145 @@ $conn->close();
             </form>
         </div>
 
+        <!-- Customizable Bill Panel -->
+        <div id="panelCustomBill" class="hidden bg-white/90 border border-white/50 rounded-2xl shadow p-6">
+            <h2 class="text-lg font-bold mb-4">Create Customisable Bill</h2>
+            
+            <form id="customBillingForm" class="space-y-6">
+                <!-- Athlete Info (Shared logic) -->
+                <div>
+                    <label class="block text-sm font-semibold mb-2">Athlete Name</label>
+                    <input type="text" id="custom_athlete_name_display" readonly class="w-full bg-slate-100 border border-slate-300 rounded-lg px-3 py-2 text-slate-700" value="<?php echo $preselected_athlete_id > 0 ? ('Registration #' . (int)$preselected_athlete_id) : ''; ?>">
+                </div>
+
+                <!-- Custom Packages Section -->
+                <div class="p-4 rounded-xl border border-blue-100 bg-blue-50/50">
+                    <div class="flex justify-between items-center mb-4">
+                        <h3 class="font-bold text-blue-800">Customisable Packages</h3>
+                        <button type="button" id="addPackageRow" class="text-xs bg-blue-600 text-white px-3 py-1 rounded-full hover:bg-blue-700 transition font-semibold">+ Add Package</button>
+                    </div>
+                    <div id="packageRowsContainer" class="space-y-3">
+                        <!-- Rows will be added here -->
+                        <div class="grid grid-cols-12 gap-3 items-end package-row">
+                            <div class="col-span-5">
+                                <label class="block text-[10px] uppercase font-bold text-slate-500 mb-1">Description</label>
+                                <input type="text" name="package_desc[]" placeholder="e.g. 10 Sessions Rehabilitation" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                            </div>
+                            <div class="col-span-2">
+                                <label class="block text-[10px] uppercase font-bold text-slate-500 mb-1">Sessions</label>
+                                <input type="number" name="package_qty[]" value="1" min="1" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm package-qty-input">
+                            </div>
+                            <div class="col-span-4">
+                                <label class="block text-[10px] uppercase font-bold text-slate-500 mb-1">Rate (Rs.)</label>
+                                <input type="number" step="0.01" name="package_amount[]" placeholder="0.00" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm package-amount-input">
+                            </div>
+                            <div class="col-span-1 pb-2">
+                                <button type="button" class="remove-row-btn text-red-500 hover:text-red-700 font-bold">×</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Products Section -->
+                <div class="p-4 rounded-xl border border-emerald-100 bg-emerald-50/50">
+                    <div class="flex justify-between items-center mb-4">
+                        <h3 class="font-bold text-emerald-800">Products / Items</h3>
+                        <button type="button" id="addProductRow" class="text-xs bg-emerald-600 text-white px-3 py-1 rounded-full hover:bg-emerald-700 transition font-semibold">+ Add Product</button>
+                    </div>
+                    <div id="productRowsContainer" class="space-y-3">
+                        <!-- Rows will be added here -->
+                    </div>
+                    <div id="productEmptyMsg" class="text-center py-4 text-slate-400 text-xs italic">No products added yet.</div>
+                </div>
+
+                <!-- Taxes and Discounts -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6 p-4 rounded-xl border border-slate-200 bg-slate-50">
+                    <div class="space-y-4">
+                        <label class="flex items-center gap-3 cursor-pointer group">
+                            <input type="checkbox" id="custom_gst_check" name="apply_gst" value="1" checked class="w-5 h-5 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                            <div>
+                                <span class="block text-sm font-bold text-slate-700 group-hover:text-blue-700 transition">Apply GST (18%)</span>
+                                <span class="text-[10px] text-slate-500 font-medium">9% CGST + 9% SGST will be added</span>
+                            </div>
+                        </label>
+
+                        <div>
+                            <label class="block text-sm font-bold text-slate-700 mb-2">Total Discount (Rs.)</label>
+                            <input type="number" step="0.01" id="custom_discount" name="discount_amount" placeholder="0.00" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                        </div>
+                    </div>
+
+                    <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                        <h4 class="text-xs font-bold uppercase text-slate-400 mb-3 border-b pb-2">Bill Summary</h4>
+                        <div class="space-y-2 text-sm">
+                            <div class="flex justify-between">
+                                <span class="text-slate-600">Subtotal</span>
+                                <span id="custom_summary_subtotal" class="font-semibold">Rs. 0.00</span>
+                            </div>
+                            <div class="flex justify-between text-slate-500 text-xs">
+                                <span>GST (18%)</span>
+                                <span id="custom_summary_gst">Rs. 0.00</span>
+                            </div>
+                            <div class="flex justify-between text-red-500 text-xs">
+                                <span>Discount</span>
+                                <span id="custom_summary_discount">- Rs. 0.00</span>
+                            </div>
+                            <div class="flex justify-between items-center pt-2 border-t mt-2">
+                                <div class="flex items-center gap-2">
+                                    <input type="checkbox" id="custom_round_off" name="round_off" class="w-4 h-4 text-blue-600 border-slate-300 rounded focus:ring-blue-500">
+                                    <label for="custom_round_off" class="text-xs text-slate-500 font-medium">Round off</label>
+                                </div>
+                                <div class="flex flex-col items-end">
+                                    <span class="font-bold text-slate-800">Total Payable</span>
+                                    <span id="custom_summary_total" class="text-lg font-black text-blue-600">Rs. 0.00</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Payment Details (Reusing common fields) -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-semibold mb-2">Mode of payment</label>
+                        <select id="custom_payment_mode" name="payment_mode" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                            <option value="Cash">Cash</option>
+                            <option value="Online">Online</option>
+                            <option value="Card">Card</option>
+                        </select>
+                    </div>
+                    <div id="custom_bank_wrap" class="hidden">
+                        <label class="block text-sm font-semibold mb-2">Bank</label>
+                        <select id="custom_bank" name="bank" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                            <option value="">Select Bank</option>
+                            <?php foreach ($banks as $b): ?>
+                                <option value="<?php echo htmlspecialchars($b); ?>"><?php echo htmlspecialchars($b); ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div id="custom_utr_wrap" class="hidden">
+                        <label class="block text-sm font-semibold mb-2">Last 4 digits of UTR No.</label>
+                        <input type="text" id="custom_utr_last4" name="utr_last4" inputmode="numeric" maxlength="4" placeholder="e.g. 4821" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-semibold mb-2">Remarks</label>
+                    <textarea id="custom_remarks" name="remarks" rows="2" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm" placeholder="Any additional notes..."></textarea>
+                </div>
+
+                <div class="flex items-center gap-3 pt-2">
+                    <button type="submit" class="px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold shadow-lg shadow-blue-200 transition-all active:scale-95">Complete payment</button>
+                    <span id="customSaveMsg" class="text-sm font-semibold text-slate-500"></span>
+                </div>
+            </form>
+        </div>
+
     </div>
 
 <script>
 (function () {
-    var billingModuleCard = document.getElementById('billingModuleCard');
+    var billingModuleCard = document.getElementById('panelProcessBill');
     var athleteSel = document.getElementById('athlete_id');
     var athleteNameDisplay = document.getElementById('athlete_name_display');
     var categoryBadge = document.getElementById('categoryBadge');
@@ -324,7 +467,6 @@ $conn->close();
     var moduleUtrLast4 = document.getElementById('module_utr_last4');
     var dyesPanel = document.getElementById('dyesPanel');
     var gethnaPanel = document.getElementById('gethnaPanel');
-    var vipPanel = document.getElementById('vipPanel');
     var vipDecisionPanel = document.getElementById('vipDecisionPanel');
     var vipCustomAmountWrap = document.getElementById('vipCustomAmountWrap');
     var vipCustomAmount = document.getElementById('vip_custom_amount');
@@ -748,7 +890,7 @@ $conn->close();
         autoFillRequested = true;
         athleteSel.value = String(athleteId);
         athleteSel.dispatchEvent(new Event('change'));
-        billingModuleCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        if (billingModuleCard) billingModuleCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
 
     athleteSel.addEventListener('change', function () {
@@ -916,6 +1058,217 @@ $conn->close();
     if (preselectedAthleteId > 0) {
         openBillingForAthlete(preselectedAthleteId);
     }
+
+    // --- Tab Switching Logic ---
+    var tabProcessBill = document.getElementById('tabProcessBill');
+    var tabCustomBill = document.getElementById('tabCustomBill');
+    var panelProcessBill = document.getElementById('panelProcessBill');
+    var panelCustomBill = document.getElementById('panelCustomBill');
+
+    function switchTab(target) {
+        if (target === 'process') {
+            tabProcessBill.classList.add('border-blue-600', 'text-blue-600');
+            tabProcessBill.classList.remove('border-transparent', 'text-slate-500');
+            tabCustomBill.classList.add('border-transparent', 'text-slate-500');
+            tabCustomBill.classList.remove('border-blue-600', 'text-blue-600');
+            panelProcessBill.classList.remove('hidden');
+            panelCustomBill.classList.add('hidden');
+        } else {
+            tabCustomBill.classList.add('border-blue-600', 'text-blue-600');
+            tabCustomBill.classList.remove('border-transparent', 'text-slate-500');
+            tabProcessBill.classList.add('border-transparent', 'text-slate-500');
+            tabProcessBill.classList.remove('border-blue-600', 'text-blue-600');
+            panelCustomBill.classList.remove('hidden');
+            panelProcessBill.classList.add('hidden');
+        }
+    }
+
+    tabProcessBill.addEventListener('click', function() { switchTab('process'); });
+    tabCustomBill.addEventListener('click', function() { switchTab('custom'); });
+
+    // --- Custom Bill Logic ---
+    var packageRowsContainer = document.getElementById('packageRowsContainer');
+    var productRowsContainer = document.getElementById('productRowsContainer');
+    var addPackageBtn = document.getElementById('addPackageRow');
+    var addProductBtn = document.getElementById('addProductRow');
+    var productEmptyMsg = document.getElementById('productEmptyMsg');
+    var customAthleteNameDisplay = document.getElementById('custom_athlete_name_display');
+    var customGstCheck = document.getElementById('custom_gst_check');
+    var customDiscount = document.getElementById('custom_discount');
+    var summarySubtotal = document.getElementById('custom_summary_subtotal');
+    var summaryGst = document.getElementById('custom_summary_gst');
+    var summaryDiscount = document.getElementById('custom_summary_discount');
+    var summaryTotal = document.getElementById('custom_summary_total');
+    var customPaymentMode = document.getElementById('custom_payment_mode');
+    var customBankWrap = document.getElementById('custom_bank_wrap');
+    var customBank = document.getElementById('custom_bank');
+    var customUtrWrap = document.getElementById('custom_utr_wrap');
+    var customUtrLast4 = document.getElementById('custom_utr_last4');
+    var customSaveMsg = document.getElementById('customSaveMsg');
+
+    function createRow(type) {
+        var div = document.createElement('div');
+        div.className = 'grid grid-cols-12 gap-3 items-end ' + type + '-row';
+        div.innerHTML = `
+            <div class="col-span-5">
+                <label class="block text-[10px] uppercase font-bold text-slate-500 mb-1">Description</label>
+                <input type="text" name="${type}_desc[]" placeholder="e.g. ${type === 'package' ? 'Rehab Package' : 'Elastic Band'}" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm">
+            </div>
+            <div class="col-span-2">
+                <label class="block text-[10px] uppercase font-bold text-slate-500 mb-1">${type === 'package' ? 'Sessions' : 'Qty'}</label>
+                <input type="number" name="${type}_qty[]" value="1" min="1" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm ${type}-qty-input">
+            </div>
+            <div class="col-span-4">
+                <label class="block text-[10px] uppercase font-bold text-slate-500 mb-1">Rate (Rs.)</label>
+                <input type="number" step="0.01" name="${type}_amount[]" placeholder="0.00" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm ${type}-amount-input">
+            </div>
+            <div class="col-span-1 pb-2">
+                <button type="button" class="remove-row-btn text-red-500 hover:text-red-700 font-bold">×</button>
+            </div>
+        `;
+        
+        div.querySelector('.remove-row-btn').addEventListener('click', function() {
+            div.remove();
+            if (type === 'product' && productRowsContainer.children.length === 0) {
+                productEmptyMsg.classList.remove('hidden');
+            }
+            calculateCustomTotal();
+        });
+
+        div.querySelector('.' + type + '-amount-input').addEventListener('input', calculateCustomTotal);
+        div.querySelector('.' + type + '-qty-input').addEventListener('input', calculateCustomTotal);
+        
+        return div;
+    }
+
+    addPackageBtn.addEventListener('click', function() {
+        packageRowsContainer.appendChild(createRow('package'));
+        calculateCustomTotal();
+    });
+
+    addProductBtn.addEventListener('click', function() {
+        productEmptyMsg.classList.add('hidden');
+        productRowsContainer.appendChild(createRow('product'));
+        calculateCustomTotal();
+    });
+
+    // Initial event listeners for default package row
+    document.querySelectorAll('.package-amount-input, .product-amount-input, .package-qty-input, .product-qty-input').forEach(function(el) {
+        el.addEventListener('input', calculateCustomTotal);
+    });
+    document.querySelectorAll('.remove-row-btn').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            var row = btn.closest('.package-row, .product-row');
+            if (row) {
+                row.remove();
+                calculateCustomTotal();
+            }
+        });
+    });
+
+    function calculateCustomTotal() {
+        var subtotal = 0;
+        document.querySelectorAll('.package-row, .product-row').forEach(function(row) {
+            var qty = parseFloat(row.querySelector('input[name$="_qty[]"]').value || 1);
+            var rate = parseFloat(row.querySelector('input[name$="_amount[]"]').value || 0);
+            subtotal += (qty * rate);
+        });
+
+        var discount = parseFloat(customDiscount.value || 0);
+        var taxable = Math.max(0, subtotal - discount);
+        
+        var gst = 0;
+        if (customGstCheck.checked) {
+            gst = taxable * 0.18;
+        }
+
+        var total = taxable + gst;
+
+        if (document.getElementById('custom_round_off').checked) {
+            total = Math.round(total);
+        }
+
+        summarySubtotal.textContent = money(subtotal);
+        summaryGst.textContent = money(gst);
+        summaryDiscount.textContent = '- ' + money(discount);
+        summaryTotal.textContent = money(total);
+    }
+
+    customGstCheck.addEventListener('change', calculateCustomTotal);
+    document.getElementById('custom_round_off').addEventListener('change', calculateCustomTotal);
+    customDiscount.addEventListener('input', calculateCustomTotal);
+
+    function syncCustomPaymentFields() {
+        var mode = String(customPaymentMode.value || '').toLowerCase();
+        var isOnline = (mode === 'online');
+        var isCard = (mode === 'card');
+        
+        customUtrWrap.classList.toggle('hidden', !isOnline);
+        customUtrLast4.required = isOnline;
+        
+        customBankWrap.classList.toggle('hidden', !(isOnline || isCard));
+        customBank.required = (isOnline || isCard);
+    }
+
+    customPaymentMode.addEventListener('change', syncCustomPaymentFields);
+
+    document.getElementById('customBillingForm').addEventListener('submit', function(e) {
+        e.preventDefault();
+        var athleteId = athleteSel.value;
+        if (!athleteId) {
+            alert('Please select an athlete first (via the search in the main page or Process Bill tab).');
+            return;
+        }
+
+        customSaveMsg.textContent = 'Processing...';
+        
+        var fd = new FormData(this);
+        fd.append('athlete_id', athleteId);
+        
+        // Validation for online payment
+        if (customPaymentMode.value.toLowerCase() === 'online') {
+            var utr = customUtrLast4.value.trim();
+            if (!/^\d{4}$/.test(utr)) {
+                customSaveMsg.textContent = '';
+                alert('Please enter last 4 digits of UTR.');
+                return;
+            }
+        }
+
+        fetch('api_custom_billing_process.php', {
+            method: 'POST',
+            credentials: 'same-origin',
+            body: fd
+        })
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            if (!data.ok) throw new Error(data.message || 'Failed to process.');
+            customSaveMsg.textContent = 'Completed!';
+            if (billingEmbedMode) {
+                try {
+                    if (window.parent && window.parent !== window) {
+                        window.parent.postMessage({
+                            type: 'billing_payment_completed',
+                            invoice_for_tax_modal: data.invoice_for_tax_modal || null
+                        }, '*');
+                    }
+                } catch (e) {}
+            }
+        })
+        .catch(function(err) {
+            customSaveMsg.textContent = 'Error: ' + err.message;
+        });
+    });
+
+    // Synchronize athlete name display between panels
+    var originalAthleteChange = athleteSel.onchange || function(){};
+    athleteSel.addEventListener('change', function() {
+        setTimeout(function() {
+            customAthleteNameDisplay.value = athleteNameDisplay.value;
+            // Also sync banks
+            customBank.innerHTML = moduleBank.innerHTML;
+        }, 500);
+    });
 
 })();
 </script>

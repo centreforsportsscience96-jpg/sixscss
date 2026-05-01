@@ -134,6 +134,11 @@ function ensure_billing_schema(mysqli $conn)
         $conn->query("ALTER TABLE registrations ADD COLUMN bank VARCHAR(100) NULL DEFAULT NULL AFTER payment_mode");
     }
 
+    $rcol = $conn->query("SHOW COLUMNS FROM registrations LIKE 'remarks'");
+    if (!$rcol || $rcol->num_rows === 0) {
+        $conn->query("ALTER TABLE registrations ADD COLUMN remarks TEXT NULL");
+    }
+
     $conn->query("CREATE TABLE IF NOT EXISTS billing_category_mappings (
         id INT AUTO_INCREMENT PRIMARY KEY,
         billing_category VARCHAR(32) NOT NULL,
@@ -204,11 +209,19 @@ function ensure_billing_schema(mysqli $conn)
         id INT AUTO_INCREMENT PRIMARY KEY,
         invoice_pk INT NOT NULL,
         description VARCHAR(255) NOT NULL,
+        qty INT NOT NULL DEFAULT 1,
         amount DECIMAL(10,2) NOT NULL DEFAULT 0.00,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         INDEX idx_invoice_pk (invoice_pk),
         CONSTRAINT fk_invoice_lines_invoice FOREIGN KEY (invoice_pk) REFERENCES invoices(id) ON DELETE CASCADE
     )");
+
+    // Migration for existing table
+    $qcol = $conn->query("SHOW COLUMNS FROM invoice_lines LIKE 'qty'");
+    if (!$qcol || $qcol->num_rows === 0) {
+        $conn->query("ALTER TABLE invoice_lines ADD COLUMN qty INT NOT NULL DEFAULT 1 AFTER description");
+    }
+
     $conn->query("CREATE TABLE IF NOT EXISTS invoice_templates (
         id INT AUTO_INCREMENT PRIMARY KEY,
         template_name VARCHAR(120) NOT NULL,
@@ -809,11 +822,12 @@ function insert_invoice(mysqli $conn, array $payload)
 
     $lines = isset($payload['lines']) && is_array($payload['lines']) ? $payload['lines'] : [];
     if ($lines) {
-        $li = $conn->prepare("INSERT INTO invoice_lines (invoice_pk, description, amount) VALUES (?, ?, ?)");
+        $li = $conn->prepare("INSERT INTO invoice_lines (invoice_pk, description, qty, amount) VALUES (?, ?, ?, ?)");
         foreach ($lines as $ln) {
             $desc = (string) ($ln['description'] ?? 'Charge');
+            $qty = (int) ($ln['qty'] ?? 1);
             $amt = (float) ($ln['amount'] ?? 0);
-            $li->bind_param("isd", $pk, $desc, $amt);
+            $li->bind_param("isid", $pk, $desc, $qty, $amt);
             $li->execute();
         }
         $li->close();

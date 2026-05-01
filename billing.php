@@ -1351,19 +1351,19 @@ function fmtMoney($n) {
                 amountNum = 0;
             }
             if (currentInvoiceCategory === 'intern' || currentInvoiceCategory === 'interns') {
-                invDesc.value = tplIntern.default_description || 'Internship Program';
+                invDesc.value = p.description || tplIntern.default_description || 'Internship Program';
                 invHsn.value = tplIntern.default_hsn || '9992';
                 invCgstRate.value = tplIntern.default_cgst_rate || '9';
                 invSgstRate.value = tplIntern.default_sgst_rate || '9';
                 invBankDetails.value = tplIntern.bank_details_text || invBankDetails.value;
             } else if (['athlete', 'visitor', 'special_athlete', 'special athlete'].indexOf(currentInvoiceCategory) >= 0) {
-                invDesc.value = tplStandard.default_description || 'Physiotherapy / Strength & Conditioning Sessions';
+                invDesc.value = p.description || tplStandard.default_description || 'Physiotherapy / Strength & Conditioning Sessions';
                 invHsn.value = tplStandard.default_hsn || '9993';
                 invCgstRate.value = currentInvoiceGstExempt ? '0' : '9'; // 18% GST (9+9) unless physiotherapy is exempt
                 invSgstRate.value = currentInvoiceGstExempt ? '0' : '9';
                 invBankDetails.value = tplStandard.bank_details_text || invBankDetails.value;
             } else {
-                invDesc.value = tplStandard.default_description || 'Physiotherapy / Strength & Conditioning Sessions';
+                invDesc.value = p.description || tplStandard.default_description || 'Physiotherapy / Strength & Conditioning Sessions';
                 invHsn.value = tplStandard.default_hsn || '9993';
                 invCgstRate.value = currentInvoiceGstExempt ? '0' : (tplStandard.default_cgst_rate || '5');
                 invSgstRate.value = currentInvoiceGstExempt ? '0' : (tplStandard.default_sgst_rate || '5');
