@@ -161,7 +161,7 @@ $interns_active = array_values(array_filter($interns, function ($i) {
 }));
 $interns = $interns_active;
 
-// Past Interns tab: all certificate-issued interns (not limited by cohort)
+// Past Interns tab: certificate-issued interns for the selected cohort.
 $interns_past = [];
 $sql_past_all = "SELECT r.id, r.full_name, r.email, r.phone, r.reg_date, r.batch_code, r.batch_number, r.college,
         COALESCE(r.certificate_issued, 0) AS certificate_issued,
@@ -171,12 +171,19 @@ $sql_past_all = "SELECT r.id, r.full_name, r.email, r.phone, r.reg_date, r.batch
         LEFT JOIN intern_pre_evaluation e ON e.registration_id = r.id
         WHERE LOWER(TRIM(COALESCE(r.category,''))) = 'intern'
         AND COALESCE(r.certificate_issued, 0) = 1
+        AND DATE_FORMAT(r.reg_date, '%Y-%m') = ?
         ORDER BY r.reg_date DESC, r.full_name";
-$res_past = $conn->query($sql_past_all);
-if ($res_past && $res_past->num_rows > 0) {
-    while ($row = $res_past->fetch_assoc()) {
-        $interns_past[] = $row;
+$st_past = $conn->prepare($sql_past_all);
+if ($st_past) {
+    $st_past->bind_param('s', $selected_batch);
+    $st_past->execute();
+    $res_past = $st_past->get_result();
+    if ($res_past && $res_past->num_rows > 0) {
+        while ($row = $res_past->fetch_assoc()) {
+            $interns_past[] = $row;
+        }
     }
+    $st_past->close();
 }
 
 // For the All Interns view: show final assessment score + completed weekly assessments.
@@ -950,6 +957,27 @@ $conn->close();
                 <div class="p-5 border-b border-slate-100 bg-slate-50/50">
                     <h2 class="text-lg font-bold text-slate-800">Past Interns</h2>
                     <p class="text-slate-500 text-sm mt-1">Interns whose internship certificates have already been issued.</p>
+                    <div class="mt-4 flex flex-wrap items-end gap-3">
+                        <div class="min-w-[140px]">
+                            <label for="cohortMonthCoordPast" class="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Month</label>
+                            <select id="cohortMonthCoordPast" class="w-full bg-white border border-slate-200 text-slate-800 rounded-xl px-4 py-2.5 text-sm font-semibold shadow-sm focus:ring-2 focus:ring-amber-500/30 focus:border-amber-400 outline-none">
+                                <?php for ($mi = 1; $mi <= 12; $mi++):
+                                    $mv = str_pad((string) $mi, 2, '0', STR_PAD_LEFT);
+                                ?>
+                                    <option value="<?php echo htmlspecialchars($mv, ENT_QUOTES, 'UTF-8'); ?>"<?php echo $mi === $cohort_sel_month ? ' selected' : ''; ?>><?php echo htmlspecialchars($cohort_month_labels[$mi] ?? $mv, ENT_QUOTES, 'UTF-8'); ?></option>
+                                <?php endfor; ?>
+                            </select>
+                        </div>
+                        <div class="min-w-[100px]">
+                            <label for="cohortYearCoordPast" class="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Year</label>
+                            <select id="cohortYearCoordPast" class="w-full bg-white border border-slate-200 text-slate-800 rounded-xl px-4 py-2.5 text-sm font-semibold shadow-sm focus:ring-2 focus:ring-amber-500/30 focus:border-amber-400 outline-none">
+                                <?php foreach ($cohort_years_sorted as $yy): ?>
+                                    <option value="<?php echo (int) $yy; ?>"<?php echo (int) $yy === $cohort_sel_year ? ' selected' : ''; ?>><?php echo (int) $yy; ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <p class="text-[10px] text-slate-400 self-end pb-2 max-w-xs">Past interns from this registration month.</p>
+                    </div>
                     <div class="mt-4 relative max-w-sm">
                         <label class="sr-only" for="coordPastSearch">Search past interns</label>
                         <span class="absolute inset-y-0 left-3 flex items-center text-slate-400">🔍</span>
@@ -999,7 +1027,7 @@ $conn->close();
                                     <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-600 border border-emerald-200 shadow-sm">Sent</span>
                                 </td>
                                 <td class="p-4 text-right whitespace-nowrap">
-                                    <a href="internship_certificate_preview.php?registration_id=<?php echo $rid; ?>" class="inline-block px-3 py-1.5 rounded-lg text-xs font-semibold bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 transition-colors shadow-sm">
+                                    <a href="internship_certificate_preview.php?<?php echo htmlspecialchars(http_build_query(['registration_id' => $rid, 'return_batch' => $selected_batch]), ENT_QUOTES, 'UTF-8'); ?>" class="inline-block px-3 py-1.5 rounded-lg text-xs font-semibold bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 transition-colors shadow-sm">
                                         View certificate
                                     </a>
                                 </td>
@@ -1136,10 +1164,11 @@ $conn->close();
                                 </td>
                                 <td class="p-4 text-right whitespace-nowrap">
                                     <?php if ($cert_done): ?>
-                                    <a href="internship_certificate_preview.php?registration_id=<?php echo $rid; ?>" class="inline-block px-3 py-1.5 rounded-lg text-xs font-semibold bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 transition-colors shadow-sm mr-2">View certificate</a>
+                                    <a href="internship_certificate_preview.php?<?php echo htmlspecialchars(http_build_query(['registration_id' => $rid, 'return_batch' => $selected_batch]), ENT_QUOTES, 'UTF-8'); ?>" class="inline-block px-3 py-1.5 rounded-lg text-xs font-semibold bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 transition-colors shadow-sm mr-2">View certificate</a>
                                     <span class="inline-block px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-600 border border-emerald-200 shadow-sm">Sent</span>
                                     <?php elseif ($can_issue): ?>
-                                    <a href="internship_certificate_preview.php?registration_id=<?php echo $rid; ?>" class="inline-block px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500 hover:bg-amber-600 text-white shadow-sm transition-colors">Issue / preview certificate</a>
+                                    <a href="internship_certificate_preview.php?<?php echo htmlspecialchars(http_build_query(['registration_id' => $rid, 'return_batch' => $selected_batch]), ENT_QUOTES, 'UTF-8'); ?>" class="inline-block px-3 py-1.5 rounded-lg text-xs font-semibold bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 transition-colors shadow-sm mr-2">Preview</a>
+                                    <button type="button" class="coord-issue-cert-btn inline-block px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500 hover:bg-amber-600 disabled:bg-amber-300 text-white shadow-sm transition-colors" data-rid="<?php echo $rid; ?>" data-email="<?php echo htmlspecialchars($i['email'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">Issue &amp; send</button>
                                     <?php else: ?>
                                     <span class="inline-block px-3 py-1 rounded-full text-xs font-medium bg-slate-50 text-slate-600 border border-slate-200 shadow-sm">In Progress (Day <?php echo $day_display; ?> of <?php echo $total_days; ?>)</span>
                                     <?php endif; ?>
@@ -1316,6 +1345,7 @@ $conn->close();
     </script>
     <script>
     (function() {
+        var selectedBatch = <?php echo json_encode($selected_batch); ?>;
         function wireSearch(searchId, rowClass, noMatchId) {
             var searchEl = document.getElementById(searchId);
             var rows = document.querySelectorAll(rowClass);
@@ -1337,6 +1367,47 @@ $conn->close();
         wireSearch('coordInternSearch', '.coord-intern-row', 'coordNoMatchRow');
         wireSearch('coordPastSearch', '.coord-past-intern-row', 'coordNoPastMatchRow');
 
+        document.querySelectorAll('.coord-issue-cert-btn').forEach(function(btn) {
+            btn.addEventListener('click', function() {
+                var rid = btn.getAttribute('data-rid') || '';
+                var email = btn.getAttribute('data-email') || 'this intern';
+                if (!rid) return;
+                if (!confirm('Issue and send the internship certificate email to ' + email + '? This can only be done once.')) return;
+
+                var originalText = btn.textContent;
+                var fd = new FormData();
+                fd.append('registration_id', rid);
+                btn.disabled = true;
+                btn.textContent = 'Sending...';
+
+                fetch('api_internship_certificate_send.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                    .then(function(r) {
+                        return r.text().then(function(text) {
+                            try {
+                                return JSON.parse(text);
+                            } catch (e) {
+                                return { ok: false, error: text ? text.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim() : 'Request failed.' };
+                            }
+                        });
+                    })
+                    .then(function(data) {
+                        if (data.ok) {
+                            alert(data.message || 'Certificate emailed.');
+                            window.location.href = 'internship_coordinator.php?batch=' + encodeURIComponent(selectedBatch);
+                            return;
+                        }
+                        alert(data.error || data.message || 'Could not issue certificate.');
+                        btn.disabled = false;
+                        btn.textContent = originalText;
+                    })
+                    .catch(function() {
+                        alert('Request failed.');
+                        btn.disabled = false;
+                        btn.textContent = originalText;
+                    });
+            });
+        });
+
         function coordBatchFromMonthYear(monthEl, yearEl) {
             if (!monthEl || !yearEl) return '';
             return yearEl.value + '-' + monthEl.value;
@@ -1355,6 +1426,13 @@ $conn->close();
             if (!batch) return;
             window.location.href = 'internship_coordinator.php?view=mentor&batch=' + encodeURIComponent(batch);
         }
+        function coordNavigatePastCohort() {
+            var m = document.getElementById('cohortMonthCoordPast');
+            var y = document.getElementById('cohortYearCoordPast');
+            var batch = coordBatchFromMonthYear(m, y);
+            if (!batch) return;
+            window.location.href = 'internship_coordinator.php?view=past&batch=' + encodeURIComponent(batch);
+        }
         var cmI = document.getElementById('cohortMonthCoordInterns');
         var cyI = document.getElementById('cohortYearCoordInterns');
         if (cmI) cmI.addEventListener('change', coordNavigateAllInternsCohort);
@@ -1363,6 +1441,10 @@ $conn->close();
         var cyM = document.getElementById('cohortYearCoordMentor');
         if (cmM) cmM.addEventListener('change', coordNavigateMentorCohort);
         if (cyM) cyM.addEventListener('change', coordNavigateMentorCohort);
+        var cmP = document.getElementById('cohortMonthCoordPast');
+        var cyP = document.getElementById('cohortYearCoordPast');
+        if (cmP) cmP.addEventListener('change', coordNavigatePastCohort);
+        if (cyP) cyP.addEventListener('change', coordNavigatePastCohort);
     })();
     </script>
 
