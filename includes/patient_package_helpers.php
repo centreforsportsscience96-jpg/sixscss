@@ -440,7 +440,7 @@ function patient_package_planned_totals_from_registration(mysqli $conn, int $reg
         $chk_up = $conn->query("SHOW TABLES LIKE 'user_packages'");
         if ($chk_up && $chk_up->num_rows > 0) {
             $stUp = $conn->prepare("
-                SELECT p.name, p.duration_info
+                SELECT p.name, p.duration_info, up.total_sessions
                 FROM user_packages up
                 JOIN packages p ON p.id = up.package_id
                 WHERE up.registration_id = ?
@@ -459,7 +459,10 @@ function patient_package_planned_totals_from_registration(mysqli $conn, int $reg
                         $out['psych'] = $pArr['psych'];
                     } else {
                         // Default to extracting total sessions if catalog lookup failed
-                        $total = patient_package_extract_sessions((string)($wup['duration_info'] ?? ''));
+                        $total = (int)($wup['total_sessions'] ?? 0);
+                        if ($total <= 0) {
+                            $total = patient_package_extract_sessions((string)($wup['duration_info'] ?? ''));
+                        }
                         $out['snc'] = $total;
                     }
                 }
@@ -632,7 +635,7 @@ function patient_package_aggregate_active_buckets(mysqli $conn, int $registratio
 
     // MERGE with user_packages if available
     $stUp = $conn->prepare("
-        SELECT p.name, up.completed_sessions, up.remaining_sessions, p.duration_info, up.updated_at
+        SELECT p.name, up.completed_sessions, up.remaining_sessions, up.total_sessions, p.duration_info, up.updated_at
         FROM user_packages up
         JOIN packages p ON p.id = up.package_id
         WHERE up.registration_id = ?
@@ -644,7 +647,10 @@ function patient_package_aggregate_active_buckets(mysqli $conn, int $registratio
             $rup = $stUp->get_result();
             if ($rup && ($wup = $rup->fetch_assoc())) {
                 $up_name = (string)($wup['name'] ?? '');
-                $up_total = patient_package_extract_sessions((string)($wup['duration_info'] ?? ''));
+                $up_total = (int)($wup['total_sessions'] ?? 0);
+                if ($up_total <= 0) {
+                    $up_total = patient_package_extract_sessions((string)($wup['duration_info'] ?? ''));
+                }
                 $up_used = (int)($wup['completed_sessions'] ?? 0);
                 
                 // If it's a newer assignment or we have no patient_packages rows
