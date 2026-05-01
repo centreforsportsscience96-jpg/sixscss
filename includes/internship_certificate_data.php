@@ -175,7 +175,7 @@ function internship_cert_upsert_saved(mysqli $conn, int $reg_id, array $d): bool
     if (!$stmt) {
         return false;
     }
-    $stmt->bind_param('isssssssiiiiiii', $reg_id, $full_name, $date_from, $date_to, $issued_on, $coordinator_name, $director_name, $program_title, $m_pre, $m_w1, $m_w2, $m_w3, $m_w4, $m_final);
+    $stmt->bind_param('isssssssiiiiii', $reg_id, $full_name, $date_from, $date_to, $issued_on, $coordinator_name, $director_name, $program_title, $m_pre, $m_w1, $m_w2, $m_w3, $m_w4, $m_final);
     $ok = $stmt->execute();
     $stmt->close();
     return $ok;

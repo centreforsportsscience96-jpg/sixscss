@@ -20,6 +20,12 @@ if (!$is_super && !$has_coord) {
 
 $reg_id = isset($_GET['registration_id']) ? (int)$_GET['registration_id'] : 0;
 $embed = isset($_GET['embed']) && $_GET['embed'] === '1';
+$return_batch = '';
+if (isset($_GET['return_batch']) && preg_match('/^\d{4}-\d{2}$/', (string)$_GET['return_batch'])) {
+    $return_batch = (string)$_GET['return_batch'];
+}
+$return_after_send_url = 'internship_coordinator.php' . ($return_batch !== '' ? '?batch=' . rawurlencode($return_batch) : '');
+$back_url = 'internship_coordinator.php' . ($return_batch !== '' ? '?batch=' . rawurlencode($return_batch) : '');
 
 $conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
 if ($conn->connect_error) die('Database error');
@@ -93,7 +99,7 @@ $d = $data;
 </head>
 <body class="bg-slate-900 text-white min-h-screen">
     <div class="sticky top-0 z-50 bg-slate-800 border-b border-slate-600 px-4 py-3 flex flex-wrap items-center gap-3 shadow-lg">
-        <a href="internship_coordinator.php" class="text-slate-400 hover:text-white text-sm">← Back</a>
+        <a href="<?php echo htmlspecialchars($back_url, ENT_QUOTES, 'UTF-8'); ?>" class="text-slate-400 hover:text-white text-sm">← Back</a>
         <span class="text-slate-500">|</span>
         <span class="font-medium text-amber-400"><?php echo htmlspecialchars($d['full_name']); ?></span>
         <span class="text-slate-500 text-sm"><?php echo htmlspecialchars($intern['email'] ?? ''); ?></span>
@@ -219,11 +225,19 @@ $d = $data;
             if (!confirm('Send the internship certificate to <?php echo htmlspecialchars(addslashes($intern['email'] ?? '')); ?>? This can only be done once.')) return;
             btnSend.disabled = true;
             fetch('api_internship_certificate_send.php', { method: 'POST', body: collectFd(), credentials: 'same-origin' })
-                .then(function(r) { return r.json(); })
+                .then(function(r) {
+                    return r.text().then(function(text) {
+                        try {
+                            return JSON.parse(text);
+                        } catch (e) {
+                            return { ok: false, error: text ? text.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim() : 'Request failed.' };
+                        }
+                    });
+                })
                 .then(function(d) {
                     if (d.ok) {
                         alert(d.message || 'Sent.');
-                        window.location.href = 'internship_coordinator.php';
+                        window.location.href = <?php echo json_encode($return_after_send_url); ?>;
                     } else {
                         alert(d.error || 'Failed.');
                         btnSend.disabled = false;

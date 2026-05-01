@@ -362,12 +362,18 @@ unset($_physio_ex_lib);
             const rows = [];
             jointDiv.querySelectorAll('tbody tr').forEach(tr => {
                 const cells = tr.querySelectorAll('td');
-                if (cells.length >= 3) {
+                if (cells.length >= 4) {
                     const movement = cells[0].innerText.trim();
                     const left = cells[1].querySelector('input')?.value.trim() || '';
-                    const right = cells[2].querySelector('input')?.value.trim() || '';
+                    const right = cells[3].querySelector('input')?.value.trim() || '';
                     if (left || right) {
                         rows.push({ movement, left, right });
+                    }
+                } else if (cells.length >= 2) {
+                    const movement = cells[0].innerText.trim();
+                    const value = cells[1].querySelector('input')?.value.trim() || '';
+                    if (value) {
+                        rows.push({ movement, value, left: value, right: '' });
                     }
                 }
             });
@@ -380,6 +386,7 @@ unset($_physio_ex_lib);
 
     function collectPhysioDetailedPayload() {
         const data = {};
+        data.report_date = document.getElementById('report-date-input')?.value || '';
         
         // 1. Subjective
         data.chief_complaints = [];
@@ -753,7 +760,7 @@ unset($_physio_ex_lib);
         const motions = JOINT_DATA[joint] || ['Movement'];
         const hasSide = JOINT_HAS_SIDE[joint];
         const valueLabel = type === 'rom' ? 'Val' : 'Grade';
-        let html = '<div class="relative rounded-lg border border-slate-200 bg-white p-4 shadow-sm animate-fade-in">' +
+        let html = '<div class="relative rounded-lg border border-slate-200 bg-white p-4 shadow-sm animate-fade-in" data-joint="' + escapeAttr(joint) + '">' +
             '<button type="button" class="absolute right-3 top-3 text-red-500 text-xs font-bold remove-rom-mmt">Remove</button>' +
             '<h6 class="mb-3 text-sm font-bold ' + (type === 'rom' ? 'text-sky-700' : 'text-indigo-700') + '">' + escapeHtml(joint) + '</h6>' +
             '<table class="min-w-full divide-y divide-slate-200 border border-slate-300 text-xs">';
@@ -993,7 +1000,13 @@ unset($_physio_ex_lib);
         }
 
          const clinicalForm = document.getElementById('physio-clinical-form');
-         if (clinicalForm) clinicalForm.addEventListener('submit', submitPhysioReport);
+         if (clinicalForm && clinicalForm.getAttribute('data-edit-report') === '1') {
+             clinicalForm.addEventListener('submit', function () {
+                 buildPhysioSoapPayload();
+             });
+         } else if (clinicalForm) {
+             clinicalForm.addEventListener('submit', submitPhysioReport);
+         }
          
          const phase4Form = document.getElementById('physio-phase-4-form');
          if (phase4Form) phase4Form.addEventListener('submit', submitPhysioReport);

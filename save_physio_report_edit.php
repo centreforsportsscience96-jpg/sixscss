@@ -4,6 +4,8 @@ require_once __DIR__ . '/includes/session_init.php';
 require_once __DIR__ . '/includes/report_edit_access.php';
 require_once __DIR__ . '/includes/department_session_helpers.php';
 
+mysqli_report(MYSQLI_REPORT_OFF);
+
 if (!isset($_SESSION['is_logged_in']) || !rbac_user_is_specialist_equivalent()) {
     header('Location: login.html');
     exit;
@@ -16,6 +18,10 @@ $subjective = trim((string)($_POST['subjective_notes'] ?? ''));
 $objective = trim((string)($_POST['objective_notes'] ?? ''));
 $assessment = trim((string)($_POST['assessment'] ?? ''));
 $plan = trim((string)($_POST['plan_treatment_done'] ?? ''));
+$payload = json_decode($report_json, true);
+if (!is_array($payload)) {
+    $payload = [];
+}
 
 if ($report_id <= 0) {
     header('Location: specialist_dashboard.php#specialist');
@@ -29,6 +35,72 @@ if ($conn->connect_error) {
 $conn->set_charset('utf8mb4');
 report_edit_ensure_tables($conn);
 dept_session_ensure_report_department_column($conn, 'physio_session_reports');
+
+function physio_edit_ensure_report_columns(mysqli $conn): void
+{
+    $cols = [
+        'report_date' => 'DATE NULL',
+        'chief_complaints' => 'LONGTEXT NULL',
+        'hopi' => 'TEXT NULL',
+        'pain_location' => 'VARCHAR(255) NULL',
+        'vas_score' => 'INT NULL',
+        'pain_type' => 'VARCHAR(100) NULL',
+        'aggravating_factors' => 'TEXT NULL',
+        'relieving_factors' => 'TEXT NULL',
+        'past_medical_history' => 'TEXT NULL',
+        'past_surgical_history' => 'TEXT NULL',
+        'relevant_history' => 'TEXT NULL',
+        'local_observation' => 'LONGTEXT NULL',
+        'posture' => 'VARCHAR(255) NULL',
+        'gait' => 'VARCHAR(255) NULL',
+        'tenderness' => 'LONGTEXT NULL',
+        'temperature' => 'VARCHAR(100) NULL',
+        'edema' => 'VARCHAR(255) NULL',
+        'rom_data' => 'LONGTEXT NULL',
+        'mmt_data' => 'LONGTEXT NULL',
+        'joint_play' => 'VARCHAR(255) NULL',
+        'accessory_joint_movement' => 'VARCHAR(255) NULL',
+        'additional_exam_notes' => 'TEXT NULL',
+        'special_tests' => 'TEXT NULL',
+        'final_diagnosis' => 'VARCHAR(255) NULL',
+        'patient_education' => 'LONGTEXT NULL',
+        'treatment_notes' => 'TEXT NULL',
+        'home_advice' => 'TEXT NULL',
+        'referred_by' => 'VARCHAR(255) NULL',
+        'differential_diagnosis' => 'TEXT NULL',
+        'investigation_assessment' => 'TEXT NULL',
+        'short_term_goals' => 'TEXT NULL',
+        'long_term_goals' => 'TEXT NULL',
+        'treatment_given' => 'TEXT NULL',
+        'report_json' => 'LONGTEXT NULL',
+    ];
+    foreach ($cols as $col => $def) {
+        $safe_col = $conn->real_escape_string($col);
+        $check = $conn->query("SHOW COLUMNS FROM physio_session_reports LIKE '{$safe_col}'");
+        if (!$check || $check->num_rows === 0) {
+            $conn->query("ALTER TABLE physio_session_reports ADD COLUMN `{$safe_col}` {$def}");
+        }
+    }
+}
+
+physio_edit_ensure_report_columns($conn);
+
+function physio_edit_report_columns(mysqli $conn): array
+{
+    $cols = [];
+    $res = $conn->query("SHOW COLUMNS FROM physio_session_reports");
+    if ($res) {
+        while ($row = $res->fetch_assoc()) {
+            $field = (string)($row['Field'] ?? '');
+            if ($field !== '') {
+                $cols[$field] = true;
+            }
+        }
+    }
+    return $cols;
+}
+
+$report_cols = physio_edit_report_columns($conn);
 
 $st = $conn->prepare("
     SELECT s.staff_id, COALESCE(d.name, s.department, '') AS dept_name
@@ -62,13 +134,22 @@ if (!$physio_mapped && !dept_session_kind_matches_name('physio', (string) ($spec
     exit;
 }
 
+$select_rom = !empty($report_cols['rom_data']) ? 'pr.rom_data' : "'' AS rom_data";
+$select_mmt = !empty($report_cols['mmt_data']) ? 'pr.mmt_data' : "'' AS mmt_data";
+$select_department = !empty($report_cols['department_id']) ? 'pr.department_id' : '0 AS department_id';
 $rq = $conn->prepare("
-    SELECT pr.id, pr.case_id, pr.report_status, pr.appointment_id, pr.department_id, pc.athlete_id, pc.specialist_id
+    SELECT pr.id, pr.case_id, pr.report_status, pr.appointment_id, {$select_department}, {$select_rom}, {$select_mmt}, pc.athlete_id, pc.specialist_id
     FROM physio_session_reports pr
     INNER JOIN physio_cases pc ON pc.id = pr.case_id
     WHERE pr.id = ?
     LIMIT 1
 ");
+if (!$rq) {
+    error_log('save_physio_report_edit report select prepare failed: ' . $conn->error);
+    $conn->close();
+    header('Location: physio_report_view.php?report_id=' . $report_id . '&edit_error=select_prepare');
+    exit;
+}
 $rq->bind_param('i', $report_id);
 $rq->execute();
 $report = $rq->get_result()->fetch_assoc();
@@ -107,9 +188,132 @@ if (!report_edit_has_active_grant($conn, $user_id, 'physio_session_report', $rep
     exit;
 }
 
-$up = $conn->prepare("UPDATE physio_session_reports SET subjective_notes = ?, objective_notes = ?, assessment = ?, plan_treatment_done = ?, report_json = ? WHERE id = ?");
-$up->bind_param('sssssi', $subjective, $objective, $assessment, $plan, $report_json, $report_id);
-$up->execute();
+$chief_complaints = json_encode($payload['chief_complaints'] ?? []);
+$local_observation = json_encode($payload['local_observation'] ?? []);
+$tenderness = json_encode($payload['tenderness'] ?? []);
+$rom_data_array = $payload['rom_data'] ?? [];
+$mmt_data_array = $payload['mmt_data'] ?? [];
+if (empty($rom_data_array)) {
+    $existing_rom = json_decode((string)($report['rom_data'] ?? '[]'), true);
+    $rom_data_array = is_array($existing_rom) ? $existing_rom : [];
+}
+if (empty($mmt_data_array)) {
+    $existing_mmt = json_decode((string)($report['mmt_data'] ?? '[]'), true);
+    $mmt_data_array = is_array($existing_mmt) ? $existing_mmt : [];
+}
+$rom_data = json_encode($rom_data_array);
+$mmt_data = json_encode($mmt_data_array);
+$patient_education = json_encode($payload['patient_education'] ?? []);
+
+$report_date = (string)($payload['report_date'] ?? '');
+$hopi = (string)($payload['hopi'] ?? '');
+$pain_location = (string)($payload['pain_location'] ?? '');
+$vas_score = (int)($payload['vas_score'] ?? 0);
+$pain_type = (string)($payload['pain_type'] ?? '');
+$aggravating_factors = (string)($payload['aggravating_factors'] ?? '');
+$relieving_factors = (string)($payload['relieving_factors'] ?? '');
+$past_medical_history = (string)($payload['past_medical_history'] ?? '');
+$past_surgical_history = (string)($payload['past_surgical_history'] ?? '');
+$relevant_history = (string)($payload['relevant_history'] ?? '');
+$posture = (string)($payload['posture'] ?? '');
+$gait = (string)($payload['gait'] ?? '');
+$temperature = (string)($payload['temperature'] ?? '');
+$edema = (string)($payload['edema'] ?? '');
+$joint_play = (string)($payload['joint_play'] ?? '');
+$accessory_joint_movement = (string)($payload['accessory_joint_movement'] ?? '');
+$additional_exam_notes = (string)($payload['additional_exam_notes'] ?? '');
+$special_tests = (string)($payload['special_tests'] ?? '');
+$final_diagnosis = (string)($payload['final_diagnosis'] ?? '');
+$treatment_notes = (string)($payload['treatment_notes'] ?? '');
+$home_advice = (string)($payload['home_advice'] ?? '');
+$referred_by = (string)($payload['referred_by'] ?? '');
+$differential_diagnosis = (string)($payload['differential_diagnosis'] ?? '');
+$investigation_assessment = (string)($payload['investigation_assessment'] ?? '');
+$short_term_goals = (string)($payload['short_term_goals'] ?? '');
+$long_term_goals = (string)($payload['long_term_goals'] ?? '');
+$treatment_given = (string)($payload['treatment_given'] ?? '');
+
+$field_values = [
+    'chief_complaints' => [$chief_complaints, 's'],
+    'hopi' => [$hopi, 's'],
+    'pain_location' => [$pain_location, 's'],
+    'vas_score' => [$vas_score, 'i'],
+    'pain_type' => [$pain_type, 's'],
+    'aggravating_factors' => [$aggravating_factors, 's'],
+    'relieving_factors' => [$relieving_factors, 's'],
+    'past_medical_history' => [$past_medical_history, 's'],
+    'past_surgical_history' => [$past_surgical_history, 's'],
+    'relevant_history' => [$relevant_history, 's'],
+    'local_observation' => [$local_observation, 's'],
+    'posture' => [$posture, 's'],
+    'gait' => [$gait, 's'],
+    'tenderness' => [$tenderness, 's'],
+    'temperature' => [$temperature, 's'],
+    'edema' => [$edema, 's'],
+    'rom_data' => [$rom_data, 's'],
+    'mmt_data' => [$mmt_data, 's'],
+    'joint_play' => [$joint_play, 's'],
+    'accessory_joint_movement' => [$accessory_joint_movement, 's'],
+    'additional_exam_notes' => [$additional_exam_notes, 's'],
+    'special_tests' => [$special_tests, 's'],
+    'final_diagnosis' => [$final_diagnosis, 's'],
+    'patient_education' => [$patient_education, 's'],
+    'treatment_notes' => [$treatment_notes, 's'],
+    'home_advice' => [$home_advice, 's'],
+    'referred_by' => [$referred_by, 's'],
+    'differential_diagnosis' => [$differential_diagnosis, 's'],
+    'investigation_assessment' => [$investigation_assessment, 's'],
+    'short_term_goals' => [$short_term_goals, 's'],
+    'long_term_goals' => [$long_term_goals, 's'],
+    'treatment_given' => [$treatment_given, 's'],
+    'subjective_notes' => [$subjective, 's'],
+    'objective_notes' => [$objective, 's'],
+    'assessment' => [$assessment, 's'],
+    'plan_treatment_done' => [$plan, 's'],
+    'report_json' => [$report_json, 's'],
+];
+if ($report_date !== '') {
+    $field_values = ['report_date' => [$report_date, 's']] + $field_values;
+}
+
+$set_parts = [];
+$types = '';
+$values = [];
+foreach ($field_values as $col => $meta) {
+    if (empty($report_cols[$col])) {
+        continue;
+    }
+    $set_parts[] = '`' . str_replace('`', '``', $col) . '` = ?';
+    $types .= $meta[1];
+    $values[] = $meta[0];
+}
+if (empty($set_parts)) {
+    $conn->close();
+    header('Location: physio_report_view.php?report_id=' . $report_id . '&edit_error=no_columns');
+    exit;
+}
+$types .= 'i';
+$values[] = $report_id;
+
+$up = $conn->prepare("UPDATE physio_session_reports SET " . implode(', ', $set_parts) . " WHERE id = ?");
+if (!$up) {
+    error_log('save_physio_report_edit prepare failed: ' . $conn->error);
+    $conn->close();
+    header('Location: physio_report_view.php?report_id=' . $report_id . '&edit_error=save_prepare');
+    exit;
+}
+$bind_args = [$types];
+foreach ($values as $idx => $value) {
+    $bind_args[] = &$values[$idx];
+}
+call_user_func_array([$up, 'bind_param'], $bind_args);
+if (!$up->execute()) {
+    error_log('save_physio_report_edit execute failed: ' . $up->error);
+    $up->close();
+    $conn->close();
+    header('Location: physio_report_view.php?report_id=' . $report_id . '&edit_error=save_execute');
+    exit;
+}
 $up->close();
 
 report_edit_consume_grant($conn, $user_id, 'physio_session_report', $report_id);

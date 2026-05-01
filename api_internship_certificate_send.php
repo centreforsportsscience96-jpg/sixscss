@@ -93,21 +93,24 @@ if (isset($_POST['coordinator_name']))
     $data['coordinator_name'] = trim($_POST['coordinator_name']) ?: $data['coordinator_name'];
 if (isset($_POST['director_name']))
     $data['director_name'] = trim($_POST['director_name']) ?: $data['director_name'];
-$data['m_pre'] = isset($_POST['m_pre']) && $_POST['m_pre'] !== '' && $_POST['m_pre'] !== '0';
-$data['m_w1'] = isset($_POST['m_w1']) && $_POST['m_w1'] !== '' && $_POST['m_w1'] !== '0';
-$data['m_w2'] = isset($_POST['m_w2']) && $_POST['m_w2'] !== '' && $_POST['m_w2'] !== '0';
-$data['m_w3'] = isset($_POST['m_w3']) && $_POST['m_w3'] !== '' && $_POST['m_w3'] !== '0';
-$data['m_w4'] = isset($_POST['m_w4']) && $_POST['m_w4'] !== '' && $_POST['m_w4'] !== '0';
-$data['m_final'] = isset($_POST['m_final']) && $_POST['m_final'] !== '' && $_POST['m_final'] !== '0';
+foreach (['m_pre', 'm_w1', 'm_w2', 'm_w3', 'm_w4', 'm_final'] as $milestone_key) {
+    if (array_key_exists($milestone_key, $_POST)) {
+        $data[$milestone_key] = $_POST[$milestone_key] !== '' && $_POST[$milestone_key] !== '0';
+    }
+}
 
 require_once __DIR__ . '/includes/internship_certificate_settings.php';
 $allowed_programs = internship_cert_get_program_options($conn);
 $cert_text_defaults = internship_cert_get_text_defaults($conn);
-$pt = trim($_POST['program_title'] ?? '');
-if ($pt === '' || !in_array($pt, $allowed_programs, true)) {
-    $pt = $allowed_programs[0] ?? ($data['program_title'] ?? 'Internship Program');
+if (array_key_exists('program_title', $_POST)) {
+    $pt = trim((string)$_POST['program_title']);
+    if ($pt === '' || !in_array($pt, $allowed_programs, true)) {
+        $pt = $allowed_programs[0] ?? ($data['program_title'] ?? 'Internship Program');
+    }
+    $data['program_title'] = $pt;
+} elseif (trim((string)($data['program_title'] ?? '')) === '') {
+    $data['program_title'] = $allowed_programs[0] ?? 'Internship Program';
 }
-$data['program_title'] = $pt;
 $data = array_merge($cert_text_defaults, $data);
 
 if (!internship_cert_upsert_saved($conn, $reg_id, $data)) {
