@@ -236,10 +236,22 @@ $case = [
 ];
 $spec_name = (string)($spec_name ?? 'Specialist');
 $appointment_id = (int)($report['appointment_id'] ?? 0);
+$report_json_payload = json_decode((string)($report['report_json'] ?? ''), true);
+if (!is_array($report_json_payload)) {
+    $report_json_payload = [];
+}
+$decode_report_array = function ($value, string $fallback_key) use ($report_json_payload): array {
+    $decoded = json_decode((string)($value ?? '[]'), true);
+    if (is_array($decoded) && !empty($decoded)) {
+        return $decoded;
+    }
+    $fallback = $report_json_payload[$fallback_key] ?? [];
+    return is_array($fallback) ? $fallback : [];
+};
 
 $report_payload = [
     'report_date' => $report['report_date'] ?? '',
-    'chief_complaints' => json_decode((string)($report['chief_complaints'] ?? '[]'), true),
+    'chief_complaints' => $decode_report_array($report['chief_complaints'] ?? '[]', 'chief_complaints'),
     'hopi' => $report['hopi'] ?? '',
     'pain_location' => $report['pain_location'] ?? '',
     'vas_score' => (int)($report['vas_score'] ?? 0),
@@ -255,20 +267,20 @@ $report_payload = [
     'short_term_goals' => $report['short_term_goals'] ?? '',
     'long_term_goals' => $report['long_term_goals'] ?? '',
     'treatment_given' => $report['treatment_given'] ?? '',
-    'local_observation' => json_decode((string)($report['local_observation'] ?? '[]'), true),
+    'local_observation' => $decode_report_array($report['local_observation'] ?? '[]', 'local_observation'),
     'posture' => $report['posture'] ?? '',
     'gait' => $report['gait'] ?? '',
-    'tenderness' => json_decode((string)($report['tenderness'] ?? '[]'), true),
+    'tenderness' => $decode_report_array($report['tenderness'] ?? '[]', 'tenderness'),
     'temperature' => $report['temperature'] ?? '',
     'edema' => $report['edema'] ?? '',
-    'rom_data' => json_decode((string)($report['rom_data'] ?? '[]'), true),
-    'mmt_data' => json_decode((string)($report['mmt_data'] ?? '[]'), true),
+    'rom_data' => $decode_report_array($report['rom_data'] ?? '[]', 'rom_data'),
+    'mmt_data' => $decode_report_array($report['mmt_data'] ?? '[]', 'mmt_data'),
     'joint_play' => $report['joint_play'] ?? '',
     'accessory_joint_movement' => $report['accessory_joint_movement'] ?? '',
     'additional_exam_notes' => $report['additional_exam_notes'] ?? '',
     'special_tests' => $report['special_tests'] ?? '',
     'final_diagnosis' => $report['final_diagnosis'] ?? '',
-    'patient_education' => json_decode((string)($report['patient_education'] ?? '[]'), true),
+    'patient_education' => $decode_report_array($report['patient_education'] ?? '[]', 'patient_education'),
     'treatment_notes' => $report['treatment_notes'] ?? '',
     'home_advice' => $report['home_advice'] ?? ''
 ];
@@ -360,7 +372,7 @@ if (!$athlete_mode) {
                 <p class="text-xs text-slate-500 mt-1">Created: <?php echo htmlspecialchars((string)$report['created_at']); ?> · Status: <?php echo htmlspecialchars((string)$report['report_status']); ?></p>
             </div>
             <div class="p-2 md:p-4">
-                <form id="physio-clinical-form" method="post" action="save_physio_report_edit.php">
+                <form id="physio-clinical-form" method="post" action="save_physio_report_edit.php" data-edit-report="1">
                     <input type="hidden" name="report_id" value="<?php echo (int)$report_id; ?>">
                     <input type="hidden" name="subjective_notes" id="soap-hidden-subjective" value="<?php echo htmlspecialchars((string)($report['subjective_notes'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>">
                     <input type="hidden" name="objective_notes" id="soap-hidden-objective" value="<?php echo htmlspecialchars((string)($report['objective_notes'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>">
@@ -380,9 +392,12 @@ if (!$athlete_mode) {
 <style>
     /* Hide specific UI elements in the report viewer */
     .section-visibility-wrapper, 
-    #physio-clinical-form .no-print,
     .remove-dynamic-row,
-    #physio-phase-4-form,
+    #physio-phase-4-form {
+        display: none !important;
+    }
+    <?php if (!$can_edit_report): ?>
+    #physio-clinical-form .no-print,
     #btn-add-complaint,
     #btn-add-observation,
     #btn-add-tenderness,
@@ -392,6 +407,7 @@ if (!$athlete_mode) {
     #add-mmt-btn {
         display: none !important;
     }
+    <?php endif; ?>
 </style>
 
 <?php include __DIR__ . '/includes/physio_report_workspace_scripts.php'; ?>
@@ -436,10 +452,10 @@ function applyPhysioPayload(payload) {
         if (empty) empty.style.display = 'none';
 
         data.forEach(jointObj => {
-            if (!jointObj.jointName || !window.buildJointTable) return;
-            const tableHtml = window.buildJointTable(jointObj.jointName, type);
+            const jointName = jointObj.jointName || jointObj.joint_name || jointObj.joint || jointObj.name || '';
+            if (!jointName || !window.buildJointTable) return;
+            const tableHtml = window.buildJointTable(jointName, type);
             const wrapper = document.createElement('div');
-            wrapper.setAttribute('data-joint', jointObj.jointName);
             wrapper.innerHTML = tableHtml;
             cont.appendChild(wrapper.firstElementChild);
 
