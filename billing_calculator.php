@@ -386,6 +386,37 @@ function is_vip_from_counselling(mysqli $conn, int $athlete_id)
  */
 function get_counselling_selected_package(mysqli $conn, int $athlete_id)
 {
+    // Priority 1: Check user_packages (IT-assigned or synced packages)
+    $stPkg = $conn->prepare("SELECT up.package_id, p.name, p.display_name, p.price, up.total_sessions 
+                             FROM user_packages up 
+                             INNER JOIN packages p ON p.id = up.package_id 
+                             WHERE up.registration_id = ? 
+                             ORDER BY up.id DESC LIMIT 1");
+    if ($stPkg) {
+        $stPkg->bind_param("i", $athlete_id);
+        $stPkg->execute();
+        $resPkg = $stPkg->get_result();
+        if ($resPkg && ($rowPkg = $resPkg->fetch_assoc())) {
+            $pkg_slug = $rowPkg['name'];
+            $label = trim((string)$rowPkg['display_name']) ?: str_replace('_', ' ', $pkg_slug);
+            $amount = (float)$rowPkg['price'];
+            
+            // If it's a custom package, the name is 'custom_package'
+            if ($pkg_slug === 'custom_package') {
+                $label = 'Custom Package';
+            }
+            
+            $stPkg->close();
+            return [
+                'selected_package' => $pkg_slug,
+                'label' => $label,
+                'amount' => max(0.0, $amount),
+            ];
+        }
+        $stPkg->close();
+    }
+
+    // Priority 2: Fallback to counselling notes
     $st = $conn->prepare("SELECT form_data FROM counselling_notes WHERE registration_id = ? ORDER BY note_date DESC, id DESC LIMIT 1");
     if (!$st)
         return null;
