@@ -596,6 +596,34 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                                                      <td style="width: 30%; padding: 10px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold; color: #475569;"><?php echo $name_label; ?></td>
                                                      <td style="padding: 10px; border: 1px solid #cbd5e1; font-weight: 700; font-size: 1rem;"><?php echo htmlspecialchars((string) ($athlete['full_name'] ?? 'N/A'), ENT_QUOTES, 'UTF-8'); ?></td>
                                                  </tr>
+                                                 <tr>
+                                                     <td style="padding: 10px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold; color: #475569;">Demographics</td>
+                                                     <td style="padding: 10px; border: 1px solid #cbd5e1;">
+                                                         <?php 
+                                                         $age_str = 'N/A';
+                                                         if (!empty($athlete['dob'])) {
+                                                             try {
+                                                                 $birthDate = new DateTime($athlete['dob']);
+                                                                 $today = new DateTime();
+                                                                 $age_str = $today->diff($birthDate)->y . ' years';
+                                                             } catch (Exception $e) {}
+                                                         }
+                                                         $gender = !empty($athlete['gender']) ? htmlspecialchars((string)$athlete['gender'], ENT_QUOTES, 'UTF-8') : 'N/A';
+                                                         $dob = !empty($athlete['dob']) ? htmlspecialchars((string)$athlete['dob'], ENT_QUOTES, 'UTF-8') : 'N/A';
+                                                         echo "<strong>Gender:</strong> $gender &nbsp;|&nbsp; <strong>DOB:</strong> $dob &nbsp;|&nbsp; <strong>Age:</strong> $age_str";
+                                                         ?>
+                                                     </td>
+                                                 </tr>
+                                                 <tr>
+                                                     <td style="padding: 10px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold; color: #475569;">Contact</td>
+                                                     <td style="padding: 10px; border: 1px solid #cbd5e1;">
+                                                         <?php 
+                                                         $phone = !empty($athlete['phone']) ? htmlspecialchars((string)$athlete['phone'], ENT_QUOTES, 'UTF-8') : 'N/A';
+                                                         $email = !empty($athlete['email']) ? htmlspecialchars((string)$athlete['email'], ENT_QUOTES, 'UTF-8') : 'N/A';
+                                                         echo "<strong>Phone:</strong> $phone &nbsp;|&nbsp; <strong>Email:</strong> $email";
+                                                         ?>
+                                                     </td>
+                                                 </tr>
                                                  <?php if (trim((string) ($case['primary_complaint'] ?? '')) !== ''): ?>
                                                  <tr>
                                                      <td style="padding: 10px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold; color: #475569;">Primary Complaint</td>
@@ -629,9 +657,14 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                                                           } catch (Exception $e) { $age = 'N/A'; }
                                                       }
 
-                                                      $cc_json = json_decode((string)($row['chief_complaints'] ?? '[]'), true);
-                                                      $complaints = is_array($cc_json) ? $cc_json : [];
-                                                      $hopi = trim((string)($row['hopi'] ?? ''));
+                                                       $getArray = function($val) {
+                                                           if (is_array($val)) return $val;
+                                                           $d = json_decode((string)($val ?? '[]'), true);
+                                                           return is_array($d) ? $d : [];
+                                                       };
+
+                                                       $complaints = $getArray($row['chief_complaints'] ?? []);
+                                                       $hopi = trim((string)($row['hopi'] ?? ''));
                                                       
                                                       $blocks = [];
                                                       
@@ -639,6 +672,10 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                                                       $h = '<div class="physio-flow-block"><table style="width: 100%; border-collapse: collapse; margin-bottom: 15px; font-size: 0.8rem; border: 1px solid #cbd5e1;">';
                                                       $h .= '<thead><tr><th colspan="2" style="background: #f1f5f9; color: #334155; padding: 10px; text-align: left; font-size: 0.85rem; text-transform: uppercase; border-bottom: 1px solid #cbd5e1;">Subjective Assessment</th></tr></thead>';
                                                       $h .= '<tbody>';
+                                                      if (!empty($row['referred_by'])) {
+                                                          $h .= '<tr><td style="width: 25%; padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Referred By</td>';
+                                                          $h .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . htmlspecialchars($row['referred_by']) . '</td></tr>';
+                                                      }
                                                       if (!empty($complaints)) {
                                                           $h .= '<tr><td style="width: 25%; padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Chief Complaint</td>';
                                                           $h .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . htmlspecialchars(implode(', ', $complaints)) . '</td></tr>';
@@ -680,11 +717,11 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                                                       $h .= '<thead><tr><th colspan="2" style="background: #f1f5f9; color: #334155; padding: 10px; text-align: left; font-size: 0.85rem; text-transform: uppercase; border-bottom: 1px solid #cbd5e1;">Objective Assessment</th></tr></thead>';
                                                       $h .= '<tbody>';
                                                       $obs_palp = [];
-                                                      $lo = json_decode((string)($row['local_observation'] ?? '[]'), true);
+                                                      $lo = $getArray($row['local_observation'] ?? []);
                                                       if (!empty($lo)) $obs_palp[] = '<strong>Observation:</strong> ' . htmlspecialchars(implode(', ', $lo));
                                                       if (!empty($row['posture'])) $obs_palp[] = '<strong>Posture:</strong> ' . htmlspecialchars($row['posture']);
                                                       if (!empty($row['gait'])) $obs_palp[] = '<strong>Gait:</strong> ' . htmlspecialchars($row['gait']);
-                                                      $tend = json_decode((string)($row['tenderness'] ?? '[]'), true);
+                                                      $tend = $getArray($row['tenderness'] ?? []);
                                                       if (!empty($tend)) $obs_palp[] = '<strong>Tenderness:</strong> ' . htmlspecialchars(implode(', ', $tend));
                                                       if (!empty($row['temperature'])) $obs_palp[] = '<strong>Temperature:</strong> ' . htmlspecialchars($row['temperature']);
                                                       if (!empty($row['edema'])) $obs_palp[] = '<strong>Edema:</strong> ' . htmlspecialchars($row['edema']);
@@ -692,12 +729,12 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                                                           $h .= '<tr><td style="width: 25%; padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Observation & Palpation</td>';
                                                           $h .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . implode('<br>', $obs_palp) . '</td></tr>';
                                                       }
-                                                      $rom = json_decode((string)($row['rom_data'] ?? '[]'), true);
+                                                      $rom = $getArray($row['rom_data'] ?? []);
                                                       if (!empty($rom)) {
                                                           $h .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Range of Motion (ROM)</td>';
                                                           $h .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . renderJointJsonTable($rom) . '</td></tr>';
                                                       }
-                                                      $mmt = json_decode((string)($row['mmt_data'] ?? '[]'), true);
+                                                      $mmt = $getArray($row['mmt_data'] ?? []);
                                                       if (!empty($mmt)) {
                                                           $h .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">MMT Testing</td>';
                                                           $h .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . renderJointJsonTable($mmt) . '</td></tr>';
@@ -709,6 +746,10 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                                                       if (!empty($exam_notes)) {
                                                           $h .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Exam Notes</td>';
                                                           $h .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . implode('<br>', $exam_notes) . '</td></tr>';
+                                                      }
+                                                      if (!empty($row['other_details'])) {
+                                                          $h .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Other Assessment Details</td>';
+                                                          $h .= '<td style="padding: 8px; border: 1px solid #cbd5e1; line-height: 1.6;">' . nl2br(htmlspecialchars($row['other_details'])) . '</td></tr>';
                                                       }
                                                       $h .= '</tbody></table></div>';
                                                       $blocks[] = $h;
@@ -730,6 +771,11 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                                                       $h = '<div class="physio-flow-block"><table style="width: 100%; border-collapse: collapse; margin-bottom: 15px; font-size: 0.8rem; border: 1px solid #cbd5e1;">';
                                                       $h .= '<thead><tr><th colspan="2" style="background: #f1f5f9; color: #334155; padding: 10px; text-align: left; font-size: 0.85rem; text-transform: uppercase; border-bottom: 1px solid #cbd5e1;">Management Plan</th></tr></thead>';
                                                       $h .= '<tbody>';
+                                                      $pat_ed = $getArray($row['patient_education'] ?? []);
+                                                      if (!empty($pat_ed)) {
+                                                          $h .= '<tr><td style="width: 25%; padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Patient Education</td>';
+                                                          $h .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . implode('<br>', array_map('htmlspecialchars', $pat_ed)) . '</td></tr>';
+                                                      }
                                                       if (!empty($row['short_term_goals'])) {
                                                           $h .= '<tr><td style="width: 25%; padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Short Term Goals</td>';
                                                           $h .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . nl2br(htmlspecialchars($row['short_term_goals'])) . '</td></tr>';
@@ -760,15 +806,33 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                                                       if (!is_array($data) || empty($data)) return '';
                                                       $html = '';
                                                       foreach ($data as $j) {
+                                                          $hasLeft = false;
+                                                          $hasRight = false;
+                                                          $validRows = [];
+                                                          foreach ($j['rows'] ?? [] as $r) {
+                                                              $movement = trim((string)($r['movement'] ?? ''));
+                                                              $left = trim((string)($r['left'] ?? $r['value'] ?? ''));
+                                                              $right = trim((string)($r['right'] ?? ''));
+                                                              if ($movement === '' && $left === '' && $right === '') continue;
+                                                              if ($left !== '') $hasLeft = true;
+                                                              if ($right !== '') $hasRight = true;
+                                                              $validRows[] = ['movement' => $movement, 'left' => $left, 'right' => $right];
+                                                          }
+                                                          if (empty($validRows)) continue;
+
                                                           $html .= '<div style="margin-top: 5px; margin-bottom: 10px; border: 1px solid #e2e8f0; border-radius: 6px; overflow: hidden;">';
                                                           $html .= '<div style="background: #f8fafc; padding: 4px 8px; font-weight: bold; font-size: 0.75rem; border-bottom: 1px solid #e2e8f0;">' . htmlspecialchars($j['jointName'] ?? '') . '</div>';
                                                           $html .= '<table style="width: 100%; border-collapse: collapse; font-size: 0.7rem;">';
-                                                          $html .= '<tr style="background: #f1f5f9; text-align: left;"><th style="padding: 4px; border-bottom: 1px solid #e2e8f0;">Movement</th><th style="padding: 4px; border-bottom: 1px solid #e2e8f0;">Left</th><th style="padding: 4px; border-bottom: 1px solid #e2e8f0;">Right</th></tr>';
-                                                          foreach ($j['rows'] ?? [] as $r) {
+                                                          $html .= '<tr style="background: #f1f5f9; text-align: left;"><th style="padding: 4px; border-bottom: 1px solid #e2e8f0;">Movement</th>';
+                                                          if ($hasLeft) $html .= '<th style="padding: 4px; border-bottom: 1px solid #e2e8f0; text-align: center;">' . ($hasRight ? 'Left' : 'Left / Value') . '</th>';
+                                                          if ($hasRight) $html .= '<th style="padding: 4px; border-bottom: 1px solid #e2e8f0; text-align: center;">Right</th>';
+                                                          $html .= '</tr>';
+                                                          
+                                                          foreach ($validRows as $r) {
                                                               $html .= '<tr>';
-                                                              $html .= '<td style="padding: 4px; border-bottom: 1px solid #f1f5f9;">' . htmlspecialchars($r['movement'] ?? '') . '</td>';
-                                                              $html .= '<td style="padding: 4px; border-bottom: 1px solid #f1f5f9; text-align: center;">' . htmlspecialchars($r['left'] ?? '') . '</td>';
-                                                              $html .= '<td style="padding: 4px; border-bottom: 1px solid #f1f5f9; text-align: center;">' . htmlspecialchars($r['right'] ?? '') . '</td>';
+                                                              $html .= '<td style="padding: 4px; border-bottom: 1px solid #f1f5f9;">' . htmlspecialchars($r['movement']) . '</td>';
+                                                              if ($hasLeft) $html .= '<td style="padding: 4px; border-bottom: 1px solid #f1f5f9; text-align: center;">' . htmlspecialchars($r['left']) . '</td>';
+                                                              if ($hasRight) $html .= '<td style="padding: 4px; border-bottom: 1px solid #f1f5f9; text-align: center;">' . htmlspecialchars($r['right']) . '</td>';
                                                               $html .= '</tr>';
                                                           }
                                                           $html .= '</table></div>';
