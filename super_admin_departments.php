@@ -128,7 +128,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_specialist'])) {
     }
 }
 
-// Delete department (only if no HOD/Specialists linked, or we set their department_id to NULL)
+// Remove user from department (unlink)
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_dept_user_id'])) {
+    $uid = (int)$_POST['delete_dept_user_id'];
+    if ($uid > 0) {
+        $stmt = $conn->prepare("UPDATE users SET department_id = NULL, is_hod = 0 WHERE id = ?");
+        $stmt->bind_param("i", $uid);
+        if ($stmt->execute()) {
+            $success_msg = 'User removed from department.';
+        } else {
+            $error_msg = 'Failed to remove user.';
+        }
+        $stmt->close();
+    }
+}
+
+// Delete department
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_department'])) {
     $dept_id = (int)($_POST['delete_department'] ?? 0);
     if ($dept_id > 0) {

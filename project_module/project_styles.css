@@ -231,8 +231,71 @@
 }
 
 .pj-tab-panel.is-active {
-    display: grid;
+    display: grid !important;
     gap: 20px;
+    visibility: visible !important;
+    opacity: 1 !important;
+}
+
+/* Chip Selection Styles */
+.pj-chip-select {
+    cursor: pointer;
+    user-select: none;
+    display: block;
+}
+
+.pj-chip-select input {
+    display: none;
+}
+
+.pj-chip-inner {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 0.75rem;
+    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    font-size: 0.9rem;
+    font-weight: 500;
+    color: #475569;
+}
+
+.pj-chip-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 50%;
+    font-size: 1.1rem;
+    color: #94a3b8;
+    transition: all 0.2s ease;
+}
+
+.pj-chip-select:hover .pj-chip-inner {
+    background: #fff;
+    border-color: #3b82f6;
+    color: #3b82f6;
+    box-shadow: 0 4px 6px -1px rgba(59, 130, 246, 0.1);
+    transform: translateY(-1px);
+}
+
+.pj-chip-select input:checked+.pj-chip-inner {
+    background: #eff6ff;
+    border-color: #3b82f6;
+    color: #1d4ed8;
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+}
+
+.pj-chip-select input:checked+.pj-chip-inner .pj-chip-icon {
+    background: #3b82f6;
+    border-color: #3b82f6;
+    color: #fff;
+    transform: rotate(45deg);
 }
 
 .pj-access-panel {
@@ -411,6 +474,60 @@
     box-shadow: 0 8px 18px rgba(15, 23, 42, 0.18);
 }
 
+/* New Segmented Control Styles */
+.pj-segmented-control {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+    padding: 0.35rem;
+    background: #f1f5f9;
+    border-radius: 1rem;
+    margin-top: 0.5rem;
+}
+
+.pj-segment {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 1rem;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 0.75rem;
+    cursor: pointer;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.pj-segment-label {
+    font-weight: 700;
+    font-size: 0.95rem;
+    color: #475569;
+}
+
+.pj-segment-sub {
+    font-size: 0.75rem;
+    color: #94a3b8;
+    margin-top: 0.25rem;
+}
+
+.pj-segment:hover {
+    background: rgba(255, 255, 255, 0.5);
+}
+
+.pj-segment.is-active {
+    background: #fff;
+    color: #3b82f6;
+    box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+    border-color: #e2e8f0;
+}
+
+.pj-segment.is-active .pj-segment-label {
+    color: #3b82f6;
+}
+
+.pj-segment.is-active .pj-segment-sub {
+    color: #60a5fa;
+}
+
 .pj-access-actions {
     display: grid;
     gap: 12px;
@@ -475,6 +592,127 @@
 
 .pj-btn--icon {
     min-width: 118px;
+}
+
+/* Chosen Parameters Card Styles */
+.pj-chosen-card {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.75rem;
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 0.75rem;
+    margin-bottom: 0.75rem;
+    transition: all 0.2s ease;
+}
+
+.pj-chosen-card:hover {
+    border-color: #cbd5e1;
+    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+}
+
+.pj-chosen-card__main {
+    flex: 1;
+}
+
+.pj-chosen-card__actions {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.pj-toggle {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    cursor: pointer;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: #64748b;
+    padding: 0.4rem 0.6rem;
+    background: #f8fafc;
+    border-radius: 0.5rem;
+    border: 1px solid #e2e8f0;
+    transition: all 0.2s ease;
+}
+
+.pj-toggle:has(input:checked) {
+    background: #ecfdf5;
+    border-color: #10b981;
+    color: #047857;
+}
+
+.pj-btn-remove {
+    width: 28px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #fff1f2;
+    color: #e11d48;
+    border: 1px solid #fecdd3;
+    border-radius: 0.5rem;
+    cursor: pointer;
+    font-size: 0.8rem;
+    transition: all 0.2s ease;
+}
+
+.pj-btn-remove:hover {
+    background: #e11d48;
+    color: #fff;
+    border-color: #e11d48;
+}
+
+/* Custom Select Button Styles */
+.pj-custom-select-wrap {
+    position: relative;
+    width: 100%;
+}
+
+.pj-select-btn {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 100%;
+    padding: 1rem 1.25rem;
+    padding-right: 3rem;
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 0.75rem;
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: #1e293b;
+    cursor: pointer;
+    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+.pj-select-btn:hover {
+    border-color: #3b82f6;
+    background: #f8fafc;
+}
+
+.pj-select-btn:focus {
+    outline: none;
+    border-color: #3b82f6;
+    box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.1);
+}
+
+.pj-select-icon {
+    position: absolute;
+    right: 1.25rem;
+    top: 50%;
+    transform: translateY(-50%);
+    pointer-events: none;
+    color: #64748b;
+    display: flex;
+    align-items: center;
+    transition: all 0.2s ease;
+}
+
+.pj-select-btn:focus+.pj-select-icon {
+    color: #3b82f6;
+    transform: translateY(-50%) rotate(180deg);
 }
 
 .pj-btn__icon {
@@ -1409,4 +1647,45 @@
     min-height: 36px;
     padding: 8px 14px;
     font-size: 12px;
+}
+
+/* Hierarchy Row Enhancements */
+.pj-subgroup-row {
+    transition: all 0.2s ease;
+    border-radius: 12px;
+    margin-bottom: 0.5rem;
+    padding: 1rem;
+    border: 1px solid #e2e8f0;
+}
+
+.pj-subgroup-row--level-1 {
+    background: #f8fafc;
+    border-left: 6px solid #3b82f6 !important;
+}
+
+.pj-subgroup-row--level-2 {
+    margin-left: 2rem;
+    background: #fff;
+    border-left: 6px solid #10b981 !important;
+}
+
+.pj-subgroup-row--level-3 {
+    margin-left: 4rem;
+    background: #fff;
+    border-left: 6px solid #f59e0b !important;
+}
+
+/* Bulk Sports Selection */
+.pj-bulk-sport-check {
+    width: 1.2rem;
+    height: 1.2rem;
+    cursor: pointer;
+}
+
+.pj-btn--sm {
+    min-height: 32px;
+    padding: 4px 10px;
+    font-size: 11px;
+    border-radius: 8px;
+    margin-top: 0;
 }

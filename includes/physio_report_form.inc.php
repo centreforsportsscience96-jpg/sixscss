@@ -107,9 +107,14 @@ $chief_complaint_prefill = htmlspecialchars((string)($physio_chief_complaint_pre
                     <div class="grid gap-4 sm:grid-cols-2">
                         <div>
                             <label class="form-label mb-2">VAS Scale</label>
-                            <div class="flex items-center gap-2">
+                            <div class="flex items-center gap-4">
+                                <span class="text-[10px] font-bold text-slate-400">0</span>
+                                <input type="range" id="vas-slider" min="0" max="10" step="1" value="5" class="flex-1 h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-sky-600 transition-all hover:bg-slate-300">
+                                <span class="text-[10px] font-bold text-slate-400">10</span>
                             </div>
-                            <div class="mt-2 text-center"><span id="vas-display" class="text-xs text-slate-600 font-medium">5/10</span></div>
+                            <div class="mt-2 text-center">
+                                <span id="vas-display" class="inline-block px-2 py-0.5 rounded bg-sky-50 text-sky-700 text-xs font-bold border border-sky-100">5/10</span>
+                            </div>
                         </div>
                         <div>
                             <label class="form-label mb-1">Type of Pain</label>

@@ -227,23 +227,45 @@ if ($conflictStmt) {
     }
 }
 
-// Resolve staff department for wallet credit type (Physiotherapy -> physio, S&C -> snc, Psychology -> psych)
-$staff_dept = '';
-$st = $conn->prepare("SELECT department FROM staff WHERE staff_id = ? LIMIT 1");
-if ($st) {
-    $st->bind_param("i", $staff_id);
-    $st->execute();
-    $st_res = $st->get_result();
-    if ($st_res && $row = $st_res->fetch_assoc()) {
-        $staff_dept = trim((string)($row['department'] ?? ''));
+$target_dept_id = ($requested_department_id > 0) ? $requested_department_id : 0;
+if ($target_dept_id <= 0) {
+    $rd = $conn->prepare("SELECT allotted_department_id FROM registrations WHERE id = ? LIMIT 1");
+    if ($rd) {
+        $rd->bind_param("i", $registration_id);
+        $rd->execute();
+        $rr = $rd->get_result()->fetch_assoc();
+        $rd->close();
+        $target_dept_id = (int) ($rr['allotted_department_id'] ?? 0);
     }
-    $st->close();
 }
+if ($target_dept_id <= 0) {
+    $ud = $conn->prepare("SELECT u.department_id FROM users u INNER JOIN staff s ON s.user_id = u.id WHERE s.staff_id = ? LIMIT 1");
+    if ($ud) {
+        $ud->bind_param("i", $staff_id);
+        $ud->execute();
+        $ur = $ud->get_result()->fetch_assoc();
+        $ud->close();
+        if ($ur) $target_dept_id = (int)$ur['department_id'];
+    }
+}
+
+$staff_dept = '';
+if ($target_dept_id > 0) {
+    $dnq = $conn->prepare("SELECT name FROM departments WHERE id = ? LIMIT 1");
+    if ($dnq) {
+        $dnq->bind_param("i", $target_dept_id);
+        $dnq->execute();
+        $dnr = $dnq->get_result()->fetch_assoc();
+        $dnq->close();
+        if ($dnr) $staff_dept = (string)$dnr['name'];
+    }
+}
+
 $dept_lower = strtolower($staff_dept);
 $credit_type = null;
 if (strpos($dept_lower, 'physio') !== false) {
     $credit_type = 'physio';
-} elseif (strpos($dept_lower, 'strength') !== false || strpos($dept_lower, 'conditioning') !== false || strpos($dept_lower, 's and c') !== false || $staff_dept === 'S and C') {
+} elseif (strpos($dept_lower, 'strength') !== false || strpos($dept_lower, 'conditioning') !== false || strpos($dept_lower, 's and c') !== false || $dept_lower === 's&c') {
     $credit_type = 'snc';
 } elseif (strpos($dept_lower, 'psych') !== false) {
     $credit_type = 'psych';
@@ -265,10 +287,10 @@ if (!$can_skip_package_requirement && $tbl_pp && $tbl_pp->num_rows > 0 && $credi
 
 $conn->begin_transaction();
 try {
-    $dept_id = ($requested_department_id > 0 && dept_session_staff_is_mapped_to_department($conn, $staff_id, $requested_department_id))
-        ? $requested_department_id
-        : 0;
-    if ($dept_id <= 0) {
+    $dept_id = 0;
+    if ($requested_department_id > 0) {
+        $dept_id = $requested_department_id;
+    } else {
         $rd = $conn->prepare("SELECT allotted_department_id FROM registrations WHERE id = ? LIMIT 1");
         if ($rd) {
             $rd->bind_param("i", $registration_id);
@@ -276,19 +298,21 @@ try {
             $rr = $rd->get_result()->fetch_assoc();
             $rd->close();
             $reg_dept_id = (int) ($rr['allotted_department_id'] ?? 0);
-            if ($reg_dept_id > 0 && dept_session_staff_is_mapped_to_department($conn, $staff_id, $reg_dept_id)) {
+            if ($reg_dept_id > 0) {
                 $dept_id = $reg_dept_id;
             }
         }
     }
-    $ud = $conn->prepare("SELECT u.department_id FROM users u INNER JOIN staff s ON s.user_id = u.id WHERE s.staff_id = ? LIMIT 1");
-    if ($dept_id <= 0 && $ud) {
-        $ud->bind_param("i", $staff_id);
-        $ud->execute();
-        $ur = $ud->get_result()->fetch_assoc();
-        $ud->close();
-        if ($ur && !empty($ur['department_id'])) {
-            $dept_id = (int)$ur['department_id'];
+    if ($dept_id <= 0) {
+        $ud = $conn->prepare("SELECT u.department_id FROM users u INNER JOIN staff s ON s.user_id = u.id WHERE s.staff_id = ? LIMIT 1");
+        if ($ud) {
+            $ud->bind_param("i", $staff_id);
+            $ud->execute();
+            $ur = $ud->get_result()->fetch_assoc();
+            $ud->close();
+            if ($ur && !empty($ur['department_id'])) {
+                $dept_id = (int)$ur['department_id'];
+            }
         }
     }
 

@@ -2,6 +2,7 @@ CREATE TABLE IF NOT EXISTS projects (
     id INT AUTO_INCREMENT PRIMARY KEY,
     project_name VARCHAR(255) NOT NULL,
     project_code VARCHAR(80) NOT NULL,
+    structure_type ENUM('school', 'organization') NOT NULL DEFAULT 'school',
     project_lead_user_id INT NULL,
     specialist_budget INT NOT NULL DEFAULT 0,
     intern_budget INT NOT NULL DEFAULT 0,

@@ -6,12 +6,12 @@ $pdo = project_module_pdo();
 project_module_ensure_schema($pdo);
 project_module_require_pl($pdo);
 
-$action = (string) ($_POST['action'] ?? '');
+$action = (string) ($_REQUEST['action'] ?? '');
 $currentUserId = project_module_user_id();
 
 try {
-    $projectId = (int) ($_POST['project_id'] ?? 0);
-    $subgroupId = (int) ($_POST['subgroup_id'] ?? 0);
+    $projectId = (int) ($_REQUEST['project_id'] ?? 0);
+    $subgroupId = (int) ($_REQUEST['subgroup_id'] ?? 0);
 
     if ($projectId > 0) {
         $check = $pdo->prepare('SELECT 1 FROM projects WHERE id = :id');
@@ -29,36 +29,237 @@ try {
         }
     }
 
+    if ($action === 'create_project') {
+        $projectName = trim((string) ($_POST['project_name'] ?? ''));
+        $projectCode = trim((string) ($_POST['project_code'] ?? ''));
+        $specialistBudget = 0; // Managed via Resources tab
+        $internBudget = 0;     // Managed via Resources tab
+
+        if ($projectName === '' || $projectCode === '') {
+            project_module_json(['ok' => false, 'message' => 'Project Name and Code are required.'], 422);
+        }
+
+        $stmt = $pdo->prepare(
+            'INSERT INTO projects (project_name, project_code, specialist_budget, intern_budget, created_by_user_id, project_lead_user_id)
+             VALUES (:name, :code, :specialist, :intern, :created_by, :lead)'
+        );
+        $stmt->execute([
+            'name' => $projectName,
+            'code' => $projectCode,
+            'specialist' => $specialistBudget,
+            'intern' => $internBudget,
+            'created_by' => $currentUserId,
+            'lead' => $currentUserId, // Automatically assign creator as lead
+        ]);
+
+        $newProjectId = (int) $pdo->lastInsertId();
+        // Also grant PL role in project_roles table
+        project_module_set_role_active($pdo, $currentUserId, 'PL', 1, $currentUserId);
+        project_module_sync_project_compat_table($pdo, $newProjectId);
+
+        project_module_json(['ok' => true, 'message' => 'Project created successfully. You are assigned as the Lead.']);
+    }
+
+    if ($action === 'save_subgroups_batch') {
+        $projectId = (int) ($_POST['project_id'] ?? 0);
+        if ($projectId <= 0) {
+            project_module_json(['ok' => false, 'message' => 'Project ID required.'], 422);
+        }
+
+        $levels = $_POST['subgroup_level'] ?? [];
+        $names = $_POST['subgroup_name'] ?? [];
+        $parentRefs = $_POST['parent_ref'] ?? []; // Future enhancement for deeper nesting
+
+        if (!$names) {
+            project_module_json(['ok' => false, 'message' => 'No structure data received.'], 400);
+        }
+
+        $pdo->beginTransaction();
+        try {
+            // Update structure type for the project
+            $type = trim((string) ($_POST['structure_type'] ?? 'school'));
+            if (in_array($type, ['school', 'organization'], true)) {
+                $upd = $pdo->prepare('UPDATE projects SET structure_type = :type WHERE id = :id');
+                $upd->execute(['type' => $type, 'id' => $projectId]);
+            }
+
+            // Wipe existing subgroups for this project (standard behavior for this simplified builder)
+            $pdo->prepare('DELETE FROM project_subgroups WHERE project_id = :id')->execute(['id' => $projectId]);
+
+            $stmt = $pdo->prepare(
+                'INSERT INTO project_subgroups (project_id, parent_id, subgroup_level, subgroup_name, is_feeder_level)
+                 VALUES (:pid, :parent, :level, :name, :is_feeder)'
+            );
+
+            $insertedIds = [];
+            foreach ($names as $idx => $name) {
+                $name = trim((string) $name);
+                if ($name === '')
+                    continue;
+
+                $level = (int) ($levels[$idx] ?? 1);
+                $isFeeder = ($level === 3 ? 1 : 0);
+
+                $parentIdx = $parentRefs[$idx] ?? '';
+                $parentId = ($parentIdx !== '' && isset($insertedIds[$parentIdx])) ? $insertedIds[$parentIdx] : null;
+
+                $stmt->execute([
+                    'pid' => $projectId,
+                    'parent' => $parentId,
+                    'level' => $level,
+                    'name' => $name,
+                    'is_feeder' => $isFeeder,
+                ]);
+                $insertedIds[$idx] = (int) $pdo->lastInsertId();
+            }
+            $pdo->commit();
+            project_module_json(['ok' => true, 'message' => 'Structure saved. Check the overview for the updated hierarchy.']);
+        } catch (Throwable $e) {
+            $pdo->rollBack();
+            throw $e;
+        }
+    }
+
+    if ($action === 'update_project_budget') {
+        $projectId = (int) ($_POST['project_id'] ?? 0);
+        $specialistBudget = (int) ($_POST['specialist_budget'] ?? 0);
+        $internBudget = (int) ($_POST['intern_budget'] ?? 0);
+
+        if ($projectId <= 0) {
+            project_module_json(['ok' => false, 'message' => 'Project ID required.'], 422);
+        }
+
+        $stmt = $pdo->prepare('UPDATE projects SET specialist_budget = :s, intern_budget = :i WHERE id = :id');
+        $stmt->execute(['s' => $specialistBudget, 'i' => $internBudget, 'id' => $projectId]);
+
+        project_module_sync_project_compat_table($pdo, $projectId);
+        project_module_json(['ok' => true, 'message' => 'Staff budget updated.']);
+    }
+
     if ($action === 'add_testing_parameter') {
         $projectId = (int) ($_POST['project_id'] ?? 0);
         $parameterLabel = trim((string) ($_POST['parameter_label'] ?? ''));
         $parameterType = trim((string) ($_POST['parameter_type'] ?? 'number'));
-        $parameterKey = trim((string) ($_POST['parameter_key'] ?? ''));
+        $parameterPurpose = trim((string) ($_POST['parameter_purpose'] ?? 'Testing'));
+        $isRequired = (int) ($_POST['is_required'] ?? 0);
+        $parameterKey = project_module_slug($parameterLabel);
 
-        if ($parameterKey === '' && $parameterLabel !== '') {
-            $parameterKey = project_module_slug($parameterLabel);
-        }
-
-        if ($projectId <= 0 || $parameterKey === '' || $parameterLabel === '') {
+        if ($projectId <= 0 || $parameterLabel === '') {
             project_module_json(['ok' => false, 'message' => 'Project and parameter label are required.'], 422);
-        }
-        if (!project_module_is_access_admin() && !project_module_project_belongs_to_pl($pdo, $projectId, $currentUserId)) {
-            project_module_json(['ok' => false, 'message' => 'You can only edit projects assigned to you as PL.'], 403);
         }
 
         $stmt = $pdo->prepare(
-            'INSERT INTO project_testing_parameters (project_id, parameter_key, parameter_label, parameter_type, created_by_user_id)
-             VALUES (:project_id, :parameter_key, :parameter_label, :parameter_type, :created_by_user_id)'
+            'INSERT INTO project_testing_parameters (project_id, parameter_key, parameter_label, parameter_type, parameter_purpose, is_required, created_by_user_id)
+             VALUES (:project_id, :parameter_key, :parameter_label, :parameter_type, :parameter_purpose, :is_required, :created_by_user_id)
+             ON DUPLICATE KEY UPDATE parameter_label = VALUES(parameter_label), parameter_type = VALUES(parameter_type), parameter_purpose = VALUES(parameter_purpose), is_required = VALUES(is_required)'
         );
         $stmt->execute([
             'project_id' => $projectId,
             'parameter_key' => $parameterKey,
             'parameter_label' => $parameterLabel,
             'parameter_type' => $parameterType,
+            'parameter_purpose' => $parameterPurpose,
+            'is_required' => $isRequired,
             'created_by_user_id' => $currentUserId,
         ]);
 
-        project_module_json(['ok' => true, 'message' => 'Testing parameter added.']);
+        project_module_json(['ok' => true, 'message' => 'Parameter added successfully.']);
+    }
+
+    if ($action === 'save_registration_config' || $action === 'save_config') {
+        $projectId = (int) ($_POST['project_id'] ?? 0);
+        $paramsJson = $_POST['params_json'] ?? '[]';
+        $params = json_decode($paramsJson, true);
+
+        if ($projectId <= 0) {
+            project_module_json(['ok' => false, 'message' => 'Project ID required.'], 422);
+        }
+
+        if (!is_array($params)) {
+            project_module_json(['ok' => false, 'message' => 'Invalid parameter configuration.'], 400);
+        }
+
+        // We want to replace existing registration parameters for this project
+        $pdo->prepare("DELETE FROM project_testing_parameters WHERE project_id = :pid AND parameter_purpose = 'Registration'")
+            ->execute(['pid' => $projectId]);
+
+        $stmt = $pdo->prepare(
+            "INSERT INTO project_testing_parameters (project_id, parameter_key, parameter_label, parameter_type, parameter_purpose, is_required, created_by_user_id)
+             VALUES (:pid, :key, :label, 'text', 'Registration', :req, :uid)
+             ON DUPLICATE KEY UPDATE parameter_label = VALUES(parameter_label), parameter_purpose = VALUES(parameter_purpose), is_required = VALUES(is_required)"
+        );
+
+        foreach ($params as $p) {
+            $label = trim((string) ($p['label'] ?? ''));
+            if ($label === '')
+                continue;
+
+            $stmt->execute([
+                'pid' => $projectId,
+                'key' => project_module_slug($label),
+                'label' => $label,
+                'req' => ($p['required'] ? 1 : 0),
+                'uid' => $currentUserId
+            ]);
+        }
+
+        project_module_json(['ok' => true, 'message' => 'Configuration saved and link generated.']);
+    }
+
+    if ($action === 'get_project_config') {
+        $projectId = (int) ($_GET['project_id'] ?? 0);
+        if ($projectId <= 0) {
+            project_module_json(['ok' => false, 'message' => 'Project ID required.'], 422);
+        }
+
+        $stmt = $pdo->prepare("SELECT parameter_label as label, is_required as required FROM project_testing_parameters WHERE project_id = :pid AND parameter_purpose = 'Registration'");
+        $stmt->execute(['pid' => $projectId]);
+        $params = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        // Convert required to boolean
+        foreach ($params as &$p) {
+            $p['required'] = (bool) $p['required'];
+            $p['predefined'] = in_array($p['label'], project_module_get_registration_parameters());
+        }
+
+        project_module_json(['ok' => true, 'config' => $params]);
+    }
+
+    if ($action === 'update_parameter') {
+        $parameterId = (int) ($_POST['parameter_id'] ?? 0);
+        $parameterLabel = trim((string) ($_POST['parameter_label'] ?? ''));
+        $parameterType = trim((string) ($_POST['parameter_type'] ?? 'number'));
+        $parameterPurpose = trim((string) ($_POST['parameter_purpose'] ?? 'Testing'));
+        $isRequired = (int) ($_POST['is_required'] ?? 0);
+
+        if ($parameterId <= 0 || $parameterLabel === '') {
+            project_module_json(['ok' => false, 'message' => 'Parameter ID and label are required.'], 422);
+        }
+
+        $stmt = $pdo->prepare(
+            'UPDATE project_testing_parameters 
+             SET parameter_label = :label, 
+                 parameter_type = :type, 
+                 parameter_purpose = :purpose, 
+                 is_required = :required 
+             WHERE id = :id'
+        );
+        $stmt->execute([
+            'label' => $parameterLabel,
+            'type' => $parameterType,
+            'purpose' => $parameterPurpose,
+            'required' => $isRequired,
+            'id' => $parameterId
+        ]);
+
+        project_module_json(['ok' => true, 'message' => 'Parameter updated.']);
+    }
+
+    if ($action === 'delete_parameter') {
+        $parameterId = (int) ($_POST['parameter_id'] ?? 0);
+        $stmt = $pdo->prepare('DELETE FROM project_testing_parameters WHERE id = :id');
+        $stmt->execute(['id' => $parameterId]);
+        project_module_json(['ok' => true, 'message' => 'Parameter removed.']);
     }
 
     if ($action === 'assign_staff') {

@@ -26,7 +26,11 @@ $sql = "SELECT s.staff_id, s.full_name, s.department FROM staff s WHERE 1=1";
 if ($department_id > 0) {
     $dept_row = $conn->query("SELECT name FROM departments WHERE id = " . $department_id . " LIMIT 1");
     $dept_name = ($dept_row && $dept_row->num_rows > 0) ? $dept_row->fetch_assoc()['name'] : '';
-    $sql .= " AND (s.department = '" . $conn->real_escape_string($dept_name) . "' OR s.staff_id IN (SELECT user_id FROM users WHERE department_id = " . $department_id . "))";
+    $sql .= " AND (
+        s.department = '" . $conn->real_escape_string($dept_name) . "' 
+        OR s.user_id IN (SELECT user_id FROM user_department_mapping WHERE department_id = " . (int)$department_id . ")
+        OR s.user_id IN (SELECT id FROM users WHERE department_id = " . (int)$department_id . ")
+    )";
 }
 $sql .= " ORDER BY s.full_name";
 $sr = $conn->query($sql);
@@ -40,7 +44,15 @@ $dept_staff = [];
 if ($staff_by_dept && $staff_by_dept->num_rows > 0) {
     while ($d = $staff_by_dept->fetch_assoc()) {
         $dn = $d['name'];
-        $st = $conn->query("SELECT staff_id, full_name FROM staff WHERE department = '" . $conn->real_escape_string($dn) . "' ORDER BY full_name");
+        $did = (int)$d['id'];
+        $st = $conn->query("
+            SELECT s.staff_id, s.full_name 
+            FROM staff s 
+            WHERE s.department = '" . $conn->real_escape_string($dn) . "' 
+            OR s.user_id IN (SELECT user_id FROM user_department_mapping WHERE department_id = $did)
+            OR s.user_id IN (SELECT id FROM users WHERE department_id = $did)
+            ORDER BY s.full_name
+        ");
         $list = [];
         if ($st && $st->num_rows > 0) {
             while ($s = $st->fetch_assoc()) $list[] = ['staff_id' => (int)$s['staff_id'], 'full_name' => $s['full_name']];

@@ -241,7 +241,6 @@ $conn->close();
                 <div class="mx-6 md:mx-8 mt-6 mb-8 rounded-[2rem] border border-amber-200 bg-[#fbf8ef] px-5 py-6 md:px-8 md:py-7 shadow-sm animate-in">
                     <div class="max-w-5xl">
                         <p class="text-[0.65rem] font-black uppercase tracking-[0.28em] text-[#f59e0b]">Declared Holidays</p>
-                        <p class="mt-3 text-sm md:text-base text-[#8a4f1d]">Holidays declared by IT Support for this year.</p>
 
                         <div class="mt-6 md:mt-7 space-y-2 md:space-y-2.5">
                             <?php foreach ($staff_declared_rows as $nh):
