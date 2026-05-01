@@ -245,6 +245,194 @@ function biomech_age_from_dob(string $dob): string
     }
 }
 
+function biomech_testing_normalize_name(string $name): string
+{
+    $name = strtolower(trim($name));
+    $name = preg_replace('/\([^)]*\)/', '', $name);
+    $name = preg_replace('/[^a-z0-9]+/', ' ', (string)$name);
+    return trim((string)$name);
+}
+
+function biomech_testing_normalize_unit(string $unit): string
+{
+    $unit = strtolower(trim($unit));
+    $unit = str_replace([' ', '²'], ['', '2'], $unit);
+    $map = [
+        's' => 'sec',
+        'secs' => 'sec',
+        'second' => 'sec',
+        'seconds' => 'sec',
+        'mtr' => 'm',
+        'meter' => 'm',
+        'meters' => 'm',
+        'metre' => 'm',
+        'metres' => 'm',
+        'kg/m^2' => 'kg/m2',
+        'kg/m²' => 'kg/m2',
+        'percent' => '%',
+        'percentage' => '%',
+        'degree' => 'deg',
+        'degrees' => 'deg',
+        'counts' => 'count',
+        'reps' => 'count',
+        'rep' => 'count',
+        'mins' => 'min',
+        'minute' => 'min',
+        'minutes' => 'min',
+    ];
+    return $map[$unit] ?? $unit;
+}
+
+function biomech_testing_unit_conversion_factor(string $from_unit, string $to_unit): ?float
+{
+    $from = biomech_testing_normalize_unit($from_unit);
+    $to = biomech_testing_normalize_unit($to_unit);
+    if ($from === '' || $to === '' || $from === $to) {
+        return 1.0;
+    }
+    $key = $from . '>' . $to;
+    $factors = [
+        'cm>m' => 0.01,
+        'm>cm' => 100.0,
+        'sec>min' => 1 / 60,
+        'min>sec' => 60.0,
+    ];
+    return $factors[$key] ?? null;
+}
+
+function biomech_testing_strict_number(string $value): ?float
+{
+    $value = trim(str_replace(',', '', $value));
+    if ($value === '' || !preg_match('/^-?(?:\d+|\d*\.\d+)$/', $value)) {
+        return null;
+    }
+    return (float)$value;
+}
+
+function biomech_testing_benchmark_aliases(string $test_name): array
+{
+    $key = biomech_testing_normalize_name($test_name);
+    $aliases = [
+        'broad jump' => ['broad jump'],
+        'med ball throw' => ['med ball throw', 'seated med ball throw'],
+        'seated med ball throw' => ['med ball throw', 'seated med ball throw'],
+        '30m sprint' => ['30m sprint'],
+        't test' => ['t test', 't test agility'],
+        't test agility' => ['t test', 't test agility'],
+        'pushups' => ['pushups', 'push ups'],
+        'push ups' => ['pushups', 'push ups'],
+        'grip strength' => ['grip strength', 'hand grip'],
+        'hand grip' => ['grip strength', 'hand grip'],
+    ];
+    return $aliases[$key] ?? [$key];
+}
+
+function biomech_testing_load_benchmarks(mysqli $conn): array
+{
+    $rows = [];
+    $br = $conn->query("SELECT category, test_name, min_age, max_age, gender, direction, excellent_min, excellent_max, excellent_label, good_min, good_max, good_label, average_min, average_max, average_label, poor_label, interpretation_excellent, interpretation_good, interpretation_average, interpretation_poor, unit, reference_source FROM biomech_benchmarks WHERE is_active = 1 ORDER BY category, test_name, COALESCE(min_age, 0)");
+    while ($br && ($r = $br->fetch_assoc())) {
+        $rows[] = $r;
+    }
+    return $rows;
+}
+
+function biomech_testing_find_benchmark_rows(array $benchmark_rows, array $meta): array
+{
+    $catalog_category = strtolower(trim((string)($meta['category'] ?? '')));
+    $catalog_unit = (string)($meta['unit'] ?? '');
+    $aliases = biomech_testing_benchmark_aliases((string)($meta['test_name'] ?? ''));
+    $matches = [];
+    foreach ($benchmark_rows as $row) {
+        $benchmark_name = biomech_testing_normalize_name((string)($row['test_name'] ?? ''));
+        if (!in_array($benchmark_name, $aliases, true)) {
+            continue;
+        }
+        $benchmark_category = strtolower(trim((string)($row['category'] ?? '')));
+        if ($catalog_category !== '' && $benchmark_category !== '' && $catalog_category !== $benchmark_category) {
+            continue;
+        }
+        $factor = biomech_testing_unit_conversion_factor($catalog_unit, (string)($row['unit'] ?? ''));
+        if ($factor === null) {
+            continue;
+        }
+        $row['_unit_factor'] = $factor;
+        $matches[] = $row;
+    }
+    return $matches;
+}
+
+function biomech_testing_has_incompatible_benchmark_unit(array $benchmark_rows, array $meta): bool
+{
+    $catalog_category = strtolower(trim((string)($meta['category'] ?? '')));
+    $catalog_unit = (string)($meta['unit'] ?? '');
+    $aliases = biomech_testing_benchmark_aliases((string)($meta['test_name'] ?? ''));
+    foreach ($benchmark_rows as $row) {
+        $benchmark_name = biomech_testing_normalize_name((string)($row['test_name'] ?? ''));
+        if (!in_array($benchmark_name, $aliases, true)) {
+            continue;
+        }
+        $benchmark_category = strtolower(trim((string)($row['category'] ?? '')));
+        if ($catalog_category !== '' && $benchmark_category !== '' && $catalog_category !== $benchmark_category) {
+            continue;
+        }
+        if (biomech_testing_unit_conversion_factor($catalog_unit, (string)($row['unit'] ?? '')) === null) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function biomech_testing_pick_benchmark_row(array $benchmark_rows, array $meta, ?string $gender = null, ?int $age = null): ?array
+{
+    if (empty($benchmark_rows)) {
+        return null;
+    }
+
+    $gender = strtolower(trim((string)$gender));
+    $eligible_rows = [];
+    foreach ($benchmark_rows as $row) {
+        $row_gender = strtolower(trim((string)($row['gender'] ?? 'All')));
+        if ($gender !== '') {
+            if ($row_gender === 'all' || $row_gender === $gender) {
+                $eligible_rows[] = $row;
+            }
+        } elseif ($row_gender === 'all') {
+            $eligible_rows[] = $row;
+        }
+    }
+    if (empty($eligible_rows)) {
+        $eligible_rows = $benchmark_rows;
+    }
+
+    if ($age !== null) {
+        foreach ($eligible_rows as $row) {
+            $min_age = ($row['min_age'] !== null && $row['min_age'] !== '') ? (int)$row['min_age'] : null;
+            $max_age = ($row['max_age'] !== null && $row['max_age'] !== '') ? (int)$row['max_age'] : null;
+            if ($min_age === null && $max_age === null) {
+                continue;
+            }
+            if ($min_age !== null && $age < $min_age) {
+                continue;
+            }
+            if ($max_age !== null && $age > $max_age) {
+                continue;
+            }
+            return $row;
+        }
+    }
+
+    foreach ($eligible_rows as $row) {
+        if (($row['min_age'] === null || $row['min_age'] === '') && ($row['max_age'] === null || $row['max_age'] === '')) {
+            return $row;
+        }
+    }
+
+    return $age === null ? null : $eligible_rows[0];
+}
+
+$active_benchmark_rows = biomech_testing_load_benchmarks($conn);
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_testing_data'])) {
     $selected = isset($_POST['selected_tests']) && is_array($_POST['selected_tests']) ? array_map('intval', $_POST['selected_tests']) : [];
     $validation_errors = [];
@@ -291,21 +479,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_testing_data']))
         $trials = array_slice([$t1, $t2, $t3, $t4, $t5, $t6], 0, $trial_count);
         $min_value = ($meta['min_value'] !== null && $meta['min_value'] !== '') ? (float)$meta['min_value'] : null;
         $max_value = ($meta['max_value'] !== null && $meta['max_value'] !== '') ? (float)$meta['max_value'] : null;
+        $benchmark_matches = biomech_testing_find_benchmark_rows($active_benchmark_rows, $meta);
+        if (empty($benchmark_matches) && biomech_testing_has_incompatible_benchmark_unit($active_benchmark_rows, $meta)) {
+            $validation_errors[] = (string)$meta['test_name'] . ' has an active benchmark, but its unit is not compatible with the test catalog unit. Fix the benchmark unit before saving this result.';
+            continue;
+        }
+        $requires_numeric = ((string)$meta['data_type'] !== 'File Upload') && ($unit !== '' || $min_value !== null || $max_value !== null || !empty($benchmark_matches));
         if ((int)($meta['required'] ?? 0) === 1 && trim(implode('', $trials)) === '') {
             $validation_errors[] = (string)$meta['test_name'] . ' is required.';
             continue;
         }
-        if ($unit !== '' || $min_value !== null || $max_value !== null) {
+        if ($requires_numeric) {
             foreach ($trials as $trial_value) {
                 $trial_value = trim((string)$trial_value);
                 if ($trial_value === '') {
                     continue;
                 }
-                if (!is_numeric($trial_value)) {
+                $numeric_value = biomech_testing_strict_number($trial_value);
+                if ($numeric_value === null) {
                     $validation_errors[] = (string)$meta['test_name'] . ' must be numeric' . ($unit !== '' ? ' (' . $unit . ')' : '') . '.';
                     continue 2;
                 }
-                $numeric_value = (float)$trial_value;
                 if (($min_value !== null && $numeric_value < $min_value) || ($max_value !== null && $numeric_value > $max_value)) {
                     $validation_errors[] = (string)$meta['test_name'] . ' must be between ' . (string)$min_value . ' and ' . (string)$max_value . ($unit !== '' ? ' ' . $unit : '') . '.';
                     continue 2;
@@ -313,6 +507,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_testing_data']))
             }
         }
         $final_value = biomech_calculate_final_value($trials, $aggregation_method);
+        $benchmark_payload = null;
+        if (!empty($benchmark_matches)) {
+            $reference_age = null;
+            $reference_gender = '';
+            if (isset($demographic_saved['age']) && $demographic_saved['age'] !== '') {
+                $reference_age = (int)$demographic_saved['age'];
+            } elseif (isset($demographic_defaults['age']) && $demographic_defaults['age'] !== '') {
+                $reference_age = (int)$demographic_defaults['age'];
+            }
+            if (isset($demographic_saved['gender']) && $demographic_saved['gender'] !== '') {
+                $reference_gender = (string)$demographic_saved['gender'];
+            } elseif (isset($demographic_defaults['gender']) && $demographic_defaults['gender'] !== '') {
+                $reference_gender = (string)$demographic_defaults['gender'];
+            }
+            $primary_benchmark = biomech_testing_pick_benchmark_row($benchmark_matches, $meta, $reference_gender, $reference_age);
+            if ($primary_benchmark !== null) {
+                $benchmark_final = biomech_testing_strict_number($final_value);
+                $benchmark_payload = [
+                    'matched' => true,
+                    'test_name' => (string)($primary_benchmark['test_name'] ?? ''),
+                    'category' => (string)($primary_benchmark['category'] ?? ''),
+                    'catalog_unit' => $unit,
+                    'benchmark_unit' => (string)($primary_benchmark['unit'] ?? ''),
+                    'unit_factor' => (float)($primary_benchmark['_unit_factor'] ?? 1),
+                    'value_for_benchmark' => $benchmark_final === null ? '' : rtrim(rtrim(number_format($benchmark_final * (float)($primary_benchmark['_unit_factor'] ?? 1), 3, '.', ''), '0'), '.'),
+                    'reference_source' => (string)($primary_benchmark['reference_source'] ?? ''),
+                ];
+            }
+        }
         $structured_trials = [];
         foreach ($trials as $idx => $trial_value) {
             $structured_trials[] = [
@@ -331,6 +554,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_testing_data']))
             'final_value' => $final_value,
             'source_type' => $source_type,
             'file_reference' => $file_reference,
+            'benchmark' => $benchmark_payload,
             'trials' => $structured_trials,
         ], JSON_UNESCAPED_UNICODE);
         $up = $conn->prepare("INSERT INTO biomech_session_data (case_id, test_catalog_id, trial_1_value, trial_2_value, trial_3_value, trial_4_value, trial_5_value, trial_6_value, file_path, notes, unit, aggregation, aggregation_method, trial_count, final_value, source_type, source_file_reference, structured_payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE trial_1_value=VALUES(trial_1_value), trial_2_value=VALUES(trial_2_value), trial_3_value=VALUES(trial_3_value), trial_4_value=VALUES(trial_4_value), trial_5_value=VALUES(trial_5_value), trial_6_value=VALUES(trial_6_value), file_path=VALUES(file_path), notes=VALUES(notes), unit=VALUES(unit), aggregation=VALUES(aggregation), aggregation_method=VALUES(aggregation_method), trial_count=VALUES(trial_count), final_value=VALUES(final_value), source_type=VALUES(source_type), source_file_reference=VALUES(source_file_reference), structured_payload=VALUES(structured_payload)");
@@ -634,11 +858,7 @@ while ($rs && ($r = $rs->fetch_assoc())) {
 }
 $sv->close();
 
-$benchmark_rows = [];
-$br = $conn->query("SELECT category, test_name, min_age, max_age, gender, direction, excellent_min, excellent_max, excellent_label, good_min, good_max, good_label, average_min, average_max, average_label, poor_label, interpretation_excellent, interpretation_good, interpretation_average, interpretation_poor, unit, reference_source FROM biomech_benchmarks WHERE is_active = 1 ORDER BY category, test_name, COALESCE(min_age, 0)");
-while ($br && ($r = $br->fetch_assoc())) {
-    $benchmark_rows[] = $r;
-}
+$benchmark_rows = $active_benchmark_rows;
 
 $history_cases = [];
 $hq = $conn->prepare(
@@ -1118,6 +1338,7 @@ const saved = <?php echo json_encode($saved, JSON_UNESCAPED_UNICODE); ?>;
 const BENCHMARK_ROWS = <?php echo json_encode($benchmark_rows, JSON_UNESCAPED_UNICODE); ?>;
 const ATHLETE_DOB = <?php echo json_encode((string)($ath['dob'] ?? '')); ?>;
 const ATHLETE_AGE = <?php echo json_encode($demographic_defaults['age']); ?>;
+const ATHLETE_GENDER = <?php echo json_encode((string)($demographic_saved['gender'] ?? $demographic_defaults['gender'] ?? '')); ?>;
 const caseId = <?php echo (int)$case_id; ?>;
 const CATEGORY_ORDER = ['History & Demographics','Anthropometry','Posture','Mobility & Flexibility','Balance','Power','Strength','Speed','Agility','Endurance','Movement Analysis'];
 const FPI6_TEST_NAME = 'Foot Posture Index (FPI-6)';
@@ -1182,8 +1403,52 @@ catalog.filter(t => CATEGORY_ORDER.includes(t.category)).forEach(t=>{ if(!byCat[
 CATEGORY_ORDER.forEach(c=>{ if(byCat[c]) { const o=document.createElement('option'); o.value=c; o.textContent=c; catSel.appendChild(o); } });
 
 function cleanNumber(v) {
-  const n = parseFloat(String(v || '').replace(/,/g, ''));
+  const raw = String(v || '').replace(/,/g, '').trim();
+  if (!/^-?(?:\d+|\d*\.\d+)$/.test(raw)) return null;
+  const n = parseFloat(raw);
   return Number.isFinite(n) ? n : null;
+}
+
+function normalizeUnit(unit) {
+  const raw = String(unit || '').toLowerCase().trim().replace(/\s+/g, '').replace(/²/g, '2');
+  const map = {
+    s: 'sec',
+    secs: 'sec',
+    second: 'sec',
+    seconds: 'sec',
+    mins: 'min',
+    minute: 'min',
+    minutes: 'min',
+    mtr: 'm',
+    meter: 'm',
+    meters: 'm',
+    metre: 'm',
+    metres: 'm',
+    'kg/m^2': 'kg/m2',
+    'kg/m²': 'kg/m2',
+    percent: '%',
+    percentage: '%',
+    degree: 'deg',
+    degrees: 'deg',
+    counts: 'count',
+    rep: 'count',
+    reps: 'count'
+  };
+  return map[raw] || raw;
+}
+
+function unitConversionFactor(fromUnit, toUnit) {
+  const from = normalizeUnit(fromUnit);
+  const to = normalizeUnit(toUnit);
+  if (!from || !to || from === to) return 1;
+  const factors = {
+    'cm>m': 0.01,
+    'm>cm': 100,
+    'sec>min': 1 / 60,
+    'min>sec': 60
+  };
+  const factor = factors[`${from}>${to}`];
+  return Number.isFinite(factor) ? factor : null;
 }
 
 function normalizeBenchmarkName(name) {
@@ -1192,6 +1457,25 @@ function normalizeBenchmarkName(name) {
     .replace(/\([^)]*\)/g, '')
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
+}
+
+function benchmarkAliases(testName) {
+  const key = normalizeBenchmarkName(testName);
+  const aliases = {
+    'broad jump': ['broad jump'],
+    'med ball throw': ['med ball throw', 'seated med ball throw'],
+    'seated med ball throw': ['med ball throw', 'seated med ball throw'],
+    '30m sprint': ['30m sprint'],
+    't test': ['t test', 't test agility'],
+    't test agility': ['t test', 't test agility'],
+    'pushups': ['pushups', 'push ups'],
+    'push ups': ['pushups', 'push ups'],
+    'grip strength': ['grip strength', 'hand grip'],
+    'hand grip': ['grip strength', 'hand grip'],
+    'reactive strength index': ['reactive strength index', 'rsi'],
+    'rsi': ['reactive strength index', 'rsi']
+  };
+  return aliases[key] || [key];
 }
 
 function athleteAgeYears() {
@@ -1207,6 +1491,13 @@ function athleteAgeYears() {
   return age > 0 ? age : null;
 }
 
+function athleteGender() {
+  const gender = String(ATHLETE_GENDER || '').toLowerCase().trim();
+  if (gender.startsWith('m')) return 'male';
+  if (gender.startsWith('f')) return 'female';
+  return '';
+}
+
 const benchmarkIndex = BENCHMARK_ROWS.reduce((acc, row) => {
   const key = normalizeBenchmarkName(row.test_name);
   if (!acc[key]) acc[key] = [];
@@ -1214,37 +1505,46 @@ const benchmarkIndex = BENCHMARK_ROWS.reduce((acc, row) => {
   return acc;
 }, {});
 
-function findBenchmarkRows(testName) {
+function findBenchmarkRows(test) {
+  const testName = typeof test === 'string' ? test : (test.test_name || '');
+  const testCategory = typeof test === 'string' ? '' : String(test.category || '').toLowerCase().trim();
+  const testUnit = typeof test === 'string' ? '' : String(test.unit || '');
   const key = normalizeBenchmarkName(testName);
-  if (benchmarkIndex[key]) return benchmarkIndex[key];
-  const aliases = {
-    'height weight body composition': ['height', 'weight', 'bmi', 'body fat', 'body water', 'bone mass'],
-    'body composition': ['bmi', 'body fat', 'body water', 'bone mass'],
-    'body fat': ['body fat'],
-    'body fat percentage': ['body fat'],
-    'reactive strength index': ['reactive strength index', 'rsi'],
-    'rsi': ['reactive strength index', 'rsi']
-  };
-  if (aliases[key]) {
-    for (const alias of aliases[key]) {
-      const aliasKey = normalizeBenchmarkName(alias);
-      if (benchmarkIndex[aliasKey]) return benchmarkIndex[aliasKey];
-    }
+  const aliases = benchmarkAliases(testName);
+  let rows = [];
+  for (const alias of aliases) {
+    const aliasKey = normalizeBenchmarkName(alias);
+    if (benchmarkIndex[aliasKey]) rows = rows.concat(benchmarkIndex[aliasKey]);
   }
   const compactKey = key.replace(/\s+/g, '');
-  const matchedKey = Object.keys(benchmarkIndex).find(k => {
-    const compact = k.replace(/\s+/g, '');
-    return compact === compactKey || compact.includes(compactKey) || compactKey.includes(compact);
-  });
-  return matchedKey ? benchmarkIndex[matchedKey] : [];
+  if (!rows.length) {
+    const matchedKey = Object.keys(benchmarkIndex).find(k => {
+      const compact = k.replace(/\s+/g, '');
+      return compact === compactKey || compact.includes(compactKey) || compactKey.includes(compact);
+    });
+    if (matchedKey) rows = benchmarkIndex[matchedKey];
+  }
+  return rows
+    .filter(row => {
+      const rowCategory = String(row.category || '').toLowerCase().trim();
+      if (testCategory && rowCategory && rowCategory !== testCategory) return false;
+      return unitConversionFactor(testUnit, row.unit || '') !== null;
+    })
+    .map(row => ({ ...row, _unitFactor: unitConversionFactor(testUnit, row.unit || '') || 1 }));
 }
 
-function pickBenchmarkRow(testName) {
-  const rows = findBenchmarkRows(testName);
+function pickBenchmarkRow(test) {
+  const rows = findBenchmarkRows(test);
   if (!rows.length) return null;
+  const gender = athleteGender();
+  const genderRows = gender ? rows.filter(row => {
+    const rowGender = String(row.gender || 'All').toLowerCase().trim();
+    return rowGender === 'all' || rowGender === gender;
+  }) : rows.filter(row => String(row.gender || 'All').toLowerCase().trim() === 'all');
+  const eligibleRows = genderRows.length ? genderRows : rows;
   const age = athleteAgeYears();
   if (age !== null) {
-    const exact = rows.find(row => {
+    const exact = eligibleRows.find(row => {
       const minAge = row.min_age === null || row.min_age === '' ? null : parseInt(row.min_age, 10);
       const maxAge = row.max_age === null || row.max_age === '' ? null : parseInt(row.max_age, 10);
       if (minAge === null && maxAge === null) return false;
@@ -1254,7 +1554,9 @@ function pickBenchmarkRow(testName) {
     });
     if (exact) return exact;
   }
-  return rows.find(row => (row.min_age === null || row.min_age === '') && (row.max_age === null || row.max_age === '')) || rows[0];
+  const allAgesRow = eligibleRows.find(row => (row.min_age === null || row.min_age === '') && (row.max_age === null || row.max_age === ''));
+  if (allAgesRow) return allAgesRow;
+  return age === null ? null : eligibleRows[0];
 }
 
 function parseBenchmarkLabel(label, direction) {
@@ -1265,10 +1567,18 @@ function parseBenchmarkLabel(label, direction) {
     .replace(/\u2265/g, '>=')
     .replace(/\u2264/g, '<=')
     .replace(/\s+/g, ' ');
+
+  const exactRange = clean.match(/^([+-]?\d+(?:\.\d+)?)\s*-\s*([+-]?\d+(?:\.\d+)?)$/);
+  if (exactRange) {
+    const a = Number(exactRange[1]);
+    const b = Number(exactRange[2]);
+    return { type: 'range', min: Math.min(a, b), max: Math.max(a, b), raw };
+  }
+
   const nums = (clean.match(/-?\d+(?:\.\d+)?/g) || []).map(Number);
 
   if (/\bor\b/i.test(clean) && nums.length >= 2) {
-    return { type: 'outside', low: nums[0], high: nums[1], raw };
+    return { type: 'outside', low: Math.min(nums[0], nums[1]), high: Math.max(nums[0], nums[1]), raw };
   }
   if (/^>=|^>/.test(clean) && nums.length) return { type: 'min', min: nums[0], raw };
   if (/^<=|^</.test(clean) && nums.length) return { type: 'max', max: nums[0], raw };
@@ -1304,11 +1614,12 @@ function benchmarkRuleText(row, gradeKey) {
   return '';
 }
 
-function gradeValue(testName, rawValue) {
+function gradeValue(test, rawValue) {
   const value = cleanNumber(rawValue);
   if (value === null) return null;
-  const row = pickBenchmarkRow(testName);
+  const row = pickBenchmarkRow(test);
   if (!row) return null;
+  const benchmarkValue = value * (row._unitFactor || 1);
   const direction = row.direction || 'higher_better';
   const grades = [
     ['Excellent', benchmarkRuleText(row, 'excellent'), 'excellent', row.interpretation_excellent],
@@ -1319,7 +1630,7 @@ function gradeValue(testName, rawValue) {
 
   for (const [label, display, key, interpretation] of grades) {
     const rule = parseBenchmarkLabel(display, direction);
-    if (valueMatchesRule(value, rule)) {
+    if (valueMatchesRule(benchmarkValue, rule)) {
       return { grade: label, key, benchmark: row, ruleText: display || '', interpretation: interpretation || '' };
     }
   }
@@ -1362,9 +1673,9 @@ function setBadge(badge, result, emptyText) {
   }
 }
 
-function applyBenchmarkGrade(input, testName, badgeId) {
+function applyBenchmarkGrade(input, test, badgeId) {
   resetInputGrade(input);
-  const result = gradeValue(testName, input.value);
+  const result = gradeValue(test, input.value);
   if (result) input.classList.add(...inputGradeClass(result.key).split(' '));
   setBadge(document.getElementById(badgeId), result, 'Awaiting grade');
   return result;
@@ -1490,7 +1801,7 @@ function rowHtmlDynamic(t){
   const footType = isFpi6 ? footTypeMeta(finalValue) : null;
   const min = t.min_value !== null && t.min_value !== undefined ? `min="${escAttr(t.min_value)}"` : '';
   const max = t.max_value !== null && t.max_value !== undefined ? `max="${escAttr(t.max_value)}"` : '';
-  const numericType = unit && unit !== 'RPE' ? 'number' : 'text';
+  const numericType = !isFileOnly && (unit || t.min_value !== null || t.max_value !== null || findBenchmarkRows(t).length) ? 'number' : 'text';
   const inputMode = numericType === 'number' ? 'decimal' : 'text';
   const trialInputs = isMulti ? `
     <div class="mb-4 flex flex-wrap items-end gap-3">
@@ -1611,13 +1922,13 @@ function bindCalculation(t) {
     inputs.forEach((input, index) => {
       const idx = index + 1;
       if (index < trialCount && String(input.value || '').trim() !== '') {
-        applyBenchmarkGrade(input, t.test_name, input.getAttribute('data-grade-badge-id') || `grade_${t.id}_${idx}`);
+        applyBenchmarkGrade(input, t, input.getAttribute('data-grade-badge-id') || `grade_${t.id}_${idx}`);
       } else {
         resetInputGrade(input);
         setBadge(document.getElementById(input.getAttribute('data-grade-badge-id') || `grade_${t.id}_${idx}`), null, 'Awaiting grade');
       }
     });
-    setBadge(document.getElementById('grade_final_' + t.id), gradeValue(t.test_name, finalValue), 'No benchmark');
+    setBadge(document.getElementById('grade_final_' + t.id), gradeValue(t, finalValue), 'No benchmark');
     if (footTypeEl && String(t.test_name || '').includes('FPI-6')) {
       const meta = footTypeMeta(finalValue);
       footTypeEl.textContent = meta.label;

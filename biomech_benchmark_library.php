@@ -29,17 +29,13 @@ $benchmark_back_href = $has_it_access ? 'it_main_dashboard.php' : 'specialist_da
 $categories = [
     'Anthropometry' => ['color' => 'bg-violet-100 text-violet-700 border-violet-200'],
     'Posture' => ['color' => 'bg-blue-100 text-blue-700 border-blue-200'],
-    'Balance' => ['color' => 'bg-teal-100 text-teal-700 border-teal-200'],
-    'Power' => ['color' => 'bg-orange-100 text-orange-700 border-orange-200'],
-    'Biomechanical Analysis' => ['color' => 'bg-cyan-100 text-cyan-700 border-cyan-200'],
     'Strength' => ['color' => 'bg-rose-100 text-rose-700 border-rose-200'],
-    'Flexibility' => ['color' => 'bg-emerald-100 text-emerald-700 border-emerald-200'],
+    'Power' => ['color' => 'bg-orange-100 text-orange-700 border-orange-200'],
     'Speed' => ['color' => 'bg-amber-100 text-amber-700 border-amber-200'],
     'Agility' => ['color' => 'bg-pink-100 text-pink-700 border-pink-200'],
-    'Field Tests' => ['color' => 'bg-sky-100 text-sky-700 border-sky-200'],
     'Endurance' => ['color' => 'bg-indigo-100 text-indigo-700 border-indigo-200'],
-    'Psychology' => ['color' => 'bg-purple-100 text-purple-700 border-purple-200'],
-    'Cognitive' => ['color' => 'bg-fuchsia-100 text-fuchsia-700 border-fuchsia-200'],
+    'Biomechanical Analysis' => ['color' => 'bg-cyan-100 text-cyan-700 border-cyan-200'],
+    'Cognitive / Psychology' => ['color' => 'bg-fuchsia-100 text-fuchsia-700 border-fuchsia-200'],
 ];
 
 $msg = '';
@@ -84,6 +80,20 @@ function biomech_benchmark_range(array $bm, string $grade): string
     return '-';
 }
 
+function biomech_benchmark_age_label(array $row): string
+{
+    if ($row['min_age'] !== null && $row['min_age'] !== '' && $row['max_age'] !== null && $row['max_age'] !== '') {
+        return ((int)$row['min_age'] === (int)$row['max_age']) ? 'Age ' . (int)$row['min_age'] : 'Age ' . (int)$row['min_age'] . '-' . (int)$row['max_age'];
+    }
+    if ($row['min_age'] !== null && $row['min_age'] !== '') {
+        return 'Age ' . (int)$row['min_age'] . '+';
+    }
+    if ($row['max_age'] !== null && $row['max_age'] !== '') {
+        return 'Up to ' . (int)$row['max_age'];
+    }
+    return 'All ages';
+}
+
 function biomech_benchmark_parse_bounds(string $label, string $direction): array
 {
     $dash_chars = [chr(226) . chr(128) . chr(147), chr(226) . chr(128) . chr(148)];
@@ -92,10 +102,15 @@ function biomech_benchmark_parse_bounds(string $label, string $direction): array
     if ($clean === '') {
         return [null, null];
     }
+    if (preg_match('/^([+-]?\d+(?:\.\d+)?)\s*-\s*([+-]?\d+(?:\.\d+)?)$/', $clean, $match)) {
+        $a = floatval($match[1]);
+        $b = floatval($match[2]);
+        return [min($a, $b), max($a, $b)];
+    }
     preg_match_all('/-?\d+(?:\.\d+)?/', $clean, $matches);
     $nums = array_map('floatval', $matches[0] ?? []);
     if (count($nums) >= 2) {
-        return [$nums[0], $nums[1]];
+        return [min($nums[0], $nums[1]), max($nums[0], $nums[1])];
     }
     if (count($nums) === 1) {
         if (strpos($clean, '<') !== false || strpos($clean, $lte_char) !== false || $direction === 'lower_better') {
@@ -126,11 +141,11 @@ function biomech_benchmark_seed_rows(): array
         ['Strength','Push Ups','count','higher_better','Khelo India Protocol',[['All','>= 25','20 - 24','15 - 19','< 15']]],
         ['Strength','Plank','min','higher_better','Khelo India Protocol',[['All','>= 2:00','1:00 - 1:59','0:45 - 0:59','< 0:30']]],
         ['Strength','Hand Grip','kg','higher_better','Journal of Physical Education and Sport',[['All','>= 35','25 - 34','18 - 24','< 18']]],
-        ['Field Tests','30m Sprint','s','lower_better','Frontiers in Physiology',[['All','<= 4.6','4.7 - 5.0','5.1 - 5.4','>= 5.5']]],
-        ['Field Tests','T-Test Agility','s','lower_better','Frontiers in Physiology',[['All','<= 11.2','11.3 - 12.0','12.1 - 13.0','>= 13.1']]],
-        ['Field Tests','VO2 Max','ml/kg/min','higher_better','Journal of Science and Medicine in Sport',[['All','>= 50','45 - 49.9','40 - 44.9','< 40']]],
-        ['Cognitive','Reaction Time (Senaptec)','score','higher_better','Senaptec',[['All','>= 81','61 - 80','41 - 60','<= 40']]],
-        ['Cognitive','Neural Activity','%','higher_better','Psychology Unit',[['All','>= 81','61 - 80','41 - 60','<= 40']]],
+        ['Speed','30m Sprint','s','lower_better','Frontiers in Physiology',[['All','<= 4.6','4.7 - 5.0','5.1 - 5.4','>= 5.5']]],
+        ['Agility','T-Test Agility','s','lower_better','Frontiers in Physiology',[['All','<= 11.2','11.3 - 12.0','12.1 - 13.0','>= 13.1']]],
+        ['Endurance','VO2 Max','ml/kg/min','higher_better','Journal of Science and Medicine in Sport',[['All','>= 50','45 - 49.9','40 - 44.9','< 40']]],
+        ['Cognitive / Psychology','Reaction Time (Senaptec)','score','higher_better','Senaptec',[['All','>= 81','61 - 80','41 - 60','<= 40']]],
+        ['Cognitive / Psychology','Neural Activity','%','higher_better','Psychology Unit',[['All','>= 81','61 - 80','41 - 60','<= 40']]],
     ];
 }
 
@@ -165,6 +180,11 @@ function biomech_benchmark_seed_if_empty(mysqli $conn): void
 }
 
 biomech_benchmark_seed_if_empty($conn);
+
+$conn->query("UPDATE biomech_benchmarks SET category='Speed' WHERE category='Field Tests' AND test_name IN ('30m Sprint')");
+$conn->query("UPDATE biomech_benchmarks SET category='Agility' WHERE category='Field Tests' AND test_name IN ('T-Test Agility')");
+$conn->query("UPDATE biomech_benchmarks SET category='Endurance' WHERE category='Field Tests' AND test_name IN ('VO2 Max')");
+$conn->query("UPDATE biomech_benchmarks SET category='Cognitive / Psychology' WHERE category IN ('Cognitive','Psychology')");
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_benchmark'])) {
     $del_id = (int)($_POST['benchmark_id'] ?? 0);
@@ -395,6 +415,35 @@ foreach ($benchmarks as $bm) {
     }
 }
 $benchmark_cards = array_values($benchmark_cards);
+$cards_by_category = [];
+foreach (array_keys($categories) as $category_name) {
+    $cards_by_category[$category_name] = [];
+}
+foreach ($benchmark_cards as $card) {
+    if (!isset($cards_by_category[$card['category']])) {
+        $cards_by_category[$card['category']] = [];
+    }
+    $cards_by_category[$card['category']][] = $card;
+}
+
+$age_values = [];
+foreach ($benchmark_cards as $card) {
+    foreach ($card['rows'] as $row) {
+        $min = ($row['min_age'] !== null && $row['min_age'] !== '') ? (int)$row['min_age'] : null;
+        $max = ($row['max_age'] !== null && $row['max_age'] !== '') ? (int)$row['max_age'] : null;
+        if ($min !== null && $max !== null) {
+            for ($age = $min; $age <= $max; $age++) {
+                $age_values[$age] = true;
+            }
+        } elseif ($min !== null) {
+            $age_values[$min] = true;
+        } elseif ($max !== null) {
+            $age_values[$max] = true;
+        }
+    }
+}
+$age_values = array_keys($age_values);
+sort($age_values, SORT_NUMERIC);
 $conn->close();
 ?>
 <!DOCTYPE html>
@@ -446,7 +495,7 @@ $conn->close();
 
   <div id="libraryView">
   <section class="glass-panel rounded-3xl p-4 md:p-5 mb-6 shadow-sm">
-    <form method="get" class="grid grid-cols-1 md:grid-cols-[1fr_220px_auto] gap-3">
+    <form method="get" class="grid grid-cols-1 md:grid-cols-[1fr_220px_180px_auto] gap-3">
       <input class="field" type="text" name="q" value="<?php echo htmlspecialchars($filter_q, ENT_QUOTES, 'UTF-8'); ?>" placeholder="Search test names">
       <select class="field" name="cat">
         <option value="">All categories</option>
@@ -454,6 +503,12 @@ $conn->close();
           <option value="<?php echo htmlspecialchars($category_name, ENT_QUOTES, 'UTF-8'); ?>" <?php echo $filter_cat === $category_name ? 'selected' : ''; ?>>
             <?php echo htmlspecialchars($category_name, ENT_QUOTES, 'UTF-8'); ?> (<?php echo $counts[$category_name] ?? 0; ?>)
           </option>
+        <?php endforeach; ?>
+      </select>
+      <select class="field" id="globalAgeFilter">
+        <option value="">All ages</option>
+        <?php foreach ($age_values as $age_value): ?>
+          <option value="<?php echo (int)$age_value; ?>">Age <?php echo (int)$age_value; ?></option>
         <?php endforeach; ?>
       </select>
       <button class="px-5 py-2.5 rounded-2xl bg-slate-900 text-white font-black hover:bg-slate-700 transition" type="submit">Filter</button>
@@ -465,18 +520,35 @@ $conn->close();
       <p class="text-slate-500 font-bold">No benchmarks found.</p>
     </section>
   <?php else: ?>
-    <section class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
-      <?php foreach ($benchmark_cards as $card):
+    <div class="space-y-8">
+      <?php foreach ($cards_by_category as $category_heading => $category_cards):
+          if (empty($category_cards)) {
+              continue;
+          }
+          $section_class = $categories[$category_heading]['color'] ?? 'bg-slate-100 text-slate-700 border-slate-200';
+      ?>
+        <section class="benchmark-category-section" data-category-section="<?php echo htmlspecialchars($category_heading, ENT_QUOTES, 'UTF-8'); ?>">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <div>
+              <div class="inline-flex px-3 py-1 rounded-lg border text-[10px] font-black uppercase tracking-widest <?php echo $section_class; ?>">
+                <?php echo htmlspecialchars($category_heading, ENT_QUOTES, 'UTF-8'); ?>
+              </div>
+              <h2 class="mt-2 text-xl font-black text-[#0a192f]"><?php echo htmlspecialchars($category_heading, ENT_QUOTES, 'UTF-8'); ?> Tests</h2>
+            </div>
+            <p class="text-xs font-black uppercase tracking-widest text-slate-400"><?php echo count($category_cards); ?> test<?php echo count($category_cards) === 1 ? '' : 's'; ?></p>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+      <?php foreach ($category_cards as $card):
           $cat_class = $categories[$card['category']]['color'] ?? 'bg-slate-100 text-slate-700 border-slate-200';
           $rows = $card['rows'];
           $first_row = $rows[0];
           $payload = htmlspecialchars(json_encode($card, JSON_UNESCAPED_SLASHES), ENT_QUOTES, 'UTF-8');
-          $direction_label = $card['direction'] === 'higher_better' ? 'Higher is better' : ($card['direction'] === 'lower_better' ? 'Lower is better' : 'Normative range');
-          $direction_icon = $card['direction'] === 'higher_better' ? 'UP' : ($card['direction'] === 'lower_better' ? 'DOWN' : 'RANGE');
+          $direction_label = $card['direction'] === 'higher_better' ? 'Higher is better' : ($card['direction'] === 'lower_better' ? 'Lower is better' : 'Range');
+          $direction_icon = $card['direction'] === 'higher_better' ? 'HIGH' : ($card['direction'] === 'lower_better' ? 'LOW' : 'RANGE');
           $direction_color = $card['direction'] === 'higher_better' ? 'text-emerald-600' : ($card['direction'] === 'lower_better' ? 'text-blue-600' : 'text-purple-600');
           $is_age_specific = count($rows) > 1 || (($first_row['min_age'] ?? null) !== null && ($first_row['min_age'] ?? '') !== '');
       ?>
-        <article class="glass-panel rounded-3xl border border-slate-200/70 shadow-sm overflow-hidden flex flex-col hover:border-blue-200 hover:shadow-md transition <?php echo $card['is_active'] ? '' : 'opacity-60'; ?>">
+        <article class="benchmark-card glass-panel rounded-3xl border border-slate-200/70 shadow-sm overflow-hidden flex flex-col hover:border-blue-200 hover:shadow-md transition <?php echo $card['is_active'] ? '' : 'opacity-60'; ?>">
           <div class="p-5 flex-1">
             <div class="flex items-start justify-between gap-3 mb-4">
               <div class="flex flex-wrap gap-2">
@@ -509,22 +581,17 @@ $conn->close();
               <span class="<?php echo $direction_color; ?>"><?php echo $direction_icon; ?> <?php echo htmlspecialchars($direction_label, ENT_QUOTES, 'UTF-8'); ?></span>
             </div>
 
-            <div class="space-y-2.5">
-              <?php foreach (array_slice($rows, 0, 3) as $row):
-                  if ($row['min_age'] !== null && $row['min_age'] !== '' && $row['max_age'] !== null && $row['max_age'] !== '') {
-                      $age_label = ((int)$row['min_age'] === (int)$row['max_age']) ? 'AGE ' . (int)$row['min_age'] . ' YRS' : 'AGE ' . (int)$row['min_age'] . ' - ' . (int)$row['max_age'];
-                  } elseif ($row['min_age'] !== null && $row['min_age'] !== '') {
-                      $age_label = 'AGE ' . (int)$row['min_age'] . '+';
-                  } elseif ($row['max_age'] !== null && $row['max_age'] !== '') {
-                      $age_label = 'UP TO ' . (int)$row['max_age'];
-                  } else {
-                      $age_label = 'GLOBAL RANGE';
-                  }
+            <div class="space-y-2.5 benchmark-age-rows">
+              <?php foreach ($rows as $row_index => $row):
+                  $age_label = biomech_benchmark_age_label($row);
+                  $row_initially_hidden = $row_index >= 3;
+                  $row_min_age = ($row['min_age'] !== null && $row['min_age'] !== '') ? (int)$row['min_age'] : '';
+                  $row_max_age = ($row['max_age'] !== null && $row['max_age'] !== '') ? (int)$row['max_age'] : '';
               ?>
-                <div class="rounded-2xl bg-slate-50/90 border border-slate-100 p-3">
+                <div class="benchmark-age-row rounded-2xl bg-slate-50/90 border border-slate-100 p-3 <?php echo $row_initially_hidden ? 'hidden is-extra-age-row' : ''; ?>" data-min-age="<?php echo htmlspecialchars((string)$row_min_age, ENT_QUOTES, 'UTF-8'); ?>" data-max-age="<?php echo htmlspecialchars((string)$row_max_age, ENT_QUOTES, 'UTF-8'); ?>">
                   <div class="flex justify-between items-center text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">
                     <span><?php echo htmlspecialchars($age_label, ENT_QUOTES, 'UTF-8'); ?></span>
-                    <span>&gt;</span>
+                    <span class="age-match-indicator hidden text-blue-600">MATCH</span>
                   </div>
                   <div class="grid grid-cols-2 gap-x-4 gap-y-1.5 text-[11px]">
                     <div class="flex justify-between gap-2"><span class="text-slate-400">Excellent:</span><span class="font-black text-emerald-600"><?php echo htmlspecialchars(biomech_benchmark_range($row, 'excellent'), ENT_QUOTES, 'UTF-8'); ?></span></div>
@@ -535,10 +602,11 @@ $conn->close();
                 </div>
               <?php endforeach; ?>
               <?php if (count($rows) > 3): ?>
-                <div class="text-center py-1 text-[10px] font-black text-slate-300 uppercase tracking-widest">
-                  + <?php echo count($rows) - 3; ?> more age brackets defined
-                </div>
+                <button type="button" class="benchmark-show-more w-full text-center py-2 rounded-xl text-[10px] font-black text-blue-600 uppercase tracking-widest hover:bg-blue-50 transition" data-expanded="0" onclick="toggleBenchmarkRows(this)">
+                  Show More (<?php echo count($rows) - 3; ?>)
+                </button>
               <?php endif; ?>
+              <div class="benchmark-no-age hidden rounded-2xl border border-dashed border-slate-200 p-4 text-center text-xs font-bold text-slate-400">No age row matches this filter.</div>
             </div>
           </div>
 
@@ -553,14 +621,20 @@ $conn->close();
               <input type="hidden" name="direction" value="<?php echo htmlspecialchars($card['direction'], ENT_QUOTES, 'UTF-8'); ?>">
               <input type="hidden" name="reference_source" value="<?php echo htmlspecialchars($card['reference_source'], ENT_QUOTES, 'UTF-8'); ?>">
               <input type="hidden" name="new_status" value="<?php echo $card['is_active'] ? 0 : 1; ?>">
-              <button type="submit" name="toggle_active_group" class="text-[10px] font-black uppercase tracking-widest <?php echo $card['is_active'] ? 'text-emerald-600' : 'text-slate-400'; ?>">
-                <?php echo $card['is_active'] ? 'Active' : 'Inactive'; ?>
+              <button type="submit" name="toggle_active_group" class="inline-flex items-center gap-2 text-[10px] font-black uppercase tracking-widest <?php echo $card['is_active'] ? 'text-emerald-600' : 'text-slate-400'; ?>" title="Toggle active status">
+                <span class="relative inline-flex h-5 w-9 rounded-full <?php echo $card['is_active'] ? 'bg-emerald-500' : 'bg-slate-300'; ?>">
+                  <span class="absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition <?php echo $card['is_active'] ? 'right-0.5' : 'left-0.5'; ?>"></span>
+                </span>
+                <span><?php echo $card['is_active'] ? 'Active' : 'Inactive'; ?></span>
               </button>
             </form>
           </div>
         </article>
       <?php endforeach; ?>
-    </section>
+          </div>
+        </section>
+      <?php endforeach; ?>
+    </div>
   <?php endif; ?>
   </div>
 
@@ -602,7 +676,7 @@ $conn->close();
         <div><label class="label">Measure Name</label><input class="field" required type="text" name="group_test_name" id="group_test_name" placeholder="e.g. Height"></div>
         <div><label class="label">Category</label><select class="field" required name="group_category" id="group_category"><option value="">Select category</option><?php foreach (array_keys($categories) as $category_name): ?><option value="<?php echo htmlspecialchars($category_name, ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($category_name, ENT_QUOTES, 'UTF-8'); ?></option><?php endforeach; ?></select></div>
         <div><label class="label">Unit</label><input class="field" type="text" name="group_unit" id="group_unit" placeholder="e.g. cm"></div>
-        <div><label class="label">Success Logic</label><select class="field" name="group_direction" id="group_direction"><option value="higher_better">Higher is Better</option><option value="lower_better">Lower is Better</option><option value="within_range">Normative Range</option></select></div>
+        <div><label class="label">Success Logic</label><select class="field" name="group_direction" id="group_direction"><option value="higher_better">Higher is Better</option><option value="lower_better">Lower is Better</option><option value="within_range">Range</option></select></div>
         <div><label class="label">Gender</label><select class="field" name="group_gender" id="group_gender"><option>All</option><option>Male</option><option>Female</option></select></div>
         <div><label class="label">Reference Source</label><input class="field" type="text" name="group_reference_source" id="group_reference_source" placeholder="e.g. KINVENT Database"></div>
       </div>
@@ -646,7 +720,7 @@ function setBenchmarkView(view) {
 function directionLabel(direction) {
   if (direction === 'higher_better') return 'Higher is better';
   if (direction === 'lower_better') return 'Lower is better';
-  return 'Normative range';
+  return 'Range';
 }
 
 function rowAgeLabel(row) {
@@ -666,8 +740,14 @@ function parseRule(condition) {
     .replace(/\u2265/g, '>=')
     .replace(/\u2264/g, '<=')
     .replace(/\s+/g, ' ');
+  const exactRange = clean.match(/^([+-]?\d+(?:\.\d+)?)\s*-\s*([+-]?\d+(?:\.\d+)?)$/);
+  if (exactRange) {
+    const a = Number(exactRange[1]);
+    const b = Number(exactRange[2]);
+    return { type: 'range', min: Math.min(a, b), max: Math.max(a, b) };
+  }
   const nums = (clean.match(/-?\d+(?:\.\d+)?/g) || []).map(Number);
-  if (/\bor\b/i.test(clean) && nums.length >= 2) return { type: 'outside', low: nums[0], high: nums[1] };
+  if (/\bor\b/i.test(clean) && nums.length >= 2) return { type: 'outside', low: Math.min(nums[0], nums[1]), high: Math.max(nums[0], nums[1]) };
   if (/^>=/.test(clean) && nums.length) return { type: 'min', min: nums[0] };
   if (/^>/.test(clean) && nums.length) return { type: 'gt', min: nums[0] };
   if (/^<=/.test(clean) && nums.length) return { type: 'max', max: nums[0] };
@@ -723,6 +803,64 @@ function gradeBadgeClass(key) {
   if (key === 'average') return 'bg-amber-500 text-white';
   if (key === 'poor') return 'bg-rose-500 text-white';
   return 'border border-dashed border-slate-200 text-slate-300';
+}
+
+function rowMatchesAge(rowEl, age) {
+  const minRaw = rowEl.dataset.minAge;
+  const maxRaw = rowEl.dataset.maxAge;
+  const min = minRaw === '' ? null : parseInt(minRaw, 10);
+  const max = maxRaw === '' ? null : parseInt(maxRaw, 10);
+  if (min === null && max === null) return true;
+  if (min !== null && age < min) return false;
+  if (max !== null && age > max) return false;
+  return true;
+}
+
+function toggleBenchmarkRows(button) {
+  const card = button.closest('.benchmark-card');
+  const expanded = button.dataset.expanded === '1';
+  card.querySelectorAll('.benchmark-age-row.is-extra-age-row').forEach(row => {
+    row.classList.toggle('hidden', expanded);
+  });
+  button.dataset.expanded = expanded ? '0' : '1';
+  const hiddenCount = card.querySelectorAll('.benchmark-age-row.is-extra-age-row').length;
+  button.textContent = expanded ? `Show More (${hiddenCount})` : 'Show Less';
+}
+
+function applyGlobalAgeFilter() {
+  const filter = document.getElementById('globalAgeFilter');
+  if (!filter) return;
+  const selectedAge = filter.value === '' ? null : parseInt(filter.value, 10);
+
+  document.querySelectorAll('.benchmark-card').forEach(card => {
+    let visibleRows = 0;
+    const showMore = card.querySelector('.benchmark-show-more');
+    const noAge = card.querySelector('.benchmark-no-age');
+    const expanded = showMore && showMore.dataset.expanded === '1';
+
+    card.querySelectorAll('.benchmark-age-row').forEach((row, index) => {
+      const indicator = row.querySelector('.age-match-indicator');
+      if (selectedAge === null) {
+        const shouldHide = row.classList.contains('is-extra-age-row') && !expanded;
+        row.classList.toggle('hidden', shouldHide);
+        row.classList.remove('ring-2', 'ring-blue-200', 'bg-blue-50');
+        if (indicator) indicator.classList.add('hidden');
+        if (!shouldHide) visibleRows++;
+        return;
+      }
+
+      const matches = rowMatchesAge(row, selectedAge);
+      row.classList.toggle('hidden', !matches);
+      row.classList.toggle('ring-2', matches);
+      row.classList.toggle('ring-blue-200', matches);
+      row.classList.toggle('bg-blue-50', matches);
+      if (indicator) indicator.classList.toggle('hidden', !matches);
+      if (matches) visibleRows++;
+    });
+
+    if (showMore) showMore.classList.toggle('hidden', selectedAge !== null);
+    if (noAge) noAge.classList.toggle('hidden', visibleRows > 0);
+  });
 }
 
 function renderSimulatorRows() {
@@ -819,6 +957,9 @@ function closeBenchmarkModal() {
 }
 
 document.getElementById('simAge').addEventListener('change', renderSimulatorRows);
+const globalAgeFilter = document.getElementById('globalAgeFilter');
+if (globalAgeFilter) globalAgeFilter.addEventListener('change', applyGlobalAgeFilter);
+applyGlobalAgeFilter();
 document.getElementById('benchmarkModal').addEventListener('click', function (event) {
   if (event.target === this) closeBenchmarkModal();
 });
