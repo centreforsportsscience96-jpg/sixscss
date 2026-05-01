@@ -537,7 +537,7 @@ if (!empty($ath['dob'])) {
 
                         <div id="section-signature" class="card-base">
                             <h2 class="card-title">Signature <button type="button" class="btn-danger remove-trigger" data-target="section-signature"><i class="fas fa-times-circle"></i></button></h2>
-                            <div class="max-w-md"><label class="block text-sm font-semibold text-slate-700 mb-2">Psychologist Name</label><input type="text" class="input-base font-medium" placeholder="Enter Psychologist Name"></div>
+                            <div class="max-w-md"><label class="block text-sm font-semibold text-slate-700 mb-2">Psychologist Name</label><input type="text" class="input-base font-medium" placeholder="Enter Psychologist Name" value="<?php echo htmlspecialchars($spec_name, ENT_QUOTES, 'UTF-8'); ?>"></div>
                         </div>
                 </div>
                 <div id="saveWrap" class="flex items-center justify-end pt-4 pb-10 no-print">
