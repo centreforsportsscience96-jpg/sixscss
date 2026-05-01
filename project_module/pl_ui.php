@@ -336,117 +336,178 @@ try {
                 <div class="pj-card-head">
                     <div>
                         <h3>Parameters & Registration Links</h3>
-                        <p>Configure metrics or demographics, then generate public registration links.</p>
+                        <p>Configure metrics and demographics in a high-density, dual-column workspace.</p>
                     </div>
                 </div>
-                <div class="pj-grid pj-grid--2" style="align-items: stretch;">
-                    <!-- Left Panel: Selection Engine -->
-                    <div class="pj-card pj-card--nested">
-                        <div class="pj-card-head">
-                            <h3>Selection Engine</h3>
-                            <p>Choose predefined demographics or add custom fields.</p>
-                        </div>
-                        <div class="pj-form-group">
-                            <label><span>Target Project</span></label>
-                            <div class="pj-custom-select-wrap">
-                                <select class="pj-select-btn" name="project_id" required data-pj-registration-project>
-                                    <option value="">Select a project to configure...</option>
-                                    <?php foreach ($projects as $project): ?>
-                                        <option value="<?php echo (int) $project['id']; ?>"
-                                            data-code="<?php echo project_module_h($project['project_code']); ?>">
-                                            <?php echo project_module_h((string) $project['project_name']); ?>
-                                            (<?php echo project_module_h($project['project_code']); ?>)
-                                        </option>
-                                    <?php endforeach; ?>
-                                </select>
-                                <span class="pj-select-icon">
-                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                        stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-                                        <path d="m6 9 6 6 6-6" />
-                                    </svg>
-                                </span>
-                            </div>
-                        </div>
 
-                        <div class="pj-form-group">
-                            <label><span>Configuration Strategy</span></label>
-                            <div class="pj-segmented-control" data-pj-purpose-toggle>
-                                <button type="button" class="pj-segment" data-value="Testing">
-                                    <span class="pj-segment-label">Option A: Testing</span>
-                                    <span class="pj-segment-sub">Metrics & Scores</span>
-                                </button>
-                                <button type="button" class="pj-segment is-active" data-value="Registration">
-                                    <span class="pj-segment-label">Option B: Registration</span>
-                                    <span class="pj-segment-sub">Demographics</span>
-                                </button>
-                                <input type="hidden" name="parameter_purpose" value="Registration" data-pj-param-purpose>
-                            </div>
-                        </div>
-
-                        <div data-pj-registration-selection-box>
-                            <div class="pj-note" style="margin-bottom: 1rem;">
-                                Predefined Demographics:
-                            </div>
-                            <div class="pj-parameter-selection-grid"
-                                style="max-height: 400px; overflow-y: auto; border: 1px solid var(--pj-border); padding: 1.25rem; border-radius: 1rem; background: #fff; display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 0.75rem; box-shadow: inset 0 2px 4px rgba(0,0,0,0.02);">
-                                <?php foreach (project_module_get_registration_parameters() as $param): ?>
-                                    <label class="pj-chip-select">
-                                        <input type="checkbox" data-pj-predefined-check
-                                            value="<?php echo project_module_h($param); ?>">
-                                        <div class="pj-chip-inner">
-                                            <span class="pj-chip-icon">+</span>
-                                            <span class="pj-chip-label"><?php echo project_module_h($param); ?></span>
-                                        </div>
-                                    </label>
+                <!-- Full Width Project Selector -->
+                <div class="pj-card pj-card--nested" style="margin-bottom: 1.5rem;">
+                    <div class="pj-form-group">
+                        <label><span>Target Project</span></label>
+                        <div class="pj-custom-select-wrap">
+                            <select class="pj-select-btn" name="project_id" required data-pj-registration-project>
+                                <option value="">Select a project to configure...</option>
+                                <?php foreach ($projects as $project): ?>
+                                    <option value="<?php echo (int) $project['id']; ?>"
+                                        data-code="<?php echo project_module_h($project['project_code']); ?>">
+                                        <?php echo project_module_h((string) $project['project_name']); ?>
+                                        (<?php echo project_module_h($project['project_code']); ?>)
+                                    </option>
                                 <?php endforeach; ?>
+                            </select>
+                            <span class="pj-select-icon">
+                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="m6 9 6 6 6-6" />
+                                </svg>
+                            </span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="pj-selection-workspace">
+                    <div class="pj-grid pj-grid--2" style="align-items: stretch; gap: 1.5rem;">
+                        <!-- Left Column: Testing Parameters -->
+                        <div class="pj-column">
+                            <div class="pj-column-head">
+                                <h4>Testing Parameters</h4>
+                                <span>Metrics & Scores</span>
                             </div>
 
-                            <div class="pj-form-group"
-                                style="margin-top: 1.5rem; border-top: 1px solid var(--pj-border); padding-top: 1rem;">
-                                <label>
-                                    <span>Add Custom Parameter</span>
-                                    <div style="display: flex; gap: 0.5rem;">
-                                        <input type="text" id="pj-custom-param-input" placeholder="e.g. Favorite Color"
-                                            class="pj-input">
-                                        <button type="button" class="pj-btn pj-btn--secondary"
-                                            id="pj-add-custom-param-btn">Add</button>
+                            <!-- Sport & Tier Selection -->
+                            <div class="pj-card pj-card--nested" style="margin-bottom: 0; background: #fff;">
+                                <div class="pj-grid pj-grid--2" style="gap: 1rem;">
+                                    <div class="pj-form-group">
+                                        <label><span>Select Sport</span></label>
+                                        <div class="pj-custom-select-wrap">
+                                            <select class="pj-select-btn" id="pj-sport-selector">
+                                                <option value="">Select a sport...</option>
+                                                <option value="kabaddi">Kabaddi</option>
+                                                <option value="athletics">Athletics</option>
+                                                <option value="cycling">Cycling</option>
+                                                <option value="gymnastics">Gymnastics</option>
+                                                <option value="hockey">Hockey</option>
+                                                <option value="football">Football</option>
+                                            </select>
+                                            <span class="pj-select-icon">
+                                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none"
+                                                    stroke="currentColor" stroke-width="3" stroke-linecap="round"
+                                                    stroke-linejoin="round">
+                                                    <path d="m6 9 6 6 6-6" />
+                                                </svg>
+                                            </span>
+                                        </div>
                                     </div>
-                                </label>
+                                    <div class="pj-form-group">
+                                        <label><span>Select Tier</span></label>
+                                        <div class="pj-custom-select-wrap">
+                                            <select class="pj-select-btn" id="pj-tier-selector">
+                                                <option value="1">Tier 1</option>
+                                                <option value="2">Tier 2</option>
+                                                <option value="3">Tier 3</option>
+                                            </select>
+                                            <span class="pj-select-icon">
+                                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none"
+                                                    stroke="currentColor" stroke-width="3" stroke-linecap="round"
+                                                    stroke-linejoin="round">
+                                                    <path d="m6 9 6 6 6-6" />
+                                                </svg>
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="pj-accordion-container" id="pj-testing-hierarchical-container">
+                                <div class="pj-empty-state" style="padding: 2rem 0;">
+                                    <p>Select a sport to load parameters.</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Right Column: Registration Parameters -->
+                        <div class="pj-column">
+                            <div class="pj-column-head">
+                                <h4>Registration Parameters</h4>
+                                <span>Demographics</span>
+                            </div>
+                            <div class="pj-accordion-container" style="max-height: 650px;">
+                                <?php foreach (project_module_get_registration_parameters() as $groupName => $fields): ?>
+                                    <div class="pj-reg-group">
+                                        <div class="pj-test-header" style="margin-top: 1rem;">
+                                            <?php echo project_module_h($groupName); ?></div>
+                                        <div class="pj-parameter-selection-grid pj-chip-list"
+                                            style="max-height: none; overflow: visible;">
+                                            <?php foreach ($fields as $f): ?>
+                                                <label class="pj-chip-select pj-chip-select--sm">
+                                                    <input type="checkbox" data-pj-predefined-check data-purpose="Registration"
+                                                        data-key="<?php echo project_module_h($f['key']); ?>"
+                                                        data-type="<?php echo project_module_h($f['type']); ?>"
+                                                        data-required="<?php echo $f['required'] ? '1' : '0'; ?>"
+                                                        value="<?php echo project_module_h($f['label']); ?>">
+                                                    <div class="pj-chip-inner">
+                                                        <span class="pj-chip-icon"></span>
+                                                        <span
+                                                            class="pj-chip-label"><?php echo project_module_h($f['label']); ?></span>
+                                                    </div>
+                                                </label>
+                                            <?php endforeach; ?>
+                                        </div>
+                                    </div>
+                                <?php endforeach; ?>
                             </div>
                         </div>
                     </div>
 
-                    <!-- Right Panel: Preview & Link -->
-                    <div class="pj-card pj-card--nested" style="display: flex; flex-direction: column;">
-                        <div class="pj-card-head">
-                            <h3>Chosen Parameters & Link</h3>
-                            <p>Live preview of your registration form configuration.</p>
+                    <!-- Custom Parameter Addition (Full Width) -->
+                    <div class="pj-card pj-card--nested" style="margin-top: 1.5rem;">
+                        <div class="pj-form-group">
+                            <label>
+                                <span>Add Custom Parameter</span>
+                                <div style="display: flex; gap: 0.5rem; max-width: 600px;">
+                                    <input type="text" id="pj-custom-param-input" placeholder="e.g. Favorite Color"
+                                        class="pj-input">
+                                    <select id="pj-custom-param-purpose" class="pj-input" style="width: 150px;">
+                                        <option value="Testing">Testing</option>
+                                        <option value="Registration">Registration</option>
+                                    </select>
+                                    <button type="button" class="pj-btn pj-btn--secondary"
+                                        id="pj-add-custom-param-btn">Add</button>
+                                </div>
+                            </label>
                         </div>
+                    </div>
+                </div>
 
-                        <div class="pj-preview-scroll-box" id="pj-chosen-parameters-container"
-                            style="flex: 1; min-height: 300px; max-height: 500px; overflow-y: auto; border: 1px solid var(--pj-border); border-radius: 0.5rem; padding: 1rem; background: #fff; margin-bottom: 1.5rem;">
-                            <div class="pj-empty-state" style="text-align: center; color: #64748b; padding: 3rem 0;">
+                <!-- Bottom Tray: Chosen Parameters & Link -->
+                <div class="pj-bottom-tray" id="pj-chosen-parameters-tray">
+                    <div class="pj-tray-header">
+                        <h4>Chosen Parameters</h4>
+                        <p>Live configuration preview</p>
+                    </div>
+
+                    <div class="pj-tray-body">
+                        <div class="pj-chosen-container" id="pj-chosen-parameters-container">
+                            <div class="pj-empty-state">
                                 <p>No parameters selected yet.</p>
                             </div>
                         </div>
 
-                        <div class="pj-link-engine"
-                            style="margin-top: auto; padding-top: 1.5rem; border-top: 1px solid var(--pj-border);">
-                            <button type="button" class="pj-btn pj-btn--primary pj-btn--full" id="pj-generate-save-btn"
-                                disabled>
-                                Generate & Save Registration Link
-                            </button>
+                        <div class="pj-tray-actions">
+                            <div class="pj-link-engine">
+                                <button type="button" class="pj-btn pj-btn--primary" id="pj-generate-save-btn" disabled>
+                                    Generate & Save Registration Link
+                                </button>
 
-                            <div id="pj-generated-link-area" hidden
-                                style="margin-top: 1.5rem; padding: 1rem; background: var(--pj-bg-success-subtle); border-radius: 0.5rem; border: 1px solid var(--pj-success);">
-                                <label>
-                                    <span>Public Registration URL</span>
-                                    <input type="text" readonly class="pj-input" id="pj-final-registration-url">
-                                </label>
-                                <div style="display: flex; gap: 0.5rem; margin-top: 0.75rem;">
-                                    <button type="button" class="pj-btn pj-btn--sm" id="pj-copy-link-btn">Copy Link</button>
-                                    <a href="#" target="_blank" class="pj-btn pj-btn--sm pj-btn--ghost"
-                                        id="pj-test-link-btn">Test Link</a>
+                                <div id="pj-generated-link-area" hidden class="pj-link-result">
+                                    <div class="pj-link-input-wrap">
+                                        <input type="text" readonly class="pj-input pj-input--sm"
+                                            id="pj-final-registration-url">
+                                        <button type="button" class="pj-btn pj-btn--sm pj-btn--secondary"
+                                            id="pj-copy-link-btn">Copy</button>
+                                        <a href="#" target="_blank" class="pj-btn pj-btn--sm pj-btn--ghost"
+                                            id="pj-test-link-btn">Test</a>
+                                    </div>
                                 </div>
                             </div>
                         </div>

@@ -1,0 +1,402 @@
+{
+  "sport": "Kabaddi",
+  "domains": [
+    {
+      "name": "Anthropometry & Maturity",
+      "tests": [
+        {
+          "name": "Anthropometry",
+          "parameters": [
+            {
+              "name": "Height",
+              "unit": "cm",
+              "tiers": [
+                1
+              ]
+            },
+            {
+              "name": "Sitting Height",
+              "unit": "cm",
+              "tiers": [
+                1
+              ]
+            },
+            {
+              "name": "Body Mass",
+              "unit": "kg",
+              "tiers": [
+                1
+              ]
+            },
+            {
+              "name": "Arm Span",
+              "unit": "cm",
+              "tiers": [
+                1
+              ]
+            },
+            {
+              "name": "Reach",
+              "unit": "cm",
+              "tiers": [
+                1
+              ]
+            },
+            {
+              "name": "Maturity Offset",
+              "unit": "years",
+              "tiers": [
+                1
+              ]
+            },
+            {
+              "name": "DOB Quartile",
+              "unit": "Q1-Q4",
+              "tiers": [
+                1
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Body Composition",
+      "tests": [
+        {
+          "name": "BIA",
+          "parameters": [
+            {
+              "name": "Body Fat %",
+              "unit": "%",
+              "tiers": [
+                1
+              ]
+            },
+            {
+              "name": "Lean Mass",
+              "unit": "kg",
+              "tiers": [
+                1
+              ]
+            },
+            {
+              "name": "Segmental Lean Mass",
+              "unit": "kg",
+              "tiers": [
+                1
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Neuromuscular Power",
+      "tests": [
+        {
+          "name": "CMJ",
+          "parameters": [
+            {
+              "name": "Jump Height",
+              "unit": "cm",
+              "tiers": [
+                1,
+                2
+              ]
+            },
+            {
+              "name": "Peak Power",
+              "unit": "W",
+              "tiers": [
+                2
+              ]
+            },
+            {
+              "name": "Relative Force",
+              "unit": "N/kg",
+              "tiers": [
+                2
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Standing Broad Jump",
+          "parameters": [
+            {
+              "name": "Jump Distance",
+              "unit": "cm",
+              "tiers": [
+                1
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Reactive Strength",
+      "tests": [
+        {
+          "name": "Drop Jump",
+          "parameters": [
+            {
+              "name": "RSI",
+              "unit": "index",
+              "tiers": [
+                2
+              ]
+            },
+            {
+              "name": "Ground Contact Time",
+              "unit": "ms",
+              "tiers": [
+                2
+              ]
+            },
+            {
+              "name": "Jump Height",
+              "unit": "cm",
+              "tiers": [
+                2
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Strength",
+      "tests": [
+        {
+          "name": "Grip Strength",
+          "parameters": [
+            {
+              "name": "Right Hand Peak",
+              "unit": "kg",
+              "tiers": [
+                1
+              ]
+            },
+            {
+              "name": "Left Hand Peak",
+              "unit": "kg",
+              "tiers": [
+                1
+              ]
+            },
+            {
+              "name": "Asymmetry %",
+              "unit": "%",
+              "tiers": [
+                1
+              ]
+            },
+            {
+              "name": "Relative Grip",
+              "unit": "force/BM",
+              "tiers": [
+                1
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Grip Endurance",
+          "parameters": [
+            {
+              "name": "Hold Duration",
+              "unit": "s",
+              "tiers": [
+                2
+              ]
+            },
+            {
+              "name": "Force Decline",
+              "unit": "%",
+              "tiers": [
+                2
+              ]
+            }
+          ]
+        },
+        {
+          "name": "HHD Strength",
+          "parameters": [
+            {
+              "name": "Hip Peak Force",
+              "unit": "N",
+              "tiers": [
+                1,
+                2
+              ]
+            },
+            {
+              "name": "Knee Peak Force",
+              "unit": "N",
+              "tiers": [
+                1,
+                2
+              ]
+            },
+            {
+              "name": "Adductor Peak Force",
+              "unit": "N",
+              "tiers": [
+                1,
+                2
+              ]
+            },
+            {
+              "name": "Force Asymmetry",
+              "unit": "%",
+              "tiers": [
+                1,
+                2
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Speed",
+      "tests": [
+        {
+          "name": "Sprint",
+          "parameters": [
+            {
+              "name": "5m Split",
+              "unit": "s",
+              "tiers": [
+                1
+              ]
+            },
+            {
+              "name": "10m Split",
+              "unit": "s",
+              "tiers": [
+                1
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Agility",
+      "tests": [
+        {
+          "name": "Defensive Footwork",
+          "parameters": [
+            {
+              "name": "Lateral Shuffle Time",
+              "unit": "s",
+              "tiers": [
+                1,
+                2
+              ]
+            },
+            {
+              "name": "Retreat/Press Time",
+              "unit": "s",
+              "tiers": [
+                1,
+                2
+              ]
+            },
+            {
+              "name": "Technical Errors",
+              "unit": "count",
+              "tiers": [
+                1,
+                2
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Reactive Agility",
+      "tests": [
+        {
+          "name": "Kabaddi RAT",
+          "parameters": [
+            {
+              "name": "Decision Time",
+              "unit": "ms",
+              "tiers": [
+                2
+              ]
+            },
+            {
+              "name": "Movement Time",
+              "unit": "ms",
+              "tiers": [
+                2
+              ]
+            },
+            {
+              "name": "Total Time",
+              "unit": "ms",
+              "tiers": [
+                2
+              ]
+            },
+            {
+              "name": "Accuracy",
+              "unit": "%",
+              "tiers": [
+                2
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Sport-Specific",
+      "tests": [
+        {
+          "name": "Raid Simulation",
+          "parameters": [
+            {
+              "name": "Skill Success Score",
+              "unit": "1-10",
+              "tiers": [
+                2,
+                3
+              ]
+            },
+            {
+              "name": "Cant Duration",
+              "unit": "s",
+              "tiers": [
+                2,
+                3
+              ]
+            },
+            {
+              "name": "Heart Rate",
+              "unit": "bpm",
+              "tiers": [
+                2,
+                3
+              ]
+            },
+            {
+              "name": "RPE",
+              "unit": "1-10",
+              "tiers": [
+                2,
+                3
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

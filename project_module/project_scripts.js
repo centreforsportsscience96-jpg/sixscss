@@ -507,37 +507,208 @@
         var previewBox = container.querySelector('#pj-chosen-parameters-container');
         var generateBtn = container.querySelector('#pj-generate-save-btn');
         var customInput = container.querySelector('#pj-custom-param-input');
+        var customPurpose = container.querySelector('#pj-custom-param-purpose');
         var linkArea = container.querySelector('#pj-generated-link-area');
         var endpoint = container.dataset.endpoint || 'pl_handler.php';
+
+        var sportSelector = container.querySelector('#pj-sport-selector');
+        var tierSelector = container.querySelector('#pj-tier-selector');
+        var hierarchyContainer = container.querySelector('#pj-testing-hierarchical-container');
+
+        async function loadSportConfig(sport) {
+            var tier = parseInt(tierSelector.value, 10);
+
+            if (!sport) {
+                hierarchyContainer.innerHTML = '<div class="pj-empty-state" style="padding: 2rem 0;"><p>Select a sport to load parameters.</p></div>';
+                return;
+            }
+
+            try {
+                var configUrl = '/project_module/config/' + sport + '.json';
+
+                var resp = await fetch(configUrl);
+                if (!resp.ok) throw new Error('Config file not found: ' + configUrl);
+                var data = await resp.json();
+
+                console.log(`[SportConfig] Loaded ${sport}:`, data);
+
+                hierarchyContainer.innerHTML = '';
+                if (!data.domains) {
+                    console.warn('[SportConfig] No domains found in JSON');
+                    return;
+                }
+
+                console.log(`[SportConfig] Rendering ${data.domains.length} domains for Tier ${tier}`);
+
+                data.domains.forEach((domain, domIdx) => {
+                    var domainGroup = document.createElement('div');
+                    domainGroup.className = 'pj-domain-group';
+                    domainGroup.innerHTML = `
+                        <button type="button" class="pj-domain-header" data-pj-accordion-trigger>
+                            <h5>${domain.name}</h5>
+                            <span class="pj-domain-icon">▼</span>
+                        </button>
+                        <div class="pj-domain-body"></div>
+                    `;
+                    var domainBody = domainGroup.querySelector('.pj-domain-body');
+
+                    var testsFound = 0;
+                    var paramsFound = 0;
+                    domain.tests.forEach(test => {
+                        var filteredParams = test.parameters.filter(p => {
+                            // Cumulative logic: T1 -> [1], T2 -> [1,2], T3 -> All
+                            if (tier === 1) return p.tiers.includes(1);
+                            if (tier === 2) return p.tiers.includes(1) || p.tiers.includes(2);
+                            return true; // Tier 3: All
+                        });
+
+                        if (filteredParams.length === 0) return;
+                        testsFound++;
+                        paramsFound += filteredParams.length;
+
+                        var testGroup = document.createElement('div');
+                        testGroup.className = 'pj-test-subgroup';
+                        testGroup.innerHTML = `
+                            <div class="pj-test-header">${test.name}</div>
+                            <div class="pj-parameter-list"></div>
+                        `;
+                        var paramList = testGroup.querySelector('.pj-parameter-list');
+
+                        filteredParams.forEach(p => {
+                            var displayLabel = `${p.name} (${p.unit})`;
+                            var isChecked = state.chosenParams.some(cp => cp.label === displayLabel && cp.purpose === 'Testing');
+
+                            var label = document.createElement('label');
+                            label.className = 'pj-chip-select pj-chip-select--sm';
+                            label.innerHTML = `
+                                <input type="checkbox" data-pj-predefined-check data-purpose="Testing" 
+                                    data-test="${test.name}"
+                                    data-name="${p.name}"
+                                    value="${displayLabel}" ${isChecked ? 'checked' : ''}>
+                                <div class="pj-chip-inner">
+                                    <span class="pj-chip-icon"></span>
+                                    <span class="pj-chip-label">${displayLabel}</span>
+                                </div>
+                            `;
+                            paramList.appendChild(label);
+                        });
+                        domainBody.appendChild(testGroup);
+                    });
+
+                    console.log(`[SportConfig] Domain "${domain.name}": ${testsFound} tests, ${paramsFound} params rendered`);
+
+                    if (domainBody.children.length > 0) {
+                        // Open the first domain by default
+                        if (hierarchyContainer.children.length === 0) {
+                            domainGroup.classList.add('is-open');
+                        }
+                        hierarchyContainer.appendChild(domainGroup);
+                    }
+                });
+
+                if (hierarchyContainer.children.length === 0) {
+                    hierarchyContainer.innerHTML = '<div class="pj-note">No parameters found for this tier.</div>';
+                }
+            } catch (err) {
+                console.error('Error loading sport config:', err);
+                hierarchyContainer.innerHTML = '<div class="pj-note">Error loading sport configuration. Please check if the config file exists.</div>';
+            }
+        }
+
+        container.addEventListener('click', function (e) {
+            var trigger = e.target.closest('[data-pj-accordion-trigger]');
+            if (trigger) {
+                var group = trigger.closest('.pj-domain-group');
+                var isOpen = group.classList.contains('is-open');
+
+                // Close all others
+                container.querySelectorAll('.pj-domain-group').forEach(g => g.classList.remove('is-open'));
+
+                // Toggle the current one (if it wasn't open, open it)
+                if (!isOpen) {
+                    group.classList.add('is-open');
+                }
+                return;
+            }
+        });
+
+        sportSelector.addEventListener('change', function () {
+            loadSportConfig(this.value);
+        });
+
+        tierSelector.addEventListener('change', function () {
+            loadSportConfig(sportSelector.value);
+        });
 
         function updatePreview() {
             var hasParams = state.chosenParams.length > 0;
             if (!hasParams) {
-                previewBox.innerHTML = '<div class="pj-empty-state" style="text-align: center; color: #64748b; padding: 3rem 0;"><p>No parameters selected yet.</p></div>';
+                previewBox.innerHTML = '<div class="pj-empty-state"><p>No parameters selected yet.</p></div>';
                 generateBtn.disabled = true;
             } else {
                 generateBtn.disabled = false;
                 previewBox.innerHTML = '';
-                state.chosenParams.forEach(function (param, index) {
-                    var card = document.createElement('div');
-                    card.className = 'pj-chosen-card';
-                    card.innerHTML = `
-                        <div class="pj-chosen-card__main">
-                            <input type="text" class="pj-input pj-input--sm" value="${param.label}" data-index="${index}" data-pj-card-label>
-                        </div>
-                        <div class="pj-chosen-card__actions">
-                            <label class="pj-toggle">
-                                <input type="checkbox" ${param.required ? 'checked' : ''} data-index="${index}" data-pj-card-required>
-                                <span class="pj-toggle-label">Required</span>
-                            </label>
-                            <button type="button" class="pj-btn-remove" data-index="${index}" data-pj-card-remove title="Remove">✕</button>
-                        </div>
-                    `;
-                    previewBox.appendChild(card);
+
+                // Group by Test for Testing parameters
+                var groups = {};
+                var regParams = [];
+
+                state.chosenParams.forEach(param => {
+                    if (param.purpose === 'Testing') {
+                        var testName = param.test || 'Custom Metrics';
+                        if (!groups[testName]) groups[testName] = [];
+                        groups[testName].push(param);
+                    } else {
+                        regParams.push(param);
+                    }
                 });
+
+                // Render Testing Groups
+                Object.keys(groups).forEach(testName => {
+                    var groupDiv = document.createElement('div');
+                    groupDiv.className = 'pj-preview-group';
+                    groupDiv.innerHTML = `
+                        <div class="pj-preview-group-header">${testName}</div>
+                        <div class="pj-preview-items"></div>
+                    `;
+                    var itemsDiv = groupDiv.querySelector('.pj-preview-items');
+                    groups[testName].forEach(param => {
+                        renderPreviewItem(param, itemsDiv);
+                    });
+                    previewBox.appendChild(groupDiv);
+                });
+
+                // Render Registration Params
+                if (regParams.length > 0) {
+                    var regGroup = document.createElement('div');
+                    regGroup.className = 'pj-preview-group';
+                    regGroup.innerHTML = `
+                        <div class="pj-preview-group-header">Registration / Demographics</div>
+                        <div class="pj-preview-items"></div>
+                    `;
+                    var regItems = regGroup.querySelector('.pj-preview-items');
+                    regParams.forEach(param => {
+                        renderPreviewItem(param, regItems);
+                    });
+                    previewBox.appendChild(regGroup);
+                }
             }
 
-            // LINK VISIBILITY: Show the link area if a project is selected and has parameters (assuming it's saved if we fetched it)
+            function renderPreviewItem(param, parent) {
+                var idx = state.chosenParams.indexOf(param);
+                var item = document.createElement('div');
+                item.className = 'pj-preview-chip';
+                item.innerHTML = `
+                    <div class="pj-preview-chip__label">
+                        <span class="pj-preview-chip__text">${param.label}</span>
+                        ${param.required ? '<span class="pj-preview-chip__req" title="Required">*</span>' : ''}
+                    </div>
+                    <button type="button" class="pj-preview-chip__remove" data-index="${idx}" data-pj-card-remove title="Remove">✕</button>
+                `;
+                parent.appendChild(item);
+            }
+
+            // LINK VISIBILITY: Show the link area if a project is selected and has parameters
             var projectId = projectSelect.value;
             if (projectId && hasParams) {
                 var projectCode = projectSelect.selectedOptions[0].getAttribute('data-code');
@@ -560,7 +731,7 @@
                 }
             }
 
-            // REAL-TIME SYNC: Update the bottom "Active Configuration" table visibility
+            // REAL-TIME SYNC
             var projectId = projectSelect.value;
             if (projectId) {
                 var activeConfigCard = container.querySelector(`.pj-active-config-card[data-project-id="${projectId}"]`);
@@ -569,23 +740,26 @@
                         var labelInput = row.querySelector('input[name="parameter_label"]');
                         if (labelInput) {
                             var isSelected = state.chosenParams.some(p => p.label === labelInput.value);
-                            if (isSelected) {
-                                row.style.background = 'rgba(16, 185, 129, 0.1)';
-                                var purposeSelect = row.querySelector('select[name="parameter_purpose"]');
-                                if (purposeSelect) purposeSelect.value = 'Registration';
-                            } else {
-                                row.style.background = '';
-                            }
+                            row.style.background = isSelected ? 'rgba(16, 185, 129, 0.1)' : '';
                         }
                     });
                 }
             }
         }
 
-        function togglePredefined(label, checked) {
+        function togglePredefined(label, checked, purpose, testName, rawName, key, type, required) {
             if (checked) {
                 if (!state.chosenParams.some(p => p.label === label)) {
-                    state.chosenParams.push({ label: label, required: false, predefined: true });
+                    state.chosenParams.push({
+                        label: label,
+                        rawName: rawName || label,
+                        key: key || null,
+                        type: type || (purpose === 'Testing' ? 'number' : 'text'),
+                        required: required === '1' || required === true,
+                        predefined: true,
+                        purpose: purpose || 'Registration',
+                        test: testName
+                    });
                 }
             } else {
                 state.chosenParams = state.chosenParams.filter(p => p.label !== label);
@@ -596,7 +770,16 @@
         container.addEventListener('change', function (e) {
             var check = e.target.closest('[data-pj-predefined-check]');
             if (check) {
-                togglePredefined(check.value, check.checked);
+                togglePredefined(
+                    check.value,
+                    check.checked,
+                    check.dataset.purpose,
+                    check.dataset.test,
+                    check.dataset.name,
+                    check.dataset.key,
+                    check.dataset.type,
+                    check.dataset.required
+                );
                 return;
             }
 
@@ -625,8 +808,8 @@
                         .then(r => r.json())
                         .then(data => {
                             if (data.ok) {
-                                state.chosenParams = data.config;
-                                // Update checkboxes on the left
+                                state.chosenParams = data.config || [];
+                                // Update checkboxes
                                 container.querySelectorAll('[data-pj-predefined-check]').forEach(check => {
                                     check.checked = state.chosenParams.some(p => p.label === check.value && p.predefined);
                                 });
@@ -645,8 +828,13 @@
             var addCustomBtn = e.target.closest('#pj-add-custom-param-btn');
             if (addCustomBtn) {
                 var val = customInput.value.trim();
+                var purpose = customPurpose.value;
                 if (val) {
-                    state.chosenParams.push({ label: val, required: false, predefined: false });
+                    if (state.chosenParams.some(p => p.label === val)) {
+                        alert('This parameter is already selected.');
+                        return;
+                    }
+                    state.chosenParams.push({ label: val, required: false, predefined: false, purpose: purpose });
                     customInput.value = '';
                     updatePreview();
                 }
@@ -673,10 +861,35 @@
                 var projectId = projectSelect.value;
                 if (!projectId) { alert('Select a project first.'); return; }
 
+                function slugify(text) {
+                    if (!text) return '';
+                    return text.toString()
+                        .replace(/\s+/g, '')           // Remove spaces
+                        .replace(/[^\w\-]+/g, '');     // Remove all non-word chars
+                }
+
+                // Transform state to flat structure
+                var flatParams = state.chosenParams.map(p => {
+                    var testKey = slugify(p.test || 'Custom');
+                    var paramNameKey = slugify(p.rawName || p.label);
+
+                    // Priority: 1. Predefined Key, 2. Slugified Label
+                    var finalKey = p.key || (testKey ? `${testKey}_${paramNameKey}` : paramNameKey);
+
+                    return {
+                        project_id: projectId,
+                        parameter_key: finalKey,
+                        parameter_label: p.label,
+                        parameter_type: p.type || (p.purpose === 'Testing' ? 'number' : 'text'),
+                        purpose: p.purpose,
+                        is_required: p.required ? 1 : 0
+                    };
+                });
+
                 var payload = new FormData();
                 payload.append('action', 'save_registration_config');
                 payload.append('project_id', projectId);
-                payload.append('params_json', JSON.stringify(state.chosenParams));
+                payload.append('params_json', JSON.stringify(flatParams));
 
                 saveBtn.disabled = true;
                 saveBtn.textContent = 'Saving...';
@@ -689,26 +902,7 @@
                     });
                     var data = await resp.json();
                     if (data.ok) {
-                        // Lockdown UI
-                        container.querySelectorAll('input, select, button').forEach(el => {
-                            if (!el.closest('#pj-generated-link-area')) el.disabled = true;
-                        });
-
-                        var projectCode = projectSelect.selectedOptions[0].getAttribute('data-code');
-                        var pathParts = window.location.pathname.split('/');
-                        pathParts.pop(); // remove current script
-                        var baseUrl = window.location.origin + pathParts.join('/');
-                        if (!baseUrl.endsWith('/project_module')) {
-                            baseUrl = baseUrl.replace(/\/$/, '') + '/project_module';
-                        }
-                        var regUrl = baseUrl + '/register_athlete.php?project_code=' + encodeURIComponent(projectCode);
-
-                        container.querySelector('#pj-final-registration-url').value = regUrl;
-                        container.querySelector('#pj-test-link-btn').href = regUrl;
-                        linkArea.hidden = false;
-                        saveBtn.textContent = 'Configuration Locked & Saved';
-
-                        // Refresh the bottom table and other parts of the UI
+                        saveBtn.textContent = 'Configuration Saved';
                         setTimeout(() => {
                             refreshContainer('#pj-pl-module', 'pj-pl-parameters');
                         }, 500);
@@ -732,7 +926,6 @@
             }
         });
 
-        // AUTO-LOAD: If a project is already selected, load its config
         if (projectSelect && projectSelect.value) {
             projectSelect.dispatchEvent(new Event('change', { bubbles: true }));
         }
@@ -748,26 +941,6 @@
         root.querySelectorAll('[data-pj-tabs]').forEach(bindTabs);
         root.querySelectorAll('[data-pj-tabs]').forEach(bindTableSearch);
         root.querySelectorAll('#pj-pl-parameters').forEach(bindPLParameters);
-
-        // Segmented Control Logic
-        root.querySelectorAll('[data-pj-purpose-toggle]').forEach(control => {
-            control.addEventListener('click', e => {
-                const btn = e.target.closest('.pj-segment');
-                if (!btn) return;
-                const value = btn.getAttribute('data-value');
-                const input = control.querySelector('[data-pj-param-purpose]');
-                control.querySelectorAll('.pj-segment').forEach(s => s.classList.remove('is-active'));
-                btn.classList.add('is-active');
-                input.value = value;
-                input.dispatchEvent(new Event('change', { bubbles: true }));
-
-                // Toggle visibility of registration selection box if needed
-                const regBox = document.querySelector('[data-pj-registration-selection-box]');
-                if (regBox) {
-                    regBox.hidden = (value !== 'Registration');
-                }
-            });
-        });
     }
 
     document.addEventListener('submit', function (event) {

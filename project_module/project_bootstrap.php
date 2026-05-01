@@ -879,43 +879,91 @@ function project_module_detect_view(PDO $pdo): string
     return 'denied';
 }
 
+function project_module_get_testing_parameters(): array
+{
+    return [
+        'Vertical Jump (cm)',
+        '10m Sprint (s)',
+        '20m Sprint (s)',
+        '30m Sprint (s)',
+        'Handgrip Strength (kg)',
+        'Sit and Reach (cm)',
+        '1200m Run (min:sec)',
+        'BMI (kg/m2)',
+        'Body Fat %',
+        'Agility T-Test (s)',
+        'Push Ups (count)',
+        'Plank Duration (s)',
+        'Broad Jump (cm)',
+        'Medicine Ball Throw (m)',
+        'VO2 Max Estimate',
+        'Reaction Time (ms)',
+        'Balance Error Scoring System',
+        'Illinois Agility Test (s)',
+        'Yo-Yo Intermittent Recovery Test'
+    ];
+}
+
 function project_module_get_registration_parameters(): array
 {
     return [
-        'Athlete Name',
-        'Class / Feeder Group',
-        'User Role',
-        'Address',
-        'PhoneNo',
-        'Email',
-        'Password',
-        'EmergencyContact Name',
-        'EmergencyContact Relationship',
-        'EmergencyContact PhoneNo',
-        'Allergies',
-        'CurrentMedications',
-        'PreviousInjuries',
-        'ChronicConditions',
-        'Surgeries',
-        'FamilyMedicalHistory',
-        'SleepPatterns',
-        'Diet',
-        'Hydration',
-        'StressLevels',
-        'PrimarySport',
-        'Sports_Role',
-        'SecondarySport',
-        'TeamName',
-        'CoachName',
-        'Coach Mail',
-        'Category',
-        'Event',
-        'TrainingFrequency',
-        'TrainingDuration',
-        'CompetitionLevel',
-        'CareerHighlights',
-        'ShortTermGoals',
-        'LongTermGoals'
+        'PERSONAL INFO' => [
+            ['key' => 'full_name', 'label' => 'Full Name', 'type' => 'text', 'required' => true],
+            ['key' => 'dob', 'label' => 'Date of Birth', 'type' => 'date', 'required' => true],
+            ['key' => 'gender', 'label' => 'Gender', 'type' => 'dropdown', 'required' => true],
+            ['key' => 'religion', 'label' => 'Religion', 'type' => 'dropdown', 'required' => false],
+            ['key' => 'caste', 'label' => 'Caste', 'type' => 'dropdown', 'required' => false],
+        ],
+        'PHYSICAL INFO' => [
+            ['key' => 'height', 'label' => 'Height', 'type' => 'number', 'required' => false],
+            ['key' => 'weight', 'label' => 'Weight', 'type' => 'number', 'required' => false],
+        ],
+        'ORGANIZATION' => [
+            ['key' => 'organization', 'label' => 'Organization (School/DYES/Academy)', 'type' => 'dropdown', 'required' => false],
+            ['key' => 'class', 'label' => 'Class', 'type' => 'dropdown', 'required' => false],
+        ],
+        'CONTACT DETAILS' => [
+            ['key' => 'address', 'label' => 'Address', 'type' => 'text', 'required' => false],
+            ['key' => 'phone', 'label' => 'Phone No', 'type' => 'number', 'required' => true],
+        ],
+        'EMERGENCY CONTACT' => [
+            ['key' => 'emergency_name', 'label' => 'Emergency Contact Name', 'type' => 'text', 'required' => false],
+            ['key' => 'emergency_rel', 'label' => 'Emergency Contact Relationship', 'type' => 'text', 'required' => false],
+            ['key' => 'emergency_phone', 'label' => 'Emergency Contact Phone No', 'type' => 'number', 'required' => false],
+        ],
+        'MEDICAL INFO' => [
+            ['key' => 'allergies', 'label' => 'Allergies', 'type' => 'textarea', 'required' => false],
+            ['key' => 'medications', 'label' => 'Current Medications', 'type' => 'textarea', 'required' => false],
+            ['key' => 'injuries', 'label' => 'Previous Injuries', 'type' => 'textarea', 'required' => false],
+            ['key' => 'chronic_conditions', 'label' => 'Chronic Conditions', 'type' => 'textarea', 'required' => false],
+            ['key' => 'surgeries', 'label' => 'Surgeries', 'type' => 'textarea', 'required' => false],
+            ['key' => 'family_history', 'label' => 'Family Medical History', 'type' => 'textarea', 'required' => false],
+        ],
+        'LIFESTYLE' => [
+            ['key' => 'sleep_patterns', 'label' => 'Sleep Patterns', 'type' => 'textarea', 'required' => false],
+            ['key' => 'diet', 'label' => 'Diet', 'type' => 'textarea', 'required' => false],
+            ['key' => 'hydration', 'label' => 'Hydration', 'type' => 'textarea', 'required' => false],
+        ],
+        'SPORT DETAILS' => [
+            ['key' => 'primary_sport', 'label' => 'Primary Sport', 'type' => 'select', 'required' => true],
+            ['key' => 'secondary_sport', 'label' => 'Secondary Sport', 'type' => 'select', 'required' => false],
+            ['key' => 'event', 'label' => 'Event', 'type' => 'select', 'required' => false],
+            ['key' => 'position', 'label' => 'Position', 'type' => 'select', 'required' => false],
+        ],
+        'COACH DETAILS' => [
+            ['key' => 'coach_name', 'label' => 'Coach Name', 'type' => 'text', 'required' => false],
+            ['key' => 'coach_contact', 'label' => 'Coach Contact', 'type' => 'number', 'required' => false],
+        ],
+        'TRAINING INFO' => [
+            ['key' => 'training_freq', 'label' => 'Training Frequency', 'type' => 'dropdown', 'required' => false],
+            ['key' => 'training_duration', 'label' => 'Training Duration', 'type' => 'dropdown', 'required' => false],
+            ['key' => 'comp_level', 'label' => 'Competition Level', 'type' => 'dropdown', 'required' => false],
+        ],
+        'PERFORMANCE & GOALS' => [
+            ['key' => 'career_highlights', 'label' => 'Sport Career Highlights', 'type' => 'textarea', 'required' => false],
+            ['key' => 'short_goals', 'label' => 'Short Term Goals', 'type' => 'textarea', 'required' => false],
+            ['key' => 'long_goals', 'label' => 'Long Term Goals', 'type' => 'textarea', 'required' => false],
+        ],
     ];
 }
 

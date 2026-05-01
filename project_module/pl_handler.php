@@ -179,31 +179,45 @@ try {
             project_module_json(['ok' => false, 'message' => 'Invalid parameter configuration.'], 400);
         }
 
-        // We want to replace existing registration parameters for this project
-        $pdo->prepare("DELETE FROM project_testing_parameters WHERE project_id = :pid AND parameter_purpose = 'Registration'")
-            ->execute(['pid' => $projectId]);
+        $pdo->beginTransaction();
+        try {
+            // Wipe existing parameters to re-sync
+            $pdo->prepare("DELETE FROM project_testing_parameters WHERE project_id = :pid")
+                ->execute(['pid' => $projectId]);
 
-        $stmt = $pdo->prepare(
-            "INSERT INTO project_testing_parameters (project_id, parameter_key, parameter_label, parameter_type, parameter_purpose, is_required, created_by_user_id)
-             VALUES (:pid, :key, :label, 'text', 'Registration', :req, :uid)
-             ON DUPLICATE KEY UPDATE parameter_label = VALUES(parameter_label), parameter_purpose = VALUES(parameter_purpose), is_required = VALUES(is_required)"
-        );
+            $stmt = $pdo->prepare(
+                "INSERT INTO project_testing_parameters (project_id, parameter_key, parameter_label, parameter_type, parameter_purpose, test_name, is_required, created_by_user_id)
+                 VALUES (:pid, :key, :label, :type, :purpose, :test, :req, :uid)"
+            );
 
-        foreach ($params as $p) {
-            $label = trim((string) ($p['label'] ?? ''));
-            if ($label === '')
-                continue;
+            foreach ($params as $p) {
+                $label = trim((string) ($p['label'] ?? ''));
+                if ($label === '')
+                    continue;
 
-            $stmt->execute([
-                'pid' => $projectId,
-                'key' => project_module_slug($label),
-                'label' => $label,
-                'req' => ($p['required'] ? 1 : 0),
-                'uid' => $currentUserId
-            ]);
+                $purpose = in_array($p['purpose'] ?? '', ['Testing', 'Registration'], true) ? $p['purpose'] : 'Registration';
+                $type = ($purpose === 'Testing') ? 'number' : 'text';
+                $testName = trim((string) ($p['test'] ?? ''));
+
+                $key = $p['parameter_key'] ?? project_module_slug($label);
+
+                $stmt->execute([
+                    'pid' => $projectId,
+                    'key' => $key,
+                    'label' => $label,
+                    'type' => $type,
+                    'purpose' => $purpose,
+                    'test' => ($testName !== '' ? $testName : null),
+                    'req' => isset($p['is_required']) ? (int) $p['is_required'] : ($p['required'] ? 1 : 0),
+                    'uid' => $currentUserId
+                ]);
+            }
+            $pdo->commit();
+            project_module_json(['ok' => true, 'message' => 'Configuration saved successfully.']);
+        } catch (Throwable $e) {
+            $pdo->rollBack();
+            throw $e;
         }
-
-        project_module_json(['ok' => true, 'message' => 'Configuration saved and link generated.']);
     }
 
     if ($action === 'get_project_config') {
@@ -212,14 +226,14 @@ try {
             project_module_json(['ok' => false, 'message' => 'Project ID required.'], 422);
         }
 
-        $stmt = $pdo->prepare("SELECT parameter_label as label, is_required as required FROM project_testing_parameters WHERE project_id = :pid AND parameter_purpose = 'Registration'");
+        $stmt = $pdo->prepare("SELECT parameter_label as label, is_required as required, parameter_purpose as purpose, test_name as test FROM project_testing_parameters WHERE project_id = :pid");
         $stmt->execute(['pid' => $projectId]);
         $params = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-        // Convert required to boolean
+        $regList = project_module_get_registration_parameters();
         foreach ($params as &$p) {
             $p['required'] = (bool) $p['required'];
-            $p['predefined'] = in_array($p['label'], project_module_get_registration_parameters());
+            $p['predefined'] = in_array($p['label'], $regList) || ($p['purpose'] === 'Testing' && !empty($p['test']));
         }
 
         project_module_json(['ok' => true, 'config' => $params]);

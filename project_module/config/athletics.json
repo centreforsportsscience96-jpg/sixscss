@@ -1,0 +1,289 @@
+{
+  "sport": "Athletics",
+  "domains": [
+    {
+      "name": "Speed",
+      "tests": [
+        {
+          "name": "Sprint",
+          "parameters": [
+            {
+              "name": "10m Split",
+              "unit": "s",
+              "tiers": [
+                1
+              ]
+            },
+            {
+              "name": "30m Split",
+              "unit": "s",
+              "tiers": [
+                1
+              ]
+            },
+            {
+              "name": "60m Split",
+              "unit": "s",
+              "tiers": [
+                1
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Flying Sprint",
+          "parameters": [
+            {
+              "name": "Flying 20m Time",
+              "unit": "s",
+              "tiers": [
+                2
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Neuromuscular Power",
+      "tests": [
+        {
+          "name": "SJ + CMJ",
+          "parameters": [
+            {
+              "name": "Jump Height",
+              "unit": "cm",
+              "tiers": [
+                2
+              ]
+            },
+            {
+              "name": "Peak Force",
+              "unit": "N",
+              "tiers": [
+                2
+              ]
+            },
+            {
+              "name": "Peak Power",
+              "unit": "W",
+              "tiers": [
+                2
+              ]
+            },
+            {
+              "name": "CMJ-SJ Difference",
+              "unit": "cm",
+              "tiers": [
+                2
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Reactive Strength",
+      "tests": [
+        {
+          "name": "Drop Jump",
+          "parameters": [
+            {
+              "name": "RSI",
+              "unit": "index",
+              "tiers": [
+                2
+              ]
+            },
+            {
+              "name": "GCT",
+              "unit": "ms",
+              "tiers": [
+                2
+              ]
+            },
+            {
+              "name": "Jump Height",
+              "unit": "cm",
+              "tiers": [
+                2
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Strength",
+      "tests": [
+        {
+          "name": "IMTP",
+          "parameters": [
+            {
+              "name": "Peak Force",
+              "unit": "N",
+              "tiers": [
+                2
+              ]
+            },
+            {
+              "name": "Relative Force",
+              "unit": "N/kg",
+              "tiers": [
+                2
+              ]
+            },
+            {
+              "name": "Force-Time Bands",
+              "unit": "N/ms",
+              "tiers": [
+                2
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Sprint F-V Profile",
+      "tests": [
+        {
+          "name": "Force Velocity Profile",
+          "parameters": [
+            {
+              "name": "F0",
+              "unit": "N/kg",
+              "tiers": [
+                2,
+                3
+              ]
+            },
+            {
+              "name": "V0",
+              "unit": "m/s",
+              "tiers": [
+                2,
+                3
+              ]
+            },
+            {
+              "name": "Pmax",
+              "unit": "W/kg",
+              "tiers": [
+                2,
+                3
+              ]
+            },
+            {
+              "name": "RFmax",
+              "unit": "ratio",
+              "tiers": [
+                2,
+                3
+              ]
+            },
+            {
+              "name": "DRF",
+              "unit": "index",
+              "tiers": [
+                2,
+                3
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Endurance",
+      "tests": [
+        {
+          "name": "12-min Run",
+          "parameters": [
+            {
+              "name": "Distance",
+              "unit": "m",
+              "tiers": [
+                1,
+                2
+              ]
+            },
+            {
+              "name": "HR Recovery",
+              "unit": "bpm",
+              "tiers": [
+                1,
+                2
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Anaerobic",
+      "tests": [
+        {
+          "name": "RAST",
+          "parameters": [
+            {
+              "name": "Peak Power",
+              "unit": "W",
+              "tiers": [
+                2,
+                3
+              ]
+            },
+            {
+              "name": "Mean Power",
+              "unit": "W",
+              "tiers": [
+                2,
+                3
+              ]
+            },
+            {
+              "name": "Fatigue Index",
+              "unit": "index",
+              "tiers": [
+                2,
+                3
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Biomechanics",
+      "tests": [
+        {
+          "name": "Sprint Analysis",
+          "parameters": [
+            {
+              "name": "Step Length",
+              "unit": "m",
+              "tiers": [
+                2
+              ]
+            },
+            {
+              "name": "Step Frequency",
+              "unit": "Hz",
+              "tiers": [
+                2
+              ]
+            },
+            {
+              "name": "GCT",
+              "unit": "ms",
+              "tiers": [
+                2
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
