@@ -50,6 +50,7 @@ if ($action === 'get') {
     
     $registration_id = isset($data['registration_id']) ? (int)$data['registration_id'] : 0;
     $package_id = isset($data['package_id']) ? (int)$data['package_id'] : 0;
+    $total_sessions = isset($data['total_sessions']) ? (int)$data['total_sessions'] : 0;
     $completed_sessions = isset($data['completed_sessions']) ? (int)$data['completed_sessions'] : 0;
     $remaining_sessions = isset($data['remaining_sessions']) ? (int)$data['remaining_sessions'] : 0;
 
@@ -59,7 +60,7 @@ if ($action === 'get') {
     }
 
     // Verify package exists and get total sessions
-    $stmt = $conn->prepare("SELECT duration_info FROM packages WHERE id = ?");
+    $stmt = $conn->prepare("SELECT name, duration_info FROM packages WHERE id = ?");
     $stmt->bind_param("i", $package_id);
     $stmt->execute();
     $pkg_res = $stmt->get_result();
@@ -70,14 +71,20 @@ if ($action === 'get') {
     }
     
     $pkg_data = $pkg_res->fetch_assoc();
-    $total_packages_sessions = patient_package_extract_sessions($pkg_data['duration_info'] ?? '');
+    $is_custom = ($pkg_data['name'] ?? '') === 'custom_package';
+    
+    if (!$is_custom) {
+        $total_packages_sessions = patient_package_extract_sessions($pkg_data['duration_info'] ?? '');
+    } else {
+        $total_packages_sessions = $total_sessions;
+    }
     $stmt->close();
 
     // Verify logic
-    if ($completed_sessions > $total_packages_sessions) {
+    if ($completed_sessions > $total_packages_sessions && $total_packages_sessions > 0) {
         $completed_sessions = $total_packages_sessions;
     }
-    $calculated_remaining = $total_packages_sessions - $completed_sessions;
+    $calculated_remaining = max(0, $total_packages_sessions - $completed_sessions);
 
     if ($remaining_sessions !== $calculated_remaining) {
         $remaining_sessions = $calculated_remaining;
@@ -94,9 +101,9 @@ if ($action === 'get') {
         $upkg_id = $row['id'];
         $check_stmt->close();
         
-        $stmt = $conn->prepare("UPDATE user_packages SET package_id = ?, completed_sessions = ?, remaining_sessions = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?");
+        $stmt = $conn->prepare("UPDATE user_packages SET package_id = ?, total_sessions = ?, completed_sessions = ?, remaining_sessions = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?");
         if($stmt) {
-            $stmt->bind_param("iiii", $package_id, $completed_sessions, $remaining_sessions, $upkg_id);
+            $stmt->bind_param("iiiii", $package_id, $total_packages_sessions, $completed_sessions, $remaining_sessions, $upkg_id);
             if($stmt->execute()) {
                 echo json_encode(['success' => true, 'message' => 'Package mapped successfully.']);
             } else {
@@ -109,9 +116,9 @@ if ($action === 'get') {
     } else {
         $check_stmt->close();
         
-        $stmt = $conn->prepare("INSERT INTO user_packages (registration_id, package_id, completed_sessions, remaining_sessions) VALUES (?, ?, ?, ?)");
+        $stmt = $conn->prepare("INSERT INTO user_packages (registration_id, package_id, total_sessions, completed_sessions, remaining_sessions) VALUES (?, ?, ?, ?, ?)");
         if($stmt) {
-            $stmt->bind_param("iiii", $registration_id, $package_id, $completed_sessions, $remaining_sessions);
+            $stmt->bind_param("iiiii", $registration_id, $package_id, $total_packages_sessions, $completed_sessions, $remaining_sessions);
             if($stmt->execute()) {
                 echo json_encode(['success' => true, 'message' => 'Package mapped successfully.']);
             } else {

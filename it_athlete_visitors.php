@@ -83,6 +83,7 @@ try {
         id INT AUTO_INCREMENT PRIMARY KEY,
         registration_id INT NOT NULL,
         package_id INT NOT NULL,
+        total_sessions INT NOT NULL DEFAULT 0,
         completed_sessions INT NOT NULL DEFAULT 0,
         remaining_sessions INT NOT NULL DEFAULT 0,
         assigned_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -90,6 +91,16 @@ try {
         INDEX idx_reg_id (registration_id),
         INDEX idx_pkg_id (package_id)
     )");
+
+    $chk_ts = $conn->query("SHOW COLUMNS FROM user_packages LIKE 'total_sessions'");
+    if (!$chk_ts || $chk_ts->num_rows === 0) {
+        $conn->query("ALTER TABLE user_packages ADD COLUMN total_sessions INT NOT NULL DEFAULT 0 AFTER package_id");
+    }
+
+    $chk_cust = $conn->query("SELECT id FROM packages WHERE name = 'custom_package' LIMIT 1");
+    if ($chk_cust && $chk_cust->num_rows === 0) {
+        $conn->query("INSERT INTO packages (name, display_name, price, duration_info, is_active, sort_order) VALUES ('custom_package', 'Customizable Package', 0, 'Custom sessions', 1, 999)");
+    }
 } catch (\Throwable $e) {
     error_log("DB Migration error: " . $e->getMessage());
 }
@@ -1224,7 +1235,7 @@ $list_coach = $conn->query($query_coach);
                             $pname = !empty($pkg['display_name']) ? $pkg['display_name'] : $pkg['name'];
                             $psessions = (int)($pkg['total_sessions_calc'] ?? 1);
                         ?>
-                            <option value="<?php echo $pkg['id']; ?>" data-sessions="<?php echo $psessions; ?>">
+                            <option value="<?php echo $pkg['id']; ?>" data-sessions="<?php echo $psessions; ?>" data-is-custom="<?php echo ($pkg['name'] === 'custom_package' ? '1' : '0'); ?>">
                                 <?php echo htmlspecialchars($pname) . ' — ₹' . number_format($pkg['price'], 0) . ' (' . htmlspecialchars($pkg['duration_info']) . ')'; ?>
                             </option>
                         <?php endforeach; ?>
@@ -1384,20 +1395,33 @@ $list_coach = $conn->query($query_coach);
 
             function computeRemaining() {
                 const opt = selPkg.options[selPkg.selectedIndex];
-                const total = parseInt(opt.getAttribute('data-sessions')) || 0;
-                totInp.value = total;
+                const isCustom = opt.getAttribute('data-is-custom') === '1';
+                
+                if (isCustom) {
+                    totInp.removeAttribute('readonly');
+                    totInp.classList.remove('bg-slate-50', 'text-slate-500');
+                    totInp.classList.add('bg-white', 'text-slate-800', 'border-slate-300', 'focus:ring-2', 'focus:ring-blue-500/20', 'focus:border-blue-500');
+                } else {
+                    totInp.setAttribute('readonly', true);
+                    totInp.classList.add('bg-slate-50', 'text-slate-500');
+                    totInp.classList.remove('bg-white', 'text-slate-800', 'border-slate-300', 'focus:ring-2', 'focus:ring-blue-500/20', 'focus:border-blue-500');
+                    const total = parseInt(opt.getAttribute('data-sessions')) || 0;
+                    totInp.value = total;
+                }
 
+                const total = parseInt(totInp.value) || 0;
                 let completed = parseInt(cmpInp.value) || 0;
                 if (completed < 0) completed = 0;
-                if (completed > total) {
+                if (completed > total && total > 0) {
                     completed = total;
                     cmpInp.value = completed;
                 }
-                remInp.value = total - completed;
+                remInp.value = Math.max(0, total - completed);
             }
 
             selPkg.addEventListener('change', computeRemaining);
             cmpInp.addEventListener('input', computeRemaining);
+            totInp.addEventListener('input', computeRemaining);
 
             function showMsg(isError, msg) {
                 alertBox.classList.remove('hidden', 'border-red-200', 'bg-red-50', 'text-red-700', 'border-emerald-200', 'bg-emerald-50', 'text-emerald-700');
@@ -1425,6 +1449,7 @@ $list_coach = $conn->query($query_coach);
                     action: 'assign',
                     registration_id: parseInt(regIdInput.value),
                     package_id: pid,
+                    total_sessions: parseInt(totInp.value) || 0,
                     completed_sessions: cmd,
                     remaining_sessions: rm
                 };
