@@ -3,7 +3,7 @@ require_once __DIR__ . '/includes/session_init.php';
 date_default_timezone_set('Asia/Kolkata');
 header('Content-Type: application/json; charset=utf-8');
 
-function sendJson($data) {
+function sendJson(array $data) {
     echo json_encode($data);
     exit;
 }

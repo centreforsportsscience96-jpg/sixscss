@@ -22,6 +22,8 @@ if ($db->connect_error) {
 $db->set_charset('utf8mb4');
 
 $requests = [];
+$todayCount = 0;
+$pendingCount = 0;
 $tbl = $db->query("SHOW TABLES LIKE 'appointment_requests'");
 if ($tbl && $tbl->num_rows > 0) {
     $hasSessionAllocations = false;

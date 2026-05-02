@@ -45,7 +45,7 @@ $lr = $ls->get_result();
 while ($lr && ($r = $lr->fetch_assoc())) $lines[] = $r;
 $ls->close();
 
-function number_to_words_rupees($number) {
+function number_to_words_rupees($number): string {
     $number = round((float)$number, 2);
     $n = (int)floor($number);
     if ($n === 0) return 'ZERO RUPEES ONLY';
