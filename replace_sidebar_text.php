@@ -1,7 +1,7 @@
 <?php
 $directory = __DIR__;
 
-function processDirectory($dir) {
+function processDirectory(string $dir) {
     global $directory;
     $files = scandir($dir);
     

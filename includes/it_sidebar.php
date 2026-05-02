@@ -34,7 +34,7 @@ if (!isset($it_skip_request_count) && isset($_SESSION['is_logged_in'])) {
 }
 
 // Helper for rendering sidebar links
-function it_nav_link($label, $href, $is_active, $icon = '') {
+function it_nav_link(string $label, string $href, bool $is_active, string $icon = '') {
     $base_class = "flex items-center gap-3 px-4 py-3 rounded-xl transition-all text-sm font-semibold";
     if ($is_active) {
         $class = "$base_class bg-blue-100 text-blue-600 font-bold shadow-sm shadow-blue-500/10";
@@ -47,7 +47,7 @@ function it_nav_link($label, $href, $is_active, $icon = '') {
 }
 
 // Helper for rendering tab buttons (only on it_dashboard.php)
-function it_nav_tab($label, $tab_id, $is_active, $icon = '') {
+function it_nav_tab(string $label, string $tab_id, bool $is_active, string $icon = '') {
     $base_class = "it-tab flex items-center gap-3 px-4 py-3 rounded-xl transition-all text-sm font-semibold w-full text-left";
     if ($is_active) {
         $class = "$base_class bg-blue-100 text-blue-600 font-bold shadow-sm shadow-blue-500/10";

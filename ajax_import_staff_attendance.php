@@ -35,6 +35,7 @@ try {
     }
     $conn->query("SET time_zone = '+05:30'");
 
+    /** @var array<int, array<string, array<string, string|null>>> $registry */
     $registry = [];
     $dateColumnMap = [];
     $idCol = -1;

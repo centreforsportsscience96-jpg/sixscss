@@ -100,7 +100,7 @@ if (!function_exists('biomech_build_running_assessment_url')) {
         $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
         $host = trim((string)($_SERVER['HTTP_HOST'] ?? ''));
         $pathPrefix = rtrim(str_replace('\\', '/', dirname((string)($_SERVER['SCRIPT_NAME'] ?? '/biomech_testing.php'))), '/.');
-        $relativePath = ($pathPrefix !== '' ? $pathPrefix : '') . '/ruuning_assessment.php';
+        $relativePath = ($pathPrefix !== '' ? $pathPrefix : '') . '/biomech_runner_assessment.php';
         $query = '?token=' . urlencode($token);
 
         if ($host !== '') {
@@ -1075,7 +1075,7 @@ $biomech_view_prefix = ($biomech_script_dir === '' || $biomech_script_dir === '.
                 <option value="demographic">Demographic Form</option>
               </select>
               <?php if (!empty($latest_running_assessment) && (string)$latest_running_assessment['status'] === 'Submitted'): ?>
-                <a href="ruuning_assessment.php?request_id=<?php echo (int)$latest_running_assessment['id']; ?>" data-assessment-view="running" class="px-5 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-sm">View Response</a>
+                <a href="biomech_runner_assessment.php?request_id=<?php echo (int)$latest_running_assessment['id']; ?>" data-assessment-view="running" class="px-5 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-sm">View Response</a>
               <?php endif; ?>
               <?php if (!empty($latest_demographic_assessment) && (string)$latest_demographic_assessment['status'] === 'Submitted'): ?>
                 <a href="biomech_demographic_form.php?request_id=<?php echo (int)$latest_demographic_assessment['id']; ?>" data-assessment-view="demographic" class="px-5 py-2.5 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold shadow-sm">View Response</a>

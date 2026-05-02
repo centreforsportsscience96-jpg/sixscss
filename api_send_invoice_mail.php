@@ -13,14 +13,14 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     exit;
 }
 
-function esc_pdf_text($s) {
+function esc_pdf_text(string $s): string {
     $s = str_replace("\\", "\\\\", $s);
     $s = str_replace("(", "\\(", $s);
     $s = str_replace(")", "\\)", $s);
     return $s;
 }
 
-function number_to_words_rupees($number) {
+function number_to_words_rupees(float $number): string {
     $number = round((float)$number, 2);
     $n = (int)floor($number);
     if ($n === 0) return 'ZERO RUPEES ONLY';
@@ -48,7 +48,7 @@ function number_to_words_rupees($number) {
     return trim(implode(' ', $parts)) . ' RUPEES ONLY';
 }
 
-function make_grid_pdf($title, $info, $items, $company) {
+function make_grid_pdf(string $title, array $info, array $items, array $company): string {
     $pdf_ops = [];
     $esc = 'esc_pdf_text';
     $is_intern = stripos($title, 'INTERNSHIP') !== false;

@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/includes/session_init.php';
+require_once __DIR__ . '/includes/department_session_helpers.php';
 
 header('Content-Type: application/json');
 
@@ -142,9 +143,11 @@ $has_date = $conn->query("SHOW COLUMNS FROM registrations LIKE 'appointment_date
 $has_time = $conn->query("SHOW COLUMNS FROM registrations LIKE 'appointment_time'")->num_rows > 0;
 if (!empty($staff_ids) && $has_date && $has_time) {
     $placeholders = implode(',', array_fill(0, count($staff_ids), '?'));
-    $alloc_sql = "SELECT r.id AS registration_id, r.allotted_staff_id, r.appointment_date, r.appointment_time, r.full_name AS patient_name, s.full_name AS specialist_name, COALESCE(s.department, '') AS department_name
+    $alloc_sql = "SELECT r.id AS registration_id, r.allotted_staff_id, r.allotted_department_id, r.appointment_date, r.appointment_time, r.full_name AS patient_name, s.full_name AS specialist_name, 
+                         COALESCE(d_reg.name, s.department, '') AS department_name
                   FROM registrations r
                   INNER JOIN staff s ON r.allotted_staff_id = s.staff_id
+                  LEFT JOIN departments d_reg ON d_reg.id = r.allotted_department_id
                   WHERE r.allotted_staff_id IN ($placeholders) AND r.appointment_date IS NOT NULL AND r.appointment_time IS NOT NULL
                     AND LOWER(TRIM(COALESCE(r.category,''))) != 'intern'";
     $stmt_a = $conn->prepare($alloc_sql);
@@ -162,6 +165,9 @@ if (!empty($staff_ids) && $has_date && $has_time) {
                 $end_datetime = date('Y-m-d\TH:i:s', strtotime($start_datetime . ' +1 hour'));
                 $title = $row['patient_name'];
                 if ($is_hod && count($staff_ids) > 1) $title .= ' (' . $row['specialist_name'] . ')';
+                [$resolved_dept_id, $resolved_dept_name] = dept_session_resolve_department($conn, (int)$row['registration_id'], (int)$row['allotted_staff_id'], 0, $date, (int)$row['allotted_department_id']);
+                $report_url = dept_session_report_url_for_department($conn, (int)$row['registration_id'], $resolved_dept_name, 0, $resolved_dept_id, 'scheduler');
+
                 $events[] = [
                     'title' => $title,
                     'start' => $start_datetime,
@@ -175,6 +181,8 @@ if (!empty($staff_ids) && $has_date && $has_time) {
                         'patientName' => $row['patient_name'],
                         'specialistName' => $row['specialist_name'],
                         'departmentName' => $row['department_name'],
+                        'departmentId' => (int)$row['allotted_department_id'],
+                        'reportUrl' => $report_url,
                     ],
                 ];
             }
@@ -419,10 +427,11 @@ if ($tbl_ar && $tbl_ar->num_rows > 0) {
     }
 
     $ar_sql = "SELECT ar.id, ar.registration_id, ar.department_id, ar.requested_date, ar.slot_start_time, ar.slot_end_time, ar.status, ar.assigned_staff_id,
-                      r.full_name AS patient_name, d.name AS department_name
+                      r.full_name AS patient_name, d.name AS department_name, s.full_name AS specialist_name
                FROM appointment_requests ar
                INNER JOIN registrations r ON r.id = ar.registration_id
                LEFT JOIN departments d ON d.id = ar.department_id
+               LEFT JOIN staff s ON s.staff_id = ar.assigned_staff_id
                WHERE " . implode(' AND ', $ar_where);
     
     $ar_stmt = $conn->prepare($ar_sql);
@@ -438,22 +447,24 @@ if ($tbl_ar && $tbl_ar->num_rows > 0) {
             $start = $date . 'T' . $start_time;
             $end = $date . 'T' . $end_time;
             
-            $title = '[REQ] ' . ($row['patient_name'] ?: 'Athlete') . ' (' . ($row['department_name'] ?: 'No Dept') . ')';
-            $color = '#f59e0b'; // Amber
-            
+            $t_start = date('g:i A', strtotime($start_time));
+            $t_end = date('g:i A', strtotime($end_time));
+            $spec_name = $row['specialist_name'] ?: ($row['department_name'] ?: 'Unassigned');
+            $title = ($row['patient_name'] ?: 'Athlete') . ' - ' . $spec_name . ' (' . $t_start . ' - ' . $t_end . ')';
             $events[] = [
                 'id' => 'req-' . $row['id'],
                 'title' => $title,
                 'start' => $start,
                 'end' => $end,
-                'backgroundColor' => $color,
-                'borderColor' => $color,
+                'backgroundColor' => '#059669',
+                'borderColor' => '#047857',
                 'extendedProps' => [
                     'type' => 'appointment_request',
                     'requestId' => (int)$row['id'],
                     'registrationId' => (int)$row['registration_id'],
                     'staffId' => (int)$row['assigned_staff_id'],
                     'patientName' => $row['patient_name'],
+                    'specialistName' => $row['specialist_name'],
                     'departmentName' => $row['department_name'],
                     'status' => $row['status'],
                 ],

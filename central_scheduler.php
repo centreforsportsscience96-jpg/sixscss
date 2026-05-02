@@ -1021,7 +1021,7 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
             var status = (ev.extendedProps && ev.extendedProps.status) ? String(ev.extendedProps.status) : '';
             if (status === 'No-Show') return 'type-noshow';
             if (type === 'counselling') return (ev.extendedProps && ev.extendedProps.completed) ? 'type-completed' : 'type-counselling';
-            if (type === 'allotted') return 'type-allotted';
+            if (type === 'allotted' || type === 'appointment_request') return 'type-allotted';
             if (type === 'appointment') return (status === 'Completed') ? 'type-completed' : 'type-appointment';
             return 'type-appointment';
         }

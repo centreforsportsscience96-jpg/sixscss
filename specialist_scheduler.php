@@ -1124,10 +1124,8 @@ if ($user_id > 0) {
                     var ep = info.event.extendedProps || {};
                     var t = ep.type || '';
                     if (t === 'allotted' && ep.registrationId) {
-                        var deptName = String(ep.departmentName || '').toLowerCase();
-                        if (deptName.indexOf('physio') !== -1) {
-                            var qs = '?registration_id=' + encodeURIComponent(ep.registrationId);
-                            window.location.href = 'specialist_clinical_workspace.php' + qs;
+                        if (ep.reportUrl) {
+                            window.location.href = ep.reportUrl;
                             return;
                         }
                         var startD = eventStartDate(info.event);
