@@ -14,6 +14,7 @@ if ($conn->connect_error) {
     die("Database connection failed.");
 }
 $conn->query("SET time_zone = '+05:30'");
+require_once __DIR__ . '/includes/attendance_lunch_helpers.php';
 
 // Ensure staff_attendance table exists
 $tbl = $conn->query("SHOW TABLES LIKE 'staff_attendance'");
@@ -26,6 +27,13 @@ if (!$tbl || $tbl->num_rows === 0) {
         start_ts DATETIME NULL,
         end_ts DATETIME NULL,
         status ENUM('Present','Absent','On Leave') NOT NULL DEFAULT 'Present',
+        start_type VARCHAR(32) NULL,
+        location VARCHAR(255) NULL,
+        reason TEXT NULL,
+        lat DECIMAL(10, 8) NULL,
+        lng DECIMAL(11, 8) NULL,
+        accuracy DECIMAL(8, 2) NULL,
+        is_verified TINYINT(1) NOT NULL DEFAULT 0,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         UNIQUE KEY unique_user_date (user_id, attendance_date),
@@ -33,6 +41,7 @@ if (!$tbl || $tbl->num_rows === 0) {
         KEY idx_role (role)
     )");
 }
+    attendance_geo_ensure_staff_columns($conn);
 
 // Ensure holidays table exists
 $conn->query("CREATE TABLE IF NOT EXISTS staff_holidays (
@@ -81,7 +90,7 @@ $listForHelper = [];
 // Match the query pattern used by `it_staff_attendance.php`,
 // but normalize roles in PHP so the helper (`super_admin_fetch_out_in_map`) can map correctly.
 $sql = "SELECT u.id AS user_id, u.role, COALESCE(up.full_name, u.full_name, u.username) AS staff_name,
-        sa.attendance_date, sa.start_ts, sa.end_ts, sa.status
+    sa.attendance_date, sa.start_ts, sa.end_ts, sa.status, sa.start_type, sa.location, sa.reason, sa.location_name, sa.lat, sa.lng, sa.accuracy, sa.is_verified
         FROM users u
         LEFT JOIN user_profiles up ON up.user_id = u.id
         LEFT JOIN staff_attendance sa ON sa.user_id = u.id AND sa.attendance_date = ?
@@ -301,6 +310,17 @@ $conn->close();
                                     <span class="px-3 py-1 <?php echo $stStyle; ?> rounded-lg text-[9px] font-black uppercase tracking-widest border">
                                         <?php echo htmlspecialchars(strtoupper((string)$s)); ?>
                                     </span>
+                                    <?php if (!empty($row['start_ts']) && is_numeric($row['lat'] ?? null) && is_numeric($row['lng'] ?? null)): ?>
+                                        <div class="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[0.62rem] font-black uppercase tracking-widest border <?php echo ((int)($row['is_verified'] ?? 0) === 1) ? 'bg-emerald-50 text-emerald-700 border-emerald-100' : 'bg-red-50 text-red-700 border-red-100'; ?>">
+                                            <?php if ((int)($row['is_verified'] ?? 0) === 1): ?>
+                                                <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6-2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                                Verified
+                                            <?php else: ?>
+                                                <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M10.29 3.86l-8.49 14.69A2 2 0 003.53 21h16.94a2 2 0 001.73-3.05L13.71 3.86a2 2 0 00-3.42 0z"/></svg>
+                                                Outside geofence
+                                            <?php endif; ?>
+                                        </div>
+                                    <?php endif; ?>
                                 </td>
                                 <td class="p-5 text-center">
                                     <div class="text-[10px] font-black text-[#0a192f] tracking-widest uppercase flex items-center justify-center gap-2">

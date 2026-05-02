@@ -2,6 +2,7 @@
 require_once __DIR__ . '/includes/session_init.php';
 date_default_timezone_set('Asia/Kolkata');
 require_once __DIR__ . '/includes/national_holidays.php';
+require_once __DIR__ . '/includes/attendance_lunch_helpers.php';
 
 $role = $_SESSION['role'] ?? '';
 $effective = rbac_session_effective_role();
@@ -31,13 +32,36 @@ if (!$tbl || $tbl->num_rows === 0) {
         start_ts DATETIME NULL,
         end_ts DATETIME NULL,
         status ENUM('Present','Absent','On Leave') NOT NULL DEFAULT 'Present',
+        start_type VARCHAR(32) NULL,
+        location VARCHAR(255) NULL,
+        reason TEXT NULL,
+        location_name VARCHAR(255) NULL,
+        lat DECIMAL(10, 8) NULL,
+        lng DECIMAL(11, 8) NULL,
+        accuracy DECIMAL(8, 2) NULL,
+        is_verified TINYINT(1) NOT NULL DEFAULT 0,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         UNIQUE KEY unique_user_date (user_id, attendance_date),
         KEY idx_date (attendance_date),
         KEY idx_role (role)
     )");
+} else {
+    foreach (['start_type', 'location', 'reason'] as $col) {
+        $cr = $conn->query("SHOW COLUMNS FROM staff_attendance LIKE '" . $conn->real_escape_string($col) . "'");
+        if ($cr && $cr->num_rows > 0) {
+            continue;
+        }
+        if ($col === 'start_type') {
+            $conn->query("ALTER TABLE staff_attendance ADD COLUMN start_type VARCHAR(32) NULL AFTER status");
+        } elseif ($col === 'location') {
+            $conn->query("ALTER TABLE staff_attendance ADD COLUMN location VARCHAR(255) NULL AFTER start_type");
+        } else {
+            $conn->query("ALTER TABLE staff_attendance ADD COLUMN reason TEXT NULL AFTER location");
+        }
+    }
 }
+attendance_geo_ensure_staff_columns($conn);
 
 // Ensure holidays table exists
 $conn->query("CREATE TABLE IF NOT EXISTS staff_holidays (

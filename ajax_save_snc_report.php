@@ -130,25 +130,26 @@ if (!$specialist) {
 
 $staff_id = (int)($specialist['staff_id'] ?? 0);
 $dept_name = strtolower(trim((string)($specialist['dept_name'] ?? '')));
-$is_snc = false;
+$is_snc_profile = false;
 foreach (dept_session_get_staff_mapped_departments($conn, $staff_id) as $mapped_department) {
     if (dept_session_kind_matches_name('snc', (string) ($mapped_department['name'] ?? ''))) {
-        $is_snc = true;
+        $is_snc_profile = true;
         break;
     }
 }
-$is_snc = $is_snc || dept_session_kind_matches_name('snc', $dept_name);
-if (!$is_snc) {
-    $conn->close();
-    snc_json(['ok' => false, 'message' => 'Only Strength & Conditioning specialists can submit this report.']);
-}
+$is_snc_profile = $is_snc_profile || dept_session_kind_matches_name('snc', $dept_name);
 
 if ($appointment_id <= 0) {
     $appointment_id = dept_session_find_appointment_id($conn, $registration_id, $staff_id, '', '', $requested_department_id);
 }
 
 [$session_department_id, $session_department_name] = dept_session_resolve_department($conn, $registration_id, $staff_id, $appointment_id, '', $requested_department_id);
-if ($session_department_id > 0 && !dept_session_kind_matches_name('snc', $session_department_name)) {
+$is_snc_session = $session_department_name !== '' && dept_session_kind_matches_name('snc', $session_department_name);
+if (!$is_snc_profile && !$is_snc_session) {
+    $conn->close();
+    snc_json(['ok' => false, 'message' => 'Only Strength & Conditioning sessions can submit this report.']);
+}
+if ($session_department_id > 0 && !$is_snc_session) {
     $conn->close();
     snc_json(['ok' => false, 'message' => 'This active session is not assigned under Strength & Conditioning.']);
 }
@@ -180,6 +181,18 @@ if ($appointment_id <= 0) {
         $aq->close();
     }
 }
+
+[$session_department_id, $session_department_name] = dept_session_resolve_department($conn, $registration_id, $staff_id, $appointment_id, '', $requested_department_id);
+$is_snc_session = $session_department_name !== '' && dept_session_kind_matches_name('snc', $session_department_name);
+if (!$is_snc_profile && !$is_snc_session) {
+    $conn->close();
+    snc_json(['ok' => false, 'message' => 'Only Strength & Conditioning sessions can submit this report.']);
+}
+if ($session_department_id > 0 && !$is_snc_session) {
+    $conn->close();
+    snc_json(['ok' => false, 'message' => 'This active session is not assigned under Strength & Conditioning.']);
+}
+
 $apt_id_nullable = $appointment_id > 0 ? $appointment_id : null;
 
 $ins = $conn->prepare("

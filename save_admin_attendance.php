@@ -34,6 +34,9 @@ if ($conn->connect_error) {
 }
 $conn->query("SET time_zone = '+05:30'");
 
+$CENTRE_LAT = 12.9716;
+$CENTRE_LNG = 77.5946;
+
 $today = date('Y-m-d');
 $now = date('Y-m-d H:i:s');
 $role = $effective_role;
@@ -66,6 +69,11 @@ if (!$tbl || $tbl->num_rows === 0) {
         start_type VARCHAR(32) NULL,
         location VARCHAR(255) NULL,
         reason TEXT NULL,
+        location_name VARCHAR(255) NULL,
+        lat DECIMAL(10, 8) NULL,
+        lng DECIMAL(11, 8) NULL,
+        accuracy DECIMAL(8, 2) NULL,
+        is_verified TINYINT(1) NOT NULL DEFAULT 0,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         UNIQUE KEY unique_user_date (user_id, attendance_date),
@@ -73,18 +81,24 @@ if (!$tbl || $tbl->num_rows === 0) {
         KEY idx_role (role)
     )");
 } else {
-    foreach (['start_type', 'location', 'reason'] as $col) {
+    foreach (['start_type', 'location', 'reason', 'location_name', 'lat', 'lng', 'accuracy', 'is_verified'] as $col) {
         $cr = $conn->query("SHOW COLUMNS FROM staff_attendance LIKE '$col'");
         if (!$cr || $cr->num_rows === 0) {
             if ($col === 'start_type') $conn->query("ALTER TABLE staff_attendance ADD COLUMN start_type VARCHAR(32) NULL AFTER status");
             if ($col === 'location') $conn->query("ALTER TABLE staff_attendance ADD COLUMN location VARCHAR(255) NULL AFTER start_type");
             if ($col === 'reason') $conn->query("ALTER TABLE staff_attendance ADD COLUMN reason TEXT NULL AFTER location");
+            if ($col === 'location_name') $conn->query("ALTER TABLE staff_attendance ADD COLUMN location_name VARCHAR(255) NULL AFTER reason");
+            if ($col === 'lat') $conn->query("ALTER TABLE staff_attendance ADD COLUMN lat DECIMAL(10, 8) NULL AFTER reason");
+            if ($col === 'lng') $conn->query("ALTER TABLE staff_attendance ADD COLUMN lng DECIMAL(11, 8) NULL AFTER lat");
+            if ($col === 'accuracy') $conn->query("ALTER TABLE staff_attendance ADD COLUMN accuracy DECIMAL(8, 2) NULL AFTER lng");
+            if ($col === 'is_verified') $conn->query("ALTER TABLE staff_attendance ADD COLUMN is_verified TINYINT(1) NOT NULL DEFAULT 0 AFTER accuracy");
         }
     }
 }
 
 require_once __DIR__ . '/includes/attendance_lunch_helpers.php';
 attendance_lunch_ensure_staff_columns($conn);
+attendance_geo_ensure_staff_columns($conn);
 
 // Ensure staff_attendance_log exists (for Admin and IT Support)
 $log_tbl = $conn->query("SHOW TABLES LIKE 'staff_attendance_log'");
@@ -98,6 +112,11 @@ if (!$log_tbl || $log_tbl->num_rows === 0) {
         action VARCHAR(32) NOT NULL,
         location VARCHAR(255) NULL,
         reason TEXT NULL,
+        location_name VARCHAR(255) NULL,
+        lat DECIMAL(10, 8) NULL,
+        lng DECIMAL(11, 8) NULL,
+        accuracy DECIMAL(8, 2) NULL,
+        is_verified TINYINT(1) NOT NULL DEFAULT 0,
         KEY idx_user_role_date (user_id, role, attendance_date),
         KEY idx_logged (attendance_date, logged_at)
     )");
@@ -113,6 +132,19 @@ $close_display = $time_config['close_display'];
 $hour = (int)date('G');
 $min = (int)date('i');
 $current_minutes = $hour * 60 + $min;
+$geo_lat = isset($_POST['lat']) && is_numeric($_POST['lat']) ? (float)$_POST['lat'] : null;
+$geo_lng = isset($_POST['lng']) && is_numeric($_POST['lng']) ? (float)$_POST['lng'] : null;
+$geo_acc = isset($_POST['acc']) && is_numeric($_POST['acc']) ? (float)$_POST['acc'] : null;
+$geo_eval = attendance_geo_eval(
+    $geo_lat !== null ? (string)$geo_lat : null,
+    $geo_lng !== null ? (string)$geo_lng : null,
+    $geo_acc !== null ? (string)$geo_acc : null,
+    $CENTRE_LAT,
+    $CENTRE_LNG,
+    100.0
+);
+$geo_verified = (int)($geo_eval['is_verified'] ?? 0);
+$geo_location_name = attendance_geo_resolve_location_name($geo_eval['lat'], $geo_eval['lng']);
 
 if ($action === 'start') {
     // For frontdesk/Admin, do NOT enforce the 2:30 PM absent rule; they can mark start any time
@@ -151,8 +183,8 @@ if ($action === 'start') {
         }
     }
     $status = 'Present';
-    $ins = $conn->prepare("INSERT INTO staff_attendance (user_id, role, attendance_date, start_ts, end_ts, status, start_type, location, reason) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?)");
-    $ins->bind_param("isssssss", $user_id, $role, $today, $now, $status, $start_type, $location, $reason);
+    $ins = $conn->prepare("INSERT INTO staff_attendance (user_id, role, attendance_date, start_ts, end_ts, status, start_type, location, reason, location_name, lat, lng, accuracy, is_verified) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE start_ts = VALUES(start_ts), end_ts = NULL, status = VALUES(status), start_type = VALUES(start_type), location = VALUES(location), reason = VALUES(reason), location_name = VALUES(location_name), lat = VALUES(lat), lng = VALUES(lng), accuracy = VALUES(accuracy), is_verified = VALUES(is_verified), updated_at = NOW()");
+    $ins->bind_param("issssssssdddi", $user_id, $role, $today, $now, $status, $start_type, $location, $reason, $geo_location_name, $geo_eval['lat'], $geo_eval['lng'], $geo_eval['accuracy'], $geo_verified);
     if (!$ins->execute()) {
         $ins->close();
         $conn->close();
@@ -161,8 +193,8 @@ if ($action === 'start') {
     $ins->close();
 
     $log_action = $start_type === 'in_office' ? 'start_in_office' : 'start_out_of_office';
-    $log_ins = $conn->prepare("INSERT INTO staff_attendance_log (user_id, role, attendance_date, logged_at, action, location, reason) VALUES (?, ?, ?, ?, ?, ?, ?)");
-    $log_ins->bind_param("issssss", $user_id, $role, $today, $now, $log_action, $location, $reason);
+    $log_ins = $conn->prepare("INSERT INTO staff_attendance_log (user_id, role, attendance_date, logged_at, action, location, reason, location_name, lat, lng, accuracy, is_verified) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    $log_ins->bind_param("isssssssdddi", $user_id, $role, $today, $now, $log_action, $location, $reason, $geo_location_name, $geo_eval['lat'], $geo_eval['lng'], $geo_eval['accuracy'], $geo_verified);
     $log_ins->execute();
     $log_ins->close();
 
@@ -198,11 +230,11 @@ if ($action === 'switch_out_of_office') {
         $lunch_deadline = null;
     }
     if ($lunch_deadline === null) {
-        $upd = $conn->prepare("UPDATE staff_attendance SET start_type = 'out_of_office', location = ?, reason = ?, lunch_ooo_deadline = NULL, lunch_ooo_miss_blocked = 0, updated_at = NOW() WHERE user_id = ? AND attendance_date = ? AND role = ? AND end_ts IS NULL AND start_type = 'in_office'");
-        $upd->bind_param("ssiss", $location, $reason, $user_id, $today, $role);
+        $upd = $conn->prepare("UPDATE staff_attendance SET start_type = 'out_of_office', location = ?, reason = ?, location_name = ?, lat = ?, lng = ?, accuracy = ?, is_verified = ?, lunch_ooo_deadline = NULL, lunch_ooo_miss_blocked = 0, updated_at = NOW() WHERE user_id = ? AND attendance_date = ? AND role = ? AND end_ts IS NULL AND start_type = 'in_office'");
+        $upd->bind_param("ssssdddiiss", $location, $reason, $geo_location_name, $geo_eval['lat'], $geo_eval['lng'], $geo_eval['accuracy'], $geo_verified, $user_id, $today, $role);
     } else {
-        $upd = $conn->prepare("UPDATE staff_attendance SET start_type = 'out_of_office', location = ?, reason = ?, lunch_ooo_deadline = ?, lunch_ooo_miss_blocked = 0, updated_at = NOW() WHERE user_id = ? AND attendance_date = ? AND role = ? AND end_ts IS NULL AND start_type = 'in_office'");
-        $upd->bind_param("sssiss", $location, $reason, $lunch_deadline, $user_id, $today, $role);
+        $upd = $conn->prepare("UPDATE staff_attendance SET start_type = 'out_of_office', location = ?, reason = ?, location_name = ?, lat = ?, lng = ?, accuracy = ?, is_verified = ?, lunch_ooo_deadline = ?, lunch_ooo_miss_blocked = 0, updated_at = NOW() WHERE user_id = ? AND attendance_date = ? AND role = ? AND end_ts IS NULL AND start_type = 'in_office'");
+        $upd->bind_param("ssssdddisiss", $location, $reason, $geo_location_name, $geo_eval['lat'], $geo_eval['lng'], $geo_eval['accuracy'], $geo_verified, $lunch_deadline, $user_id, $today, $role);
     }
     if (!$upd->execute() || $upd->affected_rows === 0) {
         $upd->close();
@@ -210,8 +242,8 @@ if ($action === 'switch_out_of_office') {
         sendJson(['ok' => false, 'message' => 'Could not update. You may have already ended the day or are already Out of Office.']);
     }
     $upd->close();
-    $log_ins = $conn->prepare("INSERT INTO staff_attendance_log (user_id, role, attendance_date, logged_at, action, location, reason) VALUES (?, ?, ?, ?, 'switch_out_of_office', ?, ?)");
-    $log_ins->bind_param("isssss", $user_id, $role, $today, $now, $location, $reason);
+    $log_ins = $conn->prepare("INSERT INTO staff_attendance_log (user_id, role, attendance_date, logged_at, action, location, reason, location_name, lat, lng, accuracy, is_verified) VALUES (?, ?, ?, ?, 'switch_out_of_office', ?, ?, ?, ?, ?, ?, ?)");
+    $log_ins->bind_param("isssssssdddi", $user_id, $role, $today, $now, $location, $reason, $geo_location_name, $geo_eval['lat'], $geo_eval['lng'], $geo_eval['accuracy'], $geo_verified);
     $log_ins->execute();
     $log_ins->close();
     $out = ['ok' => true, 'message' => 'You are now marked Out of Office.'];
@@ -237,16 +269,16 @@ if ($action === 'switch_in_office') {
         sendJson(['ok' => false, 'message' => 'You are considered as Absent for the rest of the day.']);
     }
     $reason = '';
-    $upd = $conn->prepare("UPDATE staff_attendance SET start_type = 'in_office', start_ts = ?, location = ?, reason = ?, lunch_ooo_deadline = NULL, lunch_ooo_miss_blocked = 0, updated_at = NOW() WHERE user_id = ? AND attendance_date = ? AND role = ? AND end_ts IS NULL AND start_type = 'out_of_office'");
-    $upd->bind_param("sssiss", $now, $location, $reason, $user_id, $today, $role);
+    $upd = $conn->prepare("UPDATE staff_attendance SET start_type = 'in_office', start_ts = ?, location = ?, reason = ?, location_name = ?, lat = ?, lng = ?, accuracy = ?, is_verified = ?, lunch_ooo_deadline = NULL, lunch_ooo_miss_blocked = 0, updated_at = NOW() WHERE user_id = ? AND attendance_date = ? AND role = ? AND end_ts IS NULL AND start_type = 'out_of_office'");
+    $upd->bind_param("ssssdddiiss", $now, $location, $reason, $geo_location_name, $geo_eval['lat'], $geo_eval['lng'], $geo_eval['accuracy'], $geo_verified, $user_id, $today, $role);
     if (!$upd->execute() || $upd->affected_rows === 0) {
         $upd->close();
         $conn->close();
         sendJson(['ok' => false, 'message' => 'Could not update. You may have already ended the day or are already In Office.']);
     }
     $upd->close();
-    $log_ins = $conn->prepare("INSERT INTO staff_attendance_log (user_id, role, attendance_date, logged_at, action, location, reason) VALUES (?, ?, ?, ?, 'switch_in_office', ?, '')");
-    $log_ins->bind_param("issss", $user_id, $role, $today, $now, $location);
+    $log_ins = $conn->prepare("INSERT INTO staff_attendance_log (user_id, role, attendance_date, logged_at, action, location, reason, location_name, lat, lng, accuracy, is_verified) VALUES (?, ?, ?, ?, 'switch_in_office', ?, '', ?, ?, ?, ?, ?)");
+    $log_ins->bind_param("isssssssdddi", $user_id, $role, $today, $now, $location, $geo_location_name, $geo_eval['lat'], $geo_eval['lng'], $geo_eval['accuracy'], $geo_verified);
     $log_ins->execute();
     $log_ins->close();
     $conn->close();

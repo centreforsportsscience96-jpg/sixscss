@@ -41,6 +41,10 @@ if ($conn->connect_error) {
             start_ts DATETIME NOT NULL,
             location VARCHAR(255) NULL,
             reason TEXT NULL,
+            lat DECIMAL(10, 8) NULL,
+            lng DECIMAL(11, 8) NULL,
+            accuracy DECIMAL(8, 2) NULL,
+            is_verified TINYINT(1) NOT NULL DEFAULT 0,
             end_ts DATETIME NULL,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -51,8 +55,9 @@ if ($conn->connect_error) {
     }
     require_once __DIR__ . '/includes/attendance_lunch_helpers.php';
     attendance_lunch_ensure_specialist_columns($conn);
+    attendance_geo_ensure_specialist_columns($conn);
     attendance_lunch_refresh_specialist_lock($conn, $user_id, $today);
-    $stmt = $conn->prepare("SELECT attendance_date, start_type, start_ts, location, reason, end_ts, lunch_ooo_deadline, lunch_ooo_miss_blocked FROM specialist_attendance WHERE user_id = ? AND attendance_date = ?");
+    $stmt = $conn->prepare("SELECT attendance_date, start_type, start_ts, location, reason, location_name, lat, lng, accuracy, is_verified, end_ts, lunch_ooo_deadline, lunch_ooo_miss_blocked FROM specialist_attendance WHERE user_id = ? AND attendance_date = ?");
     if ($stmt) {
         $stmt->bind_param("is", $user_id, $today);
         $stmt->execute();
@@ -65,7 +70,7 @@ if ($conn->connect_error) {
     $today_log = [];
     $log_table = $conn->query("SHOW TABLES LIKE 'specialist_attendance_log'");
     if ($log_table && $log_table->num_rows > 0) {
-        $log_stmt = $conn->prepare("SELECT logged_at, action, location, reason FROM specialist_attendance_log WHERE user_id = ? AND attendance_date = ? ORDER BY logged_at ASC");
+        $log_stmt = $conn->prepare("SELECT logged_at, action, location, reason, location_name, lat, lng, accuracy, is_verified FROM specialist_attendance_log WHERE user_id = ? AND attendance_date = ? ORDER BY logged_at ASC");
         if ($log_stmt) {
             $log_stmt->bind_param("is", $user_id, $today);
             $log_stmt->execute();
@@ -444,7 +449,7 @@ if ($user_id > 0) {
                             <div class="space-y-6 relative before:absolute before:left-[23px] before:top-4 before:bottom-4 before:w-[2px] before:bg-slate-100">
                                 <?php
                                 foreach ($today_log as $entry) {
-                                    $ts = $entry['logged_at']; $act = $entry['action'] ?? ''; $loc = trim($entry['location'] ?? ''); $rea = trim($entry['reason'] ?? '');
+                                    $ts = $entry['logged_at']; $act = $entry['action'] ?? ''; $loc = trim($entry['location'] ?? ''); $rea = trim($entry['reason'] ?? ''); $locName = trim($entry['location_name'] ?? '');
                                     $label = $action_labels[$act] ?? $act;
                                     $is_end = ($act === 'end_of_day');
                                     $dot = $is_end ? 'bg-red-500' : 'bg-blue-600';
@@ -454,6 +459,7 @@ if ($user_id > 0) {
                                     echo '</div>';
                                     echo '<div class="flex justify-between items-start mb-1"><h4 class="font-black text-slate-800 text-sm leading-tight">' . htmlspecialchars($label) . '</h4><span class="text-[0.6rem] font-black text-blue-500 bg-blue-50 px-2 py-1 rounded-full whitespace-nowrap">' . date('g:i A', strtotime($ts)) . '</span></div>';
                                     if ($loc !== '') echo '<p class="text-[0.7rem] font-bold text-slate-400 mt-1">' . htmlspecialchars($loc) . '</p>';
+                                    if ($locName !== '') echo '<p class="text-[0.7rem] font-bold text-emerald-700 mt-1 leading-relaxed">' . htmlspecialchars($locName) . '</p>';
                                     if ($rea !== '') echo '<div class="mt-2 p-3 bg-slate-50/80 rounded-2xl text-[0.7rem] font-medium text-slate-500 border border-slate-100 italic leading-relaxed">&ldquo;' . htmlspecialchars($rea) . '&rdquo;</div>';
                                     echo '</div>';
                                 }
@@ -470,6 +476,7 @@ if ($user_id > 0) {
                                         <span class="text-[0.6rem] font-black text-blue-500 bg-blue-50 px-2 py-1 rounded-full whitespace-nowrap"><?php echo date('g:i A', strtotime($today_record['start_ts'])); ?></span>
                                     </div>
                                     <?php if (!empty($today_record['location'])): ?><p class="text-[0.7rem] font-bold text-slate-400 mt-1"><?php echo htmlspecialchars($today_record['location']); ?></p><?php endif; ?>
+                                    <?php if (!empty($today_record['location_name'])): ?><p class="text-[0.7rem] font-bold text-emerald-700 mt-1 leading-relaxed"><?php echo htmlspecialchars($today_record['location_name']); ?></p><?php endif; ?>
                                 </div>
                                 <?php if (!empty($today_record['end_ts'])): ?>
                                 <div class="relative pl-14">
@@ -586,27 +593,43 @@ if ($user_id > 0) {
                 return;
             }
             if (startType === 'in_office') reason = '';
-            var fd = new FormData();
-            fd.append('action', 'start');
-            fd.append('start_type', startType);
-            fd.append('location', location);
-            fd.append('reason', reason);
+            if (!navigator.geolocation) {
+                showMessage('Location services are not available in this browser.', true);
+                return;
+            }
             btnSubmitStart.disabled = true;
-            fetch('save_specialist_attendance.php', { method: 'POST', body: fd, credentials: 'same-origin' })
-                .then(function(r) { return r.json(); })
-                .then(function(d) {
-                    if (d.ok) {
-                        showMessage(d.message || 'Saved.');
-                        setTimeout(function() { window.location.reload(); }, 800);
-                    } else {
-                        showMessage(d.message || 'Failed.', true);
+            navigator.geolocation.getCurrentPosition(function(position) {
+                var fd = new FormData();
+                fd.append('action', 'start');
+                fd.append('start_type', startType);
+                fd.append('location', location);
+                fd.append('reason', reason);
+                fd.append('lat', String(position.coords.latitude));
+                fd.append('lng', String(position.coords.longitude));
+                fd.append('acc', String(position.coords.accuracy));
+                fetch('save_specialist_attendance.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                    .then(function(r) { return r.json(); })
+                    .then(function(d) {
+                        if (d.ok) {
+                            showMessage(d.message || 'Saved.');
+                            setTimeout(function() { window.location.reload(); }, 800);
+                        } else {
+                            showMessage(d.message || 'Failed.', true);
+                            btnSubmitStart.disabled = false;
+                        }
+                    })
+                    .catch(function() {
+                        showMessage('Request failed.', true);
                         btnSubmitStart.disabled = false;
-                    }
-                })
-                .catch(function() {
-                    showMessage('Request failed.', true);
-                    btnSubmitStart.disabled = false;
-                });
+                    });
+            }, function() {
+                showMessage('Location permission is required to mark attendance.', true);
+                btnSubmitStart.disabled = false;
+            }, {
+                enableHighAccuracy: true,
+                timeout: 15000,
+                maximumAge: 0
+            });
         });
     }
     var switchReasonCategory = document.getElementById('switchReasonCategory');
@@ -639,27 +662,44 @@ if ($user_id > 0) {
                 showMessage('Please enter a reason for Other.', true);
                 return;
             }
-            var fd = new FormData();
-            fd.append('action', 'switch_out_of_office');
-            fd.append('reason_category', cat);
-            fd.append('location', location);
-            fd.append('reason_other', reasonOther);
             btnSwitchOutOfOffice.disabled = true;
-            fetch('save_specialist_attendance.php', { method: 'POST', body: fd, credentials: 'same-origin' })
-                .then(function(r) { return r.json(); })
-                .then(function(d) {
-                    if (d.ok) {
-                        showMessage(d.message || 'Updated.');
-                        setTimeout(function() { window.location.reload(); }, 800);
-                    } else {
-                        showMessage(d.message || 'Failed.', true);
+            if (!navigator.geolocation) {
+                showMessage('Location services are not available in this browser.', true);
+                btnSwitchOutOfOffice.disabled = false;
+                return;
+            }
+            navigator.geolocation.getCurrentPosition(function(position) {
+                var fd = new FormData();
+                fd.append('action', 'switch_out_of_office');
+                fd.append('reason_category', cat);
+                fd.append('location', location);
+                fd.append('reason_other', reasonOther);
+                fd.append('lat', String(position.coords.latitude));
+                fd.append('lng', String(position.coords.longitude));
+                fd.append('acc', String(position.coords.accuracy));
+                fetch('save_specialist_attendance.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                    .then(function(r) { return r.json(); })
+                    .then(function(d) {
+                        if (d.ok) {
+                            showMessage(d.message || 'Updated.');
+                            setTimeout(function() { window.location.reload(); }, 800);
+                        } else {
+                            showMessage(d.message || 'Failed.', true);
+                            btnSwitchOutOfOffice.disabled = false;
+                        }
+                    })
+                    .catch(function() {
+                        showMessage('Request failed.', true);
                         btnSwitchOutOfOffice.disabled = false;
-                    }
-                })
-                .catch(function() {
-                    showMessage('Request failed.', true);
-                    btnSwitchOutOfOffice.disabled = false;
-                });
+                    });
+            }, function() {
+                showMessage('Location permission is required to mark attendance.', true);
+                btnSwitchOutOfOffice.disabled = false;
+            }, {
+                enableHighAccuracy: true,
+                timeout: 15000,
+                maximumAge: 0
+            });
         });
     }
     var backToInOfficeLocationSelect = document.getElementById('backToInOfficeLocationSelect');
@@ -695,25 +735,42 @@ if ($user_id > 0) {
                 showMessage('Please enter the specific location.', true);
                 return;
             }
-            var fd = new FormData();
-            fd.append('action', 'switch_in_office');
-            fd.append('location', location);
             btnMarkInOffice.disabled = true;
-            fetch('save_specialist_attendance.php', { method: 'POST', body: fd, credentials: 'same-origin' })
-                .then(function(r) { return r.json(); })
-                .then(function(d) {
-                    if (d.ok) {
-                        showMessage(d.message || 'Updated.');
-                        setTimeout(function() { window.location.reload(); }, 800);
-                    } else {
-                        showMessage(d.message || 'Failed.', true);
+            if (!navigator.geolocation) {
+                showMessage('Location services are not available in this browser.', true);
+                btnMarkInOffice.disabled = false;
+                return;
+            }
+            navigator.geolocation.getCurrentPosition(function(position) {
+                var fd = new FormData();
+                fd.append('action', 'switch_in_office');
+                fd.append('location', location);
+                fd.append('lat', String(position.coords.latitude));
+                fd.append('lng', String(position.coords.longitude));
+                fd.append('acc', String(position.coords.accuracy));
+                fetch('save_specialist_attendance.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                    .then(function(r) { return r.json(); })
+                    .then(function(d) {
+                        if (d.ok) {
+                            showMessage(d.message || 'Updated.');
+                            setTimeout(function() { window.location.reload(); }, 800);
+                        } else {
+                            showMessage(d.message || 'Failed.', true);
+                            btnMarkInOffice.disabled = false;
+                        }
+                    })
+                    .catch(function() {
+                        showMessage('Request failed.', true);
                         btnMarkInOffice.disabled = false;
-                    }
-                })
-                .catch(function() {
-                    showMessage('Request failed.', true);
-                    btnMarkInOffice.disabled = false;
-                });
+                    });
+            }, function() {
+                showMessage('Location permission is required to mark attendance.', true);
+                btnMarkInOffice.disabled = false;
+            }, {
+                enableHighAccuracy: true,
+                timeout: 15000,
+                maximumAge: 0
+            });
         });
     }
     document.querySelectorAll('.js-specialist-end-day').forEach(function(btnEndOfDay) {

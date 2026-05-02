@@ -387,10 +387,35 @@ if ($tbl_ar && $tbl_ar->num_rows > 0) {
         $ar_params[] = $hod_department_id;
         $ar_types .= 'i';
     } elseif ($staff_id !== null) {
-        $ar_where[] = "(ar.assigned_staff_id = ? OR (ar.assigned_staff_id IS NULL AND ar.department_id = (SELECT department_id FROM users WHERE staff_id = ? LIMIT 1)))";
-        $ar_params[] = $staff_id;
-        $ar_params[] = $staff_id;
-        $ar_types .= 'ii';
+        // For specialists: show appointment requests for their primary assignment OR any departments they're mapped to
+        $mapped_depts = [];
+        $udm_check = $conn->query("SHOW TABLES LIKE 'user_department_mapping'");
+        if ($udm_check && $udm_check->num_rows > 0) {
+            $udm_stmt = $conn->prepare("SELECT DISTINCT department_id FROM user_department_mapping WHERE user_id = (SELECT user_id FROM staff WHERE staff_id = ? LIMIT 1)");
+            if ($udm_stmt) {
+                $udm_stmt->bind_param('i', $staff_id);
+                $udm_stmt->execute();
+                $udm_result = $udm_stmt->get_result();
+                while ($udm_row = $udm_result->fetch_assoc()) {
+                    $mapped_depts[] = (int)$udm_row['department_id'];
+                }
+                $udm_stmt->close();
+            }
+        }
+        
+        if (!empty($mapped_depts)) {
+            $dept_placeholders = implode(',', array_fill(0, count($mapped_depts), '?'));
+            $ar_where[] = "(ar.assigned_staff_id = ? OR (ar.assigned_staff_id IS NULL AND ar.department_id IN ($dept_placeholders)))";
+            $ar_params[] = $staff_id;
+            $ar_params = array_merge($ar_params, $mapped_depts);
+            $ar_types .= 'i' . str_repeat('i', count($mapped_depts));
+        } else {
+            // Fallback if no user_department_mapping exists
+            $ar_where[] = "(ar.assigned_staff_id = ? OR (ar.assigned_staff_id IS NULL AND ar.department_id = (SELECT u.department_id FROM users u INNER JOIN staff s ON s.user_id = u.id WHERE s.staff_id = ? LIMIT 1)))";
+            $ar_params[] = $staff_id;
+            $ar_params[] = $staff_id;
+            $ar_types .= 'ii';
+        }
     }
 
     $ar_sql = "SELECT ar.id, ar.registration_id, ar.department_id, ar.requested_date, ar.slot_start_time, ar.slot_end_time, ar.status, ar.assigned_staff_id,
