@@ -55,12 +55,12 @@ function make_grid_pdf($title, $info, $items, $company) {
     $hsn = $is_intern ? '9992' : '9993';
     
     // Header Box & Title
-    $pdf_ops[] = "0.8 w 10 780 575 52 re S"; 
-    $pdf_ops[] = "BT /F1 14 Tf 180 812 Td (" . $esc($title) . ") Tj ET";
+    $pdf_ops[] = "0.8 w 10 780 575 40 re S"; 
+    $pdf_ops[] = "BT /F1 14 Tf 180 806 Td (" . $esc($title) . ") Tj ET";
     
     // Company & Invoice Info Area
     $pdf_ops[] = "10 680 575 100 re S";
-    $pdf_ops[] = "297 680 0 100 m 297 780 l S"; // Vertical divider
+    $pdf_ops[] = "350 680 m 350 780 l S"; // Vertical divider
     
     // Company Info (Left) - Logo space if exists
     $logo_obj = null;
@@ -84,19 +84,27 @@ function make_grid_pdf($title, $info, $items, $company) {
         $text_x = 20;
     }
     
-    $pdf_ops[] = "BT /F1 11 Tf $text_x 765 Td (" . $esc($company['name']) . ") Tj ET";
-    $pdf_ops[] = "BT /F2 8 Tf $text_x 755 Td (" . $esc($company['subtitle'] ?? '') . ") Tj ET";
-    $pdf_ops[] = "BT /F2 8 Tf $text_x 745 Td (" . $esc($company['address'] ?? '') . ") Tj ET";
-    $pdf_ops[] = "BT /F2 8 Tf $text_x 735 Td (Email: " . $esc($company['email'] ?? '') . ") Tj ET";
-    $pdf_ops[] = "BT /F2 8 Tf $text_x 725 Td (Phone: " . $esc($company['phone'] ?? '') . ") Tj ET";
-    $pdf_ops[] = "BT /F1 9 Tf $text_x 710 Td (GSTIN: " . $esc($company['gstin'] ?? '') . ") Tj ET";
+    // Clean company address if email is embedded (fixes user entry mistake)
+    if (!empty($company['address']) && preg_match('/Email\s*:\s*([^\s]+@[^\s]+)/i', $company['address'], $m)) {
+        if (empty($company['email'])) {
+            $company['email'] = trim($m[1]);
+        }
+        $company['address'] = trim(preg_replace('/Email\s*:\s*[^\s]+@[^\s]+/i', '', $company['address']));
+    }
+    
+    $pdf_ops[] = "BT /F1 10 Tf $text_x 765 Td (" . $esc($company['name']) . ") Tj ET";
+    $pdf_ops[] = "BT /F2 8 Tf $text_x 753 Td (" . $esc($company['subtitle'] ?? '') . ") Tj ET";
+    $pdf_ops[] = "BT /F2 8 Tf $text_x 741 Td (" . $esc($company['address'] ?? '') . ") Tj ET";
+    $pdf_ops[] = "BT /F2 8 Tf $text_x 729 Td (Email: " . $esc($company['email'] ?? '') . ") Tj ET";
+    $pdf_ops[] = "BT /F2 8 Tf $text_x 717 Td (Phone: " . $esc($company['phone'] ?? '') . ") Tj ET";
+    $pdf_ops[] = "BT /F1 9 Tf $text_x 705 Td (GSTIN: " . $esc($company['gstin'] ?? '') . ") Tj ET";
     
     // Invoice Info (Right)
-    $pdf_ops[] = "BT /F1 10 Tf 310 765 Td (Invoice No.) Tj ET"; $pdf_ops[] = "BT /F1 10 Tf 380 765 Td (" . $esc($info['invoice_no']) . ") Tj ET";
-    $pdf_ops[] = "300 755 282 0 m 585 755 l S";
-    $pdf_ops[] = "BT /F1 10 Tf 310 740 Td (Dated) Tj ET"; $pdf_ops[] = "BT /F1 10 Tf 380 740 Td (" . $esc($info['date']) . ") Tj ET";
-    $pdf_ops[] = "300 730 282 0 m 585 730 l S";
-    $pdf_ops[] = "BT /F1 10 Tf 310 715 Td (Mode) Tj ET"; $pdf_ops[] = "BT /F2 10 Tf 380 715 Td (" . $esc($info['mode']) . ") Tj ET";
+    $pdf_ops[] = "BT /F1 10 Tf 360 762 Td (Invoice No.) Tj ET"; $pdf_ops[] = "BT /F1 10 Tf 430 762 Td (" . $esc($info['invoice_no']) . ") Tj ET";
+    $pdf_ops[] = "350 750 m 585 750 l S";
+    $pdf_ops[] = "BT /F1 10 Tf 360 735 Td (Dated) Tj ET"; $pdf_ops[] = "BT /F1 10 Tf 430 735 Td (" . $esc($info['date']) . ") Tj ET";
+    $pdf_ops[] = "350 720 m 585 720 l S";
+    $pdf_ops[] = "BT /F1 10 Tf 360 700 Td (Mode) Tj ET"; $pdf_ops[] = "BT /F2 10 Tf 430 700 Td (" . $esc($info['mode']) . ") Tj ET";
     
     // Billed To Section
     $pdf_ops[] = "10 630 575 50 re S";
@@ -105,8 +113,8 @@ function make_grid_pdf($title, $info, $items, $company) {
     $pdf_ops[] = "BT /F2 9 Tf 15 640 Td (" . $esc($info['billed_address']) . ") Tj ET";
     
     // Main Table Box
-    $pdf_ops[] = "10 330 575 300 re S"; 
-    $pdf_ops[] = "10 605 575 0 m 585 605 l S"; // Thickened below header
+    $pdf_ops[] = "10 350 575 280 re S"; 
+    $pdf_ops[] = "10 605 m 585 605 l S"; // Thickened below header
     $pdf_ops[] = "BT /F1 9 Tf 15 615 Td (SI) Tj ET";
     $pdf_ops[] = "BT /F1 9 Tf 50 615 Td (Description of Services) Tj ET";
     $pdf_ops[] = "BT /F1 9 Tf 350 615 Td (HSN/SAC) Tj ET";
@@ -116,12 +124,12 @@ function make_grid_pdf($title, $info, $items, $company) {
     $pdf_ops[] = "BT /F1 9 Tf 540 615 Td (Amount) Tj ET";
     
     // Table Verticals
-    $pdf_ops[] = "40 330 0 300 m 40 630 l S";
-    $pdf_ops[] = "340 330 0 300 m 340 630 l S";
-    $pdf_ops[] = "410 330 0 300 m 410 630 l S";
-    $pdf_ops[] = "450 330 0 300 m 450 630 l S";
-    $pdf_ops[] = "490 330 0 300 m 490 630 l S";
-    $pdf_ops[] = "530 330 0 300 m 530 630 l S";
+    $pdf_ops[] = "40 370 m 40 630 l S";
+    $pdf_ops[] = "340 370 m 340 630 l S";
+    $pdf_ops[] = "410 370 m 410 630 l S";
+    $pdf_ops[] = "450 370 m 450 630 l S";
+    $pdf_ops[] = "490 370 m 490 630 l S";
+    $pdf_ops[] = "530 370 m 530 630 l S";
     
     $curr_y = 590; $idx = 1;
     foreach ($items as $item) {
@@ -129,58 +137,61 @@ function make_grid_pdf($title, $info, $items, $company) {
         $pdf_ops[] = "BT /F1 9 Tf 50 " . $curr_y . " Td (" . $esc($item['description']) . ") Tj ET";
         $pdf_ops[] = "BT /F2 9 Tf 350 " . $curr_y . " Td ($hsn) Tj ET";
         $pdf_ops[] = "BT /F2 9 Tf 420 " . $curr_y . " Td (1) Tj ET";
-        $pdf_ops[] = "BT /F2 9 Tf 455 " . $curr_y . " Td (" . number_format($item['amount'], 2) . " ) Tj ET";
+        $pdf_ops[] = "BT /F2 9 Tf 455 " . $curr_y . " Td (" . number_format($item['amount'], 2) . ") Tj ET";
         $pdf_ops[] = "BT /F2 9 Tf 495 " . $curr_y . " Td (Nos) Tj ET";
         $pdf_ops[] = "BT /F1 9 Tf 540 " . $curr_y . " Td (" . number_format($item['amount'], 2) . ") Tj ET";
         $curr_y -= 15;
     }
     
-    // Totals line
-    $pdf_ops[] = "10 330 575 0 m 585 330 l S";
-    $pdf_ops[] = "BT /F1 10 Tf 480 340 Td (Total) Tj ET";
-    $pdf_ops[] = "BT /F1 11 Tf 540 340 Td (" . number_format($info['total'], 2) . ") Tj ET";
+    // Totals line inside table
+    $pdf_ops[] = "10 370 m 585 370 l S";
+    $pdf_ops[] = "BT /F1 10 Tf 495 356 Td (Total) Tj ET";
+    $pdf_ops[] = "BT /F1 11 Tf 540 356 Td (" . number_format($info['total'], 2) . ") Tj ET";
+    
+    // Calculate total gross
+    $total_gross = $info['total'] + $info['cgst'] + $info['sgst'];
     
     // Amount Word Box
-    $pdf_ops[] = "10 305 575 25 re S";
-    $pdf_ops[] = "BT /F2 8 Tf 15 320 Td (Amount Chargeable (in words):) Tj ET";
-    $pdf_ops[] = "BT /F1 10 Tf 15 312 Td (" . $esc(number_to_words_rupees($info['total'])) . ") Tj ET";
+    $pdf_ops[] = "10 325 575 25 re S";
+    $pdf_ops[] = "BT /F2 8 Tf 15 340 Td (Amount Chargeable (in words):) Tj ET";
+    $pdf_ops[] = "BT /F1 10 Tf 15 330 Td (" . $esc(number_to_words_rupees($total_gross)) . ") Tj ET";
     
     // HSN Breakdown
-    $pdf_ops[] = "10 230 575 70 re S";
-    $pdf_ops[] = "10 280 575 0 m 585 280 l S"; 
-    $pdf_ops[] = "BT /F1 8 Tf 15 288 Td (HSN/SAC) Tj ET";
-    $pdf_ops[] = "BT /F1 8 Tf 120 288 Td (Taxable Value) Tj ET";
-    $pdf_ops[] = "BT /F1 8 Tf 260 288 Td (GST Rate) Tj ET";
-    $pdf_ops[] = "BT /F1 8 Tf 400 288 Td (Total Tax) Tj ET";
+    $pdf_ops[] = "10 255 575 70 re S";
+    $pdf_ops[] = "10 305 m 585 305 l S"; 
+    $pdf_ops[] = "BT /F1 8 Tf 15 312 Td (HSN/SAC) Tj ET";
+    $pdf_ops[] = "BT /F1 8 Tf 120 312 Td (Taxable Value) Tj ET";
+    $pdf_ops[] = "BT /F1 8 Tf 260 312 Td (GST Rate) Tj ET";
+    $pdf_ops[] = "BT /F1 8 Tf 400 312 Td (Total Tax) Tj ET";
     $tgst = number_format($info['gst_rate'], 0) . '%';
-    $pdf_ops[] = "BT /F2 9 Tf 15 260 Td ($hsn) Tj ET";
-    $pdf_ops[] = "BT /F2 9 Tf 120 260 Td (" . number_format($info['total'], 2) . ") Tj ET";
-    $pdf_ops[] = "BT /F2 9 Tf 260 260 Td ($tgst) Tj ET";
-    $pdf_ops[] = "BT /F2 9 Tf 400 260 Td (" . number_format($info['cgst'] + $info['sgst'], 2) . ") Tj ET";
+    $pdf_ops[] = "BT /F2 9 Tf 15 285 Td ($hsn) Tj ET";
+    $pdf_ops[] = "BT /F2 9 Tf 120 285 Td (" . number_format($info['total'], 2) . ") Tj ET";
+    $pdf_ops[] = "BT /F2 9 Tf 260 285 Td ($tgst) Tj ET";
+    $pdf_ops[] = "BT /F2 9 Tf 400 285 Td (" . number_format($info['cgst'] + $info['sgst'], 2) . ") Tj ET";
+
+    // Grand Total Box
+    $pdf_ops[] = "10 230 575 25 re S";
+    $pdf_ops[] = "BT /F1 10 Tf 450 238 Td (Grand Total) Tj ET";
+    $pdf_ops[] = "BT /F1 11 Tf 540 238 Td (" . number_format($total_gross, 2) . ") Tj ET";
     
     // Declaration & Bank
-    $pdf_ops[] = "10 160 575 65 re S";
-    $pdf_ops[] = "297 160 0 65 m 297 225 l S";
+    $pdf_ops[] = "10 155 575 75 re S";
+    $pdf_ops[] = "310 155 m 310 230 l S";
     $pdf_ops[] = "BT /F1 8 Tf 15 215 Td (Declaration:) Tj ET";
     $pdf_ops[] = "BT /F2 8 Tf 15 205 Td (We declare that this invoice shows the actual price) Tj ET";
     $pdf_ops[] = "BT /F2 8 Tf 15 195 Td (of the services described and that all particulars) Tj ET";
     $pdf_ops[] = "BT /F2 8 Tf 15 185 Td (are true and correct.) Tj ET";
     
-    $pdf_ops[] = "BT /F1 8 Tf 310 215 Td (Company's Bank Details:) Tj ET";
-    $pdf_ops[] = "BT /F2 8 Tf 310 205 Td (Bank Holder: " . $esc($company['bank_holder']) . ") Tj ET";
-    $pdf_ops[] = "BT /F2 8 Tf 310 195 Td (Bank: " . $esc($company['bank_name']) . ") Tj ET";
-    $pdf_ops[] = "BT /F2 8 Tf 310 185 Td (A/c No: " . $esc($company['bank_acc']) . ") Tj ET";
-    $pdf_ops[] = "BT /F2 8 Tf 310 175 Td (IFSC: " . $esc($company['bank_ifsc']) . ") Tj ET";
+    $pdf_ops[] = "BT /F1 8 Tf 320 215 Td (Company's Bank Details:) Tj ET";
+    $pdf_ops[] = "BT /F2 8 Tf 320 205 Td (Bank Holder: " . $esc($company['bank_holder']) . ") Tj ET";
+    $pdf_ops[] = "BT /F2 8 Tf 320 195 Td (Bank: " . $esc($company['bank_name']) . ") Tj ET";
+    $pdf_ops[] = "BT /F2 8 Tf 320 185 Td (A/c No: " . $esc($company['bank_acc']) . ") Tj ET";
+    $pdf_ops[] = "BT /F2 8 Tf 320 175 Td (IFSC: " . $esc($company['bank_ifsc']) . ") Tj ET";
     
     // Signatory
     $pdf_ops[] = "10 80 575 75 re S";
-    $pdf_ops[] = "BT /F1 9 Tf 420 140 Td (for " . $esc($company['name']) . ") Tj ET";
+    $pdf_ops[] = "BT /F1 9 Tf 320 140 Td (for " . $esc($company['name']) . ") Tj ET";
     $pdf_ops[] = "BT /F1 9 Tf 435 95 Td (Authorised Signatory) Tj ET";
-    
-    // Add total row at the bottom
-    $total_gross = $info['total'] + $info['cgst'] + $info['sgst'];
-    $pdf_ops[] = "BT /F1 10 Tf 480 300 Td (Total) Tj ET";
-    $pdf_ops[] = "BT /F1 11 Tf 540 300 Td (" . number_format($total_gross, 2) . ") Tj ET";
     
     $stream = implode("\n", $pdf_ops);
     $len = strlen($stream);
@@ -325,7 +336,7 @@ try {
         'sgst' => $sgst_val,
         'gst_rate' => $gst_rate_val
     ];
-    $cat_label = $is_intern ? ' (INTERNSHIP PROGRAM)' : ' (SERVICES)';
+    $cat_label = $is_intern ? ' (INTERNSHIP PROGRAM)' : '';
     $pdf = make_grid_pdf("TAX INVOICE" . $cat_label, $pdf_info, $line_items, $comp);
     $tmp = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'invoice-' . preg_replace('/[^A-Za-z0-9\-]/', '', $invoice_id) . '.pdf';
     file_put_contents($tmp, $pdf);
