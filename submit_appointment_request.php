@@ -253,6 +253,12 @@ if ($srq) {
 }
 
 if ($assigned_specialist_id > 0) {
+    if (!dept_session_staff_is_mapped_to_department($conn, $assigned_specialist_id, $department_id)) {
+        $assigned_specialist_id = null;
+    }
+}
+
+if ($assigned_specialist_id > 0) {
     $ins_auto = $conn->prepare("INSERT INTO appointment_requests (registration_id, department_id, requested_date, slot_start_time, slot_end_time, status, assigned_staff_id, assigned_at) VALUES (?, ?, ?, ?, ?, 'auto_assigned', ?, NOW())");
     $ins_auto->bind_param("iisssi", $registration_id, $department_id, $requested_date, $slot_start_time, $slot_end_time, $assigned_specialist_id);
     $done = $ins_auto->execute();
@@ -260,9 +266,13 @@ if ($assigned_specialist_id > 0) {
     $ins_auto->close();
     
     if ($done) {
-        $upd_reg = $conn->prepare("UPDATE registrations SET allotted_staff_id = ?, appointment_status = 'Allotted', appointment_date = ?, appointment_time = ? WHERE id = ?");
+        $cr = $conn->query("SHOW COLUMNS FROM registrations LIKE 'allotted_department_id'");
+        if (!$cr || $cr->num_rows === 0) {
+            $conn->query("ALTER TABLE registrations ADD COLUMN allotted_department_id INT NULL DEFAULT NULL");
+        }
+        $upd_reg = $conn->prepare("UPDATE registrations SET allotted_staff_id = ?, allotted_department_id = ?, appointment_status = 'Allotted', appointment_date = ?, appointment_time = ? WHERE id = ?");
         if ($upd_reg) {
-            $upd_reg->bind_param("issi", $assigned_specialist_id, $requested_date, $slot_start_time, $registration_id);
+            $upd_reg->bind_param("iissi", $assigned_specialist_id, $department_id, $requested_date, $slot_start_time, $registration_id);
             $upd_reg->execute();
             $upd_reg->close();
         }

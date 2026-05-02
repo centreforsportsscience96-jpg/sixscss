@@ -31,6 +31,11 @@ if ($tbl && $tbl->num_rows > 0) {
     if ($saTbl && $saTbl->num_rows > 0) {
         $hasSessionAllocations = true;
     }
+    $hasAppointments = false;
+    $apTbl = $db->query("SHOW TABLES LIKE 'appointments'");
+    if ($apTbl && $apTbl->num_rows > 0) {
+        $hasAppointments = true;
+    }
 
     if ($hasSessionAllocations) {
         $sessionCountExpr = "
@@ -68,6 +73,24 @@ if ($tbl && $tbl->num_rows > 0) {
                          )
                    )
                ) AS session_count";
+        $exactSessionDepartmentJoin = "
+        LEFT JOIN session_allocations sa_exact
+          ON sa_exact.registration_id = ar.registration_id
+         AND sa_exact.staff_id = ar.assigned_staff_id
+         AND sa_exact.scheduled_date = ar.requested_date
+         AND TIME(sa_exact.scheduled_time) = TIME(ar.slot_start_time)
+         AND LOWER(COALESCE(sa_exact.status, '')) != 'cancelled'
+         AND sa_exact.id = (
+             SELECT MAX(sa2.id)
+             FROM session_allocations sa2
+             WHERE sa2.registration_id = ar.registration_id
+               AND sa2.staff_id = ar.assigned_staff_id
+               AND sa2.scheduled_date = ar.requested_date
+               AND TIME(sa2.scheduled_time) = TIME(ar.slot_start_time)
+               AND LOWER(COALESCE(sa2.status, '')) != 'cancelled'
+         )
+        LEFT JOIN departments d_session ON d_session.id = sa_exact.department_id";
+        $exactSessionDepartmentName = "d_session.name";
     } else {
         $sessionCountExpr = "
                (
@@ -86,15 +109,45 @@ if ($tbl && $tbl->num_rows > 0) {
                              AND TIME(ar2.slot_start_time) = TIME(ar.slot_start_time)
                              AND ar2.id <= ar.id
                          )
-                     )
+                   )
                ) AS session_count";
+        $exactSessionDepartmentJoin = "";
+        $exactSessionDepartmentName = "''";
+    }
+    if ($hasAppointments) {
+        $exactAppointmentDepartmentJoin = "
+        LEFT JOIN appointments a_exact
+          ON a_exact.registration_id = ar.registration_id
+         AND a_exact.staff_id = ar.assigned_staff_id
+         AND DATE(a_exact.start_time) = ar.requested_date
+         AND TIME(a_exact.start_time) = TIME(ar.slot_start_time)
+         AND a_exact.status != 'Cancelled'
+         AND a_exact.id = (
+             SELECT MAX(a2.id)
+             FROM appointments a2
+             WHERE a2.registration_id = ar.registration_id
+               AND a2.staff_id = ar.assigned_staff_id
+               AND DATE(a2.start_time) = ar.requested_date
+               AND TIME(a2.start_time) = TIME(ar.slot_start_time)
+               AND a2.status != 'Cancelled'
+         )
+        LEFT JOIN departments d_appt ON d_appt.id = a_exact.department_id";
+        $exactAppointmentDepartmentName = "d_appt.name";
+    } else {
+        $exactAppointmentDepartmentJoin = "";
+        $exactAppointmentDepartmentName = "''";
     }
 
     $sql = "
         SELECT ar.id, ar.registration_id, ar.department_id, ar.requested_date, ar.slot_start_time, ar.slot_end_time,
                ar.status, ar.assigned_staff_id, ar.assigned_at, ar.created_at,
                r.full_name AS athlete_name, r.phone AS athlete_phone, r.email AS athlete_email,
-               COALESCE(d2.name, d1.name) AS department_name,
+               CASE
+                   WHEN COALESCE($exactAppointmentDepartmentName, '') != '' THEN $exactAppointmentDepartmentName
+                   WHEN COALESCE(d1.name, '') != '' THEN d1.name
+                   WHEN COALESCE($exactSessionDepartmentName, '') != '' THEN $exactSessionDepartmentName
+                   ELSE COALESCE(d1.name, d2.name)
+               END AS department_name,
                s.full_name AS specialist_name,
                $sessionCountExpr
         FROM appointment_requests ar
@@ -102,6 +155,8 @@ if ($tbl && $tbl->num_rows > 0) {
         LEFT JOIN departments d1 ON d1.id = ar.department_id
         LEFT JOIN departments d2 ON d2.id = r.allotted_department_id
         LEFT JOIN staff s ON s.staff_id = ar.assigned_staff_id
+        $exactAppointmentDepartmentJoin
+        $exactSessionDepartmentJoin
         ORDER BY ar.created_at DESC
     ";
     $res = $db->query($sql);

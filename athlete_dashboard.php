@@ -1413,6 +1413,7 @@ if ($profile_data) {
                     }
                 }
                 $request_dept_options = array_values($request_dept_options_by_id);
+                $show_request_dept_select = count($request_dept_options) > 1;
 
                 // If currently no department is assigned but they have credits, pick the first one as default
                 if ($appt_book_dept_id <= 0 && count($request_dept_options) > 0) {
@@ -1437,7 +1438,10 @@ if ($profile_data) {
                         $has_assigned_slot = true;
                     }
                 }
-                $can_direct_book_assigned_specialist = $reg_id > 0 && $assigned_staff_id > 0 && !$has_assigned_slot && !$athlete_pkg_limit_reached;
+                $assigned_staff_matches_booking_dept = $assigned_staff_id > 0
+                    && $appt_book_dept_id > 0
+                    && dept_session_staff_is_mapped_to_department($conn, $assigned_staff_id, (int)$appt_book_dept_id);
+                $can_direct_book_assigned_specialist = $reg_id > 0 && $assigned_staff_id > 0 && !$show_request_dept_select && $assigned_staff_matches_booking_dept && !$has_assigned_slot && !$athlete_pkg_limit_reached;
                 $assigned_specialist_name = '';
                 if ($assigned_staff_id > 0) {
                     $spQ = $conn->prepare("SELECT full_name FROM staff WHERE staff_id = ? LIMIT 1");
@@ -2155,7 +2159,10 @@ if ($profile_data) {
                     && !empty($profile_data['appointment_time'] ?? '');
 
                 $can_book_appt = $reg_id > 0 && $appt_book_dept_id > 0 && $appt_book_dept_name !== '' && !$athlete_pkg_limit_reached;
-                $can_direct_book_assigned_specialist = $reg_id > 0 && $assigned_staff_id > 0 && !$has_assigned_slot && !$athlete_pkg_limit_reached;
+                $assigned_staff_matches_booking_dept = $assigned_staff_id > 0
+                    && $appt_book_dept_id > 0
+                    && dept_session_staff_is_mapped_to_department($conn, $assigned_staff_id, (int)$appt_book_dept_id);
+                $can_direct_book_assigned_specialist = $reg_id > 0 && $assigned_staff_id > 0 && $assigned_staff_matches_booking_dept && !$has_assigned_slot && !$athlete_pkg_limit_reached;
 
                 $assigned_specialist_name = '';
                 if ($assigned_staff_id > 0) {

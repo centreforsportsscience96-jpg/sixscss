@@ -550,9 +550,10 @@ if ($is_hod && $hod_department_id > 0) {
     if ($ar_table && $ar_table->num_rows > 0) {
         $union_sql = "
             SELECT ar.id AS request_id, ar.registration_id, ar.requested_date, ar.slot_start_time, ar.slot_end_time, ar.status, ar.assigned_staff_id,
-                   r.full_name, r.phone, r.email, 'request' AS _source
+                   r.full_name, r.phone, r.email, COALESCE(d.name, '') AS department_name, 'request' AS _source
             FROM appointment_requests ar
             INNER JOIN registrations r ON r.id = ar.registration_id
+            LEFT JOIN departments d ON d.id = ar.department_id
             WHERE ar.department_id = " . (int) $hod_department_id . "
             AND (LOWER(TRIM(COALESCE(ar.status,''))) = 'pending' OR (LOWER(TRIM(COALESCE(ar.status,''))) IN ('assigned', 'auto_assigned', 'booked') AND ar.requested_date >= CURDATE()))
         ";
@@ -561,9 +562,10 @@ if ($is_hod && $hod_department_id > 0) {
             $union_sql .= "
                 UNION ALL
                 SELECT a.id AS request_id, a.registration_id, DATE(a.start_time) AS requested_date, TIME(a.start_time) AS slot_start_time, TIME(a.end_time) AS slot_end_time, 'booked' AS status, a.staff_id AS assigned_staff_id,
-                       r.full_name, r.phone, r.email, 'appointment' AS _source
+                       r.full_name, r.phone, r.email, COALESCE(d.name, '') AS department_name, 'appointment' AS _source
                 FROM appointments a
                 INNER JOIN registrations r ON r.id = a.registration_id
+                LEFT JOIN departments d ON d.id = a.department_id
                 WHERE a.department_id = " . (int) $hod_department_id . "
                 AND a.status = 'Scheduled'
                 AND a.start_time >= CURDATE()
@@ -610,9 +612,10 @@ if ($ar_department_id > 0 && empty($appointment_requests_list)) {
     if ($ar_table2 && $ar_table2->num_rows > 0) {
         $union_sql2 = "
             SELECT ar.id AS request_id, ar.registration_id, ar.requested_date, ar.slot_start_time, ar.slot_end_time, ar.status, ar.assigned_staff_id,
-                   r.full_name, r.phone, r.email, 'request' AS _source
+                   r.full_name, r.phone, r.email, COALESCE(d.name, '') AS department_name, 'request' AS _source
             FROM appointment_requests ar
             INNER JOIN registrations r ON r.id = ar.registration_id
+            LEFT JOIN departments d ON d.id = ar.department_id
             WHERE ar.department_id = " . (int) $ar_department_id . "
             AND (LOWER(TRIM(COALESCE(ar.status,''))) = 'pending' OR (LOWER(TRIM(COALESCE(ar.status,''))) IN ('assigned', 'auto_assigned', 'booked') AND ar.requested_date >= CURDATE()))
         ";
@@ -621,9 +624,10 @@ if ($ar_department_id > 0 && empty($appointment_requests_list)) {
             $union_sql2 .= "
                 UNION ALL
                 SELECT a.id AS request_id, a.registration_id, DATE(a.start_time) AS requested_date, TIME(a.start_time) AS slot_start_time, TIME(a.end_time) AS slot_end_time, 'booked' AS status, a.staff_id AS assigned_staff_id,
-                       r.full_name, r.phone, r.email, 'appointment' AS _source
+                       r.full_name, r.phone, r.email, COALESCE(d.name, '') AS department_name, 'appointment' AS _source
                 FROM appointments a
                 INNER JOIN registrations r ON r.id = a.registration_id
+                LEFT JOIN departments d ON d.id = a.department_id
                 WHERE a.department_id = " . (int) $ar_department_id . "
                 AND a.status = 'Scheduled'
                 AND a.start_time >= CURDATE()

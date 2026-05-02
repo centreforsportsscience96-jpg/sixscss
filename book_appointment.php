@@ -248,6 +248,11 @@ if ($target_dept_id <= 0) {
         if ($ur) $target_dept_id = (int)$ur['department_id'];
     }
 }
+if ($requested_department_id > 0 && !dept_session_staff_is_mapped_to_department($conn, $staff_id, $requested_department_id)) {
+    $conn->close();
+    echo json_encode(['ok' => false, 'message' => 'Selected specialist is not mapped to the selected department. Please submit a department request for HOD assignment.']);
+    exit;
+}
 
 $staff_dept = '';
 if ($target_dept_id > 0) {

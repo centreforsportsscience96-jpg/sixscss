@@ -255,9 +255,13 @@ $ath_time = date('H:i:s', $start_ts);
 $ath_end_time = date('H:i:s', $end_ts);
 
 // 1. Update registrations status (for Specialist Dashboard "Today's Queue" and Athlete Dashboard summary)
-$upd_reg = $conn->prepare("UPDATE registrations SET allotted_staff_id = ?, appointment_status = 'Allotted', appointment_date = ?, appointment_time = ? WHERE id = ?");
+$cr = $conn->query("SHOW COLUMNS FROM registrations LIKE 'allotted_department_id'");
+if (!$cr || $cr->num_rows === 0) {
+    $conn->query("ALTER TABLE registrations ADD COLUMN allotted_department_id INT NULL DEFAULT NULL");
+}
+$upd_reg = $conn->prepare("UPDATE registrations SET allotted_staff_id = ?, allotted_department_id = ?, appointment_status = 'Allotted', appointment_date = ?, appointment_time = ? WHERE id = ?");
 if ($upd_reg) {
-    $upd_reg->bind_param("issi", $staff_id, $ath_date, $ath_time, $registration_id);
+    $upd_reg->bind_param("iissi", $staff_id, $department_id, $ath_date, $ath_time, $registration_id);
     $upd_reg->execute();
     $upd_reg->close();
 }
