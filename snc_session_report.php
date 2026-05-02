@@ -73,20 +73,14 @@ if (!$specialist) {
 $staff_id = (int) ($specialist['staff_id'] ?? 0);
 $specialist_name = (string) ($specialist['full_name'] ?? 'Specialist');
 $dept_name = strtolower(trim((string) ($specialist['dept_name'] ?? '')));
-$is_snc = false;
+$is_snc_profile = false;
 foreach (dept_session_get_staff_mapped_departments($conn, $staff_id) as $mapped_department) {
     if (dept_session_kind_matches_name('snc', (string) ($mapped_department['name'] ?? ''))) {
-        $is_snc = true;
+        $is_snc_profile = true;
         break;
     }
 }
-$is_snc = $is_snc || dept_session_kind_matches_name('snc', $dept_name);
-if (!$is_snc) {
-    $conn->close();
-    http_response_code(403);
-    echo 'Access denied: SnC session report is only available for Strength & Conditioning specialists.';
-    exit;
-}
+$is_snc_profile = $is_snc_profile || dept_session_kind_matches_name('snc', $dept_name);
 
 $athlete = null;
 $a = $conn->prepare("
@@ -110,7 +104,14 @@ if ($appointment_id <= 0) {
 }
 
 [$session_department_id, $session_department_name] = dept_session_resolve_department($conn, $registration_id, $staff_id, $appointment_id, '', $requested_department_id);
-if ($session_department_id > 0 && !dept_session_kind_matches_name('snc', $session_department_name)) {
+$is_snc_session = $session_department_name !== '' && dept_session_kind_matches_name('snc', $session_department_name);
+if (!$is_snc_profile && !$is_snc_session) {
+    $conn->close();
+    http_response_code(403);
+    echo 'Access denied: SnC session report is only available for Strength & Conditioning specialists.';
+    exit;
+}
+if ($session_department_id > 0 && !$is_snc_session) {
     $conn->close();
     http_response_code(403);
     echo 'Access denied: this session is not assigned under Strength & Conditioning.';

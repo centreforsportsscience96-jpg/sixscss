@@ -97,9 +97,45 @@ if ($sa_tbl && $sa_tbl->num_rows > 0) {
 }
 
 // 4. Check scheduler_activities (Meetings, Tasks)
+// IMPORTANT: Use user_department_mapping to get ALL departments specialist is assigned to, not just primary
 $act_tbl = $conn->query("SHOW TABLES LIKE 'scheduler_activities'");
 if ($act_tbl && $act_tbl->num_rows > 0) {
-    $r = $conn->query("SELECT start_at, end_at FROM scheduler_activities WHERE (staff_id = $staff_id OR (department_id IS NOT NULL AND department_id IN (SELECT department_id FROM users WHERE staff_id=$staff_id))) AND (DATE(start_at) = '$esc_date' OR DATE(end_at) = '$esc_date')");
+    $dept_ids_for_activities = [];
+    $udm_tbl = $conn->query("SHOW TABLES LIKE 'user_department_mapping'");
+    if ($udm_tbl && $udm_tbl->num_rows > 0) {
+        $udm_q = $conn->prepare("SELECT department_id FROM user_department_mapping WHERE user_id = (SELECT user_id FROM staff WHERE staff_id = ? LIMIT 1)");
+        if ($udm_q) {
+            $udm_q->bind_param('i', $staff_id);
+            $udm_q->execute();
+            $udm_res = $udm_q->get_result();
+            while ($udm_row = $udm_res->fetch_assoc()) {
+                $dept_ids_for_activities[] = (int)$udm_row['department_id'];
+            }
+            $udm_q->close();
+        }
+    }
+    
+    if (empty($dept_ids_for_activities)) {
+        // Fallback: try primary department from users table
+        $user_q = $conn->prepare("SELECT u.department_id FROM users u INNER JOIN staff s ON s.user_id = u.id WHERE s.staff_id = ? LIMIT 1");
+        if ($user_q) {
+            $user_q->bind_param('i', $staff_id);
+            $user_q->execute();
+            $user_r = $user_q->get_result()->fetch_assoc();
+            $user_q->close();
+            if ($user_r && (int)$user_r['department_id'] > 0) {
+                $dept_ids_for_activities[] = (int)$user_r['department_id'];
+            }
+        }
+    }
+    
+    if (!empty($dept_ids_for_activities)) {
+        $dept_ids_str = implode(',', $dept_ids_for_activities);
+        $r = $conn->query("SELECT start_at, end_at FROM scheduler_activities WHERE (staff_id = $staff_id OR (department_id IS NOT NULL AND department_id IN ($dept_ids_str))) AND (DATE(start_at) = '$esc_date' OR DATE(end_at) = '$esc_date')");
+    } else {
+        $r = $conn->query("SELECT start_at, end_at FROM scheduler_activities WHERE staff_id = $staff_id AND (DATE(start_at) = '$esc_date' OR DATE(end_at) = '$esc_date')");
+    }
+    
     if ($r)
         while ($row = $r->fetch_assoc()) {
             $sTs = strtotime($row['start_at']);

@@ -89,27 +89,56 @@ if (($_SESSION['role'] ?? '') === 'Athlete') {
 $referred_dept_id = (int)($reg['referred_to_department_id'] ?? 0);
 $allotted_dept_id = (int)($reg['allotted_department_id'] ?? 0);
 $specialist_dept_id = 0;
+$specialist_mapped_dept_ids = [];
 $asid = (int)($reg['allotted_staff_id'] ?? 0);
 if ($asid > 0) {
-    $sq = $conn->prepare("SELECT u.department_id, TRIM(COALESCE(s.department,'')) AS staff_dept_label FROM staff s INNER JOIN users u ON u.id = s.user_id AND u.role IN ('Specialist','Centre Head') WHERE s.staff_id = ? LIMIT 1");
-    if ($sq) {
-        $sq->bind_param('i', $asid);
-        $sq->execute();
-        $sr = $sq->get_result()->fetch_assoc();
-        $sq->close();
-        if ($sr) {
-            $specialist_dept_id = (int)($sr['department_id'] ?? 0);
-            if ($specialist_dept_id <= 0) {
-                $lbl = trim((string)($sr['staff_dept_label'] ?? ''));
-                if ($lbl !== '') {
-                    $d2 = $conn->prepare('SELECT id FROM departments WHERE TRIM(name) = ? LIMIT 1');
-                    if ($d2) {
-                        $d2->bind_param('s', $lbl);
-                        $d2->execute();
-                        $r2 = $d2->get_result()->fetch_assoc();
-                        $d2->close();
-                        if ($r2) {
-                            $specialist_dept_id = (int)($r2['id'] ?? 0);
+    $udm_tbl = $conn->query("SHOW TABLES LIKE 'user_department_mapping'");
+    if ($udm_tbl && $udm_tbl->num_rows > 0) {
+        $udm = $conn->prepare("SELECT udm.department_id, COALESCE(d.name, '') AS department_name, udm.is_primary FROM user_department_mapping udm LEFT JOIN departments d ON d.id = udm.department_id WHERE udm.user_id = (SELECT user_id FROM staff WHERE staff_id = ? LIMIT 1) ORDER BY udm.is_primary DESC, udm.department_id ASC");
+        if ($udm) {
+            $udm->bind_param('i', $asid);
+            $udm->execute();
+            $udm_res = $udm->get_result();
+            while ($udm_res && ($udm_row = $udm_res->fetch_assoc())) {
+                $dept_id = (int)($udm_row['department_id'] ?? 0);
+                if ($dept_id > 0 && !in_array($dept_id, $specialist_mapped_dept_ids, true)) {
+                    $specialist_mapped_dept_ids[] = $dept_id;
+                    if (!empty($udm_row['is_primary']) || $specialist_dept_id <= 0) {
+                        $specialist_dept_id = $dept_id;
+                    }
+                }
+            }
+            $udm->close();
+        }
+    }
+
+    if (empty($specialist_mapped_dept_ids)) {
+        $sq = $conn->prepare("SELECT u.department_id, TRIM(COALESCE(s.department,'')) AS staff_dept_label FROM staff s INNER JOIN users u ON u.id = s.user_id AND u.role IN ('Specialist','Centre Head') WHERE s.staff_id = ? LIMIT 1");
+        if ($sq) {
+            $sq->bind_param('i', $asid);
+            $sq->execute();
+            $sr = $sq->get_result()->fetch_assoc();
+            $sq->close();
+            if ($sr) {
+                $specialist_dept_id = (int)($sr['department_id'] ?? 0);
+                if ($specialist_dept_id > 0) {
+                    $specialist_mapped_dept_ids[] = $specialist_dept_id;
+                }
+                if ($specialist_dept_id <= 0) {
+                    $lbl = trim((string)($sr['staff_dept_label'] ?? ''));
+                    if ($lbl !== '') {
+                        $d2 = $conn->prepare('SELECT id FROM departments WHERE TRIM(name) = ? LIMIT 1');
+                        if ($d2) {
+                            $d2->bind_param('s', $lbl);
+                            $d2->execute();
+                            $r2 = $d2->get_result()->fetch_assoc();
+                            $d2->close();
+                            if ($r2) {
+                                $specialist_dept_id = (int)($r2['id'] ?? 0);
+                                if ($specialist_dept_id > 0 && !in_array($specialist_dept_id, $specialist_mapped_dept_ids, true)) {
+                                    $specialist_mapped_dept_ids[] = $specialist_dept_id;
+                                }
+                            }
                         }
                     }
                 }
@@ -151,7 +180,8 @@ if ($ta && $ta->num_rows > 0) {
 $dept_allowed = (
     $department_id === $referred_dept_id
     || $department_id === $allotted_dept_id
-    || $department_id === $specialist_dept_id
+    || ($specialist_dept_id > 0 && $department_id === $specialist_dept_id)
+    || in_array($department_id, $specialist_mapped_dept_ids, true)
     || ($referred_text_dept_id > 0 && $department_id === $referred_text_dept_id)
     || $allowed_by_prior_request
     || $allowed_by_appointment

@@ -227,7 +227,10 @@ if ($conflictStmt) {
     }
 }
 
+// IMPORTANT: Use explicit department_id parameter when provided to ensure appointment-specific department is used
 $target_dept_id = ($requested_department_id > 0) ? $requested_department_id : 0;
+
+// Only fall back to registration's allotted department if no explicit request
 if ($target_dept_id <= 0) {
     $rd = $conn->prepare("SELECT allotted_department_id FROM registrations WHERE id = ? LIMIT 1");
     if ($rd) {
@@ -238,6 +241,26 @@ if ($target_dept_id <= 0) {
         $target_dept_id = (int) ($rr['allotted_department_id'] ?? 0);
     }
 }
+
+// Only fall back to specialist's mapped departments if no registration department found
+if ($target_dept_id <= 0) {
+    // First check if specialist has user_department_mapping entries
+    $udm_tbl = $conn->query("SHOW TABLES LIKE 'user_department_mapping'");
+    if ($udm_tbl && $udm_tbl->num_rows > 0) {
+        $udm_stmt = $conn->prepare("SELECT department_id FROM user_department_mapping WHERE user_id = (SELECT user_id FROM staff WHERE staff_id = ? LIMIT 1) ORDER BY is_primary DESC LIMIT 1");
+        if ($udm_stmt) {
+            $udm_stmt->bind_param("i", $staff_id);
+            $udm_stmt->execute();
+            $udm_res = $udm_stmt->get_result()->fetch_assoc();
+            $udm_stmt->close();
+            if ($udm_res) {
+                $target_dept_id = (int)$udm_res['department_id'];
+            }
+        }
+    }
+}
+
+// Final fallback to legacy users.department_id if nothing else worked
 if ($target_dept_id <= 0) {
     $ud = $conn->prepare("SELECT u.department_id FROM users u INNER JOIN staff s ON s.user_id = u.id WHERE s.staff_id = ? LIMIT 1");
     if ($ud) {
@@ -292,6 +315,8 @@ if (!$can_skip_package_requirement && $tbl_pp && $tbl_pp->num_rows > 0 && $credi
 
 $conn->begin_transaction();
 try {
+    // Determine department_id for session_allocations and appointment_requests
+    // Use explicit requested_department_id if provided, fallback to registration's allotted, then specialist's mapped departments
     $dept_id = 0;
     if ($requested_department_id > 0) {
         $dept_id = $requested_department_id;
@@ -308,6 +333,25 @@ try {
             }
         }
     }
+    
+    // Check user_department_mapping for specialist's departments if still not found
+    if ($dept_id <= 0) {
+        $udm_tbl = $conn->query("SHOW TABLES LIKE 'user_department_mapping'");
+        if ($udm_tbl && $udm_tbl->num_rows > 0) {
+            $udm_stmt = $conn->prepare("SELECT department_id FROM user_department_mapping WHERE user_id = (SELECT user_id FROM staff WHERE staff_id = ? LIMIT 1) ORDER BY is_primary DESC LIMIT 1");
+            if ($udm_stmt) {
+                $udm_stmt->bind_param("i", $staff_id);
+                $udm_stmt->execute();
+                $udm_res = $udm_stmt->get_result()->fetch_assoc();
+                $udm_stmt->close();
+                if ($udm_res) {
+                    $dept_id = (int)$udm_res['department_id'];
+                }
+            }
+        }
+    }
+    
+    // Final fallback to legacy users.department_id
     if ($dept_id <= 0) {
         $ud = $conn->prepare("SELECT u.department_id FROM users u INNER JOIN staff s ON s.user_id = u.id WHERE s.staff_id = ? LIMIT 1");
         if ($ud) {

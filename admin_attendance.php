@@ -63,8 +63,9 @@ if (!$conn->connect_error) {
     }
     require_once __DIR__ . '/includes/attendance_lunch_helpers.php';
     attendance_lunch_ensure_staff_columns($conn);
+    attendance_geo_ensure_staff_columns($conn);
     attendance_lunch_refresh_staff_lock($conn, $user_id, $today, $active_role);
-    $stmt = $conn->prepare("SELECT attendance_date, start_type, start_ts, location, reason, end_ts, lunch_ooo_deadline, lunch_ooo_miss_blocked FROM staff_attendance WHERE user_id = ? AND attendance_date = ? AND role = ?");
+    $stmt = $conn->prepare("SELECT attendance_date, start_type, start_ts, location, reason, location_name, lat, lng, accuracy, is_verified, end_ts, lunch_ooo_deadline, lunch_ooo_miss_blocked FROM staff_attendance WHERE user_id = ? AND attendance_date = ? AND role = ?");
     if ($stmt) {
         $stmt->bind_param("iss", $user_id, $today, $active_role);
         $stmt->execute();
@@ -74,7 +75,7 @@ if (!$conn->connect_error) {
     }
     $log_tbl = $conn->query("SHOW TABLES LIKE 'staff_attendance_log'");
     if ($log_tbl && $log_tbl->num_rows > 0) {
-        $log_stmt = $conn->prepare("SELECT logged_at, action, location, reason FROM staff_attendance_log WHERE user_id = ? AND role = ? AND attendance_date = ? ORDER BY logged_at ASC");
+        $log_stmt = $conn->prepare("SELECT logged_at, action, location, reason, location_name, lat, lng, accuracy, is_verified FROM staff_attendance_log WHERE user_id = ? AND role = ? AND attendance_date = ? ORDER BY logged_at ASC");
         if ($log_stmt) {
             $log_stmt->bind_param("iss", $user_id, $active_role, $today);
             $log_stmt->execute();
@@ -481,7 +482,9 @@ $end_ts = null;
                                 <?php
                                 if (!empty($today_log)) {
                                     foreach ($today_log as $entry) {
-                                        $ts = $entry['logged_at']; $act = $entry['action'] ?? ''; $loc = trim($entry['location'] ?? ''); $rea = trim($entry['reason'] ?? '');
+                                        $ts = $entry['logged_at']; $act = $entry['action'] ?? ''; $loc = trim($entry['location'] ?? ''); $rea = trim($entry['reason'] ?? ''); $locName = trim($entry['location_name'] ?? '');
+                                        $has_geo = is_numeric($entry['lat'] ?? null) && is_numeric($entry['lng'] ?? null);
+                                        $geo_verified = (int)($entry['is_verified'] ?? 0) === 1;
                                         $label = $action_labels[$act] ?? ($act === 'start' ? ($start_type_labels[$start_type] ?? 'Start') : $act);
                                         $is_end = ($act === 'end_of_day');
                                         $dot_cls = $is_end ? 'bg-red-500' : 'bg-blue-600';
@@ -494,16 +497,35 @@ $end_ts = null;
                                         echo '<span class="text-[0.6rem] font-black text-blue-500 bg-blue-50 px-2 py-1 rounded-full whitespace-nowrap">' . date('g:i A', strtotime($ts)) . '</span>';
                                         echo '</div>';
                                         if ($loc !== '') echo '<p class="text-[0.7rem] font-bold text-slate-400 flex items-center gap-1 mt-1"><svg xmlns="http://www.w3.org/2000/svg" class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg> ' . htmlspecialchars($loc) . '</p>';
+                                        if ($locName !== '') echo '<p class="text-[0.7rem] font-bold text-emerald-700 mt-1 leading-relaxed">' . htmlspecialchars($locName) . '</p>';
+                                        if ($has_geo) {
+                                            if ($geo_verified) {
+                                                echo '<div class="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-100 text-[0.65rem] font-black uppercase tracking-widest">';
+                                                echo '<svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6-2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg> Verified';
+                                                echo '</div>';
+                                            } else {
+                                                echo '<div class="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-red-50 text-red-700 border border-red-100 text-[0.65rem] font-black uppercase tracking-widest">';
+                                                echo '<svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M10.29 3.86l-8.49 14.69A2 2 0 003.53 21h16.94a2 2 0 001.73-3.05L13.71 3.86a2 2 0 00-3.42 0z"/></svg> Outside geofence';
+                                                echo '</div>';
+                                            }
+                                        }
                                         if ($rea !== '') echo '<div class="mt-2 p-3 bg-slate-50/80 rounded-2xl text-[0.7rem] font-medium text-slate-500 border border-slate-100 italic leading-relaxed">&ldquo;' . htmlspecialchars($rea) . '&rdquo;</div>';
                                         echo '</div>';
                                     }
                                 } else {
                                     $is_done = !empty($end_ts);
+                                    $has_geo = is_numeric($today_record['lat'] ?? null) && is_numeric($today_record['lng'] ?? null);
+                                    $geo_verified = (int)($today_record['is_verified'] ?? 0) === 1;
                                     echo '<div class="relative pl-14">';
                                     echo '<div class="absolute left-0 top-1 w-12 h-12 rounded-full border-4 border-white shadow-sm flex items-center justify-center z-10 bg-blue-600 text-white">';
                                     echo '<svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg></div>';
                                     echo '<div class="flex justify-between items-start mb-1"><h4 class="font-black text-slate-800 text-sm leading-tight">' . ($start_type_labels[$start_type] ?? $start_type ?: '—') . '</h4><span class="text-[0.6rem] font-black text-blue-500 bg-blue-50 px-2 py-1 rounded-full whitespace-nowrap">' . date('g:i A', strtotime($start_ts)) . '</span></div>';
                                     if ($location !== '') echo '<p class="text-[0.7rem] font-bold text-slate-400 mt-1">' . htmlspecialchars($location) . '</p>';
+                                    if (!empty($today_record['location_name'])) echo '<p class="text-[0.7rem] font-bold text-emerald-700 mt-1 leading-relaxed">' . htmlspecialchars($today_record['location_name']) . '</p>';
+                                    if ($has_geo) {
+                                        if ($geo_verified) echo '<div class="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-100 text-[0.65rem] font-black uppercase tracking-widest"><svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6-2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg> Verified</div>';
+                                        else echo '<div class="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-red-50 text-red-700 border border-red-100 text-[0.65rem] font-black uppercase tracking-widest"><svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M10.29 3.86l-8.49 14.69A2 2 0 003.53 21h16.94a2 2 0 001.73-3.05L13.71 3.86a2 2 0 00-3.42 0z"/></svg> Outside geofence</div>';
+                                    }
                                     echo '</div>';
                                     if ($is_done) {
                                         echo '<div class="relative pl-14">';
@@ -598,19 +620,32 @@ $end_ts = null;
                 showMessage('Please select In Office or Out of Office first.', true);
                 return;
             }
-            var fd = new FormData();
-            fd.append('action', 'start');
-            fd.append('start_type', startType);
-            fd.append('location', location);
-            fd.append('reason', reason);
             btnSubmitStart.disabled = true;
-            fetch('save_admin_attendance.php', { method: 'POST', body: fd, credentials: 'same-origin' })
-                .then(function(r) { return r.json(); })
-                .then(function(d) {
-                    if (d.ok) { showMessage(d.message || 'Saved.'); setTimeout(function() { window.location.reload(); }, 800); }
-                    else { showMessage(d.message || 'Failed.', true); btnSubmitStart.disabled = false; }
-                })
-                .catch(function() { showMessage('Request failed.', true); btnSubmitStart.disabled = false; });
+            if (!navigator.geolocation) {
+                showMessage('Location services are not available in this browser.', true);
+                btnSubmitStart.disabled = false;
+                return;
+            }
+            navigator.geolocation.getCurrentPosition(function(position) {
+                var fd = new FormData();
+                fd.append('action', 'start');
+                fd.append('start_type', startType);
+                fd.append('location', location);
+                fd.append('reason', reason);
+                fd.append('lat', String(position.coords.latitude));
+                fd.append('lng', String(position.coords.longitude));
+                fd.append('acc', String(position.coords.accuracy));
+                fetch('save_admin_attendance.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                    .then(function(r) { return r.json(); })
+                    .then(function(d) {
+                        if (d.ok) { showMessage(d.message || 'Saved.'); setTimeout(function() { window.location.reload(); }, 800); }
+                        else { showMessage(d.message || 'Failed.', true); btnSubmitStart.disabled = false; }
+                    })
+                    .catch(function() { showMessage('Request failed.', true); btnSubmitStart.disabled = false; });
+            }, function() {
+                showMessage('Location permission is required to mark attendance.', true);
+                btnSubmitStart.disabled = false;
+            }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
         });
     }
     var btnOutOfOffice = document.getElementById('btnOutOfOffice');
@@ -636,19 +671,32 @@ $end_ts = null;
             if (!cat || (cat !== 'lunch' && cat !== 'other')) { showMessage('Please select Lunch or Other.', true); return; }
             if (!location) { showMessage('Location is required.', true); return; }
             if (cat === 'other' && !reasonOther) { showMessage('Please enter a reason for Other.', true); return; }
-            var fd = new FormData();
-            fd.append('action', 'switch_out_of_office');
-            fd.append('reason_category', cat);
-            fd.append('location', location);
-            fd.append('reason_other', reasonOther);
             btnSwitchOutOfOffice.disabled = true;
-            fetch('save_admin_attendance.php', { method: 'POST', body: fd, credentials: 'same-origin' })
-                .then(function(r) { return r.json(); })
-                .then(function(d) {
-                    if (d.ok) { showMessage(d.message || 'Updated.'); setTimeout(function() { window.location.reload(); }, 800); }
-                    else { showMessage(d.message || 'Failed.', true); btnSwitchOutOfOffice.disabled = false; }
-                })
-                .catch(function() { showMessage('Request failed.', true); btnSwitchOutOfOffice.disabled = false; });
+            if (!navigator.geolocation) {
+                showMessage('Location services are not available in this browser.', true);
+                btnSwitchOutOfOffice.disabled = false;
+                return;
+            }
+            navigator.geolocation.getCurrentPosition(function(position) {
+                var fd = new FormData();
+                fd.append('action', 'switch_out_of_office');
+                fd.append('reason_category', cat);
+                fd.append('location', location);
+                fd.append('reason_other', reasonOther);
+                fd.append('lat', String(position.coords.latitude));
+                fd.append('lng', String(position.coords.longitude));
+                fd.append('acc', String(position.coords.accuracy));
+                fetch('save_admin_attendance.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                    .then(function(r) { return r.json(); })
+                    .then(function(d) {
+                        if (d.ok) { showMessage(d.message || 'Updated.'); setTimeout(function() { window.location.reload(); }, 800); }
+                        else { showMessage(d.message || 'Failed.', true); btnSwitchOutOfOffice.disabled = false; }
+                    })
+                    .catch(function() { showMessage('Request failed.', true); btnSwitchOutOfOffice.disabled = false; });
+            }, function() {
+                showMessage('Location permission is required to mark attendance.', true);
+                btnSwitchOutOfOffice.disabled = false;
+            }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
         });
     }
     var backToInOfficeLocationSelect = document.getElementById('backToInOfficeLocationSelect');
@@ -671,17 +719,30 @@ $end_ts = null;
             if (!locVal) { showMessage('Please select a location.', true); return; }
             var location = (locVal === 'Others') ? (backToInOfficeLocationOther ? backToInOfficeLocationOther.value.trim() : '') : locVal;
             if (locVal === 'Others' && !location) { showMessage('Please enter the location (mandatory for Others).', true); return; }
-            var fd = new FormData();
-            fd.append('action', 'switch_in_office');
-            fd.append('location', location);
             btnMarkInOffice.disabled = true;
-            fetch('save_admin_attendance.php', { method: 'POST', body: fd, credentials: 'same-origin' })
-                .then(function(r) { return r.json(); })
-                .then(function(d) {
-                    if (d.ok) { showMessage(d.message || 'Updated.'); setTimeout(function() { window.location.reload(); }, 800); }
-                    else { showMessage(d.message || 'Failed.', true); btnMarkInOffice.disabled = false; }
-                })
-                .catch(function() { showMessage('Request failed.', true); btnMarkInOffice.disabled = false; });
+            if (!navigator.geolocation) {
+                showMessage('Location services are not available in this browser.', true);
+                btnMarkInOffice.disabled = false;
+                return;
+            }
+            navigator.geolocation.getCurrentPosition(function(position) {
+                var fd = new FormData();
+                fd.append('action', 'switch_in_office');
+                fd.append('location', location);
+                fd.append('lat', String(position.coords.latitude));
+                fd.append('lng', String(position.coords.longitude));
+                fd.append('acc', String(position.coords.accuracy));
+                fetch('save_admin_attendance.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                    .then(function(r) { return r.json(); })
+                    .then(function(d) {
+                        if (d.ok) { showMessage(d.message || 'Updated.'); setTimeout(function() { window.location.reload(); }, 800); }
+                        else { showMessage(d.message || 'Failed.', true); btnMarkInOffice.disabled = false; }
+                    })
+                    .catch(function() { showMessage('Request failed.', true); btnMarkInOffice.disabled = false; });
+            }, function() {
+                showMessage('Location permission is required to mark attendance.', true);
+                btnMarkInOffice.disabled = false;
+            }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
         });
     }
     var btnEndOfDay = document.getElementById('btnEndOfDay');

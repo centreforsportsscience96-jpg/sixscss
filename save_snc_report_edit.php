@@ -45,20 +45,14 @@ if (!$spec) {
 }
 $staff_id = (int)($spec['staff_id'] ?? 0);
 $dept = strtolower(trim((string)($spec['dept_name'] ?? '')));
-$is_snc = false;
+$is_snc_profile = false;
 foreach (dept_session_get_staff_mapped_departments($conn, $staff_id) as $mapped_department) {
     if (dept_session_kind_matches_name('snc', (string) ($mapped_department['name'] ?? ''))) {
-        $is_snc = true;
+        $is_snc_profile = true;
         break;
     }
 }
-$is_snc = $is_snc || dept_session_kind_matches_name('snc', $dept);
-if (!$is_snc) {
-    $conn->close();
-    http_response_code(403);
-    echo 'Access denied.';
-    exit;
-}
+$is_snc_profile = $is_snc_profile || dept_session_kind_matches_name('snc', $dept);
 
 $rq = $conn->prepare('SELECT id, specialist_id, athlete_id, appointment_id, department_id FROM snc_session_reports WHERE id = ? LIMIT 1');
 $rq->bind_param('i', $report_id);

@@ -174,23 +174,18 @@ if ($athlete_mode) {
         header('Location: specialist_dashboard.php#specialist');
         exit;
     }
+
     $staff_id = (int) ($spec['staff_id'] ?? 0);
     $spec_name = (string) ($spec['full_name'] ?? 'Specialist');
     $dept = strtolower(trim((string) ($spec['dept_name'] ?? '')));
-    $is_snc = false;
+    $is_snc_profile = false;
     foreach (dept_session_get_staff_mapped_departments($conn, $staff_id) as $mapped_department) {
         if (dept_session_kind_matches_name('snc', (string) ($mapped_department['name'] ?? ''))) {
-            $is_snc = true;
+            $is_snc_profile = true;
             break;
         }
     }
-    $is_snc = $is_snc || dept_session_kind_matches_name('snc', $dept);
-    if (!$is_snc) {
-        $conn->close();
-        http_response_code(403);
-        echo 'Access denied.';
-        exit;
-    }
+    $is_snc_profile = $is_snc_profile || dept_session_kind_matches_name('snc', $dept);
 
     $rq = $conn->prepare("
         SELECT sr.*,
@@ -219,14 +214,6 @@ if ($athlete_mode) {
     if ($report_dept_id <= 0) {
         [$report_dept_id] = dept_session_resolve_department($conn, (int) ($report['athlete_id'] ?? 0), (int) ($report['specialist_id'] ?? 0), (int) ($report['appointment_id'] ?? 0));
     }
-    $is_report_owner = ((int) $report['specialist_id'] === $staff_id);
-    $is_hod_report_view = dept_session_user_is_hod_of_department($conn, $user_id, $report_dept_id);
-    if (!$is_report_owner && !$is_hod_report_view) {
-        $conn->close();
-        header('Location: specialist_dashboard.php#specialist');
-        exit;
-    }
-
     $dept_name = '';
     $dept_id = (int) ($report['department_id'] ?? 0);
     if ($dept_id > 0) {
@@ -242,10 +229,25 @@ if ($athlete_mode) {
     if ($dept_name === '') {
         [, $dept_name] = dept_session_resolve_department($conn, (int) ($report['athlete_id'] ?? 0), $staff_id, (int) ($report['appointment_id'] ?? 0));
     }
+    $is_snc_report = $dept_name !== '' && dept_session_kind_matches_name('snc', $dept_name);
+    if (!$is_snc_profile && !$is_snc_report) {
+        $conn->close();
+        http_response_code(403);
+        echo 'Access denied.';
+        exit;
+    }
     if ($dept_name !== '' && !dept_session_kind_matches_name('snc', $dept_name)) {
         $conn->close();
         http_response_code(403);
         echo 'Access denied.';
+        exit;
+    }
+
+    $is_report_owner = ((int) $report['specialist_id'] === $staff_id);
+    $is_hod_report_view = dept_session_user_is_hod_of_department($conn, $user_id, $report_dept_id);
+    if (!$is_report_owner && !$is_hod_report_view) {
+        $conn->close();
+        header('Location: specialist_dashboard.php#specialist');
         exit;
     }
 

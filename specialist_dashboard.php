@@ -940,11 +940,49 @@ function render_specialist_patient_row(array $item, mysqli $conn, $staff_id, str
     if (!empty($row['sport_type']))
         $purpose = $row['sport_type'] . ' – ' . $purpose;
 
-    // Ensure we have a valid department ID and name (secondary fallback check)
-    if ($patient_dept_id <= 0 || $patient_dept_name === '') {
-        [$resolved_dept_id_fb, $resolved_dept_name_fb] = dept_session_resolve_department($conn, $reg_id, $session_staff_id, $appt_id, $session_date_str, $primary_dept_id);
-        $patient_dept_id = $resolved_dept_id_fb;
-        $patient_dept_name = $resolved_dept_name_fb;
+    $session_date_str = date('Y-m-d', $start_ts);
+    $appt_id = (int) ($row['appointment_id'] ?? 0);
+    $assigned_staff_id = (int) ($row['allotted_staff_id'] ?? 0);
+    $session_staff_id = $assigned_staff_id > 0 ? $assigned_staff_id : (int) $staff_id;
+    $assigned_dept_id = (int) ($row['allotted_department_id'] ?? 0);
+    if ($appt_id <= 0) {
+        $appt_id = dept_session_find_appointment_id($conn, $reg_id, $session_staff_id, $session_date_str, (string) ($row['appointment_time'] ?? ''));
+    }
+    $patient_dept_id = 0;
+    $patient_dept_name = '';
+
+    // Priority 1: Check appointments table directly for department_id if appointment exists
+    if ($appt_id > 0) {
+        $apt_check = $conn->prepare("SELECT COALESCE(a.department_id, 0) as dept_id, COALESCE(d.name, '') as dept_name FROM appointments a LEFT JOIN departments d ON d.id = a.department_id WHERE a.id = ? LIMIT 1");
+        if ($apt_check) {
+            $apt_check->bind_param('i', $appt_id);
+            $apt_check->execute();
+            $apt_result = $apt_check->get_result()->fetch_assoc();
+            $apt_check->close();
+            if ($apt_result && (int)($apt_result['dept_id'] ?? 0) > 0) {
+                $patient_dept_id = (int)$apt_result['dept_id'];
+                $patient_dept_name = trim((string)($apt_result['dept_name'] ?? ''));
+            }
+        }
+    }
+
+    // Priority 2: Use dept_session_resolve_department if direct lookup didn't work
+    if ($patient_dept_id <= 0 && $appt_id > 0) {
+        [$patient_dept_id, $patient_dept_name] = dept_session_resolve_department($conn, $reg_id, $session_staff_id, $appt_id, $session_date_str);
+    }
+
+    // Priority 3: Fall back to athlete's assigned department only if absolutely necessary
+    if ($patient_dept_id <= 0 && $session_staff_id > 0 && $assigned_dept_id > 0 && dept_session_staff_is_mapped_to_department($conn, $session_staff_id, $assigned_dept_id)) {
+        $dn_q = $conn->query("SELECT name FROM departments WHERE id = " . $assigned_dept_id . " LIMIT 1");
+        if ($dn_q && ($dn_r = $dn_q->fetch_assoc())) {
+            $patient_dept_id = $assigned_dept_id;
+            $patient_dept_name = trim((string) ($dn_r['name'] ?? ''));
+        }
+    }
+
+    // Priority 4: Last resort fallback with preferred department
+    if ($patient_dept_id <= 0) {
+        [$patient_dept_id, $patient_dept_name] = dept_session_resolve_department($conn, $reg_id, $session_staff_id, $appt_id, $session_date_str, $assigned_dept_id);
     }
 
     $fill_report_url = dept_session_report_url_for_department($conn, $reg_id, $patient_dept_name, $appt_id, $patient_dept_id, 'dashboard');
