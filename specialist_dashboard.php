@@ -344,9 +344,11 @@ $has_pp = $conn->query("SHOW TABLES LIKE 'patient_packages'")->num_rows > 0;
 $pp_cols = $has_pp ? ", pp.physio_total, pp.physio_used, pp.snc_total, pp.snc_used, pp.psych_total, pp.psych_used" : "";
 $pp_join = $has_pp ? " LEFT JOIN patient_packages pp ON pp.registration_id = r.id AND pp.status = 'Active' AND pp.validity_end_date >= CURDATE() AND pp.id = (SELECT MAX(p2.id) FROM patient_packages p2 WHERE p2.registration_id = r.id AND p2.status = 'Active' AND p2.validity_end_date >= CURDATE())" : "";
 $my_patients = $conn->query("
-    SELECT r.*, r.allotted_department_id AS allotted_department_id, r.category AS category, s.full_name as specialist_name, s.department " . $pp_cols . "
+    SELECT r.*, r.allotted_department_id AS allotted_department_id, r.category AS category, s.full_name as specialist_name, s.department,
+           d_reg.name AS booked_department_name
     FROM registrations r
     LEFT JOIN staff s ON r.allotted_staff_id = s.staff_id
+    LEFT JOIN departments d_reg ON d_reg.id = r.allotted_department_id
     " . $pp_join . "
     WHERE " . $specialist_where . "
     ORDER BY r.reg_date DESC
@@ -699,16 +701,19 @@ foreach ($specialist_list as $row) {
     $row_dept = trim((string) ($row['department'] ?? ''));
     $row_purpose = trim((string) ($row['visit_purpose'] ?? ''));
     $dept_seed = $row_dept !== '' ? $row_dept : $specialist_dept_name_raw;
-    $combined_dept_scan = trim($dept_seed . ' ' . $row_purpose);
-    if ($is_snc_specialist) {
-        $session_duration_min = 60;
-    } elseif ($is_psych_specialist) {
-        $session_duration_min = 45;
-    } elseif ($is_biomech_specialist) {
-        $session_duration_min = 60;
-    } else {
-        $session_duration_min = specialist_dashboard_session_duration_min($combined_dept_scan);
+    
+    // Multi-dept support: resolve the department dynamically, prioritizing appointments for today
+    $row_appt_id = (int) ($row['appointment_id'] ?? 0);
+    $row_reg_id = (int) ($row['id'] ?? 0);
+    [$resolved_dept_id, $resolved_dept_name] = dept_session_resolve_department($conn, $row_reg_id, $kpi_staff_id, $row_appt_id, date('Y-m-d', $ts), (int)($row['allotted_department_id'] ?? 0));
+    $check_dept_name = $resolved_dept_name;
+    if ($check_dept_name === '') {
+        $check_dept_name = $dept_seed; // fallback
     }
+    
+    $combined_dept_scan = trim($check_dept_name . ' ' . $row_purpose);
+    $session_duration_min = specialist_dashboard_session_duration_min($combined_dept_scan);
+
     $session_key = ((int) ($row['id'] ?? 0)) . '|' . date('Y-m-d H:i', $ts);
     $default_end_ts = $ts + ($session_duration_min * 60);
     $end_ts = (int) ($session_extension_end_by_session_key[$session_key] ?? $default_end_ts);
@@ -719,15 +724,14 @@ foreach ($specialist_list as $row) {
     $is_session_ended = (time() > $end_ts);
 
     // Resolve department for completion check (multi-dept specialist support)
-    $row_appt_id = (int) ($row['appointment_id'] ?? 0);
-    [$check_dept_id, $check_dept_name] = dept_session_resolve_department($conn, (int) ($row['id'] ?? 0), $kpi_staff_id, $row_appt_id, date('Y-m-d', $ts));
-    if ($check_dept_name === '') {
-        $check_dept_name = $specialist_dept_name_raw; // fallback
-    }
+    $row_appt_id_kpi = (int) ($row['appointment_id'] ?? 0);
+    $row_reg_id_kpi = (int) ($row['id'] ?? 0);
+    [$resolved_dept_id_kpi, $resolved_dept_name_kpi] = dept_session_resolve_department($conn, $row_reg_id_kpi, $kpi_staff_id, $row_appt_id_kpi, date('Y-m-d', $ts), (int)($row['allotted_department_id'] ?? 0));
+    $check_dept_name_for_kpi = ($resolved_dept_name_kpi !== '') ? $resolved_dept_name_kpi : $specialist_dept_name_raw;
 
     $kpi_completed = false;
     if ($kpi_staff_id > 0) {
-        $kpi_completed = specialist_dashboard_is_booked_session_completed($conn, $row, $kpi_staff_id, $check_dept_name);
+        $kpi_completed = specialist_dashboard_is_booked_session_completed($conn, $row, $kpi_staff_id, $check_dept_name_for_kpi);
     }
 
     // If the session time has passed, consider it completed for the KPI count UNLESS it is extended
@@ -755,9 +759,11 @@ if ($kpi_staff_id > 0) {
     $check_ap = $conn->query("SHOW TABLES LIKE 'appointments'");
     if ($check_ap && $check_ap->num_rows > 0) {
         $st_ap_direct = $conn->prepare("
-            SELECT a.id, a.registration_id, a.department_id, a.start_time, a.status, r.full_name, r.id AS reg_id, r.allotted_department_id, r.category, r.sport_type, r.visit_purpose
+            SELECT a.id, a.registration_id, a.department_id, a.start_time, a.status, r.full_name, r.id AS reg_id, r.category, r.sport_type, r.visit_purpose,
+                   d_app.name AS booked_department_name
             FROM appointments a
             INNER JOIN registrations r ON r.id = a.registration_id
+            LEFT JOIN departments d_app ON d_app.id = a.department_id
             WHERE a.staff_id = ? AND a.status = 'Scheduled' AND a.start_time >= CURDATE()
         ");
         if ($st_ap_direct) {
@@ -781,16 +787,17 @@ if ($kpi_staff_id > 0) {
                     continue;
 
                 // Calculate end time for direct appointments too
-                $apd_dept = trim($specialist_dept_name_raw . ' ' . (string) ($row_apd['visit_purpose'] ?? ''));
-                if ($is_snc_specialist) {
-                    $session_duration_min_apd = 60;
-                } elseif ($is_psych_specialist) {
-                    $session_duration_min_apd = 45;
-                } elseif ($is_biomech_specialist) {
-                    $session_duration_min_apd = 60;
-                } else {
-                    $session_duration_min_apd = specialist_dashboard_session_duration_min($apd_dept);
+                $apd_dept_id = (int)($row_apd['department_id'] ?? 0);
+                $apd_dept_name = '';
+                if ($apd_dept_id > 0) {
+                    $dn_q = $conn->query("SELECT name FROM departments WHERE id = $apd_dept_id LIMIT 1");
+                    if ($dn_q && $dn_r = $dn_q->fetch_assoc()) $apd_dept_name = $dn_r['name'];
                 }
+                if ($apd_dept_name === '') $apd_dept_name = $specialist_dept_name_raw;
+                
+                $combined_apd_dept_scan = trim($apd_dept_name . ' ' . (string) ($row_apd['visit_purpose'] ?? ''));
+                $session_duration_min_apd = specialist_dashboard_session_duration_min($combined_apd_dept_scan);
+
                 $session_key_apd = ((int) ($row_apd['reg_id'] ?? 0)) . '|' . date('Y-m-d H:i', $ts_apd);
                 $default_end_ts_apd = $ts_apd + ($session_duration_min_apd * 60);
                 $end_ts_apd = (int) ($session_extension_end_by_session_key[$session_key_apd] ?? $default_end_ts_apd);
@@ -812,7 +819,8 @@ if ($kpi_staff_id > 0) {
                         'status' => 'Scheduled',
                         'category' => $row_apd['category'],
                         'sport_type' => $row_apd['sport_type'],
-                        'visit_purpose' => $row_apd['visit_purpose']
+                        'visit_purpose' => $row_apd['visit_purpose'],
+                        'booked_department_name' => $row_apd['booked_department_name']
                     ],
                     'start_ts' => $ts_apd,
                     'effective_end_ts' => $end_ts_apd,
@@ -874,46 +882,43 @@ usort($other_sessions_list, function ($a, $b) {
 
 /**
  * Helper to render a patient row with dynamic badges
+ * @param array $item
+ * @param mysqli $conn
+ * @param int|string $staff_id
+ * @param string $specialist_dept_name_raw
+ * @param int $primary_dept_id
+ * @param bool $highlight
  */
-function render_specialist_patient_row($item, $conn, $staff_id, $specialist_dept_name_raw, $is_physio_specialist, $is_snc_specialist, $is_biomech_specialist, $is_psych_specialist, $primary_dept_id, $highlight = false)
+function render_specialist_patient_row(array $item, mysqli $conn, $staff_id, string $specialist_dept_name_raw, int $primary_dept_id, bool $highlight = false)
 {
     $row = $item['row'];
     $start_ts = $item['start_ts'];
     $kpi_completed = !empty($item['kpi_completed']);
     $reg_id = (int) ($row['id'] ?? 0);
 
-    // Duration
-    if ($is_snc_specialist) {
-        $duration_min = 60;
-    } elseif ($is_psych_specialist) {
-        $duration_min = 45;
-    } elseif ($is_biomech_specialist) {
-        $duration_min = 60;
-    } else {
-        $dept_name = trim((string) ($row['department'] ?? ''));
-        if ($dept_name === '') {
-            $dept_name = trim((string) $specialist_dept_name_raw);
-        }
-        $purpose_str = (string) ($row['visit_purpose'] ?? '');
-        $combined_dept_scan = trim($dept_name . ' ' . $purpose_str);
-        $duration_min = specialist_dashboard_session_duration_min($combined_dept_scan);
+    $appt_id = (int) ($row['appointment_id'] ?? 0);
+    $session_date_str = date('Y-m-d', $start_ts);
+    $assigned_staff_id = (int) ($row['allotted_staff_id'] ?? 0);
+    $session_staff_id = $assigned_staff_id > 0 ? $assigned_staff_id : (int) $staff_id;
+
+    // Source of truth: resolve the department dynamically, prioritizing appointments for today
+    [$resolved_dept_id, $resolved_dept_name] = dept_session_resolve_department($conn, $reg_id, $session_staff_id, $appt_id, $session_date_str, (int)($row['allotted_department_id'] ?? 0));
+    $patient_dept_id = $resolved_dept_id;
+    $patient_dept_name = $resolved_dept_name;
+
+    if ($patient_dept_name === '') {
+        $patient_dept_name = $specialist_dept_name_raw;
     }
+
+    // Duration
+    $purpose_str = (string) ($row['visit_purpose'] ?? '');
+    $combined_dept_scan = trim($patient_dept_name . ' ' . $purpose_str);
+    $duration_min = specialist_dashboard_session_duration_min($combined_dept_scan);
+
     $end_ts = (int) ($item['effective_end_ts'] ?? ($start_ts + ($duration_min * 60)));
     $has_active_extension = !empty($item['has_active_extension']);
     $now = time();
 
-    // Re-resolve department name for specific row context if multi-dept
-    $row_dept_name_for_url = trim((string) ($row['department'] ?? ''));
-    if ($row_dept_name_for_url === '') {
-        $pad_id = (int) ($row['allotted_department_id'] ?? 0);
-        if ($pad_id > 0) {
-            $dn_q2 = $conn->query("SELECT name FROM departments WHERE id = $pad_id LIMIT 1");
-            if ($dn_q2 && $dn_r2 = $dn_q2->fetch_assoc())
-                $row_dept_name_for_url = $dn_r2['name'];
-        }
-    }
-    if ($row_dept_name_for_url === '')
-        $row_dept_name_for_url = $specialist_dept_name_raw;
 
     // Badges logic
     $badge_html = '';
@@ -931,34 +936,14 @@ function render_specialist_patient_row($item, $conn, $staff_id, $specialist_dept
     if (!empty($row['sport_type']))
         $purpose = $row['sport_type'] . ' – ' . $purpose;
 
-    $session_date_str = date('Y-m-d', $start_ts);
-    $appt_id = (int) ($row['appointment_id'] ?? 0);
-    $assigned_staff_id = (int) ($row['allotted_staff_id'] ?? 0);
-    $session_staff_id = $assigned_staff_id > 0 ? $assigned_staff_id : (int) $staff_id;
-    $assigned_dept_id = (int) ($row['allotted_department_id'] ?? 0);
-    if ($appt_id <= 0) {
-        $appt_id = dept_session_find_appointment_id($conn, $reg_id, $session_staff_id, $session_date_str, (string) ($row['appointment_time'] ?? ''));
-    }
-    $patient_dept_id = 0;
-    $patient_dept_name = '';
-
-    if ($appt_id > 0) {
-        [$patient_dept_id, $patient_dept_name] = dept_session_resolve_department($conn, $reg_id, $session_staff_id, $appt_id, $session_date_str);
+    // Ensure we have a valid department ID and name (secondary fallback check)
+    if ($patient_dept_id <= 0 || $patient_dept_name === '') {
+        [$resolved_dept_id_fb, $resolved_dept_name_fb] = dept_session_resolve_department($conn, $reg_id, $session_staff_id, $appt_id, $session_date_str, $primary_dept_id);
+        $patient_dept_id = $resolved_dept_id_fb;
+        $patient_dept_name = $resolved_dept_name_fb;
     }
 
-    if ($patient_dept_id <= 0 && $session_staff_id > 0 && $assigned_dept_id > 0 && dept_session_staff_is_mapped_to_department($conn, $session_staff_id, $assigned_dept_id)) {
-        $dn_q = $conn->query("SELECT name FROM departments WHERE id = " . $assigned_dept_id . " LIMIT 1");
-        if ($dn_q && ($dn_r = $dn_q->fetch_assoc())) {
-            $patient_dept_id = $assigned_dept_id;
-            $patient_dept_name = trim((string) ($dn_r['name'] ?? ''));
-        }
-    }
-
-    if ($patient_dept_id <= 0) {
-        [$patient_dept_id, $patient_dept_name] = dept_session_resolve_department($conn, $reg_id, $session_staff_id, $appt_id, $session_date_str, $assigned_dept_id);
-    }
-
-    $fill_report_url = dept_session_report_url_for_department($reg_id, $patient_dept_name, $appt_id, $patient_dept_id, 'dashboard');
+    $fill_report_url = dept_session_report_url_for_department($conn, $reg_id, $patient_dept_name, $appt_id, $patient_dept_id, 'dashboard');
 
     $is_future_date = (date('Y-m-d', $start_ts) > date('Y-m-d'));
     $row_class = 'hover:bg-white/80';
@@ -988,9 +973,10 @@ function render_specialist_patient_row($item, $conn, $staff_id, $specialist_dept
                 <div class='mt-1'>$badge_html</div>
             </div>
           </td>";
-    echo "<td class='p-4 text-slate-600' data-label='Purpose'>" . htmlspecialchars($purpose) . "</td>";
-    echo "<td class='p-4 text-blue-400 font-medium' data-label='Specialist'>" . htmlspecialchars($row['specialist_name'] ?? '—') . "</td>";
-    echo "<td class='p-4 text-slate-600' data-label='Time'><span class='bg-slate-50 px-2 py-1 rounded text-xs font-medium'>" . specialist_dashboard_session_time_label($row) . "</span></td>";
+    echo "<td class='p-4 text-xs font-bold text-slate-500' data-label='Dept'>" . htmlspecialchars($patient_dept_name) . "</td>";
+    echo "<td class='p-4 text-slate-600' data-label='Sport / Purpose'>" . htmlspecialchars($purpose) . "</td>";
+    echo "<td class='p-4 text-blue-400 font-medium' data-label='Assigned To'>" . htmlspecialchars($row['specialist_name'] ?? '—') . "</td>";
+    echo "<td class='p-4 text-slate-600' data-label='Session time'><span class='bg-slate-50 px-2 py-1 rounded text-xs font-medium'>" . specialist_dashboard_session_time_label($row) . "</span></td>";
     echo "<td class='p-4 text-right'>";
     echo "<div class='flex flex-col sm:flex-row items-end sm:items-center justify-end gap-3'>";
     if (!$kpi_completed && $is_today) {
@@ -998,8 +984,8 @@ function render_specialist_patient_row($item, $conn, $staff_id, $specialist_dept
         echo "<button type='button' class='btn-stop-session hidden px-3 py-1.5 bg-red-50 text-red-600 rounded border border-red-200 text-xs font-bold hover:bg-red-100 transition shadow-sm' onclick='event.stopPropagation(); stopSession($reg_id, this)'>Stop</button>";
         echo "<button type='button' class='btn-extend-session hidden px-3 py-1.5 bg-purple-50 text-purple-600 rounded border border-purple-200 text-xs font-bold hover:bg-purple-100 transition shadow-sm' 
                 data-registration-id='$reg_id' 
-                data-is-snc='" . ($is_snc_specialist ? '1' : '0') . "' 
-                data-is-physio='" . ($is_physio_specialist ? '1' : '0') . "' 
+                data-is-snc='" . (dept_session_kind_matches_name('snc', $patient_dept_name) ? '1' : '0') . "' 
+                data-is-physio='" . (dept_session_kind_matches_name('physio', $patient_dept_name) ? '1' : '0') . "' 
                 onclick='event.stopPropagation(); extendSession($reg_id, this)'>Extend</button>";
         echo "<span class='session-completed-label hidden text-xs font-bold text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded border border-emerald-200'>✅ Completed</span>";
     }
@@ -1836,7 +1822,8 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                                     <thead>
                                         <tr
                                             class="bg-slate-50/50 backdrop-blur-sm shadow-inner text-slate-500 text-xs uppercase tracking-wider">
-                                            <th class="p-4 font-medium">Name</th>
+                                            <th class="p-4 font-medium">Client</th>
+                                            <th class="p-4 font-medium">Dept</th>
                                             <th class="p-4 font-medium">Sport / Purpose</th>
                                             <th class="p-4 font-medium">Assigned To</th>
                                             <th class="p-4 font-medium">Session time</th>
@@ -1847,7 +1834,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                                         <?php
                                         if (!empty($today_queue_list)) {
                                             foreach ($today_queue_list as $item) {
-                                                render_specialist_patient_row($item, $conn, $staff_id, $specialist_dept_name_raw, $is_physio_specialist, $is_snc_specialist, $is_biomech_specialist, $is_psych_specialist, $primary_dept_id, true);
+                                                render_specialist_patient_row($item, $conn, $staff_id, $specialist_dept_name_raw, $user_department_id_for_tabs, true);
                                             }
                                         } else {
                                             echo "<tr><td colspan='5' class='p-8 text-center text-slate-500'>No sessions scheduled for today.</td></tr>";
@@ -1874,9 +1861,10 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                                     <thead>
                                         <tr class="bg-slate-50/50 text-slate-400 text-[10px] uppercase tracking-wider">
                                             <th class="p-4 font-medium">Client</th>
-                                            <th class="p-4 font-medium">Purpose</th>
-                                            <th class="p-4 font-medium">Specialist</th>
-                                            <th class="p-4 font-medium">Date/Time</th>
+                                            <th class="p-4 font-medium">Dept</th>
+                                            <th class="p-4 font-medium">Sport / Purpose</th>
+                                            <th class="p-4 font-medium">Assigned To</th>
+                                            <th class="p-4 font-medium">Session time</th>
                                             <th class="p-4 font-medium text-right">Action</th>
                                         </tr>
                                     </thead>
@@ -1884,7 +1872,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                                         <?php
                                         if (!empty($other_sessions_list)) {
                                             foreach ($other_sessions_list as $item) {
-                                                render_specialist_patient_row($item, $conn, $staff_id, $specialist_dept_name_raw, $is_physio_specialist, $is_snc_specialist, $is_biomech_specialist, $is_psych_specialist, $primary_dept_id, false);
+                                                render_specialist_patient_row($item, $conn, $staff_id, $specialist_dept_name_raw, $user_department_id_for_tabs, false);
                                             }
                                         } else {
                                             echo "<tr><td colspan='5' class='p-8 text-center text-slate-400'>No past or future sessions found.</td></tr>";
@@ -1940,18 +1928,10 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
 
                                                         $dept_staff_id = (int) ($row['allotted_staff_id'] ?? 0);
                                                         $row_assigned_dept_id = (int) ($row['allotted_department_id'] ?? 0);
-                                                        $p_dept_id = 0;
-                                                        $p_dept_name = '';
-                                                        if ($dept_staff_id > 0 && $row_assigned_dept_id > 0 && dept_session_staff_is_mapped_to_department($conn, $dept_staff_id, $row_assigned_dept_id)) {
-                                                            $dn_q = $conn->query("SELECT name FROM departments WHERE id = " . $row_assigned_dept_id . " LIMIT 1");
-                                                            if ($dn_q && ($dn_r = $dn_q->fetch_assoc())) {
-                                                                $p_dept_id = $row_assigned_dept_id;
-                                                                $p_dept_name = trim((string) ($dn_r['name'] ?? ''));
-                                                            }
-                                                        }
-                                                        if ($p_dept_id <= 0) {
-                                                            [$p_dept_id, $p_dept_name] = dept_session_resolve_department($conn, $rid, $dept_staff_id, 0, $row_date);
-                                                        }
+                                                        // Resolve department dynamically, prioritizing appointments for the session date
+                                                        [$resolved_p_dept_id, $resolved_p_dept_name] = dept_session_resolve_department($conn, $rid, $dept_staff_id, 0, $row_date, (int)($row['allotted_department_id'] ?? 0));
+                                                        $p_dept_id = $resolved_p_dept_id;
+                                                        $p_dept_name = $resolved_p_dept_name;
 
                                                         $dept_report_name_lc = strtolower(trim((string) $p_dept_name));
 
@@ -2025,6 +2005,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                                             <tr
                                                 class="bg-slate-50/50 backdrop-blur-sm shadow-inner text-slate-500 text-xs uppercase tracking-wider">
                                                 <th class="p-4 font-medium">Athlete</th>
+                                                <th class="p-4 font-medium">Department</th>
                                                 <th class="p-4 font-medium">Contact</th>
                                                 <th class="p-4 font-medium">Requested date</th>
                                                 <th class="p-4 font-medium">Time slot</th>
@@ -2048,6 +2029,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                                                     $slot_label = $slot_start . ' – ' . $slot_end;
                                                     echo "<tr class='hover:bg-white/80 transition' data-request-id='" . $req_id . "'>";
                                                     echo "<td class='p-4 font-bold text-[#0a192f]' data-label='Athlete'>" . htmlspecialchars($ar['full_name']) . "</td>";
+                                                    echo "<td class='p-4 text-xs font-medium text-slate-500' data-label='Department'>" . htmlspecialchars($ar['department_name'] ?? '—') . "</td>";
                                                     echo "<td class='p-4 text-slate-500' data-label='Contact'>" . htmlspecialchars($ar['phone'] ?? $ar['email'] ?? '—') . "</td>";
                                                     echo "<td class='p-4 text-slate-600' data-label='Requested Date'>" . htmlspecialchars($ar['requested_date']) . "</td>";
                                                     echo "<td class='p-4 text-slate-600' data-label='Time Slot'>" . htmlspecialchars($slot_label) . "</td>";

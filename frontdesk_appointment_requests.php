@@ -94,12 +94,13 @@ if ($tbl && $tbl->num_rows > 0) {
         SELECT ar.id, ar.registration_id, ar.department_id, ar.requested_date, ar.slot_start_time, ar.slot_end_time,
                ar.status, ar.assigned_staff_id, ar.assigned_at, ar.created_at,
                r.full_name AS athlete_name, r.phone AS athlete_phone, r.email AS athlete_email,
-               d.name AS department_name,
+               COALESCE(d2.name, d1.name) AS department_name,
                s.full_name AS specialist_name,
                $sessionCountExpr
         FROM appointment_requests ar
         INNER JOIN registrations r ON r.id = ar.registration_id
-        LEFT JOIN departments d ON d.id = ar.department_id
+        LEFT JOIN departments d1 ON d1.id = ar.department_id
+        LEFT JOIN departments d2 ON d2.id = r.allotted_department_id
         LEFT JOIN staff s ON s.staff_id = ar.assigned_staff_id
         ORDER BY ar.created_at DESC
     ";

@@ -20,7 +20,7 @@ function esc_pdf_text(string $s): string {
     return $s;
 }
 
-function number_to_words_rupees($number): string {
+function number_to_words_rupees(float $number): string {
     $number = round((float)$number, 2);
     $n = (int)floor($number);
     if ($n === 0) return 'ZERO RUPEES ONLY';
