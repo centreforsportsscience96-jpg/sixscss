@@ -124,9 +124,9 @@ $pq = $conn->query("
     SELECT COUNT(DISTINCT up.registration_id) 
     FROM user_packages up 
     JOIN registrations r ON r.id = up.registration_id 
-    WHERE r.reg_date >= '$month_start' AND r.reg_date <= '$month_end'
 ");
-if ($pq) $package_count = (int)$pq->fetch_row()[0];
+if ($pq)
+    $package_count = (int) $pq->fetch_row()[0];
 
 $package_list = [];
 $plq = $conn->query("
@@ -141,7 +141,6 @@ $plq = $conn->query("
     FROM user_packages up
     JOIN registrations r ON r.id = up.registration_id
     JOIN packages p ON p.id = up.package_id
-    WHERE r.reg_date >= '$month_start' AND r.reg_date <= '$month_end'
     ORDER BY up.updated_at DESC
 ");
 if ($plq) {
@@ -516,8 +515,21 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
             -webkit-tap-highlight-color: transparent;
         }
 
-        .fade-in { animation: fadeIn 0.3s ease-in-out; }
-        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .fade-in {
+            animation: fadeIn 0.3s ease-in-out;
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
 
         /* Mobile: hamburger must be tappable (min 44px touch target) and above content */
         #mobile-menu-btn {
@@ -602,7 +614,8 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
         class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0">
     </div>
 
-    <?php $is_project_module_page = (($_GET['page'] ?? '') === 'projects'); $nav_active = $is_project_module_page ? 'projects' : 'dashboard';
+    <?php $is_project_module_page = (($_GET['page'] ?? '') === 'projects');
+    $nav_active = $is_project_module_page ? 'projects' : 'dashboard';
     include __DIR__ . '/includes/admin_sidebar.php'; ?>
 
     <main class="flex-1 flex flex-col overflow-hidden">
@@ -621,9 +634,10 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
             <div class="flex items-center justify-between flex-1">
                 <div class="flex flex-col md:flex-row md:items-center gap-3 md:gap-8">
                     <h1 class="text-2xl font-bold text-[#0a192f]">Front Desk</h1>
-                    
+
                     <div class="flex items-center gap-3">
-                        <div class="flex items-center gap-4 bg-white/60 p-1.5 rounded-xl border border-white/50 shadow-sm">
+                        <div
+                            class="flex items-center gap-4 bg-white/60 p-1.5 rounded-xl border border-white/50 shadow-sm">
                             <a href="?batch_month_raw=<?php echo $prev_month_val; ?>"
                                 class="w-8 h-8 flex items-center justify-center rounded-lg bg-white border border-slate-200 text-slate-400 hover:text-[#005af5] hover:border-[#005af5] transition shadow-sm"
                                 title="Previous Month">
@@ -632,7 +646,8 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                         d="M15 19l-7-7 7-7"></path>
                                 </svg>
                             </a>
-                            <span class="text-xs font-black text-slate-700 uppercase tracking-widest min-w-[120px] text-center"><?php echo $display_month; ?></span>
+                            <span
+                                class="text-xs font-black text-slate-700 uppercase tracking-widest min-w-[120px] text-center"><?php echo $display_month; ?></span>
                             <a href="?batch_month_raw=<?php echo $next_month_val; ?>"
                                 class="w-8 h-8 flex items-center justify-center rounded-lg bg-white border border-slate-200 text-slate-400 hover:text-[#005af5] hover:border-[#005af5] transition shadow-sm"
                                 title="Next Month">
@@ -644,8 +659,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                         </div>
 
                         <div class="relative group">
-                            <input type="month" 
-                                value="<?php echo $selected_intern_month; ?>" 
+                            <input type="month" value="<?php echo $selected_intern_month; ?>"
                                 onchange="window.location.href='?batch_month_raw=' + this.value"
                                 class="text-[10px] font-black uppercase tracking-widest bg-white/80 border border-slate-200 rounded-xl px-3 py-2.5 outline-none focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] transition shadow-sm cursor-pointer hover:bg-white text-slate-700 h-11">
                         </div>
@@ -663,533 +677,548 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                 <?php include __DIR__ . '/project_module/project_router.php'; ?>
             <?php else: ?>
 
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-                <div
-                    class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl flex items-center justify-between">
-                    <div>
-                        <p class="text-slate-500 text-sm font-semibold uppercase tracking-wider">Total Athletes</p>
-                        <p class="text-3xl font-extrabold text-[#0a192f] mt-1"><?php echo $athlete_count; ?></p>
-                    </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
                     <div
-                        class="w-12 h-12 rounded-full bg-blue-500/20 flex items-center justify-center text-blue-400 text-2xl">
-                        🏃</div>
-                </div>
-
-                <div
-                    class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl flex items-center justify-between">
-                    <div>
-                        <p class="text-slate-500 text-sm font-semibold uppercase tracking-wider">Total Interns</p>
-                        <p class="text-3xl font-extrabold text-[#0a192f] mt-1"><?php echo $intern_count; ?></p>
+                        class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl flex items-center justify-between">
+                        <div>
+                            <p class="text-slate-500 text-sm font-semibold uppercase tracking-wider">Total Athletes</p>
+                            <p class="text-3xl font-extrabold text-[#0a192f] mt-1"><?php echo $athlete_count; ?></p>
+                        </div>
+                        <div
+                            class="w-12 h-12 rounded-full bg-blue-500/20 flex items-center justify-center text-blue-400 text-2xl">
+                            🏃</div>
                     </div>
+
                     <div
-                        class="w-12 h-12 rounded-full bg-yellow-500/20 flex items-center justify-center text-yellow-400 text-2xl">
-                        🎓</div>
-                </div>
-
-                <div
-                    class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl flex items-center justify-between">
-                    <div>
-                        <p class="text-slate-500 text-sm font-semibold uppercase tracking-wider">Total Visitors</p>
-                        <p class="text-3xl font-extrabold text-[#0a192f] mt-1"><?php echo $visitor_count; ?></p>
+                        class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl flex items-center justify-between">
+                        <div>
+                            <p class="text-slate-500 text-sm font-semibold uppercase tracking-wider">Total Interns</p>
+                            <p class="text-3xl font-extrabold text-[#0a192f] mt-1"><?php echo $intern_count; ?></p>
+                        </div>
+                        <div
+                            class="w-12 h-12 rounded-full bg-yellow-500/20 flex items-center justify-center text-yellow-400 text-2xl">
+                            🎓</div>
                     </div>
+
                     <div
-                        class="w-12 h-12 rounded-full bg-green-500/20 flex items-center justify-center text-green-400 text-2xl">
-                        👁️</div>
-                </div>
-
-                <div id="kpi-packages-card"
-                    class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl flex items-center justify-between cursor-pointer hover:shadow-md transition">
-                    <div>
-                        <p class="text-slate-500 text-sm font-semibold uppercase tracking-wider">Packages</p>
-                        <p class="text-3xl font-extrabold text-[#0a192f] mt-1"><?php echo $package_count; ?></p>
+                        class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl flex items-center justify-between">
+                        <div>
+                            <p class="text-slate-500 text-sm font-semibold uppercase tracking-wider">Total Visitors</p>
+                            <p class="text-3xl font-extrabold text-[#0a192f] mt-1"><?php echo $visitor_count; ?></p>
+                        </div>
+                        <div
+                            class="w-12 h-12 rounded-full bg-green-500/20 flex items-center justify-center text-green-400 text-2xl">
+                            👁️</div>
                     </div>
-                    <div
-                        class="w-12 h-12 rounded-full bg-purple-500/20 flex items-center justify-center text-purple-400 text-2xl">
-                        📦</div>
-                </div>
-            </div>
 
-            <!-- Packages List Panel -->
-            <div id="packagesPanel" class="hidden bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl mb-8 fade-in">
-                <div class="flex items-center justify-between border-b border-white/50 pb-4 mb-4">
-                    <div class="flex items-center gap-3">
-                        <div class="w-8 h-8 bg-purple-50 text-purple-600 rounded-lg flex items-center justify-center text-sm shadow-sm border border-purple-100">📦</div>
-                        <h2 class="text-sm font-black uppercase tracking-widest text-[#0a192f]">User Packages (<?php echo $display_month; ?>)</h2>
+                    <div id="kpi-packages-card"
+                        class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl flex items-center justify-between cursor-pointer hover:shadow-md transition">
+                        <div>
+                            <p class="text-slate-500 text-sm font-semibold uppercase tracking-wider">Packages</p>
+                            <p class="text-3xl font-extrabold text-[#0a192f] mt-1"><?php echo $package_count; ?></p>
+                        </div>
+                        <div
+                            class="w-12 h-12 rounded-full bg-purple-500/20 flex items-center justify-center text-purple-400 text-2xl">
+                            📦</div>
                     </div>
-                    <button onclick="document.getElementById('packagesPanel').classList.add('hidden')" class="text-slate-400 hover:text-slate-600">✕</button>
                 </div>
-                <div class="overflow-x-auto">
-                    <table class="w-full text-left border-collapse">
-                        <thead>
-                            <tr class="text-slate-500 text-xs uppercase tracking-wider border-b border-white/50">
-                                <th class="p-4 font-medium">Name</th>
-                                <th class="p-4 font-medium">Package</th>
-                                <th class="p-4 font-medium text-center">Total</th>
-                                <th class="p-4 font-medium text-center">Completed</th>
-                                <th class="p-4 font-medium text-center">Remaining</th>
-                                <th class="p-4 font-medium text-right">Action</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-white/50 text-sm">
-                            <?php if (empty($package_list)): ?>
-                                <tr><td colspan="6" class="p-8 text-center text-slate-400 italic">No packages found for this period.</td></tr>
-                            <?php else: ?>
-                                <?php foreach ($package_list as $pkg): 
-                                    $is_done = ((int)$pkg['remaining_sessions'] <= 0);
-                                ?>
-                                    <tr class="hover:bg-white/50 transition">
-                                        <td class="p-4 font-bold text-[#0a192f]"><?php echo htmlspecialchars($pkg['full_name']); ?></td>
-                                        <td class="p-4 text-slate-600"><?php echo htmlspecialchars($pkg['package_name']); ?></td>
-                                        <td class="p-4 text-center font-bold text-slate-500"><?php echo $pkg['total_sessions']; ?></td>
-                                        <td class="p-4 text-center font-bold text-blue-600"><?php echo $pkg['completed_sessions']; ?></td>
-                                        <td class="p-4 text-center font-bold <?php echo $is_done ? 'text-red-500' : 'text-green-600'; ?>"><?php echo $pkg['remaining_sessions']; ?></td>
-                                        <td class="p-4 text-right">
-                                            <?php if ($is_done): ?>
-                                                <button onclick="renewPackage(<?php echo $pkg['registration_id']; ?>)" class="bg-blue-600 hover:bg-blue-700 text-white text-xs px-3 py-1.5 rounded-lg font-bold shadow-sm transition">Renew</button>
-                                            <?php else: ?>
-                                                <span class="text-[10px] uppercase font-black text-slate-400 tracking-wider">Active</span>
-                                            <?php endif; ?>
-                                        </td>
-                                    </tr>
-                                <?php endforeach; ?>
-                            <?php endif; ?>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
 
-            <?php if ($intern_count > 0 || !empty($batch_counts)): ?>
-                <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl mb-8">
+                <!-- Packages List Panel -->
+                <div id="packagesPanel"
+                    class="hidden bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl mb-8 fade-in">
                     <div class="flex items-center justify-between border-b border-white/50 pb-4 mb-4">
                         <div class="flex items-center gap-3">
                             <div
-                                class="w-8 h-8 bg-blue-50 text-blue-600 rounded-lg flex items-center justify-center text-sm shadow-sm border border-blue-100">
-                                🎓</div>
-                            <h2 class="text-sm font-black uppercase tracking-widest text-[#0a192f]">Intern Clusters</h2>
+                                class="w-8 h-8 bg-purple-50 text-purple-600 rounded-lg flex items-center justify-center text-sm shadow-sm border border-purple-100">
+                                📦</div>
+                            <h2 class="text-sm font-black uppercase tracking-widest text-[#0a192f]">User Packages</h2>
                         </div>
+                        <button onclick="document.getElementById('packagesPanel').classList.add('hidden')"
+                            class="text-slate-400 hover:text-slate-600">✕</button>
                     </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="text-slate-500 text-xs uppercase tracking-wider border-b border-white/50">
+                                    <th class="p-4 font-medium">Name</th>
+                                    <th class="p-4 font-medium">Package</th>
+                                    <th class="p-4 font-medium text-center">Total</th>
+                                    <th class="p-4 font-medium text-center">Completed</th>
+                                    <th class="p-4 font-medium text-center">Remaining</th>
+                                    <th class="p-4 font-medium text-right">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-white/50 text-sm">
+                                <?php if (empty($package_list)): ?>
+                                    <tr>
+                                        <td colspan="6" class="p-8 text-center text-slate-400 italic">No packages found for this
+                                            period.</td>
+                                    </tr>
+                                <?php else: ?>
+                                    <?php foreach ($package_list as $pkg):
+                                        $is_done = ((int) $pkg['remaining_sessions'] <= 0);
+                                        ?>
+                                        <tr class="hover:bg-white/50 transition">
+                                            <td class="p-4 font-bold text-[#0a192f]">
+                                                <?php echo htmlspecialchars($pkg['full_name']); ?></td>
+                                            <td class="p-4 text-slate-600"><?php echo htmlspecialchars($pkg['package_name']); ?>
+                                            </td>
+                                            <td class="p-4 text-center font-bold text-slate-500">
+                                                <?php echo $pkg['total_sessions']; ?></td>
+                                            <td class="p-4 text-center font-bold text-blue-600">
+                                                <?php echo $pkg['completed_sessions']; ?></td>
+                                            <td
+                                                class="p-4 text-center font-bold <?php echo $is_done ? 'text-red-500' : 'text-green-600'; ?>">
+                                                <?php echo $pkg['remaining_sessions']; ?></td>
+                                            <td class="p-4 text-right">
+                                                <?php if ($is_done): ?>
+                                                    <button onclick="renewPackage(<?php echo $pkg['registration_id']; ?>)"
+                                                        class="bg-blue-600 hover:bg-blue-700 text-white text-xs px-3 py-1.5 rounded-lg font-bold shadow-sm transition">Renew</button>
+                                                <?php else: ?>
+                                                    <span
+                                                        class="text-[10px] uppercase font-black text-slate-400 tracking-wider">Active</span>
+                                                <?php endif; ?>
+                                            </td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                <?php endif; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
 
-                    <div class="flex flex-wrap gap-4" id="intern-batch-list-container">
-                        <?php if (empty($batch_counts)): ?>
-                            <div class="w-full text-center py-4 text-slate-400 text-sm italic">No intern clusters found for this
-                                month.</div>
-                        <?php else: ?>
-                            <?php foreach ($batch_counts as $bn => $cnt):
-                                $pct = min(100, ($cnt / $cap_per_batch) * 100);
-                                $color = $cnt >= $cap_per_batch ? 'text-red-500' : ($cnt > 40 ? 'text-amber-500' : 'text-blue-600');
-                                ?>
+                <?php if ($intern_count > 0 || !empty($batch_counts)): ?>
+                    <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl mb-8">
+                        <div class="flex items-center justify-between border-b border-white/50 pb-4 mb-4">
+                            <div class="flex items-center gap-3">
                                 <div
-                                    class="bg-white/60 border border-white/50 rounded-xl p-4 shadow-sm min-w-[160px] flex-1 md:flex-none">
-                                    <div class="flex justify-between items-center mb-2">
-                                        <span class="text-[10px] font-black text-slate-400 uppercase tracking-wider">Cluster
-                                            <?php echo (int) $bn; ?></span>
-                                        <span
-                                            class="text-[10px] font-bold <?php echo $color; ?>"><?php echo (int) $cnt; ?>/<?php echo $cap_per_batch; ?></span>
-                                    </div>
-                                    <div class="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
-                                        <div class="h-full bg-blue-500 rounded-full" style="width: <?php echo $pct; ?>%"></div>
-                                    </div>
-                                </div>
-                            <?php endforeach; ?>
-                        <?php endif; ?>
-                    </div>
-                </div>
-            <?php endif; ?>
-
-            <div class="mb-4">
-                <div class="inline-flex bg-white/90 backdrop-blur-2xl border border-white/50 rounded-xl p-1 gap-1">
-                    <button type="button" id="frontdeskTabWalkinsBtn" data-tab="walkins"
-                        class="frontdesk-tab-btn px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider bg-[#005af5] text-white shadow-sm">
-                        Recent Walk-ins & Registrations
-                        <span id="walkinsUrgentTabBadge"
-                            class="<?php echo $registrations_urgent_count > 0 ? 'inline-flex' : 'hidden'; ?> ml-2 items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold"><?php echo (int) $registrations_urgent_count; ?></span>
-                    </button>
-                    <button type="button" id="frontdeskTabGroupsBtn" data-tab="groups"
-                        class="frontdesk-tab-btn px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider text-slate-600 hover:text-[#005af5] hover:bg-white/80 transition">
-                        Group Sessions
-                    </button>
-                    <button type="button" id="frontdeskTabRescheduleBtn" data-tab="reschedule"
-                        class="frontdesk-tab-btn px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider text-slate-600 hover:text-[#005af5] hover:bg-white/80 transition">
-                        Reschedule
-                    </button>
-                </div>
-            </div>
-
-            <div id="frontdeskWalkinsPanel"
-                class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
-                <div class="p-6 border-b border-white/50 flex flex-wrap items-center justify-between gap-4">
-                    <div class="flex items-center gap-4">
-                        <h2 class="text-lg font-bold text-[#0a192f]">Recent Walk-ins & Registrations</h2>
-                        <div class="relative group">
-                            <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                                <svg class="h-4 w-4 text-slate-400 group-focus-within:text-[#005af5] transition-colors"
-                                    fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                        d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                                </svg>
+                                    class="w-8 h-8 bg-blue-50 text-blue-600 rounded-lg flex items-center justify-center text-sm shadow-sm border border-blue-100">
+                                    🎓</div>
+                                <h2 class="text-sm font-black uppercase tracking-widest text-[#0a192f]">Intern Clusters</h2>
                             </div>
-                            <input type="text" id="walkinSearchInput" placeholder="Search by name, phone or category..."
-                                class="pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none transition-all w-64 md:w-80"
-                                onkeyup="filterWalkinTable()">
+                        </div>
+
+                        <div class="flex flex-wrap gap-4" id="intern-batch-list-container">
+                            <?php if (empty($batch_counts)): ?>
+                                <div class="w-full text-center py-4 text-slate-400 text-sm italic">No intern clusters found for this
+                                    month.</div>
+                            <?php else: ?>
+                                <?php foreach ($batch_counts as $bn => $cnt):
+                                    $pct = min(100, ($cnt / $cap_per_batch) * 100);
+                                    $color = $cnt >= $cap_per_batch ? 'text-red-500' : ($cnt > 40 ? 'text-amber-500' : 'text-blue-600');
+                                    ?>
+                                    <div
+                                        class="bg-white/60 border border-white/50 rounded-xl p-4 shadow-sm min-w-[160px] flex-1 md:flex-none">
+                                        <div class="flex justify-between items-center mb-2">
+                                            <span class="text-[10px] font-black text-slate-400 uppercase tracking-wider">Cluster
+                                                <?php echo (int) $bn; ?></span>
+                                            <span
+                                                class="text-[10px] font-bold <?php echo $color; ?>"><?php echo (int) $cnt; ?>/<?php echo $cap_per_batch; ?></span>
+                                        </div>
+                                        <div class="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
+                                            <div class="h-full bg-blue-500 rounded-full" style="width: <?php echo $pct; ?>%"></div>
+                                        </div>
+                                    </div>
+                                <?php endforeach; ?>
+                            <?php endif; ?>
                         </div>
                     </div>
+                <?php endif; ?>
 
+                <div class="mb-4">
+                    <div class="inline-flex bg-white/90 backdrop-blur-2xl border border-white/50 rounded-xl p-1 gap-1">
+                        <button type="button" id="frontdeskTabWalkinsBtn" data-tab="walkins"
+                            class="frontdesk-tab-btn px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider bg-[#005af5] text-white shadow-sm">
+                            Recent Walk-ins & Registrations
+                            <span id="walkinsUrgentTabBadge"
+                                class="<?php echo $registrations_urgent_count > 0 ? 'inline-flex' : 'hidden'; ?> ml-2 items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold"><?php echo (int) $registrations_urgent_count; ?></span>
+                        </button>
+                        <button type="button" id="frontdeskTabGroupsBtn" data-tab="groups"
+                            class="frontdesk-tab-btn px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider text-slate-600 hover:text-[#005af5] hover:bg-white/80 transition">
+                            Group Sessions
+                        </button>
+                        <button type="button" id="frontdeskTabRescheduleBtn" data-tab="reschedule"
+                            class="frontdesk-tab-btn px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider text-slate-600 hover:text-[#005af5] hover:bg-white/80 transition">
+                            Reschedule
+                        </button>
+                    </div>
                 </div>
 
-                <div class="frontdesk-walkins-scroll custom-scrollbar">
-                    <table class="w-full text-left border-collapse">
-                        <thead>
-                            <tr
-                                class="bg-slate-50/50 text-slate-500 text-xs backdrop-blur-sm border-b border-white/50 uppercase tracking-wider">
-                                <th class="p-4 font-medium">Name</th>
-                                <th class="p-4 font-medium">Category</th>
-                                <th class="p-4 font-medium">Purpose/Sport</th>
-                                <th class="p-4 font-medium">Contact</th>
-                                <th class="p-4 font-medium">Date Registered</th>
-                                <th class="p-4 font-medium">Day & Slot</th>
-                                <th class="p-4 font-medium">Referred to</th>
-                                <th class="p-4 font-medium">Notes & Remarks</th>
-                                <th class="p-4 font-medium text-right">Action</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-white/50 text-sm">
-                            <?php
-                            if ($recent_regs && $recent_regs->num_rows > 0) {
-                                while ($row = $recent_regs->fetch_assoc()) {
+                <div id="frontdeskWalkinsPanel"
+                    class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
+                    <div class="p-6 border-b border-white/50 flex flex-wrap items-center justify-between gap-4">
+                        <div class="flex items-center gap-4">
+                            <h2 class="text-lg font-bold text-[#0a192f]">Recent Walk-ins & Registrations</h2>
+                            <div class="relative group">
+                                <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                                    <svg class="h-4 w-4 text-slate-400 group-focus-within:text-[#005af5] transition-colors"
+                                        fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                            d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                                    </svg>
+                                </div>
+                                <input type="text" id="walkinSearchInput" placeholder="Search by name, phone or category..."
+                                    class="pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none transition-all w-64 md:w-80"
+                                    onkeyup="filterWalkinTable()">
+                            </div>
+                        </div>
 
-                                    // Set badge colors based on category
-                                    $badge = "bg-blue-500/10 text-slate-600 border-gray-500/50";
-                                    if ($row['category'] == 'athlete')
-                                        $badge = "bg-blue-500/20 text-blue-400 border-blue-500/50";
-                                    if ($row['category'] == 'special_athlete')
-                                        $badge = "bg-purple-500/20 text-purple-400 border-purple-500/50";
-                                    if ($row['category'] == 'intern')
-                                        $badge = "bg-yellow-500/20 text-yellow-400 border-yellow-500/50";
-                                    if ($row['category'] == 'visitor')
-                                        $badge = "bg-green-500/20 text-green-400 border-green-500/50";
-                                    if ($row['category'] == 'existing_registration' || $row['category'] == 'existing')
-                                        $badge = "bg-teal-500/20 text-teal-400 border-teal-500/50";
+                    </div>
 
-                                    // Determine what to show in the "Purpose" column
-                                    $purpose = (string) ($row['visit_purpose'] ?? '');
-                                    if (($row['category'] == 'athlete' || $row['category'] == 'special_athlete') && !empty($row['sport_type'])) {
-                                        $purpose = (string) ($row['sport_type'] ?? '') . " - " . (string) ($row['visit_purpose'] ?? '');
-                                    }
+                    <div class="frontdesk-walkins-scroll custom-scrollbar">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr
+                                    class="bg-slate-50/50 text-slate-500 text-xs backdrop-blur-sm border-b border-white/50 uppercase tracking-wider">
+                                    <th class="p-4 font-medium">Name</th>
+                                    <th class="p-4 font-medium">Category</th>
+                                    <th class="p-4 font-medium">Purpose/Sport</th>
+                                    <th class="p-4 font-medium">Contact</th>
+                                    <th class="p-4 font-medium">Date Registered</th>
+                                    <th class="p-4 font-medium">Day & Slot</th>
+                                    <th class="p-4 font-medium">Referred to</th>
+                                    <th class="p-4 font-medium">Notes & Remarks</th>
+                                    <th class="p-4 font-medium text-right">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-white/50 text-sm">
+                                <?php
+                                if ($recent_regs && $recent_regs->num_rows > 0) {
+                                    while ($row = $recent_regs->fetch_assoc()) {
 
-                                    // Format Category text
-                                    $display_category = ucwords(str_replace('_', ' ', $row['category']));
+                                        // Set badge colors based on category
+                                        $badge = "bg-blue-500/10 text-slate-600 border-gray-500/50";
+                                        if ($row['category'] == 'athlete')
+                                            $badge = "bg-blue-500/20 text-blue-400 border-blue-500/50";
+                                        if ($row['category'] == 'special_athlete')
+                                            $badge = "bg-purple-500/20 text-purple-400 border-purple-500/50";
+                                        if ($row['category'] == 'intern')
+                                            $badge = "bg-yellow-500/20 text-yellow-400 border-yellow-500/50";
+                                        if ($row['category'] == 'visitor')
+                                            $badge = "bg-green-500/20 text-green-400 border-green-500/50";
+                                        if ($row['category'] == 'existing_registration' || $row['category'] == 'existing')
+                                            $badge = "bg-teal-500/20 text-teal-400 border-teal-500/50";
 
-                                    $has_counsellor = isset($row['counsellor_staff_id']) && (int) $row['counsellor_staff_id'] > 0;
-                                    $is_allotted = in_array(strtolower(trim((string) ($row['appointment_status'] ?? ''))), ['allotted', 'extended'], true);
-                                    $is_unattended = empty($row['counselling_completed']) && !$has_counsellor && !$is_allotted;
-                                    $selected_appt_ts = registration_selected_appointment_ts($row['preferred_date'] ?? '', $row['preferred_time_slot'] ?? '');
-                                    $reg_ts = strtotime($row['reg_date'] ?? '');
-
-                                    $wait_mins = 0;
-                                    if ($is_unattended) {
-                                        if ($selected_appt_ts !== null) {
-                                            if ($now_ts_for_urgency > $selected_appt_ts)
-                                                $wait_mins = (int) floor(($now_ts_for_urgency - $selected_appt_ts) / 60);
-                                        } else {
-                                            if ($reg_ts && $now_ts_for_urgency > $reg_ts)
-                                                $wait_mins = (int) floor(($now_ts_for_urgency - $reg_ts) / 60);
+                                        // Determine what to show in the "Purpose" column
+                                        $purpose = (string) ($row['visit_purpose'] ?? '');
+                                        if (($row['category'] == 'athlete' || $row['category'] == 'special_athlete') && !empty($row['sport_type'])) {
+                                            $purpose = (string) ($row['sport_type'] ?? '') . " - " . (string) ($row['visit_purpose'] ?? '');
                                         }
-                                    }
 
-                                    $is_urgent = $is_unattended && $wait_mins > 10;
-                                    $row_classes = "walkin-reg-row hover:bg-white/80 transition";
-                                    if ($is_urgent) {
-                                        $row_classes .= " urgent-glow";
-                                    }
-                                    echo "<tr class='" . $row_classes . "' id='row-" . (int) $row['id'] . "' data-unattended='" . ($is_unattended ? "1" : "0") . "' data-selected-appt-ts='" . ($selected_appt_ts !== null ? (int) $selected_appt_ts : "") . "' data-reg-ts='" . ($reg_ts !== false ? (int) $reg_ts : "") . "'>";
-                                    $is_vip_recent = !empty($recent_reg_vip_map[(int) $row['id']]);
-                                    echo "<td class='p-4 font-bold text-[#0a192f]'>";
-                                    echo "<a href='javascript:void(0)' onclick='openRegistrationDetailsModal(" . (int)$row['id'] . ")' class='hover:text-blue-600 transition'>" . htmlspecialchars($row['full_name'] ?? '') . "</a>";
-                                    if ($is_vip_recent) {
-                                        echo " <span title='VIP' class='inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 border border-amber-300 text-[10px] font-black uppercase tracking-wider align-middle'>👑 VIP</span>";
-                                    }
-                                    echo "<div class='walkin-wait-label mt-1 " . ($is_urgent ? "" : "hidden") . " text-[11px] font-semibold text-red-700'></div>";
-                                    echo "</td>";
-                                    echo "<td class='p-4'><span class='px-3 py-1 rounded-full text-xs font-medium border " . $badge . "'>" . $display_category . "</span></td>";
-                                    echo "<td class='p-4 text-slate-600'>" . htmlspecialchars($purpose) . "</td>";
-                                    echo "<td class='p-4 text-slate-500'>" . htmlspecialchars($row['phone'] ?? '') . "</td>";
-                                    echo "<td class='p-4 text-slate-500'>" . date('M j, Y g:i A', strtotime($row['reg_date'])) . "</td>";
+                                        // Format Category text
+                                        $display_category = ucwords(str_replace('_', ' ', $row['category']));
 
-                                    $pref_date = $row['preferred_date'] ?? null;
-                                    $pref_slot = $row['preferred_time_slot'] ?? '';
-                                    $day_slot = '—';
-                                    if ($pref_date && $pref_date !== '0000-00-00') {
-                                        $day_name = date('l', strtotime($pref_date));
-                                        $day_slot = $day_name . ($pref_slot ? ' · ' . htmlspecialchars($pref_slot) : '');
-                                    } elseif ($pref_slot !== '') {
-                                        $day_slot = htmlspecialchars($pref_slot);
-                                    }
-                                    echo "<td class='p-4 text-slate-600'>" . $day_slot . "</td>";
+                                        $has_counsellor = isset($row['counsellor_staff_id']) && (int) $row['counsellor_staff_id'] > 0;
+                                        $is_allotted = in_array(strtolower(trim((string) ($row['appointment_status'] ?? ''))), ['allotted', 'extended'], true);
+                                        $is_unattended = empty($row['counselling_completed']) && !$has_counsellor && !$is_allotted;
+                                        $selected_appt_ts = registration_selected_appointment_ts($row['preferred_date'] ?? '', $row['preferred_time_slot'] ?? '');
+                                        $reg_ts = strtotime($row['reg_date'] ?? '');
 
-                                    $referred_to = $row['referred_to_department'] ?? '';
-                                    echo "<td class='p-4'><span class='text-cyan-300 font-medium'>" . htmlspecialchars($referred_to ?: '—') . "</span></td>";
-                                    $notes_btn_class = !empty($row['counselling_completed']) ? 'bg-green-600 hover:bg-green-500 border-green-600' : 'bg-red-600 hover:bg-red-500 border-red-600';
-                                    echo "<td class='p-4'><div class='flex flex-col gap-1.5 max-w-[190px]'>";
-                                    if (!empty($row['counselling_notes_summary'])) {
-                                        $parsed_note = patient_package_parse_summary_note($row['counselling_notes_summary']);
-                                        echo "<div class='flex flex-col gap-1.5 mb-1'>";
+                                        $wait_mins = 0;
+                                        if ($is_unattended) {
+                                            if ($selected_appt_ts !== null) {
+                                                if ($now_ts_for_urgency > $selected_appt_ts)
+                                                    $wait_mins = (int) floor(($now_ts_for_urgency - $selected_appt_ts) / 60);
+                                            } else {
+                                                if ($reg_ts && $now_ts_for_urgency > $reg_ts)
+                                                    $wait_mins = (int) floor(($now_ts_for_urgency - $reg_ts) / 60);
+                                            }
+                                        }
 
-                                        // Breakdown Badges
-                                        if (!empty($parsed_note['breakdown'])) {
-                                            echo "<div class='flex flex-wrap gap-1'>";
-                                            foreach ($parsed_note['breakdown'] as $b) {
-                                                $b_lower = strtolower($b);
-                                                $b_color = "bg-slate-100 text-slate-600 border-slate-200";
-                                                if (stripos($b_lower, 'physio') !== false)
-                                                    $b_color = "bg-blue-50 text-blue-600 border-blue-200";
-                                                elseif (stripos($b_lower, 's&c') !== false || stripos($b_lower, 'conditioning') !== false)
-                                                    $b_color = "bg-indigo-50 text-indigo-600 border-indigo-200";
-                                                elseif (stripos($b_lower, 'psych') !== false)
-                                                    $b_color = "bg-purple-50 text-purple-600 border-purple-200";
+                                        $is_urgent = $is_unattended && $wait_mins > 10;
+                                        $row_classes = "walkin-reg-row hover:bg-white/80 transition";
+                                        if ($is_urgent) {
+                                            $row_classes .= " urgent-glow";
+                                        }
+                                        echo "<tr class='" . $row_classes . "' id='row-" . (int) $row['id'] . "' data-unattended='" . ($is_unattended ? "1" : "0") . "' data-selected-appt-ts='" . ($selected_appt_ts !== null ? (int) $selected_appt_ts : "") . "' data-reg-ts='" . ($reg_ts !== false ? (int) $reg_ts : "") . "'>";
+                                        $is_vip_recent = !empty($recent_reg_vip_map[(int) $row['id']]);
+                                        echo "<td class='p-4 font-bold text-[#0a192f]'>";
+                                        echo "<a href='javascript:void(0)' onclick='openRegistrationDetailsModal(" . (int) $row['id'] . ")' class='hover:text-blue-600 transition'>" . htmlspecialchars($row['full_name'] ?? '') . "</a>";
+                                        if ($is_vip_recent) {
+                                            echo " <span title='VIP' class='inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 border border-amber-300 text-[10px] font-black uppercase tracking-wider align-middle'>👑 VIP</span>";
+                                        }
+                                        echo "<div class='walkin-wait-label mt-1 " . ($is_urgent ? "" : "hidden") . " text-[11px] font-semibold text-red-700'></div>";
+                                        echo "</td>";
+                                        echo "<td class='p-4'><span class='px-3 py-1 rounded-full text-xs font-medium border " . $badge . "'>" . $display_category . "</span></td>";
+                                        echo "<td class='p-4 text-slate-600'>" . htmlspecialchars($purpose) . "</td>";
+                                        echo "<td class='p-4 text-slate-500'>" . htmlspecialchars($row['phone'] ?? '') . "</td>";
+                                        echo "<td class='p-4 text-slate-500'>" . date('M j, Y g:i A', strtotime($row['reg_date'])) . "</td>";
 
-                                                echo "<span class='inline-block px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-tight border " . $b_color . "'>" . htmlspecialchars($b) . "</span>";
+                                        $pref_date = $row['preferred_date'] ?? null;
+                                        $pref_slot = $row['preferred_time_slot'] ?? '';
+                                        $day_slot = '—';
+                                        if ($pref_date && $pref_date !== '0000-00-00') {
+                                            $day_name = date('l', strtotime($pref_date));
+                                            $day_slot = $day_name . ($pref_slot ? ' · ' . htmlspecialchars($pref_slot) : '');
+                                        } elseif ($pref_slot !== '') {
+                                            $day_slot = htmlspecialchars($pref_slot);
+                                        }
+                                        echo "<td class='p-4 text-slate-600'>" . $day_slot . "</td>";
+
+                                        $referred_to = $row['referred_to_department'] ?? '';
+                                        echo "<td class='p-4'><span class='text-cyan-300 font-medium'>" . htmlspecialchars($referred_to ?: '—') . "</span></td>";
+                                        $notes_btn_class = !empty($row['counselling_completed']) ? 'bg-green-600 hover:bg-green-500 border-green-600' : 'bg-red-600 hover:bg-red-500 border-red-600';
+                                        echo "<td class='p-4'><div class='flex flex-col gap-1.5 max-w-[190px]'>";
+                                        if (!empty($row['counselling_notes_summary'])) {
+                                            $parsed_note = patient_package_parse_summary_note($row['counselling_notes_summary']);
+                                            echo "<div class='flex flex-col gap-1.5 mb-1'>";
+
+                                            // Breakdown Badges
+                                            if (!empty($parsed_note['breakdown'])) {
+                                                echo "<div class='flex flex-wrap gap-1'>";
+                                                foreach ($parsed_note['breakdown'] as $b) {
+                                                    $b_lower = strtolower($b);
+                                                    $b_color = "bg-slate-100 text-slate-600 border-slate-200";
+                                                    if (stripos($b_lower, 'physio') !== false)
+                                                        $b_color = "bg-blue-50 text-blue-600 border-blue-200";
+                                                    elseif (stripos($b_lower, 's&c') !== false || stripos($b_lower, 'conditioning') !== false)
+                                                        $b_color = "bg-indigo-50 text-indigo-600 border-indigo-200";
+                                                    elseif (stripos($b_lower, 'psych') !== false)
+                                                        $b_color = "bg-purple-50 text-purple-600 border-purple-200";
+
+                                                    echo "<span class='inline-block px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-tight border " . $b_color . "'>" . htmlspecialchars($b) . "</span>";
+                                                }
+                                                echo "</div>";
                                             }
                                             echo "</div>";
                                         }
-                                        echo "</div>";
-                                    }
-                                    echo "<button type='button' onclick='openNotesModal(" . (int) $row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'] ?? '')) . ")' class='inline-block " . $notes_btn_class . " text-white px-3 py-2 rounded border text-xs transition shadow-sm w-full text-center'>Notes</button>";
-                                    echo "</div></td>";
-                                    // $s_count calculation kept just in case it is needed conceptually later, but we aren't echoing the column.
-                                    $s_count = (int) ($row['session_count'] ?? 1);
-                                    echo "<td class='p-4 text-right'>";
+                                        echo "<button type='button' onclick='openNotesModal(" . (int) $row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'] ?? '')) . ")' class='inline-block " . $notes_btn_class . " text-white px-3 py-2 rounded border text-xs transition shadow-sm w-full text-center'>Notes</button>";
+                                        echo "</div></td>";
+                                        // $s_count calculation kept just in case it is needed conceptually later, but we aren't echoing the column.
+                                        $s_count = (int) ($row['session_count'] ?? 1);
+                                        echo "<td class='p-4 text-right'>";
 
-                                    // Row actions based on status
-                                    $allotted_dept = (int) ($row['allotted_department_id'] ?? 0);
-                                    $allotted_staff = (int) ($row['allotted_staff_id'] ?? 0);
-                                    $appt_status = strtolower(trim((string) ($row['appointment_status'] ?? '')));
-                                    $appt_date = trim((string) ($row['appointment_date'] ?? ''));
-                                    $appt_time = trim((string) ($row['appointment_time'] ?? ''));
-                                    $has_initial_booking = (
-                                        $allotted_dept > 0
-                                        || $allotted_staff > 0
-                                        || $is_allotted
-                                        || ($appt_date !== '' && $appt_date !== '0000-00-00')
-                                        || ($appt_time !== '' && $appt_time !== '00:00:00')
-                                    );
-                                    $default_book_again_dept = trim((string) ($row['specialist_department_name'] ?? ''));
-                                    if ($default_book_again_dept === '') {
-                                        $default_book_again_dept = trim((string) ($row['referred_to_department'] ?? ''));
-                                    }
-                                    if ($default_book_again_dept === '' && $allotted_dept > 0) {
-                                        foreach ($dept_options as $dd) {
-                                            if ((int) ($dd['id'] ?? 0) === $allotted_dept) {
-                                                $default_book_again_dept = trim((string) ($dd['name'] ?? ''));
-                                                break;
+                                        // Row actions based on status
+                                        $allotted_dept = (int) ($row['allotted_department_id'] ?? 0);
+                                        $allotted_staff = (int) ($row['allotted_staff_id'] ?? 0);
+                                        $appt_status = strtolower(trim((string) ($row['appointment_status'] ?? '')));
+                                        $appt_date = trim((string) ($row['appointment_date'] ?? ''));
+                                        $appt_time = trim((string) ($row['appointment_time'] ?? ''));
+                                        $has_initial_booking = (
+                                            $allotted_dept > 0
+                                            || $allotted_staff > 0
+                                            || $is_allotted
+                                            || ($appt_date !== '' && $appt_date !== '0000-00-00')
+                                            || ($appt_time !== '' && $appt_time !== '00:00:00')
+                                        );
+                                        $default_book_again_dept = trim((string) ($row['specialist_department_name'] ?? ''));
+                                        if ($default_book_again_dept === '') {
+                                            $default_book_again_dept = trim((string) ($row['referred_to_department'] ?? ''));
+                                        }
+                                        if ($default_book_again_dept === '' && $allotted_dept > 0) {
+                                            foreach ($dept_options as $dd) {
+                                                if ((int) ($dd['id'] ?? 0) === $allotted_dept) {
+                                                    $default_book_again_dept = trim((string) ($dd['name'] ?? ''));
+                                                    break;
+                                                }
                                             }
                                         }
-                                    }
-                                    if ($has_initial_booking) {
-                                        $assigned_spec_name = trim((string) ($row['specialist_name'] ?? ''));
-                                        echo "<button type='button' onclick='openBookAgainModal(" . (int) $row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'] ?? '')) . ", " . json_encode($default_book_again_dept) . ", " . (int) $allotted_staff . ", " . json_encode($assigned_spec_name) . ")' class='inline-block bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white px-4 py-2 rounded-lg text-xs font-bold transition shadow-md hover:shadow-lg mr-2'>Book Again</button>";
-                                    } elseif (!empty($row['counselling_completed'])) {
-                                        $has_payment = registration_payment_completed_for_billing($row['amount_paid'] ?? null);
-                                        if (!$has_payment) {
-                                            echo "<a href='billing.php?pay=" . (int) $row['id'] . "' class='inline-block bg-green-600 hover:bg-green-500 text-white px-3 py-2 rounded border border-green-600 text-xs transition shadow font-medium mr-2'>Proceed to pay</a>";
+                                        if ($has_initial_booking) {
+                                            $assigned_spec_name = trim((string) ($row['specialist_name'] ?? ''));
+                                            echo "<button type='button' onclick='openBookAgainModal(" . (int) $row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'] ?? '')) . ", " . json_encode($default_book_again_dept) . ", " . (int) $allotted_staff . ", " . json_encode($assigned_spec_name) . ")' class='inline-block bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white px-4 py-2 rounded-lg text-xs font-bold transition shadow-md hover:shadow-lg mr-2'>Book Again</button>";
+                                        } elseif (!empty($row['counselling_completed'])) {
+                                            $has_payment = registration_payment_completed_for_billing($row['amount_paid'] ?? null);
+                                            if (!$has_payment) {
+                                                echo "<a href='billing.php?pay=" . (int) $row['id'] . "' class='inline-block bg-green-600 hover:bg-green-500 text-white px-3 py-2 rounded border border-green-600 text-xs transition shadow font-medium mr-2'>Proceed to pay</a>";
+                                            } else {
+                                                echo "<span class='inline-block bg-slate-100 text-slate-500 focus:outline-none px-3 py-2 rounded border border-slate-200 text-xs shadow-sm font-medium mr-2'>Payment completed</span>";
+                                            }
                                         } else {
-                                            echo "<span class='inline-block bg-slate-100 text-slate-500 focus:outline-none px-3 py-2 rounded border border-slate-200 text-xs shadow-sm font-medium mr-2'>Payment completed</span>";
+                                            if ($has_counsellor) {
+                                                echo "<span class='inline-block bg-indigo-100 text-indigo-700 px-3 py-2 rounded border border-indigo-200 text-xs font-semibold mr-2'>With Counsellor</span>";
+                                            } else {
+                                                echo "<button type='button' onclick='openCounsellorModal(" . (int) $row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'] ?? '')) . ")' class='inline-block bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white px-4 py-2 rounded-lg text-xs font-bold transition shadow-md hover:shadow-lg mr-2'>Assign for counselling</button>";
+                                                echo "<button type='button' onclick='openExpressBypassModal(" . (int) $row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'] ?? '')) . ")' class='inline-block bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-600 hover:to-blue-600 text-white px-4 py-2 rounded-lg text-xs font-bold transition shadow-md hover:shadow-lg' title='Same-day direct assignment'>Express Booking</button>";
+                                            }
                                         }
-                                    } else {
-                                        if ($has_counsellor) {
-                                            echo "<span class='inline-block bg-indigo-100 text-indigo-700 px-3 py-2 rounded border border-indigo-200 text-xs font-semibold mr-2'>With Counsellor</span>";
-                                        } else {
-                                            echo "<button type='button' onclick='openCounsellorModal(" . (int) $row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'] ?? '')) . ")' class='inline-block bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white px-4 py-2 rounded-lg text-xs font-bold transition shadow-md hover:shadow-lg mr-2'>Assign for counselling</button>";
-                                            echo "<button type='button' onclick='openExpressBypassModal(" . (int) $row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'] ?? '')) . ")' class='inline-block bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-600 hover:to-blue-600 text-white px-4 py-2 rounded-lg text-xs font-bold transition shadow-md hover:shadow-lg' title='Same-day direct assignment'>Express Booking</button>";
-                                        }
+                                        echo "</td>";
+                                        echo "</tr>";
                                     }
-                                    echo "</td>";
-                                    echo "</tr>";
+                                } else {
+                                    echo "<tr><td colspan='9' class='p-8 text-center text-slate-500'>No walk-ins or registrations (excluding interns). View <a href='interns.php' class='text-yellow-400 hover:underline'>Interns</a> for intern listings.</td></tr>";
                                 }
-                            } else {
-                                echo "<tr><td colspan='9' class='p-8 text-center text-slate-500'>No walk-ins or registrations (excluding interns). View <a href='interns.php' class='text-yellow-400 hover:underline'>Interns</a> for intern listings.</td></tr>";
-                            }
-                            ?>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-
-            <!-- Group Sessions (Frontdesk) -->
-            <div id="frontdeskGroupsPanel"
-                class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden mt-6 hidden">
-                <div class="p-6 border-b border-white/50 flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                        <h2 class="text-lg font-bold text-[#0a192f]">👥 Group Sessions</h2>
-                        <p class="text-xs text-slate-500">Create a group (name + athletes + date), then assign all of
-                            them to one specialist.</p>
-                    </div>
-                    <button type="button" onclick="openGroupSessionsModal()"
-                        class="px-4 py-2 rounded-lg bg-[#005af5] hover:bg-blue-700 text-white font-semibold transition">
-                        + Group Sessions
-                    </button>
-                </div>
-
-                <div class="p-6">
-                    <div class="space-y-4">
-                        <?php if ($group_sessions && $group_sessions->num_rows > 0): ?>
-                            <?php while ($gs = $group_sessions->fetch_assoc()): ?>
-                                <?php
-                                $gs_id = (int) ($gs['id'] ?? 0);
-                                $gs_name = (string) ($gs['group_name'] ?? '');
-                                $gs_date = (string) ($gs['scheduled_date'] ?? '');
-                                $athlete_names = (string) ($gs['athlete_names'] ?? '');
-                                $athlete_count = (int) ($gs['athlete_count'] ?? 0);
-                                $spec_name = (string) ($gs['specialist_name'] ?? '');
-                                if (mb_strlen($athlete_names) > 90)
-                                    $athlete_names = mb_substr($athlete_names, 0, 90) . '…';
                                 ?>
-                                <div class="p-4 rounded-xl border border-white/50 bg-white/60 backdrop-blur-sm">
-                                    <div class="flex flex-col md:flex-row md:items-start md:justify-between gap-3">
-                                        <div>
-                                            <p class="text-xs font-bold text-slate-500 uppercase tracking-widest">Group</p>
-                                            <p class="text-[#0a192f] font-bold"><?php echo htmlspecialchars($gs_name); ?></p>
-                                            <p class="text-slate-600 text-sm mt-1">
-                                                Date: <span
-                                                    class="font-semibold"><?php echo htmlspecialchars($gs_date); ?></span> ·
-                                                Athletes: <span class="font-semibold"><?php echo (int) $athlete_count; ?></span>
-                                            </p>
-                                            <p class="text-slate-500 text-xs mt-2">
-                                                <?php echo htmlspecialchars($athlete_names); ?>
-                                            </p>
-                                        </div>
-                                        <div class="w-full md:w-auto">
-                                            <?php if (!empty($gs['assigned_staff_id'])): ?>
-                                                <div
-                                                    class="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 text-sm font-semibold">
-                                                    ✅ Assigned to <?php echo htmlspecialchars($spec_name ?: 'specialist'); ?>
-                                                </div>
-                                            <?php else: ?>
-                                                <div class="flex flex-col sm:flex-row gap-2 sm:items-center">
-                                                    <select id="groupAssignStaffId-<?php echo (int) $gs_id; ?>"
-                                                        class="w-full sm:w-64 bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none text-sm">
-                                                        <option value="">— Choose specialist —</option>
-                                                        <?php foreach ($counsellor_staff_rows as $srow): ?>
-                                                            <option value="<?php echo (int) ($srow['staff_id'] ?? 0); ?>">
-                                                                <?php echo htmlspecialchars($srow['full_name'] ?? ''); ?>
-                                                                (<?php echo htmlspecialchars($srow['department'] ?? ''); ?>)
-                                                            </option>
-                                                        <?php endforeach; ?>
-                                                    </select>
-                                                    <button type="button" onclick="assignGroupSession(<?php echo (int) $gs_id; ?>)"
-                                                        class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold transition text-sm">
-                                                        Assign
-                                                    </button>
-                                                </div>
-                                                <p class="text-amber-400 text-xs mt-2">Note: Specialists listed are those marked in
-                                                    office today.</p>
-                                            <?php endif; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Group Sessions (Frontdesk) -->
+                <div id="frontdeskGroupsPanel"
+                    class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden mt-6 hidden">
+                    <div class="p-6 border-b border-white/50 flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <h2 class="text-lg font-bold text-[#0a192f]">👥 Group Sessions</h2>
+                            <p class="text-xs text-slate-500">Create a group (name + athletes + date), then assign all of
+                                them to one specialist.</p>
+                        </div>
+                        <button type="button" onclick="openGroupSessionsModal()"
+                            class="px-4 py-2 rounded-lg bg-[#005af5] hover:bg-blue-700 text-white font-semibold transition">
+                            + Group Sessions
+                        </button>
+                    </div>
+
+                    <div class="p-6">
+                        <div class="space-y-4">
+                            <?php if ($group_sessions && $group_sessions->num_rows > 0): ?>
+                                <?php while ($gs = $group_sessions->fetch_assoc()): ?>
+                                    <?php
+                                    $gs_id = (int) ($gs['id'] ?? 0);
+                                    $gs_name = (string) ($gs['group_name'] ?? '');
+                                    $gs_date = (string) ($gs['scheduled_date'] ?? '');
+                                    $athlete_names = (string) ($gs['athlete_names'] ?? '');
+                                    $athlete_count = (int) ($gs['athlete_count'] ?? 0);
+                                    $spec_name = (string) ($gs['specialist_name'] ?? '');
+                                    if (mb_strlen($athlete_names) > 90)
+                                        $athlete_names = mb_substr($athlete_names, 0, 90) . '…';
+                                    ?>
+                                    <div class="p-4 rounded-xl border border-white/50 bg-white/60 backdrop-blur-sm">
+                                        <div class="flex flex-col md:flex-row md:items-start md:justify-between gap-3">
+                                            <div>
+                                                <p class="text-xs font-bold text-slate-500 uppercase tracking-widest">Group</p>
+                                                <p class="text-[#0a192f] font-bold"><?php echo htmlspecialchars($gs_name); ?></p>
+                                                <p class="text-slate-600 text-sm mt-1">
+                                                    Date: <span
+                                                        class="font-semibold"><?php echo htmlspecialchars($gs_date); ?></span> ·
+                                                    Athletes: <span class="font-semibold"><?php echo (int) $athlete_count; ?></span>
+                                                </p>
+                                                <p class="text-slate-500 text-xs mt-2">
+                                                    <?php echo htmlspecialchars($athlete_names); ?>
+                                                </p>
+                                            </div>
+                                            <div class="w-full md:w-auto">
+                                                <?php if (!empty($gs['assigned_staff_id'])): ?>
+                                                    <div
+                                                        class="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 text-sm font-semibold">
+                                                        ✅ Assigned to <?php echo htmlspecialchars($spec_name ?: 'specialist'); ?>
+                                                    </div>
+                                                <?php else: ?>
+                                                    <div class="flex flex-col sm:flex-row gap-2 sm:items-center">
+                                                        <select id="groupAssignStaffId-<?php echo (int) $gs_id; ?>"
+                                                            class="w-full sm:w-64 bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none text-sm">
+                                                            <option value="">— Choose specialist —</option>
+                                                            <?php foreach ($counsellor_staff_rows as $srow): ?>
+                                                                <option value="<?php echo (int) ($srow['staff_id'] ?? 0); ?>">
+                                                                    <?php echo htmlspecialchars($srow['full_name'] ?? ''); ?>
+                                                                    (<?php echo htmlspecialchars($srow['department'] ?? ''); ?>)
+                                                                </option>
+                                                            <?php endforeach; ?>
+                                                        </select>
+                                                        <button type="button" onclick="assignGroupSession(<?php echo (int) $gs_id; ?>)"
+                                                            class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold transition text-sm">
+                                                            Assign
+                                                        </button>
+                                                    </div>
+                                                    <p class="text-amber-400 text-xs mt-2">Note: Specialists listed are those marked in
+                                                        office today.</p>
+                                                <?php endif; ?>
+                                            </div>
                                         </div>
                                     </div>
+                                <?php endwhile; ?>
+                            <?php else: ?>
+                                <div
+                                    class="p-6 text-center text-slate-500 text-sm bg-slate-50 rounded-lg border border-white/50">
+                                    No group sessions yet.
                                 </div>
-                            <?php endwhile; ?>
-                        <?php else: ?>
-                            <div
-                                class="p-6 text-center text-slate-500 text-sm bg-slate-50 rounded-lg border border-white/50">
-                                No group sessions yet.
-                            </div>
-                        <?php endif; ?>
+                            <?php endif; ?>
+                        </div>
                     </div>
                 </div>
-            </div>
 
-            <!-- Reschedule queue (Front desk) -->
-            <div id="frontdeskReschedulePanel"
-                class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden mt-6 hidden">
-                <div class="p-6 border-b border-white/50">
-                    <h2 class="text-lg font-bold text-[#0a192f]">🕒 Reschedule Queue</h2>
-                    <p class="text-xs text-slate-500 mt-1">Athletes who missed their slots or were marked
-                        &quot;Late&quot; or &quot;Stopped&quot; by specialists.</p>
-                </div>
-                <div class="overflow-x-auto">
-                    <table class="w-full text-left border-collapse">
-                        <thead>
-                            <tr
-                                class="bg-slate-50/50 text-slate-500 text-xs backdrop-blur-sm border-b border-white/50 uppercase tracking-wider">
-                                <th class="p-4 font-medium">Athlete Name</th>
-                                <th class="p-4 font-medium">Original Slot</th>
-                                <th class="p-4 font-medium">Reason / Status</th>
-                                <th class="p-4 font-medium text-right">Action</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-white/50 text-sm">
-                            <?php if (!empty($reschedule_queue_rows)): ?>
-                                <?php foreach ($reschedule_queue_rows as $rq): ?>
-                                    <?php
-                                    $rq_reg = (int) ($rq['reg_id'] ?? 0);
-                                    $rq_name = (string) ($rq['full_name'] ?? '');
-                                    $rq_date = trim((string) ($rq['original_appointment_date'] ?? ''));
-                                    $rq_time = trim((string) ($rq['original_appointment_time'] ?? ''));
-                                    $slot_line1 = '—';
-                                    $slot_line2 = '';
-                                    if ($rq_date !== '' && $rq_date !== '0000-00-00') {
-                                        $tsd = strtotime($rq_date);
-                                        if ($tsd) {
-                                            $slot_line1 = date('M j, Y', $tsd);
+                <!-- Reschedule queue (Front desk) -->
+                <div id="frontdeskReschedulePanel"
+                    class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden mt-6 hidden">
+                    <div class="p-6 border-b border-white/50">
+                        <h2 class="text-lg font-bold text-[#0a192f]">🕒 Reschedule Queue</h2>
+                        <p class="text-xs text-slate-500 mt-1">Athletes who missed their slots or were marked
+                            &quot;Late&quot; or &quot;Stopped&quot; by specialists.</p>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr
+                                    class="bg-slate-50/50 text-slate-500 text-xs backdrop-blur-sm border-b border-white/50 uppercase tracking-wider">
+                                    <th class="p-4 font-medium">Athlete Name</th>
+                                    <th class="p-4 font-medium">Original Slot</th>
+                                    <th class="p-4 font-medium">Reason / Status</th>
+                                    <th class="p-4 font-medium text-right">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-white/50 text-sm">
+                                <?php if (!empty($reschedule_queue_rows)): ?>
+                                    <?php foreach ($reschedule_queue_rows as $rq): ?>
+                                        <?php
+                                        $rq_reg = (int) ($rq['reg_id'] ?? 0);
+                                        $rq_name = (string) ($rq['full_name'] ?? '');
+                                        $rq_date = trim((string) ($rq['original_appointment_date'] ?? ''));
+                                        $rq_time = trim((string) ($rq['original_appointment_time'] ?? ''));
+                                        $slot_line1 = '—';
+                                        $slot_line2 = '';
+                                        if ($rq_date !== '' && $rq_date !== '0000-00-00') {
+                                            $tsd = strtotime($rq_date);
+                                            if ($tsd) {
+                                                $slot_line1 = date('M j, Y', $tsd);
+                                            }
                                         }
-                                    }
-                                    if ($rq_time !== '') {
-                                        $t2 = $rq_time;
-                                        if (strlen($t2) === 5) {
-                                            $t2 .= ':00';
+                                        if ($rq_time !== '') {
+                                            $t2 = $rq_time;
+                                            if (strlen($t2) === 5) {
+                                                $t2 .= ':00';
+                                            }
+                                            $base = ($rq_date !== '' && $rq_date !== '0000-00-00') ? ($rq_date . ' ' . $t2) : ('2000-01-01 ' . $t2);
+                                            $tst = strtotime($base);
+                                            if ($tst) {
+                                                $endt = $tst + 3600;
+                                                $slot_line2 = date('g:i A', $tst) . ' – ' . date('g:i A', $endt);
+                                            }
                                         }
-                                        $base = ($rq_date !== '' && $rq_date !== '0000-00-00') ? ($rq_date . ' ' . $t2) : ('2000-01-01 ' . $t2);
-                                        $tst = strtotime($base);
-                                        if ($tst) {
-                                            $endt = $tst + 3600;
-                                            $slot_line2 = date('g:i A', $tst) . ' – ' . date('g:i A', $endt);
+                                        if ($slot_line1 === '—' && $slot_line2 === '' && $rq_time === '') {
+                                            $slot_line1 = 'Not on file';
                                         }
-                                    }
-                                    if ($slot_line1 === '—' && $slot_line2 === '' && $rq_time === '') {
-                                        $slot_line1 = 'Not on file';
-                                    }
-                                    $rq_reason = (string) ($rq['reason'] ?? '');
-                                    $badge_class = 'bg-red-100 text-red-700 border border-red-200';
-                                    $badge_label = 'Late Arrival';
-                                    if ($rq_reason === 'session_stopped') {
-                                        $badge_class = 'bg-orange-100 text-orange-700 border border-orange-200';
-                                        $badge_label = 'Session Stopped';
-                                    }
-                                    ?>
-                                    <tr class="hover:bg-red-50/20 transition" id="reschedule-row-<?php echo (int) $rq_reg; ?>">
-                                        <td class="p-4">
-                                            <div class="font-bold text-[#0a192f]"><?php echo htmlspecialchars($rq_name); ?>
-                                            </div>
-                                            <div class="text-xs text-slate-400">ID: #<?php echo $rq_reg; ?></div>
-                                        </td>
-                                        <td class="p-4 text-slate-600">
-                                            <?php echo htmlspecialchars($slot_line1); ?>
-                                            <?php if ($slot_line2 !== ''): ?>
-                                                <br><span class="text-xs"><?php echo htmlspecialchars($slot_line2); ?></span>
-                                            <?php endif; ?>
-                                        </td>
-                                        <td class="p-4">
-                                            <span
-                                                class="px-2 py-1 rounded text-[10px] font-bold uppercase tracking-wide <?php echo $badge_class; ?>"><?php echo htmlspecialchars($badge_label); ?></span>
-                                        </td>
-                                        <td class="p-4 text-right">
-                                            <div class="inline-flex items-center gap-2">
-                                                <?php
-                                                $staff_id = (int) ($rq['allotted_staff_id'] ?? 0);
-                                                $today_str = date('Y-m-d');
-                                                $default_res_date = $rq_date;
-                                                if ($default_res_date === '' || $default_res_date === '0000-00-00')
-                                                    $default_res_date = $today_str;
-                                                if ($default_res_date < $today_str)
-                                                    $default_res_date = $today_str;
-                                                $default_time_5 = '';
-                                                if ($rq_time !== '' && $rq_time !== '00:00:00') {
-                                                    $default_time_5 = substr($rq_time, 0, 5);
-                                                }
-                                                ?>
-                                                <?php if ($staff_id > 0): ?>
-                                                    <button type="button"
-                                                        class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-xs font-bold shadow-sm transition"
-                                                        onclick='openQuickRescheduleModal(
+                                        $rq_reason = (string) ($rq['reason'] ?? '');
+                                        $badge_class = 'bg-red-100 text-red-700 border border-red-200';
+                                        $badge_label = 'Late Arrival';
+                                        if ($rq_reason === 'session_stopped') {
+                                            $badge_class = 'bg-orange-100 text-orange-700 border border-orange-200';
+                                            $badge_label = 'Session Stopped';
+                                        }
+                                        ?>
+                                        <tr class="hover:bg-red-50/20 transition" id="reschedule-row-<?php echo (int) $rq_reg; ?>">
+                                            <td class="p-4">
+                                                <div class="font-bold text-[#0a192f]"><?php echo htmlspecialchars($rq_name); ?>
+                                                </div>
+                                                <div class="text-xs text-slate-400">ID: #<?php echo $rq_reg; ?></div>
+                                            </td>
+                                            <td class="p-4 text-slate-600">
+                                                <?php echo htmlspecialchars($slot_line1); ?>
+                                                <?php if ($slot_line2 !== ''): ?>
+                                                    <br><span class="text-xs"><?php echo htmlspecialchars($slot_line2); ?></span>
+                                                <?php endif; ?>
+                                            </td>
+                                            <td class="p-4">
+                                                <span
+                                                    class="px-2 py-1 rounded text-[10px] font-bold uppercase tracking-wide <?php echo $badge_class; ?>"><?php echo htmlspecialchars($badge_label); ?></span>
+                                            </td>
+                                            <td class="p-4 text-right">
+                                                <div class="inline-flex items-center gap-2">
+                                                    <?php
+                                                    $staff_id = (int) ($rq['allotted_staff_id'] ?? 0);
+                                                    $today_str = date('Y-m-d');
+                                                    $default_res_date = $rq_date;
+                                                    if ($default_res_date === '' || $default_res_date === '0000-00-00')
+                                                        $default_res_date = $today_str;
+                                                    if ($default_res_date < $today_str)
+                                                        $default_res_date = $today_str;
+                                                    $default_time_5 = '';
+                                                    if ($rq_time !== '' && $rq_time !== '00:00:00') {
+                                                        $default_time_5 = substr($rq_time, 0, 5);
+                                                    }
+                                                    ?>
+                                                    <?php if ($staff_id > 0): ?>
+                                                        <button type="button"
+                                                            class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-xs font-bold shadow-sm transition"
+                                                            onclick='openQuickRescheduleModal(
                                                         <?php echo (int) $rq_reg; ?>,
                                                         <?php echo (int) $staff_id; ?>,
                                                         <?php echo json_encode($default_res_date); ?>,
@@ -1197,160 +1226,160 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                                         <?php echo json_encode($rq_name); ?>,
                                                         <?php echo json_encode($badge_label); ?>
                                                     )'>
-                                                        Reschedule
-                                                    </button>
-                                                <?php else: ?>
-                                                    <button type="button"
-                                                        class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-xs font-bold shadow-sm transition"
-                                                        onclick='openScheduleModal(<?php echo (int) $rq_reg; ?>, <?php echo json_encode($rq_name); ?>)'>
-                                                        Reschedule
-                                                    </button>
-                                                <?php endif; ?>
-                                                <?php if ($can_revoke_stopped_session && $rq_reason === 'session_stopped'): ?>
-                                                    <button type="button"
-                                                        class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-xs font-bold shadow-sm transition"
-                                                        onclick="revokeStoppedSession(<?php echo (int) $rq_reg; ?>, this)">
-                                                        Revoke Stop
-                                                    </button>
-                                                <?php endif; ?>
-                                            </div>
-                                        </td>
+                                                            Reschedule
+                                                        </button>
+                                                    <?php else: ?>
+                                                        <button type="button"
+                                                            class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-xs font-bold shadow-sm transition"
+                                                            onclick='openScheduleModal(<?php echo (int) $rq_reg; ?>, <?php echo json_encode($rq_name); ?>)'>
+                                                            Reschedule
+                                                        </button>
+                                                    <?php endif; ?>
+                                                    <?php if ($can_revoke_stopped_session && $rq_reason === 'session_stopped'): ?>
+                                                        <button type="button"
+                                                            class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-xs font-bold shadow-sm transition"
+                                                            onclick="revokeStoppedSession(<?php echo (int) $rq_reg; ?>, this)">
+                                                            Revoke Stop
+                                                        </button>
+                                                    <?php endif; ?>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                <?php else: ?>
+                                    <tr>
+                                        <td colspan="4" class="p-12 text-center text-slate-400 italic">No pending reschedules
+                                            found.</td>
                                     </tr>
-                                <?php endforeach; ?>
-                            <?php else: ?>
-                                <tr>
-                                    <td colspan="4" class="p-12 text-center text-slate-400 italic">No pending reschedules
-                                        found.</td>
-                                </tr>
-                            <?php endif; ?>
-                        </tbody>
-                    </table>
-                </div>
-                <div class="p-4 bg-slate-50/80 border-t border-white/50">
-                    <p class="text-[10px] text-slate-400 flex items-center gap-1">
-                        <svg class="w-3 h-3 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"
-                            aria-hidden="true">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-                        </svg>
-                        Click <strong>Reschedule</strong> to pick a new date and time slot, then confirm.
-                    </p>
-                </div>
-            </div>
-
-            <!-- Quick Reschedule Modal -->
-            <div id="quickRescheduleModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true"
-                aria-label="Quick reschedule">
-                <div class="flex min-h-full items-center justify-center p-4">
-                    <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm" onclick="closeQuickRescheduleModal()">
+                                <?php endif; ?>
+                            </tbody>
+                        </table>
                     </div>
-                    <div
-                        class="relative bg-white/80 backdrop-blur-2xl border border-white rounded-2xl shadow-xl w-full max-w-md max-h-[90vh] overflow-hidden flex flex-col">
-                        <div class="p-6 border-b border-white/50">
-                            <h3 class="text-xl font-bold">🕒 Reschedule Athlete</h3>
-                            <p id="quickRescheduleAthleteName" class="text-slate-500 text-sm mt-1">—</p>
-                            <p id="quickRescheduleReason" class="text-slate-500 text-xs mt-2">—</p>
+                    <div class="p-4 bg-slate-50/80 border-t border-white/50">
+                        <p class="text-[10px] text-slate-400 flex items-center gap-1">
+                            <svg class="w-3 h-3 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"
+                                aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                    d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                            </svg>
+                            Click <strong>Reschedule</strong> to pick a new date and time slot, then confirm.
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Quick Reschedule Modal -->
+                <div id="quickRescheduleModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true"
+                    aria-label="Quick reschedule">
+                    <div class="flex min-h-full items-center justify-center p-4">
+                        <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm" onclick="closeQuickRescheduleModal()">
                         </div>
-                        <div class="p-6 space-y-4 overflow-y-auto flex-1">
-                            <div class="space-y-1">
-                                <label class="block text-sm font-medium text-slate-500">New date</label>
-                                <input type="date" id="quickResDate"
-                                    class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none" />
+                        <div
+                            class="relative bg-white/80 backdrop-blur-2xl border border-white rounded-2xl shadow-xl w-full max-w-md max-h-[90vh] overflow-hidden flex flex-col">
+                            <div class="p-6 border-b border-white/50">
+                                <h3 class="text-xl font-bold">🕒 Reschedule Athlete</h3>
+                                <p id="quickRescheduleAthleteName" class="text-slate-500 text-sm mt-1">—</p>
+                                <p id="quickRescheduleReason" class="text-slate-500 text-xs mt-2">—</p>
                             </div>
-                            <div class="space-y-2">
-                                <label class="block text-sm font-medium text-slate-500">Available time slots</label>
-                                <div id="quickResSlots"
-                                    class="max-h-56 overflow-y-auto rounded-lg border border-slate-200 bg-white/60 p-3">
-                                    <p class="text-xs text-slate-500">Pick a date to load slots.</p>
+                            <div class="p-6 space-y-4 overflow-y-auto flex-1">
+                                <div class="space-y-1">
+                                    <label class="block text-sm font-medium text-slate-500">New date</label>
+                                    <input type="date" id="quickResDate"
+                                        class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none" />
+                                </div>
+                                <div class="space-y-2">
+                                    <label class="block text-sm font-medium text-slate-500">Available time slots</label>
+                                    <div id="quickResSlots"
+                                        class="max-h-56 overflow-y-auto rounded-lg border border-slate-200 bg-white/60 p-3">
+                                        <p class="text-xs text-slate-500">Pick a date to load slots.</p>
+                                    </div>
                                 </div>
                             </div>
-                        </div>
-                        <div class="p-6 border-t border-white/50 flex justify-end gap-2">
-                            <button type="button" onclick="closeQuickRescheduleModal()"
-                                class="px-4 py-2 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-100 transition">Cancel</button>
-                            <button type="button" id="quickResConfirm" onclick="confirmQuickReschedule()" disabled
-                                class="px-4 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-500 transition disabled:opacity-50 disabled:cursor-not-allowed">
-                                Confirm
-                            </button>
+                            <div class="p-6 border-t border-white/50 flex justify-end gap-2">
+                                <button type="button" onclick="closeQuickRescheduleModal()"
+                                    class="px-4 py-2 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-100 transition">Cancel</button>
+                                <button type="button" id="quickResConfirm" onclick="confirmQuickReschedule()" disabled
+                                    class="px-4 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-500 transition disabled:opacity-50 disabled:cursor-not-allowed">
+                                    Confirm
+                                </button>
+                            </div>
                         </div>
                     </div>
                 </div>
-            </div>
 
-            <!-- Create Group Sessions Modal -->
-            <div id="groupSessionsModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true"
-                aria-label="Create group sessions">
-                <div class="flex min-h-full items-center justify-center p-4">
-                    <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm" onclick="closeGroupSessionsModal()">
-                    </div>
-                    <div
-                        class="relative bg-white/80 backdrop-blur-2xl border border-white rounded-2xl shadow-xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col">
-                        <div class="p-6 border-b border-white/50 flex justify-between items-start gap-3">
-                            <div>
-                                <h3 class="text-xl font-bold">Group Sessions</h3>
-                                <p class="text-slate-500 text-sm mt-1">Select group name, athletes, and a date. Front
-                                    desk will assign the group to one specialist next.</p>
-                            </div>
-                            <button type="button" onclick="closeGroupSessionsModal()"
-                                class="text-slate-500 hover:text-white p-1 rounded">✕</button>
+                <!-- Create Group Sessions Modal -->
+                <div id="groupSessionsModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true"
+                    aria-label="Create group sessions">
+                    <div class="flex min-h-full items-center justify-center p-4">
+                        <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm" onclick="closeGroupSessionsModal()">
                         </div>
-
-                        <div class="p-6 space-y-4 overflow-y-auto flex-1">
-                            <div class="space-y-1">
-                                <label class="block text-sm font-medium text-slate-500 mb-1">Group name</label>
-                                <input id="groupSessionName" type="text"
-                                    class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none"
-                                    placeholder="e.g. Rehab Group A" />
-                            </div>
-                            <div class="space-y-1">
-                                <label class="block text-sm font-medium text-slate-500 mb-1">Date</label>
-                                <input id="groupSessionDate" type="date"
-                                    class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none" />
-                                <p class="text-slate-400 text-xs mt-1">Group session events are scheduled at a fixed
-                                    time slot (10:00 AM) for now.</p>
-                            </div>
-
-                            <div class="space-y-2">
-                                <label class="block text-sm font-medium text-slate-500">Athletes</label>
-                                <input id="groupAthleteSearch" type="text"
-                                    class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none"
-                                    placeholder="Search athlete by name..." />
-                                <div id="groupAthletesList"
-                                    class="max-h-64 overflow-y-auto rounded-lg border border-slate-200 bg-white/60 p-3">
-                                    <?php if ($group_athlete_candidates && $group_athlete_candidates->num_rows > 0): ?>
-                                        <?php while ($a = $group_athlete_candidates->fetch_assoc()): ?>
-                                            <?php $aid = (int) ($a['id'] ?? 0); ?>
-                                            <label
-                                                class="group-athlete-option flex items-center gap-2 text-sm text-slate-700 py-1"
-                                                data-athlete-name="<?php echo htmlspecialchars(strtolower(trim((string) ($a['full_name'] ?? ''))), ENT_QUOTES); ?>">
-                                                <input type="checkbox" name="athlete_ids[]" value="<?php echo (int) $aid; ?>"
-                                                    class="h-4 w-4 rounded border-slate-200" />
-                                                <span
-                                                    class="font-medium group-athlete-name"><?php echo htmlspecialchars($a['full_name'] ?? ''); ?></span>
-                                            </label>
-                                        <?php endwhile; ?>
-                                    <?php else: ?>
-                                        <p class="text-slate-500 text-sm">No athlete candidates found.</p>
-                                    <?php endif; ?>
+                        <div
+                            class="relative bg-white/80 backdrop-blur-2xl border border-white rounded-2xl shadow-xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col">
+                            <div class="p-6 border-b border-white/50 flex justify-between items-start gap-3">
+                                <div>
+                                    <h3 class="text-xl font-bold">Group Sessions</h3>
+                                    <p class="text-slate-500 text-sm mt-1">Select group name, athletes, and a date. Front
+                                        desk will assign the group to one specialist next.</p>
                                 </div>
-                                <p id="groupAthleteSearchEmpty" class="text-slate-500 text-xs hidden">No athletes match
-                                    this search.</p>
-                                <p id="groupAthletesNoneHint" class="text-amber-400 text-xs hidden">Please select at
-                                    least one athlete.</p>
+                                <button type="button" onclick="closeGroupSessionsModal()"
+                                    class="text-slate-500 hover:text-white p-1 rounded">✕</button>
                             </div>
-                        </div>
 
-                        <div class="p-6 border-t border-white/50 flex justify-end gap-2">
-                            <button type="button" onclick="closeGroupSessionsModal()"
-                                class="px-4 py-2 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-100 transition">Cancel</button>
-                            <button type="button" onclick="createGroupSession()"
-                                class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-semibold transition">
-                                Create Group
-                            </button>
+                            <div class="p-6 space-y-4 overflow-y-auto flex-1">
+                                <div class="space-y-1">
+                                    <label class="block text-sm font-medium text-slate-500 mb-1">Group name</label>
+                                    <input id="groupSessionName" type="text"
+                                        class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none"
+                                        placeholder="e.g. Rehab Group A" />
+                                </div>
+                                <div class="space-y-1">
+                                    <label class="block text-sm font-medium text-slate-500 mb-1">Date</label>
+                                    <input id="groupSessionDate" type="date"
+                                        class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none" />
+                                    <p class="text-slate-400 text-xs mt-1">Group session events are scheduled at a fixed
+                                        time slot (10:00 AM) for now.</p>
+                                </div>
+
+                                <div class="space-y-2">
+                                    <label class="block text-sm font-medium text-slate-500">Athletes</label>
+                                    <input id="groupAthleteSearch" type="text"
+                                        class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none"
+                                        placeholder="Search athlete by name..." />
+                                    <div id="groupAthletesList"
+                                        class="max-h-64 overflow-y-auto rounded-lg border border-slate-200 bg-white/60 p-3">
+                                        <?php if ($group_athlete_candidates && $group_athlete_candidates->num_rows > 0): ?>
+                                            <?php while ($a = $group_athlete_candidates->fetch_assoc()): ?>
+                                                <?php $aid = (int) ($a['id'] ?? 0); ?>
+                                                <label
+                                                    class="group-athlete-option flex items-center gap-2 text-sm text-slate-700 py-1"
+                                                    data-athlete-name="<?php echo htmlspecialchars(strtolower(trim((string) ($a['full_name'] ?? ''))), ENT_QUOTES); ?>">
+                                                    <input type="checkbox" name="athlete_ids[]" value="<?php echo (int) $aid; ?>"
+                                                        class="h-4 w-4 rounded border-slate-200" />
+                                                    <span
+                                                        class="font-medium group-athlete-name"><?php echo htmlspecialchars($a['full_name'] ?? ''); ?></span>
+                                                </label>
+                                            <?php endwhile; ?>
+                                        <?php else: ?>
+                                            <p class="text-slate-500 text-sm">No athlete candidates found.</p>
+                                        <?php endif; ?>
+                                    </div>
+                                    <p id="groupAthleteSearchEmpty" class="text-slate-500 text-xs hidden">No athletes match
+                                        this search.</p>
+                                    <p id="groupAthletesNoneHint" class="text-amber-400 text-xs hidden">Please select at
+                                        least one athlete.</p>
+                                </div>
+                            </div>
+
+                            <div class="p-6 border-t border-white/50 flex justify-end gap-2">
+                                <button type="button" onclick="closeGroupSessionsModal()"
+                                    class="px-4 py-2 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-100 transition">Cancel</button>
+                                <button type="button" onclick="createGroupSession()"
+                                    class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-semibold transition">
+                                    Create Group
+                                </button>
+                            </div>
                         </div>
                     </div>
                 </div>
-            </div>
 
             <?php endif; ?>
         </div>
@@ -1569,21 +1598,28 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
 
         <div id="registrationDetailsModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true">
             <div class="flex min-h-full items-center justify-center p-4 text-center sm:p-0">
-                <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm transition-opacity" onclick="closeRegistrationDetailsModal()"></div>
-                <div class="relative transform overflow-hidden rounded-2xl bg-white text-left shadow-xl transition-all sm:my-8 sm:w-full sm:max-w-3xl">
+                <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm transition-opacity"
+                    onclick="closeRegistrationDetailsModal()"></div>
+                <div
+                    class="relative transform overflow-hidden rounded-2xl bg-white text-left shadow-xl transition-all sm:my-8 sm:w-full sm:max-w-3xl">
                     <div class="bg-white px-4 pb-4 pt-5 sm:p-6 sm:pb-4">
                         <div class="sm:flex sm:items-start">
                             <div class="mt-3 text-center sm:ml-4 sm:mt-0 sm:text-left w-full">
                                 <div class="flex justify-between items-center border-b border-slate-100 pb-3 mb-4">
-                                    <h3 class="text-xl font-bold leading-6 text-[#0a192f]" id="regDetailsTitle">Registration Details</h3>
-                                    <button type="button" onclick="closeRegistrationDetailsModal()" class="text-slate-400 hover:text-slate-500">
+                                    <h3 class="text-xl font-bold leading-6 text-[#0a192f]" id="regDetailsTitle">
+                                        Registration Details</h3>
+                                    <button type="button" onclick="closeRegistrationDetailsModal()"
+                                        class="text-slate-400 hover:text-slate-500">
                                         <span class="sr-only">Close</span>
-                                        <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
-                                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                                        <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke-width="1.5"
+                                            stroke="currentColor">
+                                            <path stroke-linecap="round" stroke-linejoin="round"
+                                                d="M6 18L18 6M6 6l12 12" />
                                         </svg>
                                     </button>
                                 </div>
-                                <div id="regDetailsContent" class="mt-2 space-y-6 max-h-[60vh] overflow-y-auto pr-2 custom-scrollbar">
+                                <div id="regDetailsContent"
+                                    class="mt-2 space-y-6 max-h-[60vh] overflow-y-auto pr-2 custom-scrollbar">
                                     <!-- Dynamic Content -->
                                     <div class="animate-pulse flex space-y-4 flex-col">
                                         <div class="h-4 bg-slate-200 rounded w-3/4"></div>
@@ -1595,22 +1631,27 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                         </div>
                     </div>
                     <div class="bg-slate-50 px-4 py-3 sm:flex sm:flex-row-reverse sm:px-6 gap-2">
-                        <button type="button" onclick="closeRegistrationDetailsModal()" class="mt-3 inline-flex w-full justify-center rounded-lg bg-white px-3 py-2 text-sm font-semibold text-slate-900 shadow-sm ring-1 ring-inset ring-slate-300 hover:bg-slate-50 sm:mt-0 sm:w-auto transition">Close</button>
-                        
+                        <button type="button" onclick="closeRegistrationDetailsModal()"
+                            class="mt-3 inline-flex w-full justify-center rounded-lg bg-white px-3 py-2 text-sm font-semibold text-slate-900 shadow-sm ring-1 ring-inset ring-slate-300 hover:bg-slate-50 sm:mt-0 sm:w-auto transition">Close</button>
+
                         <!-- Mark as VIP Button -->
-                        <button type="button" id="markVipBtn" onclick="toggleVipStatus()" class="inline-flex w-full justify-center rounded-lg px-3 py-2 text-sm font-semibold text-white shadow-sm sm:w-auto transition bg-amber-500 hover:bg-amber-600">
+                        <button type="button" id="markVipBtn" onclick="toggleVipStatus()"
+                            class="inline-flex w-full justify-center rounded-lg px-3 py-2 text-sm font-semibold text-white shadow-sm sm:w-auto transition bg-amber-500 hover:bg-amber-600">
                             Mark as VIP
                         </button>
 
                         <!-- Assign Package Section -->
                         <div class="flex flex-col sm:flex-row items-center gap-2 mt-3 sm:mt-0">
-                            <select id="assignPackageSelect" class="block w-full rounded-lg border-0 py-1.5 text-slate-900 shadow-sm ring-1 ring-inset ring-slate-300 focus:ring-2 focus:ring-inset focus:ring-blue-600 sm:text-sm sm:leading-6">
+                            <select id="assignPackageSelect"
+                                class="block w-full rounded-lg border-0 py-1.5 text-slate-900 shadow-sm ring-1 ring-inset ring-slate-300 focus:ring-2 focus:ring-inset focus:ring-blue-600 sm:text-sm sm:leading-6">
                                 <option value="">— Select Package —</option>
                                 <?php foreach ($all_packages as $pkg): ?>
-                                    <option value="<?php echo (int)$pkg['id']; ?>"><?php echo htmlspecialchars($pkg['name']); ?></option>
+                                    <option value="<?php echo (int) $pkg['id']; ?>">
+                                        <?php echo htmlspecialchars($pkg['name']); ?></option>
                                 <?php endforeach; ?>
                             </select>
-                            <button type="button" onclick="assignPackageFromDetails()" class="inline-flex w-full justify-center rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-500 sm:w-auto transition">
+                            <button type="button" onclick="assignPackageFromDetails()"
+                                class="inline-flex w-full justify-center rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-500 sm:w-auto transition">
                                 Assign Package
                             </button>
                         </div>
@@ -3331,7 +3372,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
 
                         modal.classList.remove('hidden');
                         content.innerHTML = '<div class="animate-pulse flex space-y-4 flex-col"><div class="h-4 bg-slate-200 rounded w-3/4"></div><div class="h-4 bg-slate-200 rounded"></div><div class="h-4 bg-slate-200 rounded w-5/6"></div></div>';
-                        
+
                         fetch('ajax_get_registration_details.php?registration_id=' + regId)
                             .then(r => r.json())
                             .then(data => {
@@ -3339,7 +3380,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                     var reg = data.registration;
                                     title.textContent = reg.full_name;
                                     currentRegIsVip = !!reg.is_vip;
-                                    
+
                                     updateVipButtonUI();
 
                                     if (reg.current_package_id) {
@@ -3440,18 +3481,18 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                             headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify({ registration_id: currentRegDetailsId, is_vip: newStatus })
                         })
-                        .then(r => r.json())
-                        .then(data => {
-                            if (data.success) {
-                                currentRegIsVip = newStatus;
-                                updateVipButtonUI();
-                                // Optional: Update the UI in the background table if needed, 
-                                // but a simple reload or just modal update is fine for now.
-                                alert(data.message);
-                            } else {
-                                alert(data.message || 'Operation failed');
-                            }
-                        });
+                            .then(r => r.json())
+                            .then(data => {
+                                if (data.success) {
+                                    currentRegIsVip = newStatus;
+                                    updateVipButtonUI();
+                                    // Optional: Update the UI in the background table if needed, 
+                                    // but a simple reload or just modal update is fine for now.
+                                    alert(data.message);
+                                } else {
+                                    alert(data.message || 'Operation failed');
+                                }
+                            });
                     }
 
                     function assignPackageFromDetails() {
@@ -3472,14 +3513,14 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                 remaining_sessions: 0 // Will be calculated by backend
                             })
                         })
-                        .then(r => r.json())
-                        .then(data => {
-                            if (data.success) {
-                                alert(data.message || 'Package assigned successfully.');
-                            } else {
-                                alert(data.message || 'Failed to assign package.');
-                            }
-                        });
+                            .then(r => r.json())
+                            .then(data => {
+                                if (data.success) {
+                                    alert(data.message || 'Package assigned successfully.');
+                                } else {
+                                    alert(data.message || 'Failed to assign package.');
+                                }
+                            });
                     }
 
                     function refreshWalkinUrgencyUI() {
@@ -3575,10 +3616,10 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
 
                     function renewPackage(regId) {
                         if (!confirm('Are you sure you want to renew this package? A new bill will be created.')) return;
-                        
+
                         var fd = new FormData();
                         fd.append('registration_id', regId);
-                        
+
                         fetch('ajax_renew_package.php', { method: 'POST', body: fd })
                             .then(r => r.json())
                             .then(data => {
@@ -3594,10 +3635,10 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                             });
                     }
 
-                    document.addEventListener('DOMContentLoaded', function() {
+                    document.addEventListener('DOMContentLoaded', function () {
                         var kpiPackages = document.getElementById('kpi-packages-card');
                         if (kpiPackages) {
-                            kpiPackages.addEventListener('click', function() {
+                            kpiPackages.addEventListener('click', function () {
                                 var panel = document.getElementById('packagesPanel');
                                 if (panel) {
                                     panel.classList.toggle('hidden');

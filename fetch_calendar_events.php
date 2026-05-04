@@ -709,16 +709,17 @@ if ($tbl_ar && $tbl_ar->num_rows > 0) {
                 continue;
             }
             
-            $title = '[REQ] ' . ($row['patient_name'] ?: 'Athlete') . ' (' . ($row['department_name'] ?: 'No Dept') . ')';
-            $color = '#f59e0b';
-            
+            $t_start = date('g:i A', strtotime($start_time));
+            $t_end = date('g:i A', strtotime($end_time));
+            $spec_name = $row['specialist_name'] ?: ($row['department_name'] ?: 'Unassigned');
+            $title = ($row['patient_name'] ?: 'Athlete') . ' - ' . $spec_name . ' (' . $t_start . ' - ' . $t_end . ')';
             $events[] = [
                 'id' => 'req-' . $row['id'],
                 'title' => $title,
                 'start' => $start,
                 'end' => $end,
-                'backgroundColor' => $color,
-                'borderColor' => $color,
+                'backgroundColor' => '#059669',
+                'borderColor' => '#047857',
                 'extendedProps' => [
                     'type' => 'appointment_request',
                     'requestId' => (int)$row['id'],

@@ -2,6 +2,7 @@
 require_once __DIR__ . '/includes/session_init.php';
 date_default_timezone_set('Asia/Kolkata');
 require_once __DIR__ . '/includes/national_holidays.php';
+require_once __DIR__ . '/includes/attendance_lunch_helpers.php';
 
 $role = $_SESSION['role'] ?? '';
 $effective = rbac_session_effective_role();
@@ -31,11 +32,53 @@ if (!$tbl || $tbl->num_rows === 0) {
         start_ts DATETIME NULL,
         end_ts DATETIME NULL,
         status ENUM('Present','Absent','On Leave') NOT NULL DEFAULT 'Present',
+        start_type VARCHAR(32) NULL,
+        location VARCHAR(255) NULL,
+        reason TEXT NULL,
+        location_name VARCHAR(255) NULL,
+        lat DECIMAL(10, 8) NULL,
+        lng DECIMAL(11, 8) NULL,
+        accuracy DECIMAL(8, 2) NULL,
+        is_verified TINYINT(1) NOT NULL DEFAULT 0,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         UNIQUE KEY unique_user_date (user_id, attendance_date),
         KEY idx_date (attendance_date),
         KEY idx_role (role)
+    )");
+} else {
+    foreach (['start_type', 'location', 'reason'] as $col) {
+        $cr = $conn->query("SHOW COLUMNS FROM staff_attendance LIKE '" . $conn->real_escape_string($col) . "'");
+        if ($cr && $cr->num_rows > 0) {
+            continue;
+        }
+        if ($col === 'start_type') {
+            $conn->query("ALTER TABLE staff_attendance ADD COLUMN start_type VARCHAR(32) NULL AFTER status");
+        } elseif ($col === 'location') {
+            $conn->query("ALTER TABLE staff_attendance ADD COLUMN location VARCHAR(255) NULL AFTER start_type");
+        } else {
+            $conn->query("ALTER TABLE staff_attendance ADD COLUMN reason TEXT NULL AFTER location");
+        }
+    }
+}
+attendance_geo_ensure_staff_columns($conn);
+
+// Specialist-equivalent users write to specialist_attendance; the hub reads it as the source of truth for those roles.
+$sp_tbl = $conn->query("SHOW TABLES LIKE 'specialist_attendance'");
+if (!$sp_tbl || $sp_tbl->num_rows === 0) {
+    $conn->query("CREATE TABLE specialist_attendance (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        user_id INT NOT NULL,
+        attendance_date DATE NOT NULL,
+        start_type ENUM('in_office', 'out_of_office', 'leave') NOT NULL,
+        start_ts DATETIME NOT NULL,
+        location VARCHAR(255) NULL,
+        reason TEXT NULL,
+        end_ts DATETIME NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY unique_specialist_date (user_id, attendance_date),
+        KEY idx_date (attendance_date)
     )");
 }
 
@@ -68,15 +111,28 @@ if ($hStmt) {
 }
 $list = [];
 $sql = "SELECT u.id AS user_id, u.role, COALESCE(up.full_name, u.full_name, u.username) AS staff_name,
-        sa.attendance_date, sa.start_ts, sa.end_ts, sa.status
+        COALESCE(sa.attendance_date, spa.attendance_date) AS attendance_date,
+        CASE
+            WHEN u.role IN ('Specialist', 'Department Head', 'Centre Head') AND spa.user_id IS NOT NULL THEN spa.start_ts
+            ELSE sa.start_ts
+        END AS start_ts,
+        CASE
+            WHEN u.role IN ('Specialist', 'Department Head', 'Centre Head') AND spa.user_id IS NOT NULL THEN spa.end_ts
+            ELSE sa.end_ts
+        END AS end_ts,
+        CASE
+            WHEN u.role IN ('Specialist', 'Department Head', 'Centre Head') AND spa.user_id IS NOT NULL THEN IF(spa.start_type = 'leave', 'On Leave', 'Present')
+            ELSE sa.status
+        END AS status
         FROM users u
         LEFT JOIN user_profiles up ON up.user_id = u.id
         LEFT JOIN staff_attendance sa ON sa.user_id = u.id AND sa.attendance_date = ?
+        LEFT JOIN specialist_attendance spa ON spa.user_id = u.id AND spa.attendance_date = ?
         WHERE u.role IN ('Specialist', 'Admin', 'IT Support', 'Department Head', 'Frontdesk', 'Super Admin', 'Centre Head')
         ORDER BY FIELD(u.role, 'Super Admin', 'Admin', 'Department Head', 'Frontdesk', 'Centre Head', 'Specialist', 'IT Support'), staff_name";
 $stmt = $conn->prepare($sql);
 if ($stmt) {
-    $stmt->bind_param("s", $date_filter);
+    $stmt->bind_param("ss", $date_filter, $date_filter);
     $stmt->execute();
     $res = $stmt->get_result();
     while ($row = $res->fetch_assoc()) {

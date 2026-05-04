@@ -22,12 +22,19 @@ if ($db->connect_error) {
 $db->set_charset('utf8mb4');
 
 $requests = [];
+$todayCount = 0;
+$pendingCount = 0;
 $tbl = $db->query("SHOW TABLES LIKE 'appointment_requests'");
 if ($tbl && $tbl->num_rows > 0) {
     $hasSessionAllocations = false;
     $saTbl = $db->query("SHOW TABLES LIKE 'session_allocations'");
     if ($saTbl && $saTbl->num_rows > 0) {
         $hasSessionAllocations = true;
+    }
+    $hasAppointments = false;
+    $apTbl = $db->query("SHOW TABLES LIKE 'appointments'");
+    if ($apTbl && $apTbl->num_rows > 0) {
+        $hasAppointments = true;
     }
 
     if ($hasSessionAllocations) {
@@ -66,6 +73,24 @@ if ($tbl && $tbl->num_rows > 0) {
                          )
                    )
                ) AS session_count";
+        $exactSessionDepartmentJoin = "
+        LEFT JOIN session_allocations sa_exact
+          ON sa_exact.registration_id = ar.registration_id
+         AND sa_exact.staff_id = ar.assigned_staff_id
+         AND sa_exact.scheduled_date = ar.requested_date
+         AND TIME(sa_exact.scheduled_time) = TIME(ar.slot_start_time)
+         AND LOWER(COALESCE(sa_exact.status, '')) != 'cancelled'
+         AND sa_exact.id = (
+             SELECT MAX(sa2.id)
+             FROM session_allocations sa2
+             WHERE sa2.registration_id = ar.registration_id
+               AND sa2.staff_id = ar.assigned_staff_id
+               AND sa2.scheduled_date = ar.requested_date
+               AND TIME(sa2.scheduled_time) = TIME(ar.slot_start_time)
+               AND LOWER(COALESCE(sa2.status, '')) != 'cancelled'
+         )
+        LEFT JOIN departments d_session ON d_session.id = sa_exact.department_id";
+        $exactSessionDepartmentName = "d_session.name";
     } else {
         $sessionCountExpr = "
                (
@@ -84,21 +109,54 @@ if ($tbl && $tbl->num_rows > 0) {
                              AND TIME(ar2.slot_start_time) = TIME(ar.slot_start_time)
                              AND ar2.id <= ar.id
                          )
-                     )
+                   )
                ) AS session_count";
+        $exactSessionDepartmentJoin = "";
+        $exactSessionDepartmentName = "''";
+    }
+    if ($hasAppointments) {
+        $exactAppointmentDepartmentJoin = "
+        LEFT JOIN appointments a_exact
+          ON a_exact.registration_id = ar.registration_id
+         AND a_exact.staff_id = ar.assigned_staff_id
+         AND DATE(a_exact.start_time) = ar.requested_date
+         AND TIME(a_exact.start_time) = TIME(ar.slot_start_time)
+         AND a_exact.status != 'Cancelled'
+         AND a_exact.id = (
+             SELECT MAX(a2.id)
+             FROM appointments a2
+             WHERE a2.registration_id = ar.registration_id
+               AND a2.staff_id = ar.assigned_staff_id
+               AND DATE(a2.start_time) = ar.requested_date
+               AND TIME(a2.start_time) = TIME(ar.slot_start_time)
+               AND a2.status != 'Cancelled'
+         )
+        LEFT JOIN departments d_appt ON d_appt.id = a_exact.department_id";
+        $exactAppointmentDepartmentName = "d_appt.name";
+    } else {
+        $exactAppointmentDepartmentJoin = "";
+        $exactAppointmentDepartmentName = "''";
     }
 
     $sql = "
         SELECT ar.id, ar.registration_id, ar.department_id, ar.requested_date, ar.slot_start_time, ar.slot_end_time,
                ar.status, ar.assigned_staff_id, ar.assigned_at, ar.created_at,
                r.full_name AS athlete_name, r.phone AS athlete_phone, r.email AS athlete_email,
-               d.name AS department_name,
+               CASE
+                   WHEN COALESCE($exactAppointmentDepartmentName, '') != '' THEN $exactAppointmentDepartmentName
+                   WHEN COALESCE(d1.name, '') != '' THEN d1.name
+                   WHEN COALESCE($exactSessionDepartmentName, '') != '' THEN $exactSessionDepartmentName
+                   ELSE COALESCE(d1.name, d2.name)
+               END AS department_name,
                s.full_name AS specialist_name,
                $sessionCountExpr
         FROM appointment_requests ar
         INNER JOIN registrations r ON r.id = ar.registration_id
-        LEFT JOIN departments d ON d.id = ar.department_id
+        LEFT JOIN departments d1 ON d1.id = ar.department_id
+        LEFT JOIN departments d2 ON d2.id = r.allotted_department_id
         LEFT JOIN staff s ON s.staff_id = ar.assigned_staff_id
+        $exactAppointmentDepartmentJoin
+        $exactSessionDepartmentJoin
         ORDER BY ar.created_at DESC
     ";
     $res = $db->query($sql);
@@ -106,6 +164,20 @@ if ($tbl && $tbl->num_rows > 0) {
         while ($row = $res->fetch_assoc()) {
             $requests[] = $row;
         }
+    }
+
+    // KPI Fetching
+    $today = date('Y-m-d');
+    $todayCount = 0;
+    $tcRes = $db->query("SELECT COUNT(*) AS total FROM appointment_requests WHERE requested_date = '$today' AND LOWER(COALESCE(status, '')) != 'cancelled'");
+    if ($tcRes) {
+        $todayCount = (int)$tcRes->fetch_assoc()['total'];
+    }
+
+    $pendingCount = 0;
+    $pcRes = $db->query("SELECT COUNT(*) AS total FROM appointment_requests WHERE (status IS NULL OR status = '' OR (LOWER(status) NOT IN ('assigned', 'auto_assigned', 'confirmed', 'scheduled') AND LOWER(status) != 'cancelled'))");
+    if ($pcRes) {
+        $pendingCount = (int)$pcRes->fetch_assoc()['total'];
     }
 }
 
@@ -155,7 +227,35 @@ $db->close();
         </header>
 
         <div class="flex-1 overflow-y-auto p-4 md:p-6">
-            <div class="max-w-7xl mx-auto bg-white/90 border border-white/50 rounded-2xl shadow-sm overflow-hidden">
+            <div class="max-w-7xl mx-auto">
+                <!-- KPI Section -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+                    <div class="bg-white/80 backdrop-blur p-4 rounded-2xl border border-white/50 shadow-sm flex items-center gap-4 group hover:shadow-md transition-all">
+                        <div class="p-3 bg-blue-50 text-blue-600 rounded-xl group-hover:scale-110 transition-transform">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                            </svg>
+                        </div>
+                        <div>
+                            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Today's Bookings</p>
+                            <p class="text-2xl font-black text-[#0a192f]"><?php echo $todayCount; ?></p>
+                        </div>
+                    </div>
+
+                    <div class="bg-white/80 backdrop-blur p-4 rounded-2xl border border-white/50 shadow-sm flex items-center gap-4 group hover:shadow-md transition-all">
+                        <div class="p-3 bg-orange-50 text-orange-500 rounded-xl group-hover:scale-110 transition-transform">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                            </svg>
+                        </div>
+                        <div>
+                            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Pending Assignment</p>
+                            <p class="text-2xl font-black text-[#0a192f]"><?php echo $pendingCount; ?></p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bg-white/90 border border-white/50 rounded-2xl shadow-sm overflow-hidden">
                 <div class="overflow-x-auto">
                     <table class="min-w-full text-left text-sm">
                         <thead class="bg-slate-50 text-slate-600 text-xs uppercase tracking-wider">

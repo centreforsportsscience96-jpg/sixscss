@@ -101,7 +101,7 @@ $internsListHref = $effectiveRole === 'Director' ? 'director_interns.php' : ($ef
                         <button type="button" id="btnActivate" class="bg-green-600 hover:bg-green-500 text-white px-5 py-2 rounded-lg font-medium transition border border-green-500/50">Activate</button>
                     <?php endif; ?>
                 <?php endif; ?>
-                <a href="<?php echo ($role === 'Director') ? 'director_interns.php' : (($role === 'Super Admin') ? 'super_admin_interns.php' : 'specialist_interns.php'); ?>" class="bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 px-5 py-2 rounded-lg font-medium transition">← Back to Interns</a>
+                <a href="<?php echo ($effectiveRole === 'Director') ? 'director_interns.php' : (($effectiveRole === 'Super Admin') ? 'super_admin_interns.php' : 'specialist_interns.php'); ?>" class="bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 px-5 py-2 rounded-lg font-medium transition">← Back to Interns</a>
             </div>
         </div>
 </header>

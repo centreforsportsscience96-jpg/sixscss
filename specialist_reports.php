@@ -106,9 +106,10 @@ if ($staff_id !== null && $staff_id > 0) {
         AND LOWER(TRIM(COALESCE(r.category,''))) != 'intern'
         AND r.allotted_staff_id = " . (int)$staff_id;
     $res = $conn->query("
-        SELECT r.*, s.full_name AS specialist_name, s.department
+        SELECT r.*, s.full_name AS specialist_name, s.department, d_reg.name AS booked_department_name
         FROM registrations r
         LEFT JOIN staff s ON s.staff_id = r.allotted_staff_id
+        LEFT JOIN departments d_reg ON d_reg.id = r.allotted_department_id
         WHERE {$specialist_where}
         ORDER BY r.appointment_date DESC, r.appointment_time DESC, r.reg_date DESC
     ");
@@ -201,24 +202,11 @@ if ($staff_id !== null && $staff_id > 0) {
                                         (string)($row['appointment_date'] ?? ''),
                                         (string)($row['appointment_time'] ?? '')
                                     );
-                                    $session_dept_name = '';
-                                    if ($session_appointment_id > 0) {
-                                        [$resolved_dept_id, $session_dept_name] = dept_session_resolve_department($conn, $reg_id, $session_staff_id, $session_appointment_id);
-                                        $session_assigned_dept_id = (int) $resolved_dept_id;
-                                    }
-                                    if ($session_dept_name === '' && $session_staff_id > 0 && $session_assigned_dept_id > 0 && dept_session_staff_is_mapped_to_department($conn, $session_staff_id, $session_assigned_dept_id)) {
-                                        $dnq = $conn->query('SELECT name FROM departments WHERE id = ' . $session_assigned_dept_id . ' LIMIT 1');
-                                        if ($dnq && ($dnr = $dnq->fetch_assoc())) {
-                                            $session_dept_name = trim((string) ($dnr['name'] ?? ''));
-                                        }
-                                    }
-                                    if ($session_dept_name === '') {
-                                        [$resolved_dept_id, $session_dept_name] = dept_session_resolve_department($conn, $reg_id, $session_staff_id, $session_appointment_id, '', $session_assigned_dept_id);
-                                        if ($session_assigned_dept_id <= 0) {
-                                            $session_assigned_dept_id = (int) $resolved_dept_id;
-                                        }
-                                    }
-                                    $fill_report_url = dept_session_report_url_for_department($reg_id, $session_dept_name, $session_appointment_id, $session_assigned_dept_id, 'dashboard');
+                                    // Source of truth: resolve the department dynamically, prioritizing appointments for the session date
+                                    [$resolved_dept_id, $resolved_dept_name] = dept_session_resolve_department($conn, $reg_id, $session_staff_id, $session_appointment_id, (string)($row['appointment_date'] ?? ''), (int)($row['allotted_department_id'] ?? 0));
+                                    $session_assigned_dept_id = (int) $resolved_dept_id;
+                                    $session_dept_name = $resolved_dept_name;
+                                    $fill_report_url = dept_session_report_url_for_department($conn, $reg_id, $session_dept_name, $session_appointment_id, $session_assigned_dept_id, 'dashboard');
 
                                     $d = trim((string)($row['appointment_date'] ?? ''));
                                     $t = trim((string)($row['appointment_time'] ?? ''));

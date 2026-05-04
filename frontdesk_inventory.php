@@ -288,6 +288,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // CSV Header
         fputcsv($output, ['Serial No', 'Item Name', 'Category', 'Type', 'Total Qty', 'Issued', 'Returned', 'Remaining']);
         
+        $items = [];
+        $res = $conn->query("SELECT * FROM frontdesk_inventory_items ORDER BY name ASC");
+        if ($res) {
+            while ($row = $res->fetch_assoc()) {
+                $items[] = $row;
+            }
+        }
+
         $sn = 1;
         foreach ($items as $it) {
             fputcsv($output, [

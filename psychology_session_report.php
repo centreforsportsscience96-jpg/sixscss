@@ -236,6 +236,181 @@ if (!empty($ath['dob'])) {
         @keyframes fade-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
         .animate-fade-in { animation: fade-in 0.3s ease-out forwards; }
     </style>
+    <style>
+        @media print {
+            @page { size: A4 portrait; margin: 10mm; }
+            body { background: #fff !important; }
+            * {
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+                color-adjust: exact !important;
+            }
+            .no-print, .sidebar, .header, #saveWrap, .btn-danger, .remove-trigger, .psych-section-toggle { display: none !important; }
+            
+            /* Main container */
+            .min-h-svh { padding: 0 !important; }
+            .mx-auto.max-w-7xl { max-width: none !important; margin: 0 !important; padding: 0 !important; }
+            #reportRoot { display: block !important; }
+
+            /* Branding & Title */
+            body::before {
+                content: "PSYCHOLOGY CONSULTATION REPORT";
+                display: block;
+                background: #0f172a;
+                color: #ffffff;
+                padding: 12px;
+                text-align: center;
+                font-size: 1.1rem;
+                text-transform: uppercase;
+                letter-spacing: 1px;
+                margin-bottom: 20px;
+                font-weight: bold;
+            }
+            
+            /* Hide the main heading since we added the title bar above */
+            h1.text-xl, h1.md\:text-3xl { display: none !important; }
+            
+            /* Hide history section */
+            .order-2.lg\:order-1 { display: none !important; }
+            
+            /* Card formatting (acting as tables) */
+            .card-base { 
+                border: 1px solid #cbd5e1 !important; 
+                border-radius: 0 !important; 
+                box-shadow: none !important; 
+                margin-bottom: 15px !important; 
+                padding: 0 !important; 
+                break-inside: avoid;
+            }
+            .card-title {
+                background: #f1f5f9 !important;
+                color: #334155 !important;
+                padding: 10px !important;
+                margin: 0 !important;
+                border-bottom: 1px solid #cbd5e1 !important;
+                font-size: 0.85rem !important;
+                text-transform: uppercase !important;
+            }
+            
+            /* Sub-sections */
+            .sub-section-header {
+                background: #f8fafc !important;
+                border-top: 1px solid #cbd5e1;
+                border-bottom: 1px solid #cbd5e1;
+                padding: 8px !important;
+                margin: 0 !important;
+                border-radius: 0 !important;
+            }
+            .sub-section-header h3 {
+                font-size: 0.75rem !important;
+            }
+            
+            /* Grid Layout adjustments for Print */
+            .grid { display: flex; flex-wrap: wrap; gap: 0 !important; }
+            .grid > div { 
+                border-bottom: 1px solid #cbd5e1; 
+                padding: 8px 10px !important; 
+                flex: 1 1 50%; 
+                box-sizing: border-box; 
+                display: flex;
+                align-items: center;
+            }
+            .grid > div:nth-child(even) { border-left: 1px solid #cbd5e1; }
+            .grid > div:last-child { border-bottom: none !important; }
+            .grid > div:nth-last-child(2):nth-child(odd) { border-bottom: none !important; } /* If odd number, fix bottom borders */
+            
+            /* Linear layout rows (for sub sections) */
+            .space-y-2 > div.flex {
+                padding: 8px 10px !important;
+                border-bottom: 1px solid #cbd5e1 !important;
+                margin: 0 !important;
+            }
+            .space-y-2 > div.flex:last-child { border-bottom: none !important; }
+            
+            /* Labels and text */
+            .form-label, .text-sm.font-medium {
+                font-weight: bold !important;
+                color: #475569 !important;
+                font-size: 0.75rem !important;
+                margin: 0 !important;
+                width: 40%;
+                flex-shrink: 0;
+            }
+            
+            /* Inputs / Textareas / Selects */
+            .input-base, .select-base, .textarea-base, .w-24, input[type="text"], input[type="number"] {
+                border: none !important;
+                background: transparent !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                resize: none !important;
+                appearance: none !important;
+                -webkit-appearance: none !important;
+                color: #0f172a !important;
+                font-weight: 700 !important;
+                font-size: 0.85rem !important;
+                box-shadow: none !important;
+                width: auto !important;
+                flex-grow: 1;
+            }
+            
+            /* Hide placeholders */
+            .input-base::-webkit-input-placeholder, textarea::-webkit-input-placeholder { color: transparent !important; }
+            .input-base:-moz-placeholder, textarea:-moz-placeholder { color: transparent !important; }
+            .input-base::-moz-placeholder, textarea::-moz-placeholder { color: transparent !important; }
+            .input-base:-ms-input-placeholder, textarea:-ms-input-placeholder { color: transparent !important; }
+            
+            /* Specific textareas */
+            textarea {
+                padding: 10px !important;
+                min-height: 40px !important;
+                width: 100% !important;
+            }
+            
+            /* Section padding fixes */
+            #section-history > .grid, #section-social > .grid { margin-bottom: 0 !important; }
+            #section-history .space-y-4 { padding: 10px !important; }
+            #section-stressors { padding-bottom: 10px !important; }
+            #section-stressors > .grid { padding: 10px; border-bottom: 1px solid #cbd5e1; }
+            #section-stressors > .grid > div { border: none !important; padding: 4px 0 !important; }
+            
+            /* Signature section */
+            #section-signature .max-w-md {
+                display: flex;
+                padding: 15px;
+                align-items: center;
+                gap: 10px;
+            }
+            
+            /* Checkboxes */
+            input[type="checkbox"] {
+                appearance: none;
+                display: none;
+            }
+            input[type="checkbox"]:checked::before {
+                content: "☑";
+                display: inline-block;
+                color: #0f172a;
+                font-size: 1.2rem;
+                line-height: 1;
+                margin-right: 5px;
+            }
+            input[type="checkbox"]:not(:checked)::before {
+                content: "☐";
+                display: inline-block;
+                color: #475569;
+                font-size: 1.2rem;
+                line-height: 1;
+                margin-right: 5px;
+            }
+            
+            /* Force borders on card base */
+            .border-t-4 { border-top-width: 1px !important; border-top-color: #cbd5e1 !important; }
+            
+            /* Hidden sections */
+            .hidden { display: none !important; }
+        }
+    </style>
 </head>
 <body class="bg-slate-50 antialiased text-slate-900">
 <div class="min-h-svh px-6 py-10 print:px-4 print:py-4">
@@ -251,7 +426,10 @@ if (!empty($ath['dob'])) {
                 <?php elseif ($selected_report !== null && $can_edit_selected): ?>
                     <span class="text-[10px] font-semibold px-3 py-2 rounded-xl bg-emerald-100 text-emerald-700 border border-emerald-300">Edit mode</span>
                 <?php endif; ?>
-                <a href="<?php echo htmlspecialchars($back_url, ENT_QUOTES, 'UTF-8'); ?>" class="w-full sm:w-auto text-center px-4 py-2 rounded-xl border border-slate-300 bg-white text-sm font-semibold hover:bg-slate-50 shadow-sm">Back</a>
+                <?php if ($selected_report !== null): ?>
+                    <button type="button" onclick="window.print()" class="w-full sm:w-auto px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-sm font-bold no-print"><i class="fas fa-print mr-1"></i> Print</button>
+                <?php endif; ?>
+                <a href="<?php echo htmlspecialchars($back_url, ENT_QUOTES, 'UTF-8'); ?>" class="w-full sm:w-auto text-center px-4 py-2 rounded-xl border border-slate-300 bg-white text-sm font-semibold hover:bg-slate-50 shadow-sm no-print">Back</a>
             </div>
         </div>
 
@@ -537,7 +715,7 @@ if (!empty($ath['dob'])) {
 
                         <div id="section-signature" class="card-base">
                             <h2 class="card-title">Signature <button type="button" class="btn-danger remove-trigger" data-target="section-signature"><i class="fas fa-times-circle"></i></button></h2>
-                            <div class="max-w-md"><label class="block text-sm font-semibold text-slate-700 mb-2">Psychologist Name</label><input type="text" class="input-base font-medium" placeholder="Enter Psychologist Name"></div>
+                            <div class="max-w-md"><label class="block text-sm font-semibold text-slate-700 mb-2">Psychologist Name</label><input type="text" class="input-base font-medium" placeholder="Enter Psychologist Name" value="<?php echo htmlspecialchars($spec_name, ENT_QUOTES, 'UTF-8'); ?>"></div>
                         </div>
                 </div>
                 <div id="saveWrap" class="flex items-center justify-end pt-4 pb-10 no-print">

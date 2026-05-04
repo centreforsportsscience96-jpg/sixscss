@@ -94,8 +94,10 @@
             timelineWrap.innerHTML = tl.map(function(r) {
                 var ts = r.timestamp ? String(r.timestamp).replace('T', ' ') : '—';
                 var dev = r.device_tag ? ('<span class="ml-2 px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-bold">' + esc(r.device_tag) + '</span>') : '';
+                var locName = r.location_name ? ('<div class="text-[11px] font-bold text-emerald-700 mt-1">' + esc(r.location_name) + '</div>') : '';
+                var geoBadge = r.is_verified === 1 ? '<span class="ml-2 px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-bold">Verified</span>' : (r.lat !== null && r.lng !== null ? '<span class="ml-2 px-2 py-0.5 rounded bg-red-50 text-red-700 text-[10px] font-bold">Outside geofence</span>' : '');
                 return '<div class="flex items-start justify-between gap-3 border-b border-slate-100 pb-2">' +
-                    '<div><span class="font-bold text-slate-800">' + esc(r.kind || '-') + '</span> <span class="text-slate-700">' + esc(ts) + '</span>' + dev + '</div>' +
+                    '<div><span class="font-bold text-slate-800">' + esc(r.kind || '-') + '</span> <span class="text-slate-700">' + esc(ts) + '</span>' + dev + geoBadge + locName + '</div>' +
                     '<div class="text-right text-xs text-slate-500">' + esc(r.location || '') + '</div>' +
                 '</div>';
             }).join('');

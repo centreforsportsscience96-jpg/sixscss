@@ -79,17 +79,13 @@ if (!$specialist) {
 
 $staff_id = (int)($specialist['staff_id'] ?? 0);
 $dept_name = strtolower(trim((string)($specialist['dept_name'] ?? '')));
-$is_snc = (
+$is_snc_profile = (
     strpos($dept_name, 'strength') !== false
     || strpos($dept_name, 'conditioning') !== false
     || strpos($dept_name, 's&c') !== false
     || strpos($dept_name, 'snc') !== false
     || $dept_name === 's and c'
 );
-if (!$is_snc) {
-    $conn->close();
-    snc_json(['ok' => false, 'message' => 'Only Strength & Conditioning specialists can submit this report.']);
-}
 
 // Registration must be actively allotted to this specialist.
 $rq = $conn->prepare("SELECT id, appointment_date, appointment_time FROM registrations WHERE id = ? AND allotted_staff_id = ? AND COALESCE(appointment_status,'') IN ('Allotted','Extended') LIMIT 1");
@@ -113,6 +109,17 @@ if ($appointment_id <= 0) {
         }
         $aq->close();
     }
+}
+
+[$session_department_id, $session_department_name] = dept_session_resolve_department($conn, $registration_id, $staff_id, $appointment_id, '', 0);
+$is_snc_session = $session_department_name !== '' && dept_session_kind_matches_name('snc', $session_department_name);
+if (!$is_snc_profile && !$is_snc_session) {
+    $conn->close();
+    snc_json(['ok' => false, 'message' => 'Only Strength & Conditioning sessions can submit this report.']);
+}
+if ($session_department_id > 0 && !$is_snc_session) {
+    $conn->close();
+    snc_json(['ok' => false, 'message' => 'This active session is not assigned under Strength & Conditioning.']);
 }
 
 // Ensure report table exists (safe migration).

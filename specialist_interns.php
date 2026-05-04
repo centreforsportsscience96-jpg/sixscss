@@ -231,6 +231,12 @@ if ($st_pre) {
 $assessment_pre = [];
 $assessment_weekly_done = []; // registration_id => ['Sports Science', 'Sports Physio', ...]
 $assessment_final = [];
+$weekly_buttons = [
+    'weekly_1' => 'Sports Science',
+    'weekly_2' => 'Sports Physio',
+    'weekly_3' => 'Clinical Physio',
+    'weekly_4' => 'Strength & Cond.',
+];
 $weekly_type_labels = [
     'specialist_sports_science_weekly_eval' => 'Sports Science',
     'specialist_sports_physio_weekly_eval'  => 'Sports Physio',
@@ -447,12 +453,6 @@ $conn->close();
                                         <?php
                                         $rid = (int)$row['registration_id'];
                                         $weekly_done = $assessment_weekly_done[$rid] ?? [];
-                                        $weekly_buttons = [
-                                            'weekly_1' => 'Sports Science',
-                                            'weekly_2' => 'Sports Physio',
-                                            'weekly_3' => 'Clinical Physio',
-                                            'weekly_4' => 'Strength & Cond.',
-                                        ];
                                         ?>
                                         <div class="flex flex-wrap gap-2 justify-end">
                                             <?php foreach ($weekly_buttons as $wtype => $wlabel):

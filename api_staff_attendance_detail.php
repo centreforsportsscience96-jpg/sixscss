@@ -25,6 +25,97 @@ if ($conn->connect_error) {
 }
 $conn->set_charset('utf8mb4');
 $conn->query("SET time_zone = '+05:30'");
+require_once __DIR__ . '/includes/attendance_lunch_helpers.php';
+$staff_attendance_tbl = $conn->query("SHOW TABLES LIKE 'staff_attendance'");
+if ($staff_attendance_tbl && $staff_attendance_tbl->num_rows > 0) {
+    foreach (['start_type', 'location', 'reason'] as $col) {
+        $cr = $conn->query("SHOW COLUMNS FROM staff_attendance LIKE '" . $conn->real_escape_string($col) . "'");
+        if ($cr && $cr->num_rows > 0) {
+            continue;
+        }
+        if ($col === 'start_type') {
+            $conn->query("ALTER TABLE staff_attendance ADD COLUMN start_type VARCHAR(32) NULL AFTER status");
+        } elseif ($col === 'location') {
+            $conn->query("ALTER TABLE staff_attendance ADD COLUMN location VARCHAR(255) NULL AFTER start_type");
+        } else {
+            $conn->query("ALTER TABLE staff_attendance ADD COLUMN reason TEXT NULL AFTER location");
+        }
+    }
+    attendance_geo_ensure_staff_columns($conn);
+}
+
+function attendance_detail_reverse_geocode(?float $lat, ?float $lng): array
+{
+    static $cache = [];
+    if ($lat === null || $lng === null) {
+        return ['label' => '', 'source' => ''];
+    }
+
+    $key = sprintf('%.8f,%.8f', $lat, $lng);
+    if (isset($cache[$key])) {
+        return $cache[$key];
+    }
+
+    $fallback = [
+        'label' => sprintf('%.5f, %.5f', $lat, $lng),
+        'source' => 'coordinates',
+    ];
+
+    $url = 'https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=' . rawurlencode((string)$lat) . '&lon=' . rawurlencode((string)$lng) . '&zoom=18&addressdetails=1';
+    $json = false;
+    if (function_exists('curl_init')) {
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_CONNECTTIMEOUT => 3,
+            CURLOPT_TIMEOUT => 5,
+            CURLOPT_HTTPHEADER => [
+                'Accept: application/json',
+                'User-Agent: SportsScienceEngine/1.0 (+https://ilitmysport.com)',
+            ],
+        ]);
+        $body = curl_exec($ch);
+        $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+        if ($body !== false && $code >= 200 && $code < 300) {
+            $json = json_decode($body, true);
+        }
+    } else {
+        $context = stream_context_create([
+            'http' => [
+                'method' => 'GET',
+                'header' => "Accept: application/json\r\nUser-Agent: SportsScienceEngine/1.0 (+https://ilitmysport.com)\r\n",
+                'timeout' => 5,
+            ],
+        ]);
+        $body = @file_get_contents($url, false, $context);
+        if ($body !== false) {
+            $json = json_decode($body, true);
+        }
+    }
+
+    if (is_array($json)) {
+        $display = trim((string)($json['display_name'] ?? ''));
+        if ($display !== '') {
+            $cache[$key] = ['label' => $display, 'source' => 'reverse_geocode'];
+            return $cache[$key];
+        }
+        $addr = $json['address'] ?? [];
+        if (is_array($addr)) {
+            $parts = [];
+            foreach (['road', 'neighbourhood', 'suburb', 'city_district', 'city', 'town', 'village', 'state'] as $field) {
+                if (!empty($addr[$field])) $parts[] = (string)$addr[$field];
+            }
+            if (!empty($parts)) {
+                $cache[$key] = ['label' => implode(', ', array_unique($parts)), 'source' => 'reverse_geocode'];
+                return $cache[$key];
+            }
+        }
+    }
+
+    $cache[$key] = $fallback;
+    return $cache[$key];
+}
 
 $staff = null;
 $u = $conn->prepare("SELECT id, role, COALESCE(NULLIF(TRIM(full_name), ''), username) AS staff_name FROM users WHERE id = ? LIMIT 1");
@@ -44,7 +135,7 @@ $timeline = [];
 $presence_minutes = 0;
 $has_log = $conn->query("SHOW TABLES LIKE 'staff_attendance_log'");
 if ($has_log && $has_log->num_rows > 0) {
-    $lg = $conn->prepare("SELECT logged_at, action, COALESCE(location,'') AS location, COALESCE(reason,'') AS reason FROM staff_attendance_log WHERE user_id = ? AND attendance_date = ? ORDER BY logged_at ASC");
+    $lg = $conn->prepare("SELECT logged_at, action, COALESCE(location,'') AS location, COALESCE(reason,'') AS reason, COALESCE(location_name,'') AS location_name, lat, lng, accuracy, is_verified FROM staff_attendance_log WHERE user_id = ? AND attendance_date = ? ORDER BY logged_at ASC");
     if ($lg) {
         $lg->bind_param('is', $user_id, $date);
         $lg->execute();
@@ -58,6 +149,14 @@ if ($has_log && $has_log->num_rows > 0) {
                 $kind = 'OUT';
             }
             $location = trim((string)($row['location'] ?? ''));
+            $stored_name = trim((string)($row['location_name'] ?? ''));
+            $lat = is_numeric($row['lat'] ?? null) ? (float)$row['lat'] : null;
+            $lng = is_numeric($row['lng'] ?? null) ? (float)$row['lng'] : null;
+            $resolved = attendance_detail_reverse_geocode($lat, $lng);
+            $location_name = trim((string)($resolved['label'] ?? ''));
+            if ($location_name === '') {
+                $location_name = $stored_name;
+            }
             $device = '';
             if ($location !== '') {
                 $device = stripos($location, 'kanteerva') !== false ? 'Front Desk Terminal' : 'Mobile / Field';
@@ -67,6 +166,11 @@ if ($has_log && $has_log->num_rows > 0) {
                 'timestamp' => (string)($row['logged_at'] ?? ''),
                 'action' => $action,
                 'location' => $location,
+                'location_name' => $location_name,
+                'lat' => $lat,
+                'lng' => $lng,
+                'accuracy' => is_numeric($row['accuracy'] ?? null) ? (float)$row['accuracy'] : null,
+                'is_verified' => (int)($row['is_verified'] ?? 0),
                 'reason' => (string)($row['reason'] ?? ''),
                 'device_tag' => $device,
             ];
@@ -76,7 +180,7 @@ if ($has_log && $has_log->num_rows > 0) {
 }
 
 if (empty($timeline)) {
-    $sa = $conn->prepare("SELECT start_ts, end_ts, COALESCE(location,'') AS location, COALESCE(reason,'') AS reason FROM staff_attendance WHERE user_id = ? AND attendance_date = ? LIMIT 1");
+    $sa = $conn->prepare("SELECT start_ts, end_ts, COALESCE(location,'') AS location, COALESCE(reason,'') AS reason, COALESCE(location_name,'') AS location_name, lat, lng, accuracy, is_verified FROM staff_attendance WHERE user_id = ? AND attendance_date = ? LIMIT 1");
     if ($sa) {
         $sa->bind_param('is', $user_id, $date);
         $sa->execute();
@@ -84,6 +188,14 @@ if (empty($timeline)) {
         $sa->close();
         if ($row) {
             $location = trim((string)($row['location'] ?? ''));
+            $stored_name = trim((string)($row['location_name'] ?? ''));
+            $lat = is_numeric($row['lat'] ?? null) ? (float)$row['lat'] : null;
+            $lng = is_numeric($row['lng'] ?? null) ? (float)$row['lng'] : null;
+            $resolved = attendance_detail_reverse_geocode($lat, $lng);
+            $location_name = trim((string)($resolved['label'] ?? ''));
+            if ($location_name === '') {
+                $location_name = $stored_name;
+            }
             $device = $location !== '' ? (stripos($location, 'kanteerva') !== false ? 'Front Desk Terminal' : 'Mobile / Field') : '';
             if (!empty($row['start_ts'])) {
                 $timeline[] = [
@@ -91,6 +203,11 @@ if (empty($timeline)) {
                     'timestamp' => (string)$row['start_ts'],
                     'action' => 'start_in_office',
                     'location' => $location,
+                    'location_name' => $location_name,
+                    'lat' => $lat,
+                    'lng' => $lng,
+                    'accuracy' => is_numeric($row['accuracy'] ?? null) ? (float)$row['accuracy'] : null,
+                    'is_verified' => (int)($row['is_verified'] ?? 0),
                     'reason' => (string)($row['reason'] ?? ''),
                     'device_tag' => $device,
                 ];
@@ -101,6 +218,11 @@ if (empty($timeline)) {
                     'timestamp' => (string)$row['end_ts'],
                     'action' => 'end_of_day',
                     'location' => '',
+                    'location_name' => '',
+                    'lat' => null,
+                    'lng' => null,
+                    'accuracy' => null,
+                    'is_verified' => 0,
                     'reason' => '',
                     'device_tag' => '',
                 ];
@@ -192,12 +314,15 @@ if ($is_present_day) {
     $leave_status = 'Unexcused Absence / No-Show';
 }
 $is_holiday = false;
-$h = $conn->prepare("SELECT 1 FROM staff_holidays WHERE holiday_date = ? LIMIT 1");
-if ($h) {
-    $h->bind_param('s', $date);
-    $h->execute();
-    $is_holiday = (bool)$h->get_result()->fetch_assoc();
-    $h->close();
+$holiday_tbl = $conn->query("SHOW TABLES LIKE 'staff_holidays'");
+if ($holiday_tbl && $holiday_tbl->num_rows > 0) {
+    $h = $conn->prepare("SELECT 1 FROM staff_holidays WHERE holiday_date = ? LIMIT 1");
+    if ($h) {
+        $h->bind_param('s', $date);
+        $h->execute();
+        $is_holiday = (bool)$h->get_result()->fetch_assoc();
+        $h->close();
+    }
 }
 if ($is_holiday) {
     $leave_status = 'Holiday';

@@ -96,12 +96,18 @@ if (!$req || $req->num_rows === 0) {
     exit;
 }
 $row = $req->fetch_assoc();
+$request_department_id = (int)($row['department_id'] ?? 0);
 if (!in_array(strtolower(trim((string) ($row['status'] ?? ''))), ['pending', 'auto_assigned'], true)) {
     $conn->close();
     echo json_encode(['ok' => false, 'message' => 'Request already assigned or cancelled']);
     exit;
 }
-if ((int)$row['department_id'] !== $hod_dept_id && !($my_staff_id > 0 && $req_assigned_staff_id === $my_staff_id)) {
+if ($request_department_id <= 0) {
+    $conn->close();
+    echo json_encode(['ok' => false, 'message' => 'Request department is missing']);
+    exit;
+}
+if ($request_department_id !== $hod_dept_id && !($my_staff_id > 0 && $req_assigned_staff_id === $my_staff_id)) {
     $conn->close();
     echo json_encode(['ok' => false, 'message' => 'This request is not for your department']);
     exit;
@@ -122,10 +128,10 @@ if (!$staff_row || $staff_row->num_rows === 0) {
 $s = $staff_row->fetch_assoc();
 $target_user_id = (int)($s['user_id'] ?? 0);
 $is_in_dept = false;
-if ((int)($s['department_id'] ?? 0) === $hod_dept_id) {
+if ((int)($s['department_id'] ?? 0) === $request_department_id) {
     $is_in_dept = true;
 } else if ($target_user_id > 0) {
-    $map_chk = $conn->query("SELECT 1 FROM user_department_mapping WHERE user_id = $target_user_id AND department_id = $hod_dept_id LIMIT 1");
+    $map_chk = $conn->query("SELECT 1 FROM user_department_mapping WHERE user_id = $target_user_id AND department_id = $request_department_id LIMIT 1");
     if ($map_chk && $map_chk->num_rows > 0) {
         $is_in_dept = true;
     }
@@ -159,17 +165,18 @@ try {
     $upd1->execute();
     $upd1->close();
 
-    foreach (['appointment_status', 'allotted_staff_id', 'appointment_date', 'appointment_time'] as $c) {
+    foreach (['appointment_status', 'allotted_staff_id', 'allotted_department_id', 'appointment_date', 'appointment_time'] as $c) {
         $r = $conn->query("SHOW COLUMNS FROM registrations LIKE '$c'");
         if (!$r || $r->num_rows === 0) {
             if ($c === 'appointment_status') $conn->query("ALTER TABLE registrations ADD COLUMN appointment_status VARCHAR(50) NULL DEFAULT NULL");
             if ($c === 'allotted_staff_id') $conn->query("ALTER TABLE registrations ADD COLUMN allotted_staff_id INT NULL DEFAULT NULL");
+            if ($c === 'allotted_department_id') $conn->query("ALTER TABLE registrations ADD COLUMN allotted_department_id INT NULL DEFAULT NULL");
             if ($c === 'appointment_date') $conn->query("ALTER TABLE registrations ADD COLUMN appointment_date DATE NULL DEFAULT NULL");
             if ($c === 'appointment_time') $conn->query("ALTER TABLE registrations ADD COLUMN appointment_time TIME NULL DEFAULT NULL");
         }
     }
     $upd2 = $conn->prepare("UPDATE registrations SET allotted_staff_id = ?, allotted_department_id = ?, appointment_status = 'Allotted', appointment_date = ?, appointment_time = ?, referred_to_department_id = NULL WHERE id = ?");
-    $upd2->bind_param("iissi", $staff_id, $hod_dept_id, $appointment_date, $appointment_time, $registration_id);
+    $upd2->bind_param("iissi", $staff_id, $request_department_id, $appointment_date, $appointment_time, $registration_id);
     $upd2->execute();
     $upd2->close();
 
@@ -196,7 +203,7 @@ try {
         if (preg_match('/^(\d{1,2}):(\d{2})/', $norm_time, $m)) {
             $norm_time = sprintf('%02d:%02d:00', (int)$m[1], (int)$m[2]);
         }
-        $ins->bind_param("iiiss", $registration_id, $staff_id, $hod_dept_id, $norm_date, $norm_time);
+        $ins->bind_param("iiiss", $registration_id, $staff_id, $request_department_id, $norm_date, $norm_time);
         $ins->execute();
         $ins->close();
     }
