@@ -170,6 +170,7 @@ function project_module_ensure_schema(PDO $pdo): void
     project_module_ensure_project_subgroup_columns($pdo);
     project_module_ensure_testing_param_columns($pdo);
     project_module_ensure_athlete_status_columns($pdo);
+    project_module_ensure_staffing_columns($pdo);
     project_module_sync_project_compat_table($pdo);
 
     $ensured = true;
@@ -203,6 +204,20 @@ function project_module_ensure_athlete_status_columns(PDO $pdo): void
         $pdo->exec("CREATE UNIQUE INDEX uk_project_athlete_id ON athlete_status(project_id, athlete_id_code)");
     } catch (Throwable $e) {
         // Already exists
+    }
+}
+
+function project_module_ensure_staffing_columns(PDO $pdo): void
+{
+    if (!project_module_column_exists($pdo, 'project_staffing', 'project_id')) {
+        $pdo->exec("ALTER TABLE project_staffing ADD COLUMN project_id INT NULL AFTER id, ADD INDEX idx_project_staffing_project (project_id)");
+    }
+
+    $stmt = $pdo->prepare("SHOW COLUMNS FROM project_staffing LIKE 'subgroup_id'");
+    $stmt->execute();
+    $col = $stmt->fetch();
+    if ($col && ($col['Null'] ?? 'NO') === 'NO') {
+        $pdo->exec("ALTER TABLE project_staffing MODIFY subgroup_id INT NULL");
     }
 }
 
@@ -646,13 +661,19 @@ function project_module_is_assigned_specialist(PDO $pdo, int $userId): bool
 
 function project_module_fetch_specialist_assignments(PDO $pdo, int $userId): array
 {
+    // Fetch all 3rd-level feeder groups where the user is assigned either directly to the subgroup 
+    // OR assigned to the project itself.
     $stmt = $pdo->prepare(
-        'SELECT ps.subgroup_id, ps.staffing_role, s.subgroup_name, s.project_id, p.project_name, p.project_code
-         FROM project_staffing ps
-         INNER JOIN project_subgroups s ON s.id = ps.subgroup_id
+        "SELECT s.id AS subgroup_id, 
+                COALESCE(ps.staffing_role, 'Specialist') AS staffing_role, 
+                s.subgroup_name, s.project_id, p.project_name, p.project_code
+         FROM project_subgroups s
          INNER JOIN projects p ON p.id = s.project_id
-         WHERE ps.user_id = :user_id
-         ORDER BY p.project_name ASC, s.subgroup_name ASC'
+         LEFT JOIN project_staffing ps ON ps.subgroup_id = s.id AND ps.user_id = :user_id
+         LEFT JOIN project_staffing pps ON pps.project_id = s.project_id AND pps.subgroup_id IS NULL AND pps.user_id = :user_id
+         WHERE s.is_feeder_level = 1
+           AND (ps.id IS NOT NULL OR pps.id IS NOT NULL)
+         ORDER BY p.project_name ASC, s.subgroup_name ASC"
     );
     $stmt->execute(['user_id' => $userId]);
     return $stmt->fetchAll();

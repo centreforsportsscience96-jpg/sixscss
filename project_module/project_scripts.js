@@ -931,6 +931,87 @@
         }
     }
 
+    function bindResourcesTab(container) {
+        if (!container || container.dataset.pjBound === '1') return;
+        container.dataset.pjBound = '1';
+
+        var projectSelect = container.querySelector('select[name="project_id"]');
+        var specialistBudget = container.querySelector('input[name="specialist_budget"]');
+        var internBudget = container.querySelector('input[name="intern_budget"]');
+        var selectionsContainer = container.querySelector('#pj-specialist-selections-container');
+        var dropdownsWrap = container.querySelector('#pj-specialist-dropdowns');
+        var sourceSelect = container.querySelector('#pj-specialist-source');
+        var form = container.querySelector('form');
+        var endpoint = form ? form.getAttribute('data-endpoint') : 'pl_handler.php';
+
+        var currentSpecialistIds = [];
+
+        function renderDropdowns() {
+            var count = parseInt(specialistBudget.value, 10) || 0;
+            if (count <= 0) {
+                selectionsContainer.style.display = 'none';
+                dropdownsWrap.innerHTML = '';
+                return;
+            }
+
+            selectionsContainer.style.display = 'block';
+            dropdownsWrap.innerHTML = '';
+
+            for (var i = 0; i < count; i++) {
+                var label = document.createElement('label');
+                label.innerHTML = `<span>Specialist ${i + 1}</span>`;
+                var select = sourceSelect.cloneNode(true);
+                select.removeAttribute('id');
+                select.removeAttribute('hidden');
+                select.name = 'specialist_ids[]';
+                select.classList.add('pj-input');
+                select.required = true;
+
+                if (currentSpecialistIds[i]) {
+                    select.value = currentSpecialistIds[i];
+                }
+
+                label.appendChild(select);
+                dropdownsWrap.appendChild(label);
+            }
+        }
+
+        specialistBudget.addEventListener('input', function () {
+            // Preserve current selections if possible
+            var selects = dropdownsWrap.querySelectorAll('select');
+            currentSpecialistIds = Array.prototype.map.call(selects, s => s.value);
+            renderDropdowns();
+        });
+
+        projectSelect.addEventListener('change', async function () {
+            var projectId = projectSelect.value;
+            if (!projectId) {
+                specialistBudget.value = '';
+                internBudget.value = '';
+                currentSpecialistIds = [];
+                renderDropdowns();
+                return;
+            }
+
+            try {
+                var resp = await fetch(endpoint + (endpoint.indexOf('?') === -1 ? '?' : '&') + 'action=get_project_resources&project_id=' + projectId);
+                var data = await resp.json();
+                if (data.ok) {
+                    specialistBudget.value = data.specialist_budget || 0;
+                    internBudget.value = data.intern_budget || 0;
+                    currentSpecialistIds = data.specialist_ids || [];
+                    renderDropdowns();
+                }
+            } catch (err) {
+                console.error('Error fetching project resources:', err);
+            }
+        });
+
+        if (projectSelect.value) {
+            projectSelect.dispatchEvent(new Event('change'));
+        }
+    }
+
     function initInteractive(scope) {
         var root = scope || document;
         root.querySelectorAll('[data-pj-row-builder]').forEach(bindRowBuilder);
@@ -941,6 +1022,7 @@
         root.querySelectorAll('[data-pj-tabs]').forEach(bindTabs);
         root.querySelectorAll('[data-pj-tabs]').forEach(bindTableSearch);
         root.querySelectorAll('#pj-pl-parameters').forEach(bindPLParameters);
+        root.querySelectorAll('#pj-pl-resources').forEach(bindResourcesTab);
     }
 
     document.addEventListener('submit', function (event) {
