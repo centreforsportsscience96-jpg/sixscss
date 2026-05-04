@@ -500,131 +500,65 @@ try {
                     </div>
                 </div>
 
-                <!-- Bottom Tray: Chosen Parameters & Link -->
-                <div class="pj-bottom-tray" id="pj-chosen-parameters-tray">
-                    <div class="pj-tray-header">
-                        <h4>Chosen Parameters</h4>
-                        <p>Live configuration preview</p>
-                    </div>
-
-                    <div class="pj-tray-body">
-                        <div class="pj-chosen-container" id="pj-chosen-parameters-container">
-                            <div class="pj-empty-state">
-                                <p>No parameters selected yet.</p>
-                            </div>
-                        </div>
-
-                        <div class="pj-tray-actions">
-                            <div class="pj-link-engine">
-                                <button type="button" class="pj-btn pj-btn--primary" id="pj-generate-save-btn" disabled>
-                                    Generate & Save Registration Link
-                                </button>
-
-                                <div id="pj-generated-link-area" hidden class="pj-link-result">
-                                    <div class="pj-link-input-wrap">
-                                        <input type="text" readonly class="pj-input pj-input--sm"
-                                            id="pj-final-registration-url">
-                                        <button type="button" class="pj-btn pj-btn--sm pj-btn--secondary"
-                                            id="pj-copy-link-btn">Copy</button>
-                                        <a href="#" target="_blank" class="pj-btn pj-btn--sm pj-btn--ghost"
-                                            id="pj-test-link-btn">Test</a>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
+                <!-- Bottom Tray: REMOVED as per instructions -->
+                <div class="pj-bottom-tray" id="pj-chosen-parameters-tray" hidden>
+                    <!-- Content hidden to unify into Active Configuration -->
                 </div>
 
                 <div style="margin-top: 2rem;">
                     <h3>Active Configuration</h3>
                     <div id="pj-active-params-table-container">
-                        <?php foreach ($projectCards as $card): ?>
-                            <div class="pj-tree-card pj-active-config-card"
-                                data-project-id="<?php echo (int) $card['project']['id']; ?>" hidden>
-                                <div class="pj-tree-head">
-                                    <h4><?php echo project_module_h($card['project']['project_name']); ?> Parameters</h4>
-                                    <?php
-                                    $hasReg = false;
-                                    foreach ($card['parameters'] as $p) {
-                                        if (($p['parameter_purpose'] ?? '') === 'Registration') {
-                                            $hasReg = true;
-                                            break;
-                                        }
-                                    }
-                                    if ($hasReg):
-                                        $regUrl = rtrim(PROJECT_MODULE_BASE_URL, '/') . '/register_athlete.php?project_code=' . urlencode($card['project']['project_code']);
-                                        ?>
-                                        <div class="pj-reg-link-display"
-                                            style="margin-left: auto; display: flex; align-items: center; gap: 0.75rem;">
-                                            <span style="font-size: 0.8rem; font-weight: bold; color: var(--pj-success);">🔗
-                                                Registration Link:</span>
-                                            <code
-                                                style="background: #f1f5f9; padding: 0.25rem 0.5rem; border-radius: 0.25rem; font-size: 0.85rem; color: #334155; border: 1px solid #e2e8f0; max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"
-                                                title="<?php echo project_module_h($regUrl); ?>"><?php echo project_module_h($regUrl); ?></code>
-                                            <button type="button" class="pj-btn pj-btn--sm pj-btn--subtle"
-                                                onclick="navigator.clipboard.writeText('<?php echo addslashes($regUrl); ?>').then(() => alert('Link copied!'))">Copy</button>
+                        <div class="pj-card pj-card--nested"
+                            style="background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden;">
+                            <div class="pj-card-head"
+                                style="background: #f8fafc; border-bottom: 1px solid #e2e8f0; padding: 1rem 1.5rem;">
+                                <h4 style="margin: 0; color: #1e293b;">Unified Parameter Management</h4>
+                                <div id="pj-registration-link-status" style="margin-left: auto;"></div>
+                            </div>
+
+                            <div class="pj-table-wrap">
+                                <table class="pj-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Label</th>
+                                            <th style="width: 140px;">Type</th>
+                                            <th style="width: 140px;">Purpose</th>
+                                            <th style="width: 100px; text-align: center;">Mandatory</th>
+                                            <th style="width: 80px; text-align: right;">Action</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="pj-dynamic-config-body">
+                                        <!-- Populated by JS from state.chosenParams -->
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <div class="pj-card-footer"
+                                style="padding: 1.5rem; background: #f8fafc; border-top: 1px solid #e2e8f0; display: flex; align-items: center; justify-content: space-between; gap: 1.5rem;">
+                                <div class="pj-link-engine-workspace" style="flex: 1;">
+                                    <div id="pj-generated-link-area" hidden>
+                                        <div style="display: flex; flex-direction: column; gap: 0.5rem;">
+                                            <span
+                                                style="font-size: 0.8rem; font-weight: 700; color: var(--pj-primary); text-transform: uppercase; letter-spacing: 0.025em;">Registration
+                                                Link</span>
+                                            <div style="display: flex; gap: 0.5rem;">
+                                                <input type="text" readonly class="pj-input pj-input--sm"
+                                                    id="pj-final-registration-url" style="flex: 1; background: #fff;">
+                                                <button type="button" class="pj-btn pj-btn--sm pj-btn--secondary"
+                                                    id="pj-copy-link-btn">Copy</button>
+                                                <a href="#" target="_blank" class="pj-btn pj-btn--sm pj-btn--ghost"
+                                                    id="pj-test-link-btn">Test</a>
+                                            </div>
                                         </div>
-                                    <?php endif; ?>
+                                    </div>
                                 </div>
-                                <div class="pj-table-wrap">
-                                    <table class="pj-table">
-                                        <thead>
-                                            <tr>
-                                                <th>Label</th>
-                                                <th>Type</th>
-                                                <th>Purpose</th>
-                                                <th>Mandatory</th>
-                                                <th>Actions</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            <?php foreach ($card['parameters'] as $p): ?>
-                                                <tr>
-                                                    <td colspan="5" style="padding: 0;">
-                                                        <form data-pj-form
-                                                            data-endpoint="<?php echo project_module_h($base . '/pl_handler.php'); ?>"
-                                                            data-refresh="#pj-pl-module" style="display: contents;">
-                                                            <input type="hidden" name="action" value="update_parameter">
-                                                            <input type="hidden" name="parameter_id"
-                                                                value="<?php echo (int) $p['id']; ?>">
-                                                            <div
-                                                                style="display: grid; grid-template-columns: 1fr 120px 140px 100px 100px; align-items: center; padding: 0.5rem 1rem; gap: 0.5rem;">
-                                                                <input type="text" name="parameter_label"
-                                                                    value="<?php echo project_module_h($p['parameter_label']); ?>"
-                                                                    class="pj-input pj-input--sm">
-                                                                <select name="parameter_type" class="pj-input pj-input--sm">
-                                                                    <option value="number" <?php echo $p['parameter_type'] === 'number' ? 'selected' : ''; ?>>Number
-                                                                    </option>
-                                                                    <option value="text" <?php echo $p['parameter_type'] === 'text' ? 'selected' : ''; ?>>Text</option>
-                                                                    <option value="select" <?php echo $p['parameter_type'] === 'select' ? 'selected' : ''; ?>>Select
-                                                                    </option>
-                                                                </select>
-                                                                <select name="parameter_purpose" class="pj-input pj-input--sm">
-                                                                    <option value="Testing" <?php echo ($p['parameter_purpose'] ?? '') === 'Testing' ? 'selected' : ''; ?>>Testing</option>
-                                                                    <option value="Registration" <?php echo ($p['parameter_purpose'] ?? '') === 'Registration' ? 'selected' : ''; ?>>Registration
-                                                                    </option>
-                                                                </select>
-                                                                <label style="display: flex; justify-content: center;">
-                                                                    <input type="checkbox" name="is_required" value="1" <?php echo (int) ($p['is_required'] ?? 0) === 1 ? 'checked' : ''; ?>>
-                                                                </label>
-                                                                <div style="display: flex; gap: 0.25rem;">
-                                                                    <button type="submit" class="pj-btn pj-btn--sm pj-btn--icon"
-                                                                        title="Save">💾</button>
-                                                                    <button type="button"
-                                                                        class="pj-btn pj-btn--sm pj-btn--danger pj-btn--icon"
-                                                                        data-pj-delete-param data-id="<?php echo (int) $p['id']; ?>"
-                                                                        title="Delete">🗑</button>
-                                                                </div>
-                                                            </div>
-                                                        </form>
-                                                    </td>
-                                                </tr>
-                                            <?php endforeach; ?>
-                                        </tbody>
-                                    </table>
+                                <div style="display: flex; gap: 1rem; align-items: center;">
+                                    <button type="button" class="pj-btn pj-btn--primary" id="pj-generate-save-btn" disabled>
+                                        Generate & Save Registration Link
+                                    </button>
                                 </div>
                             </div>
-                        <?php endforeach; ?>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -677,27 +611,13 @@ try {
                         </form>
                     </div>
 
-                    <div class="pj-card pj-card--nested">
-                        <div class="pj-card-head">
-                            <h3>Athlete Status Grid</h3>
-                        </div>
-                        <div class="pj-status-grid">
-                            <?php
-                            $athletes = [];
-                            try {
-                                $stmt = $pdo->prepare('SELECT ast.*, s.subgroup_name, p.project_name FROM athlete_status ast INNER JOIN projects p ON p.id = ast.project_id INNER JOIN project_subgroups s ON s.id = ast.subgroup_id WHERE p.project_lead_user_id = :uid ORDER BY ast.id DESC LIMIT 20');
-                                $stmt->execute(['uid' => $currentUserId]);
-                                $athletes = $stmt->fetchAll();
-                            } catch (Throwable $e) {
-                            }
-                            ?>
-                            <?php foreach ($athletes as $athlete): ?>
-                                <div
-                                    class="pj-athlete-card <?php echo $athlete['status_flag'] === 'Complete' ? 'pj-athlete-card--green' : 'pj-athlete-card--red'; ?>">
-                                    <strong><?php echo project_module_h($athlete['athlete_name']); ?></strong>
-                                    <span><?php echo project_module_h($athlete['project_name']); ?></span>
-                                </div>
-                            <?php endforeach; ?>
+                    <div class="pj-card pj-card--nested"
+                        style="display: flex; align-items: center; justify-content: center; background: #f8fafc; border: 1px dashed #e2e8f0;">
+                        <div style="text-align: center; padding: 2rem;">
+                            <div style="font-size: 2rem; margin-bottom: 0.5rem;">⚙️</div>
+                            <h4 style="margin: 0; color: #64748b;">Execution Context</h4>
+                            <p style="font-size: 0.85rem; color: #94a3b8; margin: 0.5rem 0 0;">Use this tab to assign
+                                specialists to feeder groups and manage staffing roles.</p>
                         </div>
                     </div>
                 </div>

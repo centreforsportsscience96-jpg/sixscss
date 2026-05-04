@@ -641,75 +641,50 @@
         });
 
         function updatePreview() {
+            var dynamicBody = container.querySelector('#pj-dynamic-config-body');
+            if (!dynamicBody) return;
+
             var registrationParams = state.chosenParams.filter(p => p.purpose === 'Registration');
             var hasRegParams = registrationParams.length > 0;
             var hasParams = state.chosenParams.length > 0;
 
             if (!hasParams) {
-                previewBox.innerHTML = '<div class="pj-empty-state"><p>No parameters selected yet.</p></div>';
+                dynamicBody.innerHTML = '<tr><td colspan="5" class="pj-empty-state" style="padding: 2rem;"><p>No parameters selected yet.</p></td></tr>';
             } else {
-                previewBox.innerHTML = '';
-
-                // Group by Test for Testing parameters
-                var groups = {};
-                var regParams = [];
-
-                state.chosenParams.forEach(param => {
-                    if (param.purpose === 'Testing') {
-                        var testName = param.test || 'Custom Metrics';
-                        if (!groups[testName]) groups[testName] = [];
-                        groups[testName].push(param);
-                    } else {
-                        regParams.push(param);
-                    }
-                });
-
-                // Render Testing Groups
-                Object.keys(groups).forEach(testName => {
-                    var groupDiv = document.createElement('div');
-                    groupDiv.className = 'pj-preview-group';
-                    groupDiv.innerHTML = `
-                        <div class="pj-preview-group-header">${testName}</div>
-                        <div class="pj-preview-items"></div>
+                dynamicBody.innerHTML = '';
+                state.chosenParams.forEach((param, idx) => {
+                    var row = document.createElement('tr');
+                    row.innerHTML = `
+                        <td>
+                            <input type="text" class="pj-input pj-input--sm pj-param-label" value="${param.label}" data-index="${idx}">
+                        </td>
+                        <td>
+                            <select class="pj-input pj-input--sm pj-param-type" data-index="${idx}">
+                                <option value="number" ${param.type === 'number' ? 'selected' : ''}>Number</option>
+                                <option value="text" ${param.type === 'text' ? 'selected' : ''}>Text</option>
+                                <option value="select" ${param.type === 'select' ? 'selected' : ''}>Select</option>
+                                <option value="date" ${param.type === 'date' ? 'selected' : ''}>Date</option>
+                                <option value="textarea" ${param.type === 'textarea' ? 'selected' : ''}>Textarea</option>
+                            </select>
+                        </td>
+                        <td>
+                            <select class="pj-input pj-input--sm pj-param-purpose" data-index="${idx}">
+                                <option value="Testing" ${param.purpose === 'Testing' ? 'selected' : ''}>Testing</option>
+                                <option value="Registration" ${param.purpose === 'Registration' ? 'selected' : ''}>Registration</option>
+                            </select>
+                        </td>
+                        <td style="text-align: center;">
+                            <input type="checkbox" class="pj-param-required" ${param.required ? 'checked' : ''} data-index="${idx}">
+                        </td>
+                        <td style="text-align: right;">
+                            <button type="button" class="pj-btn pj-btn--sm pj-btn--danger pj-btn--icon pj-param-remove" data-index="${idx}">✕</button>
+                        </td>
                     `;
-                    var itemsDiv = groupDiv.querySelector('.pj-preview-items');
-                    groups[testName].forEach(param => {
-                        renderPreviewItem(param, itemsDiv);
-                    });
-                    previewBox.appendChild(groupDiv);
+                    dynamicBody.appendChild(row);
                 });
-
-                // Render Registration Params
-                if (regParams.length > 0) {
-                    var regGroup = document.createElement('div');
-                    regGroup.className = 'pj-preview-group';
-                    regGroup.innerHTML = `
-                        <div class="pj-preview-group-header">Registration / Demographics</div>
-                        <div class="pj-preview-items"></div>
-                    `;
-                    var regItems = regGroup.querySelector('.pj-preview-items');
-                    regParams.forEach(param => {
-                        renderPreviewItem(param, regItems);
-                    });
-                    previewBox.appendChild(regGroup);
-                }
             }
 
-            function renderPreviewItem(param, parent) {
-                var idx = state.chosenParams.indexOf(param);
-                var item = document.createElement('div');
-                item.className = 'pj-preview-chip';
-                item.innerHTML = `
-                    <div class="pj-preview-chip__label">
-                        <span class="pj-preview-chip__text">${param.label}</span>
-                        ${param.required ? '<span class="pj-preview-chip__req" title="Required">*</span>' : ''}
-                    </div>
-                    <button type="button" class="pj-preview-chip__remove" data-index="${idx}" data-pj-card-remove title="Remove">✕</button>
-                `;
-                parent.appendChild(item);
-            }
-
-            // LINK VISIBILITY: Strictly dependent on registration parameters
+            // LINK GENERATION & VISIBILITY: Strictly uses registration-purpose parameters
             var projectId = projectSelect.value;
             if (projectId && hasRegParams) {
                 var projectCode = projectSelect.selectedOptions[0].getAttribute('data-code');
@@ -729,25 +704,8 @@
             }
 
             if (generateBtn) {
+                generateBtn.hidden = !hasRegParams;
                 generateBtn.disabled = !hasRegParams;
-                if (!hasRegParams) {
-                    generateBtn.textContent = 'Generate & Save Registration Link';
-                }
-            }
-
-            // REAL-TIME SYNC
-            var projectId = projectSelect.value;
-            if (projectId) {
-                var activeConfigCard = container.querySelector(`.pj-active-config-card[data-project-id="${projectId}"]`);
-                if (activeConfigCard) {
-                    activeConfigCard.querySelectorAll('tbody tr').forEach(row => {
-                        var labelInput = row.querySelector('input[name="parameter_label"]');
-                        if (labelInput) {
-                            var isSelected = state.chosenParams.some(p => p.label === labelInput.value);
-                            row.style.background = isSelected ? 'rgba(16, 185, 129, 0.1)' : '';
-                        }
-                    });
-                }
             }
         }
 
@@ -787,26 +745,31 @@
                 return;
             }
 
-            var cardLabel = e.target.closest('[data-pj-card-label]');
-            if (cardLabel) {
-                var idx = parseInt(cardLabel.dataset.index, 10);
-                if (state.chosenParams[idx]) state.chosenParams[idx].label = cardLabel.value;
-                return;
-            }
-
-            var cardReq = e.target.closest('[data-pj-card-required]');
-            if (cardReq) {
-                var idx = parseInt(cardReq.dataset.index, 10);
-                if (state.chosenParams[idx]) state.chosenParams[idx].required = cardReq.checked;
+            var idx = e.target.dataset.index;
+            if (idx !== undefined) {
+                var param = state.chosenParams[idx];
+                if (param) {
+                    if (e.target.classList.contains('pj-param-label')) param.label = e.target.value;
+                    if (e.target.classList.contains('pj-param-type')) param.type = e.target.value;
+                    if (e.target.classList.contains('pj-param-purpose')) {
+                        param.purpose = e.target.value;
+                        // Sync checkboxes if it was a predefined one
+                        if (param.predefined) {
+                            container.querySelectorAll('[data-pj-predefined-check]').forEach(c => {
+                                if (c.value === param.label) {
+                                    c.dataset.purpose = param.purpose;
+                                }
+                            });
+                        }
+                        updatePreview();
+                    }
+                    if (e.target.classList.contains('pj-param-required')) param.required = e.target.checked;
+                }
                 return;
             }
 
             if (e.target === projectSelect) {
                 var projectId = projectSelect.value;
-                container.querySelectorAll('.pj-active-config-card').forEach(function (card) {
-                    card.hidden = card.dataset.projectId !== projectId;
-                });
-
                 if (projectId) {
                     fetch(endpoint + '?action=get_project_config&project_id=' + projectId)
                         .then(r => r.json())
@@ -815,7 +778,7 @@
                                 state.chosenParams = data.config || [];
                                 // Update checkboxes
                                 container.querySelectorAll('[data-pj-predefined-check]').forEach(check => {
-                                    check.checked = state.chosenParams.some(p => p.label === check.value && p.predefined);
+                                    check.checked = state.chosenParams.some(p => p.label === check.value);
                                 });
                                 updatePreview();
                             }
@@ -845,7 +808,7 @@
                 return;
             }
 
-            var removeBtn = e.target.closest('[data-pj-card-remove]');
+            var removeBtn = e.target.closest('.pj-param-remove');
             if (removeBtn) {
                 var idx = parseInt(removeBtn.dataset.index, 10);
                 var param = state.chosenParams[idx];
@@ -868,24 +831,14 @@
                 function slugify(text) {
                     if (!text) return '';
                     return text.toString()
-                        .replace(/\s+/g, '')           // Remove spaces
-                        .replace(/[^\w\-]+/g, '');     // Remove all non-word chars
+                        .replace(/\s+/g, '')
+                        .replace(/[^\w\-]+/g, '');
                 }
 
-                // Only registration parameters should be included in the link generation / sync
-                var registrationParams = state.chosenParams.filter(p => p.purpose === 'Registration');
-
-                if (registrationParams.length === 0) {
-                    alert('Select at least one registration parameter.');
-                    return;
-                }
-
-                // Transform state to flat structure
-                var flatParams = registrationParams.map(p => {
+                // Transform ALL chosenParams for saving (as per Instruction #5)
+                var flatParams = state.chosenParams.map(p => {
                     var testKey = slugify(p.test || 'Custom');
                     var paramNameKey = slugify(p.rawName || p.label);
-
-                    // Priority: 1. Predefined Key, 2. Slugified Label
                     var finalKey = p.key || (testKey ? `${testKey}_${paramNameKey}` : paramNameKey);
 
                     return {
@@ -904,6 +857,7 @@
                 payload.append('params_json', JSON.stringify(flatParams));
 
                 saveBtn.disabled = true;
+                var originalText = saveBtn.textContent;
                 saveBtn.textContent = 'Saving...';
 
                 try {
@@ -915,26 +869,22 @@
                     var data = await resp.json();
                     if (data.ok) {
                         saveBtn.textContent = 'Link Generated & Saved';
-                        saveBtn.classList.remove('pj-btn--primary');
                         saveBtn.classList.add('pj-btn--success');
-
-                        // Keep the link visible and functional
                         updatePreview();
-
                         setTimeout(() => {
                             saveBtn.disabled = false;
-                            saveBtn.textContent = 'Update Registration Link';
-                            saveBtn.classList.add('pj-btn--primary');
+                            saveBtn.textContent = originalText;
                             saveBtn.classList.remove('pj-btn--success');
                         }, 3000);
                     } else {
                         alert(data.message);
                         saveBtn.disabled = false;
-                        saveBtn.textContent = 'Generate & Save Registration Link';
+                        saveBtn.textContent = originalText;
                     }
                 } catch (err) {
                     alert('Server error saving configuration.');
                     saveBtn.disabled = false;
+                    saveBtn.textContent = originalText;
                 }
                 return;
             }
