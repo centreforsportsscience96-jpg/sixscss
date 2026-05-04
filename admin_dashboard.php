@@ -196,6 +196,10 @@ $cr_ref2 = $conn->query("SHOW COLUMNS FROM registrations LIKE 'referred_to_depar
 if (!$cr_ref2 || $cr_ref2->num_rows === 0) {
     $conn->query("ALTER TABLE registrations ADD COLUMN referred_to_department_id INT NULL DEFAULT NULL");
 }
+$cr_allotted_dept = $conn->query("SHOW COLUMNS FROM registrations LIKE 'allotted_department_id'");
+if (!$cr_allotted_dept || $cr_allotted_dept->num_rows === 0) {
+    $conn->query("ALTER TABLE registrations ADD COLUMN allotted_department_id INT NULL DEFAULT NULL");
+}
 
 if (isset($_GET['ajax_batches'])) {
     $selected_intern_month_raw = trim($_GET['batch_month_raw'] ?? '');
@@ -251,7 +255,7 @@ if (isset($_GET['ajax_batches'])) {
 $recent_regs = $conn->query("
     SELECT r.*,
            s.full_name AS specialist_name,
-           d.name AS specialist_department_name,
+           COALESCE(d_reg.name, d_user.name) AS specialist_department_name,
            (SELECT COUNT(*) 
             FROM registrations r2 
             WHERE r2.phone = r.phone 
@@ -262,7 +266,8 @@ $recent_regs = $conn->query("
     FROM registrations r
     LEFT JOIN staff s ON s.staff_id = r.allotted_staff_id
     LEFT JOIN users u ON u.id = s.user_id
-    LEFT JOIN departments d ON d.id = u.department_id
+    LEFT JOIN departments d_reg ON d_reg.id = r.allotted_department_id
+    LEFT JOIN departments d_user ON d_user.id = u.department_id
     WHERE LOWER(TRIM(COALESCE(r.category,''))) IN ('athlete', 'visitor', 'special_athlete', 'super_athlete') 
       AND r.project_id IS NULL 
     ORDER BY r.reg_date DESC 
@@ -1698,10 +1703,11 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                             <label class="block text-sm font-medium text-slate-500 mb-2">Department</label>
                             <select id="bookAgainDepartment"
                                 class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none"
-                                onchange="loadBookAgainSlots()">
+                                onchange="onBookAgainDepartmentChange()">
                                 <option value="">— Choose department —</option>
                                 <?php foreach ($dept_options as $d): ?>
-                                    <option value="<?php echo htmlspecialchars($d['name'], ENT_QUOTES); ?>">
+                                    <option value="<?php echo htmlspecialchars($d['name'], ENT_QUOTES); ?>"
+                                        data-department-id="<?php echo (int) ($d['id'] ?? 0); ?>">
                                         <?php echo htmlspecialchars($d['name']); ?>
                                     </option>
                                 <?php endforeach; ?>
@@ -1732,7 +1738,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                             <label class="block text-sm font-medium text-slate-500 mb-2">Date</label>
                             <label
                                 class="flex items-center gap-2 text-[10px] font-bold text-slate-500 cursor-pointer hover:text-blue-500 transition">
-                                <input type="checkbox" id="bookAgainUnlock" onchange="loadBookAgainSlots()"
+                                <input type="checkbox" id="bookAgainUnlock" onchange="onBookAgainDateChange()"
                                     class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
                                 Unlock Previous Slots
                             </label>
@@ -1740,7 +1746,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                         <div>
                             <input type="date" id="bookAgainDate"
                                 class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none"
-                                onchange="loadBookAgainSlots()">
+                                onchange="onBookAgainDateChange()">
                         </div>
                         <div>
                             <label class="block text-sm font-medium text-slate-500 mb-2">Time slots</label>
@@ -1769,6 +1775,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                 </div>
                 <script>
                     const deptDurations = <?php echo json_encode($dept_durations); ?>;
+                    const deptIdsByName = <?php echo json_encode(array_column($dept_options, 'id', 'name')); ?>;
                     // --- Group Sessions (Frontdesk) ---
                     function openGroupSessionsModal() {
                         var modal = document.getElementById('groupSessionsModal');
@@ -2592,6 +2599,63 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                     var bookAgainRegId = 0;
                     var bookAgainStaffId = 0;
                     var bookAgainBookedTimes = [];
+                    var bookAgainSpecialistRequestId = 0;
+
+                    function getBookAgainDepartmentId() {
+                        var deptEl = document.getElementById('bookAgainDepartment');
+                        if (!deptEl) return 0;
+                        var opt = deptEl.selectedOptions && deptEl.selectedOptions.length ? deptEl.selectedOptions[0] : null;
+                        var fromOption = opt ? parseInt(String(opt.getAttribute('data-department-id') || '0'), 10) || 0 : 0;
+                        if (fromOption > 0) return fromOption;
+                        var dept = String(deptEl.value || '').trim();
+                        return parseInt(String(deptIdsByName[dept] || '0'), 10) || 0;
+                    }
+
+                    function setBookAgainDepartmentValue(departmentName) {
+                        var deptEl = document.getElementById('bookAgainDepartment');
+                        if (!deptEl) return;
+                        var wanted = String(departmentName || '').trim();
+                        deptEl.value = '';
+                        if (!wanted) return;
+                        Array.prototype.some.call(deptEl.options, function (opt) {
+                            if (String(opt.value || '').trim().toLowerCase() === wanted.toLowerCase()) {
+                                deptEl.value = opt.value;
+                                return true;
+                            }
+                            return false;
+                        });
+                    }
+
+                    function resetBookAgainSlotState() {
+                        var slotsEl = document.getElementById('bookAgainSlots');
+                        var noneEl = document.getElementById('bookAgainSlotsNone');
+                        var timeInput = document.getElementById('bookAgainTime');
+                        if (slotsEl) slotsEl.innerHTML = '';
+                        if (noneEl) noneEl.classList.add('hidden');
+                        if (timeInput) timeInput.value = '';
+                        bookAgainBookedTimes = [];
+                        refreshBookAgainButton();
+                    }
+
+                    function setBookAgainSelectedSpecialist(staffId, staffName) {
+                        bookAgainStaffId = parseInt(String(staffId || '0'), 10) || 0;
+                        var specialistEl = document.getElementById('bookAgainAssignedSpecialist');
+                        var hintEl = document.getElementById('bookAgainAssignedHint');
+                        if (specialistEl) specialistEl.value = bookAgainStaffId > 0 ? String(staffName || '').trim() : '';
+                        if (hintEl) hintEl.classList.toggle('hidden', bookAgainStaffId > 0);
+                        refreshBookAgainButton();
+                    }
+
+                    function onBookAgainDepartmentChange() {
+                        setBookAgainSelectedSpecialist(0, '');
+                        resetBookAgainSlotState();
+                        loadBookAgainSpecialists(0, '');
+                    }
+
+                    function onBookAgainDateChange() {
+                        resetBookAgainSlotState();
+                        loadBookAgainSpecialists(bookAgainStaffId, document.getElementById('bookAgainAssignedSpecialist') ? document.getElementById('bookAgainAssignedSpecialist').value : '');
+                    }
 
                     function refreshBookAgainButton() {
                         var btn = document.getElementById('bookAgainBtn');
@@ -2615,8 +2679,13 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                     function updateBookAgainStaffId() {
                         var altSelect = document.getElementById('bookAgainAltSpecialist');
                         if (altSelect && altSelect.value) {
-                            bookAgainStaffId = parseInt(altSelect.value, 10);
+                            var opt = altSelect.selectedOptions && altSelect.selectedOptions.length ? altSelect.selectedOptions[0] : null;
+                            setBookAgainSelectedSpecialist(parseInt(altSelect.value, 10), opt ? opt.textContent : '');
+                            resetBookAgainSlotState();
                             loadBookAgainSlots();
+                        } else {
+                            setBookAgainSelectedSpecialist(0, '');
+                            resetBookAgainSlotState();
                         }
                     }
 
@@ -2668,9 +2737,60 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                             .catch(function () { });
                     }
 
+                    function loadBookAgainSpecialists(preferredStaffId, preferredStaffName) {
+                        var dept = document.getElementById('bookAgainDepartment').value;
+                        var date = document.getElementById('bookAgainDate').value;
+                        var today = new Date().toISOString().slice(0, 10);
+                        var preferredId = parseInt(String(preferredStaffId || '0'), 10) || 0;
+                        var statusEl = document.getElementById('bookAgainSpecialistStatus');
+                        var altSection = document.getElementById('bookAgainAltSection');
+                        var altSelect = document.getElementById('bookAgainAltSpecialist');
+                        var unlock = document.getElementById('bookAgainUnlock') && document.getElementById('bookAgainUnlock').checked;
+
+                        if (statusEl) statusEl.classList.add('hidden');
+                        if (altSelect) altSelect.innerHTML = '<option value="">â€” Choose specialist â€”</option>';
+                        if (altSection) altSection.classList.toggle('hidden', !dept);
+                        if (!dept || !date || !altSelect) return;
+
+                        var requestId = ++bookAgainSpecialistRequestId;
+                        var includeAll = (date !== today || unlock) ? '1' : '0';
+                        var url = 'get_in_office_specialists.php?department=' + encodeURIComponent(dept) + '&date=' + encodeURIComponent(date) + '&include_all=' + includeAll;
+                        fetch(url, { credentials: 'same-origin', cache: 'no-store' })
+                            .then(function (r) { return r.json(); })
+                            .then(function (data) {
+                                if (requestId !== bookAgainSpecialistRequestId) return;
+                                if (data.ok && Array.isArray(data.specialists)) {
+                                    var matched = null;
+                                    data.specialists.forEach(function (s) {
+                                        var sid = parseInt(s.staff_id, 10) || 0;
+                                        if (sid === preferredId) matched = s;
+                                        var opt = document.createElement('option');
+                                        opt.value = s.staff_id;
+                                        opt.textContent = s.full_name;
+                                        if (sid === preferredId) opt.selected = true;
+                                        altSelect.appendChild(opt);
+                                    });
+                                    if (matched) {
+                                        setBookAgainSelectedSpecialist(preferredId, matched.full_name || preferredStaffName || '');
+                                    } else if (preferredId > 0 && date === today && !unlock) {
+                                        setBookAgainSelectedSpecialist(0, '');
+                                        if (statusEl) statusEl.classList.remove('hidden');
+                                    } else {
+                                        setBookAgainSelectedSpecialist(0, '');
+                                    }
+                                    loadBookAgainSlots();
+                                }
+                            })
+                            .catch(function () { });
+                    }
+
+                    function checkBookAgainSpecialistAttendance() {
+                        loadBookAgainSpecialists(bookAgainStaffId, document.getElementById('bookAgainAssignedSpecialist') ? document.getElementById('bookAgainAssignedSpecialist').value : '');
+                    }
+
                     function openBookAgainModal(regId, regName, defaultDepartment, assignedStaffId, assignedStaffName) {
                         bookAgainRegId = parseInt(regId, 10) || 0;
-                        bookAgainStaffId = parseInt(assignedStaffId, 10) || 0;
+                        bookAgainStaffId = 0;
                         document.getElementById('bookAgainRegName').textContent = regName || ('Registration #' + regId);
                         var deptEl = document.getElementById('bookAgainDepartment');
                         var dateEl = document.getElementById('bookAgainDate');
@@ -2680,19 +2800,12 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                         var hintEl = document.getElementById('bookAgainAssignedHint');
                         var btn = document.getElementById('bookAgainBtn');
                         var today = new Date().toISOString().slice(0, 10);
-                        if (deptEl) deptEl.value = defaultDepartment || '';
+                        setBookAgainDepartmentValue(defaultDepartment || '');
                         if (dateEl) {
                             dateEl.min = today;
                             dateEl.value = today;
                         }
-                        if (specialistEl) specialistEl.value = assignedStaffName || '';
-                        if (hintEl) {
-                            if (bookAgainStaffId > 0) {
-                                hintEl.classList.add('hidden');
-                            } else {
-                                hintEl.classList.remove('hidden');
-                            }
-                        }
+                        setBookAgainSelectedSpecialist(parseInt(assignedStaffId, 10) || 0, assignedStaffName || '');
                         if (slotsEl) slotsEl.innerHTML = '';
                         if (noneEl) noneEl.classList.add('hidden');
                         var statusEl = document.getElementById('bookAgainSpecialistStatus');
@@ -2712,36 +2825,33 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                 .then(function (r) { return r.json(); })
                                 .then(function (data) {
                                     if (!data || !data.ok || !data.athlete) {
-                                        loadBookAgainSlots();
+                                        loadBookAgainSpecialists(bookAgainStaffId, specialistEl ? specialistEl.value : '');
                                         return;
                                     }
                                     var ath = data.athlete || {};
                                     var sid = parseInt(ath.allotted_staff_id || '0', 10) || 0;
                                     var sname = String(ath.specialist_name || '').trim();
-                                    if (sid > 0) {
-                                        bookAgainStaffId = sid;
+                                    var deptName = String(ath.allotted_department_name || ath.department_name || '').trim();
+                                    if (deptName !== '') {
+                                        setBookAgainDepartmentValue(deptName);
                                     }
-                                    if (specialistEl) {
-                                        specialistEl.value = sname || specialistEl.value || '';
-                                    }
-                                    if (hintEl) {
-                                        hintEl.classList.toggle('hidden', bookAgainStaffId > 0);
-                                    }
-                                    checkBookAgainSpecialistAttendance();
-                                    loadBookAgainSlots();
+                                    setBookAgainSelectedSpecialist(sid, sname);
+                                    loadBookAgainSpecialists(sid, sname);
                                 })
                                 .catch(function () {
-                                    checkBookAgainSpecialistAttendance();
-                                    loadBookAgainSlots();
+                                    loadBookAgainSpecialists(bookAgainStaffId, specialistEl ? specialistEl.value : '');
                                 });
                         } else {
-                            checkBookAgainSpecialistAttendance();
-                            loadBookAgainSlots();
+                            loadBookAgainSpecialists(bookAgainStaffId, specialistEl ? specialistEl.value : '');
                         }
                         document.getElementById('bookAgainModal').classList.remove('hidden');
                     }
                     function closeBookAgainModal() {
                         document.getElementById('bookAgainModal').classList.add('hidden');
+                        bookAgainRegId = 0;
+                        setBookAgainSelectedSpecialist(0, '');
+                        if (document.getElementById('bookAgainDepartment')) document.getElementById('bookAgainDepartment').value = '';
+                        resetBookAgainSlotState();
                     }
 
                     function getDepartmentDurations(dept) {
@@ -2761,8 +2871,6 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                         var timeInput = document.getElementById('bookAgainTime');
                         if (timeInput) timeInput.value = '';
                         document.getElementById('bookAgainBtn').disabled = true;
-
-                        checkBookAgainSpecialistAttendance();
 
                         if (!dept || !date || bookAgainStaffId <= 0) return;
                         var unlock = document.getElementById('bookAgainUnlock') && document.getElementById('bookAgainUnlock').checked ? '1' : '0';
@@ -2823,6 +2931,8 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                         var fd = new FormData();
                         fd.append('registration_id', String(bookAgainRegId));
                         fd.append('staff_id', String(bookAgainStaffId));
+                        fd.append('department_id', String(getBookAgainDepartmentId()));
+                        fd.append('department', dept);
                         fd.append('appointment_date', date);
                         fd.append('appointment_time', time);
                         fetch('book_appointment.php', { method: 'POST', body: fd, credentials: 'same-origin' })
@@ -2830,6 +2940,9 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                             .then(function (data) {
                                 if (data && data.ok) {
                                     alert(data.message || 'Appointment booked successfully.');
+                                    setBookAgainSelectedSpecialist(0, '');
+                                    if (document.getElementById('bookAgainDepartment')) document.getElementById('bookAgainDepartment').value = '';
+                                    resetBookAgainSlotState();
                                     closeBookAgainModal();
                                     window.location.reload();
                                 } else {

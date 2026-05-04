@@ -1,6 +1,8 @@
 <?php
 require_once __DIR__ . '/includes/session_init.php';
 header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+header('Pragma: no-cache');
 
 if (!isset($_SESSION['is_logged_in'])) {
     echo json_encode(['ok' => false, 'message' => 'Unauthorized']);
@@ -19,7 +21,7 @@ if ($conn->connect_error) {
     exit;
 }
 
-$stmt = $conn->prepare("SELECT r.id, r.full_name, r.email, r.phone, r.category, r.visit_purpose, r.sport_type, r.reg_date, r.appointment_date, r.appointment_time, r.appointment_status, r.allotted_staff_id, s.full_name AS specialist_name FROM registrations r LEFT JOIN staff s ON s.staff_id = r.allotted_staff_id WHERE r.id = ? LIMIT 1");
+$stmt = $conn->prepare("SELECT r.id, r.full_name, r.email, r.phone, r.category, r.visit_purpose, r.sport_type, r.reg_date, r.appointment_date, r.appointment_time, r.appointment_status, r.allotted_staff_id, r.allotted_department_id, r.referred_to_department_id, r.referred_to_department, s.full_name AS specialist_name, COALESCE(d_allotted.name, d_referred.name, '') AS allotted_department_name FROM registrations r LEFT JOIN staff s ON s.staff_id = r.allotted_staff_id LEFT JOIN departments d_allotted ON d_allotted.id = r.allotted_department_id LEFT JOIN departments d_referred ON d_referred.id = r.referred_to_department_id WHERE r.id = ? LIMIT 1");
 $stmt->bind_param("i", $registration_id);
 $stmt->execute();
 $res = $stmt->get_result();
@@ -43,6 +45,11 @@ $athlete['specialist_name'] = isset($athlete['specialist_name']) ? trim($athlete
 $athlete['appointment_date'] = isset($athlete['appointment_date']) ? $athlete['appointment_date'] : null;
 $athlete['appointment_time'] = isset($athlete['appointment_time']) ? $athlete['appointment_time'] : null;
 $athlete['appointment_status'] = isset($athlete['appointment_status']) ? $athlete['appointment_status'] : null;
+$athlete['allotted_department_id'] = isset($athlete['allotted_department_id']) ? (int)$athlete['allotted_department_id'] : 0;
+$athlete['allotted_department_name'] = trim((string)($athlete['allotted_department_name'] ?? ''));
+if ($athlete['allotted_department_name'] === '') {
+    $athlete['allotted_department_name'] = trim((string)($athlete['referred_to_department'] ?? ''));
+}
 
 $package = null;
 $tbl = $conn->query("SHOW TABLES LIKE 'patient_packages'");
