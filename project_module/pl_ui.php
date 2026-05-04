@@ -322,6 +322,26 @@ try {
                             <input type="number" name="intern_budget" min="0" required>
                         </label>
                     </div>
+
+                    <div id="pj-specialist-selections-container"
+                        style="display:none; margin-top: 1.5rem; padding-top: 1.5rem; border-top: 1px solid var(--pj-border);">
+                        <h4 style="margin-bottom: 0.5rem;">Select Specialists</h4>
+                        <p style="font-size: 0.85rem; color: var(--pj-text-muted); margin-bottom: 1rem;">Chosen specialists
+                            will gain access to all data entry grids for this project.</p>
+                        <div id="pj-specialist-dropdowns" class="pj-grid pj-grid--2"></div>
+                    </div>
+
+                    <!-- Source of specialists for JS -->
+                    <select id="pj-specialist-source" hidden>
+                        <option value="">Select Specialist</option>
+                        <?php foreach ($staffUsers as $u): ?>
+                            <?php if ($u['role'] === 'Specialist'): ?>
+                                <option value="<?php echo (int) $u['id']; ?>">
+                                    <?php echo project_module_h($u['username'] . ' [' . $u['id'] . ']'); ?>
+                                </option>
+                            <?php endif; ?>
+                        <?php endforeach; ?>
+                    </select>
                     <button type="submit" class="pj-btn pj-btn--primary" data-pj-submit-button>
                         <span class="pj-btn__label">Save Budget</span>
                         <span class="pj-spinner" aria-hidden="true"></span>
@@ -435,7 +455,8 @@ try {
                                 <?php foreach (project_module_get_registration_parameters() as $groupName => $fields): ?>
                                     <div class="pj-reg-group">
                                         <div class="pj-test-header" style="margin-top: 1rem;">
-                                            <?php echo project_module_h($groupName); ?></div>
+                                            <?php echo project_module_h($groupName); ?>
+                                        </div>
                                         <div class="pj-parameter-selection-grid pj-chip-list"
                                             style="max-height: none; overflow: visible;">
                                             <?php foreach ($fields as $f): ?>

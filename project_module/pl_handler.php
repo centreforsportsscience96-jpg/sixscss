@@ -124,16 +124,61 @@ try {
         $projectId = (int) ($_POST['project_id'] ?? 0);
         $specialistBudget = (int) ($_POST['specialist_budget'] ?? 0);
         $internBudget = (int) ($_POST['intern_budget'] ?? 0);
+        $specialistIds = $_POST['specialist_ids'] ?? [];
 
         if ($projectId <= 0) {
             project_module_json(['ok' => false, 'message' => 'Project ID required.'], 422);
         }
 
-        $stmt = $pdo->prepare('UPDATE projects SET specialist_budget = :s, intern_budget = :i WHERE id = :id');
-        $stmt->execute(['s' => $specialistBudget, 'i' => $internBudget, 'id' => $projectId]);
+        $pdo->beginTransaction();
+        try {
+            $stmt = $pdo->prepare('UPDATE projects SET specialist_budget = :s, intern_budget = :i WHERE id = :id');
+            $stmt->execute(['s' => $specialistBudget, 'i' => $internBudget, 'id' => $projectId]);
 
-        project_module_sync_project_compat_table($pdo, $projectId);
-        project_module_json(['ok' => true, 'message' => 'Staff budget updated.']);
+            // Sync project-level specialists
+            // Remove existing project-level assignments
+            $pdo->prepare('DELETE FROM project_staffing WHERE project_id = :pid AND subgroup_id IS NULL')
+                ->execute(['pid' => $projectId]);
+
+            if (is_array($specialistIds)) {
+                $ins = $pdo->prepare('INSERT INTO project_staffing (project_id, subgroup_id, user_id, staffing_role, assigned_by_user_id) VALUES (:pid, NULL, :uid, "Specialist", :by)');
+                foreach ($specialistIds as $uid) {
+                    $uid = (int) $uid;
+                    if ($uid > 0) {
+                        $ins->execute(['pid' => $projectId, 'uid' => $uid, 'by' => $currentUserId]);
+                    }
+                }
+            }
+
+            $pdo->commit();
+            project_module_sync_project_compat_table($pdo, $projectId);
+            project_module_json(['ok' => true, 'message' => 'Resources and staff budget updated.']);
+        } catch (Throwable $e) {
+            $pdo->rollBack();
+            throw $e;
+        }
+    }
+
+    if ($action === 'get_project_resources') {
+        $projectId = (int) ($_GET['project_id'] ?? 0);
+        if ($projectId <= 0) {
+            project_module_json(['ok' => false, 'message' => 'Project ID required.'], 422);
+        }
+
+        $stmt = $pdo->prepare("SELECT specialist_budget, intern_budget FROM projects WHERE id = :pid");
+        $stmt->execute(['pid' => $projectId]);
+        $budget = $stmt->fetch();
+
+        $stmt = $pdo->prepare("SELECT user_id FROM project_staffing WHERE project_id = :pid AND subgroup_id IS NULL AND staffing_role = 'Specialist'");
+        $stmt->execute(['pid' => $projectId]);
+        $specialists = $stmt->fetchAll(PDO::FETCH_COLUMN);
+
+        project_module_json([
+            'ok' => true,
+            'specialist_budget' => (int) ($budget['specialist_budget'] ?? 0),
+            'intern_budget' => (int) ($budget['intern_budget'] ?? 0),
+            'specialist_ids' => $specialists ?: []
+        ]);
     }
 
     if ($action === 'add_testing_parameter') {
