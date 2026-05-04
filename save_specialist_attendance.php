@@ -245,7 +245,7 @@ if ($action === 'start') {
     $staff_status = ($start_type === 'leave') ? 'On Leave' : 'Present';
     $ins_staff = $conn->prepare("INSERT INTO staff_attendance (user_id, role, attendance_date, start_ts, end_ts, status, start_type, location, reason, location_name, lat, lng, accuracy, is_verified) VALUES (?, 'Specialist', ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE start_ts = VALUES(start_ts), end_ts = NULL, status = VALUES(status), start_type = VALUES(start_type), location = VALUES(location), reason = VALUES(reason), location_name = VALUES(location_name), lat = VALUES(lat), lng = VALUES(lng), accuracy = VALUES(accuracy), is_verified = VALUES(is_verified), updated_at = NOW()");
     if ($ins_staff) {
-        $ins_staff->bind_param("issssssssdddi", $user_id, $today, $now, $staff_status, $start_type, $location, $reason, $geo_location_name, $geo_eval['lat'], $geo_eval['lng'], $geo_eval['accuracy'], $geo_verified);
+        $ins_staff->bind_param("isssssssdddi", $user_id, $today, $now, $staff_status, $start_type, $location, $reason, $geo_location_name, $geo_eval['lat'], $geo_eval['lng'], $geo_eval['accuracy'], $geo_verified);
         $ins_staff->execute();
         $ins_staff->close();
     }

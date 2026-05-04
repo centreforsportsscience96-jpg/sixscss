@@ -80,15 +80,32 @@ if ($hStmt) {
 }
 $list = [];
 $sql = "SELECT u.id AS user_id, u.role, COALESCE(up.full_name, u.full_name, u.username) AS staff_name,
-        sa.attendance_date, sa.start_ts, sa.end_ts, sa.status, sa.start_type AS staff_start_type,
-        sa.lunch_ooo_deadline AS staff_lunch_deadline, sa.lunch_ooo_miss_blocked AS staff_lunch_blocked,
+        COALESCE(sa.attendance_date, spa.attendance_date) AS attendance_date,
+        CASE
+            WHEN u.role IN ('Specialist', 'Department Head', 'Centre Head') AND spa.user_id IS NOT NULL THEN spa.start_ts
+            ELSE sa.start_ts
+        END AS start_ts,
+        CASE
+            WHEN u.role IN ('Specialist', 'Department Head', 'Centre Head') AND spa.user_id IS NOT NULL THEN spa.end_ts
+            ELSE sa.end_ts
+        END AS end_ts,
+        CASE
+            WHEN u.role IN ('Specialist', 'Department Head', 'Centre Head') AND spa.user_id IS NOT NULL THEN IF(spa.start_type = 'leave', 'On Leave', 'Present')
+            ELSE sa.status
+        END AS status,
+        CASE
+            WHEN u.role IN ('Specialist', 'Department Head', 'Centre Head') AND spa.user_id IS NOT NULL THEN spa.start_type
+            ELSE sa.start_type
+        END AS staff_start_type,
+        COALESCE(spa.lunch_ooo_deadline, sa.lunch_ooo_deadline) AS staff_lunch_deadline,
+        sa.lunch_ooo_miss_blocked AS staff_lunch_blocked,
         spa.lunch_ooo_miss_blocked AS spec_lunch_blocked
         FROM users u
         LEFT JOIN user_profiles up ON up.user_id = u.id
         LEFT JOIN staff_attendance sa ON sa.user_id = u.id AND sa.attendance_date = ?
         LEFT JOIN specialist_attendance spa ON spa.user_id = u.id AND spa.attendance_date = ?
-        WHERE u.role IN ('Admin', 'Frontdesk', 'Specialist', 'Department Head', 'IT Support', 'Super Admin')
-        ORDER BY FIELD(u.role, 'Super Admin', 'IT Support', 'Admin', 'Department Head', 'Frontdesk', 'Specialist'), staff_name";
+        WHERE u.role IN ('Admin', 'Frontdesk', 'Specialist', 'Department Head', 'Centre Head', 'IT Support', 'Super Admin')
+        ORDER BY FIELD(u.role, 'Super Admin', 'IT Support', 'Admin', 'Department Head', 'Centre Head', 'Frontdesk', 'Specialist'), staff_name";
 $stmt = $conn->prepare($sql);
 if ($stmt) {
     $stmt->bind_param("ss", $date_filter, $date_filter);
@@ -100,12 +117,12 @@ if ($stmt) {
         if (($isHoliday || $nationalHoliday) && $row['status'] === 'Absent') $row['status'] = $holidayLabel !== '' ? $holidayLabel : 'Holiday';
         if (!$isHoliday && $isSunday && $row['status'] === 'Absent') $row['status'] = 'Sunday';
         $r = trim($row['role'] ?? '');
-        if (in_array($r, ['Specialist', 'Department Head'], true)) {
+        if (in_array($r, ['Specialist', 'Department Head', 'Centre Head'], true)) {
             $row['lunch_ooo_miss_blocked'] = (int)($row['spec_lunch_blocked'] ?? 0);
         } else {
             $row['lunch_ooo_miss_blocked'] = (int)($row['staff_lunch_blocked'] ?? 0);
         }
-        $override_roles = ['Specialist', 'Department Head', 'Admin', 'Frontdesk', 'IT Support'];
+        $override_roles = ['Specialist', 'Department Head', 'Centre Head', 'Admin', 'Frontdesk', 'IT Support'];
         $row['show_lunch_override'] = in_array($r, $override_roles, true) && !empty($row['lunch_ooo_miss_blocked']);
         $list[] = $row;
     }
