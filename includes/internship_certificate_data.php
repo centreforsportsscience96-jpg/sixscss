@@ -102,6 +102,7 @@ function internship_cert_defaults(mysqli $conn, array $intern) {
         'issued_on' => $issued,
         'coordinator_name' => $gen['coordinator_name'],
         'director_name' => $gen['director_name'],
+        'director_signature' => $gen['director_signature'] ?? '',
         'program_title' => $program_default,
         'm_pre' => $milestones['m_pre'],
         'm_w1' => $milestones['m_w1'],
