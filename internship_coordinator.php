@@ -55,23 +55,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['internship_cert_sett
         'coordinator_name' => trim((string)($_POST['cert_general_coordinator'] ?? '')),
         'director_name' => trim((string)($_POST['cert_general_director'] ?? '')),
     ];
-    $existing_defaults = internship_cert_get_general_defaults($conn);
-    $general['director_signature'] = $existing_defaults['director_signature'] ?? '';
-
-    if (isset($_FILES['cert_director_signature']) && $_FILES['cert_director_signature']['error'] === UPLOAD_ERR_OK) {
-        $ext = strtolower(pathinfo($_FILES['cert_director_signature']['name'], PATHINFO_EXTENSION));
-        if (in_array($ext, ['png', 'jpg', 'jpeg'])) {
-            $upload_dir = __DIR__ . '/uploads/signatures/';
-            if (!is_dir($upload_dir)) mkdir($upload_dir, 0777, true);
-            $filename = 'dir_sig_' . time() . '_' . rand(100, 999) . '.' . $ext;
-            if (move_uploaded_file($_FILES['cert_director_signature']['tmp_name'], $upload_dir . $filename)) {
-                $general['director_signature'] = 'uploads/signatures/' . $filename;
-            }
-        } else {
-            $cert_settings_error = 'Invalid image format for signature. Only PNG/JPG allowed.';
-        }
-    }
-
     $texts = [
         'institution_title' => trim((string)($_POST['cert_text_institution_title'] ?? '')),
         'association_line' => trim((string)($_POST['cert_text_association_line'] ?? '')),
@@ -448,7 +431,7 @@ $conn->close();
                     <?php if ($cert_settings_error !== ''): ?>
                         <div class="p-4 rounded-xl bg-red-50 border border-red-200 text-red-800 text-sm font-semibold"><?php echo htmlspecialchars($cert_settings_error); ?></div>
                     <?php endif; ?>
-                    <form method="post" enctype="multipart/form-data" action="internship_coordinator.php?<?php echo htmlspecialchars(http_build_query(['view' => 'certificate', 'batch' => $selected_batch]), ENT_QUOTES, 'UTF-8'); ?>" class="space-y-6">
+                    <form method="post" action="internship_coordinator.php?<?php echo htmlspecialchars(http_build_query(['view' => 'certificate', 'batch' => $selected_batch]), ENT_QUOTES, 'UTF-8'); ?>" class="space-y-6">
                         <input type="hidden" name="internship_cert_settings_save" value="1">
                         <div>
                             <label for="internship_cert_program_options" class="block text-sm font-bold text-slate-700 mb-2">Internship program — dropdown options</label>
@@ -464,17 +447,6 @@ $conn->close();
                                 <label for="cert_general_director" class="block text-sm font-bold text-slate-700 mb-2">Default director name</label>
                                 <input type="text" name="cert_general_director" id="cert_general_director" value="<?php echo htmlspecialchars($cert_general_defaults['director_name']); ?>" class="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500/30 focus:border-amber-400 outline-none">
                             </div>
-                        </div>
-                        <div class="mt-4 p-4 border border-slate-200 rounded-xl bg-slate-50/50">
-                            <label for="cert_director_signature" class="block text-sm font-bold text-slate-700 mb-2">Director Signature (Upload)</label>
-                            <p class="text-xs text-slate-500 mb-3">Upload a PNG or JPG image of the director's signature. Transparent background (PNG) is recommended.</p>
-                            <?php if (!empty($cert_general_defaults['director_signature'])): ?>
-                                <div class="mb-3 bg-white p-2 inline-block border border-slate-200 rounded shadow-sm">
-                                    <p class="text-[10px] uppercase font-bold text-slate-400 mb-1">Current Signature</p>
-                                    <img src="<?php echo htmlspecialchars($cert_general_defaults['director_signature']); ?>?v=<?php echo time(); ?>" alt="Signature preview" style="max-height:60px; object-fit:contain;">
-                                </div>
-                            <?php endif; ?>
-                            <input type="file" name="cert_director_signature" id="cert_director_signature" accept="image/png, image/jpeg, image/jpg" class="block w-full text-sm text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-amber-50 file:text-amber-700 hover:file:bg-amber-100 outline-none">
                         </div>
                         <div class="border-t border-slate-100 pt-6">
                             <h3 class="text-sm font-bold text-slate-800 mb-3">Certificate text content</h3>

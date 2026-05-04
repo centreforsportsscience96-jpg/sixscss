@@ -1776,6 +1776,13 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
             fd.set('service_type', document.getElementById('bookingServiceType').value || 'physiotherapy');
             fd.set('duration_mins', document.getElementById('bookingDuration').value || '30');
             if (!fd.get('resource_id') || fd.get('resource_id') === '') fd.set('resource_id', '0');
+            
+            // Explicitly ensure override flag is sent if checked
+            var unlockCheck = document.getElementById('bookingUnlockDeadline');
+            if (unlockCheck && unlockCheck.checked) {
+                fd.set('override_same_day_deadline', '1');
+            }
+
             fetch('create_appointment.php', { method: 'POST', body: fd, credentials: 'same-origin' })
                 .then(function(r) {
                     return r.text().then(function(text) {

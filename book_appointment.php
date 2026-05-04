@@ -10,6 +10,7 @@ if (!isset($_SESSION['is_logged_in'])) {
     echo json_encode(['ok' => false, 'message' => 'Unauthorized']);
     exit;
 }
+date_default_timezone_set('Asia/Kolkata');
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     echo json_encode(['ok' => false, 'message' => 'Invalid method']);
@@ -23,7 +24,7 @@ $appointment_date = trim($_POST['appointment_date'] ?? '');
 $appointment_time = trim($_POST['appointment_time'] ?? '');
 $is_express_booking = (string)($_POST['express_booking'] ?? '') === '1';
 $session_role = strtolower(trim((string)($_SESSION['role'] ?? '')));
-$can_express_bypass_package = $is_express_booking && in_array($session_role, ['frontdesk', 'admin', 'super admin', 'director'], true);
+$can_express_bypass_package = $is_express_booking && in_array($session_role, ['frontdesk', 'front desk', 'admin', 'super admin', 'super user', 'director', 'it support', 'centre head'], true);
 if ($registration_id <= 0 || $staff_id <= 0 || $appointment_date === '' || $appointment_time === '') {
     echo json_encode(['ok' => false, 'message' => 'Missing registration_id, staff_id, appointment_date, or appointment_time']);
     exit;
@@ -104,9 +105,11 @@ $override_same_day_deadline = (
     || (string)($_POST['override_booking_lead_time'] ?? '') === '1'
 );
 $override_lead = $override_same_day_deadline;
-$session_role = strtolower(trim((string)($_SESSION['role'] ?? '')));
-$is_privileged_role = in_array($session_role, ['frontdesk', 'front desk', 'admin', 'super admin', 'director', 'it support'], true);
-$hod_ok = scheduling_user_is_department_hod($conn, $booking_user_id) || $is_privileged_role;
+$session_role_norm = strtolower(trim((string)($_SESSION['role'] ?? '')));
+$privileged_roles = ['frontdesk', 'front desk', 'admin', 'super admin', 'super user', 'director', 'it support', 'centre head', 'department head', 'specialist'];
+$is_privileged_role = in_array($session_role_norm, $privileged_roles, true);
+$is_hod = scheduling_user_is_department_hod($conn, $booking_user_id);
+$hod_ok = $is_privileged_role || $is_hod || rbac_has_centre_head_dashboard();
 
 $slot_date = date('Y-m-d', $scheduled_ts);
 $today = date('Y-m-d');

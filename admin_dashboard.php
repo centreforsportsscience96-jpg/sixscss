@@ -1292,7 +1292,15 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                         class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none" />
                                 </div>
                                 <div class="space-y-2">
-                                    <label class="block text-sm font-medium text-slate-500">Available time slots</label>
+                                    <div class="flex items-center justify-between mb-1">
+                                        <label class="block text-sm font-medium text-slate-500">Available time slots</label>
+                                        <label
+                                            class="flex items-center gap-2 text-[10px] font-bold text-slate-500 cursor-pointer hover:text-blue-500 transition">
+                                            <input type="checkbox" id="quickResUnlock" onchange="loadQuickResSlots()"
+                                                class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                                            Unlock Previous Slots
+                                        </label>
+                                    </div>
                                     <div id="quickResSlots"
                                         class="max-h-56 overflow-y-auto rounded-lg border border-slate-200 bg-white/60 p-3">
                                         <p class="text-xs text-slate-500">Pick a date to load slots.</p>
@@ -1445,7 +1453,15 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                             <label class="block text-sm font-medium text-slate-500 mb-2">Date</label>
                             <input type="date" id="scheduleDate"
                                 class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none mb-3" />
-                            <label class="block text-sm font-medium text-slate-500 mb-2">Time slot</label>
+                            <div class="flex items-center justify-between mb-2">
+                                <label class="block text-sm font-medium text-slate-500">Time slot</label>
+                                <label
+                                    class="flex items-center gap-2 text-[10px] font-bold text-slate-500 cursor-pointer hover:text-blue-500 transition">
+                                    <input type="checkbox" id="scheduleUnlock" onchange="loadScheduleSlots()"
+                                        class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                                    Unlock Previous Slots
+                                </label>
+                            </div>
                             <div id="scheduleSlots" class="flex flex-wrap gap-2"></div>
                             <p id="slotsNone" class="text-slate-500 text-sm hidden">No slots available. Pick another
                                 date.</p>
@@ -2079,7 +2095,10 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                         document.getElementById('bookBtn').disabled = true;
                         scheduleTime = '';
                         if (!date || scheduleStaffId <= 0) return;
-                        fetch('get_available_slots.php?staff_id=' + scheduleStaffId + '&date=' + encodeURIComponent(date))
+                        var unlock = document.getElementById('scheduleUnlock') && document.getElementById('scheduleUnlock').checked;
+                        var url = 'get_available_slots.php?staff_id=' + scheduleStaffId + '&date=' + encodeURIComponent(date);
+                        if (unlock) url += '&override_same_day_deadline=1';
+                        fetch(url)
                             .then(function (r) { return r.json(); })
                             .then(function (data) {
                                 var container = document.getElementById('scheduleSlots');
@@ -2112,7 +2131,12 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                         fd.append('staff_id', scheduleStaffId);
                         fd.append('appointment_date', date);
                         fd.append('appointment_time', scheduleTime);
-                        fetch('book_appointment.php', { method: 'POST', body: fd })
+                        var unlock = document.getElementById('scheduleUnlock') && document.getElementById('scheduleUnlock').checked;
+                        if (unlock) {
+                            fd.append('override_same_day_deadline', '1');
+                            fd.append('override_booking_lead_time', '1');
+                        }
+                        fetch('book_appointment.php', { method: 'POST', body: fd, credentials: 'same-origin' })
                             .then(function (r) { return r.json(); })
                             .then(function (data) {
                                 if (data.ok) {
@@ -2580,6 +2604,11 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                         fd.append('appointment_date', date);
                         fd.append('appointment_time', apptTime);
                         fd.append('express_booking', '1');
+                        var unlock = document.getElementById('expressUnlock') && document.getElementById('expressUnlock').checked;
+                        if (unlock) {
+                            fd.append('override_same_day_deadline', '1');
+                            fd.append('override_booking_lead_time', '1');
+                        }
                         fetch('book_appointment.php', { method: 'POST', body: fd, credentials: 'same-origin' })
                             .then(function (r) { return r.json(); })
                             .then(function (data) {
@@ -2935,6 +2964,11 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                         fd.append('department', dept);
                         fd.append('appointment_date', date);
                         fd.append('appointment_time', time);
+                        var unlock = document.getElementById('bookAgainUnlock') && document.getElementById('bookAgainUnlock').checked;
+                        if (unlock) {
+                            fd.append('override_same_day_deadline', '1');
+                            fd.append('override_booking_lead_time', '1');
+                        }
                         fetch('book_appointment.php', { method: 'POST', body: fd, credentials: 'same-origin' })
                             .then(function (r) { return r.json(); })
                             .then(function (data) {
@@ -3347,7 +3381,10 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
 
                         slotsEl.innerHTML = '<p class="text-xs text-slate-500">Loading slots…</p>';
 
-                        fetch('get_available_slots.php?staff_id=' + encodeURIComponent(quickResStaffId) + '&date=' + encodeURIComponent(date), { credentials: 'same-origin' })
+                        var unlock = document.getElementById('quickResUnlock') && document.getElementById('quickResUnlock').checked;
+                        var url = 'get_available_slots.php?staff_id=' + encodeURIComponent(quickResStaffId) + '&date=' + encodeURIComponent(date);
+                        if (unlock) url += '&override_same_day_deadline=1';
+                        fetch(url, { credentials: 'same-origin' })
                             .then(function (r) { return r.json(); })
                             .then(function (data) {
                                 if (!data || !data.ok) {
@@ -3417,6 +3454,11 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                         fd.append('staff_id', quickResStaffId);
                         fd.append('appointment_date', date);
                         fd.append('appointment_time', appointmentTime);
+                        var unlock = document.getElementById('quickResUnlock') && document.getElementById('quickResUnlock').checked;
+                        if (unlock) {
+                            fd.append('override_same_day_deadline', '1');
+                            fd.append('override_booking_lead_time', '1');
+                        }
 
                         fetch('book_appointment.php', { method: 'POST', body: fd, credentials: 'same-origin' })
                             .then(function (r) { return r.json(); })
