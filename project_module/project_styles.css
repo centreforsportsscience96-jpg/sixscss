@@ -530,6 +530,12 @@
     margin-top: 0;
 }
 
+.pj-btn--success {
+    background: #10b981;
+    color: #fff;
+    box-shadow: 0 12px 24px rgba(16, 185, 129, 0.18);
+}
+
 .pj-btn--icon {
     min-width: 118px;
 }
