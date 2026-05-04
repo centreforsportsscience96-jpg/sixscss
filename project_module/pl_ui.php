@@ -736,19 +736,6 @@ try {
                                             <tr>
                                                 <th>ID</th>
                                                 <th>Date</th>
-                                                <?php
-                                                // Only show default name column if not provided as a parameter
-                                                $hasNameInParams = false;
-                                                foreach ($regParams as $rp) {
-                                                    if (str_contains(strtolower($rp['parameter_label']), 'name')) {
-                                                        $hasNameInParams = true;
-                                                        break;
-                                                    }
-                                                }
-                                                if (!$hasNameInParams): ?>
-                                                    <th>Athlete Name</th>
-                                                <?php endif; ?>
-                                                <th>Group</th>
                                                 <?php foreach ($regParams as $rp): ?>
                                                     <th><?php echo project_module_h($rp['parameter_label']); ?></th>
                                                 <?php endforeach; ?>
@@ -759,7 +746,7 @@ try {
                                             $registrations = project_module_fetch_registrations($pdo, (int) $p['id']);
                                             if (!$registrations): ?>
                                                 <tr>
-                                                    <td colspan="<?php echo 4 + count($regParams); ?>" class="pj-empty">No registrations yet
+                                                    <td colspan="<?php echo 2 + count($regParams); ?>" class="pj-empty">No registrations yet
                                                         for
                                                         this project.</td>
                                                 </tr>
@@ -773,16 +760,6 @@ try {
                                                         </td>
                                                         <td style="white-space: nowrap; font-size: 0.8rem;">
                                                             <?php echo date('d M, H:i', strtotime($reg['captured_at'] ?? 'now')); ?>
-                                                        </td>
-                                                        <?php if (!$hasNameInParams): ?>
-                                                            <td style="font-weight: 700;">
-                                                                <?php echo project_module_h($reg['athlete_name'] ?? 'Unknown'); ?>
-                                                            </td>
-                                                        <?php endif; ?>
-                                                        <td>
-                                                            <span class="pj-badge pj-badge--subtle">
-                                                                <?php echo project_module_h(($reg['subgroup_name'] ?? '') ?: 'General'); ?>
-                                                            </span>
                                                         </td>
                                                         <?php foreach ($regParams as $rp):
                                                             $val = $payload[$rp['parameter_key']] ?? $payload[str_replace(' ', '_', strtolower($rp['parameter_label']))] ?? '';

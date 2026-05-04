@@ -641,12 +641,13 @@
         });
 
         function updatePreview() {
+            var registrationParams = state.chosenParams.filter(p => p.purpose === 'Registration');
+            var hasRegParams = registrationParams.length > 0;
             var hasParams = state.chosenParams.length > 0;
+
             if (!hasParams) {
                 previewBox.innerHTML = '<div class="pj-empty-state"><p>No parameters selected yet.</p></div>';
-                generateBtn.disabled = true;
             } else {
-                generateBtn.disabled = false;
                 previewBox.innerHTML = '';
 
                 // Group by Test for Testing parameters
@@ -708,9 +709,9 @@
                 parent.appendChild(item);
             }
 
-            // LINK VISIBILITY: Show the link area if a project is selected and has parameters
+            // LINK VISIBILITY: Strictly dependent on registration parameters
             var projectId = projectSelect.value;
-            if (projectId && hasParams) {
+            if (projectId && hasRegParams) {
                 var projectCode = projectSelect.selectedOptions[0].getAttribute('data-code');
                 var pathParts = window.location.pathname.split('/');
                 pathParts.pop();
@@ -725,8 +726,11 @@
                 linkArea.hidden = false;
             } else {
                 linkArea.hidden = true;
-                if (generateBtn) {
-                    generateBtn.disabled = !hasParams;
+            }
+
+            if (generateBtn) {
+                generateBtn.disabled = !hasRegParams;
+                if (!hasRegParams) {
                     generateBtn.textContent = 'Generate & Save Registration Link';
                 }
             }
@@ -868,8 +872,16 @@
                         .replace(/[^\w\-]+/g, '');     // Remove all non-word chars
                 }
 
+                // Only registration parameters should be included in the link generation / sync
+                var registrationParams = state.chosenParams.filter(p => p.purpose === 'Registration');
+
+                if (registrationParams.length === 0) {
+                    alert('Select at least one registration parameter.');
+                    return;
+                }
+
                 // Transform state to flat structure
-                var flatParams = state.chosenParams.map(p => {
+                var flatParams = registrationParams.map(p => {
                     var testKey = slugify(p.test || 'Custom');
                     var paramNameKey = slugify(p.rawName || p.label);
 
@@ -902,10 +914,19 @@
                     });
                     var data = await resp.json();
                     if (data.ok) {
-                        saveBtn.textContent = 'Configuration Saved';
+                        saveBtn.textContent = 'Link Generated & Saved';
+                        saveBtn.classList.remove('pj-btn--primary');
+                        saveBtn.classList.add('pj-btn--success');
+
+                        // Keep the link visible and functional
+                        updatePreview();
+
                         setTimeout(() => {
-                            refreshContainer('#pj-pl-module', 'pj-pl-parameters');
-                        }, 500);
+                            saveBtn.disabled = false;
+                            saveBtn.textContent = 'Update Registration Link';
+                            saveBtn.classList.add('pj-btn--primary');
+                            saveBtn.classList.remove('pj-btn--success');
+                        }, 3000);
                     } else {
                         alert(data.message);
                         saveBtn.disabled = false;

@@ -226,8 +226,8 @@ try {
 
         $pdo->beginTransaction();
         try {
-            // Wipe existing parameters to re-sync
-            $pdo->prepare("DELETE FROM project_testing_parameters WHERE project_id = :pid")
+            // Only wipe and re-sync "Registration" parameters via this action
+            $pdo->prepare("DELETE FROM project_testing_parameters WHERE project_id = :pid AND parameter_purpose = 'Registration'")
                 ->execute(['pid' => $projectId]);
 
             $stmt = $pdo->prepare(
@@ -236,15 +236,20 @@ try {
             );
 
             foreach ($params as $p) {
-                $label = trim((string) ($p['label'] ?? ''));
+                $label = trim((string) ($p['label'] ?? $p['parameter_label'] ?? ''));
                 if ($label === '')
                     continue;
 
                 $purpose = in_array($p['purpose'] ?? '', ['Testing', 'Registration'], true) ? $p['purpose'] : 'Registration';
-                $type = ($purpose === 'Testing') ? 'number' : 'text';
-                $testName = trim((string) ($p['test'] ?? ''));
 
-                $key = $p['parameter_key'] ?? project_module_slug($label);
+                // If saving via registration link button, we strictly only insert registration ones here
+                if ($purpose !== 'Registration')
+                    continue;
+
+                $type = trim((string) ($p['type'] ?? $p['parameter_type'] ?? 'text'));
+                $testName = null;
+
+                $key = $p['key'] ?? $p['parameter_key'] ?? project_module_slug($label);
 
                 $stmt->execute([
                     'pid' => $projectId,
@@ -252,13 +257,13 @@ try {
                     'label' => $label,
                     'type' => $type,
                     'purpose' => $purpose,
-                    'test' => ($testName !== '' ? $testName : null),
-                    'req' => isset($p['is_required']) ? (int) $p['is_required'] : ($p['required'] ? 1 : 0),
+                    'test' => null,
+                    'req' => isset($p['required']) ? (int) $p['required'] : (isset($p['is_required']) ? (int) $p['is_required'] : 0),
                     'uid' => $currentUserId
                 ]);
             }
             $pdo->commit();
-            project_module_json(['ok' => true, 'message' => 'Configuration saved successfully.']);
+            project_module_json(['ok' => true, 'message' => 'Registration configuration saved.']);
         } catch (Throwable $e) {
             $pdo->rollBack();
             throw $e;
