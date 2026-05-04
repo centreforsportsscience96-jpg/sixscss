@@ -226,8 +226,8 @@ try {
 
         $pdo->beginTransaction();
         try {
-            // Only wipe and re-sync "Registration" parameters via this action
-            $pdo->prepare("DELETE FROM project_testing_parameters WHERE project_id = :pid AND parameter_purpose = 'Registration'")
+            // Perform a full sync for the project's parameters
+            $pdo->prepare("DELETE FROM project_testing_parameters WHERE project_id = :pid")
                 ->execute(['pid' => $projectId]);
 
             $stmt = $pdo->prepare(
@@ -241,14 +241,8 @@ try {
                     continue;
 
                 $purpose = in_array($p['purpose'] ?? '', ['Testing', 'Registration'], true) ? $p['purpose'] : 'Registration';
-
-                // If saving via registration link button, we strictly only insert registration ones here
-                if ($purpose !== 'Registration')
-                    continue;
-
                 $type = trim((string) ($p['type'] ?? $p['parameter_type'] ?? 'text'));
-                $testName = null;
-
+                $testName = $p['test'] ?? $p['test_name'] ?? null;
                 $key = $p['key'] ?? $p['parameter_key'] ?? project_module_slug($label);
 
                 $stmt->execute([
@@ -257,13 +251,13 @@ try {
                     'label' => $label,
                     'type' => $type,
                     'purpose' => $purpose,
-                    'test' => null,
+                    'test' => $testName,
                     'req' => isset($p['required']) ? (int) $p['required'] : (isset($p['is_required']) ? (int) $p['is_required'] : 0),
                     'uid' => $currentUserId
                 ]);
             }
             $pdo->commit();
-            project_module_json(['ok' => true, 'message' => 'Registration configuration saved.']);
+            project_module_json(['ok' => true, 'message' => 'Project configuration saved successfully.']);
         } catch (Throwable $e) {
             $pdo->rollBack();
             throw $e;
