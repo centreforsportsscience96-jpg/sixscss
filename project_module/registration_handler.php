@@ -71,16 +71,21 @@ try {
         }
     }
 
+    $locationId = (int) ($_POST['location_id'] ?? 0);
+    $sportId = (int) ($_POST['sport_id'] ?? 0);
+
     // Save into athlete_status
     $stmt = $pdo->prepare(
-        'INSERT INTO athlete_status (project_id, subgroup_id, athlete_name, status_flag, captured_payload, athlete_id_code)
-         VALUES (:pid, :sid, :name, :status, :payload, :id_code)'
+        'INSERT INTO athlete_status (project_id, subgroup_id, location_id, sport_id, athlete_name, status_flag, captured_payload, athlete_id_code)
+         VALUES (:pid, :sid, :lid, :sport_id, :name, :status, :payload, :id_code)'
     );
     $stmt->execute([
         'pid' => $projectId,
         'sid' => $subgroupId,
+        'lid' => $locationId > 0 ? $locationId : null,
+        'sport_id' => $sportId > 0 ? $sportId : null,
         'name' => $athleteName,
-        'status' => 'Complete', // Assume registered athletes are 'Complete' for this flow
+        'status' => 'Complete',
         'payload' => json_encode($meta),
         'id_code' => $idCode
     ]);

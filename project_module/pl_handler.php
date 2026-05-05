@@ -378,6 +378,99 @@ try {
         project_module_json(['ok' => true, 'message' => 'Project signed off successfully.']);
     }
 
+    if ($action === 'get_project_structure') {
+        $projectId = (int) ($_GET['project_id'] ?? 0);
+        if ($projectId <= 0)
+            project_module_json(['ok' => false, 'message' => 'Project ID required.'], 422);
+
+        // Fetch Locations (Level 2) and Sports (Level 3)
+        $stmt = $pdo->prepare('SELECT id, subgroup_name as name, subgroup_level as level, parent_id FROM project_subgroups WHERE project_id = :pid ORDER BY subgroup_level ASC, subgroup_name ASC');
+        $stmt->execute(['pid' => $projectId]);
+        $subgroups = $stmt->fetchAll();
+
+        project_module_json(['ok' => true, 'structure' => $subgroups]);
+    }
+
+    if ($action === 'save_parameter_mapping') {
+        $projectId = (int) ($_POST['project_id'] ?? 0);
+        $locationId = (int) ($_POST['location_id'] ?? 0);
+        $sportId = (int) ($_POST['sport_id'] ?? 0);
+        $parameterIds = json_decode((string) ($_POST['parameter_ids'] ?? '[]'), true);
+        $regMode = trim((string) ($_POST['registration_mode'] ?? 'global'));
+
+        if ($projectId <= 0 || $locationId <= 0 || $sportId <= 0) {
+            project_module_json(['ok' => false, 'message' => 'Missing project, location, or sport context.'], 422);
+        }
+
+        $stmt = $pdo->prepare(
+            'INSERT INTO project_parameter_mappings (project_id, location_id, sport_id, parameter_ids, registration_mode)
+             VALUES (:pid, :lid, :sid, :pids, :mode)
+             ON DUPLICATE KEY UPDATE parameter_ids = VALUES(parameter_ids), registration_mode = VALUES(registration_mode)'
+        );
+        $stmt->execute([
+            'pid' => $projectId,
+            'lid' => $locationId,
+            'sid' => $sportId,
+            'pids' => json_encode($parameterIds),
+            'mode' => $regMode
+        ]);
+
+        project_module_json(['ok' => true, 'message' => 'Mapping saved successfully.']);
+    }
+
+    if ($action === 'get_parameter_mapping') {
+        $projectId = (int) ($_GET['project_id'] ?? 0);
+        $locationId = (int) ($_GET['location_id'] ?? 0);
+        $sportId = (int) ($_GET['sport_id'] ?? 0);
+
+        $stmt = $pdo->prepare('SELECT * FROM project_parameter_mappings WHERE project_id = :pid AND location_id = :lid AND sport_id = :sid');
+        $stmt->execute(['pid' => $projectId, 'lid' => $locationId, 'sid' => $sportId]);
+        $mapping = $stmt->fetch();
+
+        project_module_json(['ok' => true, 'mapping' => $mapping]);
+    }
+
+    if ($action === 'get_mapped_athletes') {
+        $projectId = (int) ($_GET['project_id'] ?? 0);
+        $locationId = (int) ($_GET['location_id'] ?? 0);
+        $sportId = (int) ($_GET['sport_id'] ?? 0);
+
+        // Fetch athletes registered for this specific context
+        $stmt = $pdo->prepare('SELECT id, athlete_name, athlete_id_code FROM athlete_status WHERE project_id = :pid AND location_id = :lid AND sport_id = :sid ORDER BY athlete_name ASC');
+        $stmt->execute(['pid' => $projectId, 'lid' => $locationId, 'sid' => $sportId]);
+        $athletes = $stmt->fetchAll();
+
+        project_module_json(['ok' => true, 'athletes' => $athletes]);
+    }
+
+    if ($action === 'save_test_data') {
+        $athleteId = (int) ($_POST['athlete_id'] ?? 0);
+        $projectId = (int) ($_POST['project_id'] ?? 0);
+        $locationId = (int) ($_POST['location_id'] ?? 0);
+        $sportId = (int) ($_POST['sport_id'] ?? 0);
+        $testData = json_decode((string) ($_POST['test_data'] ?? '{}'), true);
+
+        if ($athleteId <= 0 || $projectId <= 0) {
+            project_module_json(['ok' => false, 'message' => 'Athlete and Project are required.'], 422);
+        }
+
+        // Update the existing athlete record with captured payload (testing data)
+        $stmt = $pdo->prepare(
+            "UPDATE athlete_status 
+             SET captured_payload = JSON_MERGE_PATCH(IFNULL(captured_payload, '{}'), :data),
+                 status_flag = 'Complete',
+                 captured_at = NOW()
+             WHERE id = :id AND project_id = :pid"
+        );
+        $stmt->execute([
+            'data' => json_encode($testData),
+            'id' => $athleteId,
+            'pid' => $projectId
+        ]);
+
+        project_module_json(['ok' => true, 'message' => 'Test data saved successfully.']);
+    }
+
     project_module_json(['ok' => false, 'message' => 'Invalid action.'], 400);
 } catch (Throwable $e) {
     project_module_json(['ok' => false, 'message' => $e->getMessage()], 500);

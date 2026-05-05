@@ -138,6 +138,8 @@ $base = rtrim(PROJECT_MODULE_BASE_URL, '/');
 
                 <form class="pj-reg-form" id="pj-registration-form">
                     <input type="hidden" name="project_id" value="<?php echo (int) $project['id']; ?>">
+                    <input type="hidden" name="location_id" value="<?php echo (int) ($_GET['lid'] ?? 0); ?>">
+                    <input type="hidden" name="sport_id" value="<?php echo (int) ($_GET['sid'] ?? 0); ?>">
 
                     <?php foreach ($registrationParams as $param): ?>
                         <?php

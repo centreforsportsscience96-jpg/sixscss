@@ -635,10 +635,64 @@
         sportSelector.addEventListener('change', function () {
             loadSportConfig(this.value);
         });
+        var customInput = container.querySelector('#pj-custom-param-label');
+        var customPurpose = container.querySelector('#pj-custom-param-purpose');
+        var generateBtn = container.querySelector('#pj-generate-save-btn');
+        var linkArea = container.querySelector('#pj-generated-link-area');
+        var endpoint = container.getAttribute('data-endpoint') || 'pl_handler.php';
 
-        tierSelector.addEventListener('change', function () {
-            loadSportConfig(sportSelector.value);
-        });
+        var state = {
+            chosenParams: [],
+            projectStructure: [],
+            currentMapping: null
+        };
+
+        async function fetchStructure(projectId) {
+            try {
+                var resp = await fetch(`${endpoint}?action=get_project_structure&project_id=${projectId}`);
+                var data = await resp.json();
+                if (data.ok) {
+                    state.projectStructure = data.structure;
+                    renderLocationOptions();
+                }
+            } catch (err) { console.error('Error fetching structure:', err); }
+        }
+
+        function renderLocationOptions() {
+            var locations = state.projectStructure.filter(s => s.level == 2);
+            locationSelect.innerHTML = '<option value="">Select location...</option>';
+            locations.forEach(l => {
+                locationSelect.innerHTML += `<option value="${l.id}">${l.name}</option>`;
+            });
+            locationSelect.disabled = false;
+            sportSelect.innerHTML = '<option value="">Select location first...</option>';
+            sportSelect.disabled = true;
+        }
+
+        function renderSportOptions(parentId) {
+            var sports = state.projectStructure.filter(s => s.level == 3 && s.parent_id == parentId);
+            sportSelect.innerHTML = '<option value="">Select sport...</option>';
+            sports.forEach(s => {
+                sportSelect.innerHTML += `<option value="${s.id}">${s.name}</option>`;
+            });
+            sportSelect.disabled = false;
+        }
+
+        async function loadMapping(projectId, locationId, sportId) {
+            try {
+                var resp = await fetch(`${endpoint}?action=get_parameter_mapping&project_id=${projectId}&location_id=${locationId}&sport_id=${sportId}`);
+                var data = await resp.json();
+                if (data.ok && data.mapping) {
+                    state.currentMapping = data.mapping;
+                    var mappedIds = JSON.parse(data.mapping.parameter_ids || '[]');
+                    // Update UI to highlight mapped parameters if needed
+                    saveMappingBtn.hidden = false;
+                } else {
+                    state.currentMapping = null;
+                    saveMappingBtn.hidden = false;
+                }
+            } catch (err) { console.error('Error loading mapping:', err); }
+        }
 
         function updatePreview() {
             var dynamicBody = container.querySelector('#pj-dynamic-config-body');
@@ -655,9 +709,7 @@
                 state.chosenParams.forEach((param, idx) => {
                     var row = document.createElement('tr');
                     row.innerHTML = `
-                        <td>
-                            <input type="text" class="pj-input pj-input--sm pj-param-label" value="${param.label}" data-index="${idx}">
-                        </td>
+                        <td><input type="text" class="pj-input pj-input--sm pj-param-label" value="${param.label}" data-index="${idx}"></td>
                         <td>
                             <select class="pj-input pj-input--sm pj-param-type" data-index="${idx}">
                                 <option value="number" ${param.type === 'number' ? 'selected' : ''}>Number</option>
@@ -673,28 +725,28 @@
                                 <option value="Registration" ${param.purpose === 'Registration' ? 'selected' : ''}>Registration</option>
                             </select>
                         </td>
-                        <td style="text-align: center;">
-                            <input type="checkbox" class="pj-param-required" ${param.required ? 'checked' : ''} data-index="${idx}">
-                        </td>
-                        <td style="text-align: right;">
-                            <button type="button" class="pj-btn pj-btn--sm pj-btn--danger pj-btn--icon pj-param-remove" data-index="${idx}">✕</button>
-                        </td>
+                        <td style="text-align: center;"><input type="checkbox" class="pj-param-required" ${param.required ? 'checked' : ''} data-index="${idx}"></td>
+                        <td style="text-align: right;"><button type="button" class="pj-btn pj-btn--sm pj-btn--danger pj-btn--icon pj-param-remove" data-index="${idx}">✕</button></td>
                     `;
                     dynamicBody.appendChild(row);
                 });
             }
 
-            // LINK GENERATION & VISIBILITY: Strictly uses registration-purpose parameters
-            var projectId = projectSelect.value;
-            if (projectId && hasRegParams) {
+            if (generateBtn) {
+                generateBtn.hidden = !hasRegParams;
+                generateBtn.disabled = !hasRegParams;
+            }
+
+            if (hasRegParams) {
+                var projectId = projectSelect.value;
                 var projectCode = projectSelect.selectedOptions[0].getAttribute('data-code');
-                var pathParts = window.location.pathname.split('/');
-                pathParts.pop();
-                var baseUrl = window.location.origin + pathParts.join('/');
-                if (!baseUrl.endsWith('/project_module')) {
-                    baseUrl = baseUrl.replace(/\/$/, '') + '/project_module';
+                var baseUrl = window.location.origin + window.location.pathname.split('/').slice(0, -1).join('/') + '/project_module';
+                var regUrl = `${baseUrl}/register_athlete.php?project_code=${encodeURIComponent(projectCode)}`;
+
+                // If custom mapping is active, we might append location/sport hints to the URL
+                if (locationSelect.value && sportSelect.value) {
+                    regUrl += `&lid=${locationSelect.value}&sid=${sportSelect.value}`;
                 }
-                var regUrl = baseUrl + '/register_athlete.php?project_code=' + encodeURIComponent(projectCode);
 
                 container.querySelector('#pj-final-registration-url').value = regUrl;
                 container.querySelector('#pj-test-link-btn').href = regUrl;
@@ -702,204 +754,146 @@
             } else {
                 linkArea.hidden = true;
             }
-
-            if (generateBtn) {
-                generateBtn.hidden = !hasRegParams;
-                generateBtn.disabled = !hasRegParams;
-            }
         }
 
-        function togglePredefined(label, checked, purpose, testName, rawName, key, type, required) {
-            if (checked) {
-                if (!state.chosenParams.some(p => p.label === label)) {
-                    state.chosenParams.push({
-                        label: label,
-                        rawName: rawName || label,
-                        key: key || null,
-                        type: type || (purpose === 'Testing' ? 'number' : 'text'),
-                        required: required === '1' || required === true,
-                        predefined: true,
-                        purpose: purpose || 'Registration',
-                        test: testName
-                    });
-                }
-            } else {
-                state.chosenParams = state.chosenParams.filter(p => p.label !== label);
-            }
-            updatePreview();
-        }
-
-        container.addEventListener('change', function (e) {
-            var check = e.target.closest('[data-pj-predefined-check]');
-            if (check) {
-                togglePredefined(
-                    check.value,
-                    check.checked,
-                    check.dataset.purpose,
-                    check.dataset.test,
-                    check.dataset.name,
-                    check.dataset.key,
-                    check.dataset.type,
-                    check.dataset.required
-                );
-                return;
-            }
-
-            var idx = e.target.dataset.index;
-            if (idx !== undefined) {
-                var param = state.chosenParams[idx];
-                if (param) {
-                    if (e.target.classList.contains('pj-param-label')) param.label = e.target.value;
-                    if (e.target.classList.contains('pj-param-type')) param.type = e.target.value;
-                    if (e.target.classList.contains('pj-param-purpose')) {
-                        param.purpose = e.target.value;
-                        // Sync checkboxes if it was a predefined one
-                        if (param.predefined) {
-                            container.querySelectorAll('[data-pj-predefined-check]').forEach(c => {
-                                if (c.value === param.label) {
-                                    c.dataset.purpose = param.purpose;
-                                }
-                            });
+        projectSelect.addEventListener('change', function () {
+            var pid = this.value;
+            if (pid) {
+                fetchStructure(pid);
+                fetch(`${endpoint}?action=get_project_config&project_id=${pid}`)
+                    .then(r => r.json()).then(data => {
+                        if (data.ok) {
+                            state.chosenParams = data.config || [];
+                            updatePreview();
                         }
-                        updatePreview();
-                    }
-                    if (e.target.classList.contains('pj-param-required')) param.required = e.target.checked;
-                }
-                return;
+                    });
+            } else {
+                locationSelect.disabled = true;
+                sportSelect.disabled = true;
+                state.chosenParams = [];
+                updatePreview();
             }
+        });
 
-            if (e.target === projectSelect) {
-                var projectId = projectSelect.value;
-                if (projectId) {
-                    fetch(endpoint + '?action=get_project_config&project_id=' + projectId)
-                        .then(r => r.json())
-                        .then(data => {
-                            if (data.ok) {
-                                state.chosenParams = data.config || [];
-                                // Update checkboxes
-                                container.querySelectorAll('[data-pj-predefined-check]').forEach(check => {
-                                    check.checked = state.chosenParams.some(p => p.label === check.value);
-                                });
-                                updatePreview();
-                            }
-                        });
-                } else {
-                    state.chosenParams = [];
-                    container.querySelectorAll('[data-pj-predefined-check]').forEach(check => check.checked = false);
-                    updatePreview();
-                }
-            }
+        locationSelect.addEventListener('change', function () {
+            if (this.value) renderSportOptions(this.value);
+        });
+
+        sportSelect.addEventListener('change', function () {
+            if (this.value) loadMapping(projectSelect.value, locationSelect.value, this.value);
         });
 
         container.addEventListener('click', async function (e) {
-            var addCustomBtn = e.target.closest('#pj-add-custom-param-btn');
-            if (addCustomBtn) {
-                var val = customInput.value.trim();
-                var purpose = customPurpose.value;
-                if (val) {
-                    if (state.chosenParams.some(p => p.label === val)) {
-                        alert('This parameter is already selected.');
-                        return;
-                    }
-                    state.chosenParams.push({ label: val, required: false, predefined: false, purpose: purpose });
-                    customInput.value = '';
-                    updatePreview();
-                }
-                return;
-            }
-
-            var removeBtn = e.target.closest('.pj-param-remove');
-            if (removeBtn) {
-                var idx = parseInt(removeBtn.dataset.index, 10);
-                var param = state.chosenParams[idx];
-                if (param) {
-                    if (param.predefined) {
-                        var check = container.querySelector(`[data-pj-predefined-check][value="${param.label}"]`);
-                        if (check) check.checked = false;
-                    }
-                    state.chosenParams.splice(idx, 1);
-                    updatePreview();
-                }
-                return;
-            }
-
-            var saveBtn = e.target.closest('#pj-generate-save-btn');
-            if (saveBtn) {
-                var projectId = projectSelect.value;
-                if (!projectId) { alert('Select a project first.'); return; }
-
-                function slugify(text) {
-                    if (!text) return '';
-                    return text.toString()
-                        .replace(/\s+/g, '')
-                        .replace(/[^\w\-]+/g, '');
-                }
-
-                // Transform ALL chosenParams for saving (as per Instruction #5)
-                var flatParams = state.chosenParams.map(p => {
-                    var testKey = slugify(p.test || 'Custom');
-                    var paramNameKey = slugify(p.rawName || p.label);
-                    var finalKey = p.key || (testKey ? `${testKey}_${paramNameKey}` : paramNameKey);
-
-                    return {
-                        project_id: projectId,
-                        parameter_key: finalKey,
-                        parameter_label: p.label,
-                        parameter_type: p.type || (p.purpose === 'Testing' ? 'number' : 'text'),
-                        purpose: p.purpose,
-                        is_required: p.required ? 1 : 0
-                    };
-                });
-
+            var saveMappingBtn = e.target.closest('#pj-save-mapping-btn');
+            if (saveMappingBtn) {
                 var payload = new FormData();
-                payload.append('action', 'save_registration_config');
-                payload.append('project_id', projectId);
-                payload.append('params_json', JSON.stringify(flatParams));
-
-                saveBtn.disabled = true;
-                var originalText = saveBtn.textContent;
-                saveBtn.textContent = 'Saving...';
+                payload.append('action', 'save_parameter_mapping');
+                payload.append('project_id', projectSelect.value);
+                payload.append('location_id', locationSelect.value);
+                payload.append('sport_id', sportSelect.value);
+                payload.append('parameter_ids', JSON.stringify(state.chosenParams.map(p => p.label))); // Simplified for now
+                payload.append('registration_mode', container.querySelector('input[name="registration_mode"]:checked').value);
 
                 try {
-                    var resp = await fetch(endpoint, {
-                        method: 'POST',
-                        body: payload,
-                        headers: { 'X-Requested-With': 'XMLHttpRequest' }
-                    });
+                    var resp = await fetch(endpoint, { method: 'POST', body: payload });
                     var data = await resp.json();
-                    if (data.ok) {
-                        saveBtn.textContent = 'Link Generated & Saved';
-                        saveBtn.classList.add('pj-btn--success');
-                        updatePreview();
-                        setTimeout(() => {
-                            saveBtn.disabled = false;
-                            saveBtn.textContent = originalText;
-                            saveBtn.classList.remove('pj-btn--success');
-                        }, 3000);
-                    } else {
-                        alert(data.message);
-                        saveBtn.disabled = false;
-                        saveBtn.textContent = originalText;
-                    }
-                } catch (err) {
-                    alert('Server error saving configuration.');
-                    saveBtn.disabled = false;
-                    saveBtn.textContent = originalText;
-                }
+                    if (data.ok) alert('Mapping saved successfully.');
+                } catch (err) { console.error('Error saving mapping:', err); }
+            }
+        });
+    }
+
+    function bindDataEntryTab(container) {
+        if (!container || container.dataset.pjBound === '1') return;
+        container.dataset.pjBound = '1';
+
+        var projectSelect = container.querySelector('#pj-entry-project-selector');
+        var locationSelect = container.querySelector('#pj-entry-location-selector');
+        var sportSelect = container.querySelector('#pj-entry-sport-selector');
+        var athleteSelect = container.querySelector('#pj-entry-athlete-selector');
+        var formContainer = container.querySelector('#pj-entry-form-container');
+        var endpoint = 'pl_handler.php';
+
+        var state = { structure: [], athletes: [], parameters: [] };
+
+        async function fetchStructure(pid) {
+            var r = await fetch(`${endpoint}?action=get_project_structure&project_id=${pid}`);
+            var d = await r.json();
+            if (d.ok) {
+                state.structure = d.structure;
+                var locs = state.structure.filter(s => s.level == 2);
+                locationSelect.innerHTML = '<option value="">Select location...</option>';
+                locs.forEach(l => locationSelect.innerHTML += `<option value="${l.id}">${l.name}</option>`);
+                locationSelect.disabled = false;
+            }
+        }
+
+        async function fetchAthletes(pid, lid, sid) {
+            var r = await fetch(`${endpoint}?action=get_mapped_athletes&project_id=${pid}&location_id=${lid}&sport_id=${sid}`);
+            var d = await r.json();
+            if (d.ok) {
+                state.athletes = d.athletes;
+                athleteSelect.innerHTML = '<option value="">Select athlete...</option>';
+                state.athletes.forEach(a => athleteSelect.innerHTML += `<option value="${a.id}">${a.athlete_name} (${a.athlete_id_code})</option>`);
+                athleteSelect.disabled = false;
+            }
+        }
+
+        async function loadEntryForm(athleteId) {
+            var pid = projectSelect.value;
+            var lid = locationSelect.value;
+            var sid = sportSelect.value;
+
+            // Fetch mapped parameters for this context
+            var r = await fetch(`${endpoint}?action=get_project_config&project_id=${pid}`);
+            var d = await r.json();
+            if (d.ok) {
+                var params = (d.config || []).filter(p => p.purpose === 'Testing');
+                renderEntryForm(params);
+            }
+        }
+
+        function renderEntryForm(params) {
+            if (params.length === 0) {
+                formContainer.innerHTML = '<div class="pj-empty">No testing parameters mapped for this context.</div>';
                 return;
             }
 
-            if (e.target.closest('#pj-copy-link-btn')) {
-                var urlInput = container.querySelector('#pj-final-registration-url');
-                urlInput.select();
-                document.execCommand('copy');
-                alert('Link copied!');
-            }
-        });
+            var html = '<form class="pj-form" id="pj-test-data-form" style="display: grid; gap: 1rem;">';
+            params.forEach(p => {
+                html += `<label><span>${p.label}</span><input type="${p.type === 'number' ? 'number' : 'text'}" name="${p.label}" class="pj-input" required></label>`;
+            });
+            html += '<button type="submit" class="pj-btn pj-btn--primary">Save Test Data</button></form>';
+            formContainer.innerHTML = html;
 
-        if (projectSelect && projectSelect.value) {
-            projectSelect.dispatchEvent(new Event('change', { bubbles: true }));
+            formContainer.querySelector('form').addEventListener('submit', async function (e) {
+                e.preventDefault();
+                var formData = new FormData(this);
+                var data = {};
+                formData.forEach((v, k) => data[k] = v);
+
+                var payload = new FormData();
+                payload.append('action', 'save_test_data');
+                payload.append('athlete_id', athleteSelect.value);
+                payload.append('project_id', projectSelect.value);
+                payload.append('test_data', JSON.stringify(data));
+
+                var resp = await fetch(endpoint, { method: 'POST', body: payload });
+                var res = await resp.json();
+                if (res.ok) alert('Test data saved successfully!');
+            });
         }
+
+        projectSelect.addEventListener('change', function () { if (this.value) fetchStructure(this.value); });
+        locationSelect.addEventListener('change', function () {
+            var lid = this.value;
+            var sports = state.structure.filter(s => s.level == 3 && s.parent_id == lid);
+            sportSelect.innerHTML = '<option value="">Select sport...</option>';
+            sports.forEach(s => sportSelect.innerHTML += `<option value="${s.id}">${s.name}</option>`);
+            sportSelect.disabled = false;
+        });
+        sportSelect.addEventListener('change', function () { if (this.value) fetchAthletes(projectSelect.value, locationSelect.value, this.value); });
+        athleteSelect.addEventListener('change', function () { if (this.value) loadEntryForm(this.value); });
     }
 
     function bindResourcesTab(container) {
@@ -994,6 +988,7 @@
         root.querySelectorAll('[data-pj-tabs]').forEach(bindTableSearch);
         root.querySelectorAll('#pj-pl-parameters').forEach(bindPLParameters);
         root.querySelectorAll('#pj-pl-resources').forEach(bindResourcesTab);
+        root.querySelectorAll('#pj-pl-data-entry').forEach(bindDataEntryTab);
     }
 
     document.addEventListener('submit', function (event) {

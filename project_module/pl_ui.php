@@ -72,7 +72,9 @@ try {
                 <button type="button" class="pj-tabbar__button" data-pj-tab-button
                     data-target="pj-pl-resources">Resources</button>
                 <button type="button" class="pj-tabbar__button" data-pj-tab-button data-target="pj-pl-parameters">Parameters
-                    & Links</button>
+                    & Mapping</button>
+                <button type="button" class="pj-tabbar__button" data-pj-tab-button data-target="pj-pl-data-entry">Data
+                    Entry</button>
                 <button type="button" class="pj-tabbar__button is-active" data-pj-tab-button
                     data-target="pj-pl-registrations">Registrations
                     <span class="pj-badge pj-badge--subtle" style="font-size: 0.7rem; padding: 0.1rem 0.4rem;">
@@ -360,27 +362,56 @@ try {
                     </div>
                 </div>
 
-                <!-- Full Width Project Selector -->
+                <!-- Full Width Project Selector & Context Mapping -->
                 <div class="pj-card pj-card--nested" style="margin-bottom: 1.5rem;">
-                    <div class="pj-form-group">
-                        <label><span>Target Project</span></label>
-                        <div class="pj-custom-select-wrap">
-                            <select class="pj-select-btn" name="project_id" required data-pj-registration-project>
-                                <option value="">Select a project to configure...</option>
-                                <?php foreach ($projects as $project): ?>
-                                    <option value="<?php echo (int) $project['id']; ?>"
-                                        data-code="<?php echo project_module_h($project['project_code']); ?>">
-                                        <?php echo project_module_h((string) $project['project_name']); ?>
-                                        (<?php echo project_module_h($project['project_code']); ?>)
-                                    </option>
-                                <?php endforeach; ?>
-                            </select>
-                            <span class="pj-select-icon">
-                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                    stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-                                    <path d="m6 9 6 6 6-6" />
-                                </svg>
-                            </span>
+                    <div class="pj-grid pj-grid--3" style="gap: 1.5rem;">
+                        <div class="pj-form-group">
+                            <label><span>Target Project</span></label>
+                            <div class="pj-custom-select-wrap">
+                                <select class="pj-select-btn" name="project_id" id="pj-mapping-project-selector" required
+                                    data-pj-registration-project>
+                                    <option value="">Select project...</option>
+                                    <?php foreach ($projects as $project): ?>
+                                        <option value="<?php echo (int) $project['id']; ?>"
+                                            data-code="<?php echo project_module_h($project['project_code']); ?>">
+                                            <?php echo project_module_h((string) $project['project_name']); ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                                <span class="pj-select-icon"><svg width="12" height="12" viewBox="0 0 24 24" fill="none"
+                                        stroke="currentColor" stroke-width="3" stroke-linecap="round"
+                                        stroke-linejoin="round">
+                                        <path d="m6 9 6 6 6-6" />
+                                    </svg></span>
+                            </div>
+                        </div>
+
+                        <div class="pj-form-group">
+                            <label><span>Location</span></label>
+                            <div class="pj-custom-select-wrap">
+                                <select class="pj-select-btn" id="pj-mapping-location-selector" disabled>
+                                    <option value="">Select project first...</option>
+                                </select>
+                                <span class="pj-select-icon"><svg width="12" height="12" viewBox="0 0 24 24" fill="none"
+                                        stroke="currentColor" stroke-width="3" stroke-linecap="round"
+                                        stroke-linejoin="round">
+                                        <path d="m6 9 6 6 6-6" />
+                                    </svg></span>
+                            </div>
+                        </div>
+
+                        <div class="pj-form-group">
+                            <label><span>Sport</span></label>
+                            <div class="pj-custom-select-wrap">
+                                <select class="pj-select-btn" id="pj-mapping-sport-selector" disabled>
+                                    <option value="">Select location first...</option>
+                                </select>
+                                <span class="pj-select-icon"><svg width="12" height="12" viewBox="0 0 24 24" fill="none"
+                                        stroke="currentColor" stroke-width="3" stroke-linecap="round"
+                                        stroke-linejoin="round">
+                                        <path d="m6 9 6 6 6-6" />
+                                    </svg></span>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -536,6 +567,18 @@ try {
                             <div class="pj-card-footer"
                                 style="padding: 1.5rem; background: #f8fafc; border-top: 1px solid #e2e8f0; display: flex; align-items: center; justify-content: space-between; gap: 1.5rem;">
                                 <div class="pj-link-engine-workspace" style="flex: 1;">
+                                    <div class="pj-registration-mode-selection" style="margin-bottom: 1rem;">
+                                        <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
+                                            <input type="radio" name="registration_mode" value="global" checked>
+                                            <span style="font-size: 0.85rem; font-weight: 600;">Global Registration</span>
+                                        </label>
+                                        <label
+                                            style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer; margin-top: 0.25rem;">
+                                            <input type="radio" name="registration_mode" value="custom">
+                                            <span style="font-size: 0.85rem; font-weight: 600;">Custom Mapping Per
+                                                Context</span>
+                                        </label>
+                                    </div>
                                     <div id="pj-generated-link-area" hidden>
                                         <div style="display: flex; flex-direction: column; gap: 0.5rem;">
                                             <span
@@ -552,11 +595,76 @@ try {
                                         </div>
                                     </div>
                                 </div>
-                                <div style="display: flex; gap: 1rem; align-items: center;">
+                                <div style="display: flex; flex-direction: column; gap: 0.5rem;">
                                     <button type="button" class="pj-btn pj-btn--primary" id="pj-generate-save-btn" disabled>
                                         Generate & Save Registration Link
                                     </button>
+                                    <button type="button" class="pj-btn pj-btn--secondary pj-btn--sm"
+                                        id="pj-save-mapping-btn" hidden>
+                                        Save Mapping Context
+                                    </button>
                                 </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- DATA ENTRY TAB -->
+            <div id="pj-pl-data-entry" class="pj-tab-panel" data-pj-tab-panel hidden>
+                <div class="pj-card-head">
+                    <div>
+                        <h3>Athlete Testing Data Entry</h3>
+                        <p>Capture testing results for registered athletes based on their location and sport.</p>
+                    </div>
+                </div>
+
+                <div class="pj-grid pj-grid--12" style="gap: 1.5rem;">
+                    <!-- Left: Sidebar Selectors -->
+                    <div style="grid-column: span 4;">
+                        <div class="pj-card pj-card--nested" style="background: #f8fafc;">
+                            <div class="pj-form" style="display: grid; gap: 1rem;">
+                                <label>
+                                    <span>Project</span>
+                                    <select class="pj-input" id="pj-entry-project-selector">
+                                        <option value="">Select project...</option>
+                                        <?php foreach ($projects as $project): ?>
+                                            <option value="<?php echo (int) $project['id']; ?>">
+                                                <?php echo project_module_h($project['project_name']); ?>
+                                            </option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                </label>
+                                <label>
+                                    <span>Location</span>
+                                    <select class="pj-input" id="pj-entry-location-selector" disabled>
+                                        <option value="">Select project first...</option>
+                                    </select>
+                                </label>
+                                <label>
+                                    <span>Sport</span>
+                                    <select class="pj-input" id="pj-entry-sport-selector" disabled>
+                                        <option value="">Select location first...</option>
+                                    </select>
+                                </label>
+                                <hr style="border: 0; border-top: 1px solid #e2e8f0; margin: 0.5rem 0;">
+                                <label>
+                                    <span>Select Athlete</span>
+                                    <select class="pj-input" id="pj-entry-athlete-selector" disabled>
+                                        <option value="">Select sport first...</option>
+                                    </select>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Right: Dynamic Form -->
+                    <div style="grid-column: span 8;">
+                        <div id="pj-entry-form-container" class="pj-card pj-card--nested">
+                            <div class="pj-empty-state" style="padding: 4rem 2rem;">
+                                <div style="font-size: 3rem; margin-bottom: 1rem;">📝</div>
+                                <h4>Ready for Entry</h4>
+                                <p>Select an athlete to load their specific testing parameters.</p>
                             </div>
                         </div>
                     </div>

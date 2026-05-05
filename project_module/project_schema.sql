@@ -78,7 +78,10 @@ CREATE TABLE IF NOT EXISTS project_testing_parameters (
 
 CREATE TABLE IF NOT EXISTS athlete_status (
     id INT AUTO_INCREMENT PRIMARY KEY,
+    athlete_id_code VARCHAR(50) NULL,
     project_id INT NOT NULL,
+    location_id INT NULL,
+    sport_id INT NULL,
     subgroup_id INT NOT NULL,
     athlete_name VARCHAR(255) NOT NULL,
     athlete_identifier VARCHAR(100) NULL,
@@ -87,6 +90,21 @@ CREATE TABLE IF NOT EXISTS athlete_status (
     captured_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     KEY idx_athlete_status_project (project_id),
     KEY idx_athlete_status_subgroup (subgroup_id),
+    KEY idx_athlete_id_code (athlete_id_code),
     CONSTRAINT fk_athlete_status_project FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
     CONSTRAINT fk_athlete_status_subgroup FOREIGN KEY (subgroup_id) REFERENCES project_subgroups(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS project_parameter_mappings (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    project_id INT NOT NULL,
+    location_id INT NOT NULL,
+    sport_id INT NOT NULL,
+    parameter_ids JSON NOT NULL,
+    registration_mode ENUM('global', 'custom') NOT NULL DEFAULT 'global',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_project_mapping (project_id, location_id, sport_id),
+    CONSTRAINT fk_ppm_project FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
+    CONSTRAINT fk_ppm_location FOREIGN KEY (location_id) REFERENCES project_subgroups(id) ON DELETE CASCADE,
+    CONSTRAINT fk_ppm_sport FOREIGN KEY (sport_id) REFERENCES project_subgroups(id) ON DELETE CASCADE
 );
