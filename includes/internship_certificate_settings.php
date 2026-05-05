@@ -47,7 +47,7 @@ function internship_cert_get_program_options(mysqli $conn): array
 function internship_cert_get_general_defaults(mysqli $conn): array
 {
     internship_cert_settings_ensure_table($conn);
-    $defaults = ['coordinator_name' => 'Gayatri', 'director_name' => 'Antony Chacko', 'director_signature' => ''];
+    $defaults = ['coordinator_name' => 'Gayatri', 'director_name' => 'Antony Chacko'];
     $r = $conn->query("SELECT setting_value FROM app_settings WHERE setting_key = 'internship_cert_general' LIMIT 1");
     if ($r && $r->num_rows > 0) {
         $row = $r->fetch_assoc();
@@ -58,9 +58,6 @@ function internship_cert_get_general_defaults(mysqli $conn): array
             }
             if (!empty($decoded['director_name'])) {
                 $defaults['director_name'] = trim((string)$decoded['director_name']);
-            }
-            if (!empty($decoded['director_signature'])) {
-                $defaults['director_signature'] = trim((string)$decoded['director_signature']);
             }
         }
     }
@@ -133,7 +130,6 @@ function internship_cert_save_global_settings(mysqli $conn, array $options, arra
     $gen = [
         'coordinator_name' => trim((string)($general['coordinator_name'] ?? 'Gayatri')) ?: 'Gayatri',
         'director_name' => trim((string)($general['director_name'] ?? 'Antony Chacko')) ?: 'Antony Chacko',
-        'director_signature' => trim((string)($general['director_signature'] ?? '')),
     ];
     $jsonGen = json_encode($gen, JSON_UNESCAPED_UNICODE);
     $textDefaults = internship_cert_get_text_defaults($conn);

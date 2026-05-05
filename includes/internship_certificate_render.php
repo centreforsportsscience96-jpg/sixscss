@@ -170,7 +170,6 @@ function internship_cert_render_preview_html(array $d) {
             </div>
             <footer class="relative z-20 w-full px-12 flex justify-between items-end mb-4">
                 <div class="signature-box">
-                    <div style="height:60px; display:flex; align-items:flex-end; justify-content:center; margin-bottom:4px; width:100%;"></div>
                     <div class="signature-line"></div>
                     <span class="font-bold navy-text text-sm"><?php echo $cn; ?></span>
                     <span class="text-[9px] text-gray-500 uppercase tracking-widest font-semibold"><?php echo $coordinator_designation; ?></span>
@@ -183,11 +182,6 @@ function internship_cert_render_preview_html(array $d) {
                     </div>
                 </div>
                 <div class="signature-box">
-                    <div style="height:60px; display:flex; align-items:flex-end; justify-content:center; margin-bottom:4px; width:100%;">
-                        <?php if (!empty($d['director_signature'])): ?>
-                        <img src="<?php echo htmlspecialchars($d['director_signature']); ?>?v=<?php echo time(); ?>" style="max-height:60px; object-fit:contain; max-width:180px;" alt="Signature">
-                        <?php endif; ?>
-                    </div>
                     <div class="signature-line"></div>
                     <span class="font-bold navy-text text-sm"><?php echo $dn; ?></span>
                     <span class="text-[9px] text-gray-500 uppercase tracking-widest font-semibold"><?php echo $director_designation; ?></span>
@@ -241,13 +235,6 @@ function internship_cert_render_email_html(array $d, array $opts = []) {
     $automated_footer_p = $include_automated_footer
         ? '<p style="margin:16px 0 0;text-align:center;font-size:10px;color:#94a3b8;line-height:1.5;">© ' . $year . ' Sports Science Engine. All rights reserved.<br>This is an automated message, please do not reply directly to this email.</p>'
         : '';
-
-    $dir_sig_email_html = '<div style="height:60px;margin-bottom:4px;text-align:center;">';
-    if (!empty($d['director_signature'])) {
-        $sig_url = 'https://' . ($_SERVER['HTTP_HOST'] ?? 'ilitmysport.com') . '/' . ltrim($d['director_signature'], '/');
-        $dir_sig_email_html .= '<img src="' . htmlspecialchars($sig_url) . '" alt="Signature" style="max-height:60px;max-width:180px;height:auto;border:0;">';
-    }
-    $dir_sig_email_html .= '</div>';
 
     $rows = [
         [($d['milestone_pre_label'] ?? 'Pre - Evaluation'), !empty($d['m_pre'])],
@@ -305,7 +292,6 @@ function internship_cert_render_email_html(array $d, array $opts = []) {
         . '<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;border-collapse:collapse;">'
         . '<tr>'
         . '<td width="32%" style="vertical-align:bottom;text-align:center;padding:0 6px;">'
-        . '<div style="height:60px;margin-bottom:4px;"></div>'
         . '<div style="border-top:2px solid #022041;width:100%;max-width:200px;margin:0 auto 8px;"></div>'
         . '<strong style="font-size:14px;color:#022041;">' . $cn . '</strong><br>'
         . '<span style="font-size:8px;color:#64748b;letter-spacing:0.12em;font-weight:600;">' . strtoupper($coordinator_designation) . '</span>'
@@ -314,7 +300,6 @@ function internship_cert_render_email_html(array $d, array $opts = []) {
         . '<div style="width:68px;height:68px;border:2px solid #B8860B;border-radius:50%;margin:0 auto 8px;line-height:16px;padding:10px 6px 0;box-sizing:border-box;font-size:7px;color:#B8860B;font-weight:700;font-family:Arial,sans-serif;">' . $seal_text . '</div>'
         . '</td>'
         . '<td width="32%" style="vertical-align:bottom;text-align:center;padding:0 6px;">'
-        . $dir_sig_email_html
         . '<div style="border-top:2px solid #022041;width:100%;max-width:200px;margin:0 auto 8px;"></div>'
         . '<strong style="font-size:14px;color:#022041;">' . $dn . '</strong><br>'
         . '<span style="font-size:8px;color:#64748b;letter-spacing:0.12em;font-weight:600;">' . strtoupper($director_designation) . '</span>'

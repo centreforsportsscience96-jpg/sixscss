@@ -7,6 +7,7 @@
  * IMPORTANT: Uses a dedicated session save directory so that other sites on
  * shared hosting cannot garbage-collect our sessions with their shorter gc_maxlifetime.
  */
+date_default_timezone_set('Asia/Kolkata');
 if (session_status() === PHP_SESSION_NONE) {
     $lifetime = 86400 * 2; // 2 days
 

@@ -56,7 +56,10 @@ if (consultant_leave_is_staff_blocked_on_date($conn, $staff_id, $slot_date)) {
 require_once __DIR__ . '/includes/scheduling_hod_override.php';
 require_once __DIR__ . '/includes/rbac.php';
 $user_id = (int)($_SESSION['user_id'] ?? 0);
-$can_override_same_day_deadline = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk', 'IT Support'], true)
+date_default_timezone_set('Asia/Kolkata');
+$active_role_norm = strtolower(trim((string)($_SESSION['role'] ?? '')));
+$privileged_roles = ['super admin', 'admin', 'frontdesk', 'front desk', 'super user', 'director', 'it support', 'centre head', 'department head', 'specialist'];
+$can_override_same_day_deadline = in_array($active_role_norm, $privileged_roles, true)
     || scheduling_user_is_department_hod($conn, $user_id)
     || rbac_has_centre_head_dashboard();
 $override_same_day_deadline = !empty($_POST['override_same_day_deadline']) && (string) $_POST['override_same_day_deadline'] === '1';
