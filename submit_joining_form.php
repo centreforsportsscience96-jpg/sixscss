@@ -119,7 +119,7 @@ if (!$stmt) {
     header('Location: joining_information_form.php?error=1');
     exit;
 }
-$stmt->bind_param("ssssssssssssssssssssssssssss",
+$stmt->bind_param("ssssssssssssssssssssssssssssss",
     $joining_date, $full_name, $dob, $gender, $contact_number, $email, $blood_group,
     $permanent_address_line1, $permanent_address_line2, $permanent_postal_code, $permanent_city, $permanent_state, $permanent_country,
     $present_address_line1, $present_address_line2, $present_postal_code, $present_city, $present_state, $present_country,
