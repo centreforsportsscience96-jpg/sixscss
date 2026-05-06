@@ -378,14 +378,16 @@ $conn->query("CREATE TABLE IF NOT EXISTS group_session_members (
     INDEX idx_registration (registration_id)
 )");
 
-// Athlete candidates for creating a group (keep it lightweight).
-$group_athlete_candidates = $conn->query("
-    SELECT id, full_name, category
-    FROM registrations
-    WHERE LOWER(TRIM(COALESCE(category,''))) IN ('athlete','special_athlete')
-    ORDER BY reg_date DESC
-    LIMIT 50
-");
+// Athlete candidates for creating a group (pull from registrations, exclude interns).
+// Show a broad set of registered people (excluding Interns) so frontdesk can create groups.
+$group_athlete_candidates = $conn->query(
+        "SELECT id, full_name, category
+         FROM registrations
+         WHERE LOWER(TRIM(COALESCE(category, ''))) != 'intern'
+             AND (project_id IS NULL OR project_id = 0)
+         ORDER BY full_name ASC
+         LIMIT 1000"
+);
 
 // Recent group sessions for this frontdesk account.
 $group_sessions = $conn->query("
