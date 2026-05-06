@@ -1598,6 +1598,11 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                         <div id="counsellorSlotSection" class="hidden">
                             <label class="block text-sm font-medium text-slate-500 mb-2">Time slot <span
                                     class="text-red-400">*</span></label>
+                            <label class="flex items-center gap-2 mb-3 p-3 bg-amber-50 border border-amber-200 rounded-lg cursor-pointer">
+                                <input type="checkbox" id="counsellorUnlockPreviousSlots"
+                                    class="w-4 h-4 rounded border-amber-300 text-amber-600 focus:ring-amber-500" />
+                                <span class="text-sm font-medium text-amber-800">Unlock Previous Slots</span>
+                            </label>
                             <div id="counsellorSlotGrid"
                                 class="grid grid-cols-3 gap-3 max-h-56 overflow-y-auto rounded-lg border border-slate-300 p-3 bg-slate-50 border border-slate-200 shadow-inner">
                             </div>
@@ -2995,6 +3000,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                         counsellorSelectedTime = '';
                         document.getElementById('counsellorRegName').textContent = regName || ('Registration #' + regId);
                         document.getElementById('counsellorStaffId').value = '';
+                        document.getElementById('counsellorUnlockPreviousSlots').checked = false;
                         var today = new Date().toISOString().slice(0, 10);
                         document.getElementById('counsellorDate').value = today;
                         document.getElementById('counsellorListNone').classList.add('hidden');
@@ -3037,6 +3043,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                     function loadCounsellorSlots() {
                         var date = document.getElementById('counsellorDate').value;
                         var staffId = document.getElementById('counsellorStaffId').value;
+                        var unlockPrevious = document.getElementById('counsellorUnlockPreviousSlots').checked ? '1' : '0';
                         var section = document.getElementById('counsellorSlotSection');
                         var grid = document.getElementById('counsellorSlotGrid');
                         var noneEl = document.getElementById('counsellorSlotNone');
@@ -3051,8 +3058,8 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                         noneEl.classList.add('hidden');
                         var now = new Date();
                         var todayStr = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
-                        var nowParam = (date === todayStr) ? ('&now=' + String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0')) : '';
-                        fetch('get_counselling_available_slots.php?date=' + encodeURIComponent(date) + '&staff_id=' + encodeURIComponent(staffId) + nowParam)
+                        var nowParam = (date === todayStr && unlockPrevious === '0') ? ('&now=' + String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0')) : '';
+                        fetch('get_counselling_available_slots.php?date=' + encodeURIComponent(date) + '&staff_id=' + encodeURIComponent(staffId) + '&unlock_previous=' + encodeURIComponent(unlockPrevious) + nowParam)
                             .then(function (r) { return r.json(); })
                             .then(function (data) {
                                 grid.innerHTML = '';
@@ -3098,6 +3105,12 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                             return;
                         }
                         loadCounsellorSlots();
+                    });
+
+                    document.getElementById('counsellorUnlockPreviousSlots').addEventListener('change', function () {
+                        if (document.getElementById('counsellorStaffId').value && document.getElementById('counsellorDate').value) {
+                            loadCounsellorSlots();
+                        }
                     });
 
                     function closeCounsellorModal() {
