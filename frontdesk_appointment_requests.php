@@ -23,7 +23,7 @@ $db->set_charset('utf8mb4');
 
 $requests = [];
 $todayCount = 0;
-$pendingCount = 0;
+
 $tbl = $db->query("SHOW TABLES LIKE 'appointment_requests'");
 if ($tbl && $tbl->num_rows > 0) {
     $hasSessionAllocations = false;
@@ -174,11 +174,7 @@ if ($tbl && $tbl->num_rows > 0) {
         $todayCount = (int)$tcRes->fetch_assoc()['total'];
     }
 
-    $pendingCount = 0;
-    $pcRes = $db->query("SELECT COUNT(*) AS total FROM appointment_requests WHERE (status IS NULL OR status = '' OR (LOWER(status) NOT IN ('assigned', 'auto_assigned', 'confirmed', 'scheduled') AND LOWER(status) != 'cancelled'))");
-    if ($pcRes) {
-        $pendingCount = (int)$pcRes->fetch_assoc()['total'];
-    }
+
 }
 
 $db->close();
@@ -242,17 +238,7 @@ $db->close();
                         </div>
                     </div>
 
-                    <div class="bg-white/80 backdrop-blur p-4 rounded-2xl border border-white/50 shadow-sm flex items-center gap-4 group hover:shadow-md transition-all">
-                        <div class="p-3 bg-orange-50 text-orange-500 rounded-xl group-hover:scale-110 transition-transform">
-                            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-                            </svg>
-                        </div>
-                        <div>
-                            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Pending Assignment</p>
-                            <p class="text-2xl font-black text-[#0a192f]"><?php echo $pendingCount; ?></p>
-                        </div>
-                    </div>
+
                 </div>
 
                 <div class="bg-white/90 border border-white/50 rounded-2xl shadow-sm overflow-hidden">
