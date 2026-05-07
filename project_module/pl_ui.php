@@ -126,37 +126,43 @@ try {
                                         <tr>
                                             <th>Location</th>
                                             <th>Sport</th>
-                                            <th>Params</th>
-                                            <th>Reg Mode</th>
-                                            <th>Registration Link</th>
+                                            <th>Testing Params</th>
+                                            <th>Registration Params</th>
+                                            <th>Updated</th>
                                         </tr>
                                     </thead>
                                     <tbody>
                                         <?php foreach ($card['mappings'] as $m): ?>
                                             <?php
                                             $pids = json_decode((string) $m['parameter_ids'], true) ?: [];
-                                            $regUrl = rtrim($base, '/') . '/register_athlete.php?project_code=' . urlencode($card['project']['project_code']);
-                                            if ((int) $m['location_id'] > 0 && (int) $m['sport_id'] > 0) {
-                                                $regUrl .= '&lid=' . $m['location_id'] . '&sid=' . $m['sport_id'];
+                                            $testing = [];
+                                            $registration = [];
+                                            foreach ($pids as $p) {
+                                                if (is_array($p)) {
+                                                    $label = (string) ($p['label'] ?? '');
+                                                    $purpose = (string) ($p['purpose'] ?? '');
+                                                    if ($label === '') continue;
+                                                    if ($purpose === 'Registration') $registration[] = $label;
+                                                    else $testing[] = $label;
+                                                } else {
+                                                    // Legacy label-only entries (assume testing)
+                                                    $testing[] = (string) $p;
+                                                }
                                             }
+                                            $updatedAt = $m['updated_at'] ?? $m['created_at'] ?? null;
                                             ?>
                                             <tr>
                                                 <td><strong><?php echo project_module_h($m['location_name'] ?: 'Global'); ?></strong>
                                                 </td>
                                                 <td><?php echo project_module_h($m['sport_name'] ?: 'All'); ?></td>
-                                                <td><span class="pj-badge pj-badge--subtle"><?php echo count($pids); ?></span></td>
-                                                <td><span class="pj-badge"><?php echo ucfirst($m['registration_mode']); ?></span></td>
-                                                <td>
-                                                    <div style="display: flex; gap: 0.5rem; align-items: center;">
-                                                        <code
-                                                            style="font-size: 0.75rem; background: #f1f5f9; padding: 0.2rem 0.5rem; border-radius: 0.25rem; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-                                                                                                            <?php echo $regUrl; ?>
-                                                                                                        </code>
-                                                        <button type="button" class="pj-btn pj-btn--sm"
-                                                            onclick="navigator.clipboard.writeText('<?php echo $regUrl; ?>').then(() => alert('Copied!'))">Copy</button>
-                                                        <a href="<?php echo $regUrl; ?>" target="_blank"
-                                                            class="pj-btn pj-btn--sm">Test</a>
-                                                    </div>
+                                                <td style="font-size: 0.85rem;">
+                                                    <?php echo $testing ? project_module_h(implode(', ', array_slice($testing, 0, 12))) . (count($testing) > 12 ? '…' : '') : '<span class="pj-badge pj-badge--subtle">None</span>'; ?>
+                                                </td>
+                                                <td style="font-size: 0.85rem;">
+                                                    <?php echo $registration ? project_module_h(implode(', ', array_slice($registration, 0, 12))) . (count($registration) > 12 ? '…' : '') : '<span class="pj-badge pj-badge--subtle">None</span>'; ?>
+                                                </td>
+                                                <td style="white-space: nowrap; font-size: 0.8rem;">
+                                                    <?php echo $updatedAt ? project_module_h(date('d M, H:i', strtotime((string) $updatedAt))) : '—'; ?>
                                                 </td>
                                             </tr>
                                         <?php endforeach; ?>
@@ -683,54 +689,78 @@ try {
                     </div>
                 </div>
 
-                <div class="pj-grid pj-grid--12" style="gap: 1.5rem;">
-                    <!-- Left: Sidebar Selectors -->
-                    <div style="grid-column: span 4;">
-                        <div class="pj-card pj-card--nested" style="background: #f8fafc;">
-                            <div class="pj-form" style="display: grid; gap: 1rem;">
-                                <label>
-                                    <span>Project</span>
-                                    <select class="pj-input" id="pj-entry-project-selector">
-                                        <option value="">Select project...</option>
-                                        <?php foreach ($projects as $project): ?>
-                                            <option value="<?php echo (int) $project['id']; ?>">
-                                                <?php echo project_module_h($project['project_name']); ?>
-                                            </option>
-                                        <?php endforeach; ?>
-                                    </select>
-                                </label>
-                                <label>
-                                    <span>Location</span>
-                                    <select class="pj-input" id="pj-entry-location-selector" disabled>
-                                        <option value="">Select project first...</option>
-                                    </select>
-                                </label>
-                                <label>
-                                    <span>Sport</span>
-                                    <select class="pj-input" id="pj-entry-sport-selector" disabled>
-                                        <option value="">Select location first...</option>
-                                    </select>
-                                </label>
-                                <hr style="border: 0; border-top: 1px solid #e2e8f0; margin: 0.5rem 0;">
-                                <label>
-                                    <span>Select Athlete</span>
-                                    <select class="pj-input" id="pj-entry-athlete-selector" disabled>
-                                        <option value="">Select sport first...</option>
-                                    </select>
-                                </label>
-                            </div>
+                <!-- Selection Header (Horizontal Panel) -->
+                <div class="pj-de-toolbar" role="region" aria-label="Data entry selection">
+                    <div class="pj-de-toolbar__grid">
+                        <label class="pj-de-field">
+                            <span>Project</span>
+                            <select class="pj-input" id="pj-entry-project-selector">
+                                <option value="">Select project...</option>
+                                <?php foreach ($projects as $project): ?>
+                                    <option value="<?php echo (int) $project['id']; ?>">
+                                        <?php echo project_module_h($project['project_name']); ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </label>
+                        <label class="pj-de-field">
+                            <span>Location</span>
+                            <select class="pj-input" id="pj-entry-location-selector" disabled>
+                                <option value="">Select project first...</option>
+                            </select>
+                        </label>
+                        <label class="pj-de-field">
+                            <span>Sport</span>
+                            <select class="pj-input" id="pj-entry-sport-selector" disabled>
+                                <option value="">Select location first...</option>
+                            </select>
+                        </label>
+                        <label class="pj-de-field">
+                            <span>Search Athlete (ID or Name)</span>
+                            <input class="pj-input pj-input--search" id="pj-entry-athlete-search" type="text"
+                                placeholder="e.g. TI-001 or Imaya">
+                            <div id="pj-entry-search-results" class="pj-de-search-results" style="display:none;"></div>
+                        </label>
+                    </div>
+                    <div class="pj-de-toolbar__row">
+                        <label class="pj-de-field pj-de-field--wide">
+                            <span>Select Athlete</span>
+                            <select class="pj-input" id="pj-entry-athlete-selector" disabled>
+                                <option value="">Select athlete...</option>
+                            </select>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Data Entry Workspace -->
+                <div id="pj-entry-form-container" class="pj-card pj-card--nested pj-de-workspace">
+                    <div class="pj-empty-state">
+                        <div class="pj-empty-state__art" aria-hidden="true"><span></span><span></span><span></span></div>
+                        <h4>Ready for Entry</h4>
+                        <p>Select an athlete to load registration details and mapped testing parameters.</p>
+                    </div>
+                </div>
+
+                <!-- Saved Results Viewer + Export -->
+                <div class="pj-de-results">
+                    <div class="pj-de-results__head">
+                        <div>
+                            <h4 style="margin:0;">Saved Testing Results</h4>
+                            <p style="margin:0; color:#64748b; font-size:13px; font-weight:700;">View/export all saved testing data for the selected context.</p>
+                        </div>
+                        <div style="display:flex; gap:10px; flex-wrap:wrap; justify-content:flex-end;">
+                            <button type="button" class="pj-btn pj-btn--ghost pj-btn--sm" id="pj-de-refresh-results">Refresh</button>
+                            <a class="pj-btn pj-btn--secondary pj-btn--sm" id="pj-de-export-project" href="#" target="_blank">Export Project CSV</a>
+                            <a class="pj-btn pj-btn--primary pj-btn--sm" id="pj-de-export-context" href="#" target="_blank">Export Current View CSV</a>
                         </div>
                     </div>
-
-                    <!-- Right: Dynamic Form -->
-                    <div style="grid-column: span 8;">
-                        <div id="pj-entry-form-container" class="pj-card pj-card--nested">
-                            <div class="pj-empty-state" style="padding: 4rem 2rem;">
-                                <div style="font-size: 3rem; margin-bottom: 1rem;">📝</div>
-                                <h4>Ready for Entry</h4>
-                                <p>Select an athlete to load their specific testing parameters.</p>
-                            </div>
-                        </div>
+                    <div class="pj-table-wrap">
+                        <table class="pj-table" id="pj-de-results-table">
+                            <thead></thead>
+                            <tbody>
+                                <tr><td class="pj-empty" style="width:100%;">Select a project to load saved results.</td></tr>
+                            </tbody>
+                        </table>
                     </div>
                 </div>
             </div>
