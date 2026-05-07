@@ -83,25 +83,77 @@ try {
                 $upd->execute(['type' => $type, 'id' => $projectId]);
             }
 
-            // Wipe existing subgroups for this project (standard behavior for this simplified builder)
-            $pdo->prepare('DELETE FROM project_subgroups WHERE project_id = :id')->execute(['id' => $projectId]);
+            // Build normalized row set from UI without enforcing parent requirements.
+            // Mandatory rule: NEVER block saving due to missing location/sport (or missing parent rows).
+            $rows = [];
+            foreach ($names as $idx => $name) {
+                $name = trim((string) $name);
+                if ($name === '') {
+                    continue;
+                }
+                $level = (int) ($levels[$idx] ?? 1);
+                if ($level < 1)
+                    $level = 1;
+                if ($level > 3)
+                    $level = 3;
+                $rows[] = [
+                    'i' => (int) $idx,
+                    'level' => $level,
+                    'name' => $name,
+                    'parent_ref' => trim((string) ($parentRefs[$idx] ?? '')),
+                ];
+            }
 
+            // JSON source of truth (default context: project-only mapping with NULL location/sport).
+            $structureJson = json_encode([
+                'version' => 1,
+                'structure_type' => $type,
+                'rows' => array_values(array_map(static function (array $r): array {
+                    return [
+                        'level' => (int) $r['level'],
+                        'name' => (string) $r['name'],
+                        'parent_ref' => $r['parent_ref'] === '' ? null : (string) $r['parent_ref'],
+                    ];
+                }, $rows)),
+            ], JSON_UNESCAPED_UNICODE);
+
+            // Upsert behavior for NULL/NULL context: delete then insert (UNIQUE with NULLs is unreliable in MySQL).
+            $pdo->prepare('DELETE FROM project_structure_mappings WHERE project_id = :pid AND location_id IS NULL AND sport_id IS NULL')
+                ->execute(['pid' => $projectId]);
+            $insMap = $pdo->prepare(
+                'INSERT INTO project_structure_mappings (project_id, location_id, sport_id, structure_json, created_by)
+                 VALUES (:pid, NULL, NULL, :json, :uid)'
+            );
+            $insMap->execute([
+                'pid' => $projectId,
+                'json' => $structureJson ?: '{}',
+                'uid' => $currentUserId,
+            ]);
+
+            // Backward compatibility: rebuild project_subgroups (other modules still depend on it).
+            $pdo->prepare('DELETE FROM project_subgroups WHERE project_id = :id')->execute(['id' => $projectId]);
             $stmt = $pdo->prepare(
                 'INSERT INTO project_subgroups (project_id, parent_id, subgroup_level, subgroup_name, is_feeder_level)
                  VALUES (:pid, :parent, :level, :name, :is_feeder)'
             );
 
             $insertedIds = [];
-            foreach ($names as $idx => $name) {
-                $name = trim((string) $name);
-                if ($name === '')
-                    continue;
-
-                $level = (int) ($levels[$idx] ?? 1);
+            $lastByLevel = [];
+            foreach ($rows as $r) {
+                $level = (int) $r['level'];
+                $name = (string) $r['name'];
                 $isFeeder = ($level === 3 ? 1 : 0);
 
-                $parentIdx = $parentRefs[$idx] ?? '';
-                $parentId = ($parentIdx !== '' && isset($insertedIds[$parentIdx])) ? $insertedIds[$parentIdx] : null;
+                $parentId = null;
+                if ($level > 1) {
+                    $parentRef = (string) $r['parent_ref'];
+                    if ($parentRef !== '' && ctype_digit($parentRef) && isset($insertedIds[(int) $parentRef])) {
+                        $parentId = (int) $insertedIds[(int) $parentRef];
+                    } elseif (isset($lastByLevel[$level - 1])) {
+                        $parentId = (int) $lastByLevel[$level - 1];
+                    }
+                    // If still null, we accept it (optional hierarchy).
+                }
 
                 $stmt->execute([
                     'pid' => $projectId,
@@ -110,7 +162,13 @@ try {
                     'name' => $name,
                     'is_feeder' => $isFeeder,
                 ]);
-                $insertedIds[$idx] = (int) $pdo->lastInsertId();
+                $newId = (int) $pdo->lastInsertId();
+                $insertedIds[(int) $r['i']] = $newId;
+                $lastByLevel[$level] = $newId;
+
+                for ($clear = $level + 1; $clear <= 3; $clear++) {
+                    unset($lastByLevel[$clear]);
+                }
             }
             $pdo->commit();
             project_module_json(['ok' => true, 'message' => 'Structure saved. Check the overview for the updated hierarchy.']);
@@ -389,6 +447,71 @@ try {
         $subgroups = $stmt->fetchAll();
 
         project_module_json(['ok' => true, 'structure' => $subgroups]);
+    }
+
+    // Structure Builder-only: JSON-driven hierarchy mapping loader.
+    // IMPORTANT: do not change get_project_structure; other tabs depend on it.
+    if ($action === 'get_structure_mapping') {
+        $projectId = (int) ($_GET['project_id'] ?? 0);
+        if ($projectId <= 0) {
+            project_module_json(['ok' => false, 'message' => 'Project ID required.'], 422);
+        }
+
+        $stmt = $pdo->prepare(
+            'SELECT id, project_id, location_id, sport_id, structure_json, created_by, created_at
+             FROM project_structure_mappings
+             WHERE project_id = :pid AND location_id IS NULL AND sport_id IS NULL
+             ORDER BY id DESC
+             LIMIT 1'
+        );
+        $stmt->execute(['pid' => $projectId]);
+        $mapping = $stmt->fetch();
+
+        // If mapping exists, return its JSON and also a derived flat structure for UI hydration.
+        if ($mapping && isset($mapping['structure_json'])) {
+            $decoded = json_decode((string) $mapping['structure_json'], true);
+            $rows = is_array($decoded['rows'] ?? null) ? $decoded['rows'] : [];
+
+            // Convert saved rows -> a flat list with synthetic ids and parent_id for existing JS renderer.
+            $flat = [];
+            $idByRowIndex = [];
+            foreach ($rows as $idx => $row) {
+                $id = $idx + 1;
+                $idByRowIndex[$idx] = $id;
+                $flat[] = [
+                    'id' => $id,
+                    'name' => (string) ($row['name'] ?? ''),
+                    'level' => (int) ($row['level'] ?? 1),
+                    'parent_id' => null,
+                ];
+            }
+            foreach ($rows as $idx => $row) {
+                $parentRef = $row['parent_ref'] ?? null;
+                if ($parentRef !== null && $parentRef !== '' && ctype_digit((string) $parentRef)) {
+                    $pIdx = (int) $parentRef;
+                    if (isset($idByRowIndex[$pIdx])) {
+                        $flat[$idx]['parent_id'] = $idByRowIndex[$pIdx];
+                    }
+                }
+            }
+
+            project_module_json([
+                'ok' => true,
+                'mapping' => $mapping,
+                'structure' => $flat,
+            ]);
+        }
+
+        // No mapping yet: fallback to current project_subgroups so existing projects still load.
+        $stmt = $pdo->prepare(
+            'SELECT id, subgroup_name as name, subgroup_level as level, parent_id
+             FROM project_subgroups
+             WHERE project_id = :pid
+             ORDER BY subgroup_level ASC, subgroup_name ASC'
+        );
+        $stmt->execute(['pid' => $projectId]);
+        $subgroups = $stmt->fetchAll();
+        project_module_json(['ok' => true, 'mapping' => null, 'structure' => $subgroups ?: []]);
     }
 
     if ($action === 'save_parameter_mapping') {

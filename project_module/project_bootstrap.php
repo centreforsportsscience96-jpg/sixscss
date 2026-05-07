@@ -160,6 +160,18 @@ function project_module_ensure_schema(PDO $pdo): void
             deleted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             KEY idx_access_log_user (user_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        "CREATE TABLE IF NOT EXISTS project_structure_mappings (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            project_id INT NOT NULL,
+            location_id INT NULL,
+            sport_id INT NULL,
+            structure_json JSON NOT NULL,
+            created_by INT NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            KEY idx_psm_project (project_id),
+            KEY idx_psm_project_location (project_id, location_id),
+            KEY idx_psm_project_sport (project_id, sport_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
     ];
 
     foreach ($statements as $sql) {
@@ -171,6 +183,7 @@ function project_module_ensure_schema(PDO $pdo): void
     project_module_ensure_testing_param_columns($pdo);
     project_module_ensure_athlete_status_columns($pdo);
     project_module_ensure_staffing_columns($pdo);
+    project_module_ensure_structure_mapping_columns($pdo);
     project_module_sync_project_compat_table($pdo);
 
     $ensured = true;
@@ -218,6 +231,61 @@ function project_module_ensure_staffing_columns(PDO $pdo): void
     $col = $stmt->fetch();
     if ($col && ($col['Null'] ?? 'NO') === 'NO') {
         $pdo->exec("ALTER TABLE project_staffing MODIFY subgroup_id INT NULL");
+    }
+}
+
+function project_module_ensure_structure_mapping_columns(PDO $pdo): void
+{
+    // Handle existing installs where the table exists but columns differ.
+    // CREATE TABLE IF NOT EXISTS won't add missing columns.
+    try {
+        $cols = project_module_table_columns($pdo, 'project_structure_mappings');
+        if (!$cols) {
+            return;
+        }
+
+        if (!isset($cols['project_id'])) {
+            // If this happens, schema is unexpected; do not attempt risky migrations.
+            return;
+        }
+
+        if (!isset($cols['location_id'])) {
+            $pdo->exec("ALTER TABLE project_structure_mappings ADD COLUMN location_id INT NULL AFTER project_id");
+        } else {
+            // Ensure nullable
+            $stmt = $pdo->prepare("SHOW COLUMNS FROM project_structure_mappings LIKE 'location_id'");
+            $stmt->execute();
+            $col = $stmt->fetch();
+            if ($col && ($col['Null'] ?? 'NO') === 'NO') {
+                $pdo->exec("ALTER TABLE project_structure_mappings MODIFY location_id INT NULL");
+            }
+        }
+
+        if (!isset($cols['sport_id'])) {
+            $pdo->exec("ALTER TABLE project_structure_mappings ADD COLUMN sport_id INT NULL AFTER location_id");
+        } else {
+            // Ensure nullable
+            $stmt = $pdo->prepare("SHOW COLUMNS FROM project_structure_mappings LIKE 'sport_id'");
+            $stmt->execute();
+            $col = $stmt->fetch();
+            if ($col && ($col['Null'] ?? 'NO') === 'NO') {
+                $pdo->exec("ALTER TABLE project_structure_mappings MODIFY sport_id INT NULL");
+            }
+        }
+
+        if (!isset($cols['structure_json'])) {
+            $pdo->exec("ALTER TABLE project_structure_mappings ADD COLUMN structure_json JSON NOT NULL AFTER sport_id");
+        }
+
+        if (!isset($cols['created_by'])) {
+            $pdo->exec("ALTER TABLE project_structure_mappings ADD COLUMN created_by INT NOT NULL AFTER structure_json");
+        }
+
+        if (!isset($cols['created_at'])) {
+            $pdo->exec("ALTER TABLE project_structure_mappings ADD COLUMN created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP AFTER created_by");
+        }
+    } catch (Throwable $e) {
+        // Best-effort migration; ignore to avoid taking down the module.
     }
 }
 
