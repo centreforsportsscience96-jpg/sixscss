@@ -1733,38 +1733,40 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
             </div>
         </header>
 
-        <!-- Tab bar -->
+        <!-- Tab bar (segmented pill control) -->
         <?php
-        $role_tab_active_class = 'bg-[#005af5]/10 border border-b-0 border-[#005af5]/20 text-[#005af5] shadow-sm font-semibold';
-        $role_tab_inactive_class = 'text-slate-500 hover:text-[#005af5] hover:bg-white';
+        $role_tab_active_class = 'bg-white text-slate-900 shadow-sm';
+        $role_tab_inactive_class = 'text-slate-500 hover:text-slate-800';
         ?>
         <?php if (!$is_project_module_page): ?>
-            <div class="flex flex-wrap items-center gap-1.5 px-6 pt-4 pb-0">
-                <button type="button" id="tabSpecialist"
-                    class="role-tab relative px-5 py-3 rounded-t-lg font-medium transition <?php echo $initial_workspace_role === 'specialist' ? $role_tab_active_class : $role_tab_inactive_class; ?>"
-                    data-role="specialist">
-                    Specialist
-                    <?php if ($specialist_role_badge_count > 0): ?>
-                        <span id="badge-tab-specialist" class="glass-badge ml-1.5">🔴
-                            <?php echo min($specialist_role_badge_count, 99); ?></span>
-                    <?php else: ?>
-                        <span id="badge-tab-specialist" class="glass-badge ml-1.5 hidden">🔴 0</span>
-                    <?php endif; ?>
-                </button>
-                <button type="button" id="tabMentor"
-                    class="role-tab px-5 py-3 rounded-t-lg font-medium transition text-slate-500 hover:text-[#005af5] hover:bg-white"
-                    data-role="mentor">Mentor</button>
-                <button type="button" id="tabCounsellor"
-                    class="role-tab relative px-5 py-3 rounded-t-lg font-medium transition <?php echo $initial_workspace_role === 'counsellor' ? $role_tab_active_class : $role_tab_inactive_class; ?>"
-                    data-role="counsellor">
-                    Counsellor
-                    <?php if ($counsellor_notification_count > 0): ?>
-                        <span id="badge-tab-counsellor" class="glass-badge ml-1.5">🔴
-                            <?php echo min($counsellor_notification_count, 99); ?></span>
-                    <?php else: ?>
-                        <span id="badge-tab-counsellor" class="glass-badge ml-1.5 hidden">🔴 0</span>
-                    <?php endif; ?>
-                </button>
+            <div class="px-6 pt-4 pb-0">
+                <div class="inline-flex items-center gap-1 p-1 rounded-2xl bg-slate-100/80 border border-slate-200/70">
+                    <button type="button" id="tabSpecialist"
+                        class="role-tab relative inline-flex items-center gap-2 px-5 py-2 rounded-xl text-sm font-semibold transition <?php echo $initial_workspace_role === 'specialist' ? $role_tab_active_class : $role_tab_inactive_class; ?>"
+                        data-role="specialist">
+                        <span>Specialist</span>
+                        <?php if ($specialist_role_badge_count > 0): ?>
+                            <span id="badge-tab-specialist" class="glass-badge">🔴
+                                <?php echo min($specialist_role_badge_count, 99); ?></span>
+                        <?php else: ?>
+                            <span id="badge-tab-specialist" class="glass-badge hidden">🔴 0</span>
+                        <?php endif; ?>
+                    </button>
+                    <button type="button" id="tabMentor"
+                        class="role-tab inline-flex items-center px-5 py-2 rounded-xl text-sm font-semibold transition text-slate-500 hover:text-slate-800"
+                        data-role="mentor">Mentor</button>
+                    <button type="button" id="tabCounsellor"
+                        class="role-tab relative inline-flex items-center gap-2 px-5 py-2 rounded-xl text-sm font-semibold transition <?php echo $initial_workspace_role === 'counsellor' ? $role_tab_active_class : $role_tab_inactive_class; ?>"
+                        data-role="counsellor">
+                        <span>Counsellor</span>
+                        <?php if ($counsellor_notification_count > 0): ?>
+                            <span id="badge-tab-counsellor" class="glass-badge">🔴
+                                <?php echo min($counsellor_notification_count, 99); ?></span>
+                        <?php else: ?>
+                            <span id="badge-tab-counsellor" class="glass-badge hidden">🔴 0</span>
+                        <?php endif; ?>
+                    </button>
+                </div>
             </div>
         <?php endif; ?>
 
@@ -2531,8 +2533,8 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
             var navCounsellor = document.getElementById('nav-counsellor');
 
             // CSS classes for active and inactive tabs
-            var activeClasses = ['bg-[#005af5]/10', 'border', 'border-b-0', 'border-[#005af5]/20', 'text-[#005af5]', 'shadow-sm', 'font-semibold'];
-            var inactiveClasses = ['text-slate-500', 'hover:text-[#005af5]', 'hover:bg-white'];
+            var activeClasses = ['bg-white', 'text-slate-900', 'shadow-sm'];
+            var inactiveClasses = ['text-slate-500', 'hover:text-slate-800'];
 
             function ackSpecialistQueueIfApplicable() {
                 var sigEl = document.getElementById('specialistQueueAckSig');
@@ -3999,8 +4001,8 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
             var patientListDept = document.getElementById('patientListDept');
             var patientListAppt = document.getElementById('patientListApptRequests');
 
-            var roleActiveClasses = ['bg-[#005af5]/10', 'border', 'border-b-0', 'border-[#005af5]/20', 'text-[#005af5]', 'shadow-sm', 'font-semibold'];
-            var roleInactiveClasses = ['text-slate-500', 'hover:text-[#005af5]', 'hover:bg-white'];
+            var roleActiveClasses = ['bg-white', 'text-slate-900', 'shadow-sm'];
+            var roleInactiveClasses = ['text-slate-500', 'hover:text-slate-800'];
             var patientActiveClasses = ['bg-[#005af5]/10', 'border', 'border-[#005af5]/20', 'text-[#005af5]', 'shadow-sm'];
             var patientInactiveClasses = ['text-slate-500', 'hover:text-[#005af5]', 'hover:bg-white'];
 
