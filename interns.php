@@ -52,6 +52,7 @@ $selected_college = isset($_GET['college']) ? trim($_GET['college']) : '';
 $selected_batch = isset($_GET['batch']) ? (int) $_GET['batch'] : null;
 if ($selected_batch <= 0)
     $selected_batch = null;
+$selected_month = isset($_GET['month']) && preg_match('/^\d{4}-\d{2}$/', $_GET['month']) ? $_GET['month'] : date('Y-m');
 
 $colleges = [];
 $cr = $conn->query("SELECT DISTINCT college FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) = 'intern' AND college IS NOT NULL AND TRIM(college) != '' ORDER BY college");
@@ -60,12 +61,23 @@ if ($cr && $cr->num_rows > 0) {
         $colleges[] = $row['college'];
 }
 
+$months = [];
+$mr = $conn->query("SELECT DISTINCT DATE_FORMAT(reg_date, '%Y-%m') AS ym FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) = 'intern' AND reg_date IS NOT NULL ORDER BY ym DESC");
+if ($mr && $mr->num_rows > 0) {
+    while ($row = $mr->fetch_assoc())
+        $months[] = $row['ym'];
+}
+if (!in_array(date('Y-m'), $months)) {
+    array_unshift($months, date('Y-m'));
+}
+
 function interns_url_params(array $overrides = []): string
 {
-    global $selected_college, $selected_batch, $view;
+    global $selected_college, $selected_batch, $selected_month, $view;
     $v = array_key_exists('view', $overrides) ? $overrides['view'] : $view;
     $c = array_key_exists('college', $overrides) ? $overrides['college'] : $selected_college;
     $b = array_key_exists('batch', $overrides) ? $overrides['batch'] : $selected_batch;
+    $m = array_key_exists('month', $overrides) ? $overrides['month'] : $selected_month;
     $q = [];
     if ($v === 'past') {
         $q['view'] = 'past';
@@ -75,6 +87,9 @@ function interns_url_params(array $overrides = []): string
     }
     if ($b !== null && $b > 0) {
         $q['batch'] = $b;
+    }
+    if ($m !== '') {
+        $q['month'] = $m;
     }
     return $q ? ('?' . http_build_query($q)) : '';
 }
@@ -130,6 +145,14 @@ if ($view === 'past') {
     $count_sql = "SELECT COUNT(*) FROM registrations WHERE category = 'intern' AND COALESCE(certificate_issued,0) = 0";
     $params = [];
     $types = '';
+    
+    if ($selected_month !== '') {
+        $base_sql .= " AND DATE_FORMAT(reg_date, '%Y-%m') = ?";
+        $count_sql .= " AND DATE_FORMAT(reg_date, '%Y-%m') = ?";
+        $params[] = $selected_month;
+        $types .= 's';
+    }
+
     if ($selected_college !== '') {
         $base_sql .= " AND LOWER(TRIM(college)) = LOWER(TRIM(?))";
         $count_sql .= " AND LOWER(TRIM(college)) = LOWER(TRIM(?))";
@@ -162,10 +185,15 @@ if ($view === 'past') {
 }
 
 $batch_counts = [];
-$batch_res = $conn->query("SELECT batch_number, COUNT(*) AS c FROM registrations WHERE category = 'intern' AND COALESCE(certificate_issued,0) = 0 AND batch_number IS NOT NULL GROUP BY batch_number ORDER BY batch_number");
-if ($batch_res)
-    while ($r = $batch_res->fetch_assoc())
+$batch_res = $conn->prepare("SELECT batch_number, COUNT(*) AS c FROM registrations WHERE category = 'intern' AND COALESCE(certificate_issued,0) = 0 AND batch_number IS NOT NULL AND DATE_FORMAT(reg_date, '%Y-%m') = ? GROUP BY batch_number ORDER BY batch_number");
+if ($batch_res) {
+    $batch_res->bind_param("s", $selected_month);
+    $batch_res->execute();
+    $br_res = $batch_res->get_result();
+    while ($r = $br_res->fetch_assoc())
         $batch_counts[(int) $r['batch_number']] = (int) $r['c'];
+    $batch_res->close();
+}
 $current_batch = $batch_counts ? max(array_keys($batch_counts)) : 0;
 $cap_per_batch = 50;
 
@@ -336,6 +364,14 @@ if ($admin_user_id > 0) {
                                 <option value="<?php echo htmlspecialchars($c); ?>" <?php echo $selected_college === $c ? 'selected' : ''; ?>><?php echo htmlspecialchars($c); ?></option>
                             <?php endforeach; ?>
                         </select>
+
+                        <label for="monthFilter" class="text-slate-500 text-sm">Month</label>
+                        <select id="monthFilter"
+                            class="bg-slate-50 border border-slate-300 text-[#0a192f] px-4 py-2 rounded-lg min-w-[150px] focus:border-[#005af5] outline-none">
+                            <?php foreach ($months as $m): ?>
+                                <option value="<?php echo htmlspecialchars($m); ?>" <?php echo $selected_month === $m ? 'selected' : ''; ?>><?php echo date('M Y', strtotime($m . '-01')); ?></option>
+                            <?php endforeach; ?>
+                        </select>
                     </div>
                 </div>
                 <?php if ($view === 'registrations'): ?>
@@ -503,6 +539,15 @@ if ($admin_user_id > 0) {
                 var val = this.value;
                 var q = new URLSearchParams(baseQs || '');
                 if (val) q.set('college', val); else q.delete('college');
+                var s = q.toString();
+                window.location = 'interns.php' + (s ? ('?' + s) : '');
+            });
+            document.getElementById('monthFilter').addEventListener('change', function () {
+                var val = this.value;
+                var q = new URLSearchParams(baseQs || '');
+                if (val) q.set('month', val); else q.delete('month');
+                // Reset batch filter when month changes to avoid invalid batch numbers
+                q.delete('batch');
                 var s = q.toString();
                 window.location = 'interns.php' + (s ? ('?' + s) : '');
             });

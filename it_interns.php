@@ -39,7 +39,7 @@ $sql = "SELECT r.id AS registration_id, r.full_name, r.email, r.phone, r.batch_c
         FROM registrations r
         LEFT JOIN users u ON u.role = 'Interns' AND " . ($has_reg ? "u.registration_id = r.id" : "u.username = CONCAT('INT', LPAD(r.id, 5, '0'))") . "
         WHERE LOWER(TRIM(COALESCE(r.category,''))) = 'intern'
-        ORDER BY r.batch_number ASC, r.full_name";
+        ORDER BY r.reg_date DESC, r.batch_number ASC, r.full_name";
 $res = $conn->query($sql);
 $interns = [];
 if ($res && $res->num_rows > 0) {

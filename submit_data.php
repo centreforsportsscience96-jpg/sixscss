@@ -342,13 +342,21 @@ if ($category === 'intern' && $reg_id) {
         $batch_code = sprintf('%02d/%s/%s/%s', $seq, $college_short, $month, $year);
 
         if ($has_batch_num) {
-            $max_r = $conn->query("SELECT COALESCE(MAX(batch_number), 0) AS mx FROM registrations WHERE category = 'intern'");
+            $month_start = date('Y-m-01 00:00:00');
+            $month_end = date('Y-m-t 23:59:59');
+            
+            $max_r = $conn->query("SELECT COALESCE(MAX(batch_number), 0) AS mx FROM registrations WHERE category = 'intern' AND reg_date >= '$month_start' AND reg_date <= '$month_end'");
             $max_batch = 0;
-            if ($max_r && $row = $max_r->fetch_assoc()) $max_batch = (int)$row['mx'];
-            $count_r = $conn->query("SELECT COUNT(*) AS c FROM registrations WHERE category = 'intern' AND batch_number = " . (int)$max_batch);
-            $count_in_max = 0;
-            if ($count_r && $row = $count_r->fetch_assoc()) $count_in_max = (int)$row['c'];
-            $batch_number = ($max_batch === 0 || $count_in_max >= $batch_cap) ? $max_batch + 1 : $max_batch;
+            if ($max_r && $r_max = $max_r->fetch_assoc()) $max_batch = (int)$r_max['mx'];
+            
+            if ($max_batch === 0) {
+                $batch_number = 1;
+            } else {
+                $count_r = $conn->query("SELECT COUNT(*) AS c FROM registrations WHERE category = 'intern' AND batch_number = " . (int)$max_batch . " AND reg_date >= '$month_start' AND reg_date <= '$month_end'");
+                $count_in_max = 0;
+                if ($count_r && $r_cnt = $count_r->fetch_assoc()) $count_in_max = (int)$r_cnt['c'];
+                $batch_number = ($count_in_max >= $batch_cap) ? $max_batch + 1 : $max_batch;
+            }
         }
     }
 
