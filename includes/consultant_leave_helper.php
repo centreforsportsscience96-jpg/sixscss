@@ -11,6 +11,7 @@ function consultant_leave_ensure_schema(mysqli $conn): void
         user_id INT NOT NULL,
         role VARCHAR(50) NOT NULL,
         leave_type ENUM('EL','SL','UPL') NOT NULL,
+        leave_sub_type ENUM('SL','CL') NULL,
         start_date DATE NOT NULL,
         end_date DATE NOT NULL,
         reason TEXT NULL,
@@ -24,6 +25,10 @@ function consultant_leave_ensure_schema(mysqli $conn): void
     $chk = $conn->query("SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'consultant_leave_applications' AND COLUMN_NAME = 'reviewed_by'");
     if (!$chk || $chk->num_rows === 0) {
         $conn->query("ALTER TABLE consultant_leave_applications ADD COLUMN reviewed_by INT NULL DEFAULT NULL, ADD COLUMN reviewed_at DATETIME NULL DEFAULT NULL");
+    }
+    $sub = $conn->query("SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'consultant_leave_applications' AND COLUMN_NAME = 'leave_sub_type'");
+    if (!$sub || $sub->num_rows === 0) {
+        $conn->query("ALTER TABLE consultant_leave_applications ADD COLUMN leave_sub_type ENUM('SL','CL') NULL AFTER leave_type");
     }
 }
 

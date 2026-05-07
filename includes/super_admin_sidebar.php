@@ -44,6 +44,7 @@ try {
                         <span class="text-amber-600 font-semibold">(Super User)</span><?php endif; ?></p>
             </div>
         </div>
+        
     </div>
 
     <?php if (function_exists('rbac_is_super_user_super_admin_view') && rbac_is_super_user_super_admin_view()): ?>

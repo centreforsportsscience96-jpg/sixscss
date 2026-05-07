@@ -38,6 +38,7 @@ require_once __DIR__ . '/includes/national_holidays.php';
 $leave_policy = leave_policy_get_settings($conn);
 $earned_leave_notice_days = max(0, (int)($leave_policy['earned_leave_notice_days'] ?? 7));
 $restricted_holidays_days = max(0, (float)($leave_policy['restricted_holidays_days'] ?? 2));
+$sick_leave_days = max(8.0, (float)($leave_policy['sick_leave_days'] ?? 8));
 
 // Table: consultant leave applications (CSSB Consultant Leave Policy)
 $conn->query("CREATE TABLE IF NOT EXISTS consultant_leave_applications (
@@ -45,6 +46,7 @@ $conn->query("CREATE TABLE IF NOT EXISTS consultant_leave_applications (
     user_id INT NOT NULL,
     role VARCHAR(50) NOT NULL,
     leave_type ENUM('EL','SL','RH','UPL') NOT NULL,
+    leave_sub_type ENUM('SL','CL') NULL,
     start_date DATE NOT NULL,
     end_date DATE NOT NULL,
     reason TEXT NULL,
@@ -79,6 +81,10 @@ $c7 = $conn->query("SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA 
 if (!$c7 || $c7->num_rows === 0) {
     $conn->query("ALTER TABLE consultant_leave_applications ADD COLUMN application_mode ENUM('scheduled','unscheduled') NOT NULL DEFAULT 'scheduled' AFTER leave_type");
 }
+$c8 = $conn->query("SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'consultant_leave_applications' AND COLUMN_NAME = 'leave_sub_type'");
+if (!$c8 || $c8->num_rows === 0) {
+    $conn->query("ALTER TABLE consultant_leave_applications ADD COLUMN leave_sub_type ENUM('SL','CL') NULL AFTER leave_type");
+}
 $ltCol = $conn->query("SHOW COLUMNS FROM consultant_leave_applications LIKE 'leave_type'");
 if ($ltCol && ($ltRow = $ltCol->fetch_assoc())) {
     $typeDef = (string)($ltRow['Type'] ?? '');
@@ -92,7 +98,7 @@ $conn->query("CREATE TABLE IF NOT EXISTS consultant_leave_quotas (
     user_id INT PRIMARY KEY,
     el_balance DECIMAL(5,2) DEFAULT 12.00,
     rh_balance DECIMAL(5,2) DEFAULT 2.00,
-    sl_balance DECIMAL(5,2) DEFAULT 6.00,
+    sl_balance DECIMAL(5,2) DEFAULT 8.00,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 )");
 $quotaRhCol = $conn->query("SHOW COLUMNS FROM consultant_leave_quotas LIKE 'rh_balance'");
@@ -108,6 +114,10 @@ $attendance_sync = leave_policy_sync_earned_leave_balance($conn, $user_id, $role
 $leave_type = strtoupper(trim($_POST['leave_type'] ?? ''));
 if (!in_array($leave_type, ['EL', 'SL', 'RH', 'UPL'], true)) {
     sendJson(['ok' => false, 'message' => 'Invalid leave type. Use EL (Earned Leave), SL (Sick Leave), RH (Restricted Holiday), or UPL (Unpaid Leave).']);
+}
+$sl_sub_type = strtoupper(trim((string)($_POST['sl_sub_type'] ?? '')));
+if ($leave_type === 'SL' && !in_array($sl_sub_type, ['SL', 'CL'], true)) {
+    sendJson(['ok' => false, 'message' => 'Please select Sick Leave or Casual Leave.']);
 }
 
 $start_date = trim($_POST['start_date'] ?? '');
@@ -211,6 +221,21 @@ if ($leave_type === 'EL') {
     }
 }
 
+// Sync SL/CL remaining balance with policy value for the current year
+$year_start = date('Y-01-01');
+$year_end = date('Y-12-31');
+$used_sl = 0.0;
+$st_sl = $conn->prepare("SELECT COALESCE(SUM(no_of_days), 0) AS used FROM consultant_leave_applications WHERE user_id = ? AND leave_type = 'SL' AND status IN ('pending','approved') AND start_date BETWEEN ? AND ?");
+if ($st_sl) {
+    $st_sl->bind_param('iss', $user_id, $year_start, $year_end);
+    $st_sl->execute();
+    $sl_row = $st_sl->get_result()->fetch_assoc();
+    $st_sl->close();
+    $used_sl = (float)($sl_row['used'] ?? 0);
+}
+$sl_balance_expected = max(0.0, $sick_leave_days - $used_sl);
+$conn->query("UPDATE consultant_leave_quotas SET sl_balance = " . (float)$sl_balance_expected . " WHERE user_id = " . (int)$user_id);
+
 // Check Quota Balance
 if ($final_leave_type === 'EL' || $final_leave_type === 'SL' || $final_leave_type === 'RH') {
     $col = ($final_leave_type === 'EL') ? 'el_balance' : (($final_leave_type === 'SL') ? 'sl_balance' : 'rh_balance');
@@ -224,10 +249,23 @@ if ($final_leave_type === 'EL' || $final_leave_type === 'SL' || $final_leave_typ
 }
 
 $medical_certificate_path = null;
-if ($leave_type === 'SL' && !empty($_FILES['medical_certificate']['name']) && $_FILES['medical_certificate']['error'] === UPLOAD_ERR_OK) {
+$is_sick_subtype = ($leave_type === 'SL' && $sl_sub_type === 'SL');
+if ($is_sick_subtype) {
+    $now = new DateTime('now');
+    if ($start_date === $today && (int)$now->format('H') >= 9) {
+        sendJson(['ok' => false, 'message' => 'Sick Leave for today can be applied before 9:00 AM only.']);
+    }
+}
+if ($is_sick_subtype && $no_of_days > 2 && (empty($_FILES['medical_certificate']['name']) || ($_FILES['medical_certificate']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE)) {
+    sendJson(['ok' => false, 'message' => 'Medical certificate is required for Sick Leave above 2 days.']);
+}
+if ($is_sick_subtype && !empty($_FILES['medical_certificate']['name']) && $_FILES['medical_certificate']['error'] === UPLOAD_ERR_OK) {
     $upload_dir = __DIR__ . '/uploads/leave_certificates/';
     if (!is_dir($upload_dir)) {
         mkdir($upload_dir, 0755, true);
+    }
+    if (!empty($_FILES['medical_certificate']['size']) && (int)$_FILES['medical_certificate']['size'] > 51200) {
+        sendJson(['ok' => false, 'message' => 'Medical certificate must be 50 KB or smaller.']);
     }
     $ext = strtolower(pathinfo($_FILES['medical_certificate']['name'], PATHINFO_EXTENSION));
     if (!in_array($ext, ['pdf', 'jpg', 'jpeg', 'png'], true)) {
@@ -238,15 +276,16 @@ if ($leave_type === 'SL' && !empty($_FILES['medical_certificate']['name']) && $_
         $medical_certificate_path = 'uploads/leave_certificates/' . $filename;
     }
 }
-// For SL without file: still allow submission; policy says certificate is mandatory – we store and can remind later
+// For SL without file under 2 days: allowed for now
 
-$stmt = $conn->prepare("INSERT INTO consultant_leave_applications (user_id, role, leave_type, application_mode, start_date, end_date, no_of_days, reason, request_leave_from_user_id, handover_duties_user_id, medical_certificate_path, notice_days, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')");
+$stmt = $conn->prepare("INSERT INTO consultant_leave_applications (user_id, role, leave_type, leave_sub_type, application_mode, start_date, end_date, no_of_days, reason, request_leave_from_user_id, handover_duties_user_id, medical_certificate_path, notice_days, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')");
 if (!$stmt) {
     sendJson(['ok' => false, 'message' => 'Database error: ' . ($conn->error ?: 'prepare failed')]);
 }
 $role_val = $role;
 $med_path_bind = $medical_certificate_path !== null ? (string) $medical_certificate_path : '';
-$stmt->bind_param("isssssisiisi", $user_id, $role_val, $final_leave_type, $application_mode, $start_date, $end_date, $no_of_days, $reason, $request_leave_from_user_id, $handover_duties_user_id, $med_path_bind, $notice_days);
+$sl_sub_type_val = ($final_leave_type === 'SL') ? $sl_sub_type : null;
+$stmt->bind_param("issssssisiisi", $user_id, $role_val, $final_leave_type, $sl_sub_type_val, $application_mode, $start_date, $end_date, $no_of_days, $reason, $request_leave_from_user_id, $handover_duties_user_id, $med_path_bind, $notice_days);
 if ($stmt->execute()) {
     // Deduct from quota
     if ($final_leave_type === 'EL' || $final_leave_type === 'SL' || $final_leave_type === 'RH') {

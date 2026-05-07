@@ -23,7 +23,7 @@ if (!function_exists('leave_policy_ensure_table')) {
             earned_leave_notice_days INT NOT NULL DEFAULT 7,
             restricted_holidays_days DECIMAL(5,2) NOT NULL DEFAULT 2.00,
             restricted_holidays_note TEXT NULL,
-            sick_leave_days DECIMAL(5,2) NOT NULL DEFAULT 6.00,
+            sick_leave_days DECIMAL(5,2) NOT NULL DEFAULT 8.00,
             sick_leave_requirement VARCHAR(255) NOT NULL DEFAULT 'medical certificate mandatory',
             unpaid_leave_text VARCHAR(255) NOT NULL DEFAULT 'otherwise UPL',
             unscheduled_note TEXT NULL,
@@ -43,7 +43,7 @@ if (!function_exists('leave_policy_ensure_table')) {
             'earned_leave_notice_days' => "ALTER TABLE leave_policy_settings ADD COLUMN earned_leave_notice_days INT NOT NULL DEFAULT 7 AFTER earned_leave_days",
             'restricted_holidays_days' => "ALTER TABLE leave_policy_settings ADD COLUMN restricted_holidays_days DECIMAL(5,2) NOT NULL DEFAULT 2.00 AFTER earned_leave_notice_days",
             'restricted_holidays_note' => "ALTER TABLE leave_policy_settings ADD COLUMN restricted_holidays_note TEXT NULL AFTER restricted_holidays_days",
-            'sick_leave_days' => "ALTER TABLE leave_policy_settings ADD COLUMN sick_leave_days DECIMAL(5,2) NOT NULL DEFAULT 6.00 AFTER earned_leave_notice_days",
+            'sick_leave_days' => "ALTER TABLE leave_policy_settings ADD COLUMN sick_leave_days DECIMAL(5,2) NOT NULL DEFAULT 8.00 AFTER earned_leave_notice_days",
             'sick_leave_requirement' => "ALTER TABLE leave_policy_settings ADD COLUMN sick_leave_requirement VARCHAR(255) NOT NULL DEFAULT 'medical certificate mandatory' AFTER sick_leave_days",
             'unpaid_leave_text' => "ALTER TABLE leave_policy_settings ADD COLUMN unpaid_leave_text VARCHAR(255) NOT NULL DEFAULT 'otherwise UPL' AFTER sick_leave_requirement",
             'unscheduled_note' => "ALTER TABLE leave_policy_settings ADD COLUMN unscheduled_note TEXT NULL AFTER unpaid_leave_text",
@@ -61,7 +61,7 @@ if (!function_exists('leave_policy_ensure_table')) {
             $stmt = $conn->prepare("INSERT INTO leave_policy_settings (policy_heading, policy_description, annual_entitlement_days, working_days_per_leave_day, entitlement_note, max_carryforward_days, carryforward_note, earned_leave_days, earned_leave_notice_days, restricted_holidays_days, restricted_holidays_note, sick_leave_days, sick_leave_requirement, unpaid_leave_text, unscheduled_note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
             if ($stmt) {
                 $heading = 'CSSB Consultant Leave Policy';
-                $description = 'Annual entitlement is 12 days, earned gradually at 1 day for every 20 working days. SL 6 days/year (medical certificate mandatory); otherwise UPL.';
+                $description = 'Annual entitlement is 12 days, earned gradually at 1 day for every 20 working days. SL 8 days/year (medical certificate mandatory); otherwise UPL.';
                 $annual_entitlement_days = 12.00;
                 $working_days_per_leave_day = 20;
                 $entitlement_note = 'Earned gradually: 1 day of EL for every 20 working days completed. Example: 100 working days = 5 days of EL.';
@@ -71,7 +71,7 @@ if (!function_exists('leave_policy_ensure_table')) {
                 $el_notice = 7;
                 $rh_days = 2.00;
                 $rh_note = 'Restricted holidays: 2 days per year for any two festivals of choice, excluding declared holidays.';
-                $sl_days = 6.00;
+                $sl_days = 8.00;
                 $sl_req = 'medical certificate mandatory';
                 $upl_text = 'otherwise UPL';
                 $unscheduled = 'Leave without prior notice (EL) or without medical certificate (SL) is treated as Unpaid Leave (UPL) with payout deduction.';
@@ -79,6 +79,28 @@ if (!function_exists('leave_policy_ensure_table')) {
                 $stmt->bind_param('ssdisdsidissdssss', $heading, $description, $annual_entitlement_days, $working_days_per_leave_day, $entitlement_note, $max_carryforward_days, $carryforward_note, $el_days, $el_notice, $rh_days, $rh_note, $sl_days, $sl_req, $upl_text, $unscheduled);
                 $stmt->execute();
                 $stmt->close();
+            }
+        } else {
+            $row = $res->fetch_assoc();
+            $existingId = (int)($row['id'] ?? 0);
+            if ($existingId > 0) {
+                $current = $conn->query("SELECT sick_leave_days, policy_description FROM leave_policy_settings WHERE id = " . $existingId . " LIMIT 1");
+                if ($current && ($curRow = $current->fetch_assoc())) {
+                    $curSick = (float)($curRow['sick_leave_days'] ?? 0);
+                    $curDesc = (string)($curRow['policy_description'] ?? '');
+                    if ($curSick < 8.0 || strpos($curDesc, 'SL 6 days/year') !== false) {
+                        $newDesc = $curDesc;
+                        if (strpos($newDesc, 'SL 6 days/year') !== false) {
+                            $newDesc = str_replace('SL 6 days/year', 'SL 8 days/year', $newDesc);
+                        }
+                        $upd = $conn->prepare("UPDATE leave_policy_settings SET sick_leave_days = 8.00, policy_description = ?, updated_at = NOW() WHERE id = ?");
+                        if ($upd) {
+                            $upd->bind_param('si', $newDesc, $existingId);
+                            $upd->execute();
+                            $upd->close();
+                        }
+                    }
+                }
             }
         }
 
@@ -90,7 +112,7 @@ if (!function_exists('leave_policy_get_settings')) {
     function leave_policy_get_settings($conn) {
         $defaults = [
             'policy_heading' => 'CSSB Consultant Leave Policy',
-            'policy_description' => 'Annual entitlement is 12 days, earned gradually at 1 day for every 20 working days. SL 6 days/year (medical certificate mandatory); otherwise UPL.',
+            'policy_description' => 'Annual entitlement is 12 days, earned gradually at 1 day for every 20 working days. SL 8 days/year (medical certificate mandatory); otherwise UPL.',
             'annual_entitlement_days' => 12.00,
             'working_days_per_leave_day' => 20,
             'entitlement_note' => 'Earned gradually: 1 day of EL for every 20 working days completed. Example: 100 working days = 5 days of EL.',
@@ -100,7 +122,7 @@ if (!function_exists('leave_policy_get_settings')) {
             'earned_leave_notice_days' => 7,
             'restricted_holidays_days' => 2.00,
             'restricted_holidays_note' => 'Restricted holidays: 2 days per year for any two festivals of choice, excluding declared holidays.',
-            'sick_leave_days' => 6.00,
+            'sick_leave_days' => 8.00,
             'sick_leave_requirement' => 'medical certificate mandatory',
             'unpaid_leave_text' => 'otherwise UPL',
             'unscheduled_note' => 'Leave without prior notice (EL) or without medical certificate (SL) is treated as Unpaid Leave (UPL) with payout deduction.',
@@ -115,6 +137,7 @@ if (!function_exists('leave_policy_get_settings')) {
         $res = $conn->query("SELECT policy_heading, policy_description, annual_entitlement_days, working_days_per_leave_day, entitlement_note, max_carryforward_days, carryforward_note, earned_leave_days, earned_leave_notice_days, restricted_holidays_days, restricted_holidays_note, sick_leave_days, sick_leave_requirement, unpaid_leave_text, unscheduled_note, updated_by FROM leave_policy_settings ORDER BY id ASC LIMIT 1");
         if ($res && ($row = $res->fetch_assoc())) {
             $row['earned_leave_days'] = isset($row['annual_entitlement_days']) ? (float)$row['annual_entitlement_days'] : (float)($row['earned_leave_days'] ?? 12);
+            $row['sick_leave_days'] = max(8.0, (float)($row['sick_leave_days'] ?? 8));
             return array_merge($defaults, $row);
         }
 
@@ -141,7 +164,7 @@ if (!function_exists('leave_policy_save_settings')) {
         $el_notice = (int)($settings['earned_leave_notice_days'] ?? 7);
         $rh_days = (float)($settings['restricted_holidays_days'] ?? 2);
         $rh_note = trim((string)($settings['restricted_holidays_note'] ?? ''));
-        $sl_days = (float)($settings['sick_leave_days'] ?? 6);
+        $sl_days = max(8.0, (float)($settings['sick_leave_days'] ?? 8));
         $sl_req = trim((string)($settings['sick_leave_requirement'] ?? 'medical certificate mandatory'));
         $upl_text = trim((string)($settings['unpaid_leave_text'] ?? 'otherwise UPL'));
         $unscheduled = trim((string)($settings['unscheduled_note'] ?? ''));

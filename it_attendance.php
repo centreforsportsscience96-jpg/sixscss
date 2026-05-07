@@ -238,7 +238,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $earned_leave_notice_days = (int)($_POST['earned_leave_notice_days'] ?? 7);
         $restricted_holidays_days = (float)($_POST['restricted_holidays_days'] ?? 2);
         $restricted_holidays_note = trim($_POST['restricted_holidays_note'] ?? '');
-        $sick_leave_days = (float)($_POST['sick_leave_days'] ?? 6);
+        $sick_leave_days = (float)($_POST['sick_leave_days'] ?? 8);
         $sick_leave_requirement = trim($_POST['sick_leave_requirement'] ?? 'medical certificate mandatory');
         $unpaid_leave_text = trim($_POST['unpaid_leave_text'] ?? 'otherwise UPL');
         $unscheduled_note = trim($_POST['unscheduled_note'] ?? '');
@@ -337,7 +337,7 @@ if ($res && $res->num_rows > 0) {
 
 $leave_policy = leave_policy_get_settings($conn);
 $policy_heading = (string)($leave_policy['policy_heading'] ?? 'CSSB Consultant Leave Policy');
-$policy_description = (string)($leave_policy['policy_description'] ?? 'Annual entitlement is 12 days, earned gradually at 1 day for every 20 working days. SL 6 days/year (medical certificate mandatory); otherwise UPL.');
+$policy_description = (string)($leave_policy['policy_description'] ?? 'Annual entitlement is 12 days, earned gradually at 1 day for every 20 working days. SL 8 days/year (medical certificate mandatory); otherwise UPL.');
 $annual_entitlement_days = (float)($leave_policy['annual_entitlement_days'] ?? ($leave_policy['earned_leave_days'] ?? 12));
 $working_days_per_leave_day = max(1, (int)($leave_policy['working_days_per_leave_day'] ?? 20));
 $entitlement_note = (string)($leave_policy['entitlement_note'] ?? 'Earned gradually: 1 day of EL for every 20 working days completed. Example: 100 working days = 5 days of EL.');
@@ -347,7 +347,7 @@ $earned_leave_days = (float)($leave_policy['earned_leave_days'] ?? $annual_entit
 $earned_leave_notice_days = max(0, (int)($leave_policy['earned_leave_notice_days'] ?? 7));
 $restricted_holidays_days = max(0, (float)($leave_policy['restricted_holidays_days'] ?? 2));
 $restricted_holidays_note = (string)($leave_policy['restricted_holidays_note'] ?? 'Restricted holidays: 2 days per year for any two festivals of choice, excluding declared holidays.');
-$sick_leave_days = (float)($leave_policy['sick_leave_days'] ?? 6);
+$sick_leave_days = max(8.0, (float)($leave_policy['sick_leave_days'] ?? 8));
 $sick_leave_requirement = (string)($leave_policy['sick_leave_requirement'] ?? 'medical certificate mandatory');
 $unpaid_leave_text = (string)($leave_policy['unpaid_leave_text'] ?? 'otherwise UPL');
 $unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without prior notice (EL) or without medical certificate (SL) is treated as Unpaid Leave (UPL) with payout deduction.');
@@ -536,7 +536,9 @@ $conn->close();
                             <textarea name="restricted_holidays_note" rows="3" class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none resize-none"><?php echo htmlspecialchars($restricted_holidays_note); ?></textarea>
                         </div>
                         <div>
+                            <label class="block text-slate-600 text-sm font-semibold mb-1">Sick/Casual leave days per year</label>
                             <input type="number" step="0.5" min="0" name="sick_leave_days" value="<?php echo htmlspecialchars((string)$sick_leave_days); ?>" class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                            <p class="text-slate-400 text-xs mt-1">Editable annual quota for Sick/Casual leave used across IT Support leave forms.</p>
                         </div>
                         <div>
                             <label class="block text-slate-600 text-sm font-semibold mb-1">SL requirement text</label>
@@ -567,7 +569,7 @@ $conn->close();
                                 <li>Earned Leave notice: <?php echo (int)$earned_leave_notice_days; ?> days.</li>
                                 <li>Restricted holidays: <?php echo htmlspecialchars(rtrim(rtrim(number_format($restricted_holidays_days, 2, '.', ''), '0'), '.')); ?> days/year.</li>
                                 <li>Carry forward: Max <?php echo htmlspecialchars(rtrim(rtrim(number_format($max_carryforward_days, 2, '.', ''), '0'), '.')); ?> days can be carried to next year.</li>
-                                <li>Sick Leave: <?php echo htmlspecialchars(rtrim(rtrim(number_format($sick_leave_days, 2, '.', ''), '0'), '.')); ?> days/year.</li>
+                                <li>Sick/Casual Leave: <?php echo htmlspecialchars(rtrim(rtrim(number_format($sick_leave_days, 2, '.', ''), '0'), '.')); ?> days/year.</li>
                                 <li>SL requirement: <?php echo htmlspecialchars($sick_leave_requirement); ?>.</li>
                                 <li>UPL: <?php echo htmlspecialchars($unpaid_leave_text); ?>.</li>
                             </ul>
