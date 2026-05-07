@@ -1028,6 +1028,10 @@
         var athleteSearch = container.querySelector('#pj-entry-athlete-search');
         var searchResults = container.querySelector('#pj-entry-search-results');
         var formContainer = container.querySelector('#pj-entry-form-container');
+        var resultsTable = container.querySelector('#pj-de-results-table');
+        var refreshResultsBtn = container.querySelector('#pj-de-refresh-results');
+        var exportProjectLink = container.querySelector('#pj-de-export-project');
+        var exportContextLink = container.querySelector('#pj-de-export-context');
         // IMPORTANT: this module can be hosted from non-/project_module pages (e.g. specialist_dashboard.php).
         // Derive the correct /project_module base from the loaded script URL.
         function projectModuleBaseUrl() {
@@ -1151,18 +1155,17 @@
             }
 
             var headerHtml = `
-                <div class="pj-note" style="margin-bottom: 1rem; display:flex; gap:1rem; align-items:flex-start; justify-content:space-between;">
-                    <div>
-                        <div style="font-weight:800; margin-bottom:0.25rem;">${athlete.athlete_name || 'Athlete'}</div>
-                        <div style="font-size:0.85rem; color:#475569;">
-                            <strong>Project ID:</strong> ${athlete.athlete_id_code || '—'}
-                            <span style="margin:0 0.5rem;">•</span>
-                            <strong>Gender:</strong> ${pick(reg, ['gender']) || '—'}
-                            <span style="margin:0 0.5rem;">•</span>
-                            <strong>Height:</strong> ${pick(reg, ['height']) || '—'}
-                            <span style="margin:0 0.5rem;">•</span>
-                            <strong>Weight:</strong> ${pick(reg, ['weight']) || '—'}
+                <div class="pj-de-profile">
+                    <div class="pj-de-profile__main">
+                        <div class="pj-de-profile__name">${athlete.athlete_name || 'Athlete'}</div>
+                        <div class="pj-de-profile__meta">
+                            <span class="pj-de-chip">Project ID: ${athlete.athlete_id_code || '—'}</span>
+                            <span class="pj-de-chip">Gender: ${pick(reg, ['gender']) || '—'}</span>
+                            <span class="pj-de-chip">Height: ${pick(reg, ['height']) || '—'}</span>
                         </div>
+                    </div>
+                    <div class="pj-de-profile__meta">
+                        <span class="pj-de-chip">Weight: ${pick(reg, ['weight']) || '—'}</span>
                     </div>
                 </div>
             `;
@@ -1176,12 +1179,12 @@
                 regPairs.push([k, vs]);
             });
             var regHtml = regPairs.length
-                ? `<div class="pj-card pj-card--nested" style="margin-bottom:1rem; background:#fff;">
-                        <div class="pj-card-head" style="padding:0.75rem 1rem; border-bottom:1px solid #e2e8f0;">
-                            <h4 style="margin:0;">Registration Details</h4>
-                        </div>
-                        <div style="padding:0.75rem 1rem; display:grid; grid-template-columns: 1fr 1fr; gap:0.5rem 1rem;">
-                            ${regPairs.map(([k,v]) => `<div style="font-size:0.85rem;"><strong style="color:#475569;">${k}</strong><div>${v}</div></div>`).join('')}
+                ? `<div class="pj-de-card" style="margin-top:12px;">
+                        <div class="pj-de-card__head">Registration Details</div>
+                        <div class="pj-de-card__body">
+                            <div class="pj-de-readgrid">
+                                ${regPairs.map(([k,v]) => `<div class="pj-de-readitem"><strong>${k}</strong><div>${v}</div></div>`).join('')}
+                            </div>
                         </div>
                    </div>`
                 : '';
@@ -1192,7 +1195,12 @@
             }
 
             var html = headerHtml + regHtml;
-            html += '<form class="pj-form" id="pj-test-data-form" style="display: grid; gap: 1rem;">';
+            html += '<div class="pj-de-grid" style="margin-top:12px;">';
+            // Span full width so inputs can lay out horizontally.
+            html += '<div class="pj-de-card" style="grid-column: 1 / -1;"><div class="pj-de-card__head">Testing Inputs</div><div class="pj-de-card__body">';
+            html += '<form class="pj-form" id="pj-test-data-form" style="margin:0;">';
+            html += '<div class="pj-de-formgrid">';
+
             params.forEach(p => {
                 var key = String(p.key || p.label || '').trim();
                 if (!key) return;
@@ -1200,16 +1208,20 @@
                 var inputType = (p.type === 'number') ? 'number' : 'text';
                 var existing = state.resultsByKey[key] !== undefined ? state.resultsByKey[key] : '';
                 html += `
-                    <label>
+                    <label class="pj-de-field">
                         <span>${label}</span>
-                        <input type="${inputType}" class="pj-input" data-param-key="${key}" data-param-label="${label}" value="${String(existing || '').replace(/"/g, '&quot;')}">
+                        <input type="${inputType}" class="pj-input" placeholder="${label}" data-param-key="${key}" data-param-label="${label}"
+                            value="${String(existing || '').replace(/"/g, '&quot;')}">
                     </label>
                 `;
             });
-            html += '<div style="display:flex; gap:0.5rem; justify-content:flex-end;">';
-            html += '<button type="button" class="pj-btn pj-btn--secondary" id="pj-test-reset-btn">Reset</button>';
+
+            html += '</div>';
+            html += '<div class="pj-de-actions">';
+            html += '<button type="button" class="pj-btn pj-btn--secondary pj-btn--sm" id="pj-test-reset-btn">Reset</button>';
             html += '<button type="submit" class="pj-btn pj-btn--primary">Save Testing Results</button>';
-            html += '</div></form>';
+            html += '</div>';
+            html += '</form></div></div></div>';
             formContainer.innerHTML = html;
 
             formContainer.querySelector('form').addEventListener('submit', async function (e) {
@@ -1240,6 +1252,7 @@
                     athleteSelect.value = '';
                     state.resultsByKey = {};
                     formContainer.innerHTML = '<div class="pj-empty-state" style="padding: 4rem 2rem;"><h4>Saved</h4><p>Select next athlete or search by ID/name.</p></div>';
+                    await loadSavedResults();
                 } else {
                     alert('Error: ' + (res.message || 'Unable to save'));
                 }
@@ -1256,11 +1269,74 @@
             }
         }
 
+        function exportUrl(projectId, locationId, sportId) {
+            var url = `${endpoint}?action=export_testing_results_csv&project_id=${projectId}`;
+            if (locationId) url += `&location_id=${locationId}`;
+            if (sportId) url += `&sport_id=${sportId}`;
+            return url;
+        }
+
+        function renderSavedResultsTable(payload) {
+            if (!resultsTable) return;
+            var thead = resultsTable.querySelector('thead');
+            var tbody = resultsTable.querySelector('tbody');
+            if (!thead || !tbody) return;
+
+            if (!payload || !payload.ok) {
+                thead.innerHTML = '';
+                tbody.innerHTML = '<tr><td class="pj-empty">Unable to load results.</td></tr>';
+                return;
+            }
+
+            var cols = payload.columns || [];
+            var params = payload.params || [];
+            var rows = payload.rows || [];
+
+            thead.innerHTML = '<tr>' + cols.concat(params).map(c => `<th>${c.label}</th>`).join('') + '</tr>';
+            if (!rows.length) {
+                tbody.innerHTML = '<tr><td colspan="' + (cols.length + params.length) + '" class="pj-empty">No saved testing results yet.</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = rows.slice(0, 100).map(r => {
+                var baseTds = cols.map(c => {
+                    var val = (String(c.key || '').startsWith('reg__') && r.registration)
+                        ? r.registration[String(c.key).slice(5)]
+                        : r[c.key];
+                    return `<td>${val ? String(val) : ''}</td>`;
+                }).join('');
+                var paramTds = params.map(p => {
+                    var v = (r.values && r.values[p.key] !== undefined) ? r.values[p.key] : '';
+                    return `<td>${v === null || v === undefined ? '' : String(v)}</td>`;
+                }).join('');
+                return `<tr>${baseTds}${paramTds}</tr>`;
+            }).join('');
+        }
+
+        async function loadSavedResults() {
+            if (!resultsTable) return;
+            var pid = projectSelect.value;
+            if (!pid) return;
+            var lid = locationSelect.value || 0;
+            var sid = sportSelect.value || 0;
+            try {
+                var r = await fetch(`${endpoint}?action=get_testing_results&project_id=${pid}&location_id=${lid}&sport_id=${sid}`);
+                var d = await r.json();
+                renderSavedResultsTable(d);
+            } catch (e) {
+                renderSavedResultsTable({ ok: false });
+            }
+
+            if (exportProjectLink) exportProjectLink.href = exportUrl(pid, 0, 0);
+            if (exportContextLink) exportContextLink.href = exportUrl(pid, lid, sid);
+        }
+
         async function reloadAthletesAndParams() {
             var pid = projectSelect.value;
             if (!pid) return;
             await fetchRegisteredAthletes(pid, locationSelect.value || 0, sportSelect.value || 0);
             formContainer.innerHTML = '<div class="pj-empty-state" style="padding: 3rem 2rem;"><p>Select an athlete to load registration + mapped testing parameters.</p></div>';
+            await loadSavedResults();
         }
 
         projectSelect.addEventListener('change', async function () {
@@ -1306,6 +1382,7 @@
                             return;
                         }
                         searchResults.style.display = 'block';
+                        searchResults.classList.add('pj-de-search-results');
                         searchResults.innerHTML = list.map(a => `
                             <button type="button" class="pj-btn pj-btn--ghost pj-btn--sm" style="width:100%; justify-content:flex-start; margin-bottom:0.35rem;"
                                 data-athlete-id="${a.id}" data-location-id="${a.location_id || 0}" data-sport-id="${a.sport_id || 0}">
@@ -1351,6 +1428,12 @@
 
                 searchResults.style.display = 'none';
                 searchResults.innerHTML = '';
+            });
+        }
+
+        if (refreshResultsBtn) {
+            refreshResultsBtn.addEventListener('click', function () {
+                loadSavedResults();
             });
         }
 

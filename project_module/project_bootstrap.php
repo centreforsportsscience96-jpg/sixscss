@@ -215,6 +215,7 @@ function project_module_ensure_schema(PDO $pdo): void
     project_module_ensure_testing_param_columns($pdo);
     project_module_ensure_athlete_status_columns($pdo);
     project_module_ensure_staffing_columns($pdo);
+    project_module_ensure_athlete_testing_results_columns($pdo);
     project_module_ensure_parameter_mapping_columns($pdo);
     project_module_ensure_structure_mapping_columns($pdo);
     project_module_sync_project_compat_table($pdo);
@@ -380,6 +381,60 @@ function project_module_ensure_parameter_mapping_columns(PDO $pdo): void
         }
     } catch (Throwable $e) {
         // Best-effort; do not break module on migration failure.
+    }
+}
+
+function project_module_ensure_athlete_testing_results_columns(PDO $pdo): void
+{
+    // Align existing installs with the expected athlete_testing_results schema.
+    try {
+        $cols = project_module_table_columns($pdo, 'athlete_testing_results');
+        if (!$cols) {
+            return;
+        }
+
+        if (!isset($cols['athlete_status_id'])) {
+            $pdo->exec("ALTER TABLE athlete_testing_results ADD COLUMN athlete_status_id INT NOT NULL AFTER id");
+        }
+        if (!isset($cols['athlete_project_id'])) {
+            $pdo->exec("ALTER TABLE athlete_testing_results ADD COLUMN athlete_project_id VARCHAR(60) NULL AFTER athlete_status_id");
+        }
+        if (!isset($cols['project_id'])) {
+            $pdo->exec("ALTER TABLE athlete_testing_results ADD COLUMN project_id INT NOT NULL AFTER athlete_project_id");
+        }
+        if (!isset($cols['location_id'])) {
+            $pdo->exec("ALTER TABLE athlete_testing_results ADD COLUMN location_id INT NULL AFTER project_id");
+        }
+        if (!isset($cols['sport_id'])) {
+            $pdo->exec("ALTER TABLE athlete_testing_results ADD COLUMN sport_id INT NULL AFTER location_id");
+        }
+        if (!isset($cols['parameter_key'])) {
+            $pdo->exec("ALTER TABLE athlete_testing_results ADD COLUMN parameter_key VARCHAR(120) NOT NULL AFTER sport_id");
+        }
+        if (!isset($cols['parameter_label'])) {
+            $pdo->exec("ALTER TABLE athlete_testing_results ADD COLUMN parameter_label VARCHAR(255) NOT NULL AFTER parameter_key");
+        }
+        if (!isset($cols['parameter_value'])) {
+            $pdo->exec("ALTER TABLE athlete_testing_results ADD COLUMN parameter_value TEXT NULL AFTER parameter_label");
+        }
+        if (!isset($cols['tested_by'])) {
+            $pdo->exec("ALTER TABLE athlete_testing_results ADD COLUMN tested_by INT NOT NULL AFTER parameter_value");
+        }
+        if (!isset($cols['tested_at'])) {
+            $pdo->exec("ALTER TABLE athlete_testing_results ADD COLUMN tested_at DATETIME NOT NULL AFTER tested_by");
+        }
+        if (!isset($cols['updated_at'])) {
+            $pdo->exec("ALTER TABLE athlete_testing_results ADD COLUMN updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP AFTER created_at");
+        }
+
+        // Ensure unique key for upserts (ignore failures if already exists)
+        try {
+            $pdo->exec("CREATE UNIQUE INDEX uk_atr_athlete_param ON athlete_testing_results(athlete_status_id, parameter_key)");
+        } catch (Throwable $e) {
+            // ignore
+        }
+    } catch (Throwable $e) {
+        // Best-effort; avoid taking down the module if migration fails.
     }
 }
 
