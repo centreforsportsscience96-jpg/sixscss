@@ -165,6 +165,25 @@ function project_module_ensure_schema(PDO $pdo): void
             KEY idx_athlete_status_subgroup (subgroup_id),
             UNIQUE KEY uk_project_athlete_id (project_id, athlete_id_code)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        "CREATE TABLE IF NOT EXISTS athlete_testing_results (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            athlete_status_id INT NOT NULL,
+            athlete_project_id VARCHAR(60) NULL,
+            project_id INT NOT NULL,
+            location_id INT NULL,
+            sport_id INT NULL,
+            parameter_key VARCHAR(120) NOT NULL,
+            parameter_label VARCHAR(255) NOT NULL,
+            parameter_value TEXT NULL,
+            tested_by INT NOT NULL,
+            tested_at DATETIME NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            UNIQUE KEY uk_atr_athlete_param (athlete_status_id, parameter_key),
+            KEY idx_atr_project (project_id),
+            KEY idx_atr_context (project_id, location_id, sport_id),
+            KEY idx_atr_tested_by (tested_by)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         "CREATE TABLE IF NOT EXISTS project_access_log (
             id INT AUTO_INCREMENT PRIMARY KEY,
             user_id INT NOT NULL,

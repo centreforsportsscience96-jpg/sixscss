@@ -700,6 +700,144 @@ try {
         project_module_json(['ok' => true, 'message' => 'Test data saved successfully.']);
     }
 
+    // Data Entry (registered athletes) -------------------------------------------------
+    if ($action === 'get_registered_athletes') {
+        $projectId = (int) ($_GET['project_id'] ?? 0);
+        if ($projectId <= 0) {
+            project_module_json(['ok' => false, 'message' => 'Project ID required.'], 422);
+        }
+        $locationIdRaw = (int) ($_GET['location_id'] ?? 0);
+        $sportIdRaw = (int) ($_GET['sport_id'] ?? 0);
+        $locationId = $locationIdRaw > 0 ? $locationIdRaw : null;
+        $sportId = $sportIdRaw > 0 ? $sportIdRaw : null;
+
+        // IMPORTANT: master registration link may not carry location/sport.
+        // If a context filter is selected, still include athletes with NULL context.
+        $sql = "SELECT id, athlete_name, athlete_id_code, location_id, sport_id, subgroup_id, captured_at
+                FROM athlete_status
+                WHERE project_id = :pid";
+        $params = ['pid' => $projectId];
+        if ($locationId !== null) {
+            $sql .= " AND (location_id = :lid OR location_id IS NULL)";
+            $params['lid'] = $locationId;
+        }
+        if ($sportId !== null) {
+            $sql .= " AND (sport_id = :sid OR sport_id IS NULL)";
+            $params['sid'] = $sportId;
+        }
+        $sql .= " ORDER BY athlete_name ASC, id ASC";
+
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute($params);
+        $athletes = $stmt->fetchAll() ?: [];
+
+        project_module_json(['ok' => true, 'athletes' => $athletes]);
+    }
+
+    if ($action === 'search_registered_athletes') {
+        $projectId = (int) ($_GET['project_id'] ?? 0);
+        $q = trim((string) ($_GET['q'] ?? ''));
+        if ($projectId <= 0 || $q === '') {
+            project_module_json(['ok' => true, 'athletes' => []]);
+        }
+        $like = '%' . $q . '%';
+        $stmt = $pdo->prepare(
+            "SELECT id, athlete_name, athlete_id_code, location_id, sport_id, subgroup_id, captured_at
+             FROM athlete_status
+             WHERE project_id = :pid
+               AND (athlete_id_code LIKE :q OR athlete_name LIKE :q)
+             ORDER BY athlete_name ASC
+             LIMIT 30"
+        );
+        $stmt->execute(['pid' => $projectId, 'q' => $like]);
+        project_module_json(['ok' => true, 'athletes' => $stmt->fetchAll() ?: []]);
+    }
+
+    if ($action === 'get_athlete_registration') {
+        $athleteId = (int) ($_GET['athlete_id'] ?? 0);
+        if ($athleteId <= 0) {
+            project_module_json(['ok' => false, 'message' => 'Athlete ID required.'], 422);
+        }
+        $stmt = $pdo->prepare("SELECT * FROM athlete_status WHERE id = :id LIMIT 1");
+        $stmt->execute(['id' => $athleteId]);
+        $row = $stmt->fetch();
+        if (!$row) {
+            project_module_json(['ok' => false, 'message' => 'Athlete not found.'], 404);
+        }
+        project_module_json(['ok' => true, 'athlete' => $row]);
+    }
+
+    if ($action === 'get_athlete_testing_results') {
+        $athleteId = (int) ($_GET['athlete_id'] ?? 0);
+        if ($athleteId <= 0) {
+            project_module_json(['ok' => false, 'message' => 'Athlete ID required.'], 422);
+        }
+        $stmt = $pdo->prepare(
+            "SELECT parameter_key, parameter_label, parameter_value, tested_at, tested_by
+             FROM athlete_testing_results
+             WHERE athlete_status_id = :aid"
+        );
+        $stmt->execute(['aid' => $athleteId]);
+        $rows = $stmt->fetchAll() ?: [];
+        project_module_json(['ok' => true, 'results' => $rows]);
+    }
+
+    if ($action === 'save_athlete_testing_results') {
+        $athleteId = (int) ($_POST['athlete_id'] ?? 0);
+        $projectId = (int) ($_POST['project_id'] ?? 0);
+        $locationIdRaw = (int) ($_POST['location_id'] ?? 0);
+        $sportIdRaw = (int) ($_POST['sport_id'] ?? 0);
+        $locationId = $locationIdRaw > 0 ? $locationIdRaw : null;
+        $sportId = $sportIdRaw > 0 ? $sportIdRaw : null;
+        $results = json_decode((string) ($_POST['results_json'] ?? '{}'), true);
+        $labels = json_decode((string) ($_POST['labels_json'] ?? '{}'), true);
+
+        if ($athleteId <= 0 || $projectId <= 0) {
+            project_module_json(['ok' => false, 'message' => 'Athlete and project are required.'], 422);
+        }
+        if (!is_array($results)) {
+            project_module_json(['ok' => false, 'message' => 'Invalid results payload.'], 400);
+        }
+
+        // Resolve athlete_project_id (athlete_id_code)
+        $stmt = $pdo->prepare("SELECT athlete_id_code FROM athlete_status WHERE id = :id LIMIT 1");
+        $stmt->execute(['id' => $athleteId]);
+        $athleteProjectId = (string) ($stmt->fetchColumn() ?: '');
+
+        $testedAt = (new DateTimeImmutable('now'))->format('Y-m-d H:i:s');
+        $ins = $pdo->prepare(
+            "INSERT INTO athlete_testing_results
+                (athlete_status_id, athlete_project_id, project_id, location_id, sport_id, parameter_key, parameter_label, parameter_value, tested_by, tested_at)
+             VALUES
+                (:aid, :apid, :pid, :lid, :sid, :pkey, :plabel, :pval, :by, :tat)
+             ON DUPLICATE KEY UPDATE
+                parameter_label = VALUES(parameter_label),
+                parameter_value = VALUES(parameter_value),
+                tested_by = VALUES(tested_by),
+                tested_at = VALUES(tested_at)"
+        );
+
+        foreach ($results as $key => $val) {
+            $pkey = trim((string) $key);
+            if ($pkey === '') continue;
+            $plabel = isset($labels[$pkey]) ? trim((string) $labels[$pkey]) : $pkey;
+            $ins->execute([
+                'aid' => $athleteId,
+                'apid' => ($athleteProjectId !== '' ? $athleteProjectId : null),
+                'pid' => $projectId,
+                'lid' => $locationId,
+                'sid' => $sportId,
+                'pkey' => $pkey,
+                'plabel' => $plabel,
+                'pval' => ($val === '' ? null : (string) $val),
+                'by' => $currentUserId,
+                'tat' => $testedAt,
+            ]);
+        }
+
+        project_module_json(['ok' => true, 'message' => 'Testing results saved.']);
+    }
+
     project_module_json(['ok' => false, 'message' => 'Invalid action.'], 400);
 } catch (Throwable $e) {
     project_module_json(['ok' => false, 'message' => $e->getMessage()], 500);

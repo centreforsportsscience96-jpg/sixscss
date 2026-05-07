@@ -719,6 +719,14 @@ try {
                                 </label>
                                 <hr style="border: 0; border-top: 1px solid #e2e8f0; margin: 0.5rem 0;">
                                 <label>
+                                    <span>Search Athlete (ID or Name)</span>
+                                    <input class="pj-input" id="pj-entry-athlete-search" type="text"
+                                        placeholder="e.g. TI-001 or Imaya">
+                                </label>
+                                <div id="pj-entry-search-results" class="pj-card pj-card--nested"
+                                    style="display:none; padding: 0.75rem; background:#fff; border:1px solid #e2e8f0; max-height: 220px; overflow:auto;">
+                                </div>
+                                <label>
                                     <span>Select Athlete</span>
                                     <select class="pj-input" id="pj-entry-athlete-selector" disabled>
                                         <option value="">Select sport first...</option>
