@@ -516,19 +516,39 @@ try {
 
     if ($action === 'save_parameter_mapping') {
         $projectId = (int) ($_POST['project_id'] ?? 0);
-        $locationId = (int) ($_POST['location_id'] ?? 0);
-        $sportId = (int) ($_POST['sport_id'] ?? 0);
+        $locationIdRaw = (int) ($_POST['location_id'] ?? 0);
+        $sportIdRaw = (int) ($_POST['sport_id'] ?? 0);
         $parameterIds = json_decode((string) ($_POST['parameter_ids'] ?? '[]'), true);
         $regMode = trim((string) ($_POST['registration_mode'] ?? 'global'));
 
-        if ($projectId <= 0 || $locationId <= 0 || $sportId <= 0) {
-            project_module_json(['ok' => false, 'message' => 'Missing project, location, or sport context.'], 422);
+        if ($projectId <= 0) {
+            project_module_json(['ok' => false, 'message' => 'Project is required.'], 422);
         }
+
+        // Optional context: treat 0 as NULL.
+        $locationId = $locationIdRaw > 0 ? $locationIdRaw : null;
+        $sportId = $sportIdRaw > 0 ? $sportIdRaw : null;
+
+        // Ensure a single row per context (NULL-safe): delete then insert.
+        $where = 'project_id = :pid';
+        $params = ['pid' => $projectId];
+        if ($locationId === null) {
+            $where .= ' AND location_id IS NULL';
+        } else {
+            $where .= ' AND location_id = :lid';
+            $params['lid'] = $locationId;
+        }
+        if ($sportId === null) {
+            $where .= ' AND sport_id IS NULL';
+        } else {
+            $where .= ' AND sport_id = :sid';
+            $params['sid'] = $sportId;
+        }
+        $pdo->prepare("DELETE FROM project_parameter_mappings WHERE $where")->execute($params);
 
         $stmt = $pdo->prepare(
             'INSERT INTO project_parameter_mappings (project_id, location_id, sport_id, parameter_ids, registration_mode)
-             VALUES (:pid, :lid, :sid, :pids, :mode)
-             ON DUPLICATE KEY UPDATE parameter_ids = VALUES(parameter_ids), registration_mode = VALUES(registration_mode)'
+             VALUES (:pid, :lid, :sid, :pids, :mode)'
         );
         $stmt->execute([
             'pid' => $projectId,
@@ -562,12 +582,79 @@ try {
 
     if ($action === 'get_parameter_mapping') {
         $projectId = (int) ($_GET['project_id'] ?? 0);
-        $locationId = (int) ($_GET['location_id'] ?? 0);
-        $sportId = (int) ($_GET['sport_id'] ?? 0);
+        $locationIdRaw = (int) ($_GET['location_id'] ?? 0);
+        $sportIdRaw = (int) ($_GET['sport_id'] ?? 0);
+        $locationId = $locationIdRaw > 0 ? $locationIdRaw : null;
+        $sportId = $sportIdRaw > 0 ? $sportIdRaw : null;
 
-        $stmt = $pdo->prepare('SELECT * FROM project_parameter_mappings WHERE project_id = :pid AND location_id = :lid AND sport_id = :sid');
-        $stmt->execute(['pid' => $projectId, 'lid' => $locationId, 'sid' => $sportId]);
+        $where = 'project_id = :pid';
+        $params = ['pid' => $projectId];
+        if ($locationId === null) {
+            $where .= ' AND location_id IS NULL';
+        } else {
+            $where .= ' AND location_id = :lid';
+            $params['lid'] = $locationId;
+        }
+        if ($sportId === null) {
+            $where .= ' AND sport_id IS NULL';
+        } else {
+            $where .= ' AND sport_id = :sid';
+            $params['sid'] = $sportId;
+        }
+
+        $stmt = $pdo->prepare("SELECT * FROM project_parameter_mappings WHERE $where ORDER BY id DESC LIMIT 1");
+        $stmt->execute($params);
         $mapping = $stmt->fetch();
+
+        project_module_json(['ok' => true, 'mapping' => $mapping]);
+    }
+
+    // Returns the best matching mapping for a context, with fallbacks:
+    // 1) project+location+sport
+    // 2) project+location
+    // 3) project+sport
+    // 4) project-only
+    if ($action === 'get_parameter_mapping_effective') {
+        $projectId = (int) ($_GET['project_id'] ?? 0);
+        if ($projectId <= 0) {
+            project_module_json(['ok' => false, 'message' => 'Project ID required.'], 422);
+        }
+        $locationIdRaw = (int) ($_GET['location_id'] ?? 0);
+        $sportIdRaw = (int) ($_GET['sport_id'] ?? 0);
+        $locationId = $locationIdRaw > 0 ? $locationIdRaw : null;
+        $sportId = $sportIdRaw > 0 ? $sportIdRaw : null;
+
+        $candidates = [
+            [$locationId, $sportId],
+            [$locationId, null],
+            [null, $sportId],
+            [null, null],
+        ];
+
+        $mapping = null;
+        foreach ($candidates as [$lid, $sid]) {
+            $where = 'project_id = :pid';
+            $params = ['pid' => $projectId];
+            if ($lid === null) {
+                $where .= ' AND location_id IS NULL';
+            } else {
+                $where .= ' AND location_id = :lid';
+                $params['lid'] = $lid;
+            }
+            if ($sid === null) {
+                $where .= ' AND sport_id IS NULL';
+            } else {
+                $where .= ' AND sport_id = :sid';
+                $params['sid'] = $sid;
+            }
+
+            $stmt = $pdo->prepare("SELECT * FROM project_parameter_mappings WHERE $where ORDER BY id DESC LIMIT 1");
+            $stmt->execute($params);
+            $mapping = $stmt->fetch();
+            if ($mapping) {
+                break;
+            }
+        }
 
         project_module_json(['ok' => true, 'mapping' => $mapping]);
     }

@@ -808,7 +808,7 @@
 
         async function loadMapping(projectId, locationId, sportId) {
             try {
-                var resp = await fetch(`${endpoint}?action=get_parameter_mapping&project_id=${projectId}&location_id=${locationId}&sport_id=${sportId}`);
+                var resp = await fetch(`${endpoint}?action=get_parameter_mapping_effective&project_id=${projectId}&location_id=${locationId}&sport_id=${sportId}`);
                 var data = await resp.json();
 
                 if (data.ok && data.mapping) {
@@ -902,11 +902,8 @@
                 var projectId = projectSelect.value;
                 var projectCode = projectSelect.selectedOptions[0].getAttribute('data-code');
                 var baseUrl = window.location.origin + window.location.pathname.split('/').slice(0, -1).join('/') + '/project_module';
+                // One project = one master registration link (no location/sport in URL).
                 var regUrl = `${baseUrl}/register_athlete.php?project_code=${encodeURIComponent(projectCode)}`;
-
-                if (locationSelect.value && sportSelect.value) {
-                    regUrl += `&lid=${locationSelect.value}&sid=${sportSelect.value}`;
-                }
 
                 container.querySelector('#pj-final-registration-url').value = regUrl;
                 container.querySelector('#pj-test-link-btn').href = regUrl;
@@ -967,11 +964,20 @@
         });
 
         locationSelect.addEventListener('change', function () {
-            if (this.value) renderSportOptions(this.value);
+            if (this.value) {
+                renderSportOptions(this.value);
+            } else {
+                sportSelect.innerHTML = '<option value="">(Optional) Select sport...</option>';
+                sportSelect.disabled = false;
+            }
+
+            if (projectSelect.value) {
+                loadMapping(projectSelect.value, locationSelect.value || 0, sportSelect.value || 0);
+            }
         });
 
         sportSelect.addEventListener('change', function () {
-            if (this.value) loadMapping(projectSelect.value, locationSelect.value, this.value);
+            if (projectSelect.value) loadMapping(projectSelect.value, locationSelect.value || 0, this.value || 0);
         });
 
         container.addEventListener('click', async function (e) {
@@ -1056,7 +1062,7 @@
             var infoHtml = athlete ? `<div class="pj-note" style="margin-bottom: 1rem;"><strong>Testing:</strong> ${athlete.athlete_name} (${athlete.athlete_id_code})</div>` : '';
 
             // Fetch context-specific mapping first
-            var mappingResp = await fetch(`${endpoint}?action=get_parameter_mapping&project_id=${pid}&location_id=${lid}&sport_id=${sid}`);
+            var mappingResp = await fetch(`${endpoint}?action=get_parameter_mapping_effective&project_id=${pid}&location_id=${lid}&sport_id=${sid}`);
             var mappingData = await mappingResp.json();
 
             var targetMapping = null;

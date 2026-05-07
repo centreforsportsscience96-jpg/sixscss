@@ -138,6 +138,19 @@ function project_module_ensure_schema(PDO $pdo): void
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             UNIQUE KEY uk_project_testing_parameter (project_id, parameter_key)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        "CREATE TABLE IF NOT EXISTS project_parameter_mappings (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            project_id INT NOT NULL,
+            location_id INT NULL,
+            sport_id INT NULL,
+            parameter_ids JSON NOT NULL,
+            registration_mode ENUM('global', 'custom') NOT NULL DEFAULT 'global',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            KEY idx_ppm_project (project_id),
+            KEY idx_ppm_project_location (project_id, location_id),
+            KEY idx_ppm_project_sport (project_id, sport_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         "CREATE TABLE IF NOT EXISTS athlete_status (
             id INT AUTO_INCREMENT PRIMARY KEY,
             project_id INT NOT NULL,
@@ -183,6 +196,7 @@ function project_module_ensure_schema(PDO $pdo): void
     project_module_ensure_testing_param_columns($pdo);
     project_module_ensure_athlete_status_columns($pdo);
     project_module_ensure_staffing_columns($pdo);
+    project_module_ensure_parameter_mapping_columns($pdo);
     project_module_ensure_structure_mapping_columns($pdo);
     project_module_sync_project_compat_table($pdo);
 
@@ -210,6 +224,29 @@ function project_module_ensure_athlete_status_columns(PDO $pdo): void
 {
     if (!project_module_column_exists($pdo, 'athlete_status', 'athlete_id_code')) {
         $pdo->exec("ALTER TABLE athlete_status ADD COLUMN athlete_id_code VARCHAR(50) NULL AFTER captured_payload");
+    }
+
+    // Optional context columns (used by registration + mapping flows)
+    if (!project_module_column_exists($pdo, 'athlete_status', 'location_id')) {
+        $pdo->exec("ALTER TABLE athlete_status ADD COLUMN location_id INT NULL AFTER project_id");
+    } else {
+        $stmt = $pdo->prepare("SHOW COLUMNS FROM athlete_status LIKE 'location_id'");
+        $stmt->execute();
+        $col = $stmt->fetch();
+        if ($col && ($col['Null'] ?? 'NO') === 'NO') {
+            $pdo->exec("ALTER TABLE athlete_status MODIFY location_id INT NULL");
+        }
+    }
+
+    if (!project_module_column_exists($pdo, 'athlete_status', 'sport_id')) {
+        $pdo->exec("ALTER TABLE athlete_status ADD COLUMN sport_id INT NULL AFTER location_id");
+    } else {
+        $stmt = $pdo->prepare("SHOW COLUMNS FROM athlete_status LIKE 'sport_id'");
+        $stmt->execute();
+        $col = $stmt->fetch();
+        if ($col && ($col['Null'] ?? 'NO') === 'NO') {
+            $pdo->exec("ALTER TABLE athlete_status MODIFY sport_id INT NULL");
+        }
     }
 
     // Ensure unique index
@@ -286,6 +323,44 @@ function project_module_ensure_structure_mapping_columns(PDO $pdo): void
         }
     } catch (Throwable $e) {
         // Best-effort migration; ignore to avoid taking down the module.
+    }
+}
+
+function project_module_ensure_parameter_mapping_columns(PDO $pdo): void
+{
+    try {
+        $cols = project_module_table_columns($pdo, 'project_parameter_mappings');
+        if (!$cols) {
+            return;
+        }
+
+        if (!isset($cols['location_id'])) {
+            $pdo->exec("ALTER TABLE project_parameter_mappings ADD COLUMN location_id INT NULL AFTER project_id");
+        } else {
+            $stmt = $pdo->prepare("SHOW COLUMNS FROM project_parameter_mappings LIKE 'location_id'");
+            $stmt->execute();
+            $col = $stmt->fetch();
+            if ($col && ($col['Null'] ?? 'NO') === 'NO') {
+                $pdo->exec("ALTER TABLE project_parameter_mappings MODIFY location_id INT NULL");
+            }
+        }
+
+        if (!isset($cols['sport_id'])) {
+            $pdo->exec("ALTER TABLE project_parameter_mappings ADD COLUMN sport_id INT NULL AFTER location_id");
+        } else {
+            $stmt = $pdo->prepare("SHOW COLUMNS FROM project_parameter_mappings LIKE 'sport_id'");
+            $stmt->execute();
+            $col = $stmt->fetch();
+            if ($col && ($col['Null'] ?? 'NO') === 'NO') {
+                $pdo->exec("ALTER TABLE project_parameter_mappings MODIFY sport_id INT NULL");
+            }
+        }
+
+        if (!isset($cols['updated_at'])) {
+            $pdo->exec("ALTER TABLE project_parameter_mappings ADD COLUMN updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP AFTER created_at");
+        }
+    } catch (Throwable $e) {
+        // Best-effort; do not break module on migration failure.
     }
 }
 

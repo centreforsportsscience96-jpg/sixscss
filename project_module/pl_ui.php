@@ -126,37 +126,43 @@ try {
                                         <tr>
                                             <th>Location</th>
                                             <th>Sport</th>
-                                            <th>Params</th>
-                                            <th>Reg Mode</th>
-                                            <th>Registration Link</th>
+                                            <th>Testing Params</th>
+                                            <th>Registration Params</th>
+                                            <th>Updated</th>
                                         </tr>
                                     </thead>
                                     <tbody>
                                         <?php foreach ($card['mappings'] as $m): ?>
                                             <?php
                                             $pids = json_decode((string) $m['parameter_ids'], true) ?: [];
-                                            $regUrl = rtrim($base, '/') . '/register_athlete.php?project_code=' . urlencode($card['project']['project_code']);
-                                            if ((int) $m['location_id'] > 0 && (int) $m['sport_id'] > 0) {
-                                                $regUrl .= '&lid=' . $m['location_id'] . '&sid=' . $m['sport_id'];
+                                            $testing = [];
+                                            $registration = [];
+                                            foreach ($pids as $p) {
+                                                if (is_array($p)) {
+                                                    $label = (string) ($p['label'] ?? '');
+                                                    $purpose = (string) ($p['purpose'] ?? '');
+                                                    if ($label === '') continue;
+                                                    if ($purpose === 'Registration') $registration[] = $label;
+                                                    else $testing[] = $label;
+                                                } else {
+                                                    // Legacy label-only entries (assume testing)
+                                                    $testing[] = (string) $p;
+                                                }
                                             }
+                                            $updatedAt = $m['updated_at'] ?? $m['created_at'] ?? null;
                                             ?>
                                             <tr>
                                                 <td><strong><?php echo project_module_h($m['location_name'] ?: 'Global'); ?></strong>
                                                 </td>
                                                 <td><?php echo project_module_h($m['sport_name'] ?: 'All'); ?></td>
-                                                <td><span class="pj-badge pj-badge--subtle"><?php echo count($pids); ?></span></td>
-                                                <td><span class="pj-badge"><?php echo ucfirst($m['registration_mode']); ?></span></td>
-                                                <td>
-                                                    <div style="display: flex; gap: 0.5rem; align-items: center;">
-                                                        <code
-                                                            style="font-size: 0.75rem; background: #f1f5f9; padding: 0.2rem 0.5rem; border-radius: 0.25rem; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-                                                                                                            <?php echo $regUrl; ?>
-                                                                                                        </code>
-                                                        <button type="button" class="pj-btn pj-btn--sm"
-                                                            onclick="navigator.clipboard.writeText('<?php echo $regUrl; ?>').then(() => alert('Copied!'))">Copy</button>
-                                                        <a href="<?php echo $regUrl; ?>" target="_blank"
-                                                            class="pj-btn pj-btn--sm">Test</a>
-                                                    </div>
+                                                <td style="font-size: 0.85rem;">
+                                                    <?php echo $testing ? project_module_h(implode(', ', array_slice($testing, 0, 12))) . (count($testing) > 12 ? '…' : '') : '<span class="pj-badge pj-badge--subtle">None</span>'; ?>
+                                                </td>
+                                                <td style="font-size: 0.85rem;">
+                                                    <?php echo $registration ? project_module_h(implode(', ', array_slice($registration, 0, 12))) . (count($registration) > 12 ? '…' : '') : '<span class="pj-badge pj-badge--subtle">None</span>'; ?>
+                                                </td>
+                                                <td style="white-space: nowrap; font-size: 0.8rem;">
+                                                    <?php echo $updatedAt ? project_module_h(date('d M, H:i', strtotime((string) $updatedAt))) : '—'; ?>
                                                 </td>
                                             </tr>
                                         <?php endforeach; ?>
