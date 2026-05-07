@@ -138,6 +138,120 @@ if (!empty($staff_ids)) {
     }
 }
 
+// 1.5) Appointments table: Modern scheduler bookings
+$tbl_appts = $conn->query("SHOW TABLES LIKE 'appointments'");
+if ($tbl_appts && $tbl_appts->num_rows > 0 && !empty($staff_ids)) {
+    $placeholders = implode(',', array_fill(0, count($staff_ids), '?'));
+    $sql_appts = "SELECT a.id, a.registration_id, a.staff_id, a.department_id, a.service_type, a.resource_id, a.start_time, a.end_time, a.status,
+                         r.full_name AS patient_name, s.full_name AS specialist_name, d.name AS department_name
+                  FROM appointments a
+                  LEFT JOIN registrations r ON r.id = a.registration_id
+                  LEFT JOIN staff s ON s.staff_id = a.staff_id
+                  LEFT JOIN departments d ON d.id = a.department_id
+                  WHERE a.staff_id IN ($placeholders) AND a.status != 'Cancelled'
+                  ORDER BY a.start_time ASC";
+    $stmt_appts = $conn->prepare($sql_appts);
+    if ($stmt_appts) {
+        $stmt_appts->bind_param(str_repeat('i', count($staff_ids)), ...$staff_ids);
+        $stmt_appts->execute();
+        $res_appts = $stmt_appts->get_result();
+        while ($row = $res_appts->fetch_assoc()) {
+            $start = str_replace(' ', 'T', $row['start_time']);
+            $end = str_replace(' ', 'T', $row['end_time']);
+            $title = ($row['patient_name'] ?: 'Athlete') . ' – ' . ($row['service_type'] ?: 'Session');
+            if ($is_hod && count($staff_ids) > 1) {
+                $title .= ' (' . ($row['specialist_name'] ?: '') . ')';
+            }
+            $color = '#2563eb';
+            if ($row['status'] === 'Completed') $color = '#4b5563';
+            if ($row['status'] === 'No-Show') $color = '#dc2626';
+            
+            $events[] = [
+                'id' => 'app-' . $row['id'],
+                'title' => $title,
+                'start' => $start,
+                'end' => $end,
+                'backgroundColor' => $color,
+                'borderColor' => $color,
+                'extendedProps' => [
+                    'type' => 'appointment',
+                    'appointmentId' => (int)$row['id'],
+                    'registrationId' => (int)$row['registration_id'],
+                    'staffId' => (int)$row['staff_id'],
+                    'patientName' => $row['patient_name'],
+                    'specialistName' => $row['specialist_name'],
+                    'departmentName' => $row['department_name'],
+                    'serviceType' => $row['service_type'],
+                    'status' => $row['status'],
+                ],
+            ];
+        }
+        $stmt_appts->close();
+    }
+}
+
+// 1.7) Session Allocations table: Modern mapping for allotted/counselling
+$tbl_sa = $conn->query("SHOW TABLES LIKE 'session_allocations'");
+if ($tbl_sa && $tbl_sa->num_rows > 0 && !empty($staff_ids)) {
+    $placeholders = implode(',', array_fill(0, count($staff_ids), '?'));
+    $sql_sa = "SELECT sa.id, sa.registration_id, sa.staff_id, sa.scheduled_date, sa.scheduled_time, sa.session_type, sa.status,
+                      r.full_name AS patient_name, s.full_name AS specialist_name, u.department_id AS staff_dept_id
+               FROM session_allocations sa
+               INNER JOIN registrations r ON r.id = sa.registration_id
+               INNER JOIN staff s ON s.staff_id = sa.staff_id
+               LEFT JOIN users u ON u.id = s.user_id
+               WHERE sa.staff_id IN ($placeholders) AND LOWER(COALESCE(sa.status,'')) != 'cancelled'
+               ORDER BY sa.scheduled_date ASC, sa.scheduled_time ASC";
+    $stmt_sa = $conn->prepare($sql_sa);
+    if ($stmt_sa) {
+        $stmt_sa->bind_param(str_repeat('i', count($staff_ids)), ...$staff_ids);
+        $stmt_sa->execute();
+        $res_sa = $stmt_sa->get_result();
+        while ($row = $res_sa->fetch_assoc()) {
+            $date = is_string($row['scheduled_date']) ? trim(explode(' ', $row['scheduled_date'])[0]) : date('Y-m-d', strtotime($row['scheduled_date']));
+            $time = (string)$row['scheduled_time'];
+            if (preg_match('/^\d{1,2}:\d{2}$/', $time)) $time .= ':00';
+            $start = $date . 'T' . $time;
+            $end = date('Y-m-d\TH:i:s', strtotime($start . ' +45 minutes'));
+            
+            $type = ($row['session_type'] === 'counselling') ? 'counselling' : 'allotted';
+            $title = ($row['patient_name'] ?: 'Athlete') . ' – ' . ucfirst($type);
+            if ($is_hod && count($staff_ids) > 1) {
+                $title .= ' (' . ($row['specialist_name'] ?: '') . ')';
+            }
+            
+            $color = ($type === 'counselling') ? '#7c3aed' : '#059669';
+            if (strtolower($row['status']) === 'completed') $color = '#4b5563';
+            
+            $events[] = [
+                'id' => 'sa-' . $row['id'],
+                'title' => $title,
+                'start' => $start,
+                'end' => $end,
+                'backgroundColor' => $color,
+                'borderColor' => $color,
+                'extendedProps' => [
+                    'type' => $type,
+                    'registrationId' => (int)$row['registration_id'],
+                    'staffId' => (int)$row['staff_id'],
+                    'patientName' => $row['patient_name'],
+                    'specialistName' => $row['specialist_name'],
+                ],
+            ];
+        }
+        $stmt_sa->close();
+    }
+}
+
+// Deduplication helper map
+$seen_keys = [];
+foreach ($events as $ev) {
+    if (isset($ev['extendedProps']['registrationId']) && isset($ev['start'])) {
+        $key = (int)$ev['extendedProps']['registrationId'] . '|' . substr($ev['start'], 0, 16);
+        $seen_keys[$key] = true;
+    }
+}
+
 // 2) Allocations: patients allotted to this specialist (or to any specialist in department if HOD)
 $has_date = $conn->query("SHOW COLUMNS FROM registrations LIKE 'appointment_date'")->num_rows > 0;
 $has_time = $conn->query("SHOW COLUMNS FROM registrations LIKE 'appointment_time'")->num_rows > 0;
@@ -162,6 +276,12 @@ if (!empty($staff_ids) && $has_date && $has_time) {
                 $time = $row['appointment_time'];
                 if (strlen($time) === 5) $time .= ':00';
                 $start_datetime = $date . 'T' . $time;
+                
+                // Deduplicate
+                $dkey = (int)$row['registration_id'] . '|' . substr($start_datetime, 0, 16);
+                if (isset($seen_keys[$dkey])) continue;
+                $seen_keys[$dkey] = true;
+
                 $end_datetime = date('Y-m-d\TH:i:s', strtotime($start_datetime . ' +1 hour'));
                 $title = $row['patient_name'];
                 if ($is_hod && count($staff_ids) > 1) $title .= ' (' . $row['specialist_name'] . ')';
