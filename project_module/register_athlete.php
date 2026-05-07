@@ -16,9 +16,53 @@ if ($projectCode !== '') {
 
     if ($project) {
         $projectId = (int) $project['id'];
-        $stmt = $pdo->prepare("SELECT * FROM project_testing_parameters WHERE project_id = :pid AND parameter_purpose = 'Registration' ORDER BY id ASC");
+        $lid = (int) ($_GET['lid'] ?? 0);
+        $sid = (int) ($_GET['sid'] ?? 0);
+
+        // Check for context-specific mapping
+        $mapping = null;
+        if ($lid > 0 && $sid > 0) {
+            $stmt = $pdo->prepare('SELECT * FROM project_parameter_mappings WHERE project_id = :pid AND location_id = :lid AND sport_id = :sid');
+            $stmt->execute(['pid' => $projectId, 'lid' => $lid, 'sid' => $sid]);
+            $mapping = $stmt->fetch();
+        }
+
+        // Fetch ALL project parameters to allow for context-specific mapping/repurposing
+        $stmt = $pdo->prepare("SELECT * FROM project_testing_parameters WHERE project_id = :pid ORDER BY id ASC");
         $stmt->execute(['pid' => $projectId]);
-        $registrationParams = $stmt->fetchAll();
+        $allProjectParams = $stmt->fetchAll();
+
+        if ($mapping && $mapping['registration_mode'] === 'custom') {
+            $mappedData = json_decode((string) $mapping['parameter_ids'], true) ?: [];
+
+            if (!empty($mappedData) && is_array($mappedData) && isset($mappedData[0]['key'])) {
+                // Structured mapping: [{"key": "...", "label": "..."}, ...]
+                $lookup = [];
+                foreach ($mappedData as $md) {
+                    $lookup[$md['key']] = $md['label'];
+                }
+
+                $registrationParams = [];
+                foreach ($allProjectParams as $p) {
+                    $key = $p['parameter_key'];
+                    if (isset($lookup[$key])) {
+                        $p['parameter_label'] = $lookup[$key]; // Override label
+                        $registrationParams[] = $p;
+                    }
+                }
+            } else {
+                // Legacy label-only mapping: ["Label1", "Label2", ...]
+                $mappedLabels = array_map('trim', (array) $mappedData);
+                $registrationParams = array_filter($allProjectParams, static function ($p) use ($mappedLabels) {
+                    return in_array(trim($p['parameter_label']), $mappedLabels, true);
+                });
+            }
+        } else {
+            // Global mode: fallback to parameters marked for Registration
+            $registrationParams = array_filter($allProjectParams, static function ($p) {
+                return $p['parameter_purpose'] === 'Registration';
+            });
+        }
 
         // Fetch all subgroups for selection (prioritizing level 3 / feeders)
         $stmt = $pdo->prepare('SELECT * FROM project_subgroups WHERE project_id = :pid ORDER BY subgroup_level DESC, subgroup_name ASC');

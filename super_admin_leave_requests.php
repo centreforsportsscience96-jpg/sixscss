@@ -209,24 +209,31 @@ $nav_active = 'leave_requests';
         }
     });
 
-    document.querySelectorAll('.lv-act').forEach(function(btn) {
-        btn.addEventListener('click', function(e) {
-            e.stopPropagation();
-        }, { capture: true });
-        btn.addEventListener('click', function() {
-            var id = parseInt(btn.getAttribute('data-id'), 10);
-            var act = btn.getAttribute('data-act');
-            if (!confirm(act === 'approve' ? 'Approve this leave?' : 'Reject this leave?')) return;
-            fetch('ajax_consultant_leave_action.php', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ application_id: id, action: act }),
-                credentials: 'same-origin'
-            }).then(function(r) { return r.json(); }).then(function(d) {
-                alert(d.message || (d.ok ? 'Updated' : 'Failed'));
-                if (d.ok) location.reload();
-            }).catch(function() { alert('Network error'); });
-        });
+    document.addEventListener('click', function(e) {
+        var btn = e.target.closest('.lv-act');
+        if (!btn) return;
+        e.preventDefault();
+        e.stopPropagation();
+        var id = parseInt(btn.getAttribute('data-id'), 10);
+        var act = btn.getAttribute('data-act');
+        if (!confirm(act === 'approve' ? 'Approve this leave?' : 'Reject this leave?')) return;
+        fetch('ajax_consultant_leave_action.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+            body: new URLSearchParams({ application_id: String(id), action: String(act) }),
+            credentials: 'same-origin'
+        }).then(function(r) {
+            return r.text().then(function(text) {
+                try {
+                    return JSON.parse(text);
+                } catch (err) {
+                    return { ok: false, message: text || 'Unexpected response from server.' };
+                }
+            });
+        }).then(function(d) {
+            alert(d.message || (d.ok ? 'Updated' : 'Failed'));
+            if (d.ok) location.reload();
+        }).catch(function() { alert('Network error'); });
     });
     </script>
 </body>
