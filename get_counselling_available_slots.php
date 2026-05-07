@@ -11,6 +11,7 @@ if (!isset($_SESSION['is_logged_in'])) {
 
 $staff_id = (int) ($_GET['staff_id'] ?? $_POST['staff_id'] ?? 0);
 $date = trim($_GET['date'] ?? $_POST['date'] ?? '');
+$unlock_previous = (int) ($_GET['unlock_previous'] ?? $_POST['unlock_previous'] ?? 0);
 if ($staff_id <= 0 || $date === '') {
     echo json_encode(['ok' => true, 'slots' => []]);
     exit;
@@ -87,7 +88,7 @@ for ($mins = $start_mins; $mins + $session_mins <= $end_limit_mins; $mins += $in
     $end_str = sprintf('%02d:%02d', $eh, $em);
 
     if (in_array($start_str, $booked_starts)) continue;
-    if ($is_today && $now_hm !== null && $start_str <= $now_hm) continue;
+    if ($is_today && !$unlock_previous && $now_hm !== null && $start_str <= $now_hm) continue;
 
     $slots[] = [
         'start' => $start_str,
