@@ -36,12 +36,22 @@ try {
             }
         }
 
+        // Fetch Context Mappings for this project
+        $stmt = $pdo->prepare('SELECT m.*, l.subgroup_name as location_name, s.subgroup_name as sport_name 
+                               FROM project_parameter_mappings m
+                               LEFT JOIN project_subgroups l ON m.location_id = l.id
+                               LEFT JOIN project_subgroups s ON m.sport_id = s.id
+                               WHERE m.project_id = :pid');
+        $stmt->execute(['pid' => $projectId]);
+        $mappings = $stmt->fetchAll();
+
         $projectCards[] = [
             'project' => $project,
             'subgroups' => $subgroups,
             'parameters' => $params,
             'feeder_count' => count($feederGroups),
             'green_count' => $greenCount,
+            'mappings' => $mappings
         ];
     }
     ?>
@@ -103,26 +113,58 @@ try {
                         <p>Track progress and readiness for your assigned projects.</p>
                     </div>
                 </div>
-                <div class="pj-grid pj-grid--2">
+                <div class="pj-grid pj-grid--1" style="margin-top: 2rem;">
                     <?php foreach ($projectCards as $card): ?>
-                        <article class="pj-project-card">
-                            <div class="pj-project-card__head">
-                                <div>
-                                    <h4><?php echo project_module_h((string) $card['project']['project_name']); ?></h4>
-                                    <p><?php echo project_module_h((string) $card['project']['project_code']); ?></p>
+                        <?php if ($card['mappings']): ?>
+                            <div class="pj-card pj-card--nested">
+                                <div class="pj-card-head">
+                                    <h4>Saved Context Mappings: <?php echo project_module_h($card['project']['project_name']); ?>
+                                    </h4>
                                 </div>
-                                <span
-                                    class="pj-badge pj-badge--subtle"><?php echo project_module_h((string) $card['project']['signoff_status']); ?></span>
+                                <table class="pj-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Location</th>
+                                            <th>Sport</th>
+                                            <th>Params</th>
+                                            <th>Reg Mode</th>
+                                            <th>Registration Link</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <?php foreach ($card['mappings'] as $m): ?>
+                                            <?php
+                                            $pids = json_decode((string) $m['parameter_ids'], true) ?: [];
+                                            $regUrl = rtrim($base, '/') . '/register_athlete.php?project_code=' . urlencode($card['project']['project_code']);
+                                            if ((int) $m['location_id'] > 0 && (int) $m['sport_id'] > 0) {
+                                                $regUrl .= '&lid=' . $m['location_id'] . '&sid=' . $m['sport_id'];
+                                            }
+                                            ?>
+                                            <tr>
+                                                <td><strong><?php echo project_module_h($m['location_name'] ?: 'Global'); ?></strong>
+                                                </td>
+                                                <td><?php echo project_module_h($m['sport_name'] ?: 'All'); ?></td>
+                                                <td><span class="pj-badge pj-badge--subtle"><?php echo count($pids); ?></span></td>
+                                                <td><span class="pj-badge"><?php echo ucfirst($m['registration_mode']); ?></span></td>
+                                                <td>
+                                                    <div style="display: flex; gap: 0.5rem; align-items: center;">
+                                                        <code
+                                                            style="font-size: 0.75rem; background: #f1f5f9; padding: 0.2rem 0.5rem; border-radius: 0.25rem; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                                                                            <?php echo $regUrl; ?>
+                                                                        </code>
+                                                        <button type="button" class="pj-btn pj-btn--sm"
+                                                            onclick="navigator.clipboard.writeText('<?php echo $regUrl; ?>').then(() => alert('Copied!'))">Copy</button>
+                                                        <a href="<?php echo $regUrl; ?>" target="_blank"
+                                                            class="pj-btn pj-btn--sm">Test</a>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        <?php endforeach; ?>
+                                    </tbody>
+                                </table>
                             </div>
-                            <div class="pj-project-card__stats">
-                                <span><?php echo (int) $card['green_count']; ?>/<?php echo (int) $card['feeder_count']; ?>
-                                    feeders green</span>
-                            </div>
-                        </article>
+                        <?php endif; ?>
                     <?php endforeach; ?>
-                    <?php if (!$projectCards): ?>
-                        <div class="pj-empty">No projects found. Use the Create Project tab to start.</div>
-                    <?php endif; ?>
                 </div>
             </div>
 

@@ -705,17 +705,12 @@ if ($user_id > 0) {
                 return dt.getTime() < Date.now();
             }
             function applyHodDateTimeMins() {
-                var minVal = nowLocalInputValue();
+                // Removed past date restriction to allow documenting past activities
                 var apptStart = document.getElementById('hodAppointmentDateTime');
                 var meetingStart = document.querySelector('#hodMeetingForm input[name="meeting_at"]');
                 var meetingEnd = document.querySelector('#hodMeetingForm input[name="meeting_end"]');
                 var activityStart = document.querySelector('#hodActivityForm input[name="start_at"]');
                 var activityEnd = document.querySelector('#hodActivityForm input[name="end_at"]');
-                if (apptStart) apptStart.setAttribute('min', minVal);
-                if (meetingStart) meetingStart.setAttribute('min', minVal);
-                if (meetingEnd) meetingEnd.setAttribute('min', minVal);
-                if (activityStart) activityStart.setAttribute('min', minVal);
-                if (activityEnd) activityEnd.setAttribute('min', minVal);
             }
             function setHodTab(tab) {
                 if (!isHodScheduler) return;
@@ -748,7 +743,7 @@ if ($user_id > 0) {
                 applyHodDateTimeMins();
                 var minVal = nowLocalInputValue();
                 var slotLocal = toLocalDatetimeValue(hodSelectedStartSql);
-                var chosen = slotLocal && !isPastLocalDatetime(slotLocal) ? slotLocal : minVal;
+                var chosen = slotLocal || minVal;
                 if (apptStart) apptStart.value = chosen;
                 if (meetStart) meetStart.value = chosen;
                 if (actStart) actStart.value = chosen;
@@ -813,11 +808,11 @@ if ($user_id > 0) {
                         fd.set('registration_id', athlete && athlete.value ? athlete.value : '');
                         fd.set('staff_id', staff && staff.value ? staff.value : '');
                         fd.set('department_id', String(hodDepartmentId || 0));
-                        if (!startLocal || !startLocal.value || isPastLocalDatetime(startLocal.value)) {
+                        if (!startLocal || !startLocal.value) {
                             if (msg) {
                                 msg.classList.remove('hidden');
                                 msg.className = 'text-sm text-red-600';
-                                msg.textContent = 'Please choose a current or future time slot.';
+                                msg.textContent = 'Please choose a time slot.';
                             }
                             return;
                         }
@@ -864,11 +859,11 @@ if ($user_id > 0) {
                         var fd = new FormData(hodMeetingForm);
                         var startVal = (fd.get('meeting_at') || '').toString();
                         var endVal = (fd.get('meeting_end') || '').toString();
-                        if (!startVal || isPastLocalDatetime(startVal)) {
+                        if (!startVal) {
                             if (msg) {
                                 msg.classList.remove('hidden');
                                 msg.className = 'text-sm text-red-600';
-                                msg.textContent = 'Start time must be current or future.';
+                                msg.textContent = 'Start time is required.';
                             }
                             return;
                         }
@@ -930,11 +925,11 @@ if ($user_id > 0) {
                         var fd = new FormData(hodActivityForm);
                         var startVal = (fd.get('start_at') || '').toString();
                         var endVal = (fd.get('end_at') || '').toString();
-                        if (!startVal || isPastLocalDatetime(startVal)) {
+                        if (!startVal) {
                             if (msg) {
                                 msg.classList.remove('hidden');
                                 msg.className = 'text-sm text-red-600';
-                                msg.textContent = 'Start time must be current or future.';
+                                msg.textContent = 'Start time is required.';
                             }
                             return;
                         }
@@ -989,11 +984,11 @@ if ($user_id > 0) {
                     var fd = new FormData(specialistActivityForm);
                     var startVal = (fd.get('start_at') || '').toString();
                     var endVal = (fd.get('end_at') || '').toString();
-                    if (!startVal || isPastLocalDatetime(startVal)) {
+                    if (!startVal) {
                         if (msg) {
                             msg.classList.remove('hidden');
                             msg.className = 'text-sm text-red-600';
-                            msg.textContent = 'Start time must be current or future.';
+                            msg.textContent = 'Start time is required.';
                         }
                         return;
                     }

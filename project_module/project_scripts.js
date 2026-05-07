@@ -105,6 +105,7 @@
         var bulkBtn = container.querySelector('#pj-bulk-sports-btn');
         var bulkContainer = container.querySelector('#pj-bulk-sports-container');
         var currentHostelRow = null;
+        var endpoint = 'pl_handler.php';
 
         function getStructureType() {
             return typeInput ? typeInput.value : 'school';
@@ -356,8 +357,15 @@
         var projectSelector = container.querySelector('[data-pj-project-selector]');
         if (projectSelector) {
             projectSelector.addEventListener('change', function () {
+                var pid = projectSelector.value;
+                if (!pid) {
+                    var rows = container.querySelector('[data-pj-rows]');
+                    if (rows) rows.innerHTML = '';
+                    addRootRow();
+                    return;
+                }
+
                 var opt = projectSelector.selectedOptions[0];
-                if (!opt) return;
                 var type = opt.getAttribute('data-structure-type') || 'school';
                 if (typeInput) typeInput.value = type;
 
@@ -366,8 +374,56 @@
                     b.classList.toggle('is-active', b.getAttribute('data-value') === type);
                 });
 
+                // Fetch existing structure
+                fetch(`${endpoint}?action=get_project_structure&project_id=${pid}`)
+                    .then(r => r.json())
+                    .then(data => {
+                        if (data.ok && data.structure) {
+                            renderLoadedStructure(data.structure);
+                        }
+                    })
+                    .catch(err => console.error('Error fetching structure:', err));
+
                 refreshHierarchyRows();
             });
+        }
+
+        function renderLoadedStructure(flatStructure) {
+            var rowsContainer = container.querySelector('[data-pj-rows]');
+            if (!rowsContainer) return;
+            rowsContainer.innerHTML = '';
+
+            if (!flatStructure || flatStructure.length === 0) {
+                addRootRow();
+                return;
+            }
+
+            // Group by parent_id
+            var byParent = {};
+            flatStructure.forEach(item => {
+                var pid = item.parent_id || 'root';
+                if (!byParent[pid]) byParent[pid] = [];
+                byParent[pid].push(item);
+            });
+
+            // DFS to build tree in correct order for the existing parent_ref logic
+            function process(parentId) {
+                var children = byParent[parentId] || [];
+                children.forEach(child => {
+                    var newRow = rowTemplate();
+                    if (!newRow) return;
+
+                    applyRowLevel(newRow, parseInt(child.level, 10));
+                    var nameInput = newRow.querySelector('[data-pj-name-input]');
+                    if (nameInput) nameInput.value = child.name;
+
+                    rowsContainer.appendChild(newRow);
+                    process(child.id);
+                });
+            }
+
+            process('root');
+            refreshHierarchyRows();
         }
 
         refreshHierarchyRows();
@@ -498,12 +554,18 @@
 
         if (!container.pjState) {
             container.pjState = {
-                chosenParams: []
+                globalParams: [],
+                chosenParams: [],
+                projectStructure: [],
+                currentMapping: null
             };
         }
         var state = container.pjState;
 
         var projectSelect = container.querySelector('[data-pj-registration-project]');
+        var locationSelect = container.querySelector('#pj-mapping-location-selector');
+        var sportSelect = container.querySelector('#pj-mapping-sport-selector');
+        var saveMappingBtn = container.querySelector('#pj-save-mapping-btn');
         var previewBox = container.querySelector('#pj-chosen-parameters-container');
         var generateBtn = container.querySelector('#pj-generate-save-btn');
         var customInput = container.querySelector('#pj-custom-param-input');
@@ -514,6 +576,16 @@
         var sportSelector = container.querySelector('#pj-sport-selector');
         var tierSelector = container.querySelector('#pj-tier-selector');
         var hierarchyContainer = container.querySelector('#pj-testing-hierarchical-container');
+
+        function syncCheckboxes() {
+            var checks = container.querySelectorAll('[data-pj-predefined-check]');
+            checks.forEach(chk => {
+                var val = chk.value;
+                var purpose = chk.getAttribute('data-purpose');
+                var isChecked = state.chosenParams.some(p => p.label === val && p.purpose === purpose);
+                chk.checked = isChecked;
+            });
+        }
 
         async function loadSportConfig(sport) {
             var tier = parseInt(tierSelector.value, 10);
@@ -633,20 +705,37 @@
         });
 
         sportSelector.addEventListener('change', function () {
-            loadSportConfig(this.value);
+            loadSportConfig(this.value).then(() => syncCheckboxes());
         });
-        var customInput = container.querySelector('#pj-custom-param-label');
-        var customPurpose = container.querySelector('#pj-custom-param-purpose');
-        var generateBtn = container.querySelector('#pj-generate-save-btn');
-        var linkArea = container.querySelector('#pj-generated-link-area');
-        var endpoint = container.getAttribute('data-endpoint') || 'pl_handler.php';
 
-        var state = {
-            chosenParams: [],
-            projectStructure: [],
-            currentMapping: null
-        };
+        // Predefined Checkbox Click Handler
+        container.addEventListener('change', function (e) {
+            var chk = e.target.closest('[data-pj-predefined-check]');
+            if (!chk) return;
 
+            var label = chk.value;
+            var purpose = chk.getAttribute('data-purpose');
+            var type = chk.getAttribute('data-type') || 'number';
+            var required = chk.getAttribute('data-required') === '1';
+            var test = chk.getAttribute('data-test') || null;
+            var key = chk.getAttribute('data-key') || chk.getAttribute('data-name') || label;
+
+            if (chk.checked) {
+                if (!state.chosenParams.some(p => p.key === key && p.purpose === purpose)) {
+                    state.chosenParams.push({
+                        key: key,
+                        label: label,
+                        type: type,
+                        purpose: purpose,
+                        required: required,
+                        test: test
+                    });
+                }
+            } else {
+                state.chosenParams = state.chosenParams.filter(p => !(p.key === key && p.purpose === purpose));
+            }
+            updatePreview();
+        });
         async function fetchStructure(projectId) {
             try {
                 var resp = await fetch(`${endpoint}?action=get_project_structure&project_id=${projectId}`);
@@ -682,15 +771,48 @@
             try {
                 var resp = await fetch(`${endpoint}?action=get_parameter_mapping&project_id=${projectId}&location_id=${locationId}&sport_id=${sportId}`);
                 var data = await resp.json();
+
                 if (data.ok && data.mapping) {
                     state.currentMapping = data.mapping;
-                    var mappedIds = JSON.parse(data.mapping.parameter_ids || '[]');
-                    // Update UI to highlight mapped parameters if needed
+                    var mappedData = JSON.parse(data.mapping.parameter_ids || '[]');
+
+                    // Rebuild chosenParams with legacy support
+                    state.chosenParams = mappedData.map(md => {
+                        var key = (typeof md === 'object' && md !== null) ? md.key : null;
+                        var label = (typeof md === 'object' && md !== null) ? md.label : md;
+
+                        var global = key
+                            ? state.globalParams.find(p => p.key === key)
+                            : state.globalParams.find(p => p.label === label);
+
+                        return {
+                            key: global ? global.key : (key || label),
+                            label: label,
+                            type: global ? global.type : 'text',
+                            purpose: global ? global.purpose : 'Testing',
+                            required: global ? global.required : false,
+                            test: global ? global.test : null
+                        };
+                    });
+
+                    // Sync registration mode
+                    var mode = data.mapping.registration_mode || 'global';
+                    var radio = container.querySelector(`input[name="registration_mode"][value="${mode}"]`);
+                    if (radio) radio.checked = true;
+
                     saveMappingBtn.hidden = false;
                 } else {
+                    // Fresh Setup for this context
                     state.currentMapping = null;
+                    state.chosenParams = [];
                     saveMappingBtn.hidden = false;
+
+                    var radioGlobal = container.querySelector('input[name="registration_mode"][value="global"]');
+                    if (radioGlobal) radioGlobal.checked = true;
                 }
+
+                syncCheckboxes();
+                updatePreview();
             } catch (err) { console.error('Error loading mapping:', err); }
         }
 
@@ -743,7 +865,6 @@
                 var baseUrl = window.location.origin + window.location.pathname.split('/').slice(0, -1).join('/') + '/project_module';
                 var regUrl = `${baseUrl}/register_athlete.php?project_code=${encodeURIComponent(projectCode)}`;
 
-                // If custom mapping is active, we might append location/sport hints to the URL
                 if (locationSelect.value && sportSelect.value) {
                     regUrl += `&lid=${locationSelect.value}&sid=${sportSelect.value}`;
                 }
@@ -756,6 +877,32 @@
             }
         }
 
+        // Live Sync for Active Configuration Table
+        container.addEventListener('input', function (e) {
+            var target = e.target;
+            var idx = target.getAttribute('data-index');
+            if (idx === null || !state.chosenParams[idx]) return;
+
+            if (target.classList.contains('pj-param-label')) {
+                state.chosenParams[idx].label = target.value;
+            }
+        });
+
+        container.addEventListener('change', function (e) {
+            var target = e.target;
+            var idx = target.getAttribute('data-index');
+            if (idx === null || !state.chosenParams[idx]) return;
+
+            if (target.classList.contains('pj-param-type')) {
+                state.chosenParams[idx].type = target.value;
+            } else if (target.classList.contains('pj-param-purpose')) {
+                state.chosenParams[idx].purpose = target.value;
+            } else if (target.classList.contains('pj-param-required')) {
+                state.chosenParams[idx].required = target.checked;
+            }
+            updatePreview();
+        });
+
         projectSelect.addEventListener('change', function () {
             var pid = this.value;
             if (pid) {
@@ -763,8 +910,13 @@
                 fetch(`${endpoint}?action=get_project_config&project_id=${pid}`)
                     .then(r => r.json()).then(data => {
                         if (data.ok) {
-                            state.chosenParams = data.config || [];
-                            updatePreview();
+                            state.globalParams = data.config || [];
+                            // If no location/sport selected, show global
+                            if (!locationSelect.value || !sportSelect.value) {
+                                state.chosenParams = [...state.globalParams];
+                                syncCheckboxes();
+                                updatePreview();
+                            }
                         }
                     });
             } else {
@@ -785,19 +937,36 @@
 
         container.addEventListener('click', async function (e) {
             var saveMappingBtn = e.target.closest('#pj-save-mapping-btn');
-            if (saveMappingBtn) {
+            var generateSaveBtn = e.target.closest('#pj-generate-save-btn');
+
+            if (saveMappingBtn || generateSaveBtn) {
+                if (!projectSelect.value) { alert('Please select a project.'); return; }
+
                 var payload = new FormData();
                 payload.append('action', 'save_parameter_mapping');
                 payload.append('project_id', projectSelect.value);
-                payload.append('location_id', locationSelect.value);
-                payload.append('sport_id', sportSelect.value);
-                payload.append('parameter_ids', JSON.stringify(state.chosenParams.map(p => p.label))); // Simplified for now
-                payload.append('registration_mode', container.querySelector('input[name="registration_mode"]:checked').value);
+                payload.append('location_id', locationSelect.value || '0');
+                payload.append('sport_id', sportSelect.value || '0');
+                payload.append('parameter_ids', JSON.stringify(state.chosenParams.map(p => ({
+                    key: p.key,
+                    label: p.label,
+                    type: p.type,
+                    purpose: p.purpose,
+                    required: p.required
+                }))));
+
+                var modeInput = container.querySelector('input[name="registration_mode"]:checked');
+                payload.append('registration_mode', modeInput ? modeInput.value : 'global');
 
                 try {
                     var resp = await fetch(endpoint, { method: 'POST', body: payload });
                     var data = await resp.json();
-                    if (data.ok) alert('Mapping saved successfully.');
+                    if (data.ok) {
+                        alert(generateSaveBtn ? 'Link generated and mapping saved successfully!' : 'Mapping saved successfully.');
+                        if (generateSaveBtn) updatePreview(); // Ensure link area is visible
+                    } else {
+                        alert('Error: ' + (data.message || 'Unknown error'));
+                    }
                 } catch (err) { console.error('Error saving mapping:', err); }
             }
         });
@@ -844,22 +1013,50 @@
             var lid = locationSelect.value;
             var sid = sportSelect.value;
 
-            // Fetch mapped parameters for this context
+            var athlete = state.athletes.find(a => a.id == athleteId);
+            var infoHtml = athlete ? `<div class="pj-note" style="margin-bottom: 1rem;"><strong>Testing:</strong> ${athlete.athlete_name} (${athlete.athlete_id_code})</div>` : '';
+
+            // Fetch context-specific mapping first
+            var mappingResp = await fetch(`${endpoint}?action=get_parameter_mapping&project_id=${pid}&location_id=${lid}&sport_id=${sid}`);
+            var mappingData = await mappingResp.json();
+
+            var targetMapping = null;
+            if (mappingData.ok && mappingData.mapping) {
+                targetMapping = JSON.parse(mappingData.mapping.parameter_ids || '[]');
+            }
+
+            // Fetch all project parameters to get full metadata
             var r = await fetch(`${endpoint}?action=get_project_config&project_id=${pid}`);
             var d = await r.json();
             if (d.ok) {
-                var params = (d.config || []).filter(p => p.purpose === 'Testing');
-                renderEntryForm(params);
+                var allParams = d.config || [];
+                var testingParams = allParams.filter(p => p.purpose === 'Testing');
+
+                // If mapping exists, filter and override labels
+                if (targetMapping && targetMapping.length > 0 && typeof targetMapping[0] === 'object') {
+                    testingParams = targetMapping
+                        .map(tm => {
+                            var p = allParams.find(ap => ap.key === tm.key && ap.purpose === 'Testing');
+                            if (!p) return null;
+                            return { ...p, label: tm.label };
+                        })
+                        .filter(p => p !== null);
+                } else if (targetMapping) {
+                    // Legacy support for label-only arrays
+                    testingParams = testingParams.filter(p => targetMapping.includes(p.label));
+                }
+
+                renderEntryForm(testingParams, infoHtml);
             }
         }
 
-        function renderEntryForm(params) {
+        function renderEntryForm(params, infoHtml) {
             if (params.length === 0) {
-                formContainer.innerHTML = '<div class="pj-empty">No testing parameters mapped for this context.</div>';
+                formContainer.innerHTML = (infoHtml || '') + '<div class="pj-empty">No testing parameters mapped for this context.</div>';
                 return;
             }
 
-            var html = '<form class="pj-form" id="pj-test-data-form" style="display: grid; gap: 1rem;">';
+            var html = (infoHtml || '') + '<form class="pj-form" id="pj-test-data-form" style="display: grid; gap: 1rem;">';
             params.forEach(p => {
                 html += `<label><span>${p.label}</span><input type="${p.type === 'number' ? 'number' : 'text'}" name="${p.label}" class="pj-input" required></label>`;
             });

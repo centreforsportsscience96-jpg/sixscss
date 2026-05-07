@@ -415,6 +415,25 @@ try {
             'mode' => $regMode
         ]);
 
+        // Auto-register parameters to the project's global list if they are new or updated
+        $currentUserId = project_module_user_id();
+        foreach ($parameterIds as $p) {
+            $stmt = $pdo->prepare(
+                'INSERT INTO project_testing_parameters (project_id, parameter_key, parameter_label, parameter_type, parameter_purpose, is_required, created_by_user_id)
+                 VALUES (:pid, :key, :label, :type, :purpose, :req, :uid)
+                 ON DUPLICATE KEY UPDATE parameter_label = VALUES(parameter_label), parameter_type = VALUES(parameter_type), parameter_purpose = VALUES(parameter_purpose), is_required = VALUES(is_required)'
+            );
+            $stmt->execute([
+                'pid' => $projectId,
+                'key' => $p['key'],
+                'label' => $p['label'],
+                'type' => $p['type'] ?? 'number',
+                'purpose' => $p['purpose'] ?? 'Testing',
+                'req' => ($p['required'] ?? false) ? 1 : 0,
+                'uid' => $currentUserId
+            ]);
+        }
+
         project_module_json(['ok' => true, 'message' => 'Mapping saved successfully.']);
     }
 
