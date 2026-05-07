@@ -19,10 +19,10 @@ $department_people_options = [];
 $default_hod_user_id = 0;
 $el_balance = 12.00;
 $rh_balance = 2.00;
-$sl_balance = 6.00;
+$sl_balance = 8.00;
 $leave_policy = [
     'policy_heading' => 'CSSB Consultant Leave Policy',
-    'policy_description' => 'Annual entitlement is 12 days, earned gradually at 1 day for every 20 working days. SL 6 days/year (medical certificate mandatory); otherwise UPL.',
+    'policy_description' => 'Annual entitlement is 12 days, earned gradually at 1 day for every 20 working days. SL 8 days/year (medical certificate mandatory); otherwise UPL.',
     'annual_entitlement_days' => 12.00,
     'working_days_per_leave_day' => 20,
     'entitlement_note' => 'Earned gradually: 1 day of EL for every 20 working days completed. Example: 100 working days = 5 days of EL.',
@@ -30,7 +30,7 @@ $leave_policy = [
     'earned_leave_notice_days' => 7,
     'restricted_holidays_days' => 2.00,
     'restricted_holidays_note' => 'Restricted holidays: 2 days per year for any two festivals of choice, excluding declared holidays.',
-    'sick_leave_days' => 6.00,
+    'sick_leave_days' => 8.00,
     'sick_leave_requirement' => 'medical certificate mandatory',
     'unpaid_leave_text' => 'otherwise UPL',
     'unscheduled_note' => 'Leave without prior notice (EL) or without medical certificate (SL) is treated as Unpaid Leave (UPL) with payout deduction.',
@@ -70,7 +70,7 @@ if (!$conn_leave_ui->connect_error) {
         user_id INT PRIMARY KEY,
         el_balance DECIMAL(5,2) DEFAULT 12.00,
         rh_balance DECIMAL(5,2) DEFAULT 2.00,
-        sl_balance DECIMAL(5,2) DEFAULT 6.00,
+        sl_balance DECIMAL(5,2) DEFAULT 8.00,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
     )");
     $quotaRhCol = $conn_leave_ui->query("SHOW COLUMNS FROM consultant_leave_quotas LIKE 'rh_balance'");
@@ -302,6 +302,7 @@ if (!$conn_leave_ui->connect_error) {
 
         require_once __DIR__ . '/leave_policy_settings.php';
         $leave_policy = leave_policy_get_settings($conn_leave_ui);
+        $sick_leave_days = max(8.0, (float)($leave_policy['sick_leave_days'] ?? 8));
         leave_policy_sync_earned_leave_balance($conn_leave_ui, $current_user_id, (string)($_SESSION['role'] ?? ''), $leave_policy);
 
         // Sync SL/CL remaining balance with policy value for the current year
@@ -331,7 +332,7 @@ if (!$conn_leave_ui->connect_error) {
 }
 $default_super_admin_id = !empty($super_admin_options) ? (int)$super_admin_options[0]['id'] : 0;
 $policy_heading = (string)($leave_policy['policy_heading'] ?? 'CSSB Consultant Leave Policy');
-$policy_description = (string)($leave_policy['policy_description'] ?? 'Annual entitlement is 12 days, earned gradually at 1 day for every 20 working days. SL 6 days/year (medical certificate mandatory); otherwise UPL.');
+$policy_description = (string)($leave_policy['policy_description'] ?? 'Annual entitlement is 12 days, earned gradually at 1 day for every 20 working days. SL 8 days/year (medical certificate mandatory); otherwise UPL.');
 $annual_entitlement_days = (float)($leave_policy['annual_entitlement_days'] ?? ($leave_policy['earned_leave_days'] ?? 12));
 $working_days_per_leave_day = max(1, (int)($leave_policy['working_days_per_leave_day'] ?? 20));
 $entitlement_note = (string)($leave_policy['entitlement_note'] ?? 'Earned gradually: 1 day of EL for every 20 working days completed. Example: 100 working days = 5 days of EL.');
@@ -339,7 +340,7 @@ $earned_leave_days = (float)($leave_policy['earned_leave_days'] ?? $annual_entit
 $earned_leave_notice_days = max(0, (int)($leave_policy['earned_leave_notice_days'] ?? 7));
 $restricted_holidays_days = max(0, (float)($leave_policy['restricted_holidays_days'] ?? 2));
 $restricted_holidays_note = (string)($leave_policy['restricted_holidays_note'] ?? 'Restricted holidays: 2 days per year for any two festivals of choice, excluding declared holidays.');
-$sick_leave_days = (float)($leave_policy['sick_leave_days'] ?? 6);
+$sick_leave_days = max(8.0, (float)($leave_policy['sick_leave_days'] ?? 8));
 $sick_leave_requirement = trim((string)($leave_policy['sick_leave_requirement'] ?? 'medical certificate mandatory'));
 $unpaid_leave_text = trim((string)($leave_policy['unpaid_leave_text'] ?? 'otherwise UPL'));
 $unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without prior notice (EL) or without medical certificate (SL) is treated as Unpaid Leave (UPL) with payout deduction.');
@@ -601,9 +602,8 @@ $unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without
                 options[i].disabled = true;
                 options[i].text += ' (Insufficient balance)';
             }
-            if (options[i].value === 'SL' && slBalance <= 0) {
-                options[i].disabled = true;
-                options[i].text += ' (Insufficient balance)';
+            if (options[i].value === 'SL') {
+                options[i].disabled = false;
             }
             if (options[i].value === 'RH' && rhBalance <= 0) {
                 options[i].disabled = true;
@@ -715,8 +715,8 @@ $unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without
                 opt.text = 'Earned Leave (EL) – <?php echo htmlspecialchars(rtrim(rtrim(number_format($annual_entitlement_days, 2, '.', ''), '0'), '.')); ?> days/year, earned 1 day per <?php echo (int)$working_days_per_leave_day; ?> working days' + (elBalanceShown <= 0 ? ' (Insufficient balance)' : '');
             }
             if (opt.value === 'SL') {
-                opt.disabled = slBalance <= 0;
-                opt.text = 'Sick/Casual Leave (SL/CL) – <?php echo htmlspecialchars(rtrim(rtrim(number_format($sick_leave_days, 2, '.', ''), '0'), '.')); ?> days/year, <?php echo htmlspecialchars($sick_leave_requirement); ?>' + (slBalance <= 0 ? ' (Insufficient balance)' : '');
+                opt.disabled = false;
+                opt.text = 'Sick/Casual Leave (SL/CL) – <?php echo htmlspecialchars(rtrim(rtrim(number_format($sick_leave_days, 2, '.', ''), '0'), '.')); ?> days/year, <?php echo htmlspecialchars($sick_leave_requirement); ?>';
             }
         }
     }

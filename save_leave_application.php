@@ -38,7 +38,7 @@ require_once __DIR__ . '/includes/national_holidays.php';
 $leave_policy = leave_policy_get_settings($conn);
 $earned_leave_notice_days = max(0, (int)($leave_policy['earned_leave_notice_days'] ?? 7));
 $restricted_holidays_days = max(0, (float)($leave_policy['restricted_holidays_days'] ?? 2));
-$sick_leave_days = max(0, (float)($leave_policy['sick_leave_days'] ?? 6));
+$sick_leave_days = max(8.0, (float)($leave_policy['sick_leave_days'] ?? 8));
 
 // Table: consultant leave applications (CSSB Consultant Leave Policy)
 $conn->query("CREATE TABLE IF NOT EXISTS consultant_leave_applications (
@@ -98,7 +98,7 @@ $conn->query("CREATE TABLE IF NOT EXISTS consultant_leave_quotas (
     user_id INT PRIMARY KEY,
     el_balance DECIMAL(5,2) DEFAULT 12.00,
     rh_balance DECIMAL(5,2) DEFAULT 2.00,
-    sl_balance DECIMAL(5,2) DEFAULT 6.00,
+    sl_balance DECIMAL(5,2) DEFAULT 8.00,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 )");
 $quotaRhCol = $conn->query("SHOW COLUMNS FROM consultant_leave_quotas LIKE 'rh_balance'");
