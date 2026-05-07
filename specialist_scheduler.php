@@ -22,6 +22,7 @@ $hod_department_id = 0;
 $my_staff_id = 0;
 $hod_dept_specialists = [];
 $hod_department_options = [];
+$my_specialist_name = '';
 
 if ($user_id > 0) {
     $servername = "localhost";
@@ -87,6 +88,20 @@ if ($user_id > 0) {
             $stf->close();
         }
 
+        if ($my_staff_id > 0) {
+            $sn = $conn->prepare('SELECT full_name FROM staff WHERE staff_id = ? LIMIT 1');
+            if ($sn) {
+                $sn->bind_param('i', $my_staff_id);
+                if ($sn->execute()) {
+                    $rn = $sn->get_result();
+                    if ($rn && ($rw = $rn->fetch_assoc())) {
+                        $my_specialist_name = (string) ($rw['full_name'] ?? '');
+                    }
+                }
+                $sn->close();
+            }
+        }
+
         if ($is_hod && $hod_department_id > 0) {
             $hod_department_options[] = ['id' => $hod_department_id, 'name' => $hod_department_name];
             $st = $conn->prepare("SELECT s.staff_id, s.full_name, s.user_id FROM staff s INNER JOIN users u ON u.id = s.user_id WHERE u.role = 'Specialist' AND u.department_id = ? ORDER BY s.full_name ASC");
@@ -122,95 +137,178 @@ if ($user_id > 0) {
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="CSS Platform">
-    <title><?php echo !empty($is_hod) ? 'HOD scheduler' : 'My Schedule'; ?> | Specialist</title>
+    <title>Scheduler | Specialist</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src='https://cdn.jsdelivr.net/npm/fullcalendar@6.1.10/index.global.min.js'></script>
     <style>
         body { font-family: 'Inter', sans-serif; }
-        .booking-input { width: 100%; padding: 10px 12px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 10px; color: #0f172a; outline: none; }
-        .booking-input:focus { border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,0.12); }
-        .booking-label { display: block; color: #334155; font-size: 13px; margin-bottom: 6px; font-weight: 600; }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
         .custom-scrollbar::-webkit-scrollbar { width: 5px; height: 5px; }
         .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
         .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
         .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        .fc-theme-standard td, .fc-theme-standard th, .fc-theme-standard .fc-scrollgrid { border-color: #e2e8f0; }
+        .fc .fc-button-primary { background: #005af5; border-color: #005af5; }
+        .fc .fc-button-primary:hover { background: #0047cc; }
+        .fc .fc-col-header-cell-cushion, .fc .fc-daygrid-day-number { color: #0a192f; text-decoration: none; }
+        .fc-day-today { background: rgba(0, 90, 245, 0.06) !important; }
+        .fc-timegrid-slot-label { color: #64748b; }
+        .fc-event { cursor: pointer; }
+        .fc .fc-toolbar-title { font-size: 1.25rem; color: #0a192f; }
+        .fc .fc-button { background: #f1f5f9; border-color: #cbd5e1; color: #0a192f; }
+        .fc .fc-button:hover { background: #e2e8f0; color: #0a192f; }
+        .fc .fc-button-primary:not(:disabled).fc-button-active { background: #005af5; border-color: #005af5; }
+        .fc .fc-timegrid-col.fc-day-today { background: rgba(0, 90, 245, 0.04); }
+        .fc .fc-col-header-cell-cushion.fc-scrollgrid-sync-inner { padding: 10px 8px; font-weight: 500; font-size: 0.875rem; }
+        .fc-direction-ltr .fc-timegrid-slot-label-frame { text-align: center; padding: 2px 4px; font-size: 0.75rem; color: #64748b; font-weight: 400; }
+        .fc .fc-timegrid-slot { height: 56px; }
+        #calendar { min-height: 0; }
+        #calendar .fc { height: 100%; }
+        .fc .fc-event .fc-event-main { padding: 4px 6px; }
+        .fc .fc-event-title { font-weight: 600; font-size: 0.75rem; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .fc .fc-event-title-container { padding: 0; }
+        .fc .fc-event { border: 1px solid rgba(0, 0, 0, 0.1); }
+        .fc .fc-daygrid-event { margin-bottom: 1px; }
+        .fc .fc-timegrid-event { margin-right: 1px; border-radius: 3px; }
+        .booking-input { width: 100%; padding: 10px 12px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 10px; color: #0f172a; outline: none; }
+        .booking-input:focus { border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,0.12); }
+        .booking-label { display: block; color: #334155; font-size: 13px; margin-bottom: 6px; font-weight: 500; }
+        /* Enhanced calendar event spacing and readability */
+        .fc .fc-col-header-cell { padding: 5px 2px; background: #f8fafc; font-size: 0.8rem; font-weight: 500; line-height: 1.3; }
+        .fc .fc-daygrid-day { min-height: 70px; padding: 0; }
+        .fc .fc-daygrid-day-frame { min-height: 100%; }
+        .fc .fc-daygrid-day-events { margin: 0; min-height: auto; padding: 0; }
+        .fc .fc-daygrid-day-number { padding: 3px 3px; font-size: 0.8rem; font-weight: 500; }
+        .fc-daygrid-event { margin: 0 1px 1px 1px; padding: 1px 2px; border-radius: 2px; font-size: 0.7rem; line-height: 1.1; }
+        .fc-daygrid-event-harness { margin-bottom: 1px; }
+        .fc-daygrid-event .fc-event-title { padding: 0; font-weight: 500; }
+        .fc .fc-event-title { word-wrap: break-word; line-height: 1.1; overflow: hidden; white-space: normal; }
+        .fc-timegrid-event .fc-event-title { white-space: normal; overflow: hidden; text-overflow: ellipsis; line-height: 1.2; }
+        .fc-timegrid-event .fc-event-main { padding: 3px 5px; }
+        .fc .fc-daygrid-body { border-top: 1px solid #e2e8f0; }
+        .fc .fc-timegrid-body { border-top: 1px solid #e2e8f0; }
+        .fc .fc-col-header { border-bottom: 2px solid #e2e8f0; background: #f8fafc; }
+        .fc .fc-timegrid-slot-label { padding: 2px 3px; text-align: center; }
+        .fc .fc-scrollgrid-sync-inner { padding: 5px 3px; }
+        .fc-direction-ltr .fc-daygrid-body table { margin: 0; }
+        .fc .fc-daygrid { margin: 0; }
+        .fc-theme-standard .fc-scrollgrid { border-width: 0 0 1px 0; }
+        .fc-h-event .fc-event-main { padding: 3px 4px; }
+        .fc .fc-timegrid-event { border-radius: 2px; margin-right: 1px; }
+        .fc .fc-button { font-size: 0.875rem; padding: 0.4rem 0.8rem; }
+        .fc .fc-daygrid-day-other { background: #f8fafc; }
+        .fc-popover { border-radius: 12px !important; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05) !important; border: 1px solid #e2e8f0 !important; }
+        .fc-popover-header { background: #f8fafc !important; padding: 8px 12px !important; border-top-left-radius: 12px !important; border-top-right-radius: 12px !important; }
+        .fc-popover-body { max-height: 400px; overflow-y: auto !important; padding: 8px !important; }
         @supports (padding-top: env(safe-area-inset-top)) {
             body { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
         }
         * { -webkit-tap-highlight-color: transparent; }
-        @media (max-width: 640px) {
-            .fc-header-toolbar { flex-direction: column !important; gap: 0.75rem !important; }
-            .fc-toolbar-chunk { display: flex !important; justify-content: center !important; width: 100% !important; flex-wrap: wrap !important; gap: 4px !important; }
-            .fc-toolbar-title { font-size: 1rem !important; margin: 0.25rem 0 !important; }
-            .fc-button { padding: 0.35rem 0.6rem !important; font-size: 0.7rem !important; height: auto !important; }
-            .fc-button .fc-icon { font-size: 0.8rem !important; }
-            .fc-button-group { display: flex !important; flex-wrap: wrap !important; justify-content: center !important; }
-        }
-        @media (max-width: 768px) {
-            .fc .fc-toolbar { flex-direction: column; gap: 0.75rem; }
-            .fc .fc-toolbar-title { font-size: 1.1rem !important; }
-            .fc .fc-button { padding: 0.4rem 0.6rem !important; font-size: 0.75rem !important; }
-            #calendar { min-height: 500px; }
-            .fc .fc-view-harness { height: auto !important; min-height: 450px !important; }
-        }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
-
-    <!-- Decorative background blobs -->
-    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
-    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
 
     <!-- Specialist Sidebar Include -->
     <?php
     $nav_active = 'scheduler';
     require __DIR__ . '/includes/specialist_sidebar.php';
     ?>
+    <?php
+    $workspace_href = 'specialist_dashboard.php' . (($is_super_user_specialist_view && $hod_department_id > 0) ? ('?hod_department_id=' . (int) $hod_department_id) : '');
+    ?>
 
-    <main class="flex-1 flex flex-col overflow-hidden min-w-0 bg-white/40">
-        <!-- Header -->
-        <header class="bg-transparent z-10 relative p-4 md:p-6 flex flex-col xl:flex-row justify-between items-start xl:items-center gap-4">
-            <div class="flex items-center w-full xl:w-auto">
-                <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-blue-600 transition-colors focus:outline-none">
-                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
-                </button>
-                <div class="flex-1">
-                    <h1 class="text-xl md:text-2xl font-black text-slate-800 tracking-tight leading-tight"><?php echo !empty($is_hod) ? 'HOD scheduler' : 'My Schedule'; ?></h1>
-                    <p class="text-[0.6rem] md:text-[0.65rem] font-bold text-slate-400 uppercase tracking-widest mt-0.5">
-                        Clinic blocks &amp; availability <?php if ($is_hod): ?> <span class="text-blue-600 ml-1 font-black">(<?php echo htmlspecialchars($hod_department_name); ?> HOD)</span><?php endif; ?>
-                    </p>
+    <!-- Main Content -->
+    <main class="flex-1 flex flex-col h-full min-h-0 relative min-w-0">
+        <!-- Top Header -->
+        <header class="border-b border-white/50 bg-white/80 backdrop-blur-xl z-20 flex-shrink-0">
+            <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 md:px-8 py-1.5">
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <button type="button" id="mobile-menu-btn" class="md:hidden text-slate-500 hover:text-[#005af5] focus:outline-none p-0.5" aria-label="Open menu">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
+                        </svg>
+                    </button>
+                    <h2 class="text-base md:text-lg font-bold text-[#0a192f] tracking-tight">Scheduler</h2>
+                    <?php if ($is_hod && $hod_department_name !== ''): ?>
+                    <span class="hidden sm:inline-flex items-center gap-1 ml-1 px-2 py-0.5 rounded-full bg-blue-50 text-[10px] font-semibold text-[#005af5] uppercase tracking-wide"><?php echo htmlspecialchars($hod_department_name); ?> HOD</span>
+                    <?php endif; ?>
                 </div>
-                <a href="<?php echo htmlspecialchars('specialist_dashboard.php' . (($is_super_user_specialist_view && $hod_department_id > 0) ? ('?hod_department_id=' . (int)$hod_department_id) : '')); ?>" class="xl:hidden bg-white/80 hover:bg-white text-blue-600 border border-blue-100 px-4 py-2 rounded-xl font-black text-[0.6rem] uppercase tracking-widest shadow-sm transition-all flex items-center justify-center gap-2 flex-shrink-0">Workspace</a>
-            </div>
-            <div class="flex flex-col lg:flex-row items-stretch lg:items-end gap-3 w-full xl:w-auto">
-                <?php if ($is_hod): ?>
-                <div class="flex flex-col md:flex-row gap-3 w-full lg:w-auto md:items-end">
-                    <div class="w-full md:w-56">
-                        <label for="hodSpecialistFilter" class="block text-[0.6rem] font-bold text-slate-400 uppercase tracking-widest mb-1 ml-1">Specialist</label>
-                        <select id="hodSpecialistFilter" class="w-full pl-3 pr-9 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:border-blue-500 focus:ring-blue-500/20 bg-white shadow-sm appearance-none cursor-pointer">
-                            <option value="">All specialists (department)</option>
-                            <?php foreach ($hod_dept_specialists as $spec): ?>
-                            <option value="<?php echo (int) $spec['staff_id']; ?>"><?php echo htmlspecialchars($spec['full_name']); ?><?php echo ((int) $spec['user_id'] === $user_id) ? ' (me)' : ''; ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                    <div class="w-full md:w-52">
-                        <label for="patientFilter" class="block text-[0.6rem] font-bold text-slate-400 uppercase tracking-widest mb-1 ml-1">Athlete</label>
-                        <div class="relative">
-                            <input type="text" id="patientFilter" placeholder="Search name..." class="pl-9 pr-4 py-2 w-full rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:border-blue-500 bg-white shadow-sm" autocomplete="off">
-                            <svg class="w-4 h-4 text-slate-400 absolute left-3 top-2.5 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
-                        </div>
-                    </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <a href="<?php echo htmlspecialchars($workspace_href); ?>" class="hidden md:inline-flex items-center gap-1 px-3 py-1 rounded text-xs font-semibold text-slate-600 hover:bg-slate-100 transition-colors">← Workspace</a>
+                    <button type="button" id="btnSchedulerNew" class="shrink-0 bg-blue-600 hover:bg-blue-500 text-white px-3 py-1 rounded text-xs font-semibold shadow-lg shadow-blue-600/20 transition-all flex items-center gap-1 group">
+                        <span class="font-bold transition-transform group-hover:rotate-90">+</span>
+                        New
+                    </button>
                 </div>
-                <?php endif; ?>
-                <a href="<?php echo htmlspecialchars('specialist_dashboard.php' . (($is_super_user_specialist_view && $hod_department_id > 0) ? ('?hod_department_id=' . (int)$hod_department_id) : '')); ?>" class="hidden xl:flex bg-white/80 hover:bg-white text-blue-600 border border-blue-100 px-6 py-2.5 rounded-xl font-black text-[0.65rem] uppercase tracking-widest shadow-sm transition-all flex items-center justify-center gap-2 flex-shrink-0">&#8592; Workspace</a>
             </div>
         </header>
 
-        <div class="flex-1 overflow-y-auto p-6 md:p-8 custom-scrollbar">
-            <div class="bg-white/90 backdrop-blur-2xl border border-white/60 rounded-[2rem] shadow-sm p-6 animate-in">
-                <div id='calendar'></div>
+        <!-- Compact Filter + Controls Bar -->
+        <div class="bg-white/90 backdrop-blur-xl border-b border-slate-200 z-10 px-4 md:px-8 py-1.5 flex-shrink-0">
+            <div class="flex items-center gap-2 w-full overflow-x-auto whitespace-nowrap">
+                <div class="flex items-center gap-1 shrink-0">
+                    <label for="schedulerDeptFilter" class="text-[10px] font-semibold text-slate-500 uppercase tracking-wide leading-none">Department</label>
+                    <select id="schedulerDeptFilter" class="w-36 bg-white border border-slate-300 text-[#0a192f] text-xs rounded-md py-1.5 pl-2 pr-6 appearance-none focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none transition-all cursor-pointer disabled:bg-slate-50 disabled:text-slate-500" <?php echo $is_hod ? '' : 'disabled'; ?>>
+                        <?php if ($hod_department_name !== ''): ?>
+                            <option value="<?php echo (int) $hod_department_id; ?>"><?php echo htmlspecialchars($hod_department_name); ?></option>
+                        <?php else: ?>
+                            <option value="">All departments</option>
+                        <?php endif; ?>
+                    </select>
+                </div>
+                <div class="flex items-center gap-1 shrink-0">
+                    <label for="<?php echo $is_hod ? 'hodSpecialistFilter' : 'schedulerSpecialistDisplay'; ?>" class="text-[10px] font-semibold text-slate-500 uppercase tracking-wide leading-none">Specialist</label>
+                    <?php if ($is_hod): ?>
+                    <select id="hodSpecialistFilter" class="w-40 bg-white border border-slate-300 text-[#0a192f] text-xs rounded-md py-1.5 pl-2 pr-6 appearance-none focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none transition-all cursor-pointer">
+                        <option value="">All specialists</option>
+                        <?php foreach ($hod_dept_specialists as $spec): ?>
+                        <option value="<?php echo (int) $spec['staff_id']; ?>"><?php echo htmlspecialchars($spec['full_name']); ?><?php echo ((int) $spec['user_id'] === $user_id) ? ' (me)' : ''; ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                    <?php else: ?>
+                    <select id="schedulerSpecialistDisplay" class="w-40 bg-slate-50 border border-slate-300 text-slate-500 text-xs rounded-md py-1.5 pl-2 pr-6 appearance-none cursor-not-allowed" disabled>
+                        <option value=""><?php echo htmlspecialchars($my_specialist_name !== '' ? $my_specialist_name : 'My schedule'); ?></option>
+                    </select>
+                    <?php endif; ?>
+                </div>
+                <div class="flex items-center gap-1 shrink-0">
+                    <label for="schedulerRoomFilter" class="text-[10px] font-semibold text-slate-500 uppercase tracking-wide leading-none">Room</label>
+                    <select id="schedulerRoomFilter" class="w-32 bg-white border border-slate-300 text-[#0a192f] text-xs rounded-md py-1.5 pl-2 pr-6 appearance-none focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none transition-all cursor-pointer">
+                        <option value="">All rooms</option>
+                    </select>
+                </div>
+                <?php if ($is_hod): ?>
+                <div class="flex items-center gap-1 shrink-0">
+                    <label for="patientFilter" class="text-[10px] font-semibold text-slate-500 uppercase tracking-wide leading-none">Athlete</label>
+                    <input type="text" id="patientFilter" placeholder="Search name…" class="w-40 bg-white border border-slate-300 text-[#0a192f] text-xs rounded-md py-1.5 px-2 focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none transition-all" autocomplete="off">
+                </div>
+                <?php endif; ?>
+                <button type="button" id="schedulerClearFilters" class="h-8 px-3 rounded-md border border-slate-300 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0">
+                    Clear filters
+                </button>
+                <button type="button" id="calRefresh" class="h-8 px-3 bg-slate-100 border border-slate-300 rounded-md text-xs font-semibold text-[#0a192f] hover:bg-slate-200 transition-colors whitespace-nowrap shrink-0">Refresh</button>
+                <div id="viewModeBar" class="ml-auto flex bg-slate-100 rounded-md border border-slate-300 overflow-hidden text-xs font-semibold shadow-sm shrink-0">
+                    <button type="button" id="viewMonth" class="view-mode-btn px-2.5 py-1.5 transition-colors text-slate-600 hover:bg-slate-200 border-r border-slate-300" data-fc-view="dayGridMonth">Month</button>
+                    <button type="button" id="viewWeek" class="view-mode-btn px-2.5 py-1.5 transition-colors bg-blue-100 text-[#005af5] border-r border-slate-300" data-fc-view="timeGridWeek">Week</button>
+                    <button type="button" id="viewDay" class="view-mode-btn px-2.5 py-1.5 transition-colors text-slate-600 hover:bg-slate-200" data-fc-view="timeGridDay">Day</button>
+                </div>
             </div>
+        </div>
+
+        <!-- Calendar Grid -->
+        <div class="flex-1 min-h-0 flex flex-col overflow-hidden bg-white/60 relative p-2">
+            <div class="flex flex-wrap items-center gap-2 text-xs text-slate-500 mb-2 shrink-0 px-2">
+                <span class="font-semibold text-slate-700">Legend:</span>
+                <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded bg-[#2563eb]"></span><span>Appointment</span></span>
+                <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded bg-[#059669]"></span><span>Allotted</span></span>
+                <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded bg-[#7c3aed]"></span><span>Counselling</span></span>
+                <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded bg-[#4b5563]"></span><span>Completed</span></span>
+                <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded bg-[#dc2626]"></span><span>No-show</span></span>
+            </div>
+            <div id="calendar" class="flex-1 min-h-0 w-full bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden mx-1 mb-1"></div>
         </div>
     </main>
 
@@ -766,20 +864,36 @@ if ($user_id > 0) {
                 if (userWrap) userWrap.classList.toggle('hidden', scope !== 'user');
             }
 
-            if (isHodScheduler) {
-                fetch('get_scheduler_options.php', { credentials: 'same-origin' })
-                    .then(function(r) { return r.json(); })
-                    .then(function(data) {
-                        var athleteSel = document.getElementById('hodAppointmentAthlete');
-                        if (!athleteSel || !data || !data.ok || !Array.isArray(data.athletes)) return;
-                        athleteSel.innerHTML = '<option value="">Choose athlete</option>';
-                        data.athletes.forEach(function(a) {
+            fetch('get_scheduler_options.php', { credentials: 'same-origin' })
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    var roomSel = document.getElementById('schedulerRoomFilter');
+                    if (roomSel && data && data.ok && Array.isArray(data.resources)) {
+                        roomSel.innerHTML = '';
+                        var oAll = document.createElement('option');
+                        oAll.value = '';
+                        oAll.textContent = 'All Facilities';
+                        roomSel.appendChild(oAll);
+                        data.resources.forEach(function(res) {
                             var o = document.createElement('option');
-                            o.value = String(a.id || '');
-                            o.textContent = (a.full_name || '') + (a.email ? ' (' + a.email + ')' : '');
-                            athleteSel.appendChild(o);
+                            o.value = String(res.id || '');
+                            o.textContent = res.display_label || res.name || ('Facility ' + res.id);
+                            roomSel.appendChild(o);
                         });
+                    }
+                    if (!isHodScheduler) return;
+                    var athleteSel = document.getElementById('hodAppointmentAthlete');
+                    if (!athleteSel || !data || !data.ok || !Array.isArray(data.athletes)) return;
+                    athleteSel.innerHTML = '<option value="">Choose athlete</option>';
+                    data.athletes.forEach(function(a) {
+                        var o = document.createElement('option');
+                        o.value = String(a.id || '');
+                        o.textContent = (a.full_name || '') + (a.email ? ' (' + a.email + ')' : '');
+                        athleteSel.appendChild(o);
                     });
+                });
+
+            if (isHodScheduler) {
                 document.querySelectorAll('[data-hod-tab]').forEach(function(btn) {
                     btn.addEventListener('click', function() {
                         setHodTab(btn.getAttribute('data-hod-tab'));
@@ -1034,37 +1148,128 @@ if ($user_id > 0) {
                 });
             }
             
-            var calendar = new FullCalendar.Calendar(calendarEl, {
-                initialView: window.innerWidth < 768 ? 'listWeek' : 'timeGridWeek',
-                headerToolbar: {
-                    left: 'prev,next today',
-                    center: 'title',
-                    right: window.innerWidth < 768 ? 'dayGridMonth,timeGridWeek,timeGridDay,listWeek' : 'dayGridMonth,timeGridWeek,timeGridDay'
-                },
-                windowResize: function(arg) {
-                    if (window.innerWidth < 768) {
-                        calendar.changeView('listWeek');
-                        calendar.setOption('headerToolbar', {
-                            left: 'prev,next today',
-                            center: 'title',
-                            right: 'dayGridMonth,timeGridWeek,timeGridDay,listWeek'
-                        });
+            function getSchedulerEventDisplayTitle(ev) {
+                var ep = ev.extendedProps || {};
+                var type = String(ep.type || '').toLowerCase();
+                var raw = String(ev.title || '').trim();
+                raw = raw.replace(/\s+\(\d{1,2}:\d{2}\s*(?:AM|PM)\s*-\s*\d{1,2}:\d{2}\s*(?:AM|PM)\)\s*$/i, '');
+                if (type === 'appointment' || type === 'appointment_request') {
+                    var pn = ep.patientName ? String(ep.patientName).trim() : '';
+                    var sub = '';
+                    if (type === 'appointment') {
+                        sub = (ep.patientEmail ? String(ep.patientEmail).trim() : '')
+                            || (ep.specialistName ? String(ep.specialistName).trim() : '')
+                            || (ep.serviceType ? String(ep.serviceType).trim() : '');
                     } else {
-                        calendar.changeView('timeGridWeek');
-                        calendar.setOption('headerToolbar', {
-                            left: 'prev,next today',
-                            center: 'title',
-                            right: 'dayGridMonth,timeGridWeek,timeGridDay'
-                        });
+                        sub = (ep.specialistName ? String(ep.specialistName).trim() : '')
+                            || (ep.departmentName ? String(ep.departmentName).trim() : '');
                     }
-                },
-                slotMinTime: '06:00:00',
+                    if (pn && sub) return pn + ' - ' + sub;
+                    return pn || raw;
+                }
+                return raw || 'Event';
+            }
+
+            function setViewBtnActive(viewName) {
+                var map = { viewMonth: 'dayGridMonth', viewWeek: 'timeGridWeek', viewDay: 'timeGridDay' };
+                ['viewMonth', 'viewWeek', 'viewDay'].forEach(function(id, idx) {
+                    var btn = document.getElementById(id);
+                    if (!btn) return;
+                    var isActive = map[id] === viewName;
+                    var borderClass = idx < 2 ? ' border-r border-slate-300' : '';
+                    btn.className = 'view-mode-btn px-2.5 py-1.5 transition-colors text-xs font-semibold' + borderClass + ' ' + (isActive ? 'bg-blue-100 text-[#005af5]' : 'text-slate-600 hover:bg-slate-200');
+                });
+            }
+
+            var calendar = new FullCalendar.Calendar(calendarEl, {
+                initialView: 'timeGridWeek',
+                timeZone: 'local',
+                headerToolbar: { left: 'prev,next today', center: 'title', right: '' },
+                height: '100%',
+                expandRows: true,
+                slotMinTime: '08:00:00',
                 slotMaxTime: '21:00:00',
-                allDaySlot: true,
+                slotLabelFormat: { hour: 'numeric', minute: '2-digit', hour12: true },
+                slotLabelInterval: '01:00:00',
+                slotDuration: '00:30:00',
+                allDaySlot: false,
                 nowIndicator: true,
-                height: 'auto',
-                contentHeight: 680,
-                dayMaxEvents: 3,
+                slotEventOverlap: false,
+                eventMaxStack: 3,
+                eventMinHeight: 26,
+                dayMaxEvents: false,
+                views: {
+                    dayGridMonth: { dayMaxEvents: 3 }
+                },
+                dayHeaderContent: function(arg) {
+                    var d = arg.date;
+                    var now = new Date();
+                    var isToday = d.getDate() === now.getDate() && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+                    var api = arg.view && arg.view.calendar ? arg.view.calendar : calendar;
+                    var label = api && api.formatDate ? api.formatDate(d, { weekday: 'short', month: 'numeric', day: 'numeric' }) : '';
+                    var cls = isToday ? ' bg-blue-600/20 text-blue-700 rounded px-2 py-1 font-medium' : '';
+                    return { html: '<div class="font-medium text-slate-500' + cls + '">' + label + '</div>' };
+                },
+                datesSet: function(arg) {
+                    setViewBtnActive(arg.view.type);
+                },
+                eventContent: function(arg) {
+                    var timeStr = '';
+                    var eventDurationMins = 0;
+                    var ep = arg.event.extendedProps || {};
+                    var evType = String(ep.type || '').toLowerCase();
+                    var showSingleLineOnly = evType === 'appointment' || evType === 'allotted' || evType === 'counselling';
+                    if (arg.event.start && arg.event.end) {
+                        var s = arg.event.start, e = arg.event.end;
+                        eventDurationMins = Math.max(0, Math.round((e.getTime() - s.getTime()) / 60000));
+                        timeStr = (s.getHours() % 12 || 12) + ':' + (s.getMinutes() < 10 ? '0' : '') + s.getMinutes() + (s.getHours() < 12 ? ' AM' : ' PM') + ' - ' + (e.getHours() % 12 || 12) + ':' + (e.getMinutes() < 10 ? '0' : '') + e.getMinutes() + (e.getHours() < 12 ? ' AM' : ' PM');
+                    }
+                    var wrap = document.createElement('div');
+                    wrap.className = 'flex flex-col gap-0.5 overflow-hidden';
+                    var t = document.createElement('span');
+                    t.className = 'fc-event-title font-semibold text-[11px] truncate';
+                    if (showSingleLineOnly && timeStr) {
+                        t.textContent = getSchedulerEventDisplayTitle(arg.event) + ' (' + timeStr + ')';
+                    } else {
+                        t.textContent = getSchedulerEventDisplayTitle(arg.event);
+                    }
+                    wrap.appendChild(t);
+                    if (!showSingleLineOnly && timeStr && eventDurationMins >= 35) {
+                        var sub = document.createElement('span');
+                        sub.className = 'text-[10px] opacity-90';
+                        sub.textContent = timeStr;
+                        wrap.appendChild(sub);
+                    }
+                    return { domNodes: [wrap] };
+                },
+                eventDidMount: function(arg) {
+                    var ev = arg.event;
+                    var ep = ev.extendedProps || {};
+                    var type = String(ep.type || '').toLowerCase();
+                    var status = String(ep.status || '').toLowerCase();
+                    var tooltip = getSchedulerEventDisplayTitle(ev);
+                    if (ev.start && ev.end) {
+                        var s = ev.start, e = ev.end;
+                        var range = (s.getHours() % 12 || 12) + ':' + (s.getMinutes() < 10 ? '0' : '') + s.getMinutes() + (s.getHours() < 12 ? ' AM' : ' PM')
+                            + ' - ' + (e.getHours() % 12 || 12) + ':' + (e.getMinutes() < 10 ? '0' : '') + e.getMinutes() + (e.getHours() < 12 ? ' AM' : ' PM');
+                        tooltip += ' (' + range + ')';
+                    }
+                    arg.el.setAttribute('title', tooltip);
+                    var bg = '#2563eb';
+                    if (status === 'completed') bg = '#4b5563';
+                    else if (status === 'no-show') bg = '#dc2626';
+                    else if (type === 'allotted') bg = '#059669';
+                    else if (type === 'counselling') bg = '#7c3aed';
+                    else if (type === 'scheduler_activity') bg = '#0f766e';
+                    else if (type === 'centre_head_meeting') bg = '#7c3aed';
+                    else if (type === 'approved_leave') bg = '#dc2626';
+                    arg.el.style.backgroundColor = bg;
+                    arg.el.style.borderColor = bg;
+                    arg.el.style.color = '#ffffff';
+                    arg.el.style.borderWidth = '1px';
+                    arg.el.style.borderRadius = '6px';
+                    arg.el.style.boxShadow = '0 1px 2px rgba(0,0,0,0.18)';
+                },
                 dateClick: function(info) {
                     var s = info.date;
                     if (!(s instanceof Date) || isNaN(s.getTime())) return;
@@ -1079,9 +1284,15 @@ if ($user_id > 0) {
                 },
                 events: function(info, successCallback, failureCallback) {
                     function applyFilter(data) {
+                        var roomSel = document.getElementById('schedulerRoomFilter');
+                        var rid = roomSel && roomSel.value ? parseInt(roomSel.value, 10) : 0;
+                        var filtered = rid > 0 ? data.filter(function(e) {
+                            var ep = e.extendedProps || {};
+                            return (parseInt(ep.resourceId, 10) || 0) === rid;
+                        }) : data;
                         var patientFilter = document.getElementById('patientFilter') ? document.getElementById('patientFilter').value.toLowerCase().trim() : '';
-                        if (!patientFilter) return data;
-                        return data.filter(function(e) {
+                        if (!patientFilter) return filtered;
+                        return filtered.filter(function(e) {
                             if (e.extendedProps && e.extendedProps.type === 'approved_leave') return true;
                             return e.title && e.title.toLowerCase().includes(patientFilter);
                         });
@@ -1181,7 +1392,69 @@ if ($user_id > 0) {
             });
             calendar.render();
             window.calendarRef = calendar;
-            
+
+            function syncCalendarSize() {
+                if (calendar) calendar.updateSize();
+            }
+            requestAnimationFrame(syncCalendarSize);
+            setTimeout(syncCalendarSize, 50);
+            setTimeout(syncCalendarSize, 300);
+            window.addEventListener('resize', syncCalendarSize);
+            if (typeof ResizeObserver !== 'undefined' && calendarEl) {
+                var calResizeObs = new ResizeObserver(syncCalendarSize);
+                calResizeObs.observe(calendarEl);
+            }
+
+            var btnNew = document.getElementById('btnSchedulerNew');
+            if (btnNew) {
+                btnNew.addEventListener('click', function() {
+                    if (isHodScheduler) openHodSlotModal('');
+                    else openSpecialistActivityModal('');
+                });
+            }
+
+            var viewModeBar = document.getElementById('viewModeBar');
+            if (viewModeBar) {
+                viewModeBar.addEventListener('click', function(e) {
+                    var btn = e.target.closest('button[data-fc-view]');
+                    if (!btn || !calendar) return;
+                    e.preventDefault();
+                    var view = btn.getAttribute('data-fc-view');
+                    if (view) {
+                        calendar.changeView(view);
+                        setViewBtnActive(view);
+                        requestAnimationFrame(syncCalendarSize);
+                    }
+                });
+            }
+
+            var clrF = document.getElementById('schedulerClearFilters');
+            if (clrF) {
+                clrF.addEventListener('click', function() {
+                    var room = document.getElementById('schedulerRoomFilter');
+                    if (room) room.value = '';
+                    var pf = document.getElementById('patientFilter');
+                    if (pf) pf.value = '';
+                    var hs = document.getElementById('hodSpecialistFilter');
+                    if (hs) hs.value = '';
+                    invalidateSchedulerEventCache();
+                    calendar.refetchEvents();
+                });
+            }
+            var refBtn = document.getElementById('calRefresh');
+            if (refBtn) {
+                refBtn.addEventListener('click', function() {
+                    invalidateSchedulerEventCache();
+                    calendar.refetchEvents();
+                });
+            }
+            var roomFilterEl = document.getElementById('schedulerRoomFilter');
+            if (roomFilterEl) {
+                roomFilterEl.addEventListener('change', function() {
+                    calendar.refetchEvents();
+                });
+            }
+
             var pcFilter = document.getElementById('patientFilter');
             if (pcFilter) {
                 pcFilter.addEventListener('input', function() {

@@ -129,6 +129,7 @@ if (!empty($staff_ids)) {
                     'end' => $end_datetime,
                     'backgroundColor' => $color,
                     'borderColor' => $color,
+                    'textColor' => '#ffffff',
                     'extendedProps' => [
                         'type' => 'schedule_block',
                     ],
@@ -143,7 +144,7 @@ $tbl_appts = $conn->query("SHOW TABLES LIKE 'appointments'");
 if ($tbl_appts && $tbl_appts->num_rows > 0 && !empty($staff_ids)) {
     $placeholders = implode(',', array_fill(0, count($staff_ids), '?'));
     $sql_appts = "SELECT a.id, a.registration_id, a.staff_id, a.department_id, a.service_type, a.resource_id, a.start_time, a.end_time, a.status,
-                         r.full_name AS patient_name, s.full_name AS specialist_name, d.name AS department_name
+                         r.full_name AS patient_name, r.email AS patient_email, s.full_name AS specialist_name, d.name AS department_name
                   FROM appointments a
                   LEFT JOIN registrations r ON r.id = a.registration_id
                   LEFT JOIN staff s ON s.staff_id = a.staff_id
@@ -173,16 +174,19 @@ if ($tbl_appts && $tbl_appts->num_rows > 0 && !empty($staff_ids)) {
                 'end' => $end,
                 'backgroundColor' => $color,
                 'borderColor' => $color,
+                'textColor' => '#ffffff',
                 'extendedProps' => [
                     'type' => 'appointment',
                     'appointmentId' => (int)$row['id'],
                     'registrationId' => (int)$row['registration_id'],
                     'staffId' => (int)$row['staff_id'],
                     'patientName' => $row['patient_name'],
+                    'patientEmail' => $row['patient_email'] ?? '',
                     'specialistName' => $row['specialist_name'],
                     'departmentName' => $row['department_name'],
                     'serviceType' => $row['service_type'],
                     'status' => $row['status'],
+                    'resourceId' => (int)($row['resource_id'] ?? 0),
                 ],
             ];
         }
@@ -230,6 +234,7 @@ if ($tbl_sa && $tbl_sa->num_rows > 0 && !empty($staff_ids)) {
                 'end' => $end,
                 'backgroundColor' => $color,
                 'borderColor' => $color,
+                'textColor' => '#ffffff',
                 'extendedProps' => [
                     'type' => $type,
                     'registrationId' => (int)$row['registration_id'],
@@ -292,8 +297,9 @@ if (!empty($staff_ids) && $has_date && $has_time) {
                     'title' => $title,
                     'start' => $start_datetime,
                     'end' => $end_datetime,
-                    'backgroundColor' => '#d97706',
-                    'borderColor' => '#b45309',
+                    'backgroundColor' => '#059669',
+                    'borderColor' => '#047857',
+                    'textColor' => '#ffffff',
                     'extendedProps' => [
                         'type' => 'allotted',
                         'registrationId' => (int)$row['registration_id'],
@@ -355,6 +361,7 @@ if (!empty($staff_ids) && $has_counsellor && $has_reg_date) {
                     'end' => $end_datetime,
                     'backgroundColor' => $completed ? '#4b5563' : '#7c3aed',
                     'borderColor' => $completed ? '#374151' : '#6d28d9',
+                    'textColor' => '#ffffff',
                     'extendedProps' => ['type' => 'counselling']
                 ];
             }
@@ -389,6 +396,7 @@ if ($is_hod && $hod_department_id > 0 && $has_allotted_dept && $has_reg_date && 
                     'end' => $end_datetime,
                     'backgroundColor' => '#059669',
                     'borderColor' => '#047857',
+                    'textColor' => '#ffffff',
                     'extendedProps' => ['type' => 'department_alloc']
                 ];
             }
@@ -431,8 +439,8 @@ if (!empty($staff_ids)) {
                     'start' => $sd,
                     'end' => $endExclusive,
                     'allDay' => true,
-                    'backgroundColor' => '#f43f5e',
-                    'borderColor' => '#f43f5e',
+                    'backgroundColor' => '#dc2626',
+                    'borderColor' => '#b91c1c',
                     'textColor' => '#ffffff',
                     'extendedProps' => [
                         'type' => 'approved_leave',
@@ -488,8 +496,9 @@ if ($tbl_act && $tbl_act->num_rows > 0) {
                 'title' => 'Activity — ' . (string)($row['title'] ?? 'Task'),
                 'start' => str_replace(' ', 'T', (string)($row['start_at'] ?? '')),
                 'end' => str_replace(' ', 'T', (string)($row['end_at'] ?? '')),
-                'backgroundColor' => '#0d9488',
-                'borderColor' => '#0f766e',
+                'backgroundColor' => '#0f766e',
+                'borderColor' => '#0d9488',
+                'textColor' => '#ffffff',
                 'extendedProps' => [
                     'type' => 'scheduler_activity',
                     'activityId' => (int)($row['id'] ?? 0),
@@ -567,17 +576,16 @@ if ($tbl_ar && $tbl_ar->num_rows > 0) {
             $start = $date . 'T' . $start_time;
             $end = $date . 'T' . $end_time;
             
-            $t_start = date('g:i A', strtotime($start_time));
-            $t_end = date('g:i A', strtotime($end_time));
             $spec_name = $row['specialist_name'] ?: ($row['department_name'] ?: 'Unassigned');
-            $title = ($row['patient_name'] ?: 'Athlete') . ' - ' . $spec_name . ' (' . $t_start . ' - ' . $t_end . ')';
+            $title = ($row['patient_name'] ?: 'Athlete') . ' - ' . $spec_name;
             $events[] = [
                 'id' => 'req-' . $row['id'],
                 'title' => $title,
                 'start' => $start,
                 'end' => $end,
-                'backgroundColor' => '#059669',
-                'borderColor' => '#047857',
+                'backgroundColor' => '#2563eb',
+                'borderColor' => '#1d4ed8',
+                'textColor' => '#ffffff',
                 'extendedProps' => [
                     'type' => 'appointment_request',
                     'requestId' => (int)$row['id'],

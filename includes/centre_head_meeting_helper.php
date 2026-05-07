@@ -163,8 +163,9 @@ function centre_head_meeting_to_calendar_event(array $m): array
         'title' => $label,
         'start' => $start,
         'end' => $end,
-        'backgroundColor' => '#6366f1',
-        'borderColor' => '#4f46e5',
+        'backgroundColor' => '#7c3aed',
+        'borderColor' => '#6d28d9',
+        'textColor' => '#ffffff',
         'extendedProps' => [
             'type' => 'centre_head_meeting',
             'meetingId' => (int) ($m['id'] ?? 0),

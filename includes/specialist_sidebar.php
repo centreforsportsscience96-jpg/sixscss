@@ -112,7 +112,7 @@ if ($is_super_user_specialist && $current_hod_department_id > 0) {
         </a>
         
         <a href="<?php echo htmlspecialchars($scheduler_href); ?>" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'scheduler' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
-            <span class="text-lg">📅</span> <?php echo (!empty($is_hod)) ? 'HOD scheduler' : 'My Schedule'; ?>
+            <span class="text-lg">📅</span> Scheduler
         </a>
 
         <a href="<?php echo htmlspecialchars($reports_href); ?>" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'reports' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
