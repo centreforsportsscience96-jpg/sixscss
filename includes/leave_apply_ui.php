@@ -82,6 +82,7 @@ if (!$conn_leave_ui->connect_error) {
         user_id INT NOT NULL,
         role VARCHAR(50) NOT NULL,
         leave_type ENUM('EL','SL','RH','UPL') NOT NULL,
+        leave_sub_type ENUM('SL','CL') NULL,
         start_date DATE NOT NULL,
         end_date DATE NOT NULL,
         no_of_days INT NULL,
@@ -99,6 +100,10 @@ if (!$conn_leave_ui->connect_error) {
         KEY idx_dates (start_date, end_date),
         KEY idx_status (status)
     )");
+    $subCol = $conn_leave_ui->query("SHOW COLUMNS FROM consultant_leave_applications LIKE 'leave_sub_type'");
+    if (!$subCol || $subCol->num_rows === 0) {
+        $conn_leave_ui->query("ALTER TABLE consultant_leave_applications ADD COLUMN leave_sub_type ENUM('SL','CL') NULL AFTER leave_type");
+    }
 
     $saq = $conn_leave_ui->query("SELECT u.id, COALESCE(up.full_name, u.full_name, u.username) AS display_name 
                                   FROM users u 
@@ -299,9 +304,24 @@ if (!$conn_leave_ui->connect_error) {
         $leave_policy = leave_policy_get_settings($conn_leave_ui);
         leave_policy_sync_earned_leave_balance($conn_leave_ui, $current_user_id, (string)($_SESSION['role'] ?? ''), $leave_policy);
 
+        // Sync SL/CL remaining balance with policy value for the current year
+        $year_start = date('Y-01-01');
+        $year_end = date('Y-12-31');
+        $used_sl = 0.0;
+        $st_sl = $conn_leave_ui->prepare("SELECT COALESCE(SUM(no_of_days), 0) AS used FROM consultant_leave_applications WHERE user_id = ? AND leave_type = 'SL' AND status IN ('pending','approved') AND start_date BETWEEN ? AND ?");
+        if ($st_sl) {
+            $st_sl->bind_param('iss', $current_user_id, $year_start, $year_end);
+            $st_sl->execute();
+            $sl_row = $st_sl->get_result()->fetch_assoc();
+            $st_sl->close();
+            $used_sl = (float)($sl_row['used'] ?? 0);
+        }
+        $sl_balance = max(0.0, $sick_leave_days - $used_sl);
+        $conn_leave_ui->query("UPDATE consultant_leave_quotas SET sl_balance = " . (float)$sl_balance . " WHERE user_id = " . (int)$current_user_id);
+
         // Fetch history
         $leave_history = [];
-        $q_hist = $conn_leave_ui->query("SELECT leave_type, start_date, end_date, no_of_days, status, created_at FROM consultant_leave_applications WHERE user_id = $current_user_id ORDER BY created_at DESC LIMIT 10");
+        $q_hist = $conn_leave_ui->query("SELECT leave_type, leave_sub_type, start_date, end_date, no_of_days, status, created_at FROM consultant_leave_applications WHERE user_id = $current_user_id ORDER BY created_at DESC LIMIT 10");
         if ($q_hist) {
             while ($r_h = $q_hist->fetch_assoc()) $leave_history[] = $r_h;
         }
@@ -345,7 +365,7 @@ $unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without
                     <p class="text-2xl font-black <?php echo $is_slate ? 'text-white' : 'text-slate-800'; ?>"><?php echo number_format($el_balance, 1); ?> <span class="text-[0.65rem] font-bold opacity-50">days</span></p>
                 </div>
                 <div class="p-4 rounded-2xl <?php echo $is_slate ? 'bg-slate-700/50' : 'bg-emerald-50/50'; ?> border <?php echo $is_slate ? 'border-slate-600' : 'border-emerald-100'; ?>">
-                    <p class="text-[0.55rem] font-black uppercase tracking-widest <?php echo $is_slate ? 'text-slate-400' : 'text-emerald-600'; ?> mb-1">Sick (SL)</p>
+                    <p class="text-[0.55rem] font-black uppercase tracking-widest <?php echo $is_slate ? 'text-slate-400' : 'text-emerald-600'; ?> mb-1">Sick/Casual (SL/CL)</p>
                     <p class="text-2xl font-black <?php echo $is_slate ? 'text-white' : 'text-slate-800'; ?>"><?php echo number_format($sl_balance, 1); ?> <span class="text-[0.65rem] font-bold opacity-50">days</span></p>
                 </div>
             </div>
@@ -377,7 +397,16 @@ $unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without
                         <?php else: ?>
                             <?php foreach ($leave_history as $h): ?>
                                 <tr class="border-b <?php echo $border_class; ?>/50 last:border-0 hover:bg-black/5 transition-colors">
-                                    <td class="py-3 px-2 font-bold <?php echo $is_slate ? 'text-white' : 'text-slate-800'; ?>"><?php echo htmlspecialchars($h['leave_type']); ?></td>
+                                    <td class="py-3 px-2 font-bold <?php echo $is_slate ? 'text-white' : 'text-slate-800'; ?>">
+                                        <?php
+                                        $lt = (string)($h['leave_type'] ?? '');
+                                        $lst = (string)($h['leave_sub_type'] ?? '');
+                                        $lt_label = $lt;
+                                        if ($lt === 'SL' && $lst === 'SL') $lt_label = 'SL (Sick)';
+                                        if ($lt === 'SL' && $lst === 'CL') $lt_label = 'SL (Casual)';
+                                        echo htmlspecialchars($lt_label);
+                                        ?>
+                                    </td>
                                     <td class="py-3 px-2 <?php echo $modal_desc; ?>"><?php echo date('M j', strtotime($h['start_date'])); ?> - <?php echo date('M j, Y', strtotime($h['end_date'])); ?></td>
                                     <td class="py-3 px-2 font-bold <?php echo $is_slate ? 'text-slate-300' : 'text-slate-700'; ?>"><?php echo (float)$h['no_of_days']; ?></td>
                                     <td class="py-3 px-2">
@@ -418,13 +447,27 @@ $unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without
                             <label class="<?php echo $label_class; ?>">Leave type</label>
                             <select id="leaveTypeSelect" class="<?php echo $input_class; ?>">
                                 <option value="EL">Earned Leave (EL) – <?php echo htmlspecialchars(rtrim(rtrim(number_format($annual_entitlement_days, 2, '.', ''), '0'), '.')); ?> days/year, earned 1 day per <?php echo (int)$working_days_per_leave_day; ?> working days</option>
-                                <option value="SL">Sick Leave (SL) – <?php echo htmlspecialchars(rtrim(rtrim(number_format($sick_leave_days, 2, '.', ''), '0'), '.')); ?> days/year, <?php echo htmlspecialchars($sick_leave_requirement); ?></option>
+                                <option value="SL">Sick/Casual Leave (SL/CL) – <?php echo htmlspecialchars(rtrim(rtrim(number_format($sick_leave_days, 2, '.', ''), '0'), '.')); ?> days/year, <?php echo htmlspecialchars($sick_leave_requirement); ?></option>
                                 <option value="RH">Restricted Holiday (RH) – <?php echo htmlspecialchars(rtrim(rtrim(number_format($restricted_holidays_days, 2, '.', ''), '0'), '.')); ?> days/year, <?php echo htmlspecialchars($restricted_holidays_note); ?></option>
                                 <option value="UPL">Unpaid Leave (UPL)</option>
                             </select>
                             <p id="leaveTypeHintEL" class="text-xs text-amber-400 mt-1">Earned gradually: 1 day for every <?php echo (int)$working_days_per_leave_day; ?> working days. <?php echo (int)$earned_leave_notice_days; ?> days notice required for EL.</p>
-                            <p id="leaveTypeHintSL" class="text-xs text-amber-400 mt-1 hidden"><?php echo htmlspecialchars($sick_leave_requirement); ?> You may upload below or submit later via email.</p>
+                            <p id="leaveTypeHintSL" class="text-xs text-amber-400 mt-1 hidden"><?php echo htmlspecialchars($sick_leave_requirement); ?> Select Sick or Casual below.</p>
                             <p id="leaveTypeHintRH" class="text-xs text-amber-400 mt-1 hidden"><?php echo htmlspecialchars($restricted_holidays_note); ?> Use for festival leave only. Declared holidays cannot be selected.</p>
+                        </div>
+                        <div id="slSubTypeWrap" class="hidden">
+                            <label class="<?php echo $label_class; ?>">Sick/Casual choice <span class="text-red-400">*</span></label>
+                            <div class="flex flex-wrap gap-4 text-xs font-semibold <?php echo $is_slate ? 'text-slate-200' : 'text-slate-700'; ?>">
+                                <label class="inline-flex items-center gap-2">
+                                    <input type="radio" id="slSubTypeSick" name="sl_sub_type" value="SL" checked>
+                                    Sick Leave
+                                </label>
+                                <label class="inline-flex items-center gap-2">
+                                    <input type="radio" id="slSubTypeCasual" name="sl_sub_type" value="CL">
+                                    Casual Leave
+                                </label>
+                            </div>
+                            <p id="slTimeNote" class="text-xs text-amber-400 mt-1 hidden">Sick Leave for today can be applied before 9:00 AM only.</p>
                         </div>
                         <div>
                             <label for="leaveStartDate" class="<?php echo $label_class; ?>">From date <span class="text-red-400">*</span></label>
@@ -457,7 +500,7 @@ $unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without
                             </select>
                         </div>
                         <div id="medicalCertWrap" class="hidden">
-                            <label for="medicalCertificate" class="<?php echo $label_class; ?>">Medical certificate (PDF, JPG, PNG)</label>
+                            <label for="medicalCertificate" class="<?php echo $label_class; ?>">Medical certificate (PDF, JPG, PNG, max 50 KB)</label>
                             <input type="file" id="medicalCertificate" name="medical_certificate" accept=".pdf,.jpg,.jpeg,.png" class="block text-sm w-full <?php echo $file_class; ?>">
                         </div>
                         <div>
@@ -534,6 +577,11 @@ $unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without
     var leaveTypeHintEL = document.getElementById('leaveTypeHintEL');
     var leaveTypeHintSL = document.getElementById('leaveTypeHintSL');
     var medicalCertWrap = document.getElementById('medicalCertWrap');
+    var slSubTypeWrap = document.getElementById('slSubTypeWrap');
+    var slSubTypeSick = document.getElementById('slSubTypeSick');
+    var slSubTypeCasual = document.getElementById('slSubTypeCasual');
+    var slTimeNote = document.getElementById('slTimeNote');
+    var medicalCertificate = document.getElementById('medicalCertificate');
     var leaveStartDate = document.getElementById('leaveStartDate');
     var leaveEndDate = document.getElementById('leaveEndDate');
     var leaveNoOfDays = document.getElementById('leaveNoOfDays');
@@ -582,6 +630,45 @@ $unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without
         return d.getFullYear() + '-' + m + '-' + day;
     }
 
+    function isAfterSickCutoff() {
+        var now = new Date();
+        return now.getHours() >= 9;
+    }
+
+    function isTodaySelected(dateStr) {
+        var today = dateOnlyNow();
+        var selected = dateStr || today;
+        return selected === today;
+    }
+
+    function getSelectedSlSubType() {
+        if (!slSubTypeSick || !slSubTypeCasual) return '';
+        if (slSubTypeSick.checked) return 'SL';
+        if (slSubTypeCasual.checked) return 'CL';
+        return '';
+    }
+
+    function updateSickRadioAvailability() {
+        if (!slSubTypeSick || !slSubTypeCasual || !slTimeNote) return;
+        var selectedDate = leaveStartDate && leaveStartDate.value ? leaveStartDate.value : '';
+        var afterCutoff = isTodaySelected(selectedDate) && isAfterSickCutoff();
+        slSubTypeSick.disabled = afterCutoff;
+        slTimeNote.classList.toggle('hidden', !afterCutoff);
+        if (afterCutoff && slSubTypeSick.checked) {
+            slSubTypeCasual.checked = true;
+        }
+    }
+
+    function updateMedicalCertVisibility() {
+        if (!medicalCertWrap) return;
+        var isSl = leaveTypeSelect && leaveTypeSelect.value === 'SL';
+        var subType = getSelectedSlSubType();
+        var days = parseInt(leaveNoOfDays && leaveNoOfDays.value ? leaveNoOfDays.value : '0', 10) || 0;
+        var needsCert = isSl && subType === 'SL' && days > 2;
+        medicalCertWrap.classList.toggle('hidden', !needsCert);
+        if (medicalCertificate) medicalCertificate.required = needsCert;
+    }
+
     function updateEarnedLeaveDateConstraint() {
         if (!leaveStartDate) return;
         var minDate = (leaveTypeSelect && leaveTypeSelect.value === 'EL') ? dateOnlyOffset(<?php echo (int)$earned_leave_notice_days; ?>) : dateOnlyNow();
@@ -599,7 +686,7 @@ $unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without
 
     function updateNoOfDays() {
         if (!leaveStartDate || !leaveEndDate || !leaveNoOfDays) return;
-        if (!leaveStartDate.value || !leaveEndDate.value) { leaveNoOfDays.value = '0'; return; }
+        if (!leaveStartDate.value || !leaveEndDate.value) { leaveNoOfDays.value = '0'; updateMedicalCertVisibility(); return; }
         var s = new Date(leaveStartDate.value + 'T00:00:00');
         var e = new Date(leaveEndDate.value + 'T00:00:00');
         var diff = Math.floor((e - s) / 86400000) + 1;
@@ -616,6 +703,7 @@ $unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without
             leaveNoOfDays.classList.remove('text-rose-500', 'border-rose-300');
             leaveNoOfDays.classList.add('text-slate-700', 'border-slate-200');
         }
+        updateMedicalCertVisibility();
     }
 
     function updateLeaveTypeAvailability() {
@@ -628,13 +716,15 @@ $unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without
             }
             if (opt.value === 'SL') {
                 opt.disabled = slBalance <= 0;
-                opt.text = 'Sick Leave (SL) – <?php echo htmlspecialchars(rtrim(rtrim(number_format($sick_leave_days, 2, '.', ''), '0'), '.')); ?> days/year, <?php echo htmlspecialchars($sick_leave_requirement); ?>' + (slBalance <= 0 ? ' (Insufficient balance)' : '');
+                opt.text = 'Sick/Casual Leave (SL/CL) – <?php echo htmlspecialchars(rtrim(rtrim(number_format($sick_leave_days, 2, '.', ''), '0'), '.')); ?> days/year, <?php echo htmlspecialchars($sick_leave_requirement); ?>' + (slBalance <= 0 ? ' (Insufficient balance)' : '');
             }
         }
     }
 
     function openApplyModal() {
         updateEarnedLeaveDateConstraint();
+        updateSickRadioAvailability();
+        updateMedicalCertVisibility();
         if (leaveApplyModal) leaveApplyModal.classList.remove('hidden');
     }
     function closeApplyModal() {
@@ -660,19 +750,31 @@ $unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without
             if (leaveTypeHintSL) leaveTypeHintSL.classList.toggle('hidden', v !== 'SL');
             var leaveTypeHintRH = document.getElementById('leaveTypeHintRH');
             if (leaveTypeHintRH) leaveTypeHintRH.classList.toggle('hidden', v !== 'RH');
-            if (medicalCertWrap) medicalCertWrap.classList.toggle('hidden', v !== 'SL');
+            if (slSubTypeWrap) slSubTypeWrap.classList.toggle('hidden', v !== 'SL');
             updateEarnedLeaveDateConstraint();
+            updateSickRadioAvailability();
             updateNoOfDays();
             updateLeaveTypeAvailability();
+            updateMedicalCertVisibility();
         }
         leaveTypeSelect.addEventListener('change', updateLeaveTypeHints);
         updateLeaveTypeHints();
     }
+    if (slSubTypeSick) slSubTypeSick.addEventListener('change', updateMedicalCertVisibility);
+    if (slSubTypeCasual) slSubTypeCasual.addEventListener('change', updateMedicalCertVisibility);
     if (leaveStartDate) leaveStartDate.addEventListener('change', function() {
         updateEarnedLeaveDateConstraint();
+        updateSickRadioAvailability();
         updateNoOfDays();
     });
     if (leaveEndDate) leaveEndDate.addEventListener('change', updateNoOfDays);
+    if (medicalCertificate) medicalCertificate.addEventListener('change', function() {
+        if (!medicalCertificate.files || medicalCertificate.files.length === 0) return;
+        if (medicalCertificate.files[0].size > 51200) {
+            alert('Medical certificate must be 50 KB or smaller.');
+            medicalCertificate.value = '';
+        }
+    });
     if (uplDate) uplDate.addEventListener('change', function(){ if (uplEndDate) uplEndDate.value = uplDate.value || ''; });
 
     document.getElementById('btnApplyLeave') && document.getElementById('btnApplyLeave').addEventListener('click', openApplyModal);
@@ -692,7 +794,21 @@ $unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without
         form.addEventListener('submit', function(e) {
             e.preventDefault();
             var fd = new FormData(form);
-            fd.set('leave_type', formId === 'leaveApplyForm' ? document.getElementById('leaveTypeSelect').value : 'UPL');
+            if (formId === 'leaveApplyForm') {
+                var selectedType = document.getElementById('leaveTypeSelect').value;
+                fd.set('leave_type', selectedType);
+                if (selectedType === 'SL') {
+                    var subType = getSelectedSlSubType();
+                    if (subType) {
+                        fd.set('sl_sub_type', subType);
+                    }
+                } else {
+                    fd.delete('sl_sub_type');
+                }
+            } else {
+                fd.set('leave_type', 'UPL');
+                fd.delete('sl_sub_type');
+            }
             var unscheduledDate = document.getElementById('uplDate') ? document.getElementById('uplDate').value : '';
             fd.set('start_date', (formId === 'leaveApplyForm' ? document.getElementById('leaveStartDate') : document.getElementById('uplDate')).value);
             fd.set('end_date', formId === 'leaveApplyForm' ? document.getElementById('leaveEndDate').value : unscheduledDate);
