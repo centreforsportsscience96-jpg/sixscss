@@ -108,3 +108,17 @@ CREATE TABLE IF NOT EXISTS project_parameter_mappings (
     CONSTRAINT fk_ppm_location FOREIGN KEY (location_id) REFERENCES project_subgroups(id) ON DELETE CASCADE,
     CONSTRAINT fk_ppm_sport FOREIGN KEY (sport_id) REFERENCES project_subgroups(id) ON DELETE CASCADE
 );
+
+CREATE TABLE IF NOT EXISTS project_structure_mappings (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    project_id INT NOT NULL,
+    location_id INT NULL,
+    sport_id INT NULL,
+    structure_json JSON NOT NULL,
+    created_by INT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_psm_project (project_id),
+    KEY idx_psm_project_location (project_id, location_id),
+    KEY idx_psm_project_sport (project_id, sport_id),
+    CONSTRAINT fk_psm_project FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+);

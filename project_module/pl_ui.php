@@ -150,8 +150,8 @@ try {
                                                     <div style="display: flex; gap: 0.5rem; align-items: center;">
                                                         <code
                                                             style="font-size: 0.75rem; background: #f1f5f9; padding: 0.2rem 0.5rem; border-radius: 0.25rem; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-                                                                            <?php echo $regUrl; ?>
-                                                                        </code>
+                                                                                                            <?php echo $regUrl; ?>
+                                                                                                        </code>
                                                         <button type="button" class="pj-btn pj-btn--sm"
                                                             onclick="navigator.clipboard.writeText('<?php echo $regUrl; ?>').then(() => alert('Copied!'))">Copy</button>
                                                         <a href="<?php echo $regUrl; ?>" target="_blank"
@@ -467,9 +467,9 @@ try {
                                 <span>Metrics & Scores</span>
                             </div>
 
-                            <!-- Sport & Tier Selection -->
+                            <!-- Sport, Tier & Category Selection -->
                             <div class="pj-card pj-card--nested" style="margin-bottom: 0; background: #fff;">
-                                <div class="pj-grid pj-grid--2" style="gap: 1rem;">
+                                <div class="pj-grid pj-grid--3" style="gap: 1rem;">
                                     <div class="pj-form-group">
                                         <label><span>Select Sport</span></label>
                                         <div class="pj-custom-select-wrap">
@@ -498,6 +498,28 @@ try {
                                                 <option value="1">Tier 1</option>
                                                 <option value="2">Tier 2</option>
                                                 <option value="3">Tier 3</option>
+                                            </select>
+                                            <span class="pj-select-icon">
+                                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none"
+                                                    stroke="currentColor" stroke-width="3" stroke-linecap="round"
+                                                    stroke-linejoin="round">
+                                                    <path d="m6 9 6 6 6-6" />
+                                                </svg>
+                                            </span>
+                                        </div>
+                                    </div>
+                                    <div class="pj-form-group">
+                                        <label><span>Select Category</span></label>
+                                        <div class="pj-custom-select-wrap">
+                                            <select class="pj-select-btn" id="pj-category-selector">
+                                                <option value="All">All Categories</option>
+                                                <option value="Physical">Physical</option>
+                                                <option value="Cognitive">Cognitive</option>
+                                                <option value="Nutritional">Nutritional</option>
+                                                <option value="Performance">Performance</option>
+                                                <option value="Recovery">Recovery</option>
+                                                <option value="Medical">Medical</option>
+                                                <option value="Psychological">Psychological</option>
                                             </select>
                                             <span class="pj-select-icon">
                                                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none"

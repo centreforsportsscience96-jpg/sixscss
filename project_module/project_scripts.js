@@ -374,8 +374,9 @@
                     b.classList.toggle('is-active', b.getAttribute('data-value') === type);
                 });
 
-                // Fetch existing structure
-                fetch(`${endpoint}?action=get_project_structure&project_id=${pid}`)
+                // Fetch existing structure mapping (Structure Builder only).
+                // IMPORTANT: Do not use get_project_structure here; other tabs depend on it.
+                fetch(`${endpoint}?action=get_structure_mapping&project_id=${pid}`)
                     .then(r => r.json())
                     .then(data => {
                         if (data.ok && data.structure) {
@@ -575,6 +576,28 @@
 
         var sportSelector = container.querySelector('#pj-sport-selector');
         var tierSelector = container.querySelector('#pj-tier-selector');
+        var categorySelector = container.querySelector('#pj-category-selector');
+
+        // Domain to Category Mapping (Fallback if JSON lacks category field)
+        var categoryMap = {
+            "Anthropometry & Maturity": "Physical",
+            "Body Composition": "Physical",
+            "Body Strength": "Performance",
+            "Lower-Limb Power": "Performance",
+            "Reactive Strength": "Performance",
+            "Mobility": "Physical",
+            "Balance": "Performance",
+            "Dynamic Balance": "Performance",
+            "Coordination": "Performance",
+            "Upper-Limb Support": "Performance",
+            "Speed": "Performance",
+            "Neuromuscular Power": "Performance",
+            "Aerobic Capacity": "Performance",
+            "Anaerobic Capacity": "Performance",
+            "Flexibility": "Physical",
+            "Strength": "Performance",
+            "Power": "Performance"
+        };
         var hierarchyContainer = container.querySelector('#pj-testing-hierarchical-container');
 
         function syncCheckboxes() {
@@ -589,6 +612,7 @@
 
         async function loadSportConfig(sport) {
             var tier = parseInt(tierSelector.value, 10);
+            var category = categorySelector ? categorySelector.value : 'All';
 
             if (!sport) {
                 hierarchyContainer.innerHTML = '<div class="pj-empty-state" style="padding: 2rem 0;"><p>Select a sport to load parameters.</p></div>';
@@ -605,81 +629,88 @@
                 console.log(`[SportConfig] Loaded ${sport}:`, data);
 
                 hierarchyContainer.innerHTML = '';
-                if (!data.domains) {
-                    console.warn('[SportConfig] No domains found in JSON');
-                    return;
+                var foundAnything = false;
+
+                if (data.domains) {
+                    data.domains.forEach((domain, domIdx) => {
+                        // Category Filtering
+                        var domainCategory = domain.category || categoryMap[domain.name] || 'Physical';
+                        if (category !== 'All' && domainCategory !== category) return;
+
+                        var testsFound = 0;
+                        var paramsFound = 0;
+
+                        var domainGroup = document.createElement('div');
+                        domainGroup.className = 'pj-domain-group';
+                        domainGroup.innerHTML = `
+                            <button type="button" class="pj-domain-header" data-pj-accordion-trigger>
+                                <h5>${domain.name}</h5>
+                                <span class="pj-domain-icon">▼</span>
+                            </button>
+                            <div class="pj-domain-body"></div>
+                        `;
+                        var domainBody = domainGroup.querySelector('.pj-domain-body');
+                        domain.tests.forEach(test => {
+                            var filteredParams = test.parameters.filter(p => {
+                                // Category is independent of Tier:
+                                // when a specific category is selected, do NOT apply tier filtering.
+                                if (category !== 'All') return true;
+
+                                // Otherwise, apply cumulative Tier logic.
+                                if (tier === 1) return p.tiers.includes(1);
+                                if (tier === 2) return p.tiers.includes(1) || p.tiers.includes(2);
+                                return true; // Tier 3: All
+                            });
+
+                            if (filteredParams.length === 0) return;
+                            testsFound++;
+                            paramsFound += filteredParams.length;
+
+                            var testGroup = document.createElement('div');
+                            testGroup.className = 'pj-test-subgroup';
+                            testGroup.innerHTML = `
+                                <div class="pj-test-header">${test.name}</div>
+                                <div class="pj-parameter-list"></div>
+                            `;
+                            var paramList = testGroup.querySelector('.pj-parameter-list');
+
+                            filteredParams.forEach(p => {
+                                var displayLabel = `${p.name} (${p.unit})`;
+                                var isChecked = state.chosenParams.some(cp => cp.label === displayLabel && cp.purpose === 'Testing');
+
+                                var label = document.createElement('label');
+                                label.className = 'pj-chip-select pj-chip-select--sm';
+                                label.innerHTML = `
+                                    <input type="checkbox" data-pj-predefined-check data-purpose="Testing" 
+                                        data-test="${test.name}"
+                                        data-name="${p.name}"
+                                        value="${displayLabel}" ${isChecked ? 'checked' : ''}>
+                                    <div class="pj-chip-inner">
+                                        <span class="pj-chip-icon"></span>
+                                        <span class="pj-chip-label">${displayLabel}</span>
+                                    </div>
+                                `;
+                                paramList.appendChild(label);
+                            });
+                            domainBody.appendChild(testGroup);
+                        });
+
+                        if (domainBody.children.length > 0) {
+                            foundAnything = true;
+                            // Open the first domain by default
+                            if (hierarchyContainer.children.length === 0) {
+                                domainGroup.classList.add('is-open');
+                            }
+                            hierarchyContainer.appendChild(domainGroup);
+                        }
+                    });
                 }
 
-                console.log(`[SportConfig] Rendering ${data.domains.length} domains for Tier ${tier}`);
-
-                data.domains.forEach((domain, domIdx) => {
-                    var domainGroup = document.createElement('div');
-                    domainGroup.className = 'pj-domain-group';
-                    domainGroup.innerHTML = `
-                        <button type="button" class="pj-domain-header" data-pj-accordion-trigger>
-                            <h5>${domain.name}</h5>
-                            <span class="pj-domain-icon">▼</span>
-                        </button>
-                        <div class="pj-domain-body"></div>
-                    `;
-                    var domainBody = domainGroup.querySelector('.pj-domain-body');
-
-                    var testsFound = 0;
-                    var paramsFound = 0;
-                    domain.tests.forEach(test => {
-                        var filteredParams = test.parameters.filter(p => {
-                            // Cumulative logic: T1 -> [1], T2 -> [1,2], T3 -> All
-                            if (tier === 1) return p.tiers.includes(1);
-                            if (tier === 2) return p.tiers.includes(1) || p.tiers.includes(2);
-                            return true; // Tier 3: All
-                        });
-
-                        if (filteredParams.length === 0) return;
-                        testsFound++;
-                        paramsFound += filteredParams.length;
-
-                        var testGroup = document.createElement('div');
-                        testGroup.className = 'pj-test-subgroup';
-                        testGroup.innerHTML = `
-                            <div class="pj-test-header">${test.name}</div>
-                            <div class="pj-parameter-list"></div>
-                        `;
-                        var paramList = testGroup.querySelector('.pj-parameter-list');
-
-                        filteredParams.forEach(p => {
-                            var displayLabel = `${p.name} (${p.unit})`;
-                            var isChecked = state.chosenParams.some(cp => cp.label === displayLabel && cp.purpose === 'Testing');
-
-                            var label = document.createElement('label');
-                            label.className = 'pj-chip-select pj-chip-select--sm';
-                            label.innerHTML = `
-                                <input type="checkbox" data-pj-predefined-check data-purpose="Testing" 
-                                    data-test="${test.name}"
-                                    data-name="${p.name}"
-                                    value="${displayLabel}" ${isChecked ? 'checked' : ''}>
-                                <div class="pj-chip-inner">
-                                    <span class="pj-chip-icon"></span>
-                                    <span class="pj-chip-label">${displayLabel}</span>
-                                </div>
-                            `;
-                            paramList.appendChild(label);
-                        });
-                        domainBody.appendChild(testGroup);
-                    });
-
-                    console.log(`[SportConfig] Domain "${domain.name}": ${testsFound} tests, ${paramsFound} params rendered`);
-
-                    if (domainBody.children.length > 0) {
-                        // Open the first domain by default
-                        if (hierarchyContainer.children.length === 0) {
-                            domainGroup.classList.add('is-open');
-                        }
-                        hierarchyContainer.appendChild(domainGroup);
-                    }
-                });
-
-                if (hierarchyContainer.children.length === 0) {
-                    hierarchyContainer.innerHTML = '<div class="pj-note">No parameters found for this tier.</div>';
+                if (!foundAnything) {
+                    var msg = category !== 'All'
+                        ? `No parameters found in category "${category}".`
+                        : `No parameters found for Tier ${tier} in category "${category}".`;
+                    hierarchyContainer.innerHTML = `<div class="pj-empty-state" style="padding: 2rem 0;"><p>${msg}</p></div>`;
                 }
             } catch (err) {
                 console.error('Error loading sport config:', err);
@@ -706,6 +737,14 @@
 
         sportSelector.addEventListener('change', function () {
             loadSportConfig(this.value).then(() => syncCheckboxes());
+        });
+
+        tierSelector.addEventListener('change', function () {
+            loadSportConfig(sportSelector.value).then(() => syncCheckboxes());
+        });
+
+        categorySelector.addEventListener('change', function () {
+            loadSportConfig(sportSelector.value).then(() => syncCheckboxes());
         });
 
         // Predefined Checkbox Click Handler
