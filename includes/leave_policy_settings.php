@@ -133,8 +133,13 @@ if (!function_exists('leave_policy_get_settings')) {
             return $defaults;
         }
 
-        leave_policy_ensure_table($conn);
+        // Optimized: Try to select first, only ensure table if it fails
         $res = $conn->query("SELECT policy_heading, policy_description, annual_entitlement_days, working_days_per_leave_day, entitlement_note, max_carryforward_days, carryforward_note, earned_leave_days, earned_leave_notice_days, restricted_holidays_days, restricted_holidays_note, sick_leave_days, sick_leave_requirement, unpaid_leave_text, unscheduled_note, updated_by FROM leave_policy_settings ORDER BY id ASC LIMIT 1");
+        if (!$res) {
+            leave_policy_ensure_table($conn);
+            $res = $conn->query("SELECT policy_heading, policy_description, annual_entitlement_days, working_days_per_leave_day, entitlement_note, max_carryforward_days, carryforward_note, earned_leave_days, earned_leave_notice_days, restricted_holidays_days, restricted_holidays_note, sick_leave_days, sick_leave_requirement, unpaid_leave_text, unscheduled_note, updated_by FROM leave_policy_settings ORDER BY id ASC LIMIT 1");
+        }
+
         if ($res && ($row = $res->fetch_assoc())) {
             $row['earned_leave_days'] = isset($row['annual_entitlement_days']) ? (float)$row['annual_entitlement_days'] : (float)($row['earned_leave_days'] ?? 12);
             $row['sick_leave_days'] = max(8.0, (float)($row['sick_leave_days'] ?? 8));
@@ -315,37 +320,26 @@ if (!function_exists('leave_policy_sync_earned_leave_balance')) {
         }
         $rhBalance = max(0.0, $restrictedHolidayDays - $rhUsedDays);
 
-        $conn->query("CREATE TABLE IF NOT EXISTS consultant_leave_quotas (
-            user_id INT PRIMARY KEY,
-            el_balance DECIMAL(5,2) DEFAULT 12.00,
-            rh_balance DECIMAL(5,2) DEFAULT 2.00,
-            sl_balance DECIMAL(5,2) DEFAULT 6.00,
-            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-        )");
-        $quotaRhCol = $conn->query("SHOW COLUMNS FROM consultant_leave_quotas LIKE 'rh_balance'");
-        if (!$quotaRhCol || $quotaRhCol->num_rows === 0) {
-            $conn->query("ALTER TABLE consultant_leave_quotas ADD COLUMN rh_balance DECIMAL(5,2) DEFAULT 2.00 AFTER el_balance");
+        // Optimized: Check if user exists in quota table, only ensure schema if query fails
+        $q_existing = $conn->query("SELECT user_id FROM consultant_leave_quotas WHERE user_id = $userId LIMIT 1");
+        if (!$q_existing) {
+            leave_policy_ensure_quota_table($conn);
+            $q_existing = $conn->query("SELECT user_id FROM consultant_leave_quotas WHERE user_id = $userId LIMIT 1");
         }
-        $up = $conn->prepare("SELECT user_id FROM consultant_leave_quotas WHERE user_id = ? LIMIT 1");
-        if ($up) {
-            $up->bind_param('i', $userId);
-            $up->execute();
-            $exists = $up->get_result();
-            $up->close();
-            if ($exists && $exists->num_rows > 0) {
-                $stmt = $conn->prepare("UPDATE consultant_leave_quotas SET el_balance = ?, rh_balance = ?, updated_at = NOW() WHERE user_id = ?");
-                if ($stmt) {
-                    $stmt->bind_param('ddi', $balance, $rhBalance, $userId);
-                    $stmt->execute();
-                    $stmt->close();
-                }
-            } else {
-                $stmt = $conn->prepare("INSERT INTO consultant_leave_quotas (user_id, el_balance, rh_balance, sl_balance) VALUES (?, ?, ?, 6.00)");
-                if ($stmt) {
-                    $stmt->bind_param('idd', $userId, $balance, $rhBalance);
-                    $stmt->execute();
-                    $stmt->close();
-                }
+
+        if ($q_existing && $q_existing->num_rows > 0) {
+            $stmt = $conn->prepare("UPDATE consultant_leave_quotas SET el_balance = ?, rh_balance = ?, updated_at = NOW() WHERE user_id = ?");
+            if ($stmt) {
+                $stmt->bind_param('ddi', $balance, $rhBalance, $userId);
+                $stmt->execute();
+                $stmt->close();
+            }
+        } else {
+            $stmt = $conn->prepare("INSERT INTO consultant_leave_quotas (user_id, el_balance, rh_balance, sl_balance) VALUES (?, ?, ?, 8.00)");
+            if ($stmt) {
+                $stmt->bind_param('idd', $userId, $balance, $rhBalance);
+                $stmt->execute();
+                $stmt->close();
             }
         }
 
@@ -358,5 +352,22 @@ if (!function_exists('leave_policy_sync_earned_leave_balance')) {
             'restricted_holidays_balance' => (float)$rhBalance,
             'role' => $resolvedRole,
         ];
+    }
+}
+
+if (!function_exists('leave_policy_ensure_quota_table')) {
+    function leave_policy_ensure_quota_table($conn) {
+        if (!$conn || $conn->connect_error) return;
+        $conn->query("CREATE TABLE IF NOT EXISTS consultant_leave_quotas (
+            user_id INT PRIMARY KEY,
+            el_balance DECIMAL(5,2) DEFAULT 12.00,
+            rh_balance DECIMAL(5,2) DEFAULT 2.00,
+            sl_balance DECIMAL(5,2) DEFAULT 8.00,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+        )");
+        $quotaRhCol = $conn->query("SHOW COLUMNS FROM consultant_leave_quotas LIKE 'rh_balance'");
+        if (!$quotaRhCol || $quotaRhCol->num_rows === 0) {
+            $conn->query("ALTER TABLE consultant_leave_quotas ADD COLUMN rh_balance DECIMAL(5,2) DEFAULT 2.00 AFTER el_balance");
+        }
     }
 }

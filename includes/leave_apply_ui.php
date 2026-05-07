@@ -66,44 +66,7 @@ if (!$conn_leave_ui->connect_error) {
     }
 
         // Ensure tables exist
-    $conn_leave_ui->query("CREATE TABLE IF NOT EXISTS consultant_leave_quotas (
-        user_id INT PRIMARY KEY,
-        el_balance DECIMAL(5,2) DEFAULT 12.00,
-        rh_balance DECIMAL(5,2) DEFAULT 2.00,
-        sl_balance DECIMAL(5,2) DEFAULT 8.00,
-        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-    )");
-    $quotaRhCol = $conn_leave_ui->query("SHOW COLUMNS FROM consultant_leave_quotas LIKE 'rh_balance'");
-    if (!$quotaRhCol || $quotaRhCol->num_rows === 0) {
-        $conn_leave_ui->query("ALTER TABLE consultant_leave_quotas ADD COLUMN rh_balance DECIMAL(5,2) DEFAULT 2.00 AFTER el_balance");
-    }
-    $conn_leave_ui->query("CREATE TABLE IF NOT EXISTS consultant_leave_applications (
-        id INT AUTO_INCREMENT PRIMARY KEY,
-        user_id INT NOT NULL,
-        role VARCHAR(50) NOT NULL,
-        leave_type ENUM('EL','SL','RH','UPL') NOT NULL,
-        leave_sub_type ENUM('SL','CL') NULL,
-        start_date DATE NOT NULL,
-        end_date DATE NOT NULL,
-        no_of_days INT NULL,
-        reason TEXT NULL,
-        request_leave_from_user_id INT NULL,
-        handover_duties_user_id INT NULL,
-        medical_certificate_path VARCHAR(500) NULL,
-        notice_days INT NULL,
-        status ENUM('pending','approved','rejected') NOT NULL DEFAULT 'pending',
-        reviewed_by INT NULL,
-        reviewed_at DATETIME NULL,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-        KEY idx_user (user_id),
-        KEY idx_dates (start_date, end_date),
-        KEY idx_status (status)
-    )");
-    $subCol = $conn_leave_ui->query("SHOW COLUMNS FROM consultant_leave_applications LIKE 'leave_sub_type'");
-    if (!$subCol || $subCol->num_rows === 0) {
-        $conn_leave_ui->query("ALTER TABLE consultant_leave_applications ADD COLUMN leave_sub_type ENUM('SL','CL') NULL AFTER leave_type");
-    }
+    // Schema initialization moved to dedicated management functions
 
     $saq = $conn_leave_ui->query("SELECT u.id, COALESCE(up.full_name, u.full_name, u.username) AS display_name 
                                   FROM users u 
@@ -151,10 +114,11 @@ if (!$conn_leave_ui->connect_error) {
         if ($staff_table && $staff_table->num_rows > 0) {
             $active_clause = $has_users_active_col ? "u.active = 1 AND " : "";
             $st_all = $conn_leave_ui->prepare("SELECT DISTINCT u.id, COALESCE(up.full_name, u.full_name, u.username) AS display_name
-                                              FROM staff s
-                                              INNER JOIN users u ON u.id = s.user_id
+                                              FROM users u
+                                              LEFT JOIN staff s ON u.id = s.user_id
                                               LEFT JOIN user_profiles up ON up.user_id = u.id
                                               WHERE " . $active_clause . " u.id != ?
+                                              AND (s.user_id IS NOT NULL OR u.role = 'IT Support')
                                               ORDER BY display_name ASC");
             if ($st_all) {
                 $st_all->bind_param('i', $current_user_id);

@@ -40,74 +40,13 @@ $earned_leave_notice_days = max(0, (int)($leave_policy['earned_leave_notice_days
 $restricted_holidays_days = max(0, (float)($leave_policy['restricted_holidays_days'] ?? 2));
 $sick_leave_days = max(8.0, (float)($leave_policy['sick_leave_days'] ?? 8));
 
-// Table: consultant leave applications (CSSB Consultant Leave Policy)
-$conn->query("CREATE TABLE IF NOT EXISTS consultant_leave_applications (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    user_id INT NOT NULL,
-    role VARCHAR(50) NOT NULL,
-    leave_type ENUM('EL','SL','RH','UPL') NOT NULL,
-    leave_sub_type ENUM('SL','CL') NULL,
-    start_date DATE NOT NULL,
-    end_date DATE NOT NULL,
-    reason TEXT NULL,
-    medical_certificate_path VARCHAR(500) NULL,
-    notice_days INT NULL,
-    status ENUM('pending','approved','rejected') NOT NULL DEFAULT 'pending',
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    KEY idx_user (user_id),
-    KEY idx_dates (start_date, end_date),
-    KEY idx_status (status)
-)");
-$c1 = $conn->query("SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'consultant_leave_applications' AND COLUMN_NAME = 'no_of_days'");
-if (!$c1 || $c1->num_rows === 0) $conn->query("ALTER TABLE consultant_leave_applications ADD COLUMN no_of_days INT NULL AFTER end_date");
-$c2 = $conn->query("SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'consultant_leave_applications' AND COLUMN_NAME = 'request_leave_from_user_id'");
-if (!$c2 || $c2->num_rows === 0) $conn->query("ALTER TABLE consultant_leave_applications ADD COLUMN request_leave_from_user_id INT NULL AFTER reason");
-$c3 = $conn->query("SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'consultant_leave_applications' AND COLUMN_NAME = 'handover_duties_user_id'");
-if (!$c3 || $c3->num_rows === 0) $conn->query("ALTER TABLE consultant_leave_applications ADD COLUMN handover_duties_user_id INT NULL AFTER request_leave_from_user_id");
-$c4 = $conn->query("SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'consultant_leave_applications' AND COLUMN_NAME = 'application_mode'");
-if (!$c4 || $c4->num_rows === 0) {
-    $conn->query("ALTER TABLE consultant_leave_applications ADD COLUMN application_mode ENUM('scheduled','unscheduled') NOT NULL DEFAULT 'scheduled' AFTER leave_type");
-}
-$c5 = $conn->query("SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'consultant_leave_applications' AND COLUMN_NAME = 'medical_certificate_path'");
-if (!$c5 || $c5->num_rows === 0) {
-    $conn->query("ALTER TABLE consultant_leave_applications ADD COLUMN medical_certificate_path VARCHAR(500) NULL");
-}
-$c6 = $conn->query("SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'consultant_leave_applications' AND COLUMN_NAME = 'notice_days'");
-if (!$c6 || $c6->num_rows === 0) {
-    $conn->query("ALTER TABLE consultant_leave_applications ADD COLUMN notice_days INT NULL");
-}
-$c7 = $conn->query("SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'consultant_leave_applications' AND COLUMN_NAME = 'application_mode'");
-if (!$c7 || $c7->num_rows === 0) {
-    $conn->query("ALTER TABLE consultant_leave_applications ADD COLUMN application_mode ENUM('scheduled','unscheduled') NOT NULL DEFAULT 'scheduled' AFTER leave_type");
-}
-$c8 = $conn->query("SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'consultant_leave_applications' AND COLUMN_NAME = 'leave_sub_type'");
-if (!$c8 || $c8->num_rows === 0) {
-    $conn->query("ALTER TABLE consultant_leave_applications ADD COLUMN leave_sub_type ENUM('SL','CL') NULL AFTER leave_type");
-}
-$ltCol = $conn->query("SHOW COLUMNS FROM consultant_leave_applications LIKE 'leave_type'");
-if ($ltCol && ($ltRow = $ltCol->fetch_assoc())) {
-    $typeDef = (string)($ltRow['Type'] ?? '');
-    if (strpos($typeDef, "'RH'") === false) {
-        $conn->query("ALTER TABLE consultant_leave_applications MODIFY leave_type ENUM('EL','SL','RH','UPL') NOT NULL");
-    }
-}
-
-// Table: consultant leave quotas
-$conn->query("CREATE TABLE IF NOT EXISTS consultant_leave_quotas (
-    user_id INT PRIMARY KEY,
-    el_balance DECIMAL(5,2) DEFAULT 12.00,
-    rh_balance DECIMAL(5,2) DEFAULT 2.00,
-    sl_balance DECIMAL(5,2) DEFAULT 8.00,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-)");
-$quotaRhCol = $conn->query("SHOW COLUMNS FROM consultant_leave_quotas LIKE 'rh_balance'");
-if (!$quotaRhCol || $quotaRhCol->num_rows === 0) {
-    $conn->query("ALTER TABLE consultant_leave_quotas ADD COLUMN rh_balance DECIMAL(5,2) DEFAULT 2.00 AFTER el_balance");
+// Ensure schema exists (one-time or infrequent)
+if (isset($_GET['ensure_schema'])) {
+    save_leave_application_ensure_schema($conn);
 }
 
 // Initialize quota if not exists and keep EL balance synced to attendance
-$conn->query("INSERT IGNORE INTO consultant_leave_quotas (user_id) VALUES ($user_id)");
+// Schema initialization moved to function; quotas are handled in sync
 
 $attendance_sync = leave_policy_sync_earned_leave_balance($conn, $user_id, $role, $leave_policy);
 
@@ -201,12 +140,24 @@ if ($dept_id <= 0) {
     }
 } else {
     $hoRes = $conn->query(
-        'SELECT id FROM users WHERE id = ' . (int) $handover_duties_user_id
-        . ' AND department_id = ' . (int) $dept_id . ' LIMIT 1'
+        'SELECT id, role, department_id FROM users WHERE id = ' . (int) $handover_duties_user_id . ' LIMIT 1'
     );
-    $ho_ok = $hoRes && $hoRes->num_rows > 0;
+    $hoRow = ($hoRes) ? $hoRes->fetch_assoc() : null;
+    $ho_ok = false;
+    if ($hoRow) {
+        $ho_dept_id = (int)($hoRow['department_id'] ?? 0);
+        $ho_role = (string)($hoRow['role'] ?? '');
+        if ($ho_dept_id === $dept_id && $dept_id > 0) {
+            $ho_ok = true;
+        } elseif ($ho_role === 'IT Support' && ($role === 'Frontdesk' || strpos($role, 'Front') !== false)) {
+            $ho_ok = true;
+        } elseif ($dept_id <= 0) {
+            // Already handled in the if ($dept_id <= 0) block above, but just in case
+            $ho_ok = true;
+        }
+    }
     if (!$ho_ok) {
-        sendJson(['ok' => false, 'message' => 'Selected Handover duties user must belong to your department.']);
+        sendJson(['ok' => false, 'message' => 'Selected Handover duties user must belong to your department or be IT Support.']);
     }
 }
 
@@ -300,3 +251,45 @@ $insErr = $stmt->error;
 $stmt->close();
 $conn->close();
 sendJson(['ok' => false, 'message' => $insErr !== '' ? ('Could not save leave application: ' . $insErr) : 'Could not save leave application.']);
+
+function save_leave_application_ensure_schema($conn) {
+    $conn->query("CREATE TABLE IF NOT EXISTS consultant_leave_applications (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        user_id INT NOT NULL,
+        role VARCHAR(50) NOT NULL,
+        leave_type ENUM('EL','SL','RH','UPL') NOT NULL,
+        leave_sub_type ENUM('SL','CL') NULL,
+        start_date DATE NOT NULL,
+        end_date DATE NOT NULL,
+        reason TEXT NULL,
+        medical_certificate_path VARCHAR(500) NULL,
+        notice_days INT NULL,
+        status ENUM('pending','approved','rejected') NOT NULL DEFAULT 'pending',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        KEY idx_user (user_id),
+        KEY idx_dates (start_date, end_date),
+        KEY idx_status (status)
+    )");
+    $cols = [
+        'no_of_days' => "ALTER TABLE consultant_leave_applications ADD COLUMN no_of_days INT NULL AFTER end_date",
+        'request_leave_from_user_id' => "ALTER TABLE consultant_leave_applications ADD COLUMN request_leave_from_user_id INT NULL AFTER reason",
+        'handover_duties_user_id' => "ALTER TABLE consultant_leave_applications ADD COLUMN handover_duties_user_id INT NULL AFTER request_leave_from_user_id",
+        'application_mode' => "ALTER TABLE consultant_leave_applications ADD COLUMN application_mode ENUM('scheduled','unscheduled') NOT NULL DEFAULT 'scheduled' AFTER leave_type",
+        'medical_certificate_path' => "ALTER TABLE consultant_leave_applications ADD COLUMN medical_certificate_path VARCHAR(500) NULL",
+        'notice_days' => "ALTER TABLE consultant_leave_applications ADD COLUMN notice_days INT NULL",
+        'leave_sub_type' => "ALTER TABLE consultant_leave_applications ADD COLUMN leave_sub_type ENUM('SL','CL') NULL AFTER leave_type"
+    ];
+    foreach ($cols as $col => $sql) {
+        $c = $conn->query("SHOW COLUMNS FROM consultant_leave_applications LIKE '$col'");
+        if (!$c || $c->num_rows === 0) $conn->query($sql);
+    }
+    $ltCol = $conn->query("SHOW COLUMNS FROM consultant_leave_applications LIKE 'leave_type'");
+    if ($ltCol && ($ltRow = $ltCol->fetch_assoc())) {
+        $typeDef = (string)($ltRow['Type'] ?? '');
+        if (strpos($typeDef, "'RH'") === false) {
+            $conn->query("ALTER TABLE consultant_leave_applications MODIFY leave_type ENUM('EL','SL','RH','UPL') NOT NULL");
+        }
+    }
+    leave_policy_ensure_quota_table($conn);
+}
