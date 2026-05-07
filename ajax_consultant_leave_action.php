@@ -8,10 +8,23 @@ if (!isset($_SESSION['is_logged_in']) || !in_array(rbac_session_effective_role()
     exit;
 }
 
-$raw = file_get_contents('php://input');
-$data = json_decode($raw ?: '[]', true);
-if (!is_array($data)) {
-    echo json_encode(['ok' => false, 'message' => 'Invalid JSON']);
+$data = [];
+if (!empty($_POST)) {
+    $data = $_POST;
+} else {
+    $raw = file_get_contents('php://input');
+    $json = json_decode($raw ?: '[]', true);
+    if (is_array($json)) {
+        $data = $json;
+    } elseif (is_string($raw) && trim($raw) !== '') {
+        parse_str($raw, $parsed);
+        if (is_array($parsed) && !empty($parsed)) {
+            $data = $parsed;
+        }
+    }
+}
+if (!is_array($data) || empty($data)) {
+    echo json_encode(['ok' => false, 'message' => 'Invalid request payload']);
     exit;
 }
 
