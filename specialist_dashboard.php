@@ -866,14 +866,13 @@ foreach ($appointments_kpi_list as $item) {
 $allotted_count = count($today_queue_list);
 $appointments_kpi_count = $upcoming_future_count;
 
-// Recalculate badge counts to reflect only Today's Queue for regular specialists
-if (!$is_hod) {
-    // For non-HODs, the badge is just the count of Today's Queue
-    $specialist_role_badge_count = $allotted_count;
-} else {
-    // For HODs, include the full raw count plus HOD tasks
-    $specialist_role_badge_count = $allotted_count_raw + $dept_allocated_count + $appointment_requests_count;
-}
+require_once __DIR__ . '/includes/specialist_queue_ack_meta.php';
+require_once __DIR__ . '/includes/dashboard_notification_ack.php';
+$specialist_today_queue_sig = specialist_queue_sig_from_today_list($today_queue_list);
+$specialist_queue_ack_row = dashboard_notification_ack_get($conn, (int) $user_id, 'specialist_today_queue');
+$specialist_queue_ack_sig = is_array($specialist_queue_ack_row) ? (string) ($specialist_queue_ack_row['sig'] ?? '') : '';
+// Badge matches Today's Queue count only; cleared after viewing Specialist tab until the queue fingerprint changes
+$specialist_role_badge_count = ($allotted_count > 0 && $specialist_today_queue_sig !== $specialist_queue_ack_sig) ? $allotted_count : 0;
 
 // Re-sort Today's Queue by time ASC (primary focus)
 usort($today_queue_list, function ($a, $b) {
@@ -1776,6 +1775,9 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                 <!-- Tab 1: Specialist (default) -->
                 <div id="content-specialist"
                     class="role-content<?php echo $initial_workspace_role === 'specialist' ? '' : ' hidden'; ?>">
+                    <input type="hidden" id="specialistQueueAckSig"
+                        value="<?php echo htmlspecialchars($specialist_today_queue_sig, ENT_QUOTES, 'UTF-8'); ?>">
+                    <input type="hidden" id="specialistQueueAckCnt" value="<?php echo (int) $allotted_count; ?>">
                     <a href="specialist_attendance.php"
                         class="block mb-6 p-4 bg-[#005af5]/10 border border-[#005af5]/50 rounded-xl text-[#005af5] hover:bg-green-900/30 transition">
                         <span class="font-medium">📋 My Attendance</span> — Mark start of day (In Office / Out of Office)
@@ -1828,8 +1830,8 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                         <button type="button" id="patientTabAllotted"
                             class="patient-list-tab flex-1 sm:flex-none px-4 py-2.5 rounded-xl font-bold transition flex items-center justify-center gap-2 bg-[#005af5]/10 border border-[#005af5]/20 text-[#005af5] shadow-sm"
                             data-list="allotted">My Clients <span id="badge-subtab-allotted"
-                                class="glass-badge<?php echo $allotted_count > 0 ? '' : ' hidden'; ?>">🔴
-                                <?php echo min($allotted_count, 99); ?></span></button>
+                                class="glass-badge<?php echo $specialist_role_badge_count > 0 ? '' : ' hidden'; ?>">🔴
+                                <?php echo min($specialist_role_badge_count, 99); ?></span></button>
                         <?php if ($can_people_dept): ?>
                             <button type="button" id="patientTabDept"
                                 class="patient-list-tab flex-1 sm:flex-none px-4 py-2.5 rounded-xl font-bold transition flex items-center justify-center gap-2 text-slate-500 hover:text-[#005af5] hover:bg-white"
@@ -2532,6 +2534,26 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
             var activeClasses = ['bg-[#005af5]/10', 'border', 'border-b-0', 'border-[#005af5]/20', 'text-[#005af5]', 'shadow-sm', 'font-semibold'];
             var inactiveClasses = ['text-slate-500', 'hover:text-[#005af5]', 'hover:bg-white'];
 
+            function ackSpecialistQueueIfApplicable() {
+                var sigEl = document.getElementById('specialistQueueAckSig');
+                var cntEl = document.getElementById('specialistQueueAckCnt');
+                if (!sigEl || !cntEl) return;
+                var fd = new URLSearchParams();
+                fd.set('context', 'specialist_today_queue');
+                fd.set('sig', sigEl.value || '');
+                fd.set('cnt', cntEl.value || '0');
+                fetch('api_ack_dashboard_notifications.php', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                    body: fd.toString()
+                }).then(function (r) { return r.json(); }).then(function (d) {
+                    if (d && d.ok && typeof window.clearSpecialistQueueBadgeUI === 'function') {
+                        window.clearSpecialistQueueBadgeUI();
+                    }
+                }).catch(function () {});
+            }
+
             function setTabActive(tab, isActive) {
                 if (!tab) return;
                 if (isActive) {
@@ -2567,6 +2589,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                     if (contentSpecialist) contentSpecialist.classList.remove('hidden');
                     if (navSpecialist) navSpecialist.classList.remove('hidden');
                     setTabActive(tabSpecialist, true);
+                    ackSpecialistQueueIfApplicable();
                 } else if (role === 'mentor') {
                     // Mentor role is now handled by specialist_interns.php
                     setTabActive(tabMentor, true);
@@ -2657,6 +2680,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                 todayKpiCard.addEventListener('click', function () {
                     switchPatientTab(patientTabAllotted, patientListAllotted);
                     patientTabAllotted.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    ackSpecialistQueueIfApplicable();
                 });
             }
             var apptKpiCard = document.getElementById('appointmentsKpiCard');
@@ -3916,23 +3940,40 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                 }
             }
 
+            var isProjectModulePage = <?php echo $is_project_module_page ? 'true' : 'false'; ?>;
+            window.__specialistQueueBadgeInitial = <?php echo $is_project_module_page ? '0' : (int) $specialist_role_badge_count; ?>;
+            window.__lastCounsellorPollCount = 0;
+
+            window.applySpecialistWorkspaceBadges = function (counsellorCount) {
+                var spec = window.__specialistQueueBadgeInitial || 0;
+                var c = counsellorCount || 0;
+                window.__lastCounsellorPollCount = c;
+                setBadge(document.getElementById('badge-tab-specialist'), spec);
+                setBadge(document.getElementById('badge-subtab-allotted'), spec);
+                setBadge(document.getElementById('badge-sidebar-workspace'), spec + c);
+            };
+
+            window.clearSpecialistQueueBadgeUI = function () {
+                window.__specialistQueueBadgeInitial = 0;
+                window.applySpecialistWorkspaceBadges(window.__lastCounsellorPollCount || 0);
+            };
+
             function updateAllocationBadges() {
                 fetch('ajax_get_allocation_counts.php', { credentials: 'same-origin' })
                     .then(function (r) { return r.json(); })
                     .then(function (d) {
-                        setBadge(document.getElementById('badge-tab-specialist'), d.specialist_total || 0);
+                        window.applySpecialistWorkspaceBadges(d.counsellor || 0);
                         setBadge(document.getElementById('badge-tab-counsellor'), d.counsellor || 0);
-                        setBadge(document.getElementById('badge-sidebar-workspace'), d.workspace_total || 0);
-                        setBadge(document.getElementById('badge-subtab-allotted'), d.specialist_allotted || 0);
                         setBadge(document.getElementById('badge-subtab-dept'), d.specialist_department || 0);
                         setBadge(document.getElementById('badge-subtab-appt'), d.specialist_requests || 0);
                     })
                     .catch(function () { /* silently fail — don't break the UI */ });
             }
 
-            // Run on load, then every 30 seconds
-            updateAllocationBadges();
-            setInterval(updateAllocationBadges, 30000);
+            if (!isProjectModulePage) {
+                updateAllocationBadges();
+                setInterval(updateAllocationBadges, 30000);
+            }
         })();
     </script>
 

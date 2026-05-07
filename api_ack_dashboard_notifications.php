@@ -150,5 +150,24 @@ if ($context === 'centre_head_promo') {
     exit;
 }
 
+if ($context === 'specialist_today_queue') {
+    if (!function_exists('rbac_user_is_specialist_equivalent') || !rbac_user_is_specialist_equivalent()) {
+        $conn->close();
+        echo json_encode(['ok' => false, 'error' => 'Forbidden']);
+        exit;
+    }
+    require_once __DIR__ . '/includes/dashboard_notification_ack.php';
+    $sig = isset($_POST['sig']) ? trim((string) $_POST['sig']) : '';
+    if (!preg_match('/^[a-f0-9]{32}$/i', $sig)) {
+        $conn->close();
+        echo json_encode(['ok' => false, 'error' => 'Invalid sig']);
+        exit;
+    }
+    dashboard_notification_ack_save($conn, $user_id, 'specialist_today_queue', ['sig' => $sig]);
+    $conn->close();
+    echo json_encode(['ok' => true]);
+    exit;
+}
+
 $conn->close();
 echo json_encode(['ok' => false, 'error' => 'Unknown context']);
