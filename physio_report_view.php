@@ -29,6 +29,7 @@ if ($conn->connect_error) {
 }
 $conn->set_charset('utf8mb4');
 report_edit_ensure_tables($conn);
+report_edit_physio_ensure_specialist_free_edit_column($conn);
 dept_session_ensure_report_department_column($conn, 'physio_session_reports');
 
 $can_edit_report = false;
@@ -212,7 +213,10 @@ if ($athlete_mode) {
     }
 
     $ctx_type = 'physio_session_report';
-    $can_edit_report = $is_report_owner && report_edit_has_active_grant($conn, $user_id, $ctx_type, $report_id);
+    $has_edit_grant = report_edit_has_active_grant($conn, $user_id, $ctx_type, $report_id);
+    $specialist_free_edit_used = (int) ($report['specialist_free_edit_used'] ?? 0);
+    // First save after opening the report view: owner may edit once without IT; after that, grant required.
+    $can_edit_report = $is_report_owner && ($has_edit_grant || $specialist_free_edit_used === 0);
     $pending_edit_request = report_edit_has_pending_request($conn, $user_id, $ctx_type, $report_id);
     $show_request_edit_access = $is_report_owner && !$can_edit_report && !$pending_edit_request;
 

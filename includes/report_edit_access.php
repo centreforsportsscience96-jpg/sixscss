@@ -38,6 +38,24 @@ function report_edit_ensure_tables(mysqli $conn): void
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 }
 
+/** One self-service edit per row for the owning specialist; further edits need IT grant. */
+function report_edit_ensure_specialist_free_edit_column(mysqli $conn, string $table): void
+{
+    $tableEsc = $conn->real_escape_string($table);
+    $check = $conn->query("SHOW COLUMNS FROM `{$tableEsc}` LIKE 'specialist_free_edit_used'");
+    if (!$check || $check->num_rows === 0) {
+        $conn->query(
+            "ALTER TABLE `{$tableEsc}` ADD COLUMN specialist_free_edit_used TINYINT(1) NOT NULL DEFAULT 0"
+        );
+    }
+}
+
+/** Backwards-compatible alias used by physio_report_view.php / save_physio_report_edit.php */
+function report_edit_physio_ensure_specialist_free_edit_column(mysqli $conn): void
+{
+    report_edit_ensure_specialist_free_edit_column($conn, 'physio_session_reports');
+}
+
 function report_edit_notify_user(mysqli $conn, int $recipient_user_id, string $subject, string $body, int $sender_user_id): bool
 {
     $conn->query("CREATE TABLE IF NOT EXISTS system_messages (

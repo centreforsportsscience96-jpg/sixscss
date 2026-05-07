@@ -120,15 +120,16 @@ $conn->query("CREATE TABLE IF NOT EXISTS psychology_session_reports (
     INDEX idx_psych_specialist (specialist_id),
     INDEX idx_psych_created (created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+report_edit_ensure_specialist_free_edit_column($conn, 'psychology_session_reports');
 
 $history = [];
 $latest_payload = null;
 $selected_report = null;
 if ($is_hod_of_dept) {
-    $hq = $conn->prepare("SELECT id, specialist_id, department_id, appointment_id, report_payload, created_at FROM psychology_session_reports WHERE athlete_id = ? ORDER BY created_at DESC");
+    $hq = $conn->prepare("SELECT id, specialist_id, department_id, appointment_id, report_payload, created_at, specialist_free_edit_used FROM psychology_session_reports WHERE athlete_id = ? ORDER BY created_at DESC");
     $hq->bind_param("i", $registration_id);
 } else {
-    $hq = $conn->prepare("SELECT id, specialist_id, department_id, appointment_id, report_payload, created_at FROM psychology_session_reports WHERE athlete_id = ? AND specialist_id = ? ORDER BY created_at DESC");
+    $hq = $conn->prepare("SELECT id, specialist_id, department_id, appointment_id, report_payload, created_at, specialist_free_edit_used FROM psychology_session_reports WHERE athlete_id = ? AND specialist_id = ? ORDER BY created_at DESC");
     $hq->bind_param("ii", $registration_id, $staff_id);
 }
 $hq->execute();
@@ -155,6 +156,7 @@ while ($hr && ($row = $hr->fetch_assoc())) {
             'specialist_id' => (int)($row['specialist_id'] ?? 0),
             'created_at' => (string)$row['created_at'],
             'payload' => $p,
+            'specialist_free_edit_used' => (int)($row['specialist_free_edit_used'] ?? 0),
         ];
     }
     $history[] = [
@@ -182,9 +184,12 @@ $show_request_edit_access = false;
 if ($selected_report !== null) {
     $ctx_type = 'psychology_report';
     $ctx_id = (int)$selected_report['id'];
-    $can_edit_selected = ((int)($selected_report['specialist_id'] ?? 0) === $staff_id) && report_edit_has_active_grant($conn, $user_id, $ctx_type, $ctx_id);
+    $is_psych_report_owner = ((int)($selected_report['specialist_id'] ?? 0) === $staff_id);
+    $psych_has_grant = report_edit_has_active_grant($conn, $user_id, $ctx_type, $ctx_id);
+    $psych_free_used = (int) ($selected_report['specialist_free_edit_used'] ?? 0);
+    $can_edit_selected = $is_psych_report_owner && ($psych_has_grant || $psych_free_used === 0);
     $pending_edit_request = report_edit_has_pending_request($conn, $user_id, $ctx_type, $ctx_id);
-    $show_request_edit_access = ((int)($selected_report['specialist_id'] ?? 0) === $staff_id) && !$can_edit_selected && !$pending_edit_request;
+    $show_request_edit_access = $is_psych_report_owner && !$can_edit_selected && !$pending_edit_request;
 }
 $conn->close();
 

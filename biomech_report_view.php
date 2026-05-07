@@ -91,7 +91,10 @@ if (!is_array($tech_j)) $tech_j = [];
 
 $report_ctx_biomech = 'biomech_case';
 report_edit_ensure_tables($conn);
-$can_edit_report = $is_case_owner && ($report !== null) && report_edit_has_active_grant($conn, $user_id, $report_ctx_biomech, $case_id);
+report_edit_ensure_specialist_free_edit_column($conn, 'biomech_cases');
+$biomech_free_used = (int) ($case['specialist_free_edit_used'] ?? 0);
+$has_edit_grant_biomech = report_edit_has_active_grant($conn, $user_id, $report_ctx_biomech, $case_id);
+$can_edit_report = $is_case_owner && ($report !== null) && ($has_edit_grant_biomech || $biomech_free_used === 0);
 $pending_edit_request = ($report !== null) && report_edit_has_pending_request($conn, $user_id, $report_ctx_biomech, $case_id);
 $show_request_edit_access = $is_case_owner && ($report !== null) && !$can_edit_report && !$pending_edit_request;
 
