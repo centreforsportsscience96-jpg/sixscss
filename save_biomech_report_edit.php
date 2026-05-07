@@ -23,6 +23,7 @@ if ($conn->connect_error) {
 $conn->set_charset('utf8mb4');
 biomech_ensure_tables($conn);
 report_edit_ensure_tables($conn);
+report_edit_ensure_specialist_free_edit_column($conn, 'biomech_cases');
 
 $spec = biomech_resolve_specialist($conn, $user_id);
 if (!$spec) {
@@ -39,7 +40,7 @@ if (strpos($dept, 'biomech') === false) {
     exit;
 }
 
-$c = $conn->prepare('SELECT id, athlete_id FROM biomech_cases WHERE id = ? AND specialist_id = ? LIMIT 1');
+$c = $conn->prepare('SELECT id, athlete_id, specialist_free_edit_used FROM biomech_cases WHERE id = ? AND specialist_id = ? LIMIT 1');
 $c->bind_param('ii', $case_id, $staff_id);
 $c->execute();
 $case = $c->get_result()->fetch_assoc();
@@ -50,7 +51,9 @@ if (!$case) {
     exit;
 }
 
-if (!report_edit_has_active_grant($conn, $user_id, 'biomech_case', $case_id)) {
+$biomech_has_grant = report_edit_has_active_grant($conn, $user_id, 'biomech_case', $case_id);
+$biomech_free_used = (int) ($case['specialist_free_edit_used'] ?? 0);
+if (!$biomech_has_grant && $biomech_free_used !== 0) {
     $conn->close();
     header('Location: biomech_report_view.php?case_id=' . $case_id);
     exit;
@@ -89,7 +92,10 @@ if ($rid > 0) {
     $up->close();
 }
 
-report_edit_consume_grant($conn, $user_id, 'biomech_case', $case_id);
+$conn->query('UPDATE biomech_cases SET specialist_free_edit_used = 1 WHERE id = ' . (int) $case_id);
+if ($biomech_has_grant) {
+    report_edit_consume_grant($conn, $user_id, 'biomech_case', $case_id);
+}
 $conn->close();
 
 header('Location: biomech_report_view.php?case_id=' . $case_id);

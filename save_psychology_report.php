@@ -38,6 +38,7 @@ if ($conn->connect_error) {
 $conn->set_charset('utf8mb4');
 require_once __DIR__ . '/includes/report_edit_access.php';
 report_edit_ensure_tables($conn);
+report_edit_ensure_specialist_free_edit_column($conn, 'psychology_session_reports');
 dept_session_ensure_report_department_column($conn, 'psychology_session_reports');
 
 $st = $conn->prepare("
@@ -142,7 +143,7 @@ $conn->query("CREATE TABLE IF NOT EXISTS psychology_session_reports (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
 if ($edit_report_id > 0) {
-    $chk = $conn->prepare("SELECT id, athlete_id, specialist_id, appointment_id, department_id FROM psychology_session_reports WHERE id = ? LIMIT 1");
+    $chk = $conn->prepare("SELECT id, athlete_id, specialist_id, appointment_id, department_id, specialist_free_edit_used FROM psychology_session_reports WHERE id = ? LIMIT 1");
     if (!$chk) {
         $conn->close();
         psych_json(['ok' => false, 'message' => 'Could not verify report.']);
@@ -174,11 +175,13 @@ if ($edit_report_id > 0) {
         $conn->close();
         psych_json(['ok' => false, 'message' => 'This report does not belong to a Psychology session.']);
     }
-    if (!report_edit_has_active_grant($conn, $user_id, 'psychology_report', $edit_report_id)) {
+    $psych_has_grant = report_edit_has_active_grant($conn, $user_id, 'psychology_report', $edit_report_id);
+    $psych_free_used = (int) ($existing['specialist_free_edit_used'] ?? 0);
+    if (!$psych_has_grant && $psych_free_used !== 0) {
         $conn->close();
         psych_json(['ok' => false, 'message' => 'Edit access is required to update this report.']);
     }
-    $up = $conn->prepare("UPDATE psychology_session_reports SET report_payload = ? WHERE id = ?");
+    $up = $conn->prepare("UPDATE psychology_session_reports SET report_payload = ?, specialist_free_edit_used = 1 WHERE id = ?");
     if (!$up) {
         $conn->close();
         psych_json(['ok' => false, 'message' => 'Update failed.']);
@@ -186,7 +189,7 @@ if ($edit_report_id > 0) {
     $up->bind_param("si", $payload_json, $edit_report_id);
     $ok = $up->execute();
     $up->close();
-    if ($ok) {
+    if ($ok && $psych_has_grant) {
         report_edit_consume_grant($conn, $user_id, 'psychology_report', $edit_report_id);
     }
 } else {

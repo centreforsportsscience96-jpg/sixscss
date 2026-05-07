@@ -24,6 +24,7 @@ if ($conn->connect_error) {
 }
 $conn->set_charset('utf8mb4');
 report_edit_ensure_tables($conn);
+report_edit_ensure_specialist_free_edit_column($conn, 'snc_session_reports');
 dept_session_ensure_report_department_column($conn, 'snc_session_reports');
 
 $st = $conn->prepare("
@@ -54,7 +55,7 @@ foreach (dept_session_get_staff_mapped_departments($conn, $staff_id) as $mapped_
 }
 $is_snc_profile = $is_snc_profile || dept_session_kind_matches_name('snc', $dept);
 
-$rq = $conn->prepare('SELECT id, specialist_id, athlete_id, appointment_id, department_id FROM snc_session_reports WHERE id = ? LIMIT 1');
+$rq = $conn->prepare('SELECT id, specialist_id, athlete_id, appointment_id, department_id, specialist_free_edit_used FROM snc_session_reports WHERE id = ? LIMIT 1');
 $rq->bind_param('i', $report_id);
 $rq->execute();
 $row = $rq->get_result()->fetch_assoc();
@@ -87,7 +88,9 @@ if ($report_department_name !== '' && !dept_session_kind_matches_name('snc', $re
     exit;
 }
 
-if (!report_edit_has_active_grant($conn, $user_id, 'snc_session_report', $report_id)) {
+$snc_has_grant = report_edit_has_active_grant($conn, $user_id, 'snc_session_report', $report_id);
+$snc_free_used = (int) ($row['specialist_free_edit_used'] ?? 0);
+if (!$snc_has_grant && $snc_free_used !== 0) {
     $conn->close();
     header('Location: snc_report_view.php?report_id=' . $report_id);
     exit;
@@ -177,7 +180,7 @@ $up = $conn->prepare('
     UPDATE snc_session_reports SET
         training_type = ?, duration_mins = ?, intensity = ?, session_rpe = ?, session_load = ?,
         performance_metrics = ?, sleep_quality = ?, fatigue_level = ?, muscle_soreness = ?,
-        coach_notes = ?, report_payload = ?
+        coach_notes = ?, report_payload = ?, specialist_free_edit_used = 1
     WHERE id = ?
 ');
 $up->bind_param(
@@ -203,7 +206,9 @@ if (!$up->execute()) {
 }
 $up->close();
 
-report_edit_consume_grant($conn, $user_id, 'snc_session_report', $report_id);
+if ($snc_has_grant) {
+    report_edit_consume_grant($conn, $user_id, 'snc_session_report', $report_id);
+}
 $conn->close();
 
 header('Location: snc_report_view.php?report_id=' . $report_id);

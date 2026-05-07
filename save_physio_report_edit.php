@@ -34,6 +34,7 @@ if ($conn->connect_error) {
 }
 $conn->set_charset('utf8mb4');
 report_edit_ensure_tables($conn);
+report_edit_physio_ensure_specialist_free_edit_column($conn);
 dept_session_ensure_report_department_column($conn, 'physio_session_reports');
 
 function physio_edit_ensure_report_columns(mysqli $conn): void
@@ -137,8 +138,9 @@ if (!$physio_mapped && !dept_session_kind_matches_name('physio', (string) ($spec
 $select_rom = !empty($report_cols['rom_data']) ? 'pr.rom_data' : "'' AS rom_data";
 $select_mmt = !empty($report_cols['mmt_data']) ? 'pr.mmt_data' : "'' AS mmt_data";
 $select_department = !empty($report_cols['department_id']) ? 'pr.department_id' : '0 AS department_id';
+$select_free_used = !empty($report_cols['specialist_free_edit_used']) ? 'pr.specialist_free_edit_used' : '0 AS specialist_free_edit_used';
 $rq = $conn->prepare("
-    SELECT pr.id, pr.case_id, pr.report_status, pr.appointment_id, {$select_department}, {$select_rom}, {$select_mmt}, pc.athlete_id, pc.specialist_id
+    SELECT pr.id, pr.case_id, pr.report_status, pr.appointment_id, {$select_department}, {$select_rom}, {$select_mmt}, {$select_free_used}, pc.athlete_id, pc.specialist_id
     FROM physio_session_reports pr
     INNER JOIN physio_cases pc ON pc.id = pr.case_id
     WHERE pr.id = ?
@@ -182,7 +184,9 @@ if ($report_department_name !== '' && !dept_session_kind_matches_name('physio', 
     exit;
 }
 
-if (!report_edit_has_active_grant($conn, $user_id, 'physio_session_report', $report_id)) {
+$has_edit_grant = report_edit_has_active_grant($conn, $user_id, 'physio_session_report', $report_id);
+$specialist_free_edit_used = (int) ($report['specialist_free_edit_used'] ?? 0);
+if (!$has_edit_grant && $specialist_free_edit_used !== 0) {
     $conn->close();
     header('Location: physio_report_view.php?report_id=' . $report_id);
     exit;
@@ -287,6 +291,9 @@ foreach ($field_values as $col => $meta) {
     $types .= $meta[1];
     $values[] = $meta[0];
 }
+if (!empty($report_cols['specialist_free_edit_used'])) {
+    $set_parts[] = '`specialist_free_edit_used` = 1';
+}
 if (empty($set_parts)) {
     $conn->close();
     header('Location: physio_report_view.php?report_id=' . $report_id . '&edit_error=no_columns');
@@ -316,7 +323,9 @@ if (!$up->execute()) {
 }
 $up->close();
 
-report_edit_consume_grant($conn, $user_id, 'physio_session_report', $report_id);
+if ($has_edit_grant) {
+    report_edit_consume_grant($conn, $user_id, 'physio_session_report', $report_id);
+}
 $conn->close();
 
 header('Location: physio_report_view.php?report_id=' . $report_id);

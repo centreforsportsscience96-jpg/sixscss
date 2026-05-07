@@ -30,6 +30,7 @@ if ($conn->connect_error) {
 }
 $conn->set_charset('utf8mb4');
 report_edit_ensure_tables($conn);
+report_edit_ensure_specialist_free_edit_column($conn, 'snc_session_reports');
 dept_session_ensure_report_department_column($conn, 'snc_session_reports');
 
 // Ensure snc_session_reports table exists and has all required columns
@@ -253,7 +254,9 @@ if ($athlete_mode) {
 
     $athlete_id = (int) ($report['athlete_id'] ?? 0);
     $ctx_type = 'snc_session_report';
-    $can_edit_report = $is_report_owner && report_edit_has_active_grant($conn, $user_id, $ctx_type, $report_id);
+    $has_edit_grant_snc = report_edit_has_active_grant($conn, $user_id, $ctx_type, $report_id);
+    $snc_free_used = (int) ($report['specialist_free_edit_used'] ?? 0);
+    $can_edit_report = $is_report_owner && ($has_edit_grant_snc || $snc_free_used === 0);
     $pending_edit_request = report_edit_has_pending_request($conn, $user_id, $ctx_type, $report_id);
     $show_request_edit_access = $is_report_owner && !$can_edit_report && !$pending_edit_request;
     $back_url = 'snc_session_report.php?registration_id=' . $athlete_id . '&source=' . urlencode($source);
