@@ -45,10 +45,9 @@ if (isset($_GET['ensure_schema'])) {
     save_leave_application_ensure_schema($conn);
 }
 
-// Initialize quota if not exists and keep EL balance synced to attendance
-// Schema initialization moved to function; quotas are handled in sync
-
-$attendance_sync = leave_policy_sync_earned_leave_balance($conn, $user_id, $role, $leave_policy);
+// Initialize quota if not exists; keep EL/RH balance synced only when needed
+leave_policy_ensure_quota_table($conn);
+$conn->query("INSERT IGNORE INTO consultant_leave_quotas (user_id) VALUES ($user_id)");
 
 $leave_type = strtoupper(trim($_POST['leave_type'] ?? ''));
 if (!in_array($leave_type, ['EL', 'SL', 'RH', 'UPL'], true)) {
@@ -170,6 +169,10 @@ if ($leave_type === 'EL') {
     if ($notice_days < $earned_leave_notice_days) {
         $final_leave_type = 'UPL';
     }
+}
+
+if ($leave_type === 'EL' || $leave_type === 'RH') {
+    leave_policy_sync_earned_leave_balance($conn, $user_id, $role, $leave_policy);
 }
 
 // Sync SL/CL remaining balance with policy value for the current year
