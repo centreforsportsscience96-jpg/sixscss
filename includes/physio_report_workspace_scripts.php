@@ -388,28 +388,27 @@ unset($_physio_ex_lib);
         const data = {};
         data.report_date = document.getElementById('report-date-input')?.value || '';
         
-        // 1. Subjective
+        // 1. History
         data.chief_complaints = [];
         document.querySelectorAll('#chief-complaints-container input').forEach(inp => {
             if (inp.value.trim()) data.chief_complaints.push(inp.value.trim());
         });
-        const hopiTextarea = document.querySelector('#section-subjective textarea');
-        data.hopi = hopiTextarea ? hopiTextarea.value.trim() : '';
+        data.hopi = document.getElementById('physio-hopi')?.value.trim() || '';
+        data.past_medical_history = document.getElementById('physio-past-medical-history')?.value.trim() || '';
+        data.past_surgical_history = document.getElementById('physio-past-surgical-history')?.value.trim() || '';
+        data.relevant_history = document.getElementById('physio-relevant-history')?.value.trim() || '';
+        data.ongoing_medications = document.getElementById('physio-ongoing-medications')?.value.trim() || '';
+        data.history_document_path = document.getElementById('physio-history-document-path')?.value.trim() || '';
         data.referred_by = document.getElementById('physio-referred-by')?.value.trim() || '';
 
         // 2. Pain
-        data.pain_location = document.querySelector('#section-pain input[placeholder*="location"]')?.value.trim() || '';
+        // pain_location kept for backward compatibility: computed from pain map selections.
+        data.pain_location = '';
         data.vas_score = parseInt(document.getElementById('vas-slider')?.value || '0');
-        data.pain_type = document.querySelector('#section-pain select')?.value || '';
-        const painTextareas = document.querySelectorAll('#section-pain textarea');
-        data.aggravating_factors = painTextareas[0]?.value.trim() || '';
-        data.relieving_factors = painTextareas[1]?.value.trim() || '';
-
-        // 3. Medical
-        const medTextareas = document.querySelectorAll('#section-medical textarea');
-        data.past_medical_history = medTextareas[0]?.value.trim() || '';
-        data.past_surgical_history = medTextareas[1]?.value.trim() || '';
-        data.relevant_history = medTextareas[2]?.value.trim() || '';
+        data.pain_type = document.getElementById('physio-pain-type')?.value || '';
+        data.aggravating_factors = document.getElementById('physio-aggravating-factors')?.value.trim() || '';
+        data.relieving_factors = document.getElementById('physio-relieving-factors')?.value.trim() || '';
+        data.interactive_pain_map_data = (typeof window.__physioGetPainMapData === 'function') ? window.__physioGetPainMapData() : {};
 
         // 4. Observation
         data.local_observation = [];
@@ -429,7 +428,78 @@ unset($_physio_ex_lib);
         data.temperature = palpationInputs[palpationInputs.length - 2]?.value.trim() || '';
         data.edema = palpationInputs[palpationInputs.length - 1]?.value.trim() || '';
 
-        // 6. On Examination
+        // 6. Neuro Assessment
+        data.neuro_reflexes = (function () {
+            function pickRadio(name) {
+                const el = document.querySelector('input[name="' + name + '"]:checked');
+                return el ? el.value : '';
+            }
+            return {
+                BTR: { R: pickRadio('neuro_btr_r'), L: pickRadio('neuro_btr_l'), comments: document.getElementById('neuro_btr_c')?.value.trim() || '' },
+                TTR: { R: pickRadio('neuro_ttr_r'), L: pickRadio('neuro_ttr_l'), comments: document.getElementById('neuro_ttr_c')?.value.trim() || '' },
+                KTR: { R: pickRadio('neuro_ktr_r'), L: pickRadio('neuro_ktr_l'), comments: document.getElementById('neuro_ktr_c')?.value.trim() || '' },
+                ATR: { R: pickRadio('neuro_atr_r'), L: pickRadio('neuro_atr_l'), comments: document.getElementById('neuro_atr_c')?.value.trim() || '' },
+                Babinsky: {
+                    R: document.getElementById('neuro_babinsky_r')?.value.trim() || '',
+                    L: document.getElementById('neuro_babinsky_l')?.value.trim() || '',
+                    comments: document.getElementById('neuro_babinsky_c')?.value.trim() || ''
+                }
+            };
+        })();
+
+        data.neuro_dynamics = (function () {
+            const tests = ['slr', 'slump', 'pkb', 'ulnt1', 'ulnt2', 'ulnt3'];
+            const out = {};
+            tests.forEach(t => {
+                out[t.toUpperCase()] = {
+                    R: document.getElementById('neurodyn_' + t + '_r')?.value.trim() || '',
+                    L: document.getElementById('neurodyn_' + t + '_l')?.value.trim() || '',
+                    sensitive_component: document.getElementById('neurodyn_' + t + '_c')?.value.trim() || ''
+                };
+            });
+            return out;
+        })();
+
+        data.muscle_tone_data = (function () {
+            const cont = document.getElementById('muscle-tone-container');
+            if (!cont) return [];
+            const out = [];
+            cont.querySelectorAll('[data-muscle-tone-joint]').forEach(card => {
+                const jointName = card.getAttribute('data-muscle-tone-joint') || '';
+                const rows = [];
+                card.querySelectorAll('tbody tr').forEach(tr => {
+                    const tds = tr.querySelectorAll('td');
+                    if (tds.length < 3) return;
+                    const movement = (tds[0]?.innerText || '').trim();
+                    const lSel = tds[1]?.querySelector('select');
+                    const rSel = tds[2]?.querySelector('select');
+                    const left = lSel ? String(lSel.value || '').trim() : '';
+                    const right = rSel ? String(rSel.value || '').trim() : '';
+                    if (!movement || (!left && !right)) return;
+                    rows.push({ movement, left, right });
+                });
+                if (jointName && rows.length) out.push({ jointName, rows });
+            });
+            return out;
+        })();
+
+        data.balance_data = {
+            sitting: document.querySelector('input[name="bal_sit"]:checked')?.value || '',
+            standing: document.querySelector('input[name="bal_stand"]:checked')?.value || ''
+        };
+
+        data.coordination_data = (function () {
+            function pick(name) {
+                return document.querySelector('input[name="' + name + '"]:checked')?.value || '';
+            }
+            return {
+                upper_limbs: { L: pick('coord_ul_l'), R: pick('coord_ul_r') },
+                lower_limbs: { L: pick('coord_ll_l'), R: pick('coord_ll_r') },
+                comments: document.getElementById('coordination_comments')?.value.trim() || ''
+            };
+        })();
+
+        // 7. On Examination
         data.rom_data = parseJointTable('#rom-container');
         data.mmt_data = parseJointTable('#mmt-container');
         const examinationInputs = document.querySelectorAll('#section-examination input.input-base');
@@ -475,7 +545,7 @@ unset($_physio_ex_lib);
             if (inp.value.trim()) complaints.push(inp.value.trim());
         });
         const sPain = collectSectionText('section-pain');
-        const sMed = collectSectionText('section-medical');
+        const sMed = '';
 
         // Legacy compatibility: Keep SOAP fields populated for now
         document.getElementById('soap-hidden-subjective').value = [
@@ -910,6 +980,244 @@ unset($_physio_ex_lib);
             });
             vasSlider.dispatchEvent(new Event('input'));
         }
+
+        // File Upload Validation Logic (Max 1 MB)
+        const fileUpload = document.getElementById('history-file-upload');
+        const fileMsg = document.getElementById('file-upload-msg');
+        if (fileUpload) {
+            fileUpload.addEventListener('change', function () {
+                const file = this.files && this.files[0] ? this.files[0] : null;
+                if (!file) {
+                    if (fileMsg) fileMsg.classList.add('hidden');
+                    return;
+                }
+                const maxSizeInBytes = 1 * 1024 * 1024;
+                if (file.size > maxSizeInBytes) {
+                    if (fileMsg) {
+                        fileMsg.textContent = 'Error: File size exceeds the 1 MB limit. Please upload a smaller file.';
+                        fileMsg.className = 'text-xs mt-1 text-rose-500 font-medium';
+                        fileMsg.classList.remove('hidden');
+                    }
+                    this.value = '';
+                    return;
+                }
+                if (fileMsg) {
+                    fileMsg.textContent = 'Success: File "' + file.name + '" ready to be attached.';
+                    fileMsg.className = 'text-xs mt-1 text-emerald-600 font-medium';
+                    fileMsg.classList.remove('hidden');
+                }
+                const pathField = document.getElementById('physio-history-document-path');
+                if (pathField) pathField.value = file.name;
+            });
+        }
+
+        // --- Interactive Pain Mapping Logic ---
+        (function initPainMap() {
+            let selectedRegionId = null;
+            const painData = {};
+            window.__physioGetPainMapData = function () {
+                return painData;
+            };
+
+            const viewBox = "0 0 300 650";
+            const anteriorRegions = [
+                { id: "ant-forehead", name: "Forehead", d: "M 126,45 C 126,10 174,10 174,45 Q 150,50 126,45 Z" },
+                { id: "ant-neck", name: "Neck (Front)", d: "M 136,83 Q 150,92 164,83 L 168,105 L 132,105 Z" },
+                { id: "ant-upper-chest-left", name: "Left Upper Chest", d: "M 150,105 L 132,105 Q 95,105 75,120 L 105,160 L 150,160 Z" },
+                { id: "ant-upper-chest-right", name: "Right Upper Chest", d: "M 150,105 L 168,105 Q 205,105 225,120 L 195,160 L 150,160 Z" },
+                { id: "ant-abdomen-upper", name: "Upper Abdomen", d: "M 115,210 L 185,210 L 182,250 L 118,250 Z" },
+                { id: "ant-pelvis", name: "Pelvis / Groin", d: "M 110,290 L 150,300 L 190,290 L 200,320 L 150,340 L 100,320 Z" },
+                { id: "ant-upper-arm-left", name: "Left Upper Arm", d: "M 63,150 L 95,165 L 85,235 L 57,230 Z" },
+                { id: "ant-upper-arm-right", name: "Right Upper Arm", d: "M 237,150 L 205,165 L 215,235 L 243,230 Z" },
+                { id: "ant-upper-thigh-left", name: "Left Upper Thigh", d: "M 100,320 L 150,340 L 145,400 L 95,390 Z" },
+                { id: "ant-upper-thigh-right", name: "Right Upper Thigh", d: "M 200,320 L 150,340 L 155,400 L 205,390 Z" }
+            ];
+            const posteriorRegions = [
+                { id: "post-neck", name: "Neck (Back)", d: "M 136,83 Q 150,92 164,83 L 168,105 L 132,105 Z" },
+                { id: "post-upper-back-left", name: "Left Upper Back", d: "M 150,105 L 132,105 Q 95,105 75,120 L 105,160 L 150,160 Z" },
+                { id: "post-upper-back-right", name: "Right Upper Back", d: "M 150,105 L 168,105 Q 205,105 225,120 L 195,160 L 150,160 Z" },
+                { id: "post-lower-back-left", name: "Left Lower Back", d: "M 150,210 L 115,210 L 118,250 L 114,270 L 150,270 Z" },
+                { id: "post-lower-back-right", name: "Right Lower Back", d: "M 150,210 L 185,210 L 182,250 L 186,270 L 150,270 Z" },
+                { id: "post-glutes-left", name: "Left Glute", d: "M 150,270 L 114,270 L 110,290 L 100,320 L 150,340 Z" },
+                { id: "post-glutes-right", name: "Right Glute", d: "M 150,270 L 186,270 L 190,290 L 200,320 L 150,340 Z" }
+            ];
+
+            const anteriorContainer = document.getElementById('anterior-map');
+            const posteriorContainer = document.getElementById('posterior-map');
+            const selectionInfoArea = document.getElementById('selection-info');
+            const noSelectionMsg = document.getElementById('no-selection-msg');
+            const selectedRegionNameEl = document.getElementById('selected-region-name');
+            const severitySlider = document.getElementById('map-severity-slider');
+            const recordedListEl = document.getElementById('recorded-list');
+
+            const allRegionsDict = {};
+            [...anteriorRegions, ...posteriorRegions].forEach(r => { allRegionsDict[r.id] = r.name; });
+
+            function createSVG(regions) {
+                let svgContent = `<svg viewBox="${viewBox}" xmlns="http://www.w3.org/2000/svg" class="w-full h-auto drop-shadow-sm">`;
+                regions.forEach(region => {
+                    svgContent += `<path id="${region.id}" class="body-region" d="${region.d}" data-name="${region.name}"><title>${region.name}</title></path>`;
+                });
+                svgContent += `</svg>`;
+                return svgContent;
+            }
+
+            function updateRecordedList() {
+                if (!recordedListEl) return;
+                recordedListEl.innerHTML = '';
+                const keys = Object.keys(painData);
+                if (keys.length === 0) {
+                    recordedListEl.innerHTML = '<li class="text-xs text-slate-400 italic py-2 text-center">No regions marked yet.</li>';
+                    return;
+                }
+                keys.sort((a, b) => (painData[b] || 0) - (painData[a] || 0)).forEach(id => {
+                    const severity = painData[id] || 0;
+                    const name = allRegionsDict[id] || id;
+                    const li = document.createElement('li');
+                    li.className = 'flex items-center justify-between py-2 px-3 rounded-lg bg-white border border-slate-100 shadow-sm mb-1';
+                    li.innerHTML = `
+                        <span class="font-medium text-slate-700 text-xs">${escapeHtml(name)}</span>
+                        <div class="flex items-center gap-2">
+                            <span class="text-[10px] font-semibold text-slate-500 uppercase tracking-wide">Lvl ${severity}</span>
+                            <button type="button" class="ml-1 text-slate-400 hover:text-rose-500 transition-colors cursor-pointer" title="Remove Region" data-remove="${escapeAttr(id)}">
+                                <i class="fas fa-times"></i>
+                            </button>
+                        </div>
+                    `;
+                    recordedListEl.appendChild(li);
+                });
+            }
+
+            function handlePathClick(e) {
+                const path = e.target.closest('path.body-region');
+                if (!path) return;
+                const id = path.id;
+                const name = path.dataset.name || '';
+                if (selectedRegionId) {
+                    const prevEl = document.getElementById(selectedRegionId);
+                    if (prevEl) prevEl.classList.remove('selected-for-edit');
+                }
+                selectedRegionId = id;
+                path.classList.add('selected-for-edit');
+                if (noSelectionMsg) noSelectionMsg.classList.add('hidden');
+                if (selectionInfoArea) selectionInfoArea.classList.remove('hidden');
+                if (selectedRegionNameEl) selectedRegionNameEl.textContent = name;
+                if (!(id in painData)) painData[id] = 0;
+                if (severitySlider) severitySlider.value = String(painData[id] || 0);
+                updateRecordedList();
+            }
+
+            if (anteriorContainer && posteriorContainer) {
+                anteriorContainer.innerHTML = createSVG(anteriorRegions);
+                posteriorContainer.innerHTML = createSVG(posteriorRegions);
+                anteriorContainer.addEventListener('click', handlePathClick);
+                posteriorContainer.addEventListener('click', handlePathClick);
+            }
+
+            if (severitySlider) {
+                severitySlider.addEventListener('input', function (e) {
+                    if (!selectedRegionId) return;
+                    const severity = parseInt(e.target.value, 10) || 0;
+                    painData[selectedRegionId] = severity;
+                    updateRecordedList();
+                });
+            }
+
+            if (recordedListEl) {
+                recordedListEl.addEventListener('click', function (e) {
+                    const btn = e.target.closest('button[data-remove]');
+                    if (!btn) return;
+                    const id = btn.getAttribute('data-remove');
+                    if (!id) return;
+                    delete painData[id];
+                    const el = document.getElementById(id);
+                    if (el) el.classList.remove('selected-for-edit');
+                    if (selectedRegionId === id) {
+                        selectedRegionId = null;
+                        if (noSelectionMsg) noSelectionMsg.classList.remove('hidden');
+                        if (selectionInfoArea) selectionInfoArea.classList.add('hidden');
+                        if (severitySlider) severitySlider.value = '0';
+                    }
+                    updateRecordedList();
+                });
+            }
+        })();
+
+        // --- Muscle Tone builder ---
+        (function initMuscleToneBuilder() {
+            const MUSCLE_TONE_DATA = {
+                'Hip': ['Flexors', 'Extensors', 'Abductors', 'Adductors', 'Lateral Rot.', 'Medial Rot.'],
+                'Knee': ['Flexors', 'Extensors'],
+                'Ankle': ['Dorsi Flex.', 'Plantar Flex.', 'Inversors', 'Eversors'],
+                'Foot': ['Flexors', 'Extensors'],
+                'Trunk': ['Flexors', 'Extensor', 'R. Bending', 'L. Bending', 'R. Rotation', 'L. Rotation'],
+                'Shoulder': ['Flexors', 'Extensors', 'Abductors', 'Adductors', 'Lateral Rot.', 'Medial Rot.', 'Elevators', 'Depressors', 'Antepulsors', 'Retropulsors'],
+                'Elbow': ['Flexors', 'Extensors'],
+                'Forearm': ['Supinators', 'Pronators'],
+                'Wrist': ['Flexors', 'Extensors'],
+                'Fingers': ['Flexors', 'Extensors', 'Abductors', 'Opposition']
+            };
+
+            function buildMuscleToneTable(joint) {
+                const motions = MUSCLE_TONE_DATA[joint] || ['Movement'];
+                const card = document.createElement('div');
+                card.className = 'relative rounded-lg border border-slate-200 bg-white shadow-sm animate-fade-in overflow-hidden h-fit';
+                card.setAttribute('data-muscle-tone-joint', joint);
+                card.innerHTML = `
+                    <button type="button" class="absolute right-3 top-3 text-rose-500 text-xs font-bold z-10" data-remove-tone="1">Remove</button>
+                    <table class="min-w-full divide-y divide-slate-200 text-xs text-center">
+                        <thead class="bg-slate-50">
+                            <tr>
+                                <th rowspan="2" class="px-3 py-2 border-r border-slate-300 text-left text-slate-700 font-bold text-sm uppercase tracking-wide w-1/3">${escapeHtml(joint)}</th>
+                                <th colspan="2" class="px-2 py-1.5 border-b border-slate-300 text-slate-800"><div class="font-bold">Assessment</div></th>
+                            </tr>
+                            <tr class="bg-black/5">
+                                <th class="px-1 py-1 border-r border-slate-300 font-bold text-slate-700 w-1/3">L</th>
+                                <th class="px-1 py-1 font-bold text-slate-700 w-1/3">R</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-200 bg-white">
+                            ${motions.map(m => `
+                                <tr>
+                                    <td class="px-3 py-1.5 border-r border-slate-200 text-left font-medium text-slate-600">${escapeHtml(m)}</td>
+                                    <td class="p-0 border-r border-slate-200 w-32 align-top">
+                                        <select class="w-full px-2 py-2 bg-white outline-none text-center font-bold text-sky-700">
+                                            <option value="">-</option>
+                                            <option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option>
+                                        </select>
+                                    </td>
+                                    <td class="p-0 w-32 align-top">
+                                        <select class="w-full px-2 py-2 bg-white outline-none text-center font-bold text-sky-700">
+                                            <option value="">-</option>
+                                            <option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option>
+                                        </select>
+                                    </td>
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                `;
+                return card;
+            }
+
+            const addBtn = document.getElementById('add-muscle-tone-btn');
+            const select = document.getElementById('muscle-tone-select');
+            const cont = document.getElementById('muscle-tone-container');
+            const empty = document.getElementById('muscle-tone-empty');
+            if (!addBtn || !select || !cont) return;
+            addBtn.addEventListener('click', function () {
+                const joint = String(select.value || '').trim();
+                if (!joint) return;
+                if (empty) empty.style.display = 'none';
+                cont.appendChild(buildMuscleToneTable(joint));
+            });
+            cont.addEventListener('click', function (e) {
+                const rm = e.target.closest('button[data-remove-tone]');
+                if (!rm) return;
+                const card = rm.closest('[data-muscle-tone-joint]');
+                if (card) card.remove();
+            });
+        })();
 
         const addRomBtn = document.getElementById('add-rom-btn');
         if (addRomBtn) {

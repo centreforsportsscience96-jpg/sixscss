@@ -68,7 +68,46 @@ function ensure_physio_reporting_tables(mysqli $conn): void {
         'investigation_assessment' => 'TEXT NULL',
         'short_term_goals' => 'TEXT NULL',
         'long_term_goals' => 'TEXT NULL',
-        'treatment_given' => 'TEXT NULL'
+        'treatment_given' => 'TEXT NULL',
+
+        // Detailed physio reporting module (new schema)
+        'department_id' => 'INT NULL',
+        'report_date' => 'DATE NULL',
+        'chief_complaints' => 'JSON NULL',
+        'hopi' => 'TEXT NULL',
+        'pain_location' => 'VARCHAR(255) NULL',
+        'vas_score' => 'INT NULL',
+        'pain_type' => 'VARCHAR(100) NULL',
+        'interactive_pain_map_data' => 'JSON NULL',
+        'aggravating_factors' => 'TEXT NULL',
+        'relieving_factors' => 'TEXT NULL',
+        'past_medical_history' => 'TEXT NULL',
+        'past_surgical_history' => 'TEXT NULL',
+        'relevant_history' => 'TEXT NULL',
+        'ongoing_medications' => 'TEXT NULL',
+        'history_document_path' => 'VARCHAR(255) NULL',
+        'local_observation' => 'JSON NULL',
+        'posture' => 'VARCHAR(255) NULL',
+        'gait' => 'VARCHAR(255) NULL',
+        'tenderness' => 'JSON NULL',
+        'temperature' => 'VARCHAR(100) NULL',
+        'edema' => 'VARCHAR(255) NULL',
+        'neuro_reflexes' => 'JSON NULL',
+        'neuro_dynamics' => 'JSON NULL',
+        'muscle_tone_data' => 'JSON NULL',
+        'balance_data' => 'JSON NULL',
+        'coordination_data' => 'JSON NULL',
+        'rom_data' => 'JSON NULL',
+        'mmt_data' => 'JSON NULL',
+        'joint_play' => 'VARCHAR(255) NULL',
+        'accessory_joint_movement' => 'VARCHAR(255) NULL',
+        'additional_exam_notes' => 'TEXT NULL',
+        'special_tests' => 'TEXT NULL',
+        'final_diagnosis' => 'VARCHAR(255) NULL',
+        'patient_education' => 'JSON NULL',
+        'treatment_notes' => 'TEXT NULL',
+        'home_advice' => 'TEXT NULL',
+        'specialist_free_edit_used' => 'TINYINT(1) NOT NULL DEFAULT 0'
     ];
     foreach ($cols_to_add as $col => $type) {
         $check = $conn->query("SHOW COLUMNS FROM physio_session_reports LIKE '$col'");
@@ -317,6 +356,16 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
 
         @keyframes fade-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
         .animate-fade-in { animation: fade-in 0.3s ease-out forwards; }
+
+        /* Interactive Pain Map Custom SVG Styles */
+        .body-region { fill: #e5e7eb; stroke: #94a3b8; stroke-width: 2.5; cursor: pointer; transition: fill 0.3s ease, stroke 0.3s ease; }
+        .body-region:hover { stroke: #334155; stroke-width: 3; }
+        .body-region.selected-for-edit { stroke: #0ea5e9; stroke-width: 4; filter: drop-shadow(0px 0px 4px rgba(14, 165, 233, 0.5)); }
+
+        .custom-scrollbar::-webkit-scrollbar { width: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] min-h-screen">
@@ -327,6 +376,26 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                 <p class="text-[0.65rem] md:text-sm text-slate-500">5-Step Physio Flow: Phase 1 -> Phase 2 -> Phase 3 -> Phase 4 -> Phase 5</p>
             </div>
             <a href="<?php echo htmlspecialchars($back_url, ENT_QUOTES, 'UTF-8'); ?>" class="w-full sm:w-auto text-center px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-sm font-semibold hover:bg-slate-50 shadow-sm transition-all"><?php echo $source === 'dashboard' ? 'Back to Workspace' : 'Back to Schedule'; ?></a>
+        </div>
+
+        <div class="bg-white border border-slate-200 rounded-2xl p-3 mb-4 shadow-sm no-print">
+            <div class="flex flex-wrap items-center gap-2">
+                <span class="text-xs font-bold text-slate-500 uppercase tracking-widest mr-2">Jump to phase</span>
+                <?php for ($pi = 1; $pi <= 5; $pi++): ?>
+                    <?php
+                        $isActive = $pi === $physio_phase_step;
+                        $btnCls = $isActive
+                            ? 'bg-sky-600 text-white border-sky-600'
+                            : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50';
+                    ?>
+                    <button type="button"
+                            class="physio-phase-jump px-3 py-2 rounded-xl border text-sm font-semibold <?php echo $btnCls; ?>"
+                            data-phase="<?php echo (int)$pi; ?>">
+                        Phase <?php echo (int)$pi; ?>
+                    </button>
+                <?php endfor; ?>
+                <span class="text-xs text-slate-500 ml-auto">This only changes the current working phase view.</span>
+            </div>
         </div>
 
         <div class="bg-white border border-slate-200 rounded-2xl p-4 mb-4 shadow-sm">
@@ -891,6 +960,35 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
     </div>
     <script>
     (function() {
+        // Phase jump buttons (allow direct navigation across phases)
+        const phaseBtns = document.querySelectorAll('.physio-phase-jump');
+        if (phaseBtns.length) {
+            phaseBtns.forEach(btn => {
+                btn.addEventListener('click', async () => {
+                    const step = parseInt(btn.getAttribute('data-phase') || '0', 10);
+                    if (!step) return;
+                    phaseBtns.forEach(b => b.disabled = true);
+                    try {
+                        const resp = await fetch('ajax_set_physio_phase.php', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ case_id: <?php echo (int)$case_id; ?>, phase_step: step })
+                        });
+                        const data = await resp.json();
+                        if (data && data.success) {
+                            window.location.reload();
+                        } else {
+                            alert('Phase update failed: ' + (data && data.message ? data.message : 'Unknown error'));
+                            phaseBtns.forEach(b => b.disabled = false);
+                        }
+                    } catch (e) {
+                        alert('Phase update failed: ' + (e && e.message ? e.message : e));
+                        phaseBtns.forEach(b => b.disabled = false);
+                    }
+                });
+            });
+        }
+
         // Tab switching logic
         const tabBtns = document.querySelectorAll('.physio-tab-btn');
         const formView = document.getElementById('physio-form-view');

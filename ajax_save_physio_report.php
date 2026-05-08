@@ -128,6 +128,14 @@ $rom_data = json_encode($payload['rom_data'] ?? []);
 $mmt_data = json_encode($payload['mmt_data'] ?? []);
 $patient_education = json_encode($payload['patient_education'] ?? []);
 
+// New schema JSON blocks
+$interactive_pain_map_data = json_encode($payload['interactive_pain_map_data'] ?? []);
+$neuro_reflexes = json_encode($payload['neuro_reflexes'] ?? []);
+$neuro_dynamics = json_encode($payload['neuro_dynamics'] ?? []);
+$muscle_tone_data = json_encode($payload['muscle_tone_data'] ?? []);
+$balance_data = json_encode($payload['balance_data'] ?? []);
+$coordination_data = json_encode($payload['coordination_data'] ?? []);
+
 $hopi = (string)($payload['hopi'] ?? '');
 $pain_location = (string)($payload['pain_location'] ?? '');
 $vas_score = (int)($payload['vas_score'] ?? 0);
@@ -137,6 +145,8 @@ $relieving_factors = (string)($payload['relieving_factors'] ?? '');
 $past_medical_history = (string)($payload['past_medical_history'] ?? '');
 $past_surgical_history = (string)($payload['past_surgical_history'] ?? '');
 $relevant_history = (string)($payload['relevant_history'] ?? '');
+$ongoing_medications = (string)($payload['ongoing_medications'] ?? '');
+$history_document_path = (string)($payload['history_document_path'] ?? '');
 $posture = (string)($payload['posture'] ?? '');
 $gait = (string)($payload['gait'] ?? '');
 $temperature = (string)($payload['temperature'] ?? '');
@@ -161,27 +171,29 @@ $report_json = (string)($payload['report_json'] ?? '');
 $query = "INSERT INTO physio_session_reports (
     case_id, appointment_id, report_date, 
     chief_complaints, hopi, 
-    pain_location, vas_score, pain_type, aggravating_factors, relieving_factors,
+    pain_location, vas_score, pain_type, interactive_pain_map_data, aggravating_factors, relieving_factors,
     past_medical_history, past_surgical_history, relevant_history,
+    ongoing_medications, history_document_path,
     local_observation, posture, gait,
-    tenderness, temperature, edema,
+    tenderness, temperature, edema, neuro_reflexes, neuro_dynamics, muscle_tone_data, balance_data, coordination_data,
     rom_data, mmt_data, joint_play, accessory_joint_movement, additional_exam_notes,
     special_tests, final_diagnosis,
     patient_education, treatment_notes, home_advice,
     report_status, report_phase_step, department_id,
     referred_by, differential_diagnosis, investigation_assessment,
     short_term_goals, long_term_goals, treatment_given, report_json
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
 $stmt = $conn->prepare($query);
 $stmt->bind_param(
-    "iissssisssssssssssssssssssssssiisssssss",
+    "iissssisssssssssssssssssssssssssssssssiisssssss",
     $case_id, $appointment_id, $report_date,
     $chief_complaints, $hopi,
-    $pain_location, $vas_score, $pain_type, $aggravating_factors, $relieving_factors,
+    $pain_location, $vas_score, $pain_type, $interactive_pain_map_data, $aggravating_factors, $relieving_factors,
     $past_medical_history, $past_surgical_history, $relevant_history,
+    $ongoing_medications, $history_document_path,
     $local_observation, $posture, $gait,
-    $tenderness, $temperature, $edema,
+    $tenderness, $temperature, $edema, $neuro_reflexes, $neuro_dynamics, $muscle_tone_data, $balance_data, $coordination_data,
     $rom_data, $mmt_data, $joint_play, $accessory_joint_movement, $additional_exam_notes,
     $special_tests, $final_diagnosis,
     $patient_education, $treatment_notes, $home_advice,
