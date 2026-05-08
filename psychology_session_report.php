@@ -3,6 +3,10 @@ require_once __DIR__ . '/includes/session_init.php';
 require_once __DIR__ . '/includes/report_edit_access.php';
 require_once __DIR__ . '/includes/department_session_helpers.php';
 
+if (function_exists('mysqli_report')) {
+    mysqli_report(defined('MYSQLI_REPORT_OFF') ? MYSQLI_REPORT_OFF : 0);
+}
+
 if (!isset($_SESSION['is_logged_in']) || !rbac_user_is_specialist_equivalent()) {
     header("Location: login.html");
     exit;
@@ -34,9 +38,15 @@ $st = $conn->prepare("
     WHERE u.id = ? AND u.role = 'Specialist'
     LIMIT 1
 ");
+if (!$st) {
+    $conn->close();
+    header("Location: specialist_dashboard.php#specialist");
+    exit;
+}
 $st->bind_param("i", $user_id);
 $st->execute();
-$spec = $st->get_result()->fetch_assoc();
+$res = $st->get_result();
+$spec = $res ? $res->fetch_assoc() : null;
 $st->close();
 if (!$spec) {
     $conn->close();
@@ -64,10 +74,14 @@ if (!$is_psych) {
 // Allow department HOD or allotted specialist.
 $is_hod_of_dept = false;
 $u_hod_q = $conn->prepare("SELECT is_hod, department_id FROM users WHERE id = ? LIMIT 1");
-$u_hod_q->bind_param("i", $user_id);
-$u_hod_q->execute();
-$u_hod = $u_hod_q->get_result()->fetch_assoc();
-$u_hod_q->close();
+$u_hod = [];
+if ($u_hod_q) {
+    $u_hod_q->bind_param("i", $user_id);
+    $u_hod_q->execute();
+    $res = $u_hod_q->get_result();
+    $u_hod = $res ? $res->fetch_assoc() : [];
+    $u_hod_q->close();
+}
 $hod_dept_id = (int)($_SESSION['active_hod_dept_id'] ?? 0);
 if ($hod_dept_id <= 0) {
     $hod_dept_id = (int)($u_hod['department_id'] ?? 0);
@@ -78,16 +92,23 @@ $ath = null;
 if ($is_hod_of_dept) {
     // HOD can access any patient that is either allotted to them OR belongs to their department
     $a = $conn->prepare("SELECT * FROM registrations WHERE id = ? AND (allotted_staff_id = ? OR allotted_department_id = ? OR referred_to_department_id = ?) LIMIT 1");
-    $a->bind_param("iiii", $registration_id, $staff_id, $hod_dept_id, $hod_dept_id);
+    if ($a) {
+        $a->bind_param("iiii", $registration_id, $staff_id, $hod_dept_id, $hod_dept_id);
+    }
 } else {
     // Normal specialist can only access patients allotted to them
     $a = $conn->prepare("SELECT * FROM registrations WHERE id = ? AND allotted_staff_id = ? AND COALESCE(appointment_status,'') IN ('Allotted','Extended') LIMIT 1");
-    $a->bind_param("ii", $registration_id, $staff_id);
+    if ($a) {
+        $a->bind_param("ii", $registration_id, $staff_id);
+    }
 }
 
-$a->execute();
-$ath = $a->get_result()->fetch_assoc();
-$a->close();
+if ($a) {
+    $a->execute();
+    $res = $a->get_result();
+    $ath = $res ? $res->fetch_assoc() : null;
+    $a->close();
+}
 
 if (!$ath) {
     $conn->close();
@@ -95,7 +116,28 @@ if (!$ath) {
     exit;
 }
 
+$conn->query("CREATE TABLE IF NOT EXISTS psychology_session_reports (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    appointment_id INT NULL,
+    department_id INT NULL,
+    athlete_id INT NOT NULL,
+    specialist_id INT NOT NULL,
+    report_payload LONGTEXT NULL,
+    specialist_free_edit_used TINYINT(1) NOT NULL DEFAULT 0,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_psych_appointment (appointment_id),
+    INDEX idx_psych_department (department_id),
+    INDEX idx_psych_athlete (athlete_id),
+    INDEX idx_psych_specialist (specialist_id),
+    INDEX idx_psych_created (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 dept_session_ensure_report_department_column($conn, 'psychology_session_reports');
+report_edit_ensure_specialist_free_edit_column($conn, 'psychology_session_reports');
+$col_payload = $conn->query("SHOW COLUMNS FROM psychology_session_reports LIKE 'report_payload'");
+if (!$col_payload || $col_payload->num_rows === 0) {
+    @$conn->query("ALTER TABLE psychology_session_reports ADD COLUMN report_payload LONGTEXT NULL AFTER specialist_id");
+}
+
 if ($appointment_id <= 0) {
     $appointment_id = dept_session_find_appointment_id($conn, $registration_id, $staff_id, '', '', $requested_department_id);
 }
@@ -108,65 +150,57 @@ if ($session_department_id > 0 && !dept_session_kind_matches_name('psych', $sess
     exit;
 }
 
-$conn->query("CREATE TABLE IF NOT EXISTS psychology_session_reports (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    appointment_id INT NULL,
-    athlete_id INT NOT NULL,
-    specialist_id INT NOT NULL,
-    report_payload JSON NULL,
-    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    INDEX idx_psych_appointment (appointment_id),
-    INDEX idx_psych_athlete (athlete_id),
-    INDEX idx_psych_specialist (specialist_id),
-    INDEX idx_psych_created (created_at)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
-report_edit_ensure_specialist_free_edit_column($conn, 'psychology_session_reports');
-
 $history = [];
 $latest_payload = null;
 $selected_report = null;
 if ($is_hod_of_dept) {
     $hq = $conn->prepare("SELECT id, specialist_id, department_id, appointment_id, report_payload, created_at, specialist_free_edit_used FROM psychology_session_reports WHERE athlete_id = ? ORDER BY created_at DESC");
-    $hq->bind_param("i", $registration_id);
+    if ($hq) {
+        $hq->bind_param("i", $registration_id);
+    }
 } else {
     $hq = $conn->prepare("SELECT id, specialist_id, department_id, appointment_id, report_payload, created_at, specialist_free_edit_used FROM psychology_session_reports WHERE athlete_id = ? AND specialist_id = ? ORDER BY created_at DESC");
-    $hq->bind_param("ii", $registration_id, $staff_id);
+    if ($hq) {
+        $hq->bind_param("ii", $registration_id, $staff_id);
+    }
 }
-$hq->execute();
-$hr = $hq->get_result();
-while ($hr && ($row = $hr->fetch_assoc())) {
-    if ($is_hod_of_dept) {
-        $report_dept_id = (int)($row['department_id'] ?? 0);
-        if ($report_dept_id <= 0) {
-            [$report_dept_id] = dept_session_resolve_department($conn, $registration_id, (int)($row['specialist_id'] ?? 0), (int)($row['appointment_id'] ?? 0));
+if ($hq) {
+    $hq->execute();
+    $hr = $hq->get_result();
+    while ($hr && ($row = $hr->fetch_assoc())) {
+        if ($is_hod_of_dept) {
+            $report_dept_id = (int)($row['department_id'] ?? 0);
+            if ($report_dept_id <= 0) {
+                [$report_dept_id] = dept_session_resolve_department($conn, $registration_id, (int)($row['specialist_id'] ?? 0), (int)($row['appointment_id'] ?? 0));
+            }
+            if (!dept_session_user_is_hod_of_department($conn, $user_id, $report_dept_id)) {
+                continue;
+            }
         }
-        if (!dept_session_user_is_hod_of_department($conn, $user_id, $report_dept_id)) {
-            continue;
+        $p = null;
+        if (!empty($row['report_payload']) && is_string($row['report_payload'])) {
+            $d = json_decode((string)$row['report_payload'], true);
+            if (is_array($d)) $p = $d;
         }
-    }
-    $p = null;
-    if (!empty($row['report_payload']) && is_string($row['report_payload'])) {
-        $d = json_decode((string)$row['report_payload'], true);
-        if (is_array($d)) $p = $d;
-    }
-    if ($latest_payload === null && is_array($p)) $latest_payload = $p;
-    if ($view_report_id > 0 && (int)$row['id'] === $view_report_id) {
-        $selected_report = [
+        if ($latest_payload === null && is_array($p)) $latest_payload = $p;
+        if ($view_report_id > 0 && (int)$row['id'] === $view_report_id) {
+            $selected_report = [
+                'id' => (int)$row['id'],
+                'specialist_id' => (int)($row['specialist_id'] ?? 0),
+                'created_at' => (string)$row['created_at'],
+                'payload' => $p,
+                'specialist_free_edit_used' => (int)($row['specialist_free_edit_used'] ?? 0),
+            ];
+        }
+        $history[] = [
             'id' => (int)$row['id'],
-            'specialist_id' => (int)($row['specialist_id'] ?? 0),
             'created_at' => (string)$row['created_at'],
-            'payload' => $p,
-            'specialist_free_edit_used' => (int)($row['specialist_free_edit_used'] ?? 0),
+            'athlete_name' => (string)($p['field_0'] ?? $ath['full_name'] ?? ''),
+            'report_date' => (string)($p['field_6'] ?? ''),
         ];
     }
-    $history[] = [
-        'id' => (int)$row['id'],
-        'created_at' => (string)$row['created_at'],
-        'athlete_name' => (string)($p['field_0'] ?? $ath['full_name'] ?? ''),
-        'report_date' => (string)($p['field_6'] ?? ''),
-    ];
+    $hq->close();
 }
-$hq->close();
 
 if ($view_report_id > 0 && $selected_report === null) {
     $conn->close();

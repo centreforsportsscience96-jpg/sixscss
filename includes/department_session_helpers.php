@@ -83,9 +83,9 @@ function dept_session_get_user_mapped_departments(mysqli $conn, int $userId): ar
     if (!$st) {
         return [];
     }
-    $st->bind_param('i', $userId);
     $st->execute();
-    $row = $st->get_result()->fetch_assoc();
+    $res = $st->get_result();
+    $row = $res ? $res->fetch_assoc() : null;
     $st->close();
     $deptId = (int) ($row['department_id'] ?? 0);
     if ($deptId <= 0) {
@@ -109,7 +109,8 @@ function dept_session_get_staff_mapped_departments(mysqli $conn, int $staffId): 
     }
     $st->bind_param('i', $staffId);
     $st->execute();
-    $row = $st->get_result()->fetch_assoc();
+    $res = $st->get_result();
+    $row = $res ? $res->fetch_assoc() : null;
     $st->close();
     $userId = (int) ($row['user_id'] ?? 0);
     if ($userId <= 0) {
@@ -141,7 +142,8 @@ function dept_session_user_is_hod_of_department(mysqli $conn, int $userId, int $
     if ($st) {
         $st->bind_param('i', $userId);
         $st->execute();
-        $row = $st->get_result()->fetch_assoc();
+        $res = $st->get_result();
+        $row = $res ? $res->fetch_assoc() : null;
         $st->close();
         if ($row) {
             $isHod = !empty($row['is_hod']) && (string) $row['is_hod'] !== '0';
@@ -367,7 +369,8 @@ function dept_session_department_name_by_id(mysqli $conn, int $departmentId): st
     }
     $st->bind_param('i', $departmentId);
     $st->execute();
-    $row = $st->get_result()->fetch_assoc();
+    $res = $st->get_result();
+    $row = $res ? $res->fetch_assoc() : null;
     $st->close();
     return trim((string) ($row['name'] ?? ''));
 }
@@ -408,7 +411,8 @@ function dept_session_find_appointment_id(mysqli $conn, int $registrationId, int
                 $st->bind_param('iis', $registrationId, $staffId, $startAt);
             }
             $st->execute();
-            $row = $st->get_result()->fetch_assoc();
+            $res = $st->get_result();
+            $row = $res ? $res->fetch_assoc() : null;
             $st->close();
             $id = (int) ($row['id'] ?? 0);
             if ($id > 0) {
@@ -434,7 +438,8 @@ function dept_session_find_appointment_id(mysqli $conn, int $registrationId, int
         $st->bind_param('ii', $registrationId, $staffId);
     }
     $st->execute();
-    $row = $st->get_result()->fetch_assoc();
+    $res = $st->get_result();
+    $row = $res ? $res->fetch_assoc() : null;
     $st->close();
     return (int) ($row['id'] ?? 0);
 }
@@ -492,7 +497,8 @@ function dept_session_resolve_department(mysqli $conn, int $registrationId = 0, 
         if ($st) {
             $st->bind_param('i', $appointmentId);
             $st->execute();
-            $row = $st->get_result()->fetch_assoc();
+            $res = $st->get_result();
+            $row = $res ? $res->fetch_assoc() : null;
             $st->close();
             $deptId = (int) ($row['department_id'] ?? 0);
             if ($deptId > 0) {
@@ -520,7 +526,8 @@ function dept_session_resolve_department(mysqli $conn, int $registrationId = 0, 
         if ($stReg) {
             $stReg->bind_param('i', $registrationId);
             $stReg->execute();
-            $regRow = $stReg->get_result()->fetch_assoc();
+            $res = $stReg->get_result();
+            $regRow = $res ? $res->fetch_assoc() : null;
             $stReg->close();
             $regAllottedId = (int) ($regRow['allotted_department_id'] ?? 0);
             $regAllottedName = trim((string) ($regRow['allotted_department_name'] ?? ''));
@@ -548,7 +555,8 @@ function dept_session_resolve_department(mysqli $conn, int $registrationId = 0, 
                         $st->bind_param('ii', $registrationId, $staffId);
                     }
                     $st->execute();
-                    $row = $st->get_result()->fetch_assoc();
+                    $res = $st->get_result();
+                    $row = $res ? $res->fetch_assoc() : null;
                     $st->close();
                     $deptId = (int) ($row['department_id'] ?? 0);
                     if ($deptId > 0) {
@@ -573,7 +581,8 @@ function dept_session_resolve_department(mysqli $conn, int $registrationId = 0, 
                     $stAp->bind_param('ii', $registrationId, $staffId);
                 }
                 $stAp->execute();
-                $apRow = $stAp->get_result()->fetch_assoc();
+                $res = $stAp->get_result();
+                $apRow = $res ? $res->fetch_assoc() : null;
                 $stAp->close();
                 $apDeptId = (int) ($apRow['department_id'] ?? 0);
                 if ($apDeptId > 0 && dept_session_staff_is_mapped_to_department($conn, $staffId, $apDeptId)) {
@@ -595,7 +604,8 @@ function dept_session_resolve_department(mysqli $conn, int $registrationId = 0, 
                     $stReq->bind_param('ii', $registrationId, $staffId);
                 }
                 $stReq->execute();
-                $reqRow = $stReq->get_result()->fetch_assoc();
+                $res = $stReq->get_result();
+                $reqRow = $res ? $res->fetch_assoc() : null;
                 $stReq->close();
                 $reqDeptId = (int) ($reqRow['department_id'] ?? 0);
                 if ($reqDeptId > 0 && dept_session_staff_is_mapped_to_department($conn, $staffId, $reqDeptId)) {
@@ -628,7 +638,8 @@ function dept_session_resolve_department(mysqli $conn, int $registrationId = 0, 
                     $st->bind_param('i', $registrationId);
                 }
                 $st->execute();
-                $row = $st->get_result()->fetch_assoc();
+                $res = $st->get_result();
+                $row = $res ? $res->fetch_assoc() : null;
                 $st->close();
                 $deptId = (int) ($row['department_id'] ?? 0);
                 if ($deptId > 0) {

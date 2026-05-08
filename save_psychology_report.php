@@ -3,6 +3,10 @@ require_once __DIR__ . '/includes/session_init.php';
 require_once __DIR__ . '/includes/department_session_helpers.php';
 header('Content-Type: application/json; charset=utf-8');
 
+if (function_exists('mysqli_report')) {
+    mysqli_report(defined('MYSQLI_REPORT_OFF') ? MYSQLI_REPORT_OFF : 0);
+}
+
 function psych_json(array $payload): void
 {
     echo json_encode($payload);
@@ -38,8 +42,27 @@ if ($conn->connect_error) {
 $conn->set_charset('utf8mb4');
 require_once __DIR__ . '/includes/report_edit_access.php';
 report_edit_ensure_tables($conn);
-report_edit_ensure_specialist_free_edit_column($conn, 'psychology_session_reports');
+$conn->query("CREATE TABLE IF NOT EXISTS psychology_session_reports (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    appointment_id INT NULL,
+    department_id INT NULL,
+    athlete_id INT NOT NULL,
+    specialist_id INT NOT NULL,
+    report_payload LONGTEXT NULL,
+    specialist_free_edit_used TINYINT(1) NOT NULL DEFAULT 0,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_psych_appointment (appointment_id),
+    INDEX idx_psych_department (department_id),
+    INDEX idx_psych_athlete (athlete_id),
+    INDEX idx_psych_specialist (specialist_id),
+    INDEX idx_psych_created (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 dept_session_ensure_report_department_column($conn, 'psychology_session_reports');
+report_edit_ensure_specialist_free_edit_column($conn, 'psychology_session_reports');
+$col_payload = $conn->query("SHOW COLUMNS FROM psychology_session_reports LIKE 'report_payload'");
+if (!$col_payload || $col_payload->num_rows === 0) {
+    @$conn->query("ALTER TABLE psychology_session_reports ADD COLUMN report_payload LONGTEXT NULL AFTER specialist_id");
+}
 
 $st = $conn->prepare("
     SELECT s.staff_id, COALESCE(d.name, s.department, '') AS dept_name
@@ -49,9 +72,14 @@ $st = $conn->prepare("
     WHERE u.id = ? AND u.role = 'Specialist'
     LIMIT 1
 ");
+if (!$st) {
+    $conn->close();
+    psych_json(['ok' => false, 'message' => 'Specialist profile could not be verified.']);
+}
 $st->bind_param("i", $user_id);
 $st->execute();
-$spec = $st->get_result()->fetch_assoc();
+$res = $st->get_result();
+$spec = $res ? $res->fetch_assoc() : null;
 $st->close();
 if (!$spec) {
     $conn->close();
@@ -85,26 +113,38 @@ if ($session_department_id > 0 && !dept_session_kind_matches_name('psych', $sess
 // Allow HOD or allotted specialist
 $is_hod_of_dept = false;
 $u_hod_q = $conn->prepare("SELECT is_hod, department_id FROM users WHERE id = ? LIMIT 1");
-$u_hod_q->bind_param("i", $user_id);
-$u_hod_q->execute();
-$u_hod = $u_hod_q->get_result()->fetch_assoc();
-$u_hod_q->close();
+$u_hod = [];
+if ($u_hod_q) {
+    $u_hod_q->bind_param("i", $user_id);
+    $u_hod_q->execute();
+    $res = $u_hod_q->get_result();
+    $u_hod = $res ? $res->fetch_assoc() : [];
+    $u_hod_q->close();
+}
 $is_hod_of_dept = !empty($u_hod['is_hod']);
 
 if ($is_hod_of_dept) {
     // HOD can save reports for any patient that belongs to their department
     $hod_dept_id = (int)($u_hod['department_id'] ?? 0);
     $rq = $conn->prepare("SELECT id FROM registrations WHERE id = ? AND (allotted_staff_id = ? OR allotted_department_id = ? OR referred_to_department_id = ?) LIMIT 1");
-    $rq->bind_param("iiii", $registration_id, $staff_id, $hod_dept_id, $hod_dept_id);
+    if ($rq) {
+        $rq->bind_param("iiii", $registration_id, $staff_id, $hod_dept_id, $hod_dept_id);
+    }
 } else {
     // Normal specialist can only save for patients specifically allotted to them
     $rq = $conn->prepare("SELECT id FROM registrations WHERE id = ? AND allotted_staff_id = ? AND COALESCE(appointment_status,'') IN ('Allotted','Extended') LIMIT 1");
-    $rq->bind_param("ii", $registration_id, $staff_id);
+    if ($rq) {
+        $rq->bind_param("ii", $registration_id, $staff_id);
+    }
 }
 
-$rq->execute();
-$reg = $rq->get_result()->fetch_assoc();
-$rq->close();
+$reg = null;
+if ($rq) {
+    $rq->execute();
+    $res = $rq->get_result();
+    $reg = $res ? $res->fetch_assoc() : null;
+    $rq->close();
+}
 
 if (!$reg) {
     $conn->close();
@@ -129,19 +169,6 @@ if ($appointment_id <= 0) {
     }
 }
 
-$conn->query("CREATE TABLE IF NOT EXISTS psychology_session_reports (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    appointment_id INT NULL,
-    athlete_id INT NOT NULL,
-    specialist_id INT NOT NULL,
-    report_payload JSON NULL,
-    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    INDEX idx_psych_appointment (appointment_id),
-    INDEX idx_psych_athlete (athlete_id),
-    INDEX idx_psych_specialist (specialist_id),
-    INDEX idx_psych_created (created_at)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
-
 if ($edit_report_id > 0) {
     $chk = $conn->prepare("SELECT id, athlete_id, specialist_id, appointment_id, department_id, specialist_free_edit_used FROM psychology_session_reports WHERE id = ? LIMIT 1");
     if (!$chk) {
@@ -150,7 +177,8 @@ if ($edit_report_id > 0) {
     }
     $chk->bind_param("i", $edit_report_id);
     $chk->execute();
-    $existing = $chk->get_result()->fetch_assoc();
+    $res = $chk->get_result();
+    $existing = $res ? $res->fetch_assoc() : null;
     $chk->close();
     if (!$existing || (int)$existing['athlete_id'] !== $registration_id || (int)$existing['specialist_id'] !== $staff_id) {
         $conn->close();

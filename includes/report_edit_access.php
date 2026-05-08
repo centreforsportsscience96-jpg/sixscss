@@ -96,7 +96,8 @@ function report_edit_has_pending_request(mysqli $conn, int $requester_user_id, s
     $st = $conn->prepare("SELECT id FROM report_edit_access_requests WHERE requester_user_id = ? AND context_type = ? AND context_id = ? AND status = 'pending' LIMIT 1");
     $st->bind_param("isi", $requester_user_id, $context_type, $context_id);
     $st->execute();
-    $res = $st->get_result()->fetch_assoc();
+    $res_obj = $st->get_result();
+    $res = $res_obj ? $res_obj->fetch_assoc() : null;
     $st->close();
     return $res !== null;
 }
@@ -107,7 +108,8 @@ function report_edit_has_active_grant(mysqli $conn, int $specialist_user_id, str
     $st = $conn->prepare("SELECT id FROM report_edit_grants WHERE specialist_user_id = ? AND context_type = ? AND context_id = ? AND active = 1 LIMIT 1");
     $st->bind_param("isi", $specialist_user_id, $context_type, $context_id);
     $st->execute();
-    $res = $st->get_result()->fetch_assoc();
+    $res_obj = $st->get_result();
+    $res = $res_obj ? $res_obj->fetch_assoc() : null;
     $st->close();
     return $res !== null;
 }
