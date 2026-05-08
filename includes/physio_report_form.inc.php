@@ -128,6 +128,7 @@ $chief_complaint_prefill = htmlspecialchars((string)($physio_chief_complaint_pre
                 <div class="grid gap-6 pt-4">
                     <div class="border border-slate-200 rounded-xl p-5 bg-slate-50">
                         <label class="form-label mb-4 text-sky-800 font-bold text-sm">Interactive Pain Mapping System</label>
+                        <input type="hidden" id="physio-pain-location" value="">
                         <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
                             <div class="lg:col-span-2 flex flex-col md:flex-row gap-6 justify-around bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
                                 <div class="flex-1 w-full text-center">
@@ -327,6 +328,18 @@ $chief_complaint_prefill = htmlspecialchars((string)($physio_chief_complaint_pre
                     <div class="pt-6 border-t border-slate-100">
                         <h4 class="mb-2 text-sm font-semibold text-slate-700 underline decoration-sky-300 underline-offset-4">Muscle Tone</h4>
                         <p class="mb-4 text-xs italic text-slate-500">• Muscle test should be recorded during first assessment and before discharging the patient</p>
+
+                        <div class="mb-4 bg-orange-50/50 border border-orange-100 rounded-lg p-3 text-xs text-slate-600 no-print">
+                            <p class="font-bold text-orange-800 mb-2">Muscle Tone Grading Scale:</p>
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-1.5">
+                                <p><span class="font-bold text-orange-700">0</span> - No increase in tone</p>
+                                <p><span class="font-bold text-orange-700">1</span> - Slight increase in tone giving a catch when limb is moved</p>
+                                <p><span class="font-bold text-orange-700">2</span> - More marked increase in tone</p>
+                                <p><span class="font-bold text-orange-700">3</span> - Considerable increase in tone – passive movement difficult</p>
+                                <p><span class="font-bold text-orange-700">4</span> - Limb rigid</p>
+                            </div>
+                        </div>
+
                         <div class="mb-4 flex items-center gap-3 no-print">
                             <select id="muscle-tone-select" class="select-base mt-0" style="max-width: 220px;">
                                 <option value="">--Select Region--</option>
@@ -508,6 +521,17 @@ $chief_complaint_prefill = htmlspecialchars((string)($physio_chief_complaint_pre
                     </div>
                     <div>
                         <h4 class="mb-3 text-sm font-semibold text-slate-700">ii) Manual Muscle Testing</h4>
+                        <div class="mb-4 bg-sky-50/50 border border-sky-100 rounded-lg p-3 text-xs text-slate-600 no-print">
+                            <p class="font-bold text-sky-800 mb-2">MMT Grading Scale:</p>
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-1.5">
+                                <p><span class="font-bold text-sky-700">0</span> - No contraction present</p>
+                                <p><span class="font-bold text-sky-700">1</span> - Contraction visible without movement</p>
+                                <p><span class="font-bold text-sky-700">2</span> - Movement possible without gravity or incomplete against gravity</p>
+                                <p><span class="font-bold text-sky-700">3</span> - Movement possible against gravity into the fullest available range</p>
+                                <p><span class="font-bold text-sky-700">4</span> - Movement possible against gravity and an added moderate resistance</p>
+                                <p><span class="font-bold text-sky-700">5</span> - Muscle functions normally</p>
+                            </div>
+                        </div>
                         <div class="mb-4 flex flex-col sm:flex-row items-stretch sm:items-center gap-3 no-print">
                             <select id="mmt-select" class="select-base mt-0 w-full sm:max-w-[220px]">
                                 <option value="">--Select Joint--</option>
@@ -523,6 +547,8 @@ $chief_complaint_prefill = htmlspecialchars((string)($physio_chief_complaint_pre
                                 <option value="Knee">Knee</option>
                                 <option value="Ankle">Ankle</option>
                                 <option value="Tarsal">Tarsal</option>
+                                <option value="Foot">Foot</option>
+                                <option value="Trunk">Trunk</option>
                             </select>
                             <button type="button" id="add-mmt-btn" class="btn-primary py-2 px-3">
                                 <i class="fas fa-plus text-xs mr-1"></i> Add Joint
@@ -597,6 +623,10 @@ $chief_complaint_prefill = htmlspecialchars((string)($physio_chief_complaint_pre
                     <div>
                         <label class="form-label">Treatment Given</label>
                         <textarea id="physio-treatment-given" class="textarea-base" rows="3" placeholder="Enter treatments given (e.g. IFT, TENS, Manual Therapy)..."></textarea>
+                    </div>
+                    <div>
+                        <label class="form-label">Total Sessions Required</label>
+                        <input type="number" id="physio-sessions-required" class="input-base" min="1" step="1" placeholder="Recommended total sessions">
                     </div>
                     <div>
                         <div class="flex items-center justify-between mb-2">

@@ -1,8 +1,42 @@
 <?php
-require_once __DIR__ . '/includes/db_connect.php';
-require_once __DIR__ . '/includes/auth_check.php';
+require_once __DIR__ . '/includes/session_init.php';
 
 header('Content-Type: application/json');
+
+if (!isset($_SESSION['is_logged_in']) || !rbac_user_is_specialist_equivalent()) {
+    echo json_encode(['success' => false, 'message' => 'Unauthorized']);
+    exit;
+}
+
+$conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+if ($conn->connect_error) {
+    echo json_encode(['success' => false, 'message' => 'Database connection failed']);
+    exit;
+}
+$conn->set_charset('utf8mb4');
+
+// Ensure we always return JSON (even on fatal errors)
+ob_start();
+ini_set('display_errors', '0');
+error_reporting(E_ALL);
+register_shutdown_function(function () {
+    $err = error_get_last();
+    if ($err && in_array($err['type'], [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR], true)) {
+        if (!headers_sent()) {
+            header('Content-Type: application/json');
+        }
+        // If something already echoed, discard it and return JSON.
+        while (ob_get_level() > 0) {
+            ob_end_clean();
+        }
+        echo json_encode(['success' => false, 'message' => 'Preview failed (server error).', 'error' => $err['message']]);
+    } else {
+        // Flush any buffered output (normally there should be none besides JSON)
+        if (ob_get_level() > 0) {
+            ob_end_flush();
+        }
+    }
+});
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     echo json_encode(['success' => false, 'message' => 'Invalid request method']);
@@ -16,10 +50,24 @@ if (!$payload) {
 }
 
 $reg_id = (int)($payload['registration_id'] ?? 0);
+if ($reg_id <= 0) {
+    echo json_encode(['success' => false, 'message' => 'Missing registration_id']);
+    exit;
+}
+
 $athlete_query = $conn->prepare("SELECT * FROM registrations WHERE id = ?");
+if (!$athlete_query) {
+    echo json_encode(['success' => false, 'message' => 'Failed to prepare athlete query', 'error' => $conn->error]);
+    exit;
+}
 $athlete_query->bind_param("i", $reg_id);
-$athlete_query->execute();
+if (!$athlete_query->execute()) {
+    echo json_encode(['success' => false, 'message' => 'Failed to load athlete', 'error' => $athlete_query->error]);
+    $athlete_query->close();
+    exit;
+}
 $athlete = $athlete_query->get_result()->fetch_assoc();
+$athlete_query->close();
 
 if (!$athlete) {
     echo json_encode(['success' => false, 'message' => 'Athlete not found']);
@@ -217,3 +265,4 @@ function renderPhysioSessionDetailed(array $row, array $athlete) {
 
 $html = renderPhysioSessionDetailed($row, $athlete);
 echo json_encode(['success' => true, 'html' => $html]);
+$conn->close();

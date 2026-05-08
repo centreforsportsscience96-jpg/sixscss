@@ -81,6 +81,7 @@ function physio_edit_ensure_report_columns(mysqli $conn): void
         'short_term_goals' => 'TEXT NULL',
         'long_term_goals' => 'TEXT NULL',
         'treatment_given' => 'TEXT NULL',
+        'sessions_required' => 'INT NULL',
         'report_json' => 'LONGTEXT NULL',
     ];
     foreach ($cols as $col => $def) {
@@ -252,6 +253,7 @@ $investigation_assessment = (string)($payload['investigation_assessment'] ?? '')
 $short_term_goals = (string)($payload['short_term_goals'] ?? '');
 $long_term_goals = (string)($payload['long_term_goals'] ?? '');
 $treatment_given = (string)($payload['treatment_given'] ?? '');
+$sessions_required = isset($payload['sessions_required']) ? (int)$payload['sessions_required'] : 0;
 
 $field_values = [
     'chief_complaints' => [$chief_complaints, 's'],
@@ -294,6 +296,7 @@ $field_values = [
     'short_term_goals' => [$short_term_goals, 's'],
     'long_term_goals' => [$long_term_goals, 's'],
     'treatment_given' => [$treatment_given, 's'],
+    'sessions_required' => [$sessions_required, 'i'],
     'subjective_notes' => [$subjective, 's'],
     'objective_notes' => [$objective, 's'],
     'assessment' => [$assessment, 's'],

@@ -4,6 +4,21 @@ require_once __DIR__ . '/includes/department_session_helpers.php';
 
 header('Content-Type: application/json');
 
+// Always return JSON (even on PHP fatals)
+ob_start();
+ini_set('display_errors', '0');
+error_reporting(E_ALL);
+register_shutdown_function(function () {
+    $err = error_get_last();
+    if ($err && in_array($err['type'], [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR], true)) {
+        if (!headers_sent()) header('Content-Type: application/json');
+        while (ob_get_level() > 0) ob_end_clean();
+        echo json_encode(['success' => false, 'message' => 'Save failed (server error).', 'error' => $err['message']]);
+        return;
+    }
+    if (ob_get_level() > 0) ob_end_flush();
+});
+
 if (!isset($_SESSION['is_logged_in']) || !rbac_user_is_specialist_equivalent()) {
     echo json_encode(['success' => false, 'message' => 'Unauthorized']);
     exit;
@@ -14,6 +29,7 @@ if ($conn->connect_error) {
     echo json_encode(['success' => false, 'message' => 'Database connection failed']);
     exit;
 }
+$conn->set_charset('utf8mb4');
 
 $jsonBody = file_get_contents('php://input');
 $payload = json_decode($jsonBody, true);
@@ -165,6 +181,7 @@ $investigation_assessment = (string)($payload['investigation_assessment'] ?? '')
 $short_term_goals = (string)($payload['short_term_goals'] ?? '');
 $long_term_goals = (string)($payload['long_term_goals'] ?? '');
 $treatment_given = (string)($payload['treatment_given'] ?? '');
+$sessions_required = isset($payload['sessions_required']) ? (int)$payload['sessions_required'] : 0;
 $report_json = (string)($payload['report_json'] ?? '');
 
 // Insert detailed report
@@ -181,12 +198,23 @@ $query = "INSERT INTO physio_session_reports (
     patient_education, treatment_notes, home_advice,
     report_status, report_phase_step, department_id,
     referred_by, differential_diagnosis, investigation_assessment,
-    short_term_goals, long_term_goals, treatment_given, report_json
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+    short_term_goals, long_term_goals, treatment_given, sessions_required, report_json
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
 $stmt = $conn->prepare($query);
+$expected_params = 48;
+$actual_params = substr_count($query, '?');
+if ($actual_params !== $expected_params) {
+    echo json_encode(['success' => false, 'message' => 'Server config error: placeholder mismatch (' . $actual_params . ' vs ' . $expected_params . ')']);
+    exit;
+}
+if (!$stmt) {
+    echo json_encode(['success' => false, 'message' => 'Failed to prepare report save: ' . $conn->error]);
+    exit;
+}
 $stmt->bind_param(
-    "iissssisssssssssssssssssssssssssssssssiisssssss",
+    // 48 params: 6 ints + 42 strings
+    "iissssi" . "sssssssssssssssssssssssssssssss" . "ii" . "ssssss" . "is",
     $case_id, $appointment_id, $report_date,
     $chief_complaints, $hopi,
     $pain_location, $vas_score, $pain_type, $interactive_pain_map_data, $aggravating_factors, $relieving_factors,
@@ -199,7 +227,7 @@ $stmt->bind_param(
     $patient_education, $treatment_notes, $home_advice,
     $status, $phase_step_now, $session_department_id,
     $referred_by, $differential_diagnosis, $investigation_assessment,
-    $short_term_goals, $long_term_goals, $treatment_given, $report_json
+    $short_term_goals, $long_term_goals, $treatment_given, $sessions_required, $report_json
 );
 
 $ok_save = $stmt->execute();
@@ -227,7 +255,12 @@ if ($status === 'Finalized') {
             $an->close();
             physio_notify_snc_hods($conn, $athlete_id, $ath_name);
         }
-        $conn->query("UPDATE physio_cases SET snc_referral_at = COALESCE(snc_referral_at, NOW()) WHERE id = ?");
+        $sncUp = $conn->prepare("UPDATE physio_cases SET snc_referral_at = COALESCE(snc_referral_at, NOW()) WHERE id = ?");
+        if ($sncUp) {
+            $sncUp->bind_param("i", $case_id);
+            $sncUp->execute();
+            $sncUp->close();
+        }
         $msg = 'Athlete referred to Strength & Conditioning.';
     } elseif ($workflow === 'complete_phase' && $phase_step_now >= 1 && $phase_step_now <= 3) {
         $next_step = $phase_step_now + 1;

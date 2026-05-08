@@ -226,12 +226,36 @@ unset($_physio_ex_lib);
         'Hip': ['Flexion', 'Extension', 'Abduction', 'Adduction', 'Internal Rotation', 'External Rotation'],
         'Knee': ['Flexion', 'Extension'],
         'Ankle': ['Dorsiflexion', 'Plantarflexion', 'Inversion', 'Eversion'],
-        'Tarsal': ['Inversion', 'Eversion']
+        'Tarsal': ['Inversion', 'Eversion'],
+        'Foot': ['Flexors', 'Extensors'],
+        'Trunk': ['Flexors', 'Extensor', 'R. Bending', 'L. Bending', 'R. Rotation', 'L. Rotation']
     };
     const JOINT_HAS_SIDE = {
         'Shoulder': true, 'Elbow': true, 'Forearm': true, 'Wrist': true,
         'Hand and thumb': true, 'Fingers': true, 'Hip': true, 'Knee': true,
-        'Ankle': true, 'Tarsal': true
+        'Ankle': true, 'Tarsal': true, 'Foot': true, 'Trunk': true, 'Trunk and thoracic': true
+    };
+
+    const MMT_SCALE_FULL = {
+        '0': 'No contraction present',
+        '1': 'Contraction visible without movement',
+        '2': 'Movement possible without gravity or incomplete against gravity',
+        '3': 'Movement possible against gravity into the fullest available range',
+        '4': 'Movement possible against gravity and an added moderate resistance',
+        '5': 'Muscle functions normally'
+    };
+
+    window.updateMMTDesc = function (select) {
+        const val = String(select.value || '').trim();
+        const descDiv = select.parentElement ? select.parentElement.querySelector('.mmt-desc') : null;
+        if (!descDiv) return;
+        if (MMT_SCALE_FULL[val]) {
+            descDiv.textContent = MMT_SCALE_FULL[val];
+            descDiv.classList.remove('hidden');
+        } else {
+            descDiv.textContent = '';
+            descDiv.classList.add('hidden');
+        }
     };
 
     function collectSectionText(id) {
@@ -403,7 +427,7 @@ unset($_physio_ex_lib);
 
         // 2. Pain
         // pain_location kept for backward compatibility: computed from pain map selections.
-        data.pain_location = '';
+        data.pain_location = document.getElementById('physio-pain-location')?.value.trim() || '';
         data.vas_score = parseInt(document.getElementById('vas-slider')?.value || '0');
         data.pain_type = document.getElementById('physio-pain-type')?.value || '';
         data.aggravating_factors = document.getElementById('physio-aggravating-factors')?.value.trim() || '';
@@ -531,6 +555,8 @@ unset($_physio_ex_lib);
         data.short_term_goals = document.getElementById('physio-short-term-goals')?.value.trim() || '';
         data.long_term_goals = document.getElementById('physio-long-term-goals')?.value.trim() || '';
         data.treatment_given = document.getElementById('physio-treatment-given')?.value.trim() || '';
+        const sr = parseInt(document.getElementById('physio-sessions-required')?.value || '', 10);
+        data.sessions_required = Number.isFinite(sr) ? sr : null;
 
         return data;
     }
@@ -829,7 +855,22 @@ unset($_physio_ex_lib);
     function buildJointTable(joint, type) {
         const motions = JOINT_DATA[joint] || ['Movement'];
         const hasSide = JOINT_HAS_SIDE[joint];
+        const isMMT = type === 'mmt';
         const valueLabel = type === 'rom' ? 'Val' : 'Grade';
+
+        function getInputHtml() {
+            if (!isMMT) return '<input type="text" class="w-full border-none p-0 text-center">';
+            return (
+                '<div class="flex flex-col items-center justify-center w-full h-full p-1 bg-white">' +
+                '<select class="w-full border-b border-transparent hover:border-slate-300 focus:border-sky-500 p-0.5 text-center font-bold text-sky-700 outline-none transition-colors cursor-pointer bg-transparent" onchange="updateMMTDesc(this)">' +
+                '<option value="">-</option>' +
+                '<option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option>' +
+                '</select>' +
+                '<div class="mmt-desc text-[9px] text-slate-500 leading-tight text-center mt-1 hidden w-full break-words"></div>' +
+                '</div>'
+            );
+        }
+
         let html = '<div class="relative rounded-lg border border-slate-200 bg-white p-4 shadow-sm animate-fade-in" data-joint="' + escapeAttr(joint) + '">' +
             '<button type="button" class="absolute right-3 top-3 text-red-500 text-xs font-bold remove-rom-mmt">Remove</button>' +
             '<h6 class="mb-3 text-sm font-bold ' + (type === 'rom' ? 'text-sky-700' : 'text-indigo-700') + '">' + escapeHtml(joint) + '</h6>' +
@@ -837,12 +878,12 @@ unset($_physio_ex_lib);
         if (hasSide) {
             html += '<thead class="bg-slate-100"><tr><th colspan="2" class="px-2 py-1 text-center border-r">Left</th><th colspan="2" class="px-2 py-1 text-center">Right</th></tr></thead><tbody>';
             motions.forEach(function (m) {
-                html += '<tr><td class="px-2 py-1.5 border-r border-b">' + escapeHtml(m) + '</td><td class="px-2 py-1.5 border-r border-b w-16"><input type="text" class="w-full border-none p-0 text-center"></td>' +
-                    '<td class="px-2 py-1.5 border-r border-b">' + escapeHtml(m) + '</td><td class="px-2 py-1.5 border-b w-16"><input type="text" class="w-full border-none p-0 text-center"></td></tr>';
+                html += '<tr><td class="px-2 py-1.5 border-r border-b">' + escapeHtml(m) + '</td><td class="px-2 py-1.5 border-r border-b w-40 align-top">' + getInputHtml() + '</td>' +
+                    '<td class="px-2 py-1.5 border-r border-b">' + escapeHtml(m) + '</td><td class="px-2 py-1.5 border-b w-40 align-top">' + getInputHtml() + '</td></tr>';
             });
         } else {
             html += '<tbody>' + motions.map(function (m) {
-                return '<tr><td class="px-2 py-1.5 border-r border-b w-1/2">' + escapeHtml(m) + '</td><td class="px-2 py-1.5 border-b"><input type="text" class="w-full border-none p-0 text-center"></td></tr>';
+                return '<tr><td class="px-2 py-1.5 border-r border-b w-1/2">' + escapeHtml(m) + '</td><td class="px-2 py-1.5 border-b align-top">' + getInputHtml() + '</td></tr>';
             }).join('') + '</tbody>';
         }
         html += '</table></div>';
@@ -1011,35 +1052,101 @@ unset($_physio_ex_lib);
             });
         }
 
-        // --- Interactive Pain Mapping Logic ---
+        // --- Interactive Pain Mapping Logic (full body map as provided) ---
         (function initPainMap() {
             let selectedRegionId = null;
             const painData = {};
-            window.__physioGetPainMapData = function () {
-                return painData;
-            };
+
+            // Expose for save payload
+            window.__physioGetPainMapData = function () { return painData; };
 
             const viewBox = "0 0 300 650";
+
             const anteriorRegions = [
                 { id: "ant-forehead", name: "Forehead", d: "M 126,45 C 126,10 174,10 174,45 Q 150,50 126,45 Z" },
+                { id: "ant-face-left", name: "Left Face", d: "M 150,46.5 L 126,45 Q 124,65 132,72 L 150,72 Z" },
+                { id: "ant-face-right", name: "Right Face", d: "M 150,46.5 L 174,45 Q 176,65 168,72 L 150,72 Z" },
+                { id: "ant-jaw", name: "Jaw / Chin", d: "M 132,72 L 168,72 Q 160,88 150,90 Q 140,88 132,72 Z" },
                 { id: "ant-neck", name: "Neck (Front)", d: "M 136,83 Q 150,92 164,83 L 168,105 L 132,105 Z" },
                 { id: "ant-upper-chest-left", name: "Left Upper Chest", d: "M 150,105 L 132,105 Q 95,105 75,120 L 105,160 L 150,160 Z" },
                 { id: "ant-upper-chest-right", name: "Right Upper Chest", d: "M 150,105 L 168,105 Q 205,105 225,120 L 195,160 L 150,160 Z" },
+                { id: "ant-lower-chest-left", name: "Left Lower Chest", d: "M 150,160 L 105,160 L 115,210 L 150,210 Z" },
+                { id: "ant-lower-chest-right", name: "Right Lower Chest", d: "M 150,160 L 195,160 L 185,210 L 150,210 Z" },
                 { id: "ant-abdomen-upper", name: "Upper Abdomen", d: "M 115,210 L 185,210 L 182,250 L 118,250 Z" },
+                { id: "ant-abdomen-lower", name: "Lower Abdomen", d: "M 118,250 L 182,250 L 190,290 L 150,300 L 110,290 Z" },
                 { id: "ant-pelvis", name: "Pelvis / Groin", d: "M 110,290 L 150,300 L 190,290 L 200,320 L 150,340 L 100,320 Z" },
+                { id: "ant-shoulder-left", name: "Left Shoulder", d: "M 75,120 Q 60,130 63,150 L 95,165 L 105,160 Z" },
                 { id: "ant-upper-arm-left", name: "Left Upper Arm", d: "M 63,150 L 95,165 L 85,235 L 57,230 Z" },
+                { id: "ant-elbow-left", name: "Left Elbow", d: "M 57,230 L 85,235 L 82,255 L 53,250 Z" },
+                { id: "ant-forearm-left", name: "Left Forearm", d: "M 53,250 L 82,255 L 70,320 L 45,315 Z" },
+                { id: "ant-wrist-left", name: "Left Wrist", d: "M 45,315 L 70,320 L 68,335 L 43,330 Z" },
+                { id: "ant-palm-left", name: "Left Palm", d: "M 43,330 L 68,335 L 64,360 L 39,355 Z" },
+                { id: "ant-fingers-left", name: "Left Fingers", d: "M 39,355 L 64,360 Q 60,390 54,390 Q 40,390 39,355 Z" },
+                { id: "ant-shoulder-right", name: "Right Shoulder", d: "M 225,120 Q 240,130 237,150 L 205,165 L 195,160 Z" },
                 { id: "ant-upper-arm-right", name: "Right Upper Arm", d: "M 237,150 L 205,165 L 215,235 L 243,230 Z" },
+                { id: "ant-elbow-right", name: "Right Elbow", d: "M 243,230 L 215,235 L 218,255 L 247,250 Z" },
+                { id: "ant-forearm-right", name: "Right Forearm", d: "M 247,250 L 218,255 L 230,320 L 255,315 Z" },
+                { id: "ant-wrist-right", name: "Right Wrist", d: "M 255,315 L 230,320 L 232,335 L 257,330 Z" },
+                { id: "ant-palm-right", name: "Right Palm", d: "M 257,330 L 232,335 L 236,360 L 261,355 Z" },
+                { id: "ant-fingers-right", name: "Right Fingers", d: "M 261,355 L 236,360 Q 240,390 246,390 Q 260,390 261,355 Z" },
                 { id: "ant-upper-thigh-left", name: "Left Upper Thigh", d: "M 100,320 L 150,340 L 145,400 L 95,390 Z" },
-                { id: "ant-upper-thigh-right", name: "Right Upper Thigh", d: "M 200,320 L 150,340 L 155,400 L 205,390 Z" }
+                { id: "ant-lower-thigh-left", name: "Left Lower Thigh", d: "M 95,390 L 145,400 L 138,460 L 100,455 Z" },
+                { id: "ant-knee-left", name: "Left Knee", d: "M 100,455 L 138,460 L 135,485 L 100,480 Z" },
+                { id: "ant-lower-leg-left", name: "Left Lower Leg", d: "M 100,480 L 135,485 L 130,560 L 108,555 Z" },
+                { id: "ant-ankle-left", name: "Left Ankle", d: "M 108,555 L 130,560 L 128,575 L 106,570 Z" },
+                { id: "ant-foot-top-left", name: "Left Top of Foot", d: "M 106,570 L 128,575 L 132,605 L 100,600 Z" },
+                { id: "ant-toes-left", name: "Left Toes", d: "M 100,600 L 132,605 Q 125,620 115,620 Q 100,615 100,600 Z" },
+                { id: "ant-upper-thigh-right", name: "Right Upper Thigh", d: "M 200,320 L 150,340 L 155,400 L 205,390 Z" },
+                { id: "ant-lower-thigh-right", name: "Right Lower Thigh", d: "M 205,390 L 155,400 L 162,460 L 200,455 Z" },
+                { id: "ant-knee-right", name: "Right Knee", d: "M 200,455 L 162,460 L 165,485 L 200,480 Z" },
+                { id: "ant-lower-leg-right", name: "Right Lower Leg", d: "M 200,480 L 165,485 L 170,560 L 192,555 Z" },
+                { id: "ant-ankle-right", name: "Right Ankle", d: "M 192,555 L 170,560 L 172,575 L 194,570 Z" },
+                { id: "ant-foot-top-right", name: "Right Top of Foot", d: "M 194,570 L 172,575 L 168,605 L 200,600 Z" },
+                { id: "ant-toes-right", name: "Right Toes", d: "M 200,600 L 168,605 Q 175,620 185,620 Q 200,615 200,600 Z" }
             ];
+
             const posteriorRegions = [
+                { id: "post-crown", name: "Crown (Top of Head)", d: "M 126,45 C 126,10 174,10 174,45 Q 150,50 126,45 Z" },
+                { id: "post-head-left", name: "Left Back of Head", d: "M 150,46.5 L 126,45 Q 124,65 132,72 L 150,72 Z" },
+                { id: "post-head-right", name: "Right Back of Head", d: "M 150,46.5 L 174,45 Q 176,65 168,72 L 150,72 Z" },
+                { id: "post-base-skull", name: "Base of Skull", d: "M 132,72 L 168,72 Q 160,88 150,90 Q 140,88 132,72 Z" },
                 { id: "post-neck", name: "Neck (Back)", d: "M 136,83 Q 150,92 164,83 L 168,105 L 132,105 Z" },
                 { id: "post-upper-back-left", name: "Left Upper Back", d: "M 150,105 L 132,105 Q 95,105 75,120 L 105,160 L 150,160 Z" },
                 { id: "post-upper-back-right", name: "Right Upper Back", d: "M 150,105 L 168,105 Q 205,105 225,120 L 195,160 L 150,160 Z" },
+                { id: "post-mid-back-left", name: "Left Mid Back", d: "M 150,160 L 105,160 L 115,210 L 150,210 Z" },
+                { id: "post-mid-back-right", name: "Right Mid Back", d: "M 150,160 L 195,160 L 185,210 L 150,210 Z" },
                 { id: "post-lower-back-left", name: "Left Lower Back", d: "M 150,210 L 115,210 L 118,250 L 114,270 L 150,270 Z" },
                 { id: "post-lower-back-right", name: "Right Lower Back", d: "M 150,210 L 185,210 L 182,250 L 186,270 L 150,270 Z" },
                 { id: "post-glutes-left", name: "Left Glute", d: "M 150,270 L 114,270 L 110,290 L 100,320 L 150,340 Z" },
-                { id: "post-glutes-right", name: "Right Glute", d: "M 150,270 L 186,270 L 190,290 L 200,320 L 150,340 Z" }
+                { id: "post-glutes-right", name: "Right Glute", d: "M 150,270 L 186,270 L 190,290 L 200,320 L 150,340 Z" },
+                { id: "post-shoulder-left", name: "Left Shoulder", d: "M 75,120 Q 60,130 63,150 L 95,165 L 105,160 Z" },
+                { id: "post-upper-arm-left", name: "Left Upper Arm", d: "M 63,150 L 95,165 L 85,235 L 57,230 Z" },
+                { id: "post-elbow-left", name: "Left Elbow", d: "M 57,230 L 85,235 L 82,255 L 53,250 Z" },
+                { id: "post-forearm-left", name: "Left Forearm", d: "M 53,250 L 82,255 L 70,320 L 45,315 Z" },
+                { id: "post-wrist-left", name: "Left Wrist", d: "M 45,315 L 70,320 L 68,335 L 43,330 Z" },
+                { id: "post-hand-back-left", name: "Left Back of Hand", d: "M 43,330 L 68,335 L 64,360 L 39,355 Z" },
+                { id: "post-fingers-back-left", name: "Left Fingers", d: "M 39,355 L 64,360 Q 60,390 54,390 Q 40,390 39,355 Z" },
+                { id: "post-shoulder-right", name: "Right Shoulder", d: "M 225,120 Q 240,130 237,150 L 205,165 L 195,160 Z" },
+                { id: "post-upper-arm-right", name: "Right Upper Arm", d: "M 237,150 L 205,165 L 215,235 L 243,230 Z" },
+                { id: "post-elbow-right", name: "Right Elbow", d: "M 243,230 L 215,235 L 218,255 L 247,250 Z" },
+                { id: "post-forearm-right", name: "Right Forearm", d: "M 247,250 L 218,255 L 230,320 L 255,315 Z" },
+                { id: "post-wrist-right", name: "Right Wrist", d: "M 255,315 L 230,320 L 232,335 L 257,330 Z" },
+                { id: "post-hand-back-right", name: "Right Back of Hand", d: "M 257,330 L 232,335 L 236,360 L 261,355 Z" },
+                { id: "post-fingers-back-right", name: "Right Fingers", d: "M 261,355 L 236,360 Q 240,390 246,390 Q 260,390 261,355 Z" },
+                { id: "post-upper-thigh-left", name: "Left Upper Thigh", d: "M 100,320 L 150,340 L 145,400 L 95,390 Z" },
+                { id: "post-lower-thigh-left", name: "Left Lower Thigh", d: "M 95,390 L 145,400 L 138,460 L 100,455 Z" },
+                { id: "post-knee-left", name: "Left Back of Knee", d: "M 100,455 L 138,460 L 135,485 L 100,480 Z" },
+                { id: "post-calf-left", name: "Left Calf", d: "M 100,480 L 135,485 L 130,560 L 108,555 Z" },
+                { id: "post-ankle-left", name: "Left Ankle", d: "M 108,555 L 130,560 L 128,575 L 106,570 Z" },
+                { id: "post-heel-left", name: "Left Heel", d: "M 106,570 L 128,575 L 132,605 L 100,600 Z" },
+                { id: "post-sole-left", name: "Left Sole", d: "M 100,600 L 132,605 Q 125,620 115,620 Q 100,615 100,600 Z" },
+                { id: "post-upper-thigh-right", name: "Right Upper Thigh", d: "M 200,320 L 150,340 L 155,400 L 205,390 Z" },
+                { id: "post-lower-thigh-right", name: "Right Lower Thigh", d: "M 205,390 L 155,400 L 162,460 L 200,455 Z" },
+                { id: "post-knee-right", name: "Right Back of Knee", d: "M 200,455 L 162,460 L 165,485 L 200,480 Z" },
+                { id: "post-calf-right", name: "Right Calf", d: "M 200,480 L 165,485 L 170,560 L 192,555 Z" },
+                { id: "post-ankle-right", name: "Right Ankle", d: "M 192,555 L 170,560 L 172,575 L 194,570 Z" },
+                { id: "post-heel-right", name: "Right Heel", d: "M 194,570 L 172,575 L 168,605 L 200,600 Z" },
+                { id: "post-sole-right", name: "Right Sole", d: "M 200,600 L 168,605 Q 175,620 185,620 Q 200,615 200,600 Z" }
             ];
 
             const anteriorContainer = document.getElementById('anterior-map');
@@ -1062,6 +1169,13 @@ unset($_physio_ex_lib);
                 return svgContent;
             }
 
+            function updateRegionVisuals(regionId, severity) {
+                const el = document.getElementById(regionId);
+                if (!el) return;
+                for (let i = 1; i <= 10; i++) el.classList.remove('severity-' + i);
+                if (severity > 0) el.classList.add('severity-' + severity);
+            }
+
             function updateRecordedList() {
                 if (!recordedListEl) return;
                 recordedListEl.innerHTML = '';
@@ -1070,40 +1184,84 @@ unset($_physio_ex_lib);
                     recordedListEl.innerHTML = '<li class="text-xs text-slate-400 italic py-2 text-center">No regions marked yet.</li>';
                     return;
                 }
+
+                const severityLabels = {
+                    0: { colorClass: 'bg-[#e5e7eb]' },
+                    1: { colorClass: 'bg-[#d9f99d]' },
+                    2: { colorClass: 'bg-[#bef264]' },
+                    3: { colorClass: 'bg-[#fef08a]' },
+                    4: { colorClass: 'bg-[#facc15]' },
+                    5: { colorClass: 'bg-[#fb923c]' },
+                    6: { colorClass: 'bg-[#f97316]' },
+                    7: { colorClass: 'bg-[#ea580c]' },
+                    8: { colorClass: 'bg-[#ef4444]' },
+                    9: { colorClass: 'bg-[#dc2626]' },
+                    10: { colorClass: 'bg-[#991b1b]' }
+                };
+
                 keys.sort((a, b) => (painData[b] || 0) - (painData[a] || 0)).forEach(id => {
-                    const severity = painData[id] || 0;
+                    const severity = parseInt(painData[id] || 0, 10);
                     const name = allRegionsDict[id] || id;
+                    const labelInfo = severityLabels[severity] || severityLabels[0];
                     const li = document.createElement('li');
                     li.className = 'flex items-center justify-between py-2 px-3 rounded-lg bg-white border border-slate-100 shadow-sm mb-1';
                     li.innerHTML = `
                         <span class="font-medium text-slate-700 text-xs">${escapeHtml(name)}</span>
                         <div class="flex items-center gap-2">
                             <span class="text-[10px] font-semibold text-slate-500 uppercase tracking-wide">Lvl ${severity}</span>
-                            <button type="button" class="ml-1 text-slate-400 hover:text-rose-500 transition-colors cursor-pointer" title="Remove Region" data-remove="${escapeAttr(id)}">
+                            <div class="w-3 h-3 rounded-full ${labelInfo.colorClass} border border-slate-200"></div>
+                            <button type="button" class="ml-1 text-slate-400 hover:text-rose-500 transition-colors cursor-pointer" onclick="removePainRegion('${escapeAttr(id)}')" title="Remove Region">
                                 <i class="fas fa-times"></i>
                             </button>
                         </div>
                     `;
                     recordedListEl.appendChild(li);
                 });
+
+                // best-effort summary for pain_location
+                const top = keys.slice(0, 4).map(k => allRegionsDict[k] || k);
+                const summary = top.join(', ') + (keys.length > 4 ? '…' : '');
+                // stored in closure variable via painData, but payload expects pain_location string too:
+                // we keep it in a hidden field if present; otherwise payload sets empty.
+                const hidden = document.getElementById('physio-pain-location');
+                if (hidden) hidden.value = summary;
             }
+
+            window.removePainRegion = function (id) {
+                delete painData[id];
+                const el = document.getElementById(id);
+                if (el) {
+                    el.classList.remove('selected-for-edit');
+                    for (let i = 1; i <= 10; i++) el.classList.remove('severity-' + i);
+                }
+                if (selectedRegionId === id) {
+                    selectedRegionId = null;
+                    if (noSelectionMsg) noSelectionMsg.classList.remove('hidden');
+                    if (selectionInfoArea) selectionInfoArea.classList.add('hidden');
+                    if (severitySlider) severitySlider.value = 0;
+                }
+                updateRecordedList();
+            };
 
             function handlePathClick(e) {
                 const path = e.target.closest('path.body-region');
                 if (!path) return;
                 const id = path.id;
                 const name = path.dataset.name || '';
+
                 if (selectedRegionId) {
                     const prevEl = document.getElementById(selectedRegionId);
                     if (prevEl) prevEl.classList.remove('selected-for-edit');
                 }
                 selectedRegionId = id;
                 path.classList.add('selected-for-edit');
+
                 if (noSelectionMsg) noSelectionMsg.classList.add('hidden');
                 if (selectionInfoArea) selectionInfoArea.classList.remove('hidden');
                 if (selectedRegionNameEl) selectedRegionNameEl.textContent = name;
+
                 if (!(id in painData)) painData[id] = 0;
-                if (severitySlider) severitySlider.value = String(painData[id] || 0);
+                if (severitySlider) severitySlider.value = painData[id];
                 updateRecordedList();
             }
 
@@ -1119,25 +1277,7 @@ unset($_physio_ex_lib);
                     if (!selectedRegionId) return;
                     const severity = parseInt(e.target.value, 10) || 0;
                     painData[selectedRegionId] = severity;
-                    updateRecordedList();
-                });
-            }
-
-            if (recordedListEl) {
-                recordedListEl.addEventListener('click', function (e) {
-                    const btn = e.target.closest('button[data-remove]');
-                    if (!btn) return;
-                    const id = btn.getAttribute('data-remove');
-                    if (!id) return;
-                    delete painData[id];
-                    const el = document.getElementById(id);
-                    if (el) el.classList.remove('selected-for-edit');
-                    if (selectedRegionId === id) {
-                        selectedRegionId = null;
-                        if (noSelectionMsg) noSelectionMsg.classList.remove('hidden');
-                        if (selectionInfoArea) selectionInfoArea.classList.add('hidden');
-                        if (severitySlider) severitySlider.value = '0';
-                    }
+                    updateRegionVisuals(selectedRegionId, severity);
                     updateRecordedList();
                 });
             }
@@ -1156,6 +1296,27 @@ unset($_physio_ex_lib);
                 'Forearm': ['Supinators', 'Pronators'],
                 'Wrist': ['Flexors', 'Extensors'],
                 'Fingers': ['Flexors', 'Extensors', 'Abductors', 'Opposition']
+            };
+
+            const MUSCLE_TONE_SCALE = {
+                '0': 'No increase in tone',
+                '1': 'Slight increase in tone giving a catch when limb is moved',
+                '2': 'More marked increase in tone',
+                '3': 'Considerable increase in tone – passive movement difficult',
+                '4': 'Limb rigid'
+            };
+
+            window.updateMuscleToneDesc = function (selectEl) {
+                const val = String(selectEl.value || '').trim();
+                const descDiv = selectEl.parentElement ? selectEl.parentElement.querySelector('.tone-desc') : null;
+                if (!descDiv) return;
+                if (MUSCLE_TONE_SCALE[val]) {
+                    descDiv.textContent = MUSCLE_TONE_SCALE[val];
+                    descDiv.classList.remove('hidden');
+                } else {
+                    descDiv.textContent = '';
+                    descDiv.classList.add('hidden');
+                }
             };
 
             function buildMuscleToneTable(joint) {
@@ -1181,16 +1342,22 @@ unset($_physio_ex_lib);
                                 <tr>
                                     <td class="px-3 py-1.5 border-r border-slate-200 text-left font-medium text-slate-600">${escapeHtml(m)}</td>
                                     <td class="p-0 border-r border-slate-200 w-32 align-top">
-                                        <select class="w-full px-2 py-2 bg-white outline-none text-center font-bold text-sky-700">
-                                            <option value="">-</option>
-                                            <option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option>
-                                        </select>
+                                        <div class="flex flex-col items-center justify-center w-full h-full p-1 bg-white">
+                                            <select class="w-full border-b border-transparent hover:border-slate-300 focus:border-sky-500 p-0.5 text-center font-bold text-sky-700 outline-none transition-colors cursor-pointer bg-transparent" onchange="updateMuscleToneDesc(this)">
+                                                <option value="">-</option>
+                                                <option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option>
+                                            </select>
+                                            <div class="tone-desc text-[9px] text-slate-500 leading-tight text-center mt-1 hidden w-full break-words"></div>
+                                        </div>
                                     </td>
                                     <td class="p-0 w-32 align-top">
-                                        <select class="w-full px-2 py-2 bg-white outline-none text-center font-bold text-sky-700">
-                                            <option value="">-</option>
-                                            <option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option>
-                                        </select>
+                                        <div class="flex flex-col items-center justify-center w-full h-full p-1 bg-white">
+                                            <select class="w-full border-b border-transparent hover:border-slate-300 focus:border-sky-500 p-0.5 text-center font-bold text-sky-700 outline-none transition-colors cursor-pointer bg-transparent" onchange="updateMuscleToneDesc(this)">
+                                                <option value="">-</option>
+                                                <option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option>
+                                            </select>
+                                            <div class="tone-desc text-[9px] text-slate-500 leading-tight text-center mt-1 hidden w-full break-words"></div>
+                                        </div>
                                     </td>
                                 </tr>
                             `).join('')}
@@ -1292,14 +1459,15 @@ unset($_physio_ex_lib);
                 body: JSON.stringify(payload)
             })
             .then(res => res.json())
-            .then(data => {
-                if (data.success) {
-                    window.location.reload();
-                } else {
-                    alert('Error: ' + data.message);
-                    btns.forEach(b => b.disabled = false);
-                }
-            })
+                .then(data => {
+                    if (data && data.success) {
+                        window.location.reload();
+                    } else {
+                        const extra = (data && data.error) ? ('\n\n' + data.error) : '';
+                        alert('Error: ' + ((data && data.message) ? data.message : 'Unknown error') + extra);
+                        btns.forEach(b => b.disabled = false);
+                    }
+                })
             .catch(err => {
                 console.error('Save failed:', err);
                 alert('Save failed: ' + err.message);
@@ -1346,7 +1514,30 @@ unset($_physio_ex_lib);
                          const openBtn = document.getElementById('physio-open-report-modal');
                          
                          if (!flow || !modal) {
-                             alert('Report modal components not found.');
+                             // Phase 1-4 pages don't have the Phase 5 modal markup.
+                             // Create a lightweight preview modal on-demand.
+                             let dyn = document.getElementById('physio-preview-dynamic-modal');
+                             if (!dyn) {
+                                 dyn = document.createElement('div');
+                                 dyn.id = 'physio-preview-dynamic-modal';
+                                 dyn.className = 'fixed inset-0 z-[120] hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm';
+                                 dyn.innerHTML = `
+                                     <div class="bg-white rounded-2xl shadow-2xl max-w-4xl w-full max-h-[90vh] flex flex-col border border-slate-200">
+                                         <div class="flex items-center justify-between gap-3 p-4 border-b border-slate-100 shrink-0">
+                                             <h3 class="font-black text-lg text-[#0a192f]">Preview Report</h3>
+                                             <button type="button" id="physio-preview-dynamic-close" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-[#0a192f] text-sm font-semibold">Close</button>
+                                         </div>
+                                         <div id="physio-preview-dynamic-body" class="flex-1 overflow-y-auto p-4 md:p-6 bg-slate-50"></div>
+                                     </div>
+                                 `;
+                                 document.body.appendChild(dyn);
+                                 dyn.addEventListener('click', (ev) => { if (ev.target === dyn) dyn.classList.add('hidden'); });
+                                 dyn.querySelector('#physio-preview-dynamic-close')?.addEventListener('click', () => dyn.classList.add('hidden'));
+                             }
+                             const body = dyn.querySelector('#physio-preview-dynamic-body');
+                             if (body) body.innerHTML = data.html || '<p class="text-slate-600">No preview available.</p>';
+                             dyn.classList.remove('hidden');
+                             dyn.classList.add('flex');
                              return;
                          }
                          

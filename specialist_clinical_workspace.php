@@ -107,6 +107,7 @@ function ensure_physio_reporting_tables(mysqli $conn): void {
         'patient_education' => 'JSON NULL',
         'treatment_notes' => 'TEXT NULL',
         'home_advice' => 'TEXT NULL',
+        'sessions_required' => 'INT NULL',
         'specialist_free_edit_used' => 'TINYINT(1) NOT NULL DEFAULT 0'
     ];
     foreach ($cols_to_add as $col => $type) {
@@ -335,8 +336,23 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
         .input-base { margin-top: 0.25rem; display: block; width: 100%; border-radius: 0.375rem; border: 1px solid #cbd5e1; padding: 0.5rem 0.75rem; font-size: 0.875rem; color: #1e293b; outline: none; transition: all 0.2s; box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05); }
         .input-base:focus { border-color: #0ea5e9; box-shadow: 0 0 0 1px #0ea5e9; }
         .input-base:disabled { background-color: #f8fafc; color: #64748b; }
-        .select-base { background-color: #fff; cursor: pointer; }
-        .textarea-base { resize: vertical; }
+        .select-base { background-color: #fff; cursor: pointer; min-height: 42px; }
+        .textarea-base {
+            margin-top: 0.25rem;
+            display: block;
+            width: 100%;
+            border-radius: 0.375rem;
+            border: 1px solid #cbd5e1;
+            padding: 0.6rem 0.75rem;
+            font-size: 0.875rem;
+            color: #1e293b;
+            outline: none;
+            transition: all 0.2s;
+            box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+            resize: vertical;
+            min-height: 120px;
+        }
+        .textarea-base:focus { border-color: #0ea5e9; box-shadow: 0 0 0 1px #0ea5e9; }
         .btn-primary { display: inline-flex; align-items: center; gap: 0.5rem; border-radius: 0.375rem; background-color: #0284c7; padding: 0.5rem 1rem; font-size: 0.875rem; font-weight: 600; color: #fff; box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05); transition: background-color 0.2s; border: none; cursor: pointer; }
         .btn-primary:hover { background-color: #0369a1; }
         .btn-primary:focus { outline: none; box-shadow: 0 0 0 2px #0ea5e9, 0 0 0 4px #fff; }
@@ -361,6 +377,11 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
         .body-region { fill: #e5e7eb; stroke: #94a3b8; stroke-width: 2.5; cursor: pointer; transition: fill 0.3s ease, stroke 0.3s ease; }
         .body-region:hover { stroke: #334155; stroke-width: 3; }
         .body-region.selected-for-edit { stroke: #0ea5e9; stroke-width: 4; filter: drop-shadow(0px 0px 4px rgba(14, 165, 233, 0.5)); }
+
+        .severity-1 { fill: #d9f99d; } .severity-2 { fill: #bef264; } .severity-3 { fill: #fef08a; }
+        .severity-4 { fill: #facc15; } .severity-5 { fill: #fb923c; } .severity-6 { fill: #f97316; }
+        .severity-7 { fill: #ea580c; } .severity-8 { fill: #ef4444; } .severity-9 { fill: #dc2626; }
+        .severity-10 { fill: #991b1b; }
 
         .custom-scrollbar::-webkit-scrollbar { width: 4px; }
         .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
