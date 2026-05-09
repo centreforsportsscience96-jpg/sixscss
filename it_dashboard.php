@@ -76,6 +76,7 @@ $permission_seed = [
     'people_allocated_to_department' => 'People Allocated to the Department',
     'appointment_requests' => 'Booked Appointments',
     'centre_head' => 'Centre Head',
+    'ams' => 'AMS',
 ];
 foreach ($permission_seed as $p => $label) {
     $conn->query("INSERT IGNORE INTO permissions (name, display_label) VALUES ('" . $conn->real_escape_string($p) . "', '" . $conn->real_escape_string($label) . "')");

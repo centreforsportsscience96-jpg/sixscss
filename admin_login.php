@@ -259,6 +259,13 @@ if ($user && password_verify($password, $user['password_hash'])) {
             $_SESSION['centre_head_permission'] = true;
         }
     }
+    
+    $_SESSION['ams_permission'] = false;
+    $uid = (int) $user['id'];
+    $chk_ams = $conn->query("SELECT 1 FROM user_permissions up INNER JOIN permissions p ON p.id = up.permission_id WHERE up.user_id = {$uid} AND p.name = 'ams' LIMIT 1");
+    if ($chk_ams && $chk_ams->num_rows > 0) {
+        $_SESSION['ams_permission'] = true;
+    }
 
     $conn->close();
 

@@ -110,6 +110,11 @@ if (!isset($admin_has_internship_coordinator)) {
         <a href="frontdesk_appointment_requests.php" class="block px-4 py-3 <?php echo $nav_active === 'appt_requests' ? 'bg-blue-100 text-[#005af5] font-bold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?> rounded-lg transition text-sm">
             📋 Booked Appointments
         </a>
+        <?php if (!empty($_SESSION['ams_permission'])): ?>
+        <a href="ams.php" class="block px-4 py-3 <?php echo $nav_active === 'ams' ? 'bg-blue-100 text-[#005af5] font-bold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?> rounded-lg transition text-sm">
+            📊 AMS
+        </a>
+        <?php endif; ?>
     </nav>
 
     <div class="p-4 border-t border-white/50">

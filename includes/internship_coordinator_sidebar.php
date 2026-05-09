@@ -23,6 +23,9 @@ if ($selected_batch !== '') {
         <a href="intern_feedback_responses.php" class="block px-4 py-3 rounded-lg text-sm transition <?php echo $coord_nav_active === 'feedback' ? 'bg-amber-50 text-amber-700 border border-amber-200 font-bold shadow-sm' : 'text-slate-600 hover:text-blue-600 hover:bg-blue-50 font-medium'; ?>">💬 Intern feedback</a>
         <a href="manage_holidays.php" class="block px-4 py-3 rounded-lg text-sm transition <?php echo $coord_nav_active === 'holidays' ? 'bg-amber-50 text-amber-700 border border-amber-200 font-bold shadow-sm' : 'text-slate-600 hover:text-blue-600 hover:bg-blue-50 font-medium'; ?>">📅 Manage Holidays</a>
         <a href="manage_colleges.php" class="block px-4 py-3 rounded-lg text-sm transition <?php echo $coord_nav_active === 'colleges' ? 'bg-amber-50 text-amber-700 border border-amber-200 font-bold shadow-sm' : 'text-slate-600 hover:text-blue-600 hover:bg-blue-50 font-medium'; ?>">🏫 College</a>
+        <?php if (!empty($_SESSION['ams_permission'])): ?>
+        <a href="ams.php" class="block px-4 py-3 rounded-lg text-sm transition <?php echo ($coord_nav_active ?? '') === 'ams' ? 'bg-amber-50 text-amber-700 border border-amber-200 font-bold shadow-sm' : 'text-slate-600 hover:text-blue-600 hover:bg-blue-50 font-medium'; ?>">📊 AMS</a>
+        <?php endif; ?>
         <a href="<?php echo htmlspecialchars($dashboard_url, ENT_QUOTES, 'UTF-8'); ?>" class="block px-4 py-3 text-slate-600 text-sm hover:text-blue-600 hover:bg-blue-50 font-medium rounded-lg transition">← Back to Dashboard</a>
     </nav>
     <div class="p-4 border-t border-slate-100">

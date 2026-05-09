@@ -130,6 +130,12 @@ if ($is_super_user_specialist && $current_hod_department_id > 0) {
         <a href="internal_messages.php" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'messages' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
             <span class="text-lg">📨</span> Messages
         </a>
+        
+        <?php if (!empty($_SESSION['ams_permission'])): ?>
+        <a href="ams.php" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'ams' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
+            <span class="text-lg">📊</span> AMS
+        </a>
+        <?php endif; ?>
 
         <?php 
         $is_specialist_equivalent = ($current_role === 'Specialist' || $current_role === 'Centre Head' || stripos($current_role, 'Specialist') !== false);

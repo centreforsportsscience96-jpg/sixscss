@@ -126,6 +126,12 @@ try {
                 class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'it_tickets' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
                 🎫 IT Tickets
             </a>
+            <?php if (!empty($_SESSION['ams_permission'])): ?>
+            <a href="ams.php"
+                class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'ams' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
+                📊 AMS
+            </a>
+            <?php endif; ?>
         </div>
     </nav>
 

@@ -36,6 +36,12 @@ $active_class = 'w-full flex items-center gap-3 px-4 py-3.5 rounded-xl transitio
                 <span class="<?php echo $intern_nav_active === 'program' ? 'text-blue-600' : 'text-slate-400 group-hover:text-blue-500'; ?> transition-all">📅</span>
                 <span class="flex-1 text-left">Internship Program</span>
             </a>
+            <?php if (!empty($_SESSION['ams_permission'])): ?>
+            <a href="ams.php" class="<?php echo ($intern_nav_active ?? '') === 'ams' ? $active_class : $link_class; ?>">
+                <span class="<?php echo ($intern_nav_active ?? '') === 'ams' ? 'text-blue-600' : 'text-slate-400 group-hover:text-blue-500'; ?> transition-all">📊</span>
+                <span class="flex-1 text-left">AMS</span>
+            </a>
+            <?php endif; ?>
         </nav>
         <div class="p-4 border-t border-white/50">
             <a href="login.html" class="w-full flex items-center justify-center gap-2 py-3 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/20 rounded-xl font-bold transition-all text-sm uppercase">

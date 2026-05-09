@@ -140,6 +140,9 @@ function it_nav_tab(string $label, string $tab_id, bool $is_active, string $icon
         ?>
         <?php it_nav_link('Reports Configuration', 'it_reports_configuration.php', $it_nav_active === 'reports_configuration', '📄'); ?>
         <?php it_nav_link('FAQ & Roles', 'it_faq_roles.php', $it_nav_active === 'faq_roles', '💡'); ?>
+        <?php if (!empty($_SESSION['ams_permission'])): ?>
+            <?php it_nav_link('AMS', 'ams.php', $it_nav_active === 'ams', '📊'); ?>
+        <?php endif; ?>
 
         <?php it_nav_link('Benchmarks Library', 'biomech_benchmark_library.php', $it_nav_active === 'benchmarks' || $it_current_script === 'biomech_benchmark_library.php', 'Bench'); ?>
 

@@ -238,3 +238,11 @@ function rbac_session_effective_role(): string
 
     return (string)($_SESSION['role'] ?? '');
 }
+
+/**
+ * Checks if the current session has AMS permission.
+ */
+function rbac_has_ams_permission(): bool
+{
+    return !empty($_SESSION['ams_permission']);
+}

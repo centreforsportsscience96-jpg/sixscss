@@ -102,17 +102,66 @@ if ($current_user_name === '') {
 
 $specialist_list = [];
 if ($staff_id !== null && $staff_id > 0) {
-    $specialist_where = "COALESCE(r.appointment_status,'') IN ('Allotted','Extended')
-        AND LOWER(TRIM(COALESCE(r.category,''))) != 'intern'
-        AND r.allotted_staff_id = " . (int)$staff_id;
-    $res = $conn->query("
-        SELECT r.*, s.full_name AS specialist_name, s.department, d_reg.name AS booked_department_name
+    $viewer_staff_id = (int) $staff_id;
+    $res = $conn->query("SHOW TABLES LIKE 'session_allocations'");
+    $has_session_allocations = ($res && $res->num_rows > 0);
+
+    // Show anyone who was allocated to this specialist at least once (historical),
+    // plus anyone currently allotted/extended in registrations.
+    $specialist_where = "
+        LOWER(TRIM(COALESCE(r.category,''))) != 'intern'
+        AND (
+            (COALESCE(r.appointment_status,'') IN ('Allotted','Extended') AND r.allotted_staff_id = {$viewer_staff_id})
+            " . ($has_session_allocations ? "
+            OR EXISTS (
+                SELECT 1
+                FROM session_allocations sa_any
+                WHERE sa_any.registration_id = r.id
+                  AND sa_any.staff_id = {$viewer_staff_id}
+                  AND COALESCE(sa_any.session_type, 'regular') = 'regular'
+            )
+            " : "") . "
+        )
+    ";
+
+    $sql = "
+        SELECT
+            r.*,
+            s.full_name AS specialist_name,
+            s.department,
+            d_reg.name AS booked_department_name
+            " . ($has_session_allocations ? ",
+            sa_last.department_id AS session_department_id,
+            sa_last.scheduled_date AS session_date,
+            sa_last.scheduled_time AS session_time
+            " : ",
+            NULL AS session_department_id,
+            r.appointment_date AS session_date,
+            r.appointment_time AS session_time
+            ") . "
         FROM registrations r
         LEFT JOIN staff s ON s.staff_id = r.allotted_staff_id
         LEFT JOIN departments d_reg ON d_reg.id = r.allotted_department_id
+        " . ($has_session_allocations ? "
+        LEFT JOIN session_allocations sa_last
+            ON sa_last.id = (
+                SELECT sa2.id
+                FROM session_allocations sa2
+                WHERE sa2.registration_id = r.id
+                  AND sa2.staff_id = {$viewer_staff_id}
+                  AND COALESCE(sa2.session_type, 'regular') = 'regular'
+                ORDER BY sa2.scheduled_date DESC, sa2.scheduled_time DESC, sa2.updated_at DESC, sa2.id DESC
+                LIMIT 1
+            )
+        " : "") . "
         WHERE {$specialist_where}
-        ORDER BY r.appointment_date DESC, r.appointment_time DESC, r.reg_date DESC
-    ");
+        ORDER BY
+            COALESCE(sa_last.scheduled_date, r.appointment_date, r.reg_date) DESC,
+            COALESCE(sa_last.scheduled_time, r.appointment_time) DESC,
+            r.reg_date DESC
+    ";
+
+    $res = $conn->query($sql);
     if ($res) {
         while ($row = $res->fetch_assoc()) {
             $specialist_list[] = $row;
@@ -171,6 +220,23 @@ if ($staff_id !== null && $staff_id > 0) {
                 <div class="p-6 border-b border-white/50">
                     <h2 class="text-lg font-bold text-[#0a192f]">Clients Assigned to You</h2>
                     <p class="text-slate-500 text-sm mt-1">Open a record and click Fill Report to add session notes.</p>
+                    <div class="mt-4 flex flex-col sm:flex-row sm:items-center gap-3">
+                        <div class="relative w-full sm:max-w-md">
+                            <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400 pointer-events-none">
+                                <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                                    <path fill-rule="evenodd" d="M9 3a6 6 0 104.472 10.03l2.249 2.249a1 1 0 001.414-1.414l-2.249-2.249A6 6 0 009 3zm-4 6a4 4 0 118 0 4 4 0 01-8 0z" clip-rule="evenodd" />
+                                </svg>
+                            </span>
+                            <input
+                                id="reports-search"
+                                type="search"
+                                placeholder="Search by name or sport/purpose…"
+                                class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 bg-white/80 focus:bg-white focus:ring-2 focus:ring-blue-200 focus:border-blue-300 outline-none text-sm text-slate-700"
+                                autocomplete="off"
+                            />
+                        </div>
+                        <div id="reports-search-count" class="text-xs text-slate-500 font-semibold"></div>
+                    </div>
                 </div>
                 <div class="overflow-x-auto test-edit">
                     <table class="w-full text-left border-collapse">
@@ -182,7 +248,7 @@ if ($staff_id !== null && $staff_id > 0) {
                                 <th class="p-4 font-medium text-right">Action</th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-white/50 text-sm">
+                        <tbody id="reports-table-body" class="divide-y divide-white/50 text-sm">
                             <?php if (!empty($specialist_list)): ?>
                                 <?php foreach ($specialist_list as $row): ?>
                                     <?php
@@ -194,22 +260,35 @@ if ($staff_id !== null && $staff_id > 0) {
 
                                     $reg_id = (int)($row['id'] ?? 0);
                                     $session_staff_id = (int) ($row['allotted_staff_id'] ?? 0);
-                                    $session_assigned_dept_id = (int) ($row['allotted_department_id'] ?? 0);
+                                    if ($session_staff_id <= 0) {
+                                        $session_staff_id = (int) $staff_id;
+                                    }
+                                    $session_assigned_dept_id = (int) ($row['session_department_id'] ?? 0);
+                                    if ($session_assigned_dept_id <= 0) {
+                                        $session_assigned_dept_id = (int) ($row['allotted_department_id'] ?? 0);
+                                    }
                                     $session_appointment_id = dept_session_find_appointment_id(
                                         $conn,
                                         $reg_id,
                                         $session_staff_id,
-                                        (string)($row['appointment_date'] ?? ''),
-                                        (string)($row['appointment_time'] ?? '')
+                                        (string)($row['session_date'] ?? $row['appointment_date'] ?? ''),
+                                        (string)($row['session_time'] ?? $row['appointment_time'] ?? '')
                                     );
                                     // Source of truth: resolve the department dynamically, prioritizing appointments for the session date
-                                    [$resolved_dept_id, $resolved_dept_name] = dept_session_resolve_department($conn, $reg_id, $session_staff_id, $session_appointment_id, (string)($row['appointment_date'] ?? ''), (int)($row['allotted_department_id'] ?? 0));
+                                    [$resolved_dept_id, $resolved_dept_name] = dept_session_resolve_department(
+                                        $conn,
+                                        $reg_id,
+                                        $session_staff_id,
+                                        $session_appointment_id,
+                                        (string)($row['session_date'] ?? $row['appointment_date'] ?? ''),
+                                        $session_assigned_dept_id
+                                    );
                                     $session_assigned_dept_id = (int) $resolved_dept_id;
                                     $session_dept_name = $resolved_dept_name;
                                     $fill_report_url = dept_session_report_url_for_department($conn, $reg_id, $session_dept_name, $session_appointment_id, $session_assigned_dept_id, 'dashboard');
 
-                                    $d = trim((string)($row['appointment_date'] ?? ''));
-                                    $t = trim((string)($row['appointment_time'] ?? ''));
+                                    $d = trim((string)($row['session_date'] ?? $row['appointment_date'] ?? ''));
+                                    $t = trim((string)($row['session_time'] ?? $row['appointment_time'] ?? ''));
                                     $session_label = '—';
                                     if ($d !== '' && $t !== '') {
                                         $ts = strtotime($d . ' ' . $t);
@@ -220,7 +299,10 @@ if ($staff_id !== null && $staff_id > 0) {
                                         }
                                     }
                                     ?>
-                                    <tr class="hover:bg-white/80 transition">
+                                    <?php
+                                    $search_blob = strtolower(trim((string)($row['full_name'] ?? ''))) . ' ' . strtolower(trim((string)$purpose));
+                                    ?>
+                                    <tr class="hover:bg-white/80 transition" data-search="<?php echo htmlspecialchars($search_blob, ENT_QUOTES, 'UTF-8'); ?>">
                                         <td class="p-4 font-bold text-[#0a192f]"><?php echo htmlspecialchars((string)($row['full_name'] ?? '—')); ?></td>
                                         <td class="p-4 text-slate-600"><?php echo htmlspecialchars($purpose !== '' ? $purpose : '—'); ?></td>
                                         <td class="p-4 text-slate-600"><?php echo htmlspecialchars($session_label); ?></td>
@@ -242,6 +324,45 @@ if ($staff_id !== null && $staff_id > 0) {
             </div>
         </div>
     </main>
+    <script>
+        (function () {
+            const input = document.getElementById('reports-search');
+            const tbody = document.getElementById('reports-table-body');
+            const countEl = document.getElementById('reports-search-count');
+            if (!input || !tbody) return;
+
+            function updateCount(visible, total) {
+                if (!countEl) return;
+                if (total === 0) {
+                    countEl.textContent = '';
+                    return;
+                }
+                if (visible === total) {
+                    countEl.textContent = total + ' client' + (total === 1 ? '' : 's');
+                    return;
+                }
+                countEl.textContent = visible + ' of ' + total + ' shown';
+            }
+
+            function filterRows() {
+                const q = (input.value || '').toLowerCase().trim();
+                const rows = tbody.querySelectorAll('tr[data-search]');
+                let visible = 0;
+                const total = rows.length;
+
+                rows.forEach((row) => {
+                    const hay = (row.getAttribute('data-search') || '').toLowerCase();
+                    const show = q === '' || hay.indexOf(q) !== -1;
+                    row.style.display = show ? '' : 'none';
+                    if (show) visible++;
+                });
+                updateCount(visible, total);
+            }
+
+            input.addEventListener('input', filterRows);
+            filterRows();
+        })();
+    </script>
 </body>
 </html>
 <?php $conn->close(); ?>
