@@ -119,11 +119,17 @@ if ($phase_step_now >= 5 && $status === 'Finalized') {
     $status_err = 'This treatment pathway is complete.';
     $skip_insert = true;
 } elseif ($status === 'Finalized') {
-    if ($workflow === 'send_to_snc' && $phase_step_now !== 4) {
-        $status_err = 'Send to Strength and Conditioning is only available in Phase 4.';
+    if ($workflow === 'initial_save' && $phase_step_now !== 1) {
+        $status_err = 'Initial Assessment save is only available in Phase 1.';
         $skip_insert = true;
-    } elseif ($workflow === 'complete_treatment' && ($phase_step_now < 1 || $phase_step_now > 4)) {
-        $status_err = 'Complete Treatment is not valid for the current phase.';
+    } elseif ($workflow === 'move_to_final' && ($phase_step_now < 2 || $phase_step_now > 3)) {
+        $status_err = 'Move to Final Phase is only available in Follow-up/Progress Notes.';
+        $skip_insert = true;
+    } elseif ($workflow === 'send_to_snc' && ($phase_step_now < 1 || $phase_step_now > 4)) {
+        $status_err = 'Send to Strength & Conditioning is not valid for the current phase.';
+        $skip_insert = true;
+    } elseif ($workflow === 'complete_treatment' && $phase_step_now !== 4) {
+        $status_err = 'Save & Complete Treatment is only available in Complete Treatment phase.';
         $skip_insert = true;
     } elseif ($workflow === 'complete_phase' && ($phase_step_now < 1 || $phase_step_now > 3)) {
         $status_err = 'Complete Phase is only available in Phases 1–3.';
@@ -241,7 +247,23 @@ if (!$ok_save) {
 // Handle Workflow Transitions (Update physio_cases)
 $msg = 'Report saved successfully.';
 if ($status === 'Finalized') {
-    if ($workflow === 'send_to_snc' && $phase_step_now === 4) {
+    if ($workflow === 'initial_save' && $phase_step_now === 1) {
+        $next_step = 2;
+        $next_phase = 'Progress';
+        $up = $conn->prepare("UPDATE physio_cases SET current_phase = ?, physio_phase_step = ? WHERE id = ?");
+        $up->bind_param("sii", $next_phase, $next_step, $case_id);
+        $up->execute();
+        $up->close();
+        $msg = 'Report saved. Moved to Follow-up/Progress Notes.';
+    } elseif ($workflow === 'move_to_final' && ($phase_step_now === 2 || $phase_step_now === 3)) {
+        $next_step = 4;
+        $next_phase = 'Reassessment';
+        $up = $conn->prepare("UPDATE physio_cases SET current_phase = ?, physio_phase_step = ? WHERE id = ?");
+        $up->bind_param("sii", $next_phase, $next_step, $case_id);
+        $up->execute();
+        $up->close();
+        $msg = 'Report saved. Moved to Complete Treatment phase.';
+    } elseif ($workflow === 'send_to_snc' && $phase_step_now >= 1 && $phase_step_now <= 4) {
         require_once __DIR__ . '/includes/physio_snc_referral_helper.php';
         $already_referred = !empty($case['snc_referral_at']);
         if (!$already_referred) {
@@ -270,12 +292,12 @@ if ($status === 'Finalized') {
         $up->execute();
         $up->close();
         $msg = "Phase " . $phase_step_now . " completed. Moved to Phase " . $next_step . ".";
-    } elseif ($workflow === 'complete_treatment') {
+    } elseif ($workflow === 'complete_treatment' && $phase_step_now === 4) {
         $up = $conn->prepare("UPDATE physio_cases SET current_phase = 'Discharged', physio_phase_step = 5, closed_at = COALESCE(closed_at, NOW()) WHERE id = ?");
         $up->bind_param("i", $case_id);
         $up->execute();
         $up->close();
-        $msg = 'Treatment pathway completed and case closed.';
+        $msg = 'Report saved and treatment completed.';
     }
 }
 

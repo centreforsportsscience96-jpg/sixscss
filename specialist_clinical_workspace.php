@@ -311,13 +311,14 @@ $physio_phase_step = (int)($case['physio_phase_step'] ?? 1);
 if ($physio_phase_step < 1) $physio_phase_step = 1;
 if ($physio_phase_step > 5) $physio_phase_step = 5;
 $physio_phase_labels = [
-    1 => 'Phase 1 – Reduce Pain',
-    2 => 'Phase 2 – Correction of Posture',
-    3 => 'Phase 3 – Muscular Strengthening',
-    4 => 'Phase 4 – Send to Strength and Conditioning',
-    5 => 'Treatment completed — Handoff to Strength & Conditioning',
+    1 => 'Initial Assessment',
+    2 => 'Follow - up/ Progress Notes',
+    3 => 'Follow - up/ Progress Notes',
+    4 => 'Complete Treatment',
+    5 => 'Treatment completed',
 ];
 $physio_phase_label = $physio_phase_labels[$physio_phase_step] ?? $physio_phase_labels[1];
+$physio_phase_group = $physio_phase_step <= 1 ? 1 : ($physio_phase_step <= 3 ? 2 : 3);
 
 $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 'specialist_scheduler.php';
 ?>
@@ -394,7 +395,7 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
         <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-4">
             <div>
                 <h1 class="text-xl md:text-2xl font-black text-[#0a192f]">Clinical Physiotherapy Workspace</h1>
-                <p class="text-[0.65rem] md:text-sm text-slate-500">5-Step Physio Flow: Phase 1 -> Phase 2 -> Phase 3 -> Phase 4 -> Phase 5</p>
+                <p class="text-[0.65rem] md:text-sm text-slate-500">Physio Flow: Initial Assessment → Follow-up/Progress Notes → Complete Treatment</p>
             </div>
             <a href="<?php echo htmlspecialchars($back_url, ENT_QUOTES, 'UTF-8'); ?>" class="w-full sm:w-auto text-center px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-sm font-semibold hover:bg-slate-50 shadow-sm transition-all"><?php echo $source === 'dashboard' ? 'Back to Workspace' : 'Back to Schedule'; ?></a>
         </div>
@@ -402,19 +403,29 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
         <div class="bg-white border border-slate-200 rounded-2xl p-3 mb-4 shadow-sm no-print">
             <div class="flex flex-wrap items-center gap-2">
                 <span class="text-xs font-bold text-slate-500 uppercase tracking-widest mr-2">Jump to phase</span>
-                <?php for ($pi = 1; $pi <= 5; $pi++): ?>
-                    <?php
-                        $isActive = $pi === $physio_phase_step;
+                <?php
+                    $phaseButtons = [
+                        ['group' => 1, 'step' => 1, 'label' => 'Initial Assessment'],
+                        ['group' => 2, 'step' => 2, 'label' => 'Follow - up/ Progress Notes'],
+                        ['group' => 3, 'step' => 4, 'label' => 'Complete Treatment'],
+                    ];
+                    foreach ($phaseButtons as $pb):
+                        $isActive = ((int) $pb['group']) === (int) $physio_phase_group;
+                        $phaseLocked = $physio_phase_step >= 5;
                         $btnCls = $isActive
                             ? 'bg-sky-600 text-white border-sky-600'
                             : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50';
-                    ?>
+                        if ($phaseLocked && !$isActive) {
+                            $btnCls = 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed';
+                        }
+                ?>
                     <button type="button"
                             class="physio-phase-jump px-3 py-2 rounded-xl border text-sm font-semibold <?php echo $btnCls; ?>"
-                            data-phase="<?php echo (int)$pi; ?>">
-                        Phase <?php echo (int)$pi; ?>
+                            data-phase="<?php echo (int) $pb['step']; ?>"
+                            <?php echo ($phaseLocked && !$isActive) ? 'disabled="disabled" aria-disabled="true"' : ''; ?>>
+                        <?php echo htmlspecialchars((string) $pb['label'], ENT_QUOTES, 'UTF-8'); ?>
                     </button>
-                <?php endfor; ?>
+                <?php endforeach; ?>
                 <span class="text-xs text-slate-500 ml-auto">This only changes the current working phase view.</span>
             </div>
         </div>
@@ -570,7 +581,7 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                         $phase_badge_class .= 'bg-emerald-50 border border-emerald-200 text-emerald-700';
                     }
                     ?>
-                    <?php if ($physio_phase_step <= 3): ?>
+                    <?php if ($physio_phase_step <= 4): ?>
                     <form id="physio-clinical-form" method="post" class="space-y-4">
                         <input type="hidden" name="save_session_report" value="1">
                         <input type="hidden" name="registration_id" value="<?php echo (int) $registration_id; ?>">
@@ -590,46 +601,26 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                         <?php include __DIR__ . '/includes/physio_report_form.inc.php'; ?>
 
                          <div class="flex flex-wrap gap-2 no-print px-2 pb-4">
-                             <button type="button" id="btn-physio-preview-current" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-sm font-semibold">Preview Report</button>
-                             <button type="submit" name="workflow_action" value="draft" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-sm font-semibold">Save Session Report</button>
-                             <button type="submit" name="workflow_action" value="complete_phase" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold">Complete Phase - <?php echo (int) $physio_phase_step; ?></button>
-                             <button type="submit" name="workflow_action" value="complete_treatment" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold">Complete Treatment</button>
+                             <?php if ($physio_phase_step === 1): ?>
+                                 <button type="button" id="btn-physio-preview-current" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-sm font-semibold">Preview Report</button>
+                                 <button type="submit" name="workflow_action" value="initial_save" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-sm font-semibold">Save Report</button>
+                             <?php elseif ($physio_phase_step === 2 || $physio_phase_step === 3): ?>
+                                 <button type="button" id="btn-physio-preview-current" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-sm font-semibold">Preview Report</button>
+                                 <button type="submit" name="workflow_action" value="draft" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-sm font-semibold">Save Session Report</button>
+                                 <button type="button" id="btn-move-to-final-phase" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold">Move to Final Phase</button>
+                             <?php else: ?>
+                                 <button type="submit" name="workflow_action" value="complete_treatment" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold">Save Report &amp; Complete Treatment</button>
+                             <?php endif; ?>
                          </div>
-                    </form>
-                    <?php else: ?>
-                    <!-- Phase 4: actions only (no report form, no draft) -->
-                    <form id="physio-phase-4-form" method="post" class="space-y-4">
-                        <input type="hidden" name="save_session_report" value="1">
-                        <input type="hidden" name="registration_id" value="<?php echo (int) $registration_id; ?>">
-                        <input type="hidden" name="appointment_id" value="<?php echo (int) $appointment_id; ?>">
-                        <input type="hidden" name="department_id" value="<?php echo (int) $session_department_id; ?>">
-                        <input type="hidden" name="source" value="<?php echo htmlspecialchars($source, ENT_QUOTES, 'UTF-8'); ?>">
-                        <input type="hidden" name="subjective_notes" value="">
-                        <input type="hidden" name="objective_notes" value="">
-                        <input type="hidden" name="assessment" value="">
-                        <input type="hidden" name="plan_treatment_done" value="">
-                        <input type="hidden" name="report_json" value="">
-
-                        <div class="<?php echo htmlspecialchars($phase_badge_class, ENT_QUOTES, 'UTF-8'); ?>">
-                            <?php echo htmlspecialchars($physio_phase_label, ENT_QUOTES, 'UTF-8'); ?>
-                        </div>
-
-                        <div class="flex flex-wrap gap-3 no-print px-2 pb-4">
-                            <button type="submit" name="workflow_action" value="send_to_snc" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold">Send to Strength and Conditioning</button>
-                            <button type="submit" name="workflow_action" value="complete_treatment" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold">Complete Treatment</button>
-                        </div>
                     </form>
                     <?php endif; ?>
                     <?php else: ?>
-                    <?php
-                    $history_chrono = array_reverse($history);
-                    $history_report_pdf = array_values(array_filter($history_chrono, static function ($row) {
-                        return (string) ($row['report_status'] ?? '') === 'Finalized';
-                    }));
-                    ?>
                     <div class="no-print px-2 pb-6 space-y-4">
-                        <p class="text-sm text-slate-600">Treatment is completed for this case. Generate a full report with all session notes for this athlete.</p>
-                        <button type="button" id="physio-open-report-modal" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-sm font-semibold">Generate Report</button>
+                        <div class="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800">
+                            <p class="font-bold">The Treatment for this Person is completed</p>
+                            <p class="text-sm text-emerald-700 mt-1">You can start a new re-assessment cycle to continue treatment from the initial assessment phase.</p>
+                        </div>
+                        <button type="button" id="btn-physio-start-reassessment" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-sm font-semibold">Start Re-assessment</button>
                     </div>
 
                     <!-- Full report preview modal -->
@@ -986,6 +977,7 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
         if (phaseBtns.length) {
             phaseBtns.forEach(btn => {
                 btn.addEventListener('click', async () => {
+                    if (btn.disabled || btn.getAttribute('aria-disabled') === 'true') return;
                     const step = parseInt(btn.getAttribute('data-phase') || '0', 10);
                     if (!step) return;
                     phaseBtns.forEach(b => b.disabled = true);
@@ -1007,6 +999,31 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                         phaseBtns.forEach(b => b.disabled = false);
                     }
                 });
+            });
+        }
+
+        // Start re-assessment (re-open completed treatment to Initial Assessment)
+        const startReBtn = document.getElementById('btn-physio-start-reassessment');
+        if (startReBtn) {
+            startReBtn.addEventListener('click', async () => {
+                startReBtn.disabled = true;
+                try {
+                    const resp = await fetch('ajax_set_physio_phase.php', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ case_id: <?php echo (int)$case_id; ?>, phase_step: 1 })
+                    });
+                    const data = await resp.json();
+                    if (data && data.success) {
+                        window.location.reload();
+                    } else {
+                        alert('Re-assessment failed: ' + (data && data.message ? data.message : 'Unknown error'));
+                        startReBtn.disabled = false;
+                    }
+                } catch (e) {
+                    alert('Re-assessment failed: ' + (e && e.message ? e.message : e));
+                    startReBtn.disabled = false;
+                }
             });
         }
 
