@@ -1653,7 +1653,14 @@ function applyPhysioPayload(payload) {
         const postureInp = document.getElementById('physio-posture');
         const gaitInp = document.getElementById('physio-gait');
         if (postureInp) postureInp.value = payload.posture || '';
-        if (gaitInp) gaitInp.value = payload.gait || '';
+        if (gaitInp) {
+            const raw = String(payload.gait || '').trim();
+            gaitInp.value = raw;
+            // Backward compat: old saved strings may include parentheses.
+            if (!gaitInp.value && raw) {
+                gaitInp.value = raw.replace(/\s*\(.*?\)\s*/g, '').trim();
+            }
+        }
 
         // 6. Palpation
         addRows('tenderness-container', payload.tenderness, 'Grade/Description');

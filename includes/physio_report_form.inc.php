@@ -531,16 +531,17 @@ $physio_hist_show_img = in_array($physio_hist_ext, ['png', 'jpg', 'jpeg', 'gif',
                             <select id="physio-gait" class="select-base">
                                 <option value="">Select gait</option>
                                 <option value="Normal">Normal</option>
-                                <option value="Antalgic (short stance on affected side)">Antalgic (short stance on affected side)</option>
-                                <option value="Propulsive (parkinsonian)">Propulsive (parkinsonian)</option>
-                                <option value="Spastic (hemiplagic)">Spastic (hemiplagic)</option>
-                                <option value="Scissors (crossing legs)">Scissors (crossing legs)</option>
-                                <option value="Ataxic (drunken-man)">Ataxic (drunken-man)</option>
-                                <option value="Strppage (foot drop)">Strppage (foot drop)</option>
-                                <option value="Waddling ( duck like)">Waddling ( duck like)</option>
-                                <option value="Trendelenburg (pelvic drop)">Trendelenburg (pelvic drop)</option>
-                                <option value="Magnetic ( shuffling- feet stuck on ground)">Magnetic ( shuffling- feet stuck on ground)</option>
-                                <option value="Limping  (painful)">Limping  (painful)</option>
+                                <option value="Antalgic">Antalgic (short stance on affected side)</option>
+                                <option value="Propulsive">Propulsive (parkinsonian)</option>
+                                <option value="Spastic">Spastic (hemiplagic)</option>
+                                <option value="Scissors">Scissors (crossing legs)</option>
+                                <option value="Crouch">Crouch (flexed knee)</option>
+                                <option value="Ataxic">Ataxic (drunken-man)</option>
+                                <option value="Steppage">Steppage (foot drop)</option>
+                                <option value="Waddling">Waddling ( duck like)</option>
+                                <option value="Trendelenburg">Trendelenburg (pelvic drop)</option>
+                                <option value="Magnetic">Magnetic ( shuffling- feet stuck on ground)</option>
+                                <option value="Limping">Limping  (painful)</option>
                             </select>
                         </div>
                     </div>
