@@ -165,6 +165,23 @@ if (!$spec) {
 }
 $staff_id = (int)($spec['staff_id'] ?? 0);
 $spec_name = (string)($spec['full_name'] ?? 'Specialist');
+
+// Prefer name from "My Profile" (user_profiles.full_name) over staff.full_name,
+// because staff.full_name may contain a username in some setups.
+if ($user_id > 0) {
+    $profile_full_name = '';
+    $pr = $conn->prepare("SELECT full_name FROM user_profiles WHERE user_id = ? LIMIT 1");
+    if ($pr) {
+        $pr->bind_param("i", $user_id);
+        $pr->execute();
+        $row = $pr->get_result()->fetch_assoc();
+        $pr->close();
+        $profile_full_name = trim((string)($row['full_name'] ?? ''));
+    }
+    if ($profile_full_name !== '') {
+        $spec_name = $profile_full_name;
+    }
+}
 foreach (dept_session_get_staff_mapped_departments($conn, $staff_id) as $mapped_department) {
     if (dept_session_kind_matches_name('physio', (string) ($mapped_department['name'] ?? ''))) {
         $physio_mapped = true;
@@ -606,6 +623,7 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                                  <button type="submit" name="workflow_action" value="initial_save" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-sm font-semibold">Save Report</button>
                              <?php elseif ($physio_phase_step === 2 || $physio_phase_step === 3): ?>
                                  <button type="button" id="btn-physio-preview-current" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-sm font-semibold">Preview Report</button>
+                                 <button type="button" id="btn-copy-from-prev-notes" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold">Copy from Previous Notes</button>
                                  <button type="submit" name="workflow_action" value="draft" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-sm font-semibold">Save Session Report</button>
                                  <button type="button" id="btn-move-to-final-phase" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold">Move to Final Phase</button>
                              <?php else: ?>

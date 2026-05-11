@@ -449,7 +449,11 @@ unset($_physio_ex_lib);
             if (inp.value.trim()) data.local_observation.push(inp.value.trim());
         });
         data.posture = document.getElementById('physio-posture')?.value.trim() || '';
-        data.gait = document.getElementById('physio-gait')?.value.trim() || '';
+        data.gait = (function () {
+            const raw = document.getElementById('physio-gait')?.value || '';
+            // Normalize legacy values like "Antalgic (short stance...)" -> "Antalgic"
+            return String(raw).replace(/\s*\(.*?\)\s*/g, '').trim();
+        })();
 
         // 5. Palpation
         data.tenderness = [];
@@ -957,6 +961,61 @@ unset($_physio_ex_lib);
         if (cd) cd.textContent = new Date().toLocaleDateString();
         const reportDateInput = document.getElementById('report-date-input');
         if (reportDateInput && !reportDateInput.value) reportDateInput.value = new Date().toISOString().split('T')[0];
+
+        // Gait select: keep full descriptions in the dropdown list, but collapse the
+        // selected display text (native <select>) to just the main label.
+        (function initGaitSelectDisplay() {
+            const sel = document.getElementById('physio-gait');
+            if (!sel) return;
+
+            function collapseText(s) {
+                return String(s || '').replace(/\s*\(.*?\)\s*/g, '').trim();
+            }
+
+            function ensureFullOptionText() {
+                Array.prototype.forEach.call(sel.options, function (opt) {
+                    if (!opt) return;
+                    const full = opt.getAttribute('data-full-text');
+                    if (full) opt.textContent = full;
+                });
+            }
+
+            function stashFullOptionText() {
+                Array.prototype.forEach.call(sel.options, function (opt) {
+                    if (!opt) return;
+                    if (!opt.getAttribute('data-full-text')) {
+                        opt.setAttribute('data-full-text', opt.textContent || '');
+                    }
+                });
+            }
+
+            function applyCollapsedSelectedText() {
+                const idx = sel.selectedIndex;
+                if (idx < 0) return;
+                const opt = sel.options[idx];
+                if (!opt) return;
+                const full = opt.getAttribute('data-full-text') || opt.textContent || '';
+                const collapsed = collapseText(full);
+                if (collapsed && collapsed !== full) opt.textContent = collapsed;
+            }
+
+            stashFullOptionText();
+            // Initial state (e.g. when editing a saved report)
+            applyCollapsedSelectedText();
+
+            // When user opens the dropdown, show full labels.
+            sel.addEventListener('focus', ensureFullOptionText);
+            sel.addEventListener('mousedown', ensureFullOptionText);
+
+            // After selection/closing, collapse selected label.
+            sel.addEventListener('change', function () {
+                ensureFullOptionText();
+                applyCollapsedSelectedText();
+            });
+            sel.addEventListener('blur', function () {
+                applyCollapsedSelectedText();
+            });
+        })();
 
         const hasInitialPayload = (function () {
             const jsonField = document.getElementById('physio-report-json-field');
@@ -1576,7 +1635,8 @@ unset($_physio_ex_lib);
             if (!btn) return;
 
             const workflow = btn.value || 'draft';
-            const payload = collectPhysioDetailedPayload();
+            const detailed = collectPhysioDetailedPayload();
+            const payload = Object.assign({}, detailed);
             
             // Add metadata
             payload.workflow_action = workflow;
@@ -1585,6 +1645,8 @@ unset($_physio_ex_lib);
             payload.appointment_id = <?php echo (int)($appointment_id); ?>;
             payload.department_id = <?php echo (int)($session_department_id ?? 0); ?>;
             payload.report_date = document.getElementById('report-date-input')?.value || new Date().toISOString().split('T')[0];
+            // Store the full structured payload server-side for reuse (e.g. "Copy from Previous Notes").
+            payload.report_json = JSON.stringify(detailed);
 
             const btns = form.querySelectorAll('button');
             btns.forEach(b => b.disabled = true);
@@ -1722,6 +1784,315 @@ unset($_physio_ex_lib);
                  });
              });
          }
+
+         // Copy from previous notes (Phase 2/3).
+         (function initCopyFromPreviousNotes() {
+             const btn = document.getElementById('btn-copy-from-prev-notes');
+             if (!btn) return;
+
+             function escapeAttr(s) {
+                 return String(s ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+             }
+             function addRows(containerId, list, placeholder) {
+                 if (!Array.isArray(list)) return;
+                 const cont = document.getElementById(containerId);
+                 if (!cont) return;
+                 cont.innerHTML = '';
+                 list.forEach(val => {
+                     const row = document.createElement('div');
+                     row.className = 'flex items-start gap-2';
+                     row.innerHTML =
+                         '<input type="text" class="input-base mt-0 flex-1" placeholder="' + escapeAttr(placeholder) + '" value="' + escapeAttr(val) + '">' +
+                         '<button type="button" class="btn-secondary px-3 py-2 text-red-500" aria-label="Remove row"><i class="fas fa-trash"></i></button>';
+                     cont.appendChild(row);
+                     const rm = row.querySelector('button');
+                     if (rm) rm.addEventListener('click', function () { row.remove(); });
+                 });
+             }
+             function setRadioGroupChecked(name, value) {
+                 if (value === undefined || value === null || value === '') return;
+                 document.querySelectorAll('input[name="' + String(name).replace(/"/g, '') + '"]').forEach(function (inp) {
+                     inp.checked = String(inp.value) === String(value);
+                 });
+             }
+             function applyJointTable(containerId, data, type) {
+                 if (!Array.isArray(data) || !data.length) return;
+                 const cont = document.getElementById(containerId);
+                 if (!cont || typeof window.buildJointTable !== 'function') return;
+                 cont.innerHTML = '';
+                 data.forEach(function (jointObj) {
+                     const jointName = jointObj.jointName || jointObj.joint_name || jointObj.joint || jointObj.name || '';
+                     if (!jointName) return;
+                     const wrapper = document.createElement('div');
+                     wrapper.innerHTML = window.buildJointTable(jointName, type);
+                     if (!wrapper.firstElementChild) return;
+                     cont.appendChild(wrapper.firstElementChild);
+
+                     const lastTable = cont.lastElementChild;
+                     const trs = lastTable ? lastTable.querySelectorAll('tbody tr') : [];
+                     (jointObj.rows || []).forEach(function (rowData) {
+                         const movementNorm = String(rowData.movement || '').trim();
+                         for (const tr of trs) {
+                             const movementCell = tr.querySelector('td:first-child');
+                             const cellText = movementCell ? movementCell.innerText.replace(/\s+/g, ' ').trim() : '';
+                             if (!movementCell || cellText !== movementNorm) continue;
+                             const cells = tr.querySelectorAll('td');
+                             const leftVal = rowData.left !== undefined && rowData.left !== null ? String(rowData.left) : (rowData.value !== undefined ? String(rowData.value) : '');
+                             const rightVal = rowData.right !== undefined && rowData.right !== null ? String(rowData.right) : '';
+                             if (cells.length >= 4) {
+                                 const selL = cells[1].querySelector('select');
+                                 const selR = cells[3].querySelector('select');
+                                 const inpL = cells[1].querySelector('input');
+                                 const inpR = cells[3].querySelector('input');
+                                 if (selL) { selL.value = leftVal; if (typeof window.updateMMTDesc === 'function') window.updateMMTDesc(selL); }
+                                 else if (inpL) inpL.value = leftVal;
+                                 if (selR) { selR.value = rightVal; if (typeof window.updateMMTDesc === 'function') window.updateMMTDesc(selR); }
+                                 else if (inpR) inpR.value = rightVal;
+                             } else if (cells.length >= 2) {
+                                 const v = (rowData.value !== undefined && rowData.value !== null && String(rowData.value) !== '') ? String(rowData.value) : leftVal;
+                                 const sel = cells[1].querySelector('select');
+                                 const inp = cells[1].querySelector('input');
+                                 if (sel) { sel.value = v; if (typeof window.updateMMTDesc === 'function') window.updateMMTDesc(sel); }
+                                 else if (inp) inp.value = v;
+                             }
+                             break;
+                         }
+                     });
+                 });
+             }
+
+             function applyPayload(payload) {
+                 if (!payload || typeof payload !== 'object') return;
+
+                 // Preserve current report date by default.
+                 const reportDateEl = document.getElementById('report-date-input');
+                 const currentReportDate = reportDateEl ? String(reportDateEl.value || '').trim() : '';
+                 
+                 function hasAny(val) {
+                     if (val === undefined || val === null) return false;
+                     if (typeof val === 'string') return val.trim() !== '';
+                     if (typeof val === 'number') return Number.isFinite(val) && val !== 0;
+                     if (typeof val === 'boolean') return val === true;
+                     if (Array.isArray(val)) return val.some(v => hasAny(v));
+                     if (typeof val === 'object') {
+                         for (const k in val) {
+                             if (!Object.prototype.hasOwnProperty.call(val, k)) continue;
+                             if (hasAny(val[k])) return true;
+                         }
+                         return false;
+                     }
+                     return String(val).trim() !== '';
+                 }
+                 function revealSection(id) {
+                     const el = document.getElementById(id);
+                     if (!el) return;
+                     el.classList.remove('hidden');
+                     el.classList.add('animate-fade-in');
+                 }
+                 function syncSectionVisibilityToggles() {
+                     document.querySelectorAll('.physio-section-toggle').forEach(function (cb) {
+                         const targetId = cb.getAttribute('data-target');
+                         const section = targetId ? document.getElementById(targetId) : null;
+                         if (!section) return;
+                         cb.checked = !section.classList.contains('hidden');
+                     });
+                 }
+
+                 // Header fields
+                 const refBy = document.getElementById('physio-referred-by');
+                 if (refBy && payload.referred_by !== undefined) refBy.value = String(payload.referred_by ?? '');
+
+                 // History
+                 addRows('chief-complaints-container', payload.chief_complaints, 'Enter complaint');
+                 const hopiEl = document.getElementById('physio-hopi'); if (hopiEl) hopiEl.value = payload.hopi || '';
+                 const pmh = document.getElementById('physio-past-medical-history'); if (pmh) pmh.value = payload.past_medical_history || '';
+                 const psh = document.getElementById('physio-past-surgical-history'); if (psh) psh.value = payload.past_surgical_history || '';
+                 const rh = document.getElementById('physio-relevant-history'); if (rh) rh.value = payload.relevant_history || '';
+                 const om = document.getElementById('physio-ongoing-medications'); if (om) om.value = payload.ongoing_medications || '';
+                 const hdoc = document.getElementById('physio-history-document-path'); if (hdoc) hdoc.value = payload.history_document_path || '';
+
+                 // Pain
+                 const painLocHidden = document.getElementById('physio-pain-location'); if (painLocHidden) painLocHidden.value = payload.pain_location || '';
+                 const vasSlider = document.getElementById('vas-slider');
+                 if (vasSlider) { vasSlider.value = (payload.vas_score !== undefined && payload.vas_score !== null) ? String(payload.vas_score) : '0'; vasSlider.dispatchEvent(new Event('input')); }
+                 const painType = document.getElementById('physio-pain-type'); if (painType) painType.value = payload.pain_type || '';
+                 const agg = document.getElementById('physio-aggravating-factors'); if (agg) agg.value = payload.aggravating_factors || '';
+                 const rel = document.getElementById('physio-relieving-factors'); if (rel) rel.value = payload.relieving_factors || '';
+                 if (typeof window.__physioSetPainMapData === 'function' && payload.interactive_pain_map_data && typeof payload.interactive_pain_map_data === 'object') {
+                     window.__physioSetPainMapData(payload.interactive_pain_map_data);
+                 }
+
+                 // Neuro
+                 const nr = payload.neuro_reflexes;
+                 if (nr && typeof nr === 'object') {
+                     [['BTR', 'neuro_btr_r', 'neuro_btr_l', 'neuro_btr_c'], ['TTR', 'neuro_ttr_r', 'neuro_ttr_l', 'neuro_ttr_c'], ['KTR', 'neuro_ktr_r', 'neuro_ktr_l', 'neuro_ktr_c'], ['ATR', 'neuro_atr_r', 'neuro_atr_l', 'neuro_atr_c']].forEach(function (row) {
+                         const key = row[0];
+                         const block = nr[key];
+                         if (!block || typeof block !== 'object') return;
+                         setRadioGroupChecked(row[1], block.R);
+                         setRadioGroupChecked(row[2], block.L);
+                         const cEl = document.getElementById(row[3]); if (cEl && block.comments !== undefined) cEl.value = block.comments || '';
+                     });
+                     const bab = nr.Babinsky || nr.babinsky;
+                     if (bab && typeof bab === 'object') {
+                         const br = document.getElementById('neuro_babinsky_r'); if (br) br.value = bab.R || '';
+                         const bl = document.getElementById('neuro_babinsky_l'); if (bl) bl.value = bab.L || '';
+                         const bc = document.getElementById('neuro_babinsky_c'); if (bc) bc.value = bab.comments || '';
+                     }
+                 }
+                 const nd = payload.neuro_dynamics;
+                 if (nd && typeof nd === 'object') {
+                     ['slr', 'slump', 'pkb', 'ulnt1', 'ulnt2', 'ulnt3'].forEach(function (t) {
+                         const row = nd[t.toUpperCase()] || nd[t];
+                         if (!row || typeof row !== 'object') return;
+                         const rEl = document.getElementById('neurodyn_' + t + '_r');
+                         const lEl = document.getElementById('neurodyn_' + t + '_l');
+                         const cEl = document.getElementById('neurodyn_' + t + '_c');
+                         if (rEl) rEl.value = row.R || '';
+                         if (lEl) lEl.value = row.L || '';
+                         if (cEl) cEl.value = row.sensitive_component || row.comments || '';
+                     });
+                 }
+                 if (payload.balance_data && typeof payload.balance_data === 'object') {
+                     setRadioGroupChecked('bal_sit', payload.balance_data.sitting);
+                     setRadioGroupChecked('bal_stand', payload.balance_data.standing);
+                 }
+                 const cd = payload.coordination_data;
+                 if (cd && typeof cd === 'object') {
+                     if (cd.upper_limbs) {
+                         setRadioGroupChecked('coord_ul_l', cd.upper_limbs.L);
+                         setRadioGroupChecked('coord_ul_r', cd.upper_limbs.R);
+                     }
+                     if (cd.lower_limbs) {
+                         setRadioGroupChecked('coord_ll_l', cd.lower_limbs.L);
+                         setRadioGroupChecked('coord_ll_r', cd.lower_limbs.R);
+                     }
+                     const cc = document.getElementById('coordination_comments'); if (cc) cc.value = cd.comments || '';
+                 }
+                 if (typeof window.__physioApplyMuscleToneData === 'function' && Array.isArray(payload.muscle_tone_data) && payload.muscle_tone_data.length) {
+                     window.__physioApplyMuscleToneData(payload.muscle_tone_data);
+                 }
+
+                 // Observation
+                 addRows('local-observations-container', payload.local_observation, 'Describe local observation');
+                 const postureInp = document.getElementById('physio-posture'); if (postureInp) postureInp.value = payload.posture || '';
+                 const gaitInp = document.getElementById('physio-gait'); if (gaitInp) gaitInp.value = String(payload.gait || '').replace(/\s*\(.*?\)\s*/g, '').trim();
+
+                 // Palpation
+                 addRows('tenderness-container', payload.tenderness, 'Grade/Description');
+                 const palpationInputs = document.querySelectorAll('#section-palpation input.input-base');
+                 if (palpationInputs.length >= 2) {
+                     palpationInputs[palpationInputs.length - 2].value = payload.temperature || '';
+                     palpationInputs[palpationInputs.length - 1].value = payload.edema || '';
+                 }
+
+                 // Examination
+                 applyJointTable('rom-container', payload.rom_data, 'rom');
+                 applyJointTable('mmt-container', payload.mmt_data, 'mmt');
+                 const examinationInputs = document.querySelectorAll('#section-examination input.input-base');
+                 if (examinationInputs.length >= 2) {
+                     examinationInputs[0].value = payload.joint_play || '';
+                     examinationInputs[1].value = payload.accessory_joint_movement || '';
+                 }
+                 const addNotes = document.querySelector('#section-examination textarea'); if (addNotes) addNotes.value = payload.additional_exam_notes || '';
+
+                 // Diagnosis
+                 const st = document.getElementById('textarea-special-tests'); if (st) st.value = payload.special_tests || '';
+                 const dd = document.getElementById('physio-differential-diagnosis'); if (dd) dd.value = payload.differential_diagnosis || '';
+                 const inv = document.getElementById('physio-investigation-assessment'); if (inv) inv.value = payload.investigation_assessment || '';
+                 const fd = document.getElementById('physio-final-diagnosis'); if (fd) fd.value = payload.final_diagnosis || '';
+
+                 // Management
+                 document.querySelectorAll('#section-management .checkbox-input').forEach(function (chk) { chk.checked = false; });
+                 (payload.patient_education || []).forEach(function (text) {
+                     document.querySelectorAll('#section-management label').forEach(function (label) {
+                         const cb = label.querySelector('input.checkbox-input');
+                         if (!cb) return;
+                         const labelText = String(label.innerText || '').trim();
+                         if (labelText.includes(String(text).trim())) cb.checked = true;
+                     });
+                     if (String(text).startsWith('Others:')) {
+                         const otherVal = String(text).replace('Others:', '').trim();
+                         const otherInp = document.querySelector('#section-management input[placeholder*="Specify others"]');
+                         if (otherInp) otherInp.value = otherVal;
+                     }
+                 });
+                 const tn = document.getElementById('textarea-exercises'); if (tn) tn.value = payload.treatment_notes || '';
+                 const ha = document.getElementById('physio-home-advice'); if (ha) ha.value = payload.home_advice || '';
+                 const stg = document.getElementById('physio-short-term-goals'); if (stg) stg.value = payload.short_term_goals || '';
+                 const ltg = document.getElementById('physio-long-term-goals'); if (ltg) ltg.value = payload.long_term_goals || '';
+                 const tg = document.getElementById('physio-treatment-given'); if (tg) tg.value = payload.treatment_given || '';
+                 const srEl = document.getElementById('physio-sessions-required');
+                 if (srEl && payload.sessions_required !== undefined && payload.sessions_required !== null && String(payload.sessions_required) !== '') {
+                     srEl.value = String(payload.sessions_required);
+                 }
+
+                 // Restore current report date (don’t overwrite today’s report date)
+                 if (reportDateEl && currentReportDate) reportDateEl.value = currentReportDate;
+
+                 // Keep gait display collapsed (from existing logic)
+                 const gaitSel = document.getElementById('physio-gait');
+                 if (gaitSel) gaitSel.dispatchEvent(new Event('blur'));
+
+                 // Auto-select (show) sections that now have copied data.
+                 // This updates the "Section Visibility" checkboxes immediately after copy.
+                 const showSubjective = hasAny(payload.chief_complaints) || hasAny(payload.hopi) || hasAny(payload.past_medical_history) ||
+                     hasAny(payload.past_surgical_history) || hasAny(payload.relevant_history) || hasAny(payload.ongoing_medications) || hasAny(payload.history_document_path);
+                 const showPain = (payload.vas_score !== undefined && payload.vas_score !== null && Number(payload.vas_score) > 0) ||
+                     hasAny(payload.pain_type) || hasAny(payload.aggravating_factors) || hasAny(payload.relieving_factors) || hasAny(payload.interactive_pain_map_data) || hasAny(payload.pain_location);
+                 const showNeuro = hasAny(payload.neuro_reflexes) || hasAny(payload.neuro_dynamics) || hasAny(payload.muscle_tone_data) ||
+                     hasAny(payload.balance_data) || hasAny(payload.coordination_data);
+                 const showObservation = hasAny(payload.local_observation) || hasAny(payload.posture) || hasAny(payload.gait);
+                 const showPalpation = hasAny(payload.tenderness) || hasAny(payload.temperature) || hasAny(payload.edema);
+                 const showExam = hasAny(payload.rom_data) || hasAny(payload.mmt_data) || hasAny(payload.joint_play) ||
+                     hasAny(payload.accessory_joint_movement) || hasAny(payload.additional_exam_notes);
+                 const showDiagnosis = hasAny(payload.special_tests) || hasAny(payload.final_diagnosis) || hasAny(payload.differential_diagnosis) || hasAny(payload.investigation_assessment);
+                 const showManagement = hasAny(payload.patient_education) || hasAny(payload.treatment_notes) || hasAny(payload.home_advice) ||
+                     hasAny(payload.short_term_goals) || hasAny(payload.long_term_goals) || hasAny(payload.treatment_given) ||
+                     (payload.sessions_required !== undefined && payload.sessions_required !== null && String(payload.sessions_required) !== '');
+
+                 if (showSubjective) revealSection('section-subjective');
+                 if (showPain) revealSection('section-pain');
+                 if (showNeuro) revealSection('section-neuro');
+                 if (showObservation) revealSection('section-observation');
+                 if (showPalpation) revealSection('section-palpation');
+                 if (showExam) revealSection('section-examination');
+                 if (showDiagnosis) revealSection('section-diagnosis');
+                 if (showManagement) revealSection('section-management');
+                 syncSectionVisibilityToggles();
+             }
+
+             btn.addEventListener('click', function () {
+                 const ok = confirm('Copy all fields from the last saved notes into the current report? This will overwrite current inputs.');
+                 if (!ok) return;
+                 btn.disabled = true;
+                 fetch('ajax_get_previous_physio_report.php', {
+                     method: 'POST',
+                     headers: { 'Content-Type': 'application/json' },
+                     body: JSON.stringify({
+                         case_id: <?php echo (int)($case['id'] ?? 0); ?>,
+                         athlete_id: <?php echo (int)($registration_id); ?>,
+                         appointment_id: <?php echo (int)($appointment_id); ?>,
+                         department_id: <?php echo (int)($session_department_id ?? 0); ?>
+                     })
+                 })
+                 .then(function (r) { return r.json(); })
+                 .then(function (data) {
+                     if (!data || !data.success || !data.payload) {
+                         alert((data && data.message) ? data.message : 'Unable to load previous notes.');
+                         return;
+                     }
+                     applyPayload(data.payload);
+                 })
+                 .catch(function (err) {
+                     console.error(err);
+                     alert('Failed to copy: ' + err.message);
+                 })
+                 .finally(function () {
+                     btn.disabled = false;
+                 });
+             });
+         })();
 
          // Move to Final Phase (phase step 4) without saving the current report
          const moveFinalBtn = document.getElementById('btn-move-to-final-phase');
