@@ -435,17 +435,43 @@ if (is_array($interactive_pain_map_data) && !empty($interactive_pain_map_data)) 
     $interactive_pain_map_print = implode('; ', $parts);
 }
 
+$has_pain_data = ($interactive_pain_map_print !== '')
+    || (trim((string)($report_payload['pain_location'] ?? '')) !== '')
+    || ((int)($report_payload['vas_score'] ?? 0) > 0)
+    || (trim((string)($report_payload['pain_type'] ?? '')) !== '')
+    || (trim((string)($report_payload['aggravating_factors'] ?? '')) !== '')
+    || (trim((string)($report_payload['relieving_factors'] ?? '')) !== '');
+
 $print_subjective = physio_view_print_row('Referred By', $report_payload['referred_by'] ?? '')
     . physio_view_print_row('Chief Complaints', $report_payload['chief_complaints'] ?? [])
     . physio_view_print_row('History / HOPI', $report_payload['hopi'] ?? '')
     . physio_view_print_row('Ongoing Medications', $report_payload['ongoing_medications'] ?? '')
     . physio_view_print_row('Uploaded / attached document', $physio_history_document_display_name !== '' ? $physio_history_document_display_name : ($report_payload['history_document_path'] ?? ''))
-    . physio_view_print_row('Interactive pain map', $interactive_pain_map_print)
-    . physio_view_print_row('Pain Location', $report_payload['pain_location'] ?? '')
-    . physio_view_print_row('VAS Score', isset($report_payload['vas_score']) ? ((int)$report_payload['vas_score'] . ' / 10') : '')
-    . physio_view_print_row('Pain Type', $report_payload['pain_type'] ?? '')
-    . physio_view_print_row('Aggravating Factors', $report_payload['aggravating_factors'] ?? '')
-    . physio_view_print_row('Relieving Factors', $report_payload['relieving_factors'] ?? '');
+    . (function () use ($report_payload, $interactive_pain_map_print) {
+        $pain_location = trim((string)($report_payload['pain_location'] ?? ''));
+        $pain_type = trim((string)($report_payload['pain_type'] ?? ''));
+        $agg = trim((string)($report_payload['aggravating_factors'] ?? ''));
+        $rel = trim((string)($report_payload['relieving_factors'] ?? ''));
+        $vas = (int)($report_payload['vas_score'] ?? 0);
+
+        $hasPain = ($interactive_pain_map_print !== '')
+            || ($pain_location !== '')
+            || ($pain_type !== '')
+            || ($agg !== '')
+            || ($rel !== '')
+            || ($vas > 0);
+
+        if (!$hasPain) {
+            return '';
+        }
+
+        return physio_view_print_row('Interactive pain map', $interactive_pain_map_print)
+            . physio_view_print_row('Pain Location', $pain_location)
+            . physio_view_print_row('VAS Score', $vas > 0 ? ($vas . ' / 10') : '')
+            . physio_view_print_row('Pain Type', $pain_type)
+            . physio_view_print_row('Aggravating Factors', $agg)
+            . physio_view_print_row('Relieving Factors', $rel);
+    })();
 $print_history = physio_view_print_row('Past Medical History', $report_payload['past_medical_history'] ?? '')
     . physio_view_print_row('Past Surgical History', $report_payload['past_surgical_history'] ?? '')
     . physio_view_print_row('Relevant History', $report_payload['relevant_history'] ?? '');
@@ -700,11 +726,18 @@ if (!function_exists('renderPhysioSessionDetailed')) {
         }
 
         $pain_bits = [];
-        if (!empty($row['pain_location'])) $pain_bits[] = '<strong>Location:</strong> ' . htmlspecialchars($row['pain_location']);
-        if (isset($row['vas_score'])) $pain_bits[] = '<strong>VAS Score:</strong> ' . (int)$row['vas_score'] . '/10';
-        if (!empty($row['pain_type'])) $pain_bits[] = '<strong>Type:</strong> ' . htmlspecialchars($row['pain_type']);
-        if (!empty($row['aggravating_factors'])) $pain_bits[] = '<strong>Aggravating:</strong> ' . htmlspecialchars($row['aggravating_factors']);
-        if (!empty($row['relieving_factors'])) $pain_bits[] = '<strong>Relieving:</strong> ' . htmlspecialchars($row['relieving_factors']);
+        $pain_location = trim((string)($row['pain_location'] ?? ''));
+        $pain_type = trim((string)($row['pain_type'] ?? ''));
+        $agg = trim((string)($row['aggravating_factors'] ?? ''));
+        $rel = trim((string)($row['relieving_factors'] ?? ''));
+        $vas = (int)($row['vas_score'] ?? 0);
+
+        if ($pain_location !== '') $pain_bits[] = '<strong>Location:</strong> ' . htmlspecialchars($pain_location);
+        // Treat VAS 0 as "not entered" (prevents empty Pain Assessment from showing).
+        if ($vas > 0) $pain_bits[] = '<strong>VAS Score:</strong> ' . $vas . '/10';
+        if ($pain_type !== '') $pain_bits[] = '<strong>Type:</strong> ' . htmlspecialchars($pain_type);
+        if ($agg !== '') $pain_bits[] = '<strong>Aggravating:</strong> ' . htmlspecialchars($agg);
+        if ($rel !== '') $pain_bits[] = '<strong>Relieving:</strong> ' . htmlspecialchars($rel);
         
         if (!empty($pain_bits)) {
             $h .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Pain Assessment</td>';
@@ -1079,6 +1112,7 @@ if (!function_exists('renderPhysioSessionDetailed')) {
 
         <?php echo renderPhysioSessionDetailed($report_payload, $athlete); ?>
 
+        <?php if ($has_pain_data): ?>
         <!-- Pain map visual (cloned from the interactive UI before printing) -->
         <div class="print-section" style="margin-top: 18px;">
             <h3 style="margin:0 0 10px; font-size:12px; font-weight:800; text-transform:uppercase; letter-spacing:.06em; color:#0f172a;">Interactive Pain Mapping System</h3>
@@ -1094,6 +1128,7 @@ if (!function_exists('renderPhysioSessionDetailed')) {
             </div>
             <div style="margin-top:8px; font-size:10px; color:#64748b;">If the map is empty, ensure pain regions were marked and saved.</div>
         </div>
+        <?php endif; ?>
 
         <!-- Pain trend graph (optional on print) -->
         <div id="print-pain-trend-section" class="print-section" style="margin-top: 18px; display:none;">
@@ -1850,6 +1885,8 @@ function shouldKeepVisible(sectionEl) {
             if (!el.classList.contains('physio-section-toggle')) return true;
         }
         if (type === 'range') {
+            // Ignore pain-map slider: it defaults to 0 even when no region is selected.
+            if (el.id === 'map-severity-slider') continue;
             // VAS slider: treat 0 as "not entered" so empty pain sections can hide.
             if (el.id === 'vas-slider') {
                 if ((parseInt(el.value, 10) || 0) > 0) return true;

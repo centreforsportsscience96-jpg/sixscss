@@ -156,11 +156,18 @@ function renderPhysioSessionDetailed(array $row, array $athlete) {
     }
     
     $pain_bits = [];
-    if (!empty($row['pain_location'])) $pain_bits[] = '<strong>Location:</strong> ' . htmlspecialchars($row['pain_location']);
-    if (isset($row['vas_score'])) $pain_bits[] = '<strong>VAS Score:</strong> ' . (int)$row['vas_score'] . '/10';
-    if (!empty($row['pain_type'])) $pain_bits[] = '<strong>Type:</strong> ' . htmlspecialchars($row['pain_type']);
-    if (!empty($row['aggravating_factors'])) $pain_bits[] = '<strong>Aggravating:</strong> ' . htmlspecialchars($row['aggravating_factors']);
-    if (!empty($row['relieving_factors'])) $pain_bits[] = '<strong>Relieving:</strong> ' . htmlspecialchars($row['relieving_factors']);
+    $pain_location = trim((string)($row['pain_location'] ?? ''));
+    $pain_type = trim((string)($row['pain_type'] ?? ''));
+    $agg = trim((string)($row['aggravating_factors'] ?? ''));
+    $rel = trim((string)($row['relieving_factors'] ?? ''));
+    $vas = (int)($row['vas_score'] ?? 0);
+
+    if ($pain_location !== '') $pain_bits[] = '<strong>Location:</strong> ' . htmlspecialchars($pain_location);
+    // Treat VAS 0 as "not entered" (prevents empty Pain Assessment from showing).
+    if ($vas > 0) $pain_bits[] = '<strong>VAS Score:</strong> ' . $vas . '/10';
+    if ($pain_type !== '') $pain_bits[] = '<strong>Type:</strong> ' . htmlspecialchars($pain_type);
+    if ($agg !== '') $pain_bits[] = '<strong>Aggravating:</strong> ' . htmlspecialchars($agg);
+    if ($rel !== '') $pain_bits[] = '<strong>Relieving:</strong> ' . htmlspecialchars($rel);
     
     if (!empty($pain_bits)) {
         $h .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Pain Assessment</td>';

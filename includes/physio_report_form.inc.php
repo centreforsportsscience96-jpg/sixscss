@@ -231,10 +231,10 @@ $physio_hist_show_img = in_array($physio_hist_ext, ['png', 'jpg', 'jpeg', 'gif',
                             <label class="form-label mb-2">VAS Scale</label>
                             <div class="flex items-center gap-2">
                                 <span class="text-xs font-semibold text-slate-500">0</span>
-                                <input type="range" id="vas-slider" min="0" max="10" value="5" class="flex-1 h-2 bg-gradient-to-r from-emerald-400 via-amber-400 to-rose-500 rounded-lg appearance-none cursor-pointer" />
+                                <input type="range" id="vas-slider" min="0" max="10" value="0" class="flex-1 h-2 bg-gradient-to-r from-emerald-400 via-amber-400 to-rose-500 rounded-lg appearance-none cursor-pointer" />
                                 <span class="text-xs font-semibold text-slate-500">10</span>
                             </div>
-                            <div class="mt-2 text-center"><span id="vas-display" class="text-xs text-slate-600 font-medium">5/10</span></div>
+                            <div class="mt-2 text-center"><span id="vas-display" class="text-xs text-slate-600 font-medium">0/10</span></div>
                         </div>
                         <div>
                             <label class="form-label mb-1">Type of Pain</label>
