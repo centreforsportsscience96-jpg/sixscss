@@ -375,6 +375,18 @@ function dept_session_department_name_by_id(mysqli $conn, int $departmentId): st
     return trim((string) ($row['name'] ?? ''));
 }
 
+function dept_session_department_by_kind(mysqli $conn, string $kind): array
+{
+    $departments = $conn->query("SELECT id, name FROM departments ORDER BY id ASC");
+    while ($departments && ($row = $departments->fetch_assoc())) {
+        $name = trim((string)($row['name'] ?? ''));
+        if (dept_session_kind_matches_name($kind, $name)) {
+            return [(int)($row['id'] ?? 0), $name];
+        }
+    }
+    return [0, ''];
+}
+
 function dept_session_find_appointment_id(mysqli $conn, int $registrationId, int $staffId, string $date = '', string $time = '', int $departmentId = 0): int
 {
     if ($registrationId <= 0 || $staffId <= 0) {
@@ -475,7 +487,7 @@ function dept_session_report_url_for_department(?mysqli $conn, int $registration
     }
     if (strpos($deptKind, 'biomech') !== false) {
         unset($params['source']);
-        return 'biomech_runner_assessment.php?' . http_build_query($params);
+        return 'biomech_testing.php?' . http_build_query($params);
     }
     if (strpos($deptKind, 'psych') !== false) {
         return 'psychology_session_report.php?' . http_build_query($params);
@@ -535,6 +547,8 @@ function dept_session_resolve_department(mysqli $conn, int $registrationId = 0, 
             $regReferredName = trim((string) ($regRow['referred_department_name'] ?? ''));
         }
 
+        // Move the preferred department check lower so it doesn't override specific session/appointment lookups
+
         dept_session_ensure_session_allocations_department_column($conn);
         $sa = $conn->query("SHOW TABLES LIKE 'session_allocations'");
         if ($sa && $sa->num_rows > 0) {
@@ -585,7 +599,7 @@ function dept_session_resolve_department(mysqli $conn, int $registrationId = 0, 
                 $apRow = $res ? $res->fetch_assoc() : null;
                 $stAp->close();
                 $apDeptId = (int) ($apRow['department_id'] ?? 0);
-                if ($apDeptId > 0 && dept_session_staff_is_mapped_to_department($conn, $staffId, $apDeptId)) {
+                if ($apDeptId > 0) {
                     return [$apDeptId, trim((string) ($apRow['department_name'] ?? '')), 'appointments_staff'];
                 }
             }
@@ -608,16 +622,16 @@ function dept_session_resolve_department(mysqli $conn, int $registrationId = 0, 
                 $reqRow = $res ? $res->fetch_assoc() : null;
                 $stReq->close();
                 $reqDeptId = (int) ($reqRow['department_id'] ?? 0);
-                if ($reqDeptId > 0 && dept_session_staff_is_mapped_to_department($conn, $staffId, $reqDeptId)) {
+                if ($reqDeptId > 0) {
                     return [$reqDeptId, trim((string) ($reqRow['department_name'] ?? '')), 'appointment_request_staff'];
                 }
             }
         }
 
-        if ($staffId > 0 && $regAllottedId > 0 && dept_session_staff_is_mapped_to_department($conn, $staffId, $regAllottedId)) {
+        if ($staffId > 0 && $regAllottedId > 0) {
             return [$regAllottedId, $regAllottedName, 'registration_allotted_mapped'];
         }
-        if ($staffId > 0 && $regReferredId > 0 && dept_session_staff_is_mapped_to_department($conn, $staffId, $regReferredId)) {
+        if ($staffId > 0 && $regReferredId > 0) {
             return [$regReferredId, $regReferredName, 'registration_referred_mapped'];
         }
 
@@ -654,12 +668,12 @@ function dept_session_resolve_department(mysqli $conn, int $registrationId = 0, 
         if ($regReferredId > 0) {
             return [$regReferredId, $regReferredName, 'registration_referred'];
         }
-    }
 
-    if ($preferredDepartmentId > 0 && ($staffId <= 0 || dept_session_staff_is_mapped_to_department($conn, $staffId, $preferredDepartmentId))) {
-        $preferredName = dept_session_department_name_by_id($conn, $preferredDepartmentId);
-        if ($preferredName !== '') {
-            return [$preferredDepartmentId, $preferredName, 'preferred_department'];
+        if ($preferredDepartmentId > 0 && ($staffId <= 0 || dept_session_staff_is_mapped_to_department($conn, $staffId, $preferredDepartmentId))) {
+            $preferredName = dept_session_department_name_by_id($conn, $preferredDepartmentId);
+            if ($preferredName !== '') {
+                return [$preferredDepartmentId, $preferredName, 'preferred_department'];
+            }
         }
     }
 

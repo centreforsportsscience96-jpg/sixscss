@@ -44,6 +44,47 @@ foreach (dept_session_get_staff_mapped_departments($conn, $staff_id) as $mapped_
     }
 }
 if (!$is_biomech) {
+    if ($registration_id > 0) {
+        foreach (dept_session_get_staff_mapped_departments($conn, $staff_id) as $mapped_department) {
+            $mapped_dept_id = (int)($mapped_department['id'] ?? 0);
+            $mapped_dept_name = (string)($mapped_department['name'] ?? '');
+            if (
+                $mapped_dept_id > 0
+                && !dept_session_kind_matches_name('biomech', $mapped_dept_name)
+                && (
+                    dept_session_kind_matches_name('psych', $mapped_dept_name)
+                    || dept_session_kind_matches_name('physio', $mapped_dept_name)
+                    || dept_session_kind_matches_name('snc', $mapped_dept_name)
+                )
+            ) {
+                $target = dept_session_report_url_for_department($conn, $registration_id, $mapped_dept_name, $appointment_id, $mapped_dept_id, 'dashboard');
+                $conn->close();
+                header('Location: ' . $target);
+                exit;
+            }
+        }
+        if (dept_session_kind_matches_name('psych', $dept)) {
+            [$psych_dept_id, $psych_dept_name] = dept_session_department_by_kind($conn, 'psych');
+            $target = dept_session_report_url_for_department($conn, $registration_id, $psych_dept_name !== '' ? $psych_dept_name : $dept, $appointment_id, $psych_dept_id, 'dashboard');
+            $conn->close();
+            header('Location: ' . $target);
+            exit;
+        }
+        if (dept_session_kind_matches_name('physio', $dept)) {
+            [$physio_dept_id, $physio_dept_name] = dept_session_department_by_kind($conn, 'physio');
+            $target = dept_session_report_url_for_department($conn, $registration_id, $physio_dept_name !== '' ? $physio_dept_name : $dept, $appointment_id, $physio_dept_id, 'dashboard');
+            $conn->close();
+            header('Location: ' . $target);
+            exit;
+        }
+        if (dept_session_kind_matches_name('snc', $dept)) {
+            [$snc_dept_id, $snc_dept_name] = dept_session_department_by_kind($conn, 'snc');
+            $target = dept_session_report_url_for_department($conn, $registration_id, $snc_dept_name !== '' ? $snc_dept_name : $dept, $appointment_id, $snc_dept_id, 'dashboard');
+            $conn->close();
+            header('Location: ' . $target);
+            exit;
+        }
+    }
     $conn->close();
     http_response_code(403);
     echo "Access denied: This module is only for Biomechanics specialists.";
@@ -127,6 +168,27 @@ if (!function_exists('biomech_build_demographic_assessment_url')) {
         return $relativePath . $query;
     }
 }
+
+if (!function_exists('biomech_user_can_resend_assessment_form')) {
+    function biomech_user_can_resend_assessment_form(mysqli $conn, int $user_id): bool
+    {
+        $effective_role = function_exists('rbac_session_effective_role') ? rbac_session_effective_role() : (string)($_SESSION['role'] ?? '');
+        if (function_exists('rbac_user_is_admin_equivalent') && rbac_user_is_admin_equivalent($effective_role)) {
+            return true;
+        }
+        if (in_array($effective_role, ['Super Admin', 'Director'], true)) {
+            return true;
+        }
+        if ($user_id <= 0) {
+            return false;
+        }
+
+        $perm = $conn->query("SELECT 1 FROM user_permissions up INNER JOIN permissions p ON p.id = up.permission_id WHERE up.user_id = " . $user_id . " AND p.name IN ('internship_coordinator', 'intercoordinator') LIMIT 1");
+        return $perm && $perm->num_rows > 0;
+    }
+}
+
+$can_resend_assessment_form = biomech_user_can_resend_assessment_form($conn, $user_id);
 
 function biomech_external_upload_tests(): array
 {
@@ -762,6 +824,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_demographic_form
     if ($to_email === '' || !filter_var($to_email, FILTER_VALIDATE_EMAIL)) {
       $err = 'Please enter a valid email address to send the selected form.';
     } else {
+      $active_existing_form = null;
+      $activeCheck = $conn->prepare("SELECT id, status FROM biomech_runner_assessments WHERE registration_id = ? AND specialist_id = ? AND form_type = ? AND status IN ('Sent', 'Submitted') ORDER BY id DESC LIMIT 1");
+      if ($activeCheck) {
+        $activeCheck->bind_param('iis', $registration_id, $staff_id, $requested_form_type);
+        $activeCheck->execute();
+        $active_existing_form = $activeCheck->get_result()->fetch_assoc() ?: null;
+        $activeCheck->close();
+      }
+      if ($active_existing_form && !$can_resend_assessment_form) {
+        $err = $form_label . ' has already been sent to this client. Use View Response for submitted forms, or ask an admin/coordinator to resend.';
+      }
+    }
+
+    if ($err === '') {
+      if (!empty($active_existing_form) && $can_resend_assessment_form) {
+        $invalidate = $conn->prepare("UPDATE biomech_runner_assessments SET status = 'Invalidated', invalidated_at = NOW(), invalidated_by = ? WHERE registration_id = ? AND specialist_id = ? AND form_type = ? AND status IN ('Sent', 'Submitted')");
+        if ($invalidate) {
+          $invalidate->bind_param('iiis', $user_id, $registration_id, $staff_id, $requested_form_type);
+          $invalidate->execute();
+          $invalidate->close();
+        }
+      }
       try {
         if (function_exists('random_bytes')) {
             $token = bin2hex(random_bytes(24));
@@ -880,26 +964,48 @@ $latest_running_assessment = null;
 $latest_running_assessment_url = '';
 $latest_demographic_assessment = null;
 $latest_demographic_assessment_url = '';
-$ra = $conn->prepare("SELECT id, recipient_email, token, status, sent_at, submitted_at FROM biomech_runner_assessments WHERE case_id = ? AND specialist_id = ? AND COALESCE(form_type, 'running') = 'running' ORDER BY id DESC LIMIT 1");
+$latest_running_response = null;
+$latest_demographic_response = null;
+$sent_form_types = [];
+$ra = $conn->prepare("SELECT id, recipient_email, token, status, sent_at, submitted_at, invalidated_at FROM biomech_runner_assessments WHERE registration_id = ? AND specialist_id = ? AND COALESCE(form_type, 'running') = 'running' AND status IN ('Sent', 'Submitted') ORDER BY id DESC LIMIT 1");
 if ($ra) {
-  $ra->bind_param('ii', $case_id, $staff_id);
+  $ra->bind_param('ii', $registration_id, $staff_id);
   $ra->execute();
   $latest_running_assessment = $ra->get_result()->fetch_assoc() ?: null;
   $ra->close();
 }
 if (!empty($latest_running_assessment['token'])) {
   $latest_running_assessment_url = biomech_build_running_assessment_url((string)$latest_running_assessment['token']);
+  $sent_form_types['running'] = true;
 }
-$da = $conn->prepare("SELECT id, recipient_email, token, status, sent_at, submitted_at FROM biomech_runner_assessments WHERE case_id = ? AND specialist_id = ? AND form_type = 'demographic' ORDER BY id DESC LIMIT 1");
+$da = $conn->prepare("SELECT id, recipient_email, token, status, sent_at, submitted_at, invalidated_at FROM biomech_runner_assessments WHERE registration_id = ? AND specialist_id = ? AND form_type = 'demographic' AND status IN ('Sent', 'Submitted') ORDER BY id DESC LIMIT 1");
 if ($da) {
-  $da->bind_param('ii', $case_id, $staff_id);
+  $da->bind_param('ii', $registration_id, $staff_id);
   $da->execute();
   $latest_demographic_assessment = $da->get_result()->fetch_assoc() ?: null;
   $da->close();
 }
 if (!empty($latest_demographic_assessment['token'])) {
   $latest_demographic_assessment_url = biomech_build_demographic_assessment_url((string)$latest_demographic_assessment['token']);
+  $sent_form_types['demographic'] = true;
 }
+$rr = $conn->prepare("SELECT id, recipient_email, token, status, sent_at, submitted_at, invalidated_at FROM biomech_runner_assessments WHERE registration_id = ? AND specialist_id = ? AND COALESCE(form_type, 'running') = 'running' AND submitted_at IS NOT NULL AND status IN ('Submitted', 'Invalidated') ORDER BY submitted_at DESC, id DESC LIMIT 1");
+if ($rr) {
+  $rr->bind_param('ii', $registration_id, $staff_id);
+  $rr->execute();
+  $latest_running_response = $rr->get_result()->fetch_assoc() ?: null;
+  $rr->close();
+}
+$dr = $conn->prepare("SELECT id, recipient_email, token, status, sent_at, submitted_at, invalidated_at FROM biomech_runner_assessments WHERE registration_id = ? AND specialist_id = ? AND form_type = 'demographic' AND submitted_at IS NOT NULL AND status IN ('Submitted', 'Invalidated') ORDER BY submitted_at DESC, id DESC LIMIT 1");
+if ($dr) {
+  $dr->bind_param('ii', $registration_id, $staff_id);
+  $dr->execute();
+  $latest_demographic_response = $dr->get_result()->fetch_assoc() ?: null;
+  $dr->close();
+}
+$can_send_running_form = $can_resend_assessment_form || empty($sent_form_types['running']);
+$can_send_demographic_form = $can_resend_assessment_form || empty($sent_form_types['demographic']);
+$has_sendable_assessment_form = $can_send_running_form || $can_send_demographic_form;
 
 $external_upload_tests = biomech_external_upload_tests();
 $demographic_fields = biomech_demographic_fields();
@@ -1049,8 +1155,8 @@ $biomech_view_prefix = ($biomech_script_dir === '' || $biomech_script_dir === '.
                     <a href="<?php echo htmlspecialchars($view_report_href, ENT_QUOTES, 'UTF-8'); ?>" class="w-full inline-block text-center py-2 rounded-xl bg-[#005af5] text-white text-xs font-bold shadow-sm shadow-blue-200 hover:bg-blue-700 transition">View Report</a>
                   <?php elseif ($st === 'Analysis' || $st === 'Interpretation'): ?>
                     <a href="biomech_analysis.php?case_id=<?php echo $hid; ?>" class="w-full inline-block text-center py-2 rounded-xl border border-slate-200 text-slate-600 text-xs font-bold hover:bg-slate-50 transition">Open Analysis</a>
-                  <?php elseif ($is_current && !empty($latest_demographic_assessment) && (string)$latest_demographic_assessment['status'] === 'Submitted'): ?>
-                    <a href="biomech_demographic_form.php?request_id=<?php echo (int)$latest_demographic_assessment['id']; ?>" class="w-full inline-block text-center py-2 rounded-xl border border-emerald-200 text-emerald-700 text-xs font-bold hover:bg-emerald-50 transition">View Demographics</a>
+                  <?php elseif ($is_current && !empty($latest_demographic_response)): ?>
+                    <a href="biomech_demographic_form.php?request_id=<?php echo (int)$latest_demographic_response['id']; ?>" class="w-full inline-block text-center py-2 rounded-xl border border-emerald-200 text-emerald-700 text-xs font-bold hover:bg-emerald-50 transition">View Demographics</a>
                   <?php endif; ?>
                 </div>
               </div>
@@ -1070,15 +1176,22 @@ $biomech_view_prefix = ($biomech_script_dir === '' || $biomech_script_dir === '.
               <p class="text-sm text-slate-500 mt-1">Send athlete forms or edit case-linked demographic parameters.</p>
             </div>
             <div class="flex flex-col sm:flex-row sm:items-center gap-3">
-              <select id="assessmentFormSelect" name="assessment_form_type" form="sendAssessmentForm" class="rounded-2xl border-slate-200 bg-white px-4 py-3 text-sm font-bold focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition outline-none">
-                <option value="running">Running Assessment Form</option>
-                <option value="demographic">Demographic Form</option>
+              <select id="assessmentFormSelect" name="assessment_form_type" form="sendAssessmentForm" class="rounded-2xl border-slate-200 bg-white px-4 py-3 text-sm font-bold focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition outline-none" <?php echo $has_sendable_assessment_form ? '' : 'disabled'; ?>>
+                <?php if ($can_send_running_form): ?>
+                  <option value="running"><?php echo !empty($sent_form_types['running']) ? 'Resend Running Assessment Form' : 'Running Assessment Form'; ?></option>
+                <?php endif; ?>
+                <?php if ($can_send_demographic_form): ?>
+                  <option value="demographic"><?php echo !empty($sent_form_types['demographic']) ? 'Resend Demographic Form' : 'Demographic Form'; ?></option>
+                <?php endif; ?>
+                <?php if (!$has_sendable_assessment_form): ?>
+                  <option value="">All forms already sent</option>
+                <?php endif; ?>
               </select>
-              <?php if (!empty($latest_running_assessment) && (string)$latest_running_assessment['status'] === 'Submitted'): ?>
-                <a href="biomech_runner_assessment.php?request_id=<?php echo (int)$latest_running_assessment['id']; ?>" data-assessment-view="running" class="px-5 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-sm">View Response</a>
+              <?php if (!empty($latest_running_response)): ?>
+                <a href="biomech_runner_assessment.php?request_id=<?php echo (int)$latest_running_response['id']; ?>" data-assessment-view="running" class="px-5 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-sm">View Response</a>
               <?php endif; ?>
-              <?php if (!empty($latest_demographic_assessment) && (string)$latest_demographic_assessment['status'] === 'Submitted'): ?>
-                <a href="biomech_demographic_form.php?request_id=<?php echo (int)$latest_demographic_assessment['id']; ?>" data-assessment-view="demographic" class="px-5 py-2.5 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold shadow-sm">View Response</a>
+              <?php if (!empty($latest_demographic_response)): ?>
+                <a href="biomech_demographic_form.php?request_id=<?php echo (int)$latest_demographic_response['id']; ?>" data-assessment-view="demographic" class="px-5 py-2.5 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold shadow-sm">View Response</a>
               <?php endif; ?>
             </div>
           </div>
@@ -1089,8 +1202,17 @@ $biomech_view_prefix = ($biomech_script_dir === '' || $biomech_script_dir === '.
                 <label class="text-[10px] font-bold text-slate-400 uppercase tracking-widest ml-1">Send selected form to athlete email</label>
                 <input type="email" name="running_assessment_email" value="<?php echo htmlspecialchars((string)($ath['email'] ?? ($latest_running_assessment['recipient_email'] ?? ($latest_demographic_assessment['recipient_email'] ?? ''))), ENT_QUOTES, 'UTF-8'); ?>" class="w-full rounded-2xl border-slate-200 bg-white px-4 py-3 text-sm font-medium focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition outline-none" placeholder="athlete@email.com" required>
               </div>
-              <button type="submit" name="send_running_assessment" value="1" id="sendAssessmentButton" class="px-5 py-3 rounded-2xl bg-[#005af5] hover:bg-blue-700 text-white text-sm font-black shadow-sm">Send Running Form</button>
+              <button type="submit" name="send_running_assessment" value="1" id="sendAssessmentButton" class="px-5 py-3 rounded-2xl bg-[#005af5] hover:bg-blue-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-sm font-black shadow-sm" <?php echo $has_sendable_assessment_form ? '' : 'disabled'; ?>>Send Running Form</button>
             </form>
+            <?php if (!$has_sendable_assessment_form): ?>
+              <div class="md:col-span-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs font-bold text-amber-800">
+                Both assessment forms have already been sent to this client. Submitted responses remain available through View Response. Only admin/coordinator permission can resend, which invalidates the previous form link.
+              </div>
+            <?php elseif ($can_resend_assessment_form && (!empty($sent_form_types['running']) || !empty($sent_form_types['demographic']))): ?>
+              <div class="md:col-span-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs font-bold text-amber-800">
+                Resending a form will invalidate the previous active request for this client before creating a new link.
+              </div>
+            <?php endif; ?>
             <div data-assessment-status="running" class="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-600">
               <p class="font-black text-slate-700">Running Form</p>
               <p class="mt-1"><span class="font-bold text-slate-700">Status:</span> <?php echo htmlspecialchars((string)($latest_running_assessment['status'] ?? 'Not sent')); ?></p>
@@ -1375,23 +1497,36 @@ function syncAssessmentFormPanel() {
   const selected = assessmentFormSelect ? assessmentFormSelect.value : 'running';
   if (runningAssessmentPanel) runningAssessmentPanel.classList.remove('hidden');
   if (demographicFormPanel) demographicFormPanel.classList.add('hidden');
-  if (sendAssessmentButton) sendAssessmentButton.textContent = selected === 'demographic' ? 'Send Demographic Form' : 'Send Running Form';
+  if (sendAssessmentButton) {
+    if (!selected) sendAssessmentButton.textContent = 'No Forms Available';
+    else {
+      const selectedLabel = assessmentFormSelect?.options[assessmentFormSelect.selectedIndex]?.textContent || '';
+      const verb = selectedLabel.toLowerCase().includes('resend') ? 'Resend' : 'Send';
+      sendAssessmentButton.textContent = selected === 'demographic' ? `${verb} Demographic Form` : `${verb} Running Form`;
+    }
+  }
   document.querySelectorAll('[data-assessment-status]').forEach(panel => {
-    panel.classList.toggle('hidden', panel.getAttribute('data-assessment-status') !== selected);
+    panel.classList.toggle('hidden', Boolean(selected) && panel.getAttribute('data-assessment-status') !== selected);
   });
   document.querySelectorAll('[data-assessment-link]').forEach(panel => {
-    panel.classList.toggle('hidden', panel.getAttribute('data-assessment-link') !== selected);
+    panel.classList.toggle('hidden', Boolean(selected) && panel.getAttribute('data-assessment-link') !== selected);
   });
   document.querySelectorAll('[data-assessment-view]').forEach(link => {
-    link.classList.toggle('hidden', link.getAttribute('data-assessment-view') !== selected);
+    link.classList.remove('hidden');
   });
 }
 if (assessmentFormSelect) {
   assessmentFormSelect.value = window.location.hash === '#demographic' ? 'demographic' : initialAssessmentForm;
+  if (assessmentFormSelect.selectedIndex < 0 && assessmentFormSelect.options.length > 0) {
+    assessmentFormSelect.selectedIndex = 0;
+  }
   assessmentFormSelect.addEventListener('change', syncAssessmentFormPanel);
   window.addEventListener('hashchange', () => {
     if (window.location.hash === '#demographic') {
       assessmentFormSelect.value = 'demographic';
+      if (assessmentFormSelect.selectedIndex < 0 && assessmentFormSelect.options.length > 0) {
+        assessmentFormSelect.selectedIndex = 0;
+      }
       syncAssessmentFormPanel();
     }
   });

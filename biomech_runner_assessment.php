@@ -25,7 +25,7 @@ $ath = null;
 $submitted_payload = [];
 
 if ($token !== '') {
-    $rq = $conn->prepare("SELECT brar.*, r.full_name, r.email FROM biomech_runner_assessments brar INNER JOIN registrations r ON r.id = brar.registration_id WHERE brar.token = ? AND COALESCE(brar.form_type, 'running') = 'running' LIMIT 1");
+    $rq = $conn->prepare("SELECT brar.*, r.full_name, r.email FROM biomech_runner_assessments brar INNER JOIN registrations r ON r.id = brar.registration_id WHERE brar.token = ? AND COALESCE(brar.form_type, 'running') = 'running' AND brar.status <> 'Invalidated' LIMIT 1");
     if ($rq) {
         $rq->bind_param('s', $token);
         $rq->execute();
@@ -77,19 +77,20 @@ if ($mode === 'public' && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST[
     if (!is_array($decoded) || empty($decoded)) {
         $error = 'Please fill the form before submitting.';
     } else {
-        $save = $conn->prepare("UPDATE biomech_runner_assessments SET form_payload = ?, status = 'Submitted', submitted_at = NOW() WHERE id = ? AND token = ? LIMIT 1");
+        $save = $conn->prepare("UPDATE biomech_runner_assessments SET form_payload = ?, status = 'Submitted', submitted_at = NOW() WHERE id = ? AND token = ? AND status = 'Sent' LIMIT 1");
         if ($save) {
             $rid = (int)($request_row['id'] ?? 0);
             $save->bind_param('sis', $payload_json, $rid, $token);
             $ok = $save->execute();
+            $saved_rows = $save->affected_rows;
             $save->close();
-            if ($ok) {
+            if ($ok && $saved_rows > 0) {
                 $notice = 'Thank you. Your running assessment form has been submitted successfully.';
                 $readonly = true;
                 $request_row['status'] = 'Submitted';
                 $request_row['form_payload'] = $payload_json;
             } else {
-                $error = 'Could not submit the form. Please try again.';
+                $error = 'This form link is no longer active. Please use the latest link shared by your biomechanics specialist.';
             }
         } else {
             $error = 'Could not prepare form submission.';

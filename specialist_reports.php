@@ -29,6 +29,8 @@ $is_physio_specialist = false;
 $is_snc_specialist = false;
 $is_biomech_specialist = false;
 $is_psych_specialist = false;
+$viewer_report_department_id = 0;
+$viewer_report_department_name = '';
 
 if ($user_id > 0) {
     $cr = $conn->query("SHOW COLUMNS FROM users LIKE 'staff_id'");
@@ -58,8 +60,13 @@ if ($user_id > 0) {
     }
 
     if ($staff_id !== null && $staff_id > 0) {
-        foreach (dept_session_get_staff_mapped_departments($conn, $staff_id) as $mapped_department) {
+        $mapped_departments = dept_session_get_staff_mapped_departments($conn, $staff_id);
+        foreach ($mapped_departments as $mapped_department) {
             $dept_name = strtolower(trim((string) ($mapped_department['name'] ?? '')));
+            if ($viewer_report_department_id <= 0 && $dept_name !== '') {
+                $viewer_report_department_id = (int) ($mapped_department['id'] ?? 0);
+                $viewer_report_department_name = (string) ($mapped_department['name'] ?? '');
+            }
             $is_physio_specialist = $is_physio_specialist || (strpos($dept_name, 'physio') !== false);
             $is_snc_specialist = $is_snc_specialist || (
                 strpos($dept_name, 'strength') !== false
@@ -70,6 +77,50 @@ if ($user_id > 0) {
             );
             $is_biomech_specialist = $is_biomech_specialist || (strpos($dept_name, 'biomech') !== false);
             $is_psych_specialist = $is_psych_specialist || (strpos($dept_name, 'psych') !== false);
+            if (
+                $viewer_report_department_id <= 0
+                || (!empty($mapped_department['is_primary']) && $dept_name !== '')
+                || ($is_psych_specialist && strpos($dept_name, 'psych') !== false)
+                || ($is_biomech_specialist && strpos($dept_name, 'biomech') !== false)
+                || ($is_physio_specialist && strpos($dept_name, 'physio') !== false)
+                || ($is_snc_specialist && (
+                    strpos($dept_name, 'strength') !== false
+                    || strpos($dept_name, 'conditioning') !== false
+                    || strpos($dept_name, 'snc') !== false
+                    || $dept_name === 's and c'
+                ))
+            ) {
+                $viewer_report_department_id = (int) ($mapped_department['id'] ?? 0);
+                $viewer_report_department_name = (string) ($mapped_department['name'] ?? '');
+            }
+        }
+
+        // Fallback: Check department string in staff table if still not identified as a certain kind
+        $st_dept = $conn->prepare("SELECT department FROM staff WHERE staff_id = ? LIMIT 1");
+        if ($st_dept) {
+            $st_dept->bind_param("i", $staff_id);
+            $st_dept->execute();
+            $res_dept = $st_dept->get_result();
+            if ($res_dept && ($row_dept = $res_dept->fetch_assoc())) {
+                $raw_dept_name = trim((string) ($row_dept['department'] ?? ''));
+                $dept_name = strtolower($raw_dept_name);
+                if (!$is_physio_specialist && strpos($dept_name, 'physio') !== false) $is_physio_specialist = true;
+                if (!$is_snc_specialist && (strpos($dept_name, 'strength') !== false || strpos($dept_name, 'conditioning') !== false || strpos($dept_name, 's&c') !== false || strpos($dept_name, 'snc') !== false || $dept_name === 's and c')) $is_snc_specialist = true;
+                if (!$is_biomech_specialist && strpos($dept_name, 'biomech') !== false) $is_biomech_specialist = true;
+                if (!$is_psych_specialist && strpos($dept_name, 'psych') !== false) $is_psych_specialist = true;
+                
+                if ($viewer_report_department_id <= 0 && $raw_dept_name !== '') {
+                    $sd_res = $conn->query("SELECT id, name FROM departments");
+                    while ($sd_res && ($sd_row = $sd_res->fetch_assoc())) {
+                        if (strtolower(trim($sd_row['name'])) === $dept_name) {
+                            $viewer_report_department_id = (int)$sd_row['id'];
+                            $viewer_report_department_name = $sd_row['name'];
+                            break;
+                        }
+                    }
+                }
+            }
+            $st_dept->close();
         }
     }
 }
@@ -259,20 +310,32 @@ if ($staff_id !== null && $staff_id > 0) {
                                     }
 
                                     $reg_id = (int)($row['id'] ?? 0);
-                                    $session_staff_id = (int) ($row['allotted_staff_id'] ?? 0);
-                                    if ($session_staff_id <= 0) {
-                                        $session_staff_id = (int) $staff_id;
-                                    }
+                                    // IMPORTANT: this page is "Clients assigned to YOU" (viewer),
+                                    // so resolve sessions/appointments using the viewer staff id,
+                                    // not the athlete's current/previous allotted_staff_id (which may be stale after reassignment).
+                                    $session_staff_id = (int) $staff_id;
+                                    $current_allotted_dept_id = (int) ($row['allotted_department_id'] ?? 0);
+                                    $is_currently_allotted_to_viewer = ((int) ($row['allotted_staff_id'] ?? 0) === (int) $staff_id)
+                                        && in_array((string) ($row['appointment_status'] ?? ''), ['Allotted', 'Extended'], true);
                                     $session_assigned_dept_id = (int) ($row['session_department_id'] ?? 0);
-                                    if ($session_assigned_dept_id <= 0) {
-                                        $session_assigned_dept_id = (int) ($row['allotted_department_id'] ?? 0);
+                                    if ($is_currently_allotted_to_viewer && $viewer_report_department_id > 0) {
+                                        $session_assigned_dept_id = $viewer_report_department_id;
+                                    } elseif ($session_assigned_dept_id <= 0) {
+                                        $session_assigned_dept_id = $current_allotted_dept_id;
                                     }
+                                    $effective_session_date = $is_currently_allotted_to_viewer
+                                        ? (string)($row['appointment_date'] ?? $row['session_date'] ?? '')
+                                        : (string)($row['session_date'] ?? $row['appointment_date'] ?? '');
+                                    $effective_session_time = $is_currently_allotted_to_viewer
+                                        ? (string)($row['appointment_time'] ?? $row['session_time'] ?? '')
+                                        : (string)($row['session_time'] ?? $row['appointment_time'] ?? '');
                                     $session_appointment_id = dept_session_find_appointment_id(
                                         $conn,
                                         $reg_id,
                                         $session_staff_id,
-                                        (string)($row['session_date'] ?? $row['appointment_date'] ?? ''),
-                                        (string)($row['session_time'] ?? $row['appointment_time'] ?? '')
+                                        $effective_session_date,
+                                        $effective_session_time,
+                                        0 // Do NOT restrict by department ID here; find ANY appointment at this time
                                     );
                                     // Source of truth: resolve the department dynamically, prioritizing appointments for the session date
                                     [$resolved_dept_id, $resolved_dept_name] = dept_session_resolve_department(
@@ -280,15 +343,54 @@ if ($staff_id !== null && $staff_id > 0) {
                                         $reg_id,
                                         $session_staff_id,
                                         $session_appointment_id,
-                                        (string)($row['session_date'] ?? $row['appointment_date'] ?? ''),
+                                        $effective_session_date,
                                         $session_assigned_dept_id
                                     );
                                     $session_assigned_dept_id = (int) $resolved_dept_id;
                                     $session_dept_name = $resolved_dept_name;
-                                    $fill_report_url = dept_session_report_url_for_department($conn, $reg_id, $session_dept_name, $session_appointment_id, $session_assigned_dept_id, 'dashboard');
+                                    if ($is_currently_allotted_to_viewer && $viewer_report_department_id > 0) {
+                                        $session_assigned_dept_id = $viewer_report_department_id;
+                                        $session_dept_name = $viewer_report_department_name;
+                                    }
 
-                                    $d = trim((string)($row['session_date'] ?? $row['appointment_date'] ?? ''));
-                                    $t = trim((string)($row['session_time'] ?? $row['appointment_time'] ?? ''));
+                                    // If the viewer is a Psychology specialist, prefer the latest Psychology appointment for this athlete+specialist.
+                                    // This handles cases where the text purpose/older session allocation still shows Biomechanics but the booking is under Psychology.
+                                    if ($is_psych_specialist && !dept_session_kind_matches_name('psych', $session_dept_name)) {
+                                        [$psych_dept_id, $psych_dept_name] = dept_session_department_by_kind($conn, 'psych');
+                                        if ($psych_dept_id > 0) {
+                                            // First try to find a Psychology appointment at the specific session time
+                                            $psych_appt_id = dept_session_find_appointment_id($conn, $reg_id, $session_staff_id, $effective_session_date, $effective_session_time, (int)$psych_dept_id);
+                                            // Fallback to any Psychology appointment if needed
+                                            if ($psych_appt_id <= 0) {
+                                                $psych_appt_id = dept_session_find_appointment_id($conn, $reg_id, $session_staff_id, '', '', (int)$psych_dept_id);
+                                            }
+                                            
+                                            if ($psych_appt_id > 0) {
+                                                $session_assigned_dept_id = (int)$psych_dept_id;
+                                                $session_dept_name = $psych_dept_name !== '' ? $psych_dept_name : 'Psychology';
+                                                $session_appointment_id = $psych_appt_id;
+                                            }
+                                        }
+                                    }
+                                    $viewer_kinds = [];
+                                    if ($is_physio_specialist) $viewer_kinds[] = 'physio';
+                                    if ($is_snc_specialist) $viewer_kinds[] = 'snc';
+                                    if ($is_biomech_specialist) $viewer_kinds[] = 'biomech';
+                                    if ($is_psych_specialist) $viewer_kinds[] = 'psych';
+
+                                    $can_fill_report = false;
+                                    foreach ($viewer_kinds as $vk) {
+                                        if (dept_session_kind_matches_name($vk, $session_dept_name)) {
+                                            $can_fill_report = true;
+                                            break;
+                                        }
+                                    }
+                                    $fill_report_url = $can_fill_report
+                                        ? dept_session_report_url_for_department($conn, $reg_id, $session_dept_name, $session_appointment_id, $session_assigned_dept_id, 'dashboard')
+                                        : ('view_profile.php?id=' . $reg_id);
+
+                                    $d = trim($effective_session_date);
+                                    $t = trim($effective_session_time);
                                     $session_label = '—';
                                     if ($d !== '' && $t !== '') {
                                         $ts = strtotime($d . ' ' . $t);
@@ -307,7 +409,11 @@ if ($staff_id !== null && $staff_id > 0) {
                                         <td class="p-4 text-slate-600"><?php echo htmlspecialchars($purpose !== '' ? $purpose : '—'); ?></td>
                                         <td class="p-4 text-slate-600"><?php echo htmlspecialchars($session_label); ?></td>
                                         <td class="p-4 text-right">
-                                            <a href="<?php echo htmlspecialchars($fill_report_url, ENT_QUOTES, 'UTF-8'); ?>" class="inline-block bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition">Fill Report</a>
+                                            <?php if ($can_fill_report): ?>
+                                                <a href="<?php echo htmlspecialchars($fill_report_url, ENT_QUOTES, 'UTF-8'); ?>" class="inline-block bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition">Fill Report</a>
+                                            <?php else: ?>
+                                                <a href="<?php echo htmlspecialchars($fill_report_url, ENT_QUOTES, 'UTF-8'); ?>" class="inline-block bg-slate-200 hover:bg-slate-300 text-slate-700 px-3 py-2 rounded border border-slate-300 text-xs transition" title="This client is not under your department.">View</a>
+                                            <?php endif; ?>
                                         </td>
                                     </tr>
                                 <?php endforeach; ?>

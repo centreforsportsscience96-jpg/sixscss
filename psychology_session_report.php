@@ -35,7 +35,7 @@ $st = $conn->prepare("
     FROM staff s
     INNER JOIN users u ON u.id = s.user_id
     LEFT JOIN departments d ON d.id = u.department_id
-    WHERE u.id = ? AND u.role = 'Specialist'
+    WHERE u.id = ? AND u.role IN ('Specialist','Centre Head')
     LIMIT 1
 ");
 if (!$st) {
@@ -111,6 +111,162 @@ if ($a) {
 }
 
 if (!$ath) {
+    // Fallback for reassigned clients: registrations.allotted_staff_id may be stale.
+    // Allow access if there is an active Psychology appointment/allocation for this specialist or HOD's department.
+    $cand = $conn->prepare("SELECT * FROM registrations WHERE id = ? LIMIT 1");
+    $ath_candidate = null;
+    if ($cand) {
+        $cand->bind_param("i", $registration_id);
+        $cand->execute();
+        $ath_candidate = $cand->get_result()->fetch_assoc() ?: null;
+        $cand->close();
+    }
+
+    if ($ath_candidate) {
+        if ($requested_department_id <= 0) {
+            [$psych_dept_id] = dept_session_department_by_kind($conn, 'psych');
+            $requested_department_id = (int)$psych_dept_id;
+            if ($requested_department_id <= 0) {
+                foreach (dept_session_get_staff_mapped_departments($conn, $staff_id) as $md) {
+                    $md_id = (int)($md['id'] ?? 0);
+                    $md_name = (string)($md['name'] ?? '');
+                    if ($md_id > 0 && dept_session_kind_matches_name('psych', $md_name)) {
+                        $requested_department_id = $md_id;
+                        break;
+                    }
+                }
+            }
+        }
+        if ($appointment_id <= 0) {
+            $appointment_id = dept_session_find_appointment_id($conn, $registration_id, $staff_id, '', '', $requested_department_id);
+        }
+        [$tmp_dept_id, $tmp_dept_name] = dept_session_resolve_department($conn, $registration_id, $staff_id, $appointment_id, '', $requested_department_id);
+
+        $ok_psych = ($tmp_dept_id > 0 && dept_session_kind_matches_name('psych', $tmp_dept_name));
+        
+        // Override: if the logged-in user is a psych specialist and this appointment explicitly belongs to them or their dept, allow it.
+        // This handles cases where older appointments lack a department_id and fall back to the registration's referred department.
+        if (!$ok_psych && $is_psych && $appointment_id > 0) {
+            $check_appt = $conn->prepare("
+                SELECT a.staff_id, COALESCE(u.department_id, 0) AS u_dept_id 
+                FROM appointments a
+                LEFT JOIN staff s ON a.staff_id = s.staff_id
+                LEFT JOIN users u ON u.id = s.user_id
+                WHERE a.id = ? 
+                LIMIT 1
+            ");
+            if ($check_appt) {
+                $check_appt->bind_param("i", $appointment_id);
+                $check_appt->execute();
+                $res_appt = $check_appt->get_result()->fetch_assoc();
+                if ($res_appt) {
+                    $a_staff = (int)($res_appt['staff_id'] ?? 0);
+                    $a_dept = (int)($res_appt['u_dept_id'] ?? 0);
+                    if ($a_staff === $staff_id) {
+                        $ok_psych = true;
+                    } else if ($is_hod_of_dept && $hod_dept_id > 0 && $a_dept === $hod_dept_id) {
+                        $ok_psych = true;
+                    }
+                }
+                $check_appt->close();
+            }
+        }
+        if (!$ok_psych) {
+            $sa = $conn->query("SHOW TABLES LIKE 'session_allocations'");
+            if ($sa && $sa->num_rows > 0) {
+                $saq = $conn->prepare("
+                    SELECT sa.staff_id, COALESCE(u.department_id, 0) AS u_dept_id 
+                    FROM session_allocations sa 
+                    LEFT JOIN staff s ON sa.staff_id = s.staff_id
+                    LEFT JOIN users u ON u.id = s.user_id
+                    WHERE sa.registration_id = ? AND COALESCE(sa.session_type,'regular') = 'regular' 
+                    ORDER BY sa.updated_at DESC, sa.id DESC LIMIT 1
+                ");
+                if ($saq) {
+                    $saq->bind_param("i", $registration_id);
+                    $saq->execute();
+                    $res_sa = $saq->get_result()->fetch_assoc();
+                    if ($res_sa) {
+                        $s_staff = (int)($res_sa['staff_id'] ?? 0);
+                        $s_dept = (int)($res_sa['u_dept_id'] ?? 0);
+                        if ($s_staff === $staff_id) {
+                            $ok_psych = true;
+                        } else if ($is_hod_of_dept && $hod_dept_id > 0 && $s_dept === $hod_dept_id) {
+                            $ok_psych = true;
+                        }
+                    }
+                    $saq->close();
+                }
+            }
+        }
+
+        if ($ok_psych) {
+            $ath = $ath_candidate;
+        }
+    }
+}
+
+if (!$ath) {
+    // Final fallback (Reports list / reassignment): allow if there's *any* regular session_allocation
+    // for the athlete, even when registrations.allotted_staff_id is stale.
+    $sa = $conn->query("SHOW TABLES LIKE 'session_allocations'");
+    if ($sa && $sa->num_rows > 0) {
+        $saq = $conn->prepare("
+            SELECT sa.staff_id, COALESCE(u.department_id, 0) AS u_dept_id 
+            FROM session_allocations sa 
+            LEFT JOIN staff s ON sa.staff_id = s.staff_id
+            LEFT JOIN users u ON u.id = s.user_id
+            WHERE sa.registration_id = ? AND COALESCE(sa.session_type,'regular') = 'regular' 
+            ORDER BY sa.updated_at DESC, sa.id DESC LIMIT 1
+        ");
+        if ($saq) {
+            $saq->bind_param("i", $registration_id);
+            $saq->execute();
+            $res_sa = $saq->get_result()->fetch_assoc();
+            $saq->close();
+            
+            $has_any_allocation = false;
+            if ($res_sa) {
+                $s_staff = (int)($res_sa['staff_id'] ?? 0);
+                $s_dept = (int)($res_sa['u_dept_id'] ?? 0);
+                if ($s_staff === $staff_id) {
+                    $has_any_allocation = true;
+                } else if ($is_hod_of_dept && $hod_dept_id > 0 && $s_dept === $hod_dept_id) {
+                    $has_any_allocation = true;
+                }
+            }
+            
+            if ($has_any_allocation) {
+                $cand = $conn->prepare("SELECT * FROM registrations WHERE id = ? LIMIT 1");
+                if ($cand) {
+                    $cand->bind_param("i", $registration_id);
+                    $cand->execute();
+                    $ath = $cand->get_result()->fetch_assoc() ?: null;
+                    $cand->close();
+                }
+                if ($requested_department_id <= 0) {
+                    [$psych_dept_id] = dept_session_department_by_kind($conn, 'psych');
+                    $requested_department_id = (int)$psych_dept_id;
+                    if ($requested_department_id <= 0) {
+                        foreach (dept_session_get_staff_mapped_departments($conn, $staff_id) as $md) {
+                            $md_id = (int)($md['id'] ?? 0);
+                            $md_name = (string)($md['name'] ?? '');
+                            if ($md_id > 0 && dept_session_kind_matches_name('psych', $md_name)) {
+                                $requested_department_id = $md_id;
+                                break;
+                            }
+                        }
+                    }
+                }
+                if ($appointment_id <= 0) {
+                    $appointment_id = dept_session_find_appointment_id($conn, $registration_id, $staff_id, '', '', $requested_department_id);
+                }
+            }
+        }
+    }
+}
+
+if (!$ath) {
     $conn->close();
     header("Location: specialist_dashboard.php#specialist");
     exit;
@@ -144,10 +300,49 @@ if ($appointment_id <= 0) {
 
 [$session_department_id, $session_department_name] = dept_session_resolve_department($conn, $registration_id, $staff_id, $appointment_id, '', $requested_department_id);
 if ($session_department_id > 0 && !dept_session_kind_matches_name('psych', $session_department_name)) {
-    $conn->close();
-    http_response_code(403);
-    echo "Access denied: this session is not assigned under Psychology.";
-    exit;
+    $is_current_psych_allotment = ((int)($ath['allotted_staff_id'] ?? 0) === $staff_id)
+        && in_array((string)($ath['appointment_status'] ?? ''), ['Allotted', 'Extended'], true);
+        
+    $has_explicit_appt = false;
+    if ($is_psych && $appointment_id > 0) {
+        $check_appt = $conn->prepare("
+            SELECT a.staff_id, COALESCE(u.department_id, 0) AS u_dept_id 
+            FROM appointments a
+            LEFT JOIN staff s ON a.staff_id = s.staff_id
+            LEFT JOIN users u ON u.id = s.user_id
+            WHERE a.id = ? 
+            LIMIT 1
+        ");
+        if ($check_appt) {
+            $check_appt->bind_param("i", $appointment_id);
+            $check_appt->execute();
+            $res_appt = $check_appt->get_result()->fetch_assoc();
+            if ($res_appt) {
+                $a_staff = (int)($res_appt['staff_id'] ?? 0);
+                $a_dept = (int)($res_appt['u_dept_id'] ?? 0);
+                if ($a_staff === $staff_id) {
+                    $has_explicit_appt = true;
+                } else if ($is_hod_of_dept && $hod_dept_id > 0 && $a_dept === $hod_dept_id) {
+                    $has_explicit_appt = true;
+                }
+            }
+            $check_appt->close();
+        }
+    }
+
+    if ($is_current_psych_allotment || $has_explicit_appt) {
+        [$psych_dept_id, $psych_dept_name] = dept_session_department_by_kind($conn, 'psych');
+        $session_department_id = $psych_dept_id;
+        $session_department_name = $psych_dept_name !== '' ? $psych_dept_name : 'Psychology';
+        if (!$has_explicit_appt) {
+            $appointment_id = 0;
+        }
+    } else {
+        $conn->close();
+        http_response_code(403);
+        echo "Access denied: this session is not assigned under Psychology.";
+        exit;
+    }
 }
 
 $history = [];

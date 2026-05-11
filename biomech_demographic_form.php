@@ -115,7 +115,7 @@ function demographic_save_values(mysqli $conn, array $request_row, array $posted
 }
 
 if ($token !== '') {
-    $rq = $conn->prepare("SELECT brar.*, r.full_name, r.email, r.dob, r.gender, r.sport_type FROM biomech_runner_assessments brar INNER JOIN registrations r ON r.id = brar.registration_id WHERE brar.token = ? AND brar.form_type = 'demographic' LIMIT 1");
+    $rq = $conn->prepare("SELECT brar.*, r.full_name, r.email, r.dob, r.gender, r.sport_type FROM biomech_runner_assessments brar INNER JOIN registrations r ON r.id = brar.registration_id WHERE brar.token = ? AND brar.form_type = 'demographic' AND brar.status <> 'Invalidated' LIMIT 1");
     if ($rq) {
         $rq->bind_param('s', $token);
         $rq->execute();
@@ -162,22 +162,27 @@ $fields = demographic_form_fields();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit_demographic_form']) && !$readonly && $request_row) {
     $posted = isset($_POST['demographic']) && is_array($_POST['demographic']) ? $_POST['demographic'] : [];
-    $saved_count = demographic_save_values($conn, $request_row, $posted, $fields);
-    if ($saved_count > 0) {
-        $payload_json = json_encode($posted, JSON_UNESCAPED_UNICODE);
-        $rid = (int)$request_row['id'];
-        $save = $conn->prepare("UPDATE biomech_runner_assessments SET form_payload = ?, status = 'Submitted', submitted_at = NOW() WHERE id = ? AND token = ? AND form_type = 'demographic' LIMIT 1");
-        if ($save) {
-            $save->bind_param('sis', $payload_json, $rid, $token);
-            $save->execute();
-            $save->close();
+    $payload_json = json_encode($posted, JSON_UNESCAPED_UNICODE);
+    $rid = (int)$request_row['id'];
+    $save = $conn->prepare("UPDATE biomech_runner_assessments SET form_payload = ?, status = 'Submitted', submitted_at = NOW() WHERE id = ? AND token = ? AND form_type = 'demographic' AND status = 'Sent' LIMIT 1");
+    if ($save) {
+        $save->bind_param('sis', $payload_json, $rid, $token);
+        $save->execute();
+        $saved_rows = $save->affected_rows;
+        $save->close();
+    }
+    if (($saved_rows ?? 0) > 0) {
+        $saved_count = demographic_save_values($conn, $request_row, $posted, $fields);
+        if ($saved_count > 0) {
+            $notice = 'Thank you. Your demographic form has been submitted successfully.';
+            $readonly = true;
+            $request_row['status'] = 'Submitted';
+            $request_row['submitted_at'] = date('Y-m-d H:i:s');
+        } else {
+            $error = 'Could not save the demographic form. Please try again.';
         }
-        $notice = 'Thank you. Your demographic form has been submitted successfully.';
-        $readonly = true;
-        $request_row['status'] = 'Submitted';
-        $request_row['submitted_at'] = date('Y-m-d H:i:s');
     } else {
-        $error = 'Could not save the demographic form. Please try again.';
+        $error = 'This form link is no longer active. Please use the latest link shared by your biomechanics specialist.';
     }
 }
 

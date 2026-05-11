@@ -69,7 +69,7 @@ $st = $conn->prepare("
     FROM staff s
     INNER JOIN users u ON u.id = s.user_id
     LEFT JOIN departments d ON d.id = u.department_id
-    WHERE u.id = ? AND u.role = 'Specialist'
+    WHERE u.id = ? AND u.role IN ('Specialist','Centre Head')
     LIMIT 1
 ");
 if (!$st) {
@@ -106,8 +106,23 @@ if ($appointment_id <= 0) {
 
 [$session_department_id, $session_department_name] = dept_session_resolve_department($conn, $registration_id, $staff_id, $appointment_id, '', $requested_department_id);
 if ($session_department_id > 0 && !dept_session_kind_matches_name('psych', $session_department_name)) {
-    $conn->close();
-    psych_json(['ok' => false, 'message' => 'This active session is not assigned under Psychology.']);
+    $cur = $conn->prepare("SELECT id FROM registrations WHERE id = ? AND allotted_staff_id = ? AND COALESCE(appointment_status,'') IN ('Allotted','Extended') LIMIT 1");
+    $is_current_psych_allotment = false;
+    if ($cur) {
+        $cur->bind_param("ii", $registration_id, $staff_id);
+        $cur->execute();
+        $is_current_psych_allotment = (bool)$cur->get_result()->fetch_assoc();
+        $cur->close();
+    }
+    if ($is_current_psych_allotment) {
+        [$psych_dept_id, $psych_dept_name] = dept_session_department_by_kind($conn, 'psych');
+        $session_department_id = $psych_dept_id;
+        $session_department_name = $psych_dept_name !== '' ? $psych_dept_name : 'Psychology';
+        $appointment_id = 0;
+    } else {
+        $conn->close();
+        psych_json(['ok' => false, 'message' => 'This active session is not assigned under Psychology.']);
+    }
 }
 
 // Allow HOD or allotted specialist
@@ -144,6 +159,75 @@ if ($rq) {
     $res = $rq->get_result();
     $reg = $res ? $res->fetch_assoc() : null;
     $rq->close();
+}
+
+if (!$reg && !$is_hod_of_dept) {
+    // Fallback for reassigned clients: allow save if there is an active Psychology appointment/allocation for this specialist.
+    if ($requested_department_id <= 0) {
+        [$psych_dept_id] = dept_session_department_by_kind($conn, 'psych');
+        $requested_department_id = (int)$psych_dept_id;
+        if ($requested_department_id <= 0) {
+            foreach (dept_session_get_staff_mapped_departments($conn, $staff_id) as $md) {
+                $md_id = (int)($md['id'] ?? 0);
+                $md_name = (string)($md['name'] ?? '');
+                if ($md_id > 0 && dept_session_kind_matches_name('psych', $md_name)) {
+                    $requested_department_id = $md_id;
+                    break;
+                }
+            }
+        }
+    }
+    if ($appointment_id <= 0) {
+        $appointment_id = dept_session_find_appointment_id($conn, $registration_id, $staff_id, '', '', $requested_department_id);
+    }
+    [$tmp_dept_id, $tmp_dept_name] = dept_session_resolve_department($conn, $registration_id, $staff_id, $appointment_id, '', $requested_department_id);
+    $ok_psych = ($tmp_dept_id > 0 && dept_session_kind_matches_name('psych', $tmp_dept_name));
+    if (!$ok_psych) {
+        $sa = $conn->query("SHOW TABLES LIKE 'session_allocations'");
+        if ($sa && $sa->num_rows > 0) {
+            $saq = $conn->prepare("SELECT 1 FROM session_allocations WHERE registration_id = ? AND staff_id = ? AND COALESCE(session_type,'regular') = 'regular' ORDER BY updated_at DESC, id DESC LIMIT 1");
+            if ($saq) {
+                $saq->bind_param("ii", $registration_id, $staff_id);
+                $saq->execute();
+                $ok_psych = (bool)$saq->get_result()->fetch_assoc();
+                $saq->close();
+            }
+        }
+    }
+    if ($ok_psych) {
+        $reg = ['id' => $registration_id];
+    }
+}
+
+if (!$reg && !$is_hod_of_dept) {
+    // Final fallback (Reports list / reassignment): allow save if this specialist has any regular session_allocation for athlete.
+    $sa = $conn->query("SHOW TABLES LIKE 'session_allocations'");
+    if ($sa && $sa->num_rows > 0) {
+        $saq = $conn->prepare("SELECT 1 FROM session_allocations WHERE registration_id = ? AND staff_id = ? AND COALESCE(session_type,'regular') = 'regular' ORDER BY updated_at DESC, id DESC LIMIT 1");
+        if ($saq) {
+            $saq->bind_param("ii", $registration_id, $staff_id);
+            $saq->execute();
+            $has_any_allocation = (bool)$saq->get_result()->fetch_assoc();
+            $saq->close();
+            if ($has_any_allocation) {
+                if ($requested_department_id <= 0) {
+                    [$psych_dept_id] = dept_session_department_by_kind($conn, 'psych');
+                    $requested_department_id = (int)$psych_dept_id;
+                    if ($requested_department_id <= 0) {
+                        foreach (dept_session_get_staff_mapped_departments($conn, $staff_id) as $md) {
+                            $md_id = (int)($md['id'] ?? 0);
+                            $md_name = (string)($md['name'] ?? '');
+                            if ($md_id > 0 && dept_session_kind_matches_name('psych', $md_name)) {
+                                $requested_department_id = $md_id;
+                                break;
+                            }
+                        }
+                    }
+                }
+                $reg = ['id' => $registration_id];
+            }
+        }
+    }
 }
 
 if (!$reg) {
