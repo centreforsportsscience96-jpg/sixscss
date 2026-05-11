@@ -1201,7 +1201,15 @@ function calculate_and_create_invoices(mysqli $conn, array $input)
     return ['ok' => true, 'preview' => $computed['preview'], 'invoices' => $created];
 }
 
-function create_invoice_for_completed_bill(mysqli $conn, int $athlete_id, float $amount, string $payment_mode = 'Auto-Paid', string $reference = '', array $tax_info = [])
+function create_invoice_for_completed_bill(
+    mysqli $conn,
+    int $athlete_id,
+    float $amount,
+    string $payment_mode = 'Auto-Paid',
+    string $reference = '',
+    array $tax_info = [],
+    string $description = 'Physiotherapy / Strength & Conditioning Sessions'
+)
 {
     if ($athlete_id <= 0)
         throw new Exception("Invalid athlete id.");
@@ -1226,7 +1234,7 @@ function create_invoice_for_completed_bill(mysqli $conn, int $athlete_id, float 
         'status' => 'Generated',
         'notes' => 'Generated from Completed Bills. Payment mode: ' . $payment_mode . '. Ref: ' . $ref,
         'lines' => [
-            ['description' => 'Sports science services', 'amount' => $amount],
+            ['description' => $description !== '' ? $description : 'Physiotherapy / Strength & Conditioning Sessions', 'amount' => $amount],
         ],
     ];
 

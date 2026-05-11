@@ -51,7 +51,7 @@ try {
         'cgst_amount' => (float)($_POST['cgst_amount'] ?? 0.00),
         'sgst_amount' => (float)($_POST['sgst_amount'] ?? 0.00),
     ];
-    $inv = create_invoice_for_completed_bill($conn, $athlete_id, $effective_amount, $payment_mode, $reference, $tax_info);
+    $inv = create_invoice_for_completed_bill($conn, $athlete_id, $effective_amount, $payment_mode, $reference, $tax_info, $description);
     $notes_bits = [];
     if ($display_invoice_no !== '') $notes_bits[] = 'Display Invoice No: ' . $display_invoice_no;
     if ($invoice_date !== '') $notes_bits[] = 'Invoice Date: ' . $invoice_date;

@@ -106,9 +106,19 @@ $use_cfg = $is_intern ? $intern_tpl_cfg_p : $tpl_cfg;
 // Use tax rates from invoice if available, else from template config
 $stored_cgst = (float)($inv['cgst_amount'] ?? 0);
 $stored_sgst = (float)($inv['sgst_amount'] ?? 0);
-if ($stored_cgst > 0 || $stored_sgst > 0) {
+$stored_gst_rate = isset($inv['gst_rate']) ? (float)$inv['gst_rate'] : null;
+// Important: invoices can legitimately have 0 GST. In that case we must NOT
+// fall back to template defaults (which would incorrectly add GST on print).
+if ($stored_gst_rate !== null && $stored_gst_rate <= 0) {
+    $cgst = 0.0;
+    $sgst = 0.0;
+} elseif ($stored_cgst > 0 || $stored_sgst > 0) {
     $cgst = $stored_cgst;
     $sgst = $stored_sgst;
+} elseif ($stored_gst_rate !== null && $stored_gst_rate > 0) {
+    $each_rate = ($stored_gst_rate / 2) / 100;
+    $cgst = round($sum * $each_rate, 2);
+    $sgst = round($sum * $each_rate, 2);
 } else {
     $cfg_cgst_rate = (float)($use_cfg['default_cgst_rate'] ?? ($is_intern ? 9 : 5)) / 100;
     $cfg_sgst_rate = (float)($use_cfg['default_sgst_rate'] ?? ($is_intern ? 9 : 5)) / 100;
