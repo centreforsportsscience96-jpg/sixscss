@@ -1,0 +1,48 @@
+{
+    "description": "Maps sport-mode domains and global-mode categories to a unified category taxonomy. Used by both Sport Mode and Global Mode renderers for consistent category filtering.",
+    "version": 1,
+    "categories": [
+        { "key": "Physical", "label": "Physical", "color": "#10b981" },
+        { "key": "Performance", "label": "Performance", "color": "#3b82f6" },
+        { "key": "Cognitive", "label": "Cognitive", "color": "#8b5cf6" },
+        { "key": "Nutritional", "label": "Nutritional", "color": "#f59e0b" },
+        { "key": "Recovery", "label": "Recovery", "color": "#06b6d4" },
+        { "key": "Medical", "label": "Medical", "color": "#ef4444" },
+        { "key": "Psychological", "label": "Psychological", "color": "#ec4899" },
+        { "key": "Anthropometry", "label": "Anthropometry", "color": "#84cc16" },
+        { "key": "Registration", "label": "Registration", "color": "#64748b" }
+    ],
+    "sport_domain_to_category": {
+        "Anthropometry & Maturity": "Physical",
+        "Anthropometry": "Anthropometry",
+        "Body Composition": "Physical",
+        "Body Strength": "Performance",
+        "Lower-Limb Power": "Performance",
+        "Reactive Strength": "Performance",
+        "Mobility": "Physical",
+        "Balance": "Performance",
+        "Dynamic Balance": "Performance",
+        "Coordination": "Performance",
+        "Upper-Limb Support": "Performance",
+        "Speed": "Performance",
+        "Neuromuscular Power": "Performance",
+        "Aerobic Capacity": "Performance",
+        "Anaerobic Capacity": "Performance",
+        "Flexibility": "Physical",
+        "Strength": "Performance",
+        "Power": "Performance",
+        "Endurance": "Performance",
+        "Anaerobic": "Performance",
+        "Biomechanics": "Performance",
+        "Sprint F-V Profile": "Performance"
+    },
+    "global_category_to_taxonomy": {
+        "anthropometry": "Anthropometry",
+        "advanced_anthropometry": "Anthropometry",
+        "common_performance": "Performance",
+        "registration_metrics": "Registration",
+        "cognitive": "Cognitive",
+        "recovery": "Recovery",
+        "nutritional": "Nutritional"
+    }
+}

@@ -58,7 +58,7 @@ if (!$physio_mapped) {
     exit;
 }
 
-$cs = $conn->prepare("SELECT id FROM physio_cases WHERE id = ? AND specialist_id = ? LIMIT 1");
+$cs = $conn->prepare("SELECT id, physio_phase_step FROM physio_cases WHERE id = ? AND specialist_id = ? LIMIT 1");
 $cs->bind_param('ii', $case_id, $staff_id);
 $cs->execute();
 $case = $cs->get_result()->fetch_assoc();
@@ -68,13 +68,25 @@ if (!$case) {
     exit;
 }
 
+$current_step = (int) ($case['physio_phase_step'] ?? 0);
+// Lock phase switching after completion: only Start Re-assessment (step 1) is allowed.
+if ($current_step >= 5 && $step !== 1) {
+    echo json_encode(['success' => false, 'message' => 'Treatment is completed. Start Re-assessment to reopen the pathway.']);
+    exit;
+}
+
 $phaseName = 'Initial';
 if ($step === 2) $phaseName = 'Progress';
 elseif ($step === 3) $phaseName = 'Reassessment';
 elseif ($step === 4) $phaseName = 'Reassessment';
 elseif ($step === 5) $phaseName = 'Discharged';
 
-$up = $conn->prepare("UPDATE physio_cases SET current_phase = ?, physio_phase_step = ? WHERE id = ? AND specialist_id = ?");
+$extraSql = '';
+if ($step === 1) {
+    // Start re-assessment: reopen the pathway.
+    $extraSql = ", closed_at = NULL, snc_referral_at = NULL";
+}
+$up = $conn->prepare("UPDATE physio_cases SET current_phase = ?, physio_phase_step = ? $extraSql WHERE id = ? AND specialist_id = ?");
 $up->bind_param('siii', $phaseName, $step, $case_id, $staff_id);
 $ok = $up->execute();
 $up->close();

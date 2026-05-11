@@ -19,7 +19,54 @@ $prefill_dob = htmlspecialchars($dob_val, ENT_QUOTES, 'UTF-8');
 $prefill_spec = htmlspecialchars($spec_name, ENT_QUOTES, 'UTF-8');
 $show_chief_complaints = isset($physio_show_chief_complaints) ? (bool)$physio_show_chief_complaints : true;
 $chief_complaint_prefill = htmlspecialchars((string)($physio_chief_complaint_prefill ?? ''), ENT_QUOTES, 'UTF-8');
+$physio_history_attachment_view_url = (string) ($physio_history_attachment_view_url ?? '');
+$physio_history_document_display_name = (string) ($physio_history_document_display_name ?? '');
+$physio_hist_ext = strtolower(pathinfo($physio_history_document_display_name, PATHINFO_EXTENSION));
+$physio_hist_show_iframe = in_array($physio_hist_ext, ['pdf', 'txt'], true);
+$physio_hist_show_img = in_array($physio_hist_ext, ['png', 'jpg', 'jpeg', 'gif', 'webp'], true);
 ?>
+<style>
+/* Pain map SVG: default fill/stroke must exist on all pages (e.g. physio_report_view lacks clinical_workspace CSS). Without this, <path> defaults to black fill. */
+#physio-report-root #anterior-map svg path.body-region,
+#physio-report-root #posterior-map svg path.body-region {
+    fill: #e5e7eb;
+    stroke: #94a3b8;
+    stroke-width: 2.5;
+    cursor: pointer;
+    transition: fill 0.3s ease, stroke 0.3s ease;
+}
+#physio-report-root #anterior-map svg path.body-region:hover,
+#physio-report-root #posterior-map svg path.body-region:hover {
+    stroke: #334155;
+    stroke-width: 3;
+}
+#physio-report-root #anterior-map svg path.body-region.selected-for-edit,
+#physio-report-root #posterior-map svg path.body-region.selected-for-edit {
+    stroke: #0ea5e9;
+    stroke-width: 4;
+    filter: drop-shadow(0px 0px 4px rgba(14, 165, 233, 0.5));
+}
+#physio-report-root #anterior-map svg path.severity-1,
+#physio-report-root #posterior-map svg path.severity-1 { fill: #d9f99d; }
+#physio-report-root #anterior-map svg path.severity-2,
+#physio-report-root #posterior-map svg path.severity-2 { fill: #bef264; }
+#physio-report-root #anterior-map svg path.severity-3,
+#physio-report-root #posterior-map svg path.severity-3 { fill: #fef08a; }
+#physio-report-root #anterior-map svg path.severity-4,
+#physio-report-root #posterior-map svg path.severity-4 { fill: #facc15; }
+#physio-report-root #anterior-map svg path.severity-5,
+#physio-report-root #posterior-map svg path.severity-5 { fill: #fb923c; }
+#physio-report-root #anterior-map svg path.severity-6,
+#physio-report-root #posterior-map svg path.severity-6 { fill: #f97316; }
+#physio-report-root #anterior-map svg path.severity-7,
+#physio-report-root #posterior-map svg path.severity-7 { fill: #ea580c; }
+#physio-report-root #anterior-map svg path.severity-8,
+#physio-report-root #posterior-map svg path.severity-8 { fill: #ef4444; }
+#physio-report-root #anterior-map svg path.severity-9,
+#physio-report-root #posterior-map svg path.severity-9 { fill: #dc2626; }
+#physio-report-root #anterior-map svg path.severity-10,
+#physio-report-root #posterior-map svg path.severity-10 { fill: #991b1b; }
+</style>
 <div id="physio-report-root" class="min-h-svh px-2 py-4 sm:px-4 sm:py-6 print:px-4 print:py-4 relative">
     <div class="mx-auto max-w-5xl space-y-6 bg-white rounded-2xl border border-slate-200 shadow-xl overflow-hidden">
         <fieldset <?php echo (isset($can_edit_report) && !$can_edit_report) ? 'disabled="disabled"' : ''; ?> class="block px-4 sm:px-6 py-6 sm:py-8 space-y-8 border-0 m-0 min-w-0">
@@ -113,9 +160,26 @@ $chief_complaint_prefill = htmlspecialchars((string)($physio_chief_complaint_pre
                     </div>
                     <div class="border-t border-slate-100 pt-4 mt-2">
                         <label class="form-label mb-2">Upload Documents (Max 1 MB)</label>
-                        <input type="file" id="history-file-upload" class="block w-full text-sm text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-sky-50 file:text-sky-700 hover:file:bg-sky-100 mt-1 border border-slate-300 rounded-md p-1 transition-colors cursor-pointer focus:outline-none focus:ring-1 focus:ring-sky-500">
+                        <input type="file" id="history-file-upload" accept=".pdf,.png,.jpg,.jpeg,.gif,.webp,.txt,application/pdf,image/*,text/plain" class="block w-full text-sm text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-sky-50 file:text-sky-700 hover:file:bg-sky-100 mt-1 border border-slate-300 rounded-md p-1 transition-colors cursor-pointer focus:outline-none focus:ring-1 focus:ring-sky-500">
                         <p id="file-upload-msg" class="text-xs mt-1 hidden"></p>
                         <input type="hidden" id="physio-history-document-path" value="">
+                        <div id="physio-history-attachment-preview" class="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3 <?php echo $physio_history_attachment_view_url !== '' ? '' : 'hidden'; ?>">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <p class="text-xs font-semibold text-slate-600">Attached document</p>
+                                <a id="physio-history-attachment-openlink" href="<?php echo $physio_history_attachment_view_url !== '' ? htmlspecialchars($physio_history_attachment_view_url, ENT_QUOTES, 'UTF-8') : '#'; ?>" target="_blank" rel="noopener" class="text-sm font-semibold text-sky-700 hover:text-sky-900 <?php echo $physio_history_attachment_view_url === '' ? 'hidden' : ''; ?>">Open in new tab</a>
+                            </div>
+                            <div id="physio-history-attachment-preview-body" class="mt-2">
+                                <?php if ($physio_history_attachment_view_url !== ''): ?>
+                                    <?php if ($physio_hist_show_iframe): ?>
+                                        <iframe src="<?php echo htmlspecialchars($physio_history_attachment_view_url, ENT_QUOTES, 'UTF-8'); ?>" class="w-full min-h-[28rem] rounded border border-slate-200 bg-white" title="Uploaded attachment"></iframe>
+                                    <?php elseif ($physio_hist_show_img): ?>
+                                        <img src="<?php echo htmlspecialchars($physio_history_attachment_view_url, ENT_QUOTES, 'UTF-8'); ?>" alt="Uploaded attachment" class="max-w-full max-h-[32rem] object-contain rounded border border-slate-200 bg-white mx-auto block">
+                                    <?php else: ?>
+                                        <p class="text-xs text-slate-600">Use <span class="font-semibold">Open in new tab</span> to view or download this file.</p>
+                                    <?php endif; ?>
+                                <?php endif; ?>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -461,8 +525,24 @@ $chief_complaint_prefill = htmlspecialchars((string)($physio_chief_complaint_pre
                         </div>
                     </div>
                     <div class="grid gap-4 sm:grid-cols-2">
-                        <div><label class="form-label">Posture</label><input type="text" class="input-base" placeholder="Enter posture observation"></div>
-                        <div><label class="form-label">Gait</label><input type="text" class="input-base" placeholder="Enter gait observation"></div>
+                        <div><label class="form-label" for="physio-posture">Posture</label><input type="text" id="physio-posture" class="input-base" placeholder="Enter posture observation" autocomplete="off"></div>
+                        <div>
+                            <label class="form-label" for="physio-gait">Gait</label>
+                            <select id="physio-gait" class="select-base">
+                                <option value="">Select gait</option>
+                                <option value="Normal">Normal</option>
+                                <option value="Antalgic (short stance on affected side)">Antalgic (short stance on affected side)</option>
+                                <option value="Propulsive (parkinsonian)">Propulsive (parkinsonian)</option>
+                                <option value="Spastic (hemiplagic)">Spastic (hemiplagic)</option>
+                                <option value="Scissors (crossing legs)">Scissors (crossing legs)</option>
+                                <option value="Ataxic (drunken-man)">Ataxic (drunken-man)</option>
+                                <option value="Strppage (foot drop)">Strppage (foot drop)</option>
+                                <option value="Waddling ( duck like)">Waddling ( duck like)</option>
+                                <option value="Trendelenburg (pelvic drop)">Trendelenburg (pelvic drop)</option>
+                                <option value="Magnetic ( shuffling- feet stuck on ground)">Magnetic ( shuffling- feet stuck on ground)</option>
+                                <option value="Limping  (painful)">Limping  (painful)</option>
+                            </select>
+                        </div>
                     </div>
                 </div>
             </div>

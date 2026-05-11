@@ -262,19 +262,47 @@ $decode_report_array = function ($value, string $fallback_key) use ($report_json
     return is_array($fallback) ? $fallback : [];
 };
 
+/** Decode JSON object/array from DB column with optional fallback from full report_json snapshot. */
+$decode_report_json = function ($value, string $fallback_key, array $default = []) use ($report_json_payload): array {
+    $raw = trim((string) ($value ?? ''));
+    if ($raw !== '' && $raw !== 'null') {
+        $decoded = json_decode($raw, true);
+        if (is_array($decoded)) {
+            return $decoded;
+        }
+    }
+    $fb = $report_json_payload[$fallback_key] ?? null;
+    return is_array($fb) ? $fb : $default;
+};
+
+$interactive_pain_map_data = $decode_report_json($report['interactive_pain_map_data'] ?? '', 'interactive_pain_map_data', []);
+$neuro_reflexes_payload = $decode_report_json($report['neuro_reflexes'] ?? '', 'neuro_reflexes', []);
+$neuro_dynamics_payload = $decode_report_json($report['neuro_dynamics'] ?? '', 'neuro_dynamics', []);
+$muscle_tone_data_payload = $decode_report_json($report['muscle_tone_data'] ?? '', 'muscle_tone_data', []);
+$balance_data_payload = $decode_report_json($report['balance_data'] ?? '', 'balance_data', []);
+$coordination_data_payload = $decode_report_json($report['coordination_data'] ?? '', 'coordination_data', []);
+
 $report_payload = [
-    'report_date' => $report['report_date'] ?? '',
+    'report_date' => $report['report_date'] ?? ($report_json_payload['report_date'] ?? ''),
     'chief_complaints' => $decode_report_array($report['chief_complaints'] ?? '[]', 'chief_complaints'),
     'hopi' => $report['hopi'] ?? '',
     'pain_location' => $report['pain_location'] ?? '',
+    'interactive_pain_map_data' => $interactive_pain_map_data,
     'vas_score' => (int)($report['vas_score'] ?? 0),
     'pain_type' => $report['pain_type'] ?? '',
     'aggravating_factors' => $report['aggravating_factors'] ?? '',
     'relieving_factors' => $report['relieving_factors'] ?? '',
+    'ongoing_medications' => $report['ongoing_medications'] ?? ($report_json_payload['ongoing_medications'] ?? ''),
+    'history_document_path' => $report['history_document_path'] ?? ($report_json_payload['history_document_path'] ?? ''),
+    'neuro_reflexes' => $neuro_reflexes_payload,
+    'neuro_dynamics' => $neuro_dynamics_payload,
+    'muscle_tone_data' => $muscle_tone_data_payload,
+    'balance_data' => $balance_data_payload,
+    'coordination_data' => $coordination_data_payload,
     'past_medical_history' => $report['past_medical_history'] ?? '',
     'past_surgical_history' => $report['past_surgical_history'] ?? '',
     'relevant_history' => $report['relevant_history'] ?? '',
-    'referred_by' => $report['referred_by'] ?? '',
+    'referred_by' => (string) ($report['referred_by'] ?? ($report_json_payload['referred_by'] ?? '')),
     'differential_diagnosis' => $report['differential_diagnosis'] ?? '',
     'investigation_assessment' => $report['investigation_assessment'] ?? '',
     'short_term_goals' => $report['short_term_goals'] ?? '',
@@ -296,8 +324,25 @@ $report_payload = [
     'patient_education' => $decode_report_array($report['patient_education'] ?? '[]', 'patient_education'),
     'treatment_notes' => $report['treatment_notes'] ?? '',
     'home_advice' => $report['home_advice'] ?? '',
-    'other_details' => $report['other_details'] ?? ($report_json_payload['other_details'] ?? '')
+    'other_details' => $report['other_details'] ?? ($report_json_payload['other_details'] ?? ''),
+    'sessions_required' => isset($report['sessions_required']) ? (int) $report['sessions_required'] : (int) ($report_json_payload['sessions_required'] ?? 0),
+    'id' => $report_id,
 ];
+
+$physio_history_attachment_view_url = '';
+$physio_history_document_display_name = '';
+$histRel = trim((string) ($report_payload['history_document_path'] ?? ''));
+if ($histRel !== '') {
+    $physio_history_document_display_name = basename(str_replace('\\', '/', $histRel));
+    $uploadsRoot = realpath(__DIR__ . '/uploads/physio_history');
+    $clean = ltrim(str_replace(['..', '\\'], '', $histRel), '/');
+    if ($uploadsRoot !== false && $clean !== '') {
+        $full = realpath(__DIR__ . '/' . $clean);
+        if ($full !== false && is_file($full) && strncmp($full, $uploadsRoot, strlen($uploadsRoot)) === 0) {
+            $physio_history_attachment_view_url = 'physio_history_document_view.php?report_id=' . (int) $report_id;
+        }
+    }
+}
 
 function physio_view_render_joint_table(array $data): string
 {
@@ -371,9 +416,31 @@ function physio_view_print_section(string $title, string $rows): string
     return '<section class="print-section"><h3>' . htmlspecialchars($title, ENT_QUOTES, 'UTF-8') . '</h3><table class="print-table"><tbody>' . $rows . '</tbody></table></section>';
 }
 
+/** Human-readable label for pain map region IDs (e.g. ant-knee-left → Ant Knee Left). */
+function physio_view_pain_region_label(string $regionId): string
+{
+    $regionId = trim($regionId);
+    if ($regionId === '') {
+        return '';
+    }
+    return ucwords(str_replace(['-', '_'], ' ', $regionId));
+}
+
+$interactive_pain_map_print = '';
+if (is_array($interactive_pain_map_data) && !empty($interactive_pain_map_data)) {
+    $parts = [];
+    foreach ($interactive_pain_map_data as $rid => $sev) {
+        $parts[] = physio_view_pain_region_label((string) $rid) . ' (' . (int) $sev . '/10)';
+    }
+    $interactive_pain_map_print = implode('; ', $parts);
+}
+
 $print_subjective = physio_view_print_row('Referred By', $report_payload['referred_by'] ?? '')
     . physio_view_print_row('Chief Complaints', $report_payload['chief_complaints'] ?? [])
     . physio_view_print_row('History / HOPI', $report_payload['hopi'] ?? '')
+    . physio_view_print_row('Ongoing Medications', $report_payload['ongoing_medications'] ?? '')
+    . physio_view_print_row('Uploaded / attached document', $physio_history_document_display_name !== '' ? $physio_history_document_display_name : ($report_payload['history_document_path'] ?? ''))
+    . physio_view_print_row('Interactive pain map', $interactive_pain_map_print)
     . physio_view_print_row('Pain Location', $report_payload['pain_location'] ?? '')
     . physio_view_print_row('VAS Score', isset($report_payload['vas_score']) ? ((int)$report_payload['vas_score'] . ' / 10') : '')
     . physio_view_print_row('Pain Type', $report_payload['pain_type'] ?? '')
@@ -457,13 +524,25 @@ if (!$athlete_mode) {
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] min-h-screen">
 <div class="max-w-7xl mx-auto p-4 md:p-6">
+    <!-- Print options modal -->
+    <div id="physio-print-options" class="fixed inset-0 z-[200] hidden items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm no-print" role="dialog" aria-modal="true">
+        <div class="bg-white w-full max-w-md rounded-2xl border border-slate-200 shadow-2xl p-5">
+            <h3 class="text-lg font-black text-slate-900">Print options</h3>
+            <p class="text-sm text-slate-600 mt-1">Choose whether to include the Pain Trend graph in the printed report.</p>
+            <div class="mt-4 flex flex-col gap-2">
+                <button type="button" id="btnPrintWithPainTrend" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-sm font-bold">Include Pain Trend Graph</button>
+                <button type="button" id="btnPrintWithoutPainTrend" class="px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-sm font-bold">Do not Include Pain Trend Graph</button>
+                <button type="button" id="btnPrintCancel" class="mt-1 px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-50 text-sm font-semibold">Cancel</button>
+            </div>
+        </div>
+    </div>
     <div class="flex items-center justify-between gap-3 mb-4 no-print">
         <div>
             <h1 class="text-2xl font-black">Physiotherapy Report View</h1>
             <p class="text-sm text-slate-500">Report #<?php echo (int)$report_id; ?> · <?php echo htmlspecialchars((string)$report['athlete_name']); ?></p>
         </div>
         <div class="flex items-center gap-2">
-            <button type="button" id="btnPrintPhysioReport" onclick="window.print()" aria-label="Print current physiotherapy report" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-sm font-bold">Print Report</button>
+            <button type="button" id="btnPrintPhysioReport" aria-label="Print current physiotherapy report" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-sm font-bold">Print Report</button>
             <?php if ($show_request_edit_access): ?>
                 <button type="button" id="btnRequestEditAccess" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-sm font-bold">Request Edit Access</button>
             <?php elseif ($can_edit_report): ?>
@@ -565,7 +644,61 @@ if (!function_exists('renderPhysioSessionDetailed')) {
             $h .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">History (HOPI)</td>';
             $h .= '<td style="padding: 8px; border: 1px solid #cbd5e1; line-height: 1.6;">' . nl2br(htmlspecialchars($hopi)) . '</td></tr>';
         }
-        
+        $ongoing = trim((string) ($row['ongoing_medications'] ?? ''));
+        if ($ongoing !== '') {
+            $h .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Ongoing Medications</td>';
+            $h .= '<td style="padding: 8px; border: 1px solid #cbd5e1; line-height: 1.6;">' . nl2br(htmlspecialchars($ongoing)) . '</td></tr>';
+        }
+        $histDoc = trim((string) ($row['history_document_path'] ?? ''));
+        if ($histDoc !== '') {
+            $ridRow = (int) ($row['id'] ?? 0);
+            $normPath = strtolower(str_replace('\\', '/', $histDoc));
+            $base = basename(str_replace('\\', '/', $histDoc));
+            $viewHref = '';
+            if ($ridRow > 0 && str_contains($normPath, 'uploads/physio_history/')) {
+                $viewHref = 'physio_history_document_view.php?report_id=' . $ridRow;
+            } elseif (preg_match('#^https?://#i', $histDoc)) {
+                $viewHref = $histDoc;
+            }
+            $cell = htmlspecialchars($base, ENT_QUOTES, 'UTF-8');
+            if ($viewHref !== '') {
+                $cell = '<a href="' . htmlspecialchars($viewHref, ENT_QUOTES, 'UTF-8') . '" target="_blank" rel="noopener" style="color:#0369a1;font-weight:600;">' . htmlspecialchars($base, ENT_QUOTES, 'UTF-8') . '</a>';
+            }
+            $h .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Uploaded document</td>';
+            $h .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . $cell;
+
+            // If it's an image stored in our uploads, embed it for print.
+            $ext = strtolower(pathinfo($base, PATHINFO_EXTENSION));
+            if ($viewHref !== '' && in_array($ext, ['png', 'jpg', 'jpeg', 'gif', 'webp'], true)) {
+                $h .= '<div style="margin-top:10px; border:1px solid #e2e8f0; background:#fff; padding:8px; border-radius:6px;">';
+                $h .= '<img src="' . htmlspecialchars($viewHref, ENT_QUOTES, 'UTF-8') . '" alt="Attachment" style="max-width:100%; max-height:420px; object-fit:contain; display:block; margin:0 auto;" />';
+                $h .= '</div>';
+            } elseif ($viewHref !== '' && $ext === 'pdf') {
+                $h .= '<div style="margin-top:6px;font-size:0.75rem;color:#64748b;">PDF attached (opens via link above). Most browsers cannot embed the PDF inside the printed page.</div>';
+            }
+            if ($viewHref === '' && !preg_match('#^https?://#i', $histDoc) && !str_contains($normPath, 'uploads/physio_history/')) {
+                $h .= '<div style="margin-top:6px;font-size:0.75rem;color:#64748b;">Legacy reference (filename only). Re-upload the file in edit mode to preview it here.</div>';
+            }
+            $h .= '</td></tr>';
+        }
+
+        $ipmRow = $row['interactive_pain_map_data'] ?? [];
+        if (is_string($ipmRow)) {
+            $tmp = json_decode($ipmRow, true);
+            $ipmRow = is_array($tmp) ? $tmp : [];
+        }
+        if (!is_array($ipmRow)) {
+            $ipmRow = [];
+        }
+        if (!empty($ipmRow)) {
+            $mapBits = [];
+            foreach ($ipmRow as $rid => $sev) {
+                $mapBits[] = '<strong>' . htmlspecialchars(physio_view_pain_region_label((string) $rid), ENT_QUOTES, 'UTF-8') . ':</strong> ' . (int) $sev . '/10';
+            }
+            $h .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Interactive pain map</td>';
+            $h .= '<td style="padding: 8px; border: 1px solid #cbd5e1; line-height: 1.6;">' . implode(' &nbsp;|&nbsp; ', $mapBits) . '</td></tr>';
+        }
+
         $pain_bits = [];
         if (!empty($row['pain_location'])) $pain_bits[] = '<strong>Location:</strong> ' . htmlspecialchars($row['pain_location']);
         if (isset($row['vas_score'])) $pain_bits[] = '<strong>VAS Score:</strong> ' . (int)$row['vas_score'] . '/10';
@@ -593,10 +726,8 @@ if (!function_exists('renderPhysioSessionDetailed')) {
             $blocks[] = $h;
         }
 
-        // 3. OBJECTIVE ASSESSMENT TABLE
-        $h = '<div class="physio-flow-block"><table style="width: 100%; border-collapse: collapse; margin-bottom: 15px; font-size: 0.8rem; border: 1px solid #cbd5e1;">';
-        $h .= '<thead><tr><th colspan="2" style="background: #f1f5f9; color: #334155; padding: 10px; text-align: left; font-size: 0.85rem; text-transform: uppercase; border-bottom: 1px solid #cbd5e1;">Objective Assessment</th></tr></thead>';
-        $h .= '<tbody>';
+        // 3. OBJECTIVE ASSESSMENT TABLE (only render if it has data)
+        $objective_rows_html = '';
         $obs_palp = [];
         $lo = $getArray($row['local_observation'] ?? []);
         if (!empty($lo)) $obs_palp[] = '<strong>Observation:</strong> ' . htmlspecialchars(implode(', ', $lo));
@@ -607,33 +738,188 @@ if (!function_exists('renderPhysioSessionDetailed')) {
         if (!empty($row['temperature'])) $obs_palp[] = '<strong>Temperature:</strong> ' . htmlspecialchars($row['temperature']);
         if (!empty($row['edema'])) $obs_palp[] = '<strong>Edema:</strong> ' . htmlspecialchars($row['edema']);
         if (!empty($obs_palp)) {
-            $h .= '<tr><td style="width: 25%; padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Observation & Palpation</td>';
-            $h .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . implode('<br>', $obs_palp) . '</td></tr>';
+            $objective_rows_html .= '<tr><td style="width: 25%; padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Observation & Palpation</td>';
+            $objective_rows_html .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . implode('<br>', $obs_palp) . '</td></tr>';
         }
         $rom = $getArray($row['rom_data'] ?? []);
         if (!empty($rom)) {
-            $h .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Range of Motion (ROM)</td>';
-            $h .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . renderJointJsonTable($rom) . '</td></tr>';
+            $objective_rows_html .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Range of Motion (ROM)</td>';
+            $objective_rows_html .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . renderJointJsonTable($rom) . '</td></tr>';
         }
         $mmt = $getArray($row['mmt_data'] ?? []);
         if (!empty($mmt)) {
-            $h .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">MMT Testing</td>';
-            $h .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . renderJointJsonTable($mmt) . '</td></tr>';
+            $objective_rows_html .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">MMT Testing</td>';
+            $objective_rows_html .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . renderJointJsonTable($mmt) . '</td></tr>';
         }
         $exam_notes = [];
         if (!empty($row['joint_play'])) $exam_notes[] = '<strong>Joint Play:</strong> ' . htmlspecialchars($row['joint_play']);
         if (!empty($row['accessory_joint_movement'])) $exam_notes[] = '<strong>Accessory:</strong> ' . htmlspecialchars($row['accessory_joint_movement']);
         if (!empty($row['additional_exam_notes'])) $exam_notes[] = '<strong>Notes:</strong> ' . htmlspecialchars($row['additional_exam_notes']);
         if (!empty($exam_notes)) {
-            $h .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Exam Notes</td>';
-            $h .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . implode('<br>', $exam_notes) . '</td></tr>';
+            $objective_rows_html .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Exam Notes</td>';
+            $objective_rows_html .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . implode('<br>', $exam_notes) . '</td></tr>';
         }
         if (!empty($row['other_details'])) {
-            $h .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Other Assessment Details</td>';
-            $h .= '<td style="padding: 8px; border: 1px solid #cbd5e1; line-height: 1.6;">' . nl2br(htmlspecialchars($row['other_details'])) . '</td></tr>';
+            $objective_rows_html .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Other Assessment Details</td>';
+            $objective_rows_html .= '<td style="padding: 8px; border: 1px solid #cbd5e1; line-height: 1.6;">' . nl2br(htmlspecialchars($row['other_details'])) . '</td></tr>';
         }
-        $h .= '</tbody></table></div>';
-        $blocks[] = $h;
+        if (trim($objective_rows_html) !== '') {
+            $h = '<div class="physio-flow-block"><table style="width: 100%; border-collapse: collapse; margin-bottom: 15px; font-size: 0.8rem; border: 1px solid #cbd5e1;">';
+            $h .= '<thead><tr><th colspan="2" style="background: #f1f5f9; color: #334155; padding: 10px; text-align: left; font-size: 0.85rem; text-transform: uppercase; border-bottom: 1px solid #cbd5e1;">Objective Assessment</th></tr></thead>';
+            $h .= '<tbody>' . $objective_rows_html . '</tbody></table></div>';
+            $blocks[] = $h;
+        }
+
+        // 3B. NEURO ASSESSMENT (Reflexes, Dynamics, Balance, Coordination, Muscle tone)
+        $nr = $row['neuro_reflexes'] ?? [];
+        if (is_string($nr)) {
+            $tmp = json_decode($nr, true);
+            $nr = is_array($tmp) ? $tmp : [];
+        }
+        if (!is_array($nr)) $nr = [];
+        $nd = $row['neuro_dynamics'] ?? [];
+        if (is_string($nd)) {
+            $tmp = json_decode($nd, true);
+            $nd = is_array($tmp) ? $tmp : [];
+        }
+        if (!is_array($nd)) $nd = [];
+        $bal = $row['balance_data'] ?? [];
+        if (is_string($bal)) {
+            $tmp = json_decode($bal, true);
+            $bal = is_array($tmp) ? $tmp : [];
+        }
+        if (!is_array($bal)) $bal = [];
+        $coord = $row['coordination_data'] ?? [];
+        if (is_string($coord)) {
+            $tmp = json_decode($coord, true);
+            $coord = is_array($tmp) ? $tmp : [];
+        }
+        if (!is_array($coord)) $coord = [];
+        $tone = $row['muscle_tone_data'] ?? [];
+        if (is_string($tone)) {
+            $tmp = json_decode($tone, true);
+            $tone = is_array($tmp) ? $tmp : [];
+        }
+        if (!is_array($tone)) $tone = [];
+
+        // Only render Neuro Assessment if it contains meaningful saved values.
+        $neuroRowsHtml = '';
+
+            $refKeys = ['BTR', 'TTR', 'KTR', 'ATR'];
+            $refRows = [];
+            foreach ($refKeys as $k) {
+                if (empty($nr[$k]) || !is_array($nr[$k])) continue;
+                $rVal = trim((string)($nr[$k]['R'] ?? ''));
+                $lVal = trim((string)($nr[$k]['L'] ?? ''));
+                $cVal = trim((string)($nr[$k]['comments'] ?? ''));
+                if ($rVal === '' && $lVal === '' && $cVal === '') {
+                    continue;
+                }
+                $refRows[] = '<tr><td style="padding: 6px; border: 1px solid #cbd5e1; background:#f8fafc; font-weight:bold;">' . htmlspecialchars($k, ENT_QUOTES, 'UTF-8') . '</td>'
+                    . '<td style="padding: 6px; border: 1px solid #cbd5e1;"><strong>R:</strong> ' . htmlspecialchars($rVal, ENT_QUOTES, 'UTF-8')
+                    . ' &nbsp; <strong>L:</strong> ' . htmlspecialchars($lVal, ENT_QUOTES, 'UTF-8')
+                    . ($cVal !== '' ? ('<div style="margin-top:4px;"><strong>Comments:</strong> ' . nl2br(htmlspecialchars($cVal, ENT_QUOTES, 'UTF-8')) . '</div>') : '')
+                    . '</td></tr>';
+            }
+            $bab = $nr['Babinsky'] ?? ($nr['babinsky'] ?? null);
+            if (is_array($bab)) {
+                $brVal = trim((string)($bab['R'] ?? ''));
+                $blVal = trim((string)($bab['L'] ?? ''));
+                $bcVal = trim((string)($bab['comments'] ?? ''));
+            } else {
+                $brVal = $blVal = $bcVal = '';
+            }
+            if (is_array($bab) && ($brVal !== '' || $blVal !== '' || $bcVal !== '')) {
+                $refRows[] = '<tr><td style="padding: 6px; border: 1px solid #cbd5e1; background:#f8fafc; font-weight:bold;">Babinsky</td>'
+                    . '<td style="padding: 6px; border: 1px solid #cbd5e1;"><strong>R:</strong> ' . htmlspecialchars($brVal, ENT_QUOTES, 'UTF-8')
+                    . ' &nbsp; <strong>L:</strong> ' . htmlspecialchars($blVal, ENT_QUOTES, 'UTF-8')
+                    . ($bcVal !== '' ? ('<div style="margin-top:4px;"><strong>Comments:</strong> ' . nl2br(htmlspecialchars($bcVal, ENT_QUOTES, 'UTF-8')) . '</div>') : '')
+                    . '</td></tr>';
+            }
+            if (!empty($refRows)) {
+                $neuroRowsHtml .= '<tr><td style="width: 25%; padding: 8px; border: 1px solid #cbd5e1; background:#f8fafc; font-weight:bold;">Reflexes</td>'
+                    . '<td style="padding: 0; border: 1px solid #cbd5e1;"><table style="width:100%; border-collapse:collapse; font-size:0.78rem;">'
+                    . implode('', $refRows)
+                    . '</table></td></tr>';
+            }
+
+            $dynKeys = ['SLR', 'SLUMP', 'PKB', 'ULNT1', 'ULNT2', 'ULNT3'];
+            $dynBits = [];
+            foreach ($dynKeys as $k) {
+                $rowk = $nd[$k] ?? ($nd[strtolower($k)] ?? null);
+                if (!is_array($rowk)) continue;
+                $r = trim((string)($rowk['R'] ?? ''));
+                $l = trim((string)($rowk['L'] ?? ''));
+                $c = (string)($rowk['sensitive_component'] ?? ($rowk['comments'] ?? ''));
+                $c = trim((string)$c);
+                if ($r === '' && $l === '' && $c === '') continue;
+                $bit = '<strong>' . htmlspecialchars($k, ENT_QUOTES, 'UTF-8') . ':</strong> R ' . htmlspecialchars($r, ENT_QUOTES, 'UTF-8')
+                    . ', L ' . htmlspecialchars($l, ENT_QUOTES, 'UTF-8');
+                if ($c !== '') $bit .= ' (' . htmlspecialchars($c, ENT_QUOTES, 'UTF-8') . ')';
+                $dynBits[] = $bit;
+            }
+            if (!empty($dynBits)) {
+                $neuroRowsHtml .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background:#f8fafc; font-weight:bold;">Neuro Dynamics</td>'
+                    . '<td style="padding: 8px; border: 1px solid #cbd5e1; line-height:1.6;">' . implode('<br>', $dynBits) . '</td></tr>';
+            }
+
+            $s = trim((string)($bal['sitting'] ?? ''));
+            $st = trim((string)($bal['standing'] ?? ''));
+            if ($s !== '' || $st !== '') {
+                $neuroRowsHtml .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background:#f8fafc; font-weight:bold;">Balance</td>'
+                    . '<td style="padding: 8px; border: 1px solid #cbd5e1;"><strong>Sitting:</strong> ' . htmlspecialchars($s, ENT_QUOTES, 'UTF-8')
+                    . ' &nbsp; <strong>Standing:</strong> ' . htmlspecialchars($st, ENT_QUOTES, 'UTF-8') . '</td></tr>';
+            }
+
+            if (!empty($coord)) {
+                $bits = [];
+                if (!empty($coord['upper_limbs']) && is_array($coord['upper_limbs'])) {
+                    $ur = trim((string)($coord['upper_limbs']['R'] ?? ''));
+                    $ul = trim((string)($coord['upper_limbs']['L'] ?? ''));
+                    if ($ur !== '' || $ul !== '') {
+                        $bits[] = '<strong>Upper limbs:</strong> R ' . htmlspecialchars($ur, ENT_QUOTES, 'UTF-8')
+                            . ', L ' . htmlspecialchars($ul, ENT_QUOTES, 'UTF-8');
+                    }
+                }
+                if (!empty($coord['lower_limbs']) && is_array($coord['lower_limbs'])) {
+                    $lr = trim((string)($coord['lower_limbs']['R'] ?? ''));
+                    $ll = trim((string)($coord['lower_limbs']['L'] ?? ''));
+                    if ($lr !== '' || $ll !== '') {
+                        $bits[] = '<strong>Lower limbs:</strong> R ' . htmlspecialchars($lr, ENT_QUOTES, 'UTF-8')
+                            . ', L ' . htmlspecialchars($ll, ENT_QUOTES, 'UTF-8');
+                    }
+                }
+                $cc = trim((string)($coord['comments'] ?? ''));
+                if ($cc !== '') $bits[] = '<strong>Comments:</strong> ' . nl2br(htmlspecialchars($cc, ENT_QUOTES, 'UTF-8'));
+                if (!empty($bits)) {
+                    $neuroRowsHtml .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background:#f8fafc; font-weight:bold;">Coordination</td>'
+                        . '<td style="padding: 8px; border: 1px solid #cbd5e1; line-height:1.6;">' . implode('<br>', $bits) . '</td></tr>';
+                }
+            }
+
+            if (!empty($tone)) {
+                $lines = [];
+                foreach ($tone as $t) {
+                    if (!is_array($t)) continue;
+                    $mus = trim((string)($t['muscle'] ?? ($t['name'] ?? '')));
+                    $r = trim((string)($t['R'] ?? ($t['right'] ?? '')));
+                    $l = trim((string)($t['L'] ?? ($t['left'] ?? '')));
+                    if ($r === '' && $l === '') continue;
+                    if ($mus === '') $mus = 'Muscle';
+                    $lines[] = '<strong>' . htmlspecialchars($mus, ENT_QUOTES, 'UTF-8') . ':</strong> R ' . htmlspecialchars($r, ENT_QUOTES, 'UTF-8') . ', L ' . htmlspecialchars($l, ENT_QUOTES, 'UTF-8');
+                }
+                if (!empty($lines)) {
+                    $neuroRowsHtml .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background:#f8fafc; font-weight:bold;">Muscle Tone</td>'
+                        . '<td style="padding: 8px; border: 1px solid #cbd5e1; line-height:1.6;">' . implode('<br>', $lines) . '</td></tr>';
+                }
+            }
+
+        if (trim($neuroRowsHtml) !== '') {
+            $h = '<div class="physio-flow-block"><table style="width: 100%; border-collapse: collapse; margin-bottom: 15px; font-size: 0.8rem; border: 1px solid #cbd5e1;">';
+            $h .= '<thead><tr><th colspan="2" style="background: #f1f5f9; color: #334155; padding: 10px; text-align: left; font-size: 0.85rem; text-transform: uppercase; border-bottom: 1px solid #cbd5e1;">Neuro Assessment</th></tr></thead>';
+            $h .= '<tbody>' . $neuroRowsHtml . '</tbody></table></div>';
+            $blocks[] = $h;
+        }
 
         // 4. DIAGNOSIS & INVESTIGATION
         $diag_bits = [];
@@ -648,37 +934,39 @@ if (!function_exists('renderPhysioSessionDetailed')) {
             $blocks[] = $h;
         }
 
-        // 5. MANAGEMENT PLAN
-        $h = '<div class="physio-flow-block"><table style="width: 100%; border-collapse: collapse; margin-bottom: 15px; font-size: 0.8rem; border: 1px solid #cbd5e1;">';
-        $h .= '<thead><tr><th colspan="2" style="background: #f1f5f9; color: #334155; padding: 10px; text-align: left; font-size: 0.85rem; text-transform: uppercase; border-bottom: 1px solid #cbd5e1;">Management Plan</th></tr></thead>';
-        $h .= '<tbody>';
+        // 5. MANAGEMENT PLAN (only render if it has data)
+        $management_rows_html = '';
         $pat_ed = $getArray($row['patient_education'] ?? []);
         if (!empty($pat_ed)) {
-            $h .= '<tr><td style="width: 25%; padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Patient Education</td>';
-            $h .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . implode('<br>', array_map('htmlspecialchars', $pat_ed)) . '</td></tr>';
+            $management_rows_html .= '<tr><td style="width: 25%; padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Patient Education</td>';
+            $management_rows_html .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . implode('<br>', array_map('htmlspecialchars', $pat_ed)) . '</td></tr>';
         }
         if (!empty($row['short_term_goals'])) {
-            $h .= '<tr><td style="width: 25%; padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Short Term Goals</td>';
-            $h .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . nl2br(htmlspecialchars($row['short_term_goals'])) . '</td></tr>';
+            $management_rows_html .= '<tr><td style="width: 25%; padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Short Term Goals</td>';
+            $management_rows_html .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . nl2br(htmlspecialchars($row['short_term_goals'])) . '</td></tr>';
         }
         if (!empty($row['treatment_given'])) {
-            $h .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Treatment Given</td>';
-            $h .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . nl2br(htmlspecialchars($row['treatment_given'])) . '</td></tr>';
+            $management_rows_html .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Treatment Given</td>';
+            $management_rows_html .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . nl2br(htmlspecialchars($row['treatment_given'])) . '</td></tr>';
         }
         if (!empty($row['treatment_notes']) || !empty($row['plan'])) {
-            $h .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Exercise / Plan</td>';
-            $h .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . nl2br(htmlspecialchars($row['treatment_notes'] ?? $row['plan'] ?? '')) . '</td></tr>';
+            $management_rows_html .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Exercise / Plan</td>';
+            $management_rows_html .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . nl2br(htmlspecialchars($row['treatment_notes'] ?? $row['plan'] ?? '')) . '</td></tr>';
         }
         if (!empty($row['long_term_goals'])) {
-            $h .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Long Term Goals</td>';
-            $h .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . nl2br(htmlspecialchars($row['long_term_goals'])) . '</td></tr>';
+            $management_rows_html .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Long Term Goals</td>';
+            $management_rows_html .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . nl2br(htmlspecialchars($row['long_term_goals'])) . '</td></tr>';
         }
         if (!empty($row['home_advice'])) {
-            $h .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Home Advice</td>';
-            $h .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . nl2br(htmlspecialchars($row['home_advice'])) . '</td></tr>';
+            $management_rows_html .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Home Advice</td>';
+            $management_rows_html .= '<td style="padding: 8px; border: 1px solid #cbd5e1;">' . nl2br(htmlspecialchars($row['home_advice'])) . '</td></tr>';
         }
-        $h .= '</tbody></table></div>';
-        $blocks[] = $h;
+        if (trim($management_rows_html) !== '') {
+            $h = '<div class="physio-flow-block"><table style="width: 100%; border-collapse: collapse; margin-bottom: 15px; font-size: 0.8rem; border: 1px solid #cbd5e1;">';
+            $h .= '<thead><tr><th colspan="2" style="background: #f1f5f9; color: #334155; padding: 10px; text-align: left; font-size: 0.85rem; text-transform: uppercase; border-bottom: 1px solid #cbd5e1;">Management Plan</th></tr></thead>';
+            $h .= '<tbody>' . $management_rows_html . '</tbody></table></div>';
+            $blocks[] = $h;
+        }
 
         return implode("\n", $blocks);
     }
@@ -789,12 +1077,32 @@ if (!function_exists('renderPhysioSessionDetailed')) {
             </table>
         </div>
 
-        <div class="physio-flow-block" style="margin-top: 15px; margin-bottom: 10px; padding-bottom: 4px; border-bottom: 1px solid #0f172a; display: flex; justify-content: space-between; align-items: flex-end;">
-            <h3 style="font-size: 1.25rem; font-weight: 900; color: #0f172a; margin: 0; text-transform: uppercase;">Session</h3>
-            <span style="font-size: 0.85rem; font-weight: bold; color: #475569; background: #e2e8f0; padding: 4px 10px; border-radius: 4px;"><?php echo htmlspecialchars(date('Y-m-d', strtotime($report['created_at'])), ENT_QUOTES, 'UTF-8'); ?></span>
+        <?php echo renderPhysioSessionDetailed($report_payload, $athlete); ?>
+
+        <!-- Pain map visual (cloned from the interactive UI before printing) -->
+        <div class="print-section" style="margin-top: 18px;">
+            <h3 style="margin:0 0 10px; font-size:12px; font-weight:800; text-transform:uppercase; letter-spacing:.06em; color:#0f172a;">Interactive Pain Mapping System</h3>
+            <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items:start;">
+                <div style="border:1px solid #cbd5e1; border-radius:10px; padding:10px;">
+                    <div style="font-size:10px; font-weight:800; text-transform:uppercase; color:#64748b; margin-bottom:8px;">Anterior (Front)</div>
+                    <div id="print-anterior-map"></div>
+                </div>
+                <div style="border:1px solid #cbd5e1; border-radius:10px; padding:10px;">
+                    <div style="font-size:10px; font-weight:800; text-transform:uppercase; color:#64748b; margin-bottom:8px;">Posterior (Back)</div>
+                    <div id="print-posterior-map"></div>
+                </div>
+            </div>
+            <div style="margin-top:8px; font-size:10px; color:#64748b;">If the map is empty, ensure pain regions were marked and saved.</div>
         </div>
 
-        <?php echo renderPhysioSessionDetailed($report_payload, $athlete); ?>
+        <!-- Pain trend graph (optional on print) -->
+        <div id="print-pain-trend-section" class="print-section" style="margin-top: 18px; display:none;">
+            <h3 style="margin:0 0 10px; font-size:12px; font-weight:800; text-transform:uppercase; letter-spacing:.06em; color:#0f172a;">Pain Trend (VAS)</h3>
+            <div style="border:1px solid #cbd5e1; border-radius:10px; padding:12px; background:#fff;">
+                <canvas id="print-pain-trend-canvas" width="900" height="320" style="width:100%; height:auto; display:block;"></canvas>
+            </div>
+            <div style="margin-top:8px; font-size:10px; color:#64748b;">Graph is taken from the saved VAS scores (same data as Recovery Analytics).</div>
+        </div>
 
         <div style="margin-top: 40px; border-top: 1px solid #cbd5e1; padding-top: 20px; display: flex; justify-content: flex-end; page-break-inside: avoid;">
             <div style="text-align: center; width: 250px;">
@@ -814,12 +1122,14 @@ if (!function_exists('renderPhysioSessionDetailed')) {
 
 <style>
     /* Hide specific UI elements in the report viewer */
-    .section-visibility-wrapper, 
     .remove-dynamic-row,
     #physio-phase-4-form {
         display: none !important;
     }
     <?php if (!$can_edit_report): ?>
+    .section-visibility-wrapper {
+        display: none !important;
+    }
     #physio-clinical-form .no-print,
     #btn-add-complaint,
     #btn-add-observation,
@@ -971,19 +1281,150 @@ if (!function_exists('renderPhysioSessionDetailed')) {
             padding: 0;
         }
     }
+
+    /* Print pain map styling */
+    #print-anterior-map svg, #print-posterior-map svg { width: 100%; max-width: 260px; height: auto; display: block; margin: 0 auto; }
+    #print-anterior-map svg path.body-region,
+    #print-posterior-map svg path.body-region { fill:#e5e7eb; stroke:#94a3b8; stroke-width:2.5; }
+    #print-anterior-map svg path.severity-1, #print-posterior-map svg path.severity-1 { fill:#d9f99d; }
+    #print-anterior-map svg path.severity-2, #print-posterior-map svg path.severity-2 { fill:#bef264; }
+    #print-anterior-map svg path.severity-3, #print-posterior-map svg path.severity-3 { fill:#fef08a; }
+    #print-anterior-map svg path.severity-4, #print-posterior-map svg path.severity-4 { fill:#facc15; }
+    #print-anterior-map svg path.severity-5, #print-posterior-map svg path.severity-5 { fill:#fb923c; }
+    #print-anterior-map svg path.severity-6, #print-posterior-map svg path.severity-6 { fill:#f97316; }
+    #print-anterior-map svg path.severity-7, #print-posterior-map svg path.severity-7 { fill:#ea580c; }
+    #print-anterior-map svg path.severity-8, #print-posterior-map svg path.severity-8 { fill:#ef4444; }
+    #print-anterior-map svg path.severity-9, #print-posterior-map svg path.severity-9 { fill:#dc2626; }
+    #print-anterior-map svg path.severity-10, #print-posterior-map svg path.severity-10 { fill:#991b1b; }
 </style>
 
 <?php include __DIR__ . '/includes/physio_report_workspace_scripts.php'; ?>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script>
 const physioSavedPayload = <?php echo json_encode($report_payload, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS); ?>;
 const physioCanEdit = <?php echo $can_edit_report ? 'true' : 'false'; ?>;
+const physioCaseId = <?php echo (int) ($case_id ?? 0); ?>;
 
 const btnPrintPhysioReport = document.getElementById('btnPrintPhysioReport');
-if (btnPrintPhysioReport) {
-    btnPrintPhysioReport.addEventListener('click', function () {
-        window.print();
-    });
+const printModal = document.getElementById('physio-print-options');
+const btnWithTrend = document.getElementById('btnPrintWithPainTrend');
+const btnWithoutTrend = document.getElementById('btnPrintWithoutPainTrend');
+const btnCancelPrint = document.getElementById('btnPrintCancel');
+const trendSection = document.getElementById('print-pain-trend-section');
+const trendCanvas = document.getElementById('print-pain-trend-canvas');
+let painTrendChart = null;
+
+function openPrintModal() {
+    if (!printModal) return;
+    printModal.classList.remove('hidden');
+    printModal.classList.add('flex');
 }
+function closePrintModal() {
+    if (!printModal) return;
+    printModal.classList.add('hidden');
+    printModal.classList.remove('flex');
+}
+
+async function buildPainTrendChart() {
+    if (!trendSection || !trendCanvas || !window.Chart) return;
+    trendSection.style.display = '';
+    try {
+        const resp = await fetch('ajax_get_physio_analytics.php?case_id=' + encodeURIComponent(String(physioCaseId)), { credentials: 'same-origin' });
+        const data = await resp.json();
+        const rows = (data && data.success && Array.isArray(data.data)) ? data.data : [];
+        const labels = rows.map(r => String(r.date || ''));
+        const values = rows.map(r => (r.vas_score === null || r.vas_score === undefined) ? null : Number(r.vas_score));
+
+        if (painTrendChart) {
+            try { painTrendChart.destroy(); } catch (e) {}
+            painTrendChart = null;
+        }
+        const ctx = trendCanvas.getContext('2d');
+        painTrendChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels,
+                datasets: [{
+                    label: 'VAS (0–10)',
+                    data: values,
+                    borderColor: '#0284c7',
+                    backgroundColor: 'rgba(2,132,199,0.12)',
+                    borderWidth: 2,
+                    pointRadius: 3,
+                    pointHoverRadius: 4,
+                    tension: 0.25,
+                    fill: true,
+                    spanGaps: true,
+                }]
+            },
+            options: {
+                responsive: false,
+                maintainAspectRatio: true,
+                animation: false,
+                plugins: {
+                    legend: { display: false }
+                },
+                scales: {
+                    y: {
+                        min: 0,
+                        max: 10,
+                        ticks: { stepSize: 1, color: '#334155', font: { size: 10 } },
+                        grid: { color: '#e2e8f0' }
+                    },
+                    x: {
+                        ticks: { color: '#334155', font: { size: 10 }, maxRotation: 45, minRotation: 0 },
+                        grid: { display: false }
+                    }
+                }
+            }
+        });
+
+        // Give the browser a moment to paint the canvas before print snapshot
+        await new Promise(r => setTimeout(r, 300));
+    } catch (e) {
+        // keep section visible (even if empty) rather than breaking print
+        trendSection.style.display = '';
+    }
+}
+
+async function doPrint(includeTrend) {
+    closePrintModal();
+    if (includeTrend) {
+        await buildPainTrendChart();
+    } else if (trendSection) {
+        trendSection.style.display = 'none';
+        if (painTrendChart) {
+            try { painTrendChart.destroy(); } catch (e) {}
+            painTrendChart = null;
+        }
+    }
+    fillPrintPainMaps();
+    window.print();
+}
+
+if (btnPrintPhysioReport) btnPrintPhysioReport.addEventListener('click', openPrintModal);
+if (btnCancelPrint) btnCancelPrint.addEventListener('click', closePrintModal);
+if (printModal) printModal.addEventListener('click', (e) => { if (e.target === printModal) closePrintModal(); });
+if (btnWithTrend) btnWithTrend.addEventListener('click', () => doPrint(true));
+if (btnWithoutTrend) btnWithoutTrend.addEventListener('click', () => doPrint(false));
+
+function fillPrintPainMaps() {
+    const srcAnt = document.getElementById('anterior-map');
+    const srcPost = document.getElementById('posterior-map');
+    const dstAnt = document.getElementById('print-anterior-map');
+    const dstPost = document.getElementById('print-posterior-map');
+    if (dstAnt) dstAnt.innerHTML = srcAnt ? srcAnt.innerHTML : '';
+    if (dstPost) dstPost.innerHTML = srcPost ? srcPost.innerHTML : '';
+}
+
+window.addEventListener('beforeprint', fillPrintPainMaps);
+window.addEventListener('afterprint', function () {
+    if (trendSection) trendSection.style.display = 'none';
+    if (painTrendChart) {
+        try { painTrendChart.destroy(); } catch (e) {}
+        painTrendChart = null;
+    }
+});
 
 function applyPhysioPayload(payload) {
     if (!payload) return;
@@ -1031,72 +1472,190 @@ function applyPhysioPayload(payload) {
 
             const lastTable = cont.lastElementChild;
             (jointObj.rows || []).forEach(rowData => {
+                const movementNorm = String(rowData.movement || '').trim();
                 const trs = lastTable.querySelectorAll('tbody tr');
                 for (const tr of trs) {
                     const movementCell = tr.querySelector('td:first-child');
-                    if (movementCell && movementCell.innerText.trim() === rowData.movement) {
-                        const inputs = tr.querySelectorAll('input');
-                        if (inputs.length >= 2) {
-                            inputs[0].value = rowData.left || '';
-                            inputs[1].value = rowData.right || '';
-                        } else if (inputs.length === 1) {
-                            inputs[0].value = rowData.value || rowData.left || '';
-                        }
-                        break;
+                    const cellText = movementCell ? movementCell.innerText.replace(/\s+/g, ' ').trim() : '';
+                    if (!movementCell || cellText !== movementNorm) {
+                        continue;
                     }
+                    const cells = tr.querySelectorAll('td');
+                    const leftVal = rowData.left !== undefined && rowData.left !== null ? String(rowData.left) : (rowData.value !== undefined ? String(rowData.value) : '');
+                    const rightVal = rowData.right !== undefined && rowData.right !== null ? String(rowData.right) : '';
+                    if (cells.length >= 4) {
+                        const selL = cells[1].querySelector('select');
+                        const selR = cells[3].querySelector('select');
+                        const inpL = cells[1].querySelector('input');
+                        const inpR = cells[3].querySelector('input');
+                        if (selL) {
+                            selL.value = leftVal;
+                            if (typeof window.updateMMTDesc === 'function') window.updateMMTDesc(selL);
+                        } else if (inpL) inpL.value = leftVal;
+                        if (selR) {
+                            selR.value = rightVal;
+                            if (typeof window.updateMMTDesc === 'function') window.updateMMTDesc(selR);
+                        } else if (inpR) inpR.value = rightVal;
+                    } else if (cells.length >= 2) {
+                        const v = rowData.value !== undefined && rowData.value !== null && String(rowData.value) !== ''
+                            ? String(rowData.value)
+                            : leftVal;
+                        const sel = cells[1].querySelector('select');
+                        const inp = cells[1].querySelector('input');
+                        if (sel) {
+                            sel.value = v;
+                            if (typeof window.updateMMTDesc === 'function') window.updateMMTDesc(sel);
+                        } else if (inp) inp.value = v;
+                    }
+                    break;
                 }
             });
         });
     }
 
     try {
-        // 1. Identification & Referred by
-        const sectionInfo = document.getElementById('section-identification');
-        if (sectionInfo) {
-            const dateInp = sectionInfo.querySelector('input[type="date"]');
-            if (dateInp) dateInp.value = payload.report_date || '';
-            const refBy = sectionInfo.querySelector('#physio-referred-by');
-            if (refBy) refBy.value = payload.referred_by || '';
+        function setNeuroRadioChecked(name, value) {
+            if (value === undefined || value === null || value === '') return;
+            document.querySelectorAll('input[name="' + name.replace(/"/g, '') + '"]').forEach(function (inp) {
+                inp.checked = String(inp.value) === String(value);
+            });
         }
 
-        // 2. Subjective
+        // 1. Report date & Referred by (header grid — IDs are on #physio-report-root, not inside #section-identification)
+        const reportDateInp = document.getElementById('report-date-input');
+        if (reportDateInp && payload.report_date) {
+            reportDateInp.value = String(payload.report_date).trim();
+        }
+        const refBy = document.getElementById('physio-referred-by');
+        if (refBy) refBy.value = (payload.referred_by !== undefined && payload.referred_by !== null) ? String(payload.referred_by) : '';
+
+        // 2. Subjective (history) — use explicit field IDs (section-medical does not exist)
         addRows('chief-complaints-container', payload.chief_complaints, 'Enter chief complaint');
-        querySetVal(document.getElementById('section-subjective'), 'textarea', payload.hopi);
-
-        // 2. Pain
-        const sectionPain = document.getElementById('section-pain');
-        if (sectionPain) {
-            querySetVal(sectionPain, 'input[placeholder*="location"]', payload.pain_location);
-            const slider = sectionPain.querySelector('#vas-slider');
-            if (slider) {
-                slider.value = payload.vas_score || 0;
-                slider.dispatchEvent(new Event('input'));
+        const hopiEl = document.getElementById('physio-hopi');
+        if (hopiEl) hopiEl.value = payload.hopi || '';
+        const pmh = document.getElementById('physio-past-medical-history');
+        if (pmh) pmh.value = payload.past_medical_history || '';
+        const psh = document.getElementById('physio-past-surgical-history');
+        if (psh) psh.value = payload.past_surgical_history || '';
+        const rh = document.getElementById('physio-relevant-history');
+        if (rh) rh.value = payload.relevant_history || '';
+        const om = document.getElementById('physio-ongoing-medications');
+        if (om) om.value = payload.ongoing_medications || '';
+        const hdoc = document.getElementById('physio-history-document-path');
+        if (hdoc) hdoc.value = payload.history_document_path || '';
+        const fileMsg = document.getElementById('file-upload-msg');
+        var histPath = (payload.history_document_path || '').trim();
+        var formEl = document.getElementById('physio-clinical-form');
+        var ridInp = formEl ? formEl.querySelector('input[name="report_id"]') : null;
+        var rid = ridInp && ridInp.value ? parseInt(ridInp.value, 10) : 0;
+        if (typeof window.__physioRevokeHistoryBlob === 'function') window.__physioRevokeHistoryBlob();
+        if (histPath && /uploads\/physio_history\//i.test(histPath.replace(/\\/g, '/')) && rid > 0 && typeof window.__physioRenderHistoryAttachmentPreview === 'function') {
+            var fn = histPath.replace(/^.*[\\/]/, '');
+            window.__physioRenderHistoryAttachmentPreview('physio_history_document_view.php?report_id=' + rid, fn, null);
+            if (fileMsg) {
+                fileMsg.textContent = 'Saved attachment: ' + fn;
+                fileMsg.className = 'text-xs mt-1 text-slate-600 font-medium';
+                fileMsg.classList.remove('hidden');
             }
-            querySetVal(sectionPain, 'select', payload.pain_type);
-            const tas = sectionPain.querySelectorAll('textarea');
-            if (tas.length >= 1) tas[0].value = payload.aggravating_factors || '';
-            if (tas.length >= 2) tas[1].value = payload.relieving_factors || '';
+        } else if (histPath) {
+            if (typeof window.__physioRenderHistoryAttachmentPreview === 'function') {
+                window.__physioRenderHistoryAttachmentPreview('', '', null);
+            }
+            if (fileMsg) {
+                fileMsg.textContent = 'Saved reference: ' + histPath + (/\/|\\/.test(histPath) ? '' : ' (re-upload file to enable preview)');
+                fileMsg.className = 'text-xs mt-1 text-slate-600 font-medium';
+                fileMsg.classList.remove('hidden');
+            }
+        } else {
+            if (typeof window.__physioRenderHistoryAttachmentPreview === 'function') {
+                window.__physioRenderHistoryAttachmentPreview('', '', null);
+            }
+            if (fileMsg) {
+                fileMsg.textContent = '';
+                fileMsg.classList.add('hidden');
+            }
         }
 
-        // 3. Medical
-        const sectionMedical = document.getElementById('section-medical');
-        if (sectionMedical) {
-            const tas = sectionMedical.querySelectorAll('textarea');
-            if (tas.length >= 1) tas[0].value = payload.past_medical_history || '';
-            if (tas.length >= 2) tas[1].value = payload.past_surgical_history || '';
-            if (tas.length >= 3) tas[2].value = payload.relevant_history || '';
+        // 3. Pain assessment (VAS, type, text + interactive map)
+        const sectionPain = document.getElementById('section-pain');
+        const painLocHidden = document.getElementById('physio-pain-location');
+        if (painLocHidden) painLocHidden.value = payload.pain_location || '';
+        const vasSlider = document.getElementById('vas-slider');
+        if (vasSlider) {
+            vasSlider.value = payload.vas_score !== undefined && payload.vas_score !== null ? String(payload.vas_score) : '0';
+            vasSlider.dispatchEvent(new Event('input'));
+        }
+        const painType = document.getElementById('physio-pain-type');
+        if (painType) painType.value = payload.pain_type || '';
+        const agg = document.getElementById('physio-aggravating-factors');
+        if (agg) agg.value = payload.aggravating_factors || '';
+        const rel = document.getElementById('physio-relieving-factors');
+        if (rel) rel.value = payload.relieving_factors || '';
+        if (typeof window.__physioSetPainMapData === 'function' && payload.interactive_pain_map_data && typeof payload.interactive_pain_map_data === 'object') {
+            window.__physioSetPainMapData(payload.interactive_pain_map_data);
         }
 
-        // 4. Observation
+        // 4. Neuro assessment
+        const nr = payload.neuro_reflexes;
+        if (nr && typeof nr === 'object') {
+            [['BTR', 'neuro_btr_r', 'neuro_btr_l', 'neuro_btr_c'], ['TTR', 'neuro_ttr_r', 'neuro_ttr_l', 'neuro_ttr_c'], ['KTR', 'neuro_ktr_r', 'neuro_ktr_l', 'neuro_ktr_c'], ['ATR', 'neuro_atr_r', 'neuro_atr_l', 'neuro_atr_c']].forEach(function (row) {
+                const key = row[0];
+                const block = nr[key];
+                if (!block || typeof block !== 'object') return;
+                setNeuroRadioChecked(row[1], block.R);
+                setNeuroRadioChecked(row[2], block.L);
+                const cEl = document.getElementById(row[3]);
+                if (cEl && block.comments !== undefined) cEl.value = block.comments || '';
+            });
+            const bab = nr.Babinsky || nr.babinsky;
+            if (bab && typeof bab === 'object') {
+                const br = document.getElementById('neuro_babinsky_r'); if (br) br.value = bab.R || '';
+                const bl = document.getElementById('neuro_babinsky_l'); if (bl) bl.value = bab.L || '';
+                const bc = document.getElementById('neuro_babinsky_c'); if (bc) bc.value = bab.comments || '';
+            }
+        }
+        const nd = payload.neuro_dynamics;
+        if (nd && typeof nd === 'object') {
+            ['slr', 'slump', 'pkb', 'ulnt1', 'ulnt2', 'ulnt3'].forEach(function (t) {
+                const row = nd[t.toUpperCase()] || nd[t];
+                if (!row || typeof row !== 'object') return;
+                const rEl = document.getElementById('neurodyn_' + t + '_r');
+                const lEl = document.getElementById('neurodyn_' + t + '_l');
+                const cEl = document.getElementById('neurodyn_' + t + '_c');
+                if (rEl) rEl.value = row.R || '';
+                if (lEl) lEl.value = row.L || '';
+                if (cEl) cEl.value = row.sensitive_component || row.comments || '';
+            });
+        }
+        if (payload.balance_data && typeof payload.balance_data === 'object') {
+            setNeuroRadioChecked('bal_sit', payload.balance_data.sitting);
+            setNeuroRadioChecked('bal_stand', payload.balance_data.standing);
+        }
+        const cd = payload.coordination_data;
+        if (cd && typeof cd === 'object') {
+            if (cd.upper_limbs) {
+                setNeuroRadioChecked('coord_ul_l', cd.upper_limbs.L);
+                setNeuroRadioChecked('coord_ul_r', cd.upper_limbs.R);
+            }
+            if (cd.lower_limbs) {
+                setNeuroRadioChecked('coord_ll_l', cd.lower_limbs.L);
+                setNeuroRadioChecked('coord_ll_r', cd.lower_limbs.R);
+            }
+            const cc = document.getElementById('coordination_comments');
+            if (cc) cc.value = cd.comments || '';
+        }
+        if (typeof window.__physioApplyMuscleToneData === 'function' && Array.isArray(payload.muscle_tone_data) && payload.muscle_tone_data.length) {
+            window.__physioApplyMuscleToneData(payload.muscle_tone_data);
+        }
+
+        // 5. Observation (Posture/Gait use fixed IDs — do not match via placeholder*: "posture observation" contains "observation")
         addRows('local-observations-container', payload.local_observation, 'Describe local observation');
-        const sectionObs = document.getElementById('section-observation');
-        if (sectionObs) {
-            const inps = sectionObs.querySelectorAll('input:not([placeholder*="observation"])');
-            if (inps.length >= 1) inps[0].value = payload.posture || '';
-            if (inps.length >= 2) inps[1].value = payload.gait || '';
-        }
+        const postureInp = document.getElementById('physio-posture');
+        const gaitInp = document.getElementById('physio-gait');
+        if (postureInp) postureInp.value = payload.posture || '';
+        if (gaitInp) gaitInp.value = payload.gait || '';
 
-        // 5. Palpation
+        // 6. Palpation
         addRows('tenderness-container', payload.tenderness, 'Grade/Description');
         const sectionPalp = document.getElementById('section-palpation');
         if (sectionPalp) {
@@ -1105,7 +1664,7 @@ function applyPhysioPayload(payload) {
             if (inps.length >= 2) inps[1].value = payload.edema || '';
         }
 
-        // 6. Examination
+        // 7. Examination
         applyJointTable('rom-container', payload.rom_data, 'rom');
         applyJointTable('mmt-container', payload.mmt_data, 'mmt');
         const sectionExam = document.getElementById('section-examination');
@@ -1116,17 +1675,17 @@ function applyPhysioPayload(payload) {
             querySetVal(sectionExam, 'textarea', payload.additional_exam_notes);
         }
 
-        // 7. Diagnosis
-        const sectionDiag = document.getElementById('section-diagnosis');
-        if (sectionDiag) {
-            querySetVal(sectionDiag, 'textarea', payload.special_tests);
-            const diaTxt = sectionDiag.querySelectorAll('textarea');
-            if (diaTxt.length >= 2) diaTxt[1].value = payload.differential_diagnosis || '';
-            if (diaTxt.length >= 3) diaTxt[2].value = payload.investigation_assessment || '';
-            querySetVal(sectionDiag, 'input', payload.final_diagnosis);
-        }
+        // 8. Diagnosis
+        const st = document.getElementById('textarea-special-tests');
+        if (st) st.value = payload.special_tests || '';
+        const dd = document.getElementById('physio-differential-diagnosis');
+        if (dd) dd.value = payload.differential_diagnosis || '';
+        const inv = document.getElementById('physio-investigation-assessment');
+        if (inv) inv.value = payload.investigation_assessment || '';
+        const fd = document.getElementById('physio-final-diagnosis');
+        if (fd) fd.value = payload.final_diagnosis || '';
 
-        // 8. Management
+        // 9. Management
         const sectionMgmt = document.getElementById('section-management');
         if (sectionMgmt) {
             const cbs = sectionMgmt.querySelectorAll('input[type="checkbox"]');
@@ -1148,13 +1707,27 @@ function applyPhysioPayload(payload) {
             querySetVal(sectionMgmt, '#textarea-exercises', payload.treatment_notes);
             querySetVal(sectionMgmt, '#physio-home-advice', payload.home_advice);
         }
+        const srEl = document.getElementById('physio-sessions-required');
+        if (srEl && payload.sessions_required !== undefined && payload.sessions_required !== null && String(payload.sessions_required) !== '' && parseInt(payload.sessions_required, 10) > 0) {
+            srEl.value = String(parseInt(payload.sessions_required, 10));
+        }
+        const otherDet = document.getElementById('physio-other-details');
+        const otherToggle = document.getElementById('physio-other-toggle');
+        if (otherDet && payload.other_details) {
+            otherDet.value = payload.other_details;
+            if (otherToggle) {
+                otherToggle.checked = true;
+                const wrap = document.getElementById('physio-other-wrap');
+                if (wrap) wrap.classList.remove('hidden');
+            }
+        }
     } catch (err) {
         console.error("Payload applied with errors:", err);
     }
 
     // Final visibility sync
     const sectionIds = [
-        'section-subjective', 'section-pain', 'section-medical', 'section-observation',
+        'section-subjective', 'section-pain', 'section-neuro', 'section-observation',
         'section-palpation', 'section-examination', 'section-diagnosis', 'section-management'
     ];
     if (!physioCanEdit) {
@@ -1169,6 +1742,7 @@ function applyPhysioPayload(payload) {
                 if (toggle) toggle.checked = true;
             }
         });
+        hideEmptyFieldsInViewMode(sectionIds);
     } else {
         sectionIds.forEach(id => {
             const sec = document.getElementById(id);
@@ -1183,8 +1757,83 @@ function applyPhysioPayload(payload) {
     }
 }
 
+function hideEmptyFieldsInViewMode(sectionIds) {
+    // In view-only mode, hide individual empty fields across the whole report (not only inside sections),
+    // and remove empty dynamic rows (chief complaints, observations, tenderness).
+    const root = document.getElementById('physio-report-root');
+    if (!root) return;
+
+    function removeEmptyRows(containerId) {
+        const cont = document.getElementById(containerId);
+        if (!cont) return;
+        const rows = Array.from(cont.querySelectorAll('.flex.items-start.gap-2'));
+        rows.forEach(function (row) {
+            const inp = row.querySelector('input, textarea, select');
+            if (!inp) return;
+            const v = (inp.value || '').trim();
+            if (v === '') row.remove();
+        });
+    }
+    removeEmptyRows('chief-complaints-container');
+    removeEmptyRows('local-observations-container');
+    removeEmptyRows('tenderness-container');
+
+    function findFieldWrapper(el) {
+        // Find a wrapper that looks like a single field (label + one control).
+        let node = el;
+        for (let i = 0; i < 5 && node; i++) {
+            const wrap = node.closest('div');
+            if (!wrap) return null;
+            if (wrap.id && /^section-/.test(wrap.id)) return null;
+            if (wrap.classList.contains('hidden')) return wrap;
+            const controls = wrap.querySelectorAll('input, select, textarea');
+            if (controls.length === 1 && wrap.querySelector('label')) return wrap;
+            node = wrap.parentElement;
+        }
+        return null;
+    }
+
+    // Hide empty single-field wrappers anywhere in the report root
+    const controls = root.querySelectorAll('input, select, textarea');
+    controls.forEach(function (el) {
+        if (!el) return;
+        if (el.closest('#library-modal')) return;
+        if (el.classList.contains('physio-section-toggle')) return;
+        if (el.type === 'hidden') return;
+        const type = (el.type || '').toLowerCase();
+        if (type === 'range') return;
+        if (type === 'radio' || type === 'checkbox') return;
+
+        const val = (el.value || '').trim();
+        if (val !== '') return;
+
+        const wrap = findFieldWrapper(el);
+        if (!wrap) return;
+        wrap.classList.add('hidden');
+    });
+
+    // Re-hide empty sections after pruning fields/rows.
+    sectionIds.forEach(function (sid) {
+        const sec = document.getElementById(sid);
+        if (!sec) return;
+        if (!shouldKeepVisible(sec)) sec.classList.add('hidden');
+    });
+}
+
 function shouldKeepVisible(sectionEl) {
     if (!sectionEl) return false;
+    const sid = sectionEl.id || '';
+    if (sid === 'section-pain') {
+        const rl = sectionEl.querySelector('#recorded-list');
+        if (rl && rl.textContent && rl.textContent.indexOf('No regions marked') === -1) {
+            return true;
+        }
+        const pl = document.getElementById('physio-pain-location');
+        if (pl && pl.value && pl.value.trim() !== '') return true;
+    }
+    if (sectionEl.querySelector('input[type="radio"]:checked')) {
+        return true;
+    }
     const fields = sectionEl.querySelectorAll('input, select, textarea');
     for (const el of fields) {
         if (el.closest('#library-modal')) continue;
@@ -1194,7 +1843,12 @@ function shouldKeepVisible(sectionEl) {
             if (!el.classList.contains('physio-section-toggle')) return true;
         }
         if (type === 'range') {
-            if (parseInt(el.value) !== 5) return true;
+            // VAS slider: treat 0 as "not entered" so empty pain sections can hide.
+            if (el.id === 'vas-slider') {
+                if ((parseInt(el.value, 10) || 0) > 0) return true;
+            } else {
+                if (parseInt(el.value, 10) !== 5) return true;
+            }
         } else if (['text', 'date', 'number'].includes(type) || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA') {
             if (el.value && el.value.trim() !== '') return true;
         }
@@ -1202,8 +1856,16 @@ function shouldKeepVisible(sectionEl) {
     const tables = sectionEl.querySelectorAll('table tbody tr');
     if (tables.length > 0) {
         for (const tr of tables) {
-            const inps = tr.querySelectorAll('input');
-            for (const inp of inps) if (inp.value && inp.value.trim() !== '') return true;
+            const inps = tr.querySelectorAll('input, select, textarea');
+            for (const inp of inps) {
+                const t = (inp.type || '').toLowerCase();
+                if (t === 'radio' || t === 'checkbox') {
+                    if (inp.checked) return true;
+                    continue;
+                }
+                if (t === 'hidden') continue;
+                if (inp.value && String(inp.value).trim() !== '') return true;
+            }
         }
     }
     return false;

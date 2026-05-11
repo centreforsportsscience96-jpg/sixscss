@@ -381,6 +381,15 @@ unset($_physio_ex_lib);
         const container = document.querySelector(containerSelector);
         if (!container) return results;
 
+        /** ROM uses text inputs; MMT uses <select> grades — read either. */
+        function readJointCellValue(cell) {
+            if (!cell) return '';
+            const sel = cell.querySelector('select');
+            if (sel) return String(sel.value || '').trim();
+            const inp = cell.querySelector('input');
+            return inp ? String(inp.value || '').trim() : '';
+        }
+
         container.querySelectorAll('div[data-joint]').forEach(jointDiv => {
             const jointName = jointDiv.getAttribute('data-joint');
             const rows = [];
@@ -388,14 +397,14 @@ unset($_physio_ex_lib);
                 const cells = tr.querySelectorAll('td');
                 if (cells.length >= 4) {
                     const movement = cells[0].innerText.trim();
-                    const left = cells[1].querySelector('input')?.value.trim() || '';
-                    const right = cells[3].querySelector('input')?.value.trim() || '';
+                    const left = readJointCellValue(cells[1]);
+                    const right = readJointCellValue(cells[3]);
                     if (left || right) {
                         rows.push({ movement, left, right });
                     }
                 } else if (cells.length >= 2) {
                     const movement = cells[0].innerText.trim();
-                    const value = cells[1].querySelector('input')?.value.trim() || '';
+                    const value = readJointCellValue(cells[1]);
                     if (value) {
                         rows.push({ movement, value, left: value, right: '' });
                     }
@@ -439,9 +448,8 @@ unset($_physio_ex_lib);
         document.querySelectorAll('#local-observations-container input').forEach(inp => {
             if (inp.value.trim()) data.local_observation.push(inp.value.trim());
         });
-        const observationInputs = document.querySelectorAll('#section-observation input.input-base');
-        data.posture = observationInputs[observationInputs.length - 2]?.value.trim() || '';
-        data.gait = observationInputs[observationInputs.length - 1]?.value.trim() || '';
+        data.posture = document.getElementById('physio-posture')?.value.trim() || '';
+        data.gait = document.getElementById('physio-gait')?.value.trim() || '';
 
         // 5. Palpation
         data.tenderness = [];
@@ -890,6 +898,60 @@ unset($_physio_ex_lib);
         return html;
     }
 
+    window.__physioHistoryBlobUrl = window.__physioHistoryBlobUrl || null;
+    window.__physioRevokeHistoryBlob = function () {
+        if (window.__physioHistoryBlobUrl) {
+            try { URL.revokeObjectURL(window.__physioHistoryBlobUrl); } catch (e) {}
+            window.__physioHistoryBlobUrl = null;
+        }
+    };
+    window.__physioRenderHistoryAttachmentPreview = function (openUrl, filename, blobUrl) {
+        window.__physioRevokeHistoryBlob();
+        var wrap = document.getElementById('physio-history-attachment-preview');
+        var body = document.getElementById('physio-history-attachment-preview-body');
+        var link = document.getElementById('physio-history-attachment-openlink');
+        if (!wrap || !body) return;
+        var src = blobUrl || openUrl || '';
+        var ext = (filename || '').split('.').pop().toLowerCase();
+        if (link) {
+            if (openUrl) {
+                link.href = openUrl;
+                link.classList.remove('hidden');
+            } else if (blobUrl) {
+                link.href = blobUrl;
+                link.classList.remove('hidden');
+            } else {
+                link.href = '#';
+                link.classList.add('hidden');
+            }
+        }
+        body.textContent = '';
+        if (!src) {
+            wrap.classList.add('hidden');
+            return;
+        }
+        wrap.classList.remove('hidden');
+        if (ext === 'pdf' || ext === 'txt') {
+            var ifr = document.createElement('iframe');
+            ifr.className = 'w-full min-h-[28rem] rounded border border-slate-200 bg-white';
+            ifr.title = 'Uploaded attachment';
+            ifr.setAttribute('src', src);
+            body.appendChild(ifr);
+        } else if (['png', 'jpg', 'jpeg', 'gif', 'webp'].indexOf(ext) !== -1) {
+            var im = document.createElement('img');
+            im.alt = 'Uploaded attachment';
+            im.className = 'max-w-full max-h-[32rem] object-contain rounded border border-slate-200 bg-white mx-auto block';
+            im.setAttribute('src', src);
+            body.appendChild(im);
+        } else {
+            var p = document.createElement('p');
+            p.className = 'text-xs text-slate-600';
+            p.textContent = 'Use Open in new tab to view or download this file.';
+            body.appendChild(p);
+        }
+        if (blobUrl) window.__physioHistoryBlobUrl = blobUrl;
+    };
+
     document.addEventListener('DOMContentLoaded', function () {
         const cd = document.getElementById('current-date');
         if (cd) cd.textContent = new Date().toLocaleDateString();
@@ -1022,7 +1084,7 @@ unset($_physio_ex_lib);
             vasSlider.dispatchEvent(new Event('input'));
         }
 
-        // File Upload Validation Logic (Max 1 MB)
+        // File upload: multipart to server, path stored in hidden field on save
         const fileUpload = document.getElementById('history-file-upload');
         const fileMsg = document.getElementById('file-upload-msg');
         if (fileUpload) {
@@ -1042,13 +1104,40 @@ unset($_physio_ex_lib);
                     this.value = '';
                     return;
                 }
+                const pathField = document.getElementById('physio-history-document-path');
+                const fd = new FormData();
+                fd.append('file', file, file.name);
                 if (fileMsg) {
-                    fileMsg.textContent = 'Success: File "' + file.name + '" ready to be attached.';
-                    fileMsg.className = 'text-xs mt-1 text-emerald-600 font-medium';
+                    fileMsg.textContent = 'Uploading…';
+                    fileMsg.className = 'text-xs mt-1 text-slate-600 font-medium';
                     fileMsg.classList.remove('hidden');
                 }
-                const pathField = document.getElementById('physio-history-document-path');
-                if (pathField) pathField.value = file.name;
+                fetch('ajax_upload_physio_history_doc.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                    .then(function (r) { return r.json(); })
+                    .then(function (data) {
+                        if (!data || !data.success || !data.path) {
+                            if (fileMsg) {
+                                fileMsg.textContent = (data && data.message) ? data.message : 'Upload failed.';
+                                fileMsg.className = 'text-xs mt-1 text-rose-500 font-medium';
+                            }
+                            fileUpload.value = '';
+                            return;
+                        }
+                        if (pathField) pathField.value = data.path;
+                        if (fileMsg) {
+                            fileMsg.textContent = 'Attached: ' + (data.filename_display || file.name) + ' — save the report to keep it.';
+                            fileMsg.className = 'text-xs mt-1 text-emerald-600 font-medium';
+                        }
+                        var blobUrl = URL.createObjectURL(file);
+                        window.__physioRenderHistoryAttachmentPreview('', file.name, blobUrl);
+                    })
+                    .catch(function () {
+                        if (fileMsg) {
+                            fileMsg.textContent = 'Upload failed (network error).';
+                            fileMsg.className = 'text-xs mt-1 text-rose-500 font-medium';
+                        }
+                        fileUpload.value = '';
+                    });
             });
         }
 
@@ -1281,6 +1370,24 @@ unset($_physio_ex_lib);
                     updateRecordedList();
                 });
             }
+
+            /** Restore saved pain map (used by physio_report_view.php View Report). */
+            window.__physioSetPainMapData = function (saved) {
+                if (!saved || typeof saved !== 'object') return;
+                Object.keys(painData).forEach(function (k) { delete painData[k]; });
+                Object.keys(saved).forEach(function (k) {
+                    const sev = parseInt(saved[k], 10);
+                    if (!isNaN(sev) && sev >= 0 && sev <= 10) {
+                        painData[k] = sev;
+                        updateRegionVisuals(k, sev);
+                    }
+                });
+                selectedRegionId = null;
+                if (noSelectionMsg) noSelectionMsg.classList.remove('hidden');
+                if (selectionInfoArea) selectionInfoArea.classList.add('hidden');
+                if (severitySlider) severitySlider.value = 0;
+                updateRecordedList();
+            };
         })();
 
         // --- Muscle Tone builder ---
@@ -1384,6 +1491,35 @@ unset($_physio_ex_lib);
                 const card = rm.closest('[data-muscle-tone-joint]');
                 if (card) card.remove();
             });
+
+            /** Restore muscle tone cards (used by physio_report_view.php View Report). */
+            window.__physioApplyMuscleToneData = function (list) {
+                if (!Array.isArray(list) || !list.length) return;
+                if (!cont) return;
+                if (empty) empty.style.display = 'none';
+                list.forEach(function (item) {
+                    const joint = String(item.jointName || item.joint_name || '').trim();
+                    if (!joint) return;
+                    cont.appendChild(buildMuscleToneTable(joint));
+                    const card = cont.lastElementChild;
+                    if (!card) return;
+                    const rows = item.rows || [];
+                    const trs = card.querySelectorAll('tbody tr');
+                    rows.forEach(function (rowData, idx) {
+                        const tr = trs[idx];
+                        if (!tr) return;
+                        const selects = tr.querySelectorAll('select');
+                        if (selects[0] && rowData.left !== undefined && rowData.left !== null) {
+                            selects[0].value = String(rowData.left);
+                            if (typeof window.updateMuscleToneDesc === 'function') window.updateMuscleToneDesc(selects[0]);
+                        }
+                        if (selects[1] && rowData.right !== undefined && rowData.right !== null) {
+                            selects[1].value = String(rowData.right);
+                            if (typeof window.updateMuscleToneDesc === 'function') window.updateMuscleToneDesc(selects[1]);
+                        }
+                    });
+                });
+            };
         })();
 
         const addRomBtn = document.getElementById('add-rom-btn');
@@ -1484,8 +1620,7 @@ unset($_physio_ex_lib);
              clinicalForm.addEventListener('submit', submitPhysioReport);
          }
          
-         const phase4Form = document.getElementById('physio-phase-4-form');
-         if (phase4Form) phase4Form.addEventListener('submit', submitPhysioReport);
+         // Phase 4 uses the same #physio-clinical-form as phases 1–3.
 
          const previewBtn = document.getElementById('btn-physio-preview-current');
          if (previewBtn) {
@@ -1585,6 +1720,34 @@ unset($_physio_ex_lib);
                      console.error('Preview failed:', err);
                      alert('Preview failed: ' + err.message);
                  });
+             });
+         }
+
+         // Move to Final Phase (phase step 4) without saving the current report
+         const moveFinalBtn = document.getElementById('btn-move-to-final-phase');
+         if (moveFinalBtn) {
+             moveFinalBtn.addEventListener('click', async function () {
+                 moveFinalBtn.disabled = true;
+                 const originalText = moveFinalBtn.textContent;
+                 moveFinalBtn.textContent = 'Moving...';
+                 try {
+                     const resp = await fetch('ajax_set_physio_phase.php', {
+                         method: 'POST',
+                         headers: { 'Content-Type': 'application/json' },
+                         body: JSON.stringify({ case_id: <?php echo (int)($case['id'] ?? 0); ?>, phase_step: 4 })
+                     });
+                     const data = await resp.json();
+                     if (data && data.success) {
+                         window.location.reload();
+                         return;
+                     }
+                     alert('Move failed: ' + (data && data.message ? data.message : 'Unknown error'));
+                 } catch (e) {
+                     alert('Move failed: ' + (e && e.message ? e.message : e));
+                 } finally {
+                     moveFinalBtn.disabled = false;
+                     moveFinalBtn.textContent = originalText;
+                 }
              });
          }
 
