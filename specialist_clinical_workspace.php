@@ -269,7 +269,7 @@ $status_err = '';
 
 // History timeline
 $history = [];
-$hr = $conn->prepare("SELECT * FROM physio_session_reports WHERE case_id = ? ORDER BY created_at DESC");
+$hr = $conn->prepare("SELECT id, created_at, report_date, report_status, report_json, chief_complaints, final_diagnosis, vas_score FROM physio_session_reports WHERE case_id = ? ORDER BY COALESCE(report_date, created_at) DESC");
 $hr->bind_param("i", $case_id);
 $hr->execute();
 $res = $hr->get_result();
@@ -468,7 +468,7 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
             <section id="physio-left-panel" class="lg:col-span-5 bg-white border border-slate-200 rounded-2xl overflow-hidden transition-all duration-300">
                 <div class="p-4 border-b border-slate-100">
                     <h2 class="font-black text-lg">History Timeline</h2>
-                    <p class="text-xs text-slate-500 mt-1">Previous SOAP reports for this case.</p>
+                    <p class="text-xs text-slate-500 mt-1">Previous reports for this case.</p>
                 </div>
                 <div class="max-h-[65vh] overflow-y-auto p-4 space-y-3">
                         <?php if (empty($history)): ?>
@@ -515,7 +515,11 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                                             <?php echo htmlspecialchars((string)$h['report_status']); ?>
                                         <?php endif; ?>
                                     </p>
-                                    <p class="text-xs text-slate-500"><?php echo htmlspecialchars((string)$h['created_at']); ?></p>
+                                    <?php
+                                    $h_dt_raw = (string)($h['report_date'] ?? $h['created_at'] ?? '');
+                                    $h_dt_fmt = $h_dt_raw !== '' ? date('d M Y', strtotime($h_dt_raw)) : '';
+                                    ?>
+                                    <p class="text-xs text-slate-500"><?php echo htmlspecialchars($h_dt_fmt); ?></p>
                                 </div>
                                 <div class="mt-2">
                                     <a href="physio_report_view.php?report_id=<?php echo (int)($h['id'] ?? 0); ?>&source=<?php echo urlencode($source); ?>" class="inline-flex items-center px-3 py-1.5 rounded-lg bg-[#005af5] hover:bg-blue-700 text-white text-xs font-semibold">View Report</a>
@@ -547,6 +551,21 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                 <div class="p-2 md:p-4">
                     <!-- Recovery Analytics Tab Content -->
                     <div id="physio-analytics-view" class="hidden space-y-6 animate-in fade-in slide-in-from-bottom-2">
+                        <div class="bg-white border border-slate-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
+                            <div class="flex flex-wrap items-end gap-3">
+                                <div>
+                                    <label class="text-[10px] font-black text-slate-500 uppercase tracking-widest">From</label>
+                                    <input type="date" id="analytics-date-from" class="mt-1 text-xs font-bold bg-white border border-slate-200 rounded-lg px-2 py-1 outline-none text-slate-700">
+                                </div>
+                                <div>
+                                    <label class="text-[10px] font-black text-slate-500 uppercase tracking-widest">To</label>
+                                    <input type="date" id="analytics-date-to" class="mt-1 text-xs font-bold bg-white border border-slate-200 rounded-lg px-2 py-1 outline-none text-slate-700">
+                                </div>
+                                <button type="button" id="analytics-apply-date" class="h-[30px] px-3 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-black uppercase tracking-widest">Apply</button>
+                                <button type="button" id="analytics-reset-date" class="h-[30px] px-3 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-black uppercase tracking-widest">Reset</button>
+                            </div>
+                            <p class="text-[11px] text-slate-500">Applies to Pain Trend, Strength Progress, and Mobility Comparison.</p>
+                        </div>
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                             <!-- Pain Trend -->
                             <div class="bg-slate-50 border border-slate-200 rounded-2xl p-6">
@@ -557,7 +576,19 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                             </div>
                             <!-- Strength Progress -->
                             <div class="bg-slate-50 border border-slate-200 rounded-2xl p-6">
-                                <h3 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-6 border-b border-slate-200 pb-3">Strength Progress (MMT)</h3>
+                                <div class="flex flex-wrap items-center justify-between gap-3 mb-6 border-b border-slate-200 pb-3">
+                                    <h3 class="text-xs font-black text-slate-400 uppercase tracking-widest">Strength Progress (MMT)</h3>
+                                    <div class="flex items-center gap-3">
+                                        <label class="inline-flex items-center gap-1 text-[10px] font-black text-slate-500 uppercase tracking-widest">
+                                            <input type="checkbox" id="analytics-mmt-show-left" class="h-3.5 w-3.5" checked>
+                                            Left
+                                        </label>
+                                        <label class="inline-flex items-center gap-1 text-[10px] font-black text-slate-500 uppercase tracking-widest">
+                                            <input type="checkbox" id="analytics-mmt-show-right" class="h-3.5 w-3.5" checked>
+                                            Right
+                                        </label>
+                                    </div>
+                                </div>
                                 <div class="h-[280px]">
                                     <canvas id="chart-strength-progress"></canvas>
                                 </div>
@@ -568,6 +599,14 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                             <div class="flex flex-wrap items-center justify-between gap-4 mb-6 border-b border-slate-200 pb-3">
                                 <h3 class="text-xs font-black text-slate-400 uppercase tracking-widest">Mobility Comparison (ROM)</h3>
                                 <div class="flex items-center gap-2">
+                                    <label class="inline-flex items-center gap-1 text-[10px] font-black text-slate-500 uppercase tracking-widest mr-2">
+                                        <input type="checkbox" id="analytics-rom-show-left" class="h-3.5 w-3.5" checked>
+                                        Left
+                                    </label>
+                                    <label class="inline-flex items-center gap-1 text-[10px] font-black text-slate-500 uppercase tracking-widest mr-3">
+                                        <input type="checkbox" id="analytics-rom-show-right" class="h-3.5 w-3.5" checked>
+                                        Right
+                                    </label>
                                     <label class="text-[10px] font-bold text-slate-500 uppercase">Joint:</label>
                                     <select id="analytics-rom-joint" class="text-xs font-bold bg-white border border-slate-200 rounded-lg px-2 py-1 outline-none text-sky-700">
                                         <option value="">Select Joint</option>
@@ -1105,7 +1144,10 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
 
         // Analytics Logic
         let allData = [];
+        let filteredData = [];
         let painChart, strengthChart, mobilityChart;
+        let analyticsFrom = '';
+        let analyticsTo = '';
 
         async function initAnalytics() {
             const caseId = <?php echo (int)$case_id; ?>;
@@ -1114,21 +1156,71 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                 const result = await resp.json();
                 if (result.success) {
                     allData = result.data;
-                    renderPainTrend();
-                    renderStrengthProgress();
-                    populateRomDropdowns();
-                    renderMobilityComparison();
+                    initAnalyticsDateControls();
+                    applyAnalyticsFilterAndRender({ resetRomSelectors: true });
                 }
             } catch (e) {
                 console.error('Failed to load analytics', e);
             }
         }
 
+        function initAnalyticsDateControls() {
+            const fromEl = document.getElementById('analytics-date-from');
+            const toEl = document.getElementById('analytics-date-to');
+            const applyBtn = document.getElementById('analytics-apply-date');
+            const resetBtn = document.getElementById('analytics-reset-date');
+            if (!fromEl || !toEl || !applyBtn || !resetBtn) return;
+
+            // Default range: full dataset
+            const valid = allData.filter(d => d && d.date_iso);
+            if (valid.length > 0) {
+                analyticsFrom = analyticsFrom || valid[0].date_iso;
+                analyticsTo = analyticsTo || valid[valid.length - 1].date_iso;
+                fromEl.value = analyticsFrom;
+                toEl.value = analyticsTo;
+            }
+
+            applyBtn.addEventListener('click', () => {
+                analyticsFrom = fromEl.value || '';
+                analyticsTo = toEl.value || '';
+                applyAnalyticsFilterAndRender({ resetRomSelectors: false });
+            });
+            resetBtn.addEventListener('click', () => {
+                const v = allData.filter(d => d && d.date_iso);
+                analyticsFrom = v.length ? v[0].date_iso : '';
+                analyticsTo = v.length ? v[v.length - 1].date_iso : '';
+                fromEl.value = analyticsFrom;
+                toEl.value = analyticsTo;
+                applyAnalyticsFilterAndRender({ resetRomSelectors: true });
+            });
+        }
+
+        function filterAnalyticsByDate(data) {
+            const from = analyticsFrom ? Date.parse(analyticsFrom + 'T00:00:00') : null;
+            const to = analyticsTo ? Date.parse(analyticsTo + 'T23:59:59') : null;
+            return (data || []).filter(d => {
+                const ts = (d && d.date_ts) ? Number(d.date_ts) * 1000 : (d && d.date_iso ? Date.parse(d.date_iso + 'T00:00:00') : NaN);
+                if (!Number.isFinite(ts)) return false;
+                if (from !== null && ts < from) return false;
+                if (to !== null && ts > to) return false;
+                return true;
+            });
+        }
+
+        function applyAnalyticsFilterAndRender({ resetRomSelectors }) {
+            filteredData = filterAnalyticsByDate(allData);
+            renderPainTrend();
+            renderStrengthProgress();
+            populateRomDropdowns({ reset: !!resetRomSelectors });
+            renderMobilityComparison();
+        }
+
         function renderPainTrend() {
             const ctx = document.getElementById('chart-pain-trend').getContext('2d');
-            const labels = allData.map(d => d.date);
-            const values = allData.map(d => d.vas_score);
+            const labels = filteredData.map(d => d.date);
+            const values = filteredData.map(d => d.vas_score);
 
+            if (painChart) painChart.destroy();
             painChart = new Chart(ctx, {
                 type: 'line',
                 data: {
@@ -1171,30 +1263,54 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
 
         function renderStrengthProgress() {
             const ctx = document.getElementById('chart-strength-progress').getContext('2d');
-            const labels = allData.map(d => d.date);
+            const labels = filteredData.map(d => d.date);
+
+            const showLeft = document.getElementById('analytics-mmt-show-left')?.checked !== false;
+            const showRight = document.getElementById('analytics-mmt-show-right')?.checked !== false;
             
             // Extract latest MMT grade from first joint/movement found if not specific
-            const values = allData.map(d => {
+            const leftValues = filteredData.map(d => {
                 if (d.mmt && d.mmt[0] && d.mmt[0].rows && d.mmt[0].rows[0]) {
                     const l = parseFloat(d.mmt[0].rows[0].left) || 0;
+                    return l;
+                }
+                return 0;
+            });
+            const rightValues = filteredData.map(d => {
+                if (d.mmt && d.mmt[0] && d.mmt[0].rows && d.mmt[0].rows[0]) {
                     const r = parseFloat(d.mmt[0].rows[0].right) || 0;
-                    return Math.max(l, r);
+                    return r;
                 }
                 return 0;
             });
 
+            if (strengthChart) strengthChart.destroy();
             strengthChart = new Chart(ctx, {
                 type: 'line',
                 data: {
                     labels: labels,
-                    datasets: [{
-                        label: 'Max MMT Grade',
-                        data: values,
-                        borderColor: '#6366f1',
-                        stepped: true,
-                        pointRadius: 5,
-                        pointBackgroundColor: '#6366f1'
-                    }]
+                    datasets: [
+                        {
+                            label: 'Left',
+                            data: leftValues,
+                            borderColor: '#38bdf8',
+                            backgroundColor: 'rgba(56, 189, 248, 0.1)',
+                            stepped: true,
+                            pointRadius: 4,
+                            pointBackgroundColor: '#38bdf8',
+                            hidden: !showLeft
+                        },
+                        {
+                            label: 'Right',
+                            data: rightValues,
+                            borderColor: '#fb7185',
+                            backgroundColor: 'rgba(251, 113, 133, 0.1)',
+                            stepped: true,
+                            pointRadius: 4,
+                            pointBackgroundColor: '#fb7185',
+                            hidden: !showRight
+                        }
+                    ]
                 },
                 options: {
                     responsive: true,
@@ -1204,12 +1320,29 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                     }
                 }
             });
+
+            const leftToggle = document.getElementById('analytics-mmt-show-left');
+            const rightToggle = document.getElementById('analytics-mmt-show-right');
+            if (leftToggle && !leftToggle.__bound) {
+                leftToggle.__bound = true;
+                leftToggle.addEventListener('change', () => applyAnalyticsFilterAndRender({ resetRomSelectors: false }));
+            }
+            if (rightToggle && !rightToggle.__bound) {
+                rightToggle.__bound = true;
+                rightToggle.addEventListener('change', () => applyAnalyticsFilterAndRender({ resetRomSelectors: false }));
+            }
         }
 
-        function populateRomDropdowns() {
+        function populateRomDropdowns({ reset }) {
             const jointSel = document.getElementById('analytics-rom-joint');
+            const moveSel = document.getElementById('analytics-rom-movement');
+            if (!jointSel || !moveSel) return;
+
+            const prevJoint = jointSel.value;
+            const prevMove = moveSel.value;
+            jointSel.innerHTML = '<option value="">Select Joint</option>';
             const joints = new Set();
-            allData.forEach(d => {
+            filteredData.forEach(d => {
                 (d.rom || []).forEach(j => joints.add(j.jointName));
             });
             
@@ -1219,16 +1352,29 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                 jointSel.appendChild(opt);
             });
 
-            jointSel.addEventListener('change', () => {
-                populateMovementDropdown(jointSel.value);
-                renderMobilityComparison();
-            });
+            if (!jointSel.__bound) {
+                jointSel.__bound = true;
+                jointSel.addEventListener('change', () => {
+                    populateMovementDropdown(jointSel.value);
+                    renderMobilityComparison();
+                });
+            }
 
-            document.getElementById('analytics-rom-movement').addEventListener('change', renderMobilityComparison);
+            if (!moveSel.__bound) {
+                moveSel.__bound = true;
+                moveSel.addEventListener('change', renderMobilityComparison);
+            }
             
             if (joints.size > 0) {
-                jointSel.value = Array.from(joints)[0];
+                if (!reset && prevJoint && joints.has(prevJoint)) jointSel.value = prevJoint;
+                else jointSel.value = Array.from(joints)[0];
                 populateMovementDropdown(jointSel.value);
+                const movements = new Set();
+                filteredData.forEach(d => {
+                    const jData = (d.rom || []).find(j => j.jointName === jointSel.value);
+                    if (jData) (jData.rows || []).forEach(r => movements.add(r.movement));
+                });
+                if (!reset && prevMove && movements.has(prevMove)) moveSel.value = prevMove;
             }
         }
 
@@ -1238,7 +1384,7 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
             if (!joint) return;
 
             const movements = new Set();
-            allData.forEach(d => {
+            filteredData.forEach(d => {
                 const jData = (d.rom || []).find(j => j.jointName === joint);
                 if (jData) {
                     (jData.rows || []).forEach(r => movements.add(r.movement));
@@ -1261,7 +1407,10 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
 
             if (!joint || !movement) return;
 
-            const last5 = allData.slice(-5);
+            const showLeft = document.getElementById('analytics-rom-show-left')?.checked !== false;
+            const showRight = document.getElementById('analytics-rom-show-right')?.checked !== false;
+
+            const last5 = filteredData.slice(-5);
             const labels = last5.map(d => d.date);
             const leftData = last5.map(d => {
                 const jData = (d.rom || []).find(j => j.jointName === joint);
@@ -1281,8 +1430,10 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                 data: {
                     labels: labels,
                     datasets: [
-                        { label: 'Left', data: leftData, backgroundColor: '#38bdf8' },
-                        { label: 'Right', data: rightData, backgroundColor: '#fb7185' }
+                        { label: 'Left', data: leftData, backgroundColor: 'rgba(56, 189, 248, 0.65)', borderColor: '#38bdf8', borderWidth: 1, hidden: !showLeft, order: 2 },
+                        { label: 'Right', data: rightData, backgroundColor: 'rgba(251, 113, 133, 0.65)', borderColor: '#fb7185', borderWidth: 1, hidden: !showRight, order: 2 },
+                        { type: 'line', label: 'Left (Line)', data: leftData, borderColor: '#0ea5e9', backgroundColor: 'transparent', pointRadius: 3, tension: 0.25, hidden: !showLeft, order: 1 },
+                        { type: 'line', label: 'Right (Line)', data: rightData, borderColor: '#e11d48', backgroundColor: 'transparent', pointRadius: 3, tension: 0.25, hidden: !showRight, order: 1 }
                     ]
                 },
                 options: {
@@ -1291,6 +1442,17 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                     scales: { y: { beginAtZero: true } }
                 }
             });
+
+            const lT = document.getElementById('analytics-rom-show-left');
+            const rT = document.getElementById('analytics-rom-show-right');
+            if (lT && !lT.__bound) {
+                lT.__bound = true;
+                lT.addEventListener('change', () => renderMobilityComparison());
+            }
+            if (rT && !rT.__bound) {
+                rT.__bound = true;
+                rT.addEventListener('change', () => renderMobilityComparison());
+            }
         }
     })();
     </script>

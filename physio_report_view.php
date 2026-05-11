@@ -105,7 +105,7 @@ if ($athlete_mode) {
 
     $case_id = (int) $report['case_id'];
     $history = [];
-    $hq = $conn->prepare('SELECT id, created_at, report_status FROM physio_session_reports WHERE case_id = ? ORDER BY created_at DESC');
+    $hq = $conn->prepare('SELECT id, created_at, report_date, report_status FROM physio_session_reports WHERE case_id = ? ORDER BY COALESCE(report_date, created_at) DESC');
     $hq->bind_param('i', $case_id);
     $hq->execute();
     $hs = $hq->get_result();
@@ -122,9 +122,13 @@ if ($athlete_mode) {
     }
 
     $st = $conn->prepare("
-        SELECT s.staff_id, s.full_name, COALESCE(d.name, s.department, '') AS dept_name
+        SELECT
+            s.staff_id,
+            COALESCE(NULLIF(TRIM(up.full_name), ''), NULLIF(TRIM(s.full_name), ''), NULLIF(TRIM(u.username), ''), 'Specialist') AS full_name,
+            COALESCE(d.name, s.department, '') AS dept_name
         FROM staff s
         INNER JOIN users u ON u.id = s.user_id
+        LEFT JOIN user_profiles up ON up.user_id = u.id
         LEFT JOIN departments d ON d.id = u.department_id
         WHERE u.id = ? AND u.role = 'Specialist'
         LIMIT 1
@@ -221,7 +225,7 @@ if ($athlete_mode) {
     $show_request_edit_access = $is_report_owner && !$can_edit_report && !$pending_edit_request;
 
     $history = [];
-    $hq = $conn->prepare('SELECT id, created_at, report_status FROM physio_session_reports WHERE case_id = ? ORDER BY created_at DESC');
+    $hq = $conn->prepare('SELECT id, created_at, report_date, report_status FROM physio_session_reports WHERE case_id = ? ORDER BY COALESCE(report_date, created_at) DESC');
     $case_id = (int) $report['case_id'];
     $hq->bind_param('i', $case_id);
     $hq->execute();
@@ -597,7 +601,11 @@ if (!$athlete_mode) {
                                     <?php echo htmlspecialchars((string)$h['report_status']); ?>
                                 <?php endif; ?>
                             </p>
-                            <p class="text-xs text-slate-500"><?php echo htmlspecialchars((string)$h['created_at']); ?></p>
+                            <?php
+                            $h_dt_raw = (string)($h['report_date'] ?? $h['created_at'] ?? '');
+                            $h_dt_fmt = $h_dt_raw !== '' ? date('d M Y', strtotime($h_dt_raw)) : '';
+                            ?>
+                            <p class="text-xs text-slate-500"><?php echo htmlspecialchars($h_dt_fmt); ?></p>
                         </div>
                         <div class="mt-2">
                             <a href="physio_report_view.php?report_id=<?php echo (int)$h['id']; ?>&source=<?php echo urlencode($source); ?>" class="inline-flex items-center px-3 py-1.5 rounded-lg bg-[#005af5] hover:bg-blue-700 text-white text-xs font-semibold">View Report</a>
@@ -611,7 +619,7 @@ if (!$athlete_mode) {
         <section class="lg:col-span-8 bg-white border border-slate-200 rounded-2xl overflow-hidden print-full-width">
             <div class="p-4 border-b border-slate-100">
                 <h2 class="font-black text-lg"><?php echo $can_edit_report ? 'Edit Finalized Report' : 'Finalized Report'; ?></h2>
-                <p class="text-xs text-slate-500 mt-1">Created: <?php echo htmlspecialchars((string)$report['created_at']); ?> · Status: <?php echo htmlspecialchars((string)$report['report_status']); ?></p>
+                <p class="text-xs text-slate-500 mt-1">Report date: <?php echo htmlspecialchars((string)($report['report_date'] ?? $report_payload['report_date'] ?? $report['created_at'] ?? '')); ?> · Status: <?php echo htmlspecialchars((string)$report['report_status']); ?></p>
             </div>
             <div class="p-2 md:p-4">
                 <form id="physio-clinical-form" method="post" action="save_physio_report_edit.php" data-edit-report="1">
@@ -1150,7 +1158,7 @@ if (!function_exists('renderPhysioSessionDetailed')) {
         </div>
         
         <div style="margin-top: 30px; font-size: 9px; color: #94a3b8; text-align: center;">
-            Generated <?php echo htmlspecialchars(date('Y-m-d H:i'), ENT_QUOTES, 'UTF-8'); ?> · Sports Science Engine — Clinical Physiotherapy
+            Report date <?php echo htmlspecialchars((string)($report['report_date'] ?? $report_payload['report_date'] ?? ''), ENT_QUOTES, 'UTF-8'); ?> · Sports Science Engine — Clinical Physiotherapy
         </div>
     </div>
 </div>
