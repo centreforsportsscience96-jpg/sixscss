@@ -446,6 +446,11 @@ $has_pain_data = ($interactive_pain_map_print !== '')
     || (trim((string)($report_payload['aggravating_factors'] ?? '')) !== '')
     || (trim((string)($report_payload['relieving_factors'] ?? '')) !== '');
 
+$print_report_date_raw = trim((string)($report['report_date'] ?? $report_payload['report_date'] ?? $report['created_at'] ?? ''));
+$print_report_date_fmt = $print_report_date_raw !== '' ? date('d M Y', strtotime($print_report_date_raw)) : '';
+$print_branding_footer = trim((string)($report_branding['footer'] ?? ''));
+$print_branding_watermark = trim((string)($report_branding['watermark'] ?? ''));
+
 $print_subjective = physio_view_print_row('Referred By', $report_payload['referred_by'] ?? '')
     . physio_view_print_row('Chief Complaints', $report_payload['chief_complaints'] ?? [])
     . physio_view_print_row('History / HOPI', $report_payload['hopi'] ?? '')
@@ -1054,6 +1059,11 @@ if (!function_exists('renderPhysioSessionDetailed')) {
 
 <div id="physio-print-template" aria-hidden="true" style="color: #0f172a; font-family: Arial, sans-serif;">
     <div class="print-page" style="background: #fff; max-width: 210mm; margin: 0 auto; padding: 16mm;">
+        <?php if ($print_branding_watermark !== ''): ?>
+        <div class="print-watermark" aria-hidden="true">
+            <?php echo nl2br(htmlspecialchars($print_branding_watermark, ENT_QUOTES, 'UTF-8')); ?>
+        </div>
+        <?php endif; ?>
         <div style="display: flex; align-items: center; justify-content: center; gap: 20px; border-bottom: 2px solid #cbd5e1; padding-bottom: 15px; margin-bottom: 20px;">
             <?php if (!empty($report_branding['logo_url'])): ?>
                 <img src="<?php echo htmlspecialchars($report_branding['logo_url'], ENT_QUOTES, 'UTF-8'); ?>" alt="Logo" style="max-height: 60px;">
@@ -1114,6 +1124,12 @@ if (!function_exists('renderPhysioSessionDetailed')) {
                         <td style="padding: 10px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold; color: #475569;">Case Information</td>
                         <td style="padding: 10px; border: 1px solid #cbd5e1;">Case ID: <?php echo (int) $case_id; ?> | Registration ID: <?php echo (int) $registration_id; ?></td>
                     </tr>
+                    <?php if ($print_report_date_fmt !== ''): ?>
+                    <tr>
+                        <td style="padding: 10px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold; color: #475569;">Report Date</td>
+                        <td style="padding: 10px; border: 1px solid #cbd5e1;"><?php echo htmlspecialchars($print_report_date_fmt, ENT_QUOTES, 'UTF-8'); ?></td>
+                    </tr>
+                    <?php endif; ?>
                 </tbody>
             </table>
         </div>
@@ -1158,8 +1174,14 @@ if (!function_exists('renderPhysioSessionDetailed')) {
         </div>
         
         <div style="margin-top: 30px; font-size: 9px; color: #94a3b8; text-align: center;">
-            Report date <?php echo htmlspecialchars((string)($report['report_date'] ?? $report_payload['report_date'] ?? ''), ENT_QUOTES, 'UTF-8'); ?> · Sports Science Engine — Clinical Physiotherapy
+            Report date <?php echo htmlspecialchars($print_report_date_fmt, ENT_QUOTES, 'UTF-8'); ?> · Sports Science Engine — Clinical Physiotherapy
         </div>
+
+        <?php if ($print_branding_footer !== ''): ?>
+        <div class="print-brand-footer">
+            <?php echo nl2br(htmlspecialchars($print_branding_footer, ENT_QUOTES, 'UTF-8')); ?>
+        </div>
+        <?php endif; ?>
     </div>
 </div>
 
@@ -1196,6 +1218,40 @@ if (!function_exists('renderPhysioSessionDetailed')) {
         max-width: 210mm;
         margin: 0 auto;
         padding: 16mm;
+        position: relative;
+        overflow: hidden;
+    }
+    .print-watermark {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%) rotate(-18deg);
+        width: 90%;
+        text-align: center;
+        font-size: 46px;
+        font-weight: 800;
+        line-height: 1.1;
+        color: rgba(15, 23, 42, 0.08);
+        z-index: 0;
+        pointer-events: none;
+        user-select: none;
+        white-space: pre-wrap;
+    }
+    #physio-print-template .physio-flow-block,
+    #physio-print-template .print-section {
+        position: relative;
+        z-index: 2;
+    }
+    .print-brand-footer {
+        margin-top: 14px;
+        padding-top: 10px;
+        border-top: 1px solid #e2e8f0;
+        font-size: 10px;
+        color: #64748b;
+        text-align: center;
+        position: relative;
+        z-index: 2;
+        white-space: pre-wrap;
     }
     .print-header {
         display: flex;
