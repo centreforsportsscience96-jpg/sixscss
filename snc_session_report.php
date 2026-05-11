@@ -56,7 +56,7 @@ $st = $conn->prepare("
     FROM staff s
     INNER JOIN users u ON u.id = s.user_id
     LEFT JOIN departments d ON d.id = u.department_id
-    WHERE u.id = ? AND u.role = 'Specialist'
+    WHERE u.id = ? AND u.role IN ('Specialist','Centre Head')
     LIMIT 1
 ");
 $st->bind_param('i', $user_id);
@@ -93,6 +93,55 @@ $a->bind_param('ii', $registration_id, $staff_id);
 $a->execute();
 $athlete = $a->get_result()->fetch_assoc();
 $a->close();
+if (!$athlete) {
+    // Fallback for reassigned clients: registrations.allotted_staff_id may be stale.
+    // Allow access if there is an active SnC appointment/allocation for this specialist.
+    $cand = $conn->prepare("SELECT * FROM registrations WHERE id = ? LIMIT 1");
+    $ath_candidate = null;
+    if ($cand) {
+        $cand->bind_param("i", $registration_id);
+        $cand->execute();
+        $ath_candidate = $cand->get_result()->fetch_assoc() ?: null;
+        $cand->close();
+    }
+    if ($ath_candidate) {
+        // Prefer department id for SnC.
+        if ($requested_department_id <= 0) {
+            [$snc_dept_id] = dept_session_department_by_kind($conn, 'snc');
+            $requested_department_id = (int)$snc_dept_id;
+            if ($requested_department_id <= 0) {
+                foreach (dept_session_get_staff_mapped_departments($conn, $staff_id) as $md) {
+                    $md_id = (int)($md['id'] ?? 0);
+                    $md_name = (string)($md['name'] ?? '');
+                    if ($md_id > 0 && dept_session_kind_matches_name('snc', $md_name)) {
+                        $requested_department_id = $md_id;
+                        break;
+                    }
+                }
+            }
+        }
+        if ($appointment_id <= 0) {
+            $appointment_id = dept_session_find_appointment_id($conn, $registration_id, $staff_id, '', '', $requested_department_id);
+        }
+        [$tmp_dept_id, $tmp_dept_name] = dept_session_resolve_department($conn, $registration_id, $staff_id, $appointment_id, '', $requested_department_id);
+        $ok_snc = ($tmp_dept_id > 0 && dept_session_kind_matches_name('snc', $tmp_dept_name));
+        if (!$ok_snc) {
+            $sa = $conn->query("SHOW TABLES LIKE 'session_allocations'");
+            if ($sa && $sa->num_rows > 0) {
+                $saq = $conn->prepare("SELECT 1 FROM session_allocations WHERE registration_id = ? AND staff_id = ? AND COALESCE(session_type,'regular') = 'regular' ORDER BY updated_at DESC, id DESC LIMIT 1");
+                if ($saq) {
+                    $saq->bind_param("ii", $registration_id, $staff_id);
+                    $saq->execute();
+                    $ok_snc = (bool)$saq->get_result()->fetch_assoc();
+                    $saq->close();
+                }
+            }
+        }
+        if ($ok_snc) {
+            $athlete = $ath_candidate;
+        }
+    }
+}
 if (!$athlete) {
     $conn->close();
     header('Location: specialist_dashboard.php#specialist');

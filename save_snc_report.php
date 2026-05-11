@@ -65,7 +65,7 @@ $st = $conn->prepare("
     FROM staff s
     INNER JOIN users u ON u.id = s.user_id
     LEFT JOIN departments d ON d.id = u.department_id
-    WHERE u.id = ? AND u.role = 'Specialist'
+    WHERE u.id = ? AND u.role IN ('Specialist','Centre Head')
     LIMIT 1
 ");
 $st->bind_param("i", $user_id);
@@ -94,8 +94,32 @@ $rq->execute();
 $reg = $rq->get_result()->fetch_assoc();
 $rq->close();
 if (!$reg) {
-    $conn->close();
-    snc_json(['ok' => false, 'message' => 'This athlete is not in your active allotted list.']);
+    // Fallback for reassigned clients: allow save if there is an active SnC appointment/allocation for this specialist.
+    $snc_dept_id = 0;
+    [$snc_dept_id] = dept_session_department_by_kind($conn, 'snc');
+    if ($appointment_id <= 0) {
+        $appointment_id = dept_session_find_appointment_id($conn, $registration_id, $staff_id, '', '', (int)$snc_dept_id);
+    }
+    [$tmp_dept_id, $tmp_dept_name] = dept_session_resolve_department($conn, $registration_id, $staff_id, $appointment_id, '', (int)$snc_dept_id);
+    $ok_snc = ($tmp_dept_id > 0 && dept_session_kind_matches_name('snc', $tmp_dept_name));
+    if (!$ok_snc) {
+        $sa = $conn->query("SHOW TABLES LIKE 'session_allocations'");
+        if ($sa && $sa->num_rows > 0) {
+            $saq = $conn->prepare("SELECT 1 FROM session_allocations WHERE registration_id = ? AND staff_id = ? AND COALESCE(session_type,'regular') = 'regular' ORDER BY updated_at DESC, id DESC LIMIT 1");
+            if ($saq) {
+                $saq->bind_param("ii", $registration_id, $staff_id);
+                $saq->execute();
+                $ok_snc = (bool)$saq->get_result()->fetch_assoc();
+                $saq->close();
+            }
+        }
+    }
+    if ($ok_snc) {
+        $reg = ['id' => $registration_id];
+    } else {
+        $conn->close();
+        snc_json(['ok' => false, 'message' => 'This athlete is not in your active allotted list.']);
+    }
 }
 
 if ($appointment_id <= 0) {
