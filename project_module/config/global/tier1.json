@@ -1,0 +1,143 @@
+{
+    "tier": 1,
+    "label": "Tier 1 — Universal Athlete Assessments",
+    "description": "Universal, non-sport-specific assessments. Covers Physical performance testing, Nutritional body composition, and Cognitive neuro screening for baseline / registration-linked workflows.",
+    "categories": [
+        {
+            "name": "Physical",
+            "key": "physical",
+            "icon": "🏃",
+            "sections": [
+                {
+                    "name": "Performance Testing",
+                    "key": "performance_testing",
+                    "groups": [
+                        {
+                            "name": "Balance",
+                            "key": "balance",
+                            "parameters": [
+                                { "key": "single_leg_balance_left_eyes_open",  "label": "SingleLegBalanceLeftEyesOpen",  "unit": "mm²", "type": "decimal" },
+                                { "key": "single_leg_balance_left_eyes_close", "label": "SingleLegBalanceLeftEyesClose", "unit": "mm²", "type": "decimal" },
+                                { "key": "single_leg_balance_right_eyes_open", "label": "SingleLegBalanceRightEyesOpen", "unit": "mm²", "type": "decimal" },
+                                { "key": "single_leg_balance_right_eyes_close","label": "SingleLegBalanceRightEyesClose","unit": "mm²", "type": "decimal" }
+                            ]
+                        },
+                        {
+                            "name": "Strength",
+                            "key": "strength",
+                            "parameters": [
+                                { "key": "pushups",             "label": "Pushups",            "unit": "count", "type": "integer" },
+                                { "key": "squat",               "label": "Squat",              "unit": "count", "type": "integer" },
+                                { "key": "grip_strength_right", "label": "GripStrengthRight",  "unit": "kg",    "type": "decimal" },
+                                { "key": "grip_strength_left",  "label": "GripStrengthLeft",   "unit": "kg",    "type": "decimal" }
+                            ]
+                        },
+                        {
+                            "name": "Flexibility",
+                            "key": "flexibility",
+                            "parameters": [
+                                { "key": "sit_n_reach",          "label": "SitNReach",          "unit": "cm", "type": "decimal" },
+                                { "key": "appleys_scratch_test", "label": "AppleysScratchTest", "unit": "cm", "type": "decimal" }
+                            ]
+                        },
+                        {
+                            "name": "Speed & Agility",
+                            "key": "speed_agility",
+                            "parameters": [
+                                { "key": "sprint_30m", "label": "Sprint30m", "unit": "seconds", "type": "decimal" },
+                                { "key": "t_test",     "label": "Ttest",     "unit": "seconds", "type": "decimal" }
+                            ]
+                        },
+                        {
+                            "name": "Power",
+                            "key": "power",
+                            "parameters": [
+                                { "key": "standing_broad_jump",    "label": "StandingBroadJump",    "unit": "m",  "type": "decimal" },
+                                { "key": "seated_med_ball_throw",  "label": "SeatedMedBallThrow",   "unit": "m",  "type": "decimal" },
+                                { "key": "standing_vertical_jump", "label": "StandingVerticalJump", "unit": "cm", "type": "decimal" }
+                            ]
+                        },
+                        {
+                            "name": "Endurance",
+                            "key": "endurance",
+                            "parameters": [
+                                { "key": "distance_covered", "label": "Distancecovered", "unit": "m",          "type": "decimal" },
+                                { "key": "endurance_level",  "label": "Level",           "unit": "ratio",      "type": "decimal" },
+                                { "key": "vo2",              "label": "VO2",             "unit": "kg.ml.min",  "type": "decimal" }
+                            ]
+                        },
+                        {
+                            "name": "Posture Analysis",
+                            "key": "posture_analysis",
+                            "parameters": [
+                                { "key": "av_head",     "label": "AVHead",     "unit": "degrees", "type": "decimal" },
+                                { "key": "av_shoulder", "label": "AVShoulder", "unit": "degrees", "type": "decimal" },
+                                { "key": "av_spine",    "label": "AVSpine",    "unit": "degrees", "type": "decimal" },
+                                { "key": "av_hips",     "label": "AVHips",     "unit": "degrees", "type": "decimal" },
+                                { "key": "av_knee",     "label": "AVKnee",     "unit": "degrees", "type": "decimal" },
+                                { "key": "av_ankle",    "label": "AVAnkle",    "unit": "degrees", "type": "decimal" },
+                                { "key": "lv_head",     "label": "LVHead",     "unit": "degrees", "type": "decimal" },
+                                { "key": "lv_shoulder", "label": "LVShoulder", "unit": "degrees", "type": "decimal" },
+                                { "key": "lv_spine",    "label": "LVSpine",    "unit": "degrees", "type": "decimal" },
+                                { "key": "lv_hips",     "label": "LVHips",     "unit": "degrees", "type": "decimal" },
+                                { "key": "lv_knee",     "label": "LVKnee",     "unit": "degrees", "type": "decimal" },
+                                { "key": "plank",       "label": "Plank",      "unit": "degrees", "type": "decimal" }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "Nutritional",
+            "key": "nutritional",
+            "icon": "🥗",
+            "sections": [
+                {
+                    "name": "Body Composition",
+                    "key": "body_composition",
+                    "groups": [
+                        {
+                            "name": "Nutrition Metrics",
+                            "key": "nutrition_metrics",
+                            "parameters": [
+                                { "key": "weight",          "label": "Weight",         "unit": "kg",    "type": "decimal" },
+                                { "key": "height",          "label": "Height",         "unit": "cm",    "type": "decimal" },
+                                { "key": "bmi",             "label": "BMI",            "unit": "kg/m²", "type": "decimal" },
+                                { "key": "body_fat",        "label": "BodyFat",        "unit": "%",     "type": "decimal" },
+                                { "key": "body_water",      "label": "BodyWater",      "unit": "%",     "type": "decimal" },
+                                { "key": "skeletal_muscle", "label": "SkeletalMuscle", "unit": "kg",    "type": "decimal" },
+                                { "key": "bone_mass",       "label": "BoneMass",       "unit": "kg",    "type": "decimal" },
+                                { "key": "protein",         "label": "Protein",        "unit": "kg",    "type": "decimal" },
+                                { "key": "bmr",             "label": "BMR",            "unit": "kcal",  "type": "decimal" }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "Cognitive",
+            "key": "cognitive",
+            "icon": "🧠",
+            "sections": [
+                {
+                    "name": "Neuro Cognitive",
+                    "key": "neuro_cognitive",
+                    "groups": [
+                        {
+                            "name": "Brain Metrics",
+                            "key": "brain_metrics",
+                            "parameters": [
+                                { "key": "reaction_time",    "label": "ReactionTime",    "unit": "ms",    "type": "decimal" },
+                                { "key": "neural_activity",  "label": "NeuralActivity",  "unit": "score", "type": "decimal" },
+                                { "key": "focus_control",    "label": "FocusControl",    "unit": "score", "type": "decimal" },
+                                { "key": "oxygenation",      "label": "Oxygenation",     "unit": "%",     "type": "decimal" }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+}

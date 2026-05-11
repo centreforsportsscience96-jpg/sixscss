@@ -13,6 +13,20 @@ try {
     $staffUsers = project_module_fetch_users($pdo, ['Specialist', 'Interns']);
     $statusMap = project_module_status_map($pdo);
     $base = rtrim(PROJECT_MODULE_BASE_URL, '/');
+    $pj_project_module_root = realpath(__DIR__) ?: __DIR__;
+    $pj_project_module_ui_root = $pj_project_module_root . DIRECTORY_SEPARATOR . 'ui';
+
+    // Load the new mode-based parameter UI assets. Each file is no-op unless
+    // the matching DOM hooks are present, so loading them here is safe.
+    $pj_mode_assets = [
+        $pj_project_module_root . DIRECTORY_SEPARATOR . 'js' . DIRECTORY_SEPARATOR . 'parameter_renderer.js' => $base . '/js/parameter_renderer.js',
+        $pj_project_module_root . DIRECTORY_SEPARATOR . 'js' . DIRECTORY_SEPARATOR . 'global_mode.js'        => $base . '/js/global_mode.js',
+        $pj_project_module_root . DIRECTORY_SEPARATOR . 'js' . DIRECTORY_SEPARATOR . 'modes.js'              => $base . '/js/modes.js',
+    ];
+    foreach ($pj_mode_assets as $absPath => $publicUrl) {
+        $version = is_file($absPath) ? (string) filemtime($absPath) : '1';
+        echo '<script defer src="' . project_module_h($publicUrl . '?v=' . $version) . '"></script>' . "\n";
+    }
 
     // Notification Logic: Projects assigned to this lead
     $assignedProjects = array_filter($projects, static function ($p) use ($currentUserId) {
@@ -466,83 +480,88 @@ try {
 
                 <div class="pj-selection-workspace">
                     <div class="pj-grid pj-grid--2" style="align-items: stretch; gap: 1.5rem;">
-                        <!-- Left Column: Testing Parameters -->
-                        <div class="pj-column">
+                        <!-- Left Column: Testing Parameters (Mode-based) -->
+                        <div class="pj-column" data-pj-modes-root data-initial-mode="sport"
+                            data-handler-base="<?php echo project_module_h($base . '/handlers'); ?>"
+                            data-config-base="<?php echo project_module_h($base . '/config'); ?>">
                             <div class="pj-column-head">
                                 <h4>Testing Parameters</h4>
-                                <span>Metrics & Scores</span>
+                                <span>Mode → Filter → Pick</span>
                             </div>
 
-                            <!-- Sport, Tier & Category Selection -->
-                            <div class="pj-card pj-card--nested" style="margin-bottom: 0; background: #fff;">
-                                <div class="pj-grid pj-grid--3" style="gap: 1rem;">
-                                    <div class="pj-form-group">
-                                        <label><span>Select Sport</span></label>
-                                        <div class="pj-custom-select-wrap">
-                                            <select class="pj-select-btn" id="pj-sport-selector">
-                                                <option value="">Select a sport...</option>
-                                                <option value="kabaddi">Kabaddi</option>
-                                                <option value="athletics">Athletics</option>
-                                                <option value="cycling">Cycling</option>
-                                                <option value="gymnastics">Gymnastics</option>
-                                                <option value="hockey">Hockey</option>
-                                                <option value="football">Football</option>
-                                            </select>
-                                            <span class="pj-select-icon">
-                                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none"
-                                                    stroke="currentColor" stroke-width="3" stroke-linecap="round"
-                                                    stroke-linejoin="round">
-                                                    <path d="m6 9 6 6 6-6" />
-                                                </svg>
-                                            </span>
+                            <!-- Mode Selector -->
+                            <div class="pj-segmented-control" role="tablist" aria-label="Parameter mode"
+                                data-pj-mode-toggle style="margin-bottom: 1rem;">
+                                <button type="button" class="pj-segment is-active" data-pj-mode="sport" role="tab"
+                                    aria-selected="true" aria-controls="pj-pl-mode-panel-sport">
+                                    <span class="pj-segment-label">Sport Parameters</span>
+                                    <span class="pj-segment-sub">Sport → Domain → Test → Parameters</span>
+                                </button>
+                                <button type="button" class="pj-segment" data-pj-mode="global" role="tab"
+                                    aria-selected="false" aria-controls="pj-pl-mode-panel-global">
+                                    <span class="pj-segment-label">Global Parameters</span>
+                                    <span class="pj-segment-sub">Tier → Category → Sections → Groups → Parameters</span>
+                                </button>
+                            </div>
+
+                            <!-- Sport Mode Panel -->
+                            <div id="pj-pl-mode-panel-sport" class="pj-tab-panel is-active"
+                                data-pj-mode-panel="sport" role="tabpanel">
+                                <!-- Original Sport Parameters workflow: Sport → Tier -->
+                                <div class="pj-card pj-card--nested" style="margin-bottom: 0; background: #fff;">
+                                    <div class="pj-grid pj-grid--2" style="gap: 1rem;">
+                                        <div class="pj-form-group">
+                                            <label><span>Select Sport</span></label>
+                                            <div class="pj-custom-select-wrap">
+                                                <select class="pj-select-btn" id="pj-sport-selector">
+                                                    <option value="">Select a sport...</option>
+                                                    <option value="kabaddi">Kabaddi</option>
+                                                    <option value="athletics">Athletics</option>
+                                                    <option value="cycling">Cycling</option>
+                                                    <option value="gymnastics">Gymnastics</option>
+                                                    <option value="hockey">Hockey</option>
+                                                    <option value="football">Football</option>
+                                                </select>
+                                                <span class="pj-select-icon">
+                                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none"
+                                                        stroke="currentColor" stroke-width="3" stroke-linecap="round"
+                                                        stroke-linejoin="round">
+                                                        <path d="m6 9 6 6 6-6" />
+                                                    </svg>
+                                                </span>
+                                            </div>
+                                        </div>
+                                        <div class="pj-form-group">
+                                            <label><span>Select Tier</span></label>
+                                            <div class="pj-custom-select-wrap">
+                                                <select class="pj-select-btn" id="pj-tier-selector">
+                                                    <option value="1">Tier 1</option>
+                                                    <option value="2">Tier 2</option>
+                                                    <option value="3">Tier 3</option>
+                                                </select>
+                                                <span class="pj-select-icon">
+                                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none"
+                                                        stroke="currentColor" stroke-width="3" stroke-linecap="round"
+                                                        stroke-linejoin="round">
+                                                        <path d="m6 9 6 6 6-6" />
+                                                    </svg>
+                                                </span>
+                                            </div>
                                         </div>
                                     </div>
-                                    <div class="pj-form-group">
-                                        <label><span>Select Tier</span></label>
-                                        <div class="pj-custom-select-wrap">
-                                            <select class="pj-select-btn" id="pj-tier-selector">
-                                                <option value="1">Tier 1</option>
-                                                <option value="2">Tier 2</option>
-                                                <option value="3">Tier 3</option>
-                                            </select>
-                                            <span class="pj-select-icon">
-                                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none"
-                                                    stroke="currentColor" stroke-width="3" stroke-linecap="round"
-                                                    stroke-linejoin="round">
-                                                    <path d="m6 9 6 6 6-6" />
-                                                </svg>
-                                            </span>
-                                        </div>
-                                    </div>
-                                    <div class="pj-form-group">
-                                        <label><span>Select Category</span></label>
-                                        <div class="pj-custom-select-wrap">
-                                            <select class="pj-select-btn" id="pj-category-selector">
-                                                <option value="All">All Categories</option>
-                                                <option value="Physical">Physical</option>
-                                                <option value="Cognitive">Cognitive</option>
-                                                <option value="Nutritional">Nutritional</option>
-                                                <option value="Performance">Performance</option>
-                                                <option value="Recovery">Recovery</option>
-                                                <option value="Medical">Medical</option>
-                                                <option value="Psychological">Psychological</option>
-                                            </select>
-                                            <span class="pj-select-icon">
-                                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none"
-                                                    stroke="currentColor" stroke-width="3" stroke-linecap="round"
-                                                    stroke-linejoin="round">
-                                                    <path d="m6 9 6 6 6-6" />
-                                                </svg>
-                                            </span>
-                                        </div>
+                                </div>
+
+                                <div class="pj-accordion-container" id="pj-testing-hierarchical-container">
+                                    <div class="pj-empty-state" style="padding: 2rem 0;">
+                                        <p>Select a sport to load parameters.</p>
                                     </div>
                                 </div>
                             </div>
 
-                            <div class="pj-accordion-container" id="pj-testing-hierarchical-container">
-                                <div class="pj-empty-state" style="padding: 2rem 0;">
-                                    <p>Select a sport to load parameters.</p>
-                                </div>
+                            <!-- Global Mode Panel -->
+                            <div id="pj-pl-mode-panel-global" class="pj-tab-panel" data-pj-mode-panel="global"
+                                role="tabpanel" hidden>
+                                <?php require_once $pj_project_module_ui_root . DIRECTORY_SEPARATOR . 'global_mode.php'; ?>
                             </div>
                         </div>
 

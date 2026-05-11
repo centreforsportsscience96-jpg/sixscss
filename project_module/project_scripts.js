@@ -611,6 +611,12 @@
         }
 
         async function loadSportConfig(sport) {
+            // When the legacy sport dropdowns have been replaced by the new
+            // mode-based UI, the corresponding elements may not exist. Bail out
+            // gracefully so the page does not throw.
+            if (!tierSelector || !hierarchyContainer) {
+                return;
+            }
             var tier = parseInt(tierSelector.value, 10);
             var category = categorySelector ? categorySelector.value : 'All';
 
@@ -620,13 +626,12 @@
             }
 
             try {
-                var configUrl = '/project_module/config/' + sport + '.json';
-
+                var configUrl = '/project_module/config/sports/' + sport + '.json';
                 var resp = await fetch(configUrl);
                 if (!resp.ok) throw new Error('Config file not found: ' + configUrl);
                 var data = await resp.json();
 
-                console.log(`[SportConfig] Loaded ${sport}:`, data);
+                console.log(`[SportConfig] Loaded ${sport} from ${resp.url}:`, data);
 
                 hierarchyContainer.innerHTML = '';
                 var foundAnything = false;
@@ -735,16 +740,28 @@
             }
         });
 
-        sportSelector.addEventListener('change', function () {
-            loadSportConfig(this.value).then(() => syncCheckboxes());
-        });
+        // The sport / tier / category dropdowns may have been removed when the
+        // new mode-based UI is mounted. Bind only what is present.
+        if (sportSelector) {
+            sportSelector.addEventListener('change', function () {
+                loadSportConfig(this.value).then(() => syncCheckboxes());
+            });
+        }
+        if (tierSelector) {
+            tierSelector.addEventListener('change', function () {
+                loadSportConfig(sportSelector ? sportSelector.value : '').then(() => syncCheckboxes());
+            });
+        }
+        if (categorySelector) {
+            categorySelector.addEventListener('change', function () {
+                loadSportConfig(sportSelector ? sportSelector.value : '').then(() => syncCheckboxes());
+            });
+        }
 
-        tierSelector.addEventListener('change', function () {
-            loadSportConfig(sportSelector.value).then(() => syncCheckboxes());
-        });
-
-        categorySelector.addEventListener('change', function () {
-            loadSportConfig(sportSelector.value).then(() => syncCheckboxes());
+        // When sport_mode.js or global_mode.js renders new chips inside this
+        // panel, re-apply the checked state from state.chosenParams.
+        container.addEventListener('pj:params-rendered', function () {
+            syncCheckboxes();
         });
 
         // Predefined Checkbox Click Handler

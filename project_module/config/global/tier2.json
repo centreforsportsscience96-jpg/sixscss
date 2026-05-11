@@ -1,0 +1,157 @@
+{
+    "tier": 2,
+    "label": "Tier 2 — Universal Athlete Assessments",
+    "description": "Advanced cross-sport assessments. Used for performance science screening, recovery monitoring, and longitudinal profiling.",
+    "categories": [
+        {
+            "name": "Advanced Anthropometry",
+            "key": "advanced_anthropometry",
+            "icon": "📐",
+            "sections": [
+                {
+                    "name": "Segmental Lengths",
+                    "key": "segmental_lengths",
+                    "groups": [
+                        {
+                            "name": "Limb Lengths",
+                            "key": "limb_lengths",
+                            "parameters": [
+                                { "key": "leg_length_cm", "name": "Leg Length", "unit": "cm", "type": "number" },
+                                { "key": "thigh_length_cm", "name": "Thigh Length", "unit": "cm", "type": "number" },
+                                { "key": "trunk_length_cm", "name": "Trunk Length", "unit": "cm", "type": "number" }
+                            ]
+                        },
+                        {
+                            "name": "Girths",
+                            "key": "girths",
+                            "parameters": [
+                                { "key": "thigh_girth_cm", "name": "Thigh Girth", "unit": "cm", "type": "number" },
+                                { "key": "calf_girth_cm", "name": "Calf Girth", "unit": "cm", "type": "number" },
+                                { "key": "arm_girth_cm", "name": "Arm Girth", "unit": "cm", "type": "number" }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "Cognitive",
+            "key": "cognitive",
+            "icon": "🧠",
+            "sections": [
+                {
+                    "name": "Reaction & Decision",
+                    "key": "reaction_decision",
+                    "groups": [
+                        {
+                            "name": "Reaction Tests",
+                            "key": "reaction_tests",
+                            "parameters": [
+                                { "key": "simple_reaction_ms", "name": "Simple Reaction Time", "unit": "ms", "type": "number" },
+                                { "key": "choice_reaction_ms", "name": "Choice Reaction Time", "unit": "ms", "type": "number" }
+                            ]
+                        },
+                        {
+                            "name": "Decision Making",
+                            "key": "decision_making",
+                            "parameters": [
+                                { "key": "stroop_score", "name": "Stroop Test Score", "unit": "index", "type": "number" },
+                                { "key": "go_no_go_score", "name": "Go / No-Go Accuracy", "unit": "%", "type": "number" }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "name": "Balance & Coordination",
+                    "key": "balance_coordination",
+                    "groups": [
+                        {
+                            "name": "Balance",
+                            "key": "balance",
+                            "parameters": [
+                                { "key": "bess_score", "name": "Balance Error Scoring System", "unit": "errors", "type": "number" },
+                                { "key": "y_balance_composite", "name": "Y-Balance Composite", "unit": "%", "type": "number" }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "Recovery",
+            "key": "recovery",
+            "icon": "💤",
+            "sections": [
+                {
+                    "name": "Sleep & Wellness",
+                    "key": "sleep_wellness",
+                    "groups": [
+                        {
+                            "name": "Sleep Tracking",
+                            "key": "sleep_tracking",
+                            "parameters": [
+                                { "key": "sleep_hours", "name": "Sleep Duration", "unit": "hr", "type": "number" },
+                                { "key": "sleep_quality", "name": "Sleep Quality (1–10)", "unit": "rating", "type": "number" }
+                            ]
+                        },
+                        {
+                            "name": "Wellness Survey",
+                            "key": "wellness_survey",
+                            "parameters": [
+                                { "key": "fatigue_score", "name": "Fatigue (1–10)", "unit": "rating", "type": "number" },
+                                { "key": "soreness_score", "name": "Muscle Soreness (1–10)", "unit": "rating", "type": "number" },
+                                { "key": "stress_score", "name": "Stress (1–10)", "unit": "rating", "type": "number" },
+                                { "key": "mood_score", "name": "Mood (1–10)", "unit": "rating", "type": "number" }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "name": "Heart Rate Monitoring",
+                    "key": "hr_monitoring",
+                    "groups": [
+                        {
+                            "name": "Resting HR",
+                            "key": "resting_hr",
+                            "parameters": [
+                                { "key": "rhr_bpm", "name": "Resting Heart Rate", "unit": "bpm", "type": "number" },
+                                { "key": "hrv_rmssd_ms", "name": "HRV (RMSSD)", "unit": "ms", "type": "number" }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "Nutritional",
+            "key": "nutritional",
+            "icon": "🥗",
+            "sections": [
+                {
+                    "name": "Hydration & Diet",
+                    "key": "hydration_diet",
+                    "groups": [
+                        {
+                            "name": "Hydration",
+                            "key": "hydration",
+                            "parameters": [
+                                { "key": "hydration_ml", "name": "Daily Water Intake", "unit": "ml", "type": "number" },
+                                { "key": "urine_color_index", "name": "Urine Color Index (1–8)", "unit": "rating", "type": "number" }
+                            ]
+                        },
+                        {
+                            "name": "Caloric Intake",
+                            "key": "caloric_intake",
+                            "parameters": [
+                                { "key": "calories_kcal", "name": "Daily Calories", "unit": "kcal", "type": "number" },
+                                { "key": "protein_g", "name": "Protein Intake", "unit": "g", "type": "number" },
+                                { "key": "carbs_g", "name": "Carbohydrate Intake", "unit": "g", "type": "number" },
+                                { "key": "fats_g", "name": "Fat Intake", "unit": "g", "type": "number" }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+}
