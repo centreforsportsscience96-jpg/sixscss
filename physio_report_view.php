@@ -1420,7 +1420,6 @@ if (!function_exists('renderPhysioSessionDetailed')) {
         * {
             -webkit-print-color-adjust: exact !important;
             print-color-adjust: exact !important;
-            color-adjust: exact !important;
         }
         body > *:not(#physio-print-template) {
             display: none !important;
