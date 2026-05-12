@@ -292,6 +292,15 @@ if ($target_dept_id > 0) {
     }
 }
 
+// Calculate end time based on department duration
+$duration_mins = 30; // Default
+$derived_dur = scheduling_default_duration_for_service($conn, $staff_dept);
+if ($derived_dur !== null && $derived_dur > 0) {
+    $duration_mins = $derived_dur;
+}
+$end_time_ts = $scheduled_ts + ($duration_mins * 60);
+$appointment_end_time = date('H:i:s', $end_time_ts);
+
 $dept_lower = strtolower($staff_dept);
 $credit_type = null;
 if (strpos($dept_lower, 'physio') !== false) {
@@ -445,10 +454,9 @@ try {
         INDEX idx_reg (registration_id)
     )");
     
-    $end_time = $appointment_time;
     $ins_req = $conn->prepare("INSERT INTO appointment_requests (registration_id, department_id, requested_date, slot_start_time, slot_end_time, status, assigned_staff_id, assigned_at) VALUES (?, ?, ?, ?, ?, 'auto_assigned', ?, NOW())");
     if ($ins_req) {
-        $ins_req->bind_param("iisssi", $registration_id, $dept_id, $appointment_date, $appointment_time, $end_time, $staff_id);
+        $ins_req->bind_param("iisssi", $registration_id, $dept_id, $appointment_date, $appointment_time, $appointment_end_time, $staff_id);
         $ins_req->execute();
         $ins_req->close();
     }

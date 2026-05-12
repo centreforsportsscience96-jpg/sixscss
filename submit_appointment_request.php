@@ -43,6 +43,19 @@ if ($conn->connect_error) {
     exit;
 }
 
+// Fetch department name for duration lookup and notifications
+$dept_name = '';
+$dq = $conn->prepare("SELECT name FROM departments WHERE id = ? LIMIT 1");
+if ($dq) {
+    $dq->bind_param('i', $department_id);
+    $dq->execute();
+    $dr = $dq->get_result()->fetch_assoc();
+    $dq->close();
+    if ($dr) {
+        $dept_name = (string)$dr['name'];
+    }
+}
+
 // Ensure appointment_requests table exists
 $conn->query("CREATE TABLE IF NOT EXISTS appointment_requests (
     id INT AUTO_INCREMENT PRIMARY KEY,
@@ -191,17 +204,7 @@ $dept_allowed = (
 // If athlete has remaining physio/snc/psych sessions in patient_packages, allow booking
 // requests for departments matching those program types.
 if (!$dept_allowed && (($_SESSION['role'] ?? '') === 'Athlete')) {
-    $deptName = '';
-    $dq = $conn->prepare("SELECT name FROM departments WHERE id = ? LIMIT 1");
-    if ($dq) {
-        $dq->bind_param('i', $department_id);
-        $dq->execute();
-        $dr = $dq->get_result()->fetch_assoc();
-        $dq->close();
-        if ($dr && isset($dr['name'])) {
-            $deptName = strtolower(trim((string) $dr['name']));
-        }
-    }
+    $deptName = strtolower(trim($dept_name));
 
     $remPhysio = 0;
     $remSnc = 0;
@@ -255,7 +258,19 @@ if (preg_match('/^(\d{1,2}):(\d{2})/', $slot_start, $m)) {
 if (preg_match('/^(\d{1,2}):(\d{2})/', $slot_end, $m)) {
     $slot_end_time = sprintf('%02d:%02d:00', (int)$m[1], (int)$m[2]);
 } else {
-    $slot_end_time = $slot_start_time;
+    // Calculate end time based on department duration if not provided
+    require_once __DIR__ . '/includes/scheduling_buffer_rules.php';
+    $duration_mins = 30; // Default
+    $derived_dur = scheduling_default_duration_for_service($conn, $dept_name);
+    if ($derived_dur !== null && $derived_dur > 0) {
+        $duration_mins = $derived_dur;
+    }
+    $slot_start_ts = strtotime($requested_date . ' ' . $slot_start_time);
+    if ($slot_start_ts) {
+        $slot_end_time = date('H:i:s', $slot_start_ts + ($duration_mins * 60));
+    } else {
+        $slot_end_time = $slot_start_time;
+    }
 }
 
 // Check no duplicate pending request same date+slot for this registration
