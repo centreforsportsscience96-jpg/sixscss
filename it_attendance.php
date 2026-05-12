@@ -248,6 +248,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($annual_entitlement_days < 0 || $working_days_per_leave_day < 1 || $earned_leave_days < 0 || $restricted_holidays_days < 0 || $sick_leave_days < 0 || $earned_leave_notice_days < 0 || $max_carryforward_days < 0) {
             $error_msg = 'Leave policy values must be non-negative.';
         } else {
+            $cycle_preserve = leave_policy_get_settings($conn);
             $settings = [
                 'policy_heading' => $policy_heading,
                 'policy_description' => $policy_description,
@@ -264,6 +265,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'sick_leave_requirement' => $sick_leave_requirement,
                 'unpaid_leave_text' => $unpaid_leave_text,
                 'unscheduled_note' => $unscheduled_note,
+                'leave_cycle_start_month' => (int)($cycle_preserve['leave_cycle_start_month'] ?? 4),
+                'leave_cycle_start_day' => (int)($cycle_preserve['leave_cycle_start_day'] ?? 1),
             ];
             if (leave_policy_save_settings($conn, $settings, (int)($_SESSION['user_id'] ?? 0))) {
                 $success_msg = 'Leave policy updated successfully.';
@@ -294,7 +297,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } elseif (leave_policy_reset_user_el_accrual($conn, $uid)) {
                 $policy_for_sync = leave_policy_get_settings($conn);
                 leave_policy_sync_earned_leave_balance($conn, $uid, $roleVal, $policy_for_sync);
-                $success_msg = 'Earned leave accrual was reset for the selected user. Their EL balance now follows attendance from today within the current leave year (1 Apr–31 Mar), with no carry-forward from the previous leave year.';
+                $bounds_msg = leave_policy_leave_year_bounds(date('Y-m-d'), $policy_for_sync);
+                $range_msg = leave_policy_format_leave_cycle_range($bounds_msg);
+                $success_msg = 'Earned leave accrual was reset for the selected user. Their EL balance now follows attendance from today within the current leave year'
+                    . ($range_msg !== '' ? ' (' . $range_msg . ')' : '')
+                    . ', with no carry-forward from the previous leave year.';
             } else {
                 $error_msg = 'Could not reset earned leave accrual.';
             }
@@ -366,8 +373,9 @@ if ($res && $res->num_rows > 0) {
 }
 
 $leave_policy = leave_policy_get_settings($conn);
-$leave_year_bounds = leave_policy_leave_year_bounds(date('Y-m-d'));
-$leave_year_label = date('j M Y', strtotime($leave_year_bounds['cycle_start'])) . ' – ' . date('j M Y', strtotime($leave_year_bounds['cycle_end']));
+$leave_year_bounds = leave_policy_leave_year_bounds(date('Y-m-d'), $leave_policy);
+$leave_year_label = leave_policy_format_leave_cycle_range($leave_year_bounds);
+$leave_cycle_anchor_phrase = leave_policy_cycle_anchor_phrase($leave_policy);
 $el_reset_staff_options = [];
 $stElStaff = $conn->query("SELECT u.id, COALESCE(up.full_name, u.full_name, u.username) AS staff_name, u.role FROM users u LEFT JOIN user_profiles up ON up.user_id = u.id WHERE u.role IN ('Admin', 'Frontdesk', 'Specialist', 'Department Head', 'Centre Head', 'IT Support', 'Super Admin') ORDER BY staff_name ASC");
 if ($stElStaff) {
@@ -521,7 +529,7 @@ $conn->close();
                 <div class="p-6 border-b border-slate-100 flex flex-wrap justify-between items-center gap-4">
                     <div>
                         <h2 class="text-lg font-black text-slate-800">Leave policies</h2>
-                        <p class="text-slate-500 text-sm">Edit the leave policy text and thresholds used by IT Support and other leave forms. Accrual, carry-forward, EL/RH usage, and sick/casual (SL) quotas use the leave year <strong class="text-slate-700"><?php echo htmlspecialchars($leave_year_label); ?></strong> (1 Apr–31 Mar).</p>
+                        <p class="text-slate-500 text-sm">Edit the leave policy text and thresholds used by IT Support and other leave forms. Accrual, carry-forward, EL/RH usage, and sick/casual (SL) quotas use the leave year <strong class="text-slate-700"><?php echo htmlspecialchars($leave_year_label); ?></strong> (cycle starts <?php echo htmlspecialchars($leave_cycle_anchor_phrase); ?> each year). To change the start date, use <a href="it_leave_calendar_cycle.php" class="text-blue-600 font-semibold hover:underline">Leave calendar cycle</a>.</p>
                     </div>
                 </div>
                 <div class="p-6 grid grid-cols-1 lg:grid-cols-2 gap-8">
@@ -621,7 +629,7 @@ $conn->close();
 
                     <div class="lg:col-span-2 border-t border-slate-100 pt-6 mt-2">
                         <h3 class="text-sm font-black text-slate-800 mb-2">Reset earned leave (EL) for a user</h3>
-                        <p class="text-slate-500 text-sm mb-4">Use this when you need to clear someone's EL accrual for the <strong class="text-slate-700">current leave year</strong>: attendance before today in this cycle no longer counts toward earned days, carry-forward from the previous leave year is ignored, and their EL balance is recalculated. Pending or approved EL in this cycle still reduces the balance. This does not delete leave applications.</p>
+                        <p class="text-slate-500 text-sm mb-4">Use this when you need to clear someone's EL accrual for the <strong class="text-slate-700">current leave year</strong> (<?php echo htmlspecialchars($leave_year_label); ?>): attendance before today in this cycle no longer counts toward earned days, carry-forward from the previous leave year is ignored, and their EL balance is recalculated. Pending or approved EL in this cycle still reduces the balance. This does not delete leave applications.</p>
                         <form method="post" class="flex flex-wrap items-end gap-3" onsubmit="return confirm('Reset EL accrual for this user for the current leave year?');">
                             <input type="hidden" name="reset_el_accrual_user" value="1">
                             <div class="min-w-[220px] flex-1">

@@ -34,6 +34,8 @@ $leave_policy = [
     'sick_leave_requirement' => 'medical certificate mandatory',
     'unpaid_leave_text' => 'otherwise UPL',
     'unscheduled_note' => 'Leave without prior notice (EL) or without medical certificate (SL) is treated as Unpaid Leave (UPL) with payout deduction.',
+    'leave_cycle_start_month' => 4,
+    'leave_cycle_start_day' => 1,
 ];
 $current_user_id = (int)($_SESSION['user_id'] ?? 0);
 $leave_role_norm = strtolower(trim((string)$leave_apply_role));
@@ -269,8 +271,8 @@ if (!$conn_leave_ui->connect_error) {
         $sick_leave_days = max(8.0, (float)($leave_policy['sick_leave_days'] ?? 8));
         leave_policy_sync_earned_leave_balance($conn_leave_ui, $current_user_id, (string)($_SESSION['role'] ?? ''), $leave_policy);
 
-        // Sync SL/CL remaining balance for the current leave year (1 Apr–31 Mar)
-        $leave_year = leave_policy_leave_year_bounds(date('Y-m-d'));
+        // Sync SL/CL remaining balance for the current leave year (policy cycle)
+        $leave_year = leave_policy_leave_year_bounds(date('Y-m-d'), $leave_policy);
         $year_start = $leave_year['cycle_start'];
         $year_end = $leave_year['cycle_end'];
         $used_sl = 0.0;

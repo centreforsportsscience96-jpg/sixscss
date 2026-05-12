@@ -4,6 +4,10 @@
  * Stores one editable policy profile for the IT Support team.
  */
 
+if (function_exists('mysqli_report')) {
+    mysqli_report(MYSQLI_REPORT_OFF);
+}
+
 if (!function_exists('leave_policy_ensure_table')) {
     function leave_policy_ensure_table($conn) {
         if (!$conn || $conn->connect_error) {
@@ -27,6 +31,8 @@ if (!function_exists('leave_policy_ensure_table')) {
             sick_leave_requirement VARCHAR(255) NOT NULL DEFAULT 'medical certificate mandatory',
             unpaid_leave_text VARCHAR(255) NOT NULL DEFAULT 'otherwise UPL',
             unscheduled_note TEXT NULL,
+            leave_cycle_start_month INT NOT NULL DEFAULT 4,
+            leave_cycle_start_day INT NOT NULL DEFAULT 1,
             updated_by INT NULL,
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
         )");
@@ -48,6 +54,8 @@ if (!function_exists('leave_policy_ensure_table')) {
             'unpaid_leave_text' => "ALTER TABLE leave_policy_settings ADD COLUMN unpaid_leave_text VARCHAR(255) NOT NULL DEFAULT 'otherwise UPL' AFTER sick_leave_requirement",
             'unscheduled_note' => "ALTER TABLE leave_policy_settings ADD COLUMN unscheduled_note TEXT NULL AFTER unpaid_leave_text",
             'updated_by' => "ALTER TABLE leave_policy_settings ADD COLUMN updated_by INT NULL AFTER unscheduled_note",
+            'leave_cycle_start_month' => "ALTER TABLE leave_policy_settings ADD COLUMN leave_cycle_start_month INT NOT NULL DEFAULT 4 AFTER unscheduled_note",
+            'leave_cycle_start_day' => "ALTER TABLE leave_policy_settings ADD COLUMN leave_cycle_start_day INT NOT NULL DEFAULT 1 AFTER leave_cycle_start_month",
         ];
         foreach ($cols as $col => $sql) {
             $chk = $conn->query("SHOW COLUMNS FROM leave_policy_settings LIKE '" . $conn->real_escape_string($col) . "'");
@@ -58,7 +66,7 @@ if (!function_exists('leave_policy_ensure_table')) {
 
         $res = $conn->query("SELECT id FROM leave_policy_settings ORDER BY id ASC LIMIT 1");
         if (!$res || $res->num_rows === 0) {
-            $stmt = $conn->prepare("INSERT INTO leave_policy_settings (policy_heading, policy_description, annual_entitlement_days, working_days_per_leave_day, entitlement_note, max_carryforward_days, carryforward_note, earned_leave_days, earned_leave_notice_days, restricted_holidays_days, restricted_holidays_note, sick_leave_days, sick_leave_requirement, unpaid_leave_text, unscheduled_note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            $stmt = $conn->prepare("INSERT INTO leave_policy_settings (policy_heading, policy_description, annual_entitlement_days, working_days_per_leave_day, entitlement_note, max_carryforward_days, carryforward_note, earned_leave_days, earned_leave_notice_days, restricted_holidays_days, restricted_holidays_note, sick_leave_days, sick_leave_requirement, unpaid_leave_text, unscheduled_note, leave_cycle_start_month, leave_cycle_start_day) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
             if ($stmt) {
                 $heading = 'CSSB Consultant Leave Policy';
                 $description = 'Annual entitlement is 12 days, earned gradually at 1 day for every 20 working days. SL 8 days/year (medical certificate mandatory); otherwise UPL.';
@@ -75,8 +83,9 @@ if (!function_exists('leave_policy_ensure_table')) {
                 $sl_req = 'medical certificate mandatory';
                 $upl_text = 'otherwise UPL';
                 $unscheduled = 'Leave without prior notice (EL) or without medical certificate (SL) is treated as Unpaid Leave (UPL) with payout deduction.';
-                $updatedBy = 0;
-                $stmt->bind_param('ssdisdsidissdssss', $heading, $description, $annual_entitlement_days, $working_days_per_leave_day, $entitlement_note, $max_carryforward_days, $carryforward_note, $el_days, $el_notice, $rh_days, $rh_note, $sl_days, $sl_req, $upl_text, $unscheduled);
+                $leaveCycleM = 4;
+                $leaveCycleD = 1;
+                $stmt->bind_param('ssdisdsdidsdsssii', $heading, $description, $annual_entitlement_days, $working_days_per_leave_day, $entitlement_note, $max_carryforward_days, $carryforward_note, $el_days, $el_notice, $rh_days, $rh_note, $sl_days, $sl_req, $upl_text, $unscheduled, $leaveCycleM, $leaveCycleD);
                 $stmt->execute();
                 $stmt->close();
             }
@@ -126,6 +135,8 @@ if (!function_exists('leave_policy_get_settings')) {
             'sick_leave_requirement' => 'medical certificate mandatory',
             'unpaid_leave_text' => 'otherwise UPL',
             'unscheduled_note' => 'Leave without prior notice (EL) or without medical certificate (SL) is treated as Unpaid Leave (UPL) with payout deduction.',
+            'leave_cycle_start_month' => 4,
+            'leave_cycle_start_day' => 1,
             'updated_by' => null,
         ];
 
@@ -133,16 +144,36 @@ if (!function_exists('leave_policy_get_settings')) {
             return $defaults;
         }
 
-        // Optimized: Try to select first, only ensure table if it fails
-        $res = $conn->query("SELECT policy_heading, policy_description, annual_entitlement_days, working_days_per_leave_day, entitlement_note, max_carryforward_days, carryforward_note, earned_leave_days, earned_leave_notice_days, restricted_holidays_days, restricted_holidays_note, sick_leave_days, sick_leave_requirement, unpaid_leave_text, unscheduled_note, updated_by FROM leave_policy_settings ORDER BY id ASC LIMIT 1");
+        $fullSelect = "SELECT policy_heading, policy_description, annual_entitlement_days, working_days_per_leave_day, entitlement_note, max_carryforward_days, carryforward_note, earned_leave_days, earned_leave_notice_days, restricted_holidays_days, restricted_holidays_note, sick_leave_days, sick_leave_requirement, unpaid_leave_text, unscheduled_note, leave_cycle_start_month, leave_cycle_start_day, updated_by FROM leave_policy_settings ORDER BY id ASC LIMIT 1";
+        $legacySelect = "SELECT policy_heading, policy_description, annual_entitlement_days, working_days_per_leave_day, entitlement_note, max_carryforward_days, carryforward_note, earned_leave_days, earned_leave_notice_days, restricted_holidays_days, restricted_holidays_note, sick_leave_days, sick_leave_requirement, unpaid_leave_text, unscheduled_note, updated_by FROM leave_policy_settings ORDER BY id ASC LIMIT 1";
+
+        $res = false;
+        try {
+            $res = $conn->query($fullSelect);
+        } catch (Throwable $e) {
+            $res = false;
+        }
         if (!$res) {
             leave_policy_ensure_table($conn);
-            $res = $conn->query("SELECT policy_heading, policy_description, annual_entitlement_days, working_days_per_leave_day, entitlement_note, max_carryforward_days, carryforward_note, earned_leave_days, earned_leave_notice_days, restricted_holidays_days, restricted_holidays_note, sick_leave_days, sick_leave_requirement, unpaid_leave_text, unscheduled_note, updated_by FROM leave_policy_settings ORDER BY id ASC LIMIT 1");
+            try {
+                $res = $conn->query($fullSelect);
+            } catch (Throwable $e) {
+                $res = false;
+            }
+        }
+        if (!$res) {
+            try {
+                $res = $conn->query($legacySelect);
+            } catch (Throwable $e) {
+                $res = false;
+            }
         }
 
         if ($res && ($row = $res->fetch_assoc())) {
             $row['earned_leave_days'] = isset($row['annual_entitlement_days']) ? (float)$row['annual_entitlement_days'] : (float)($row['earned_leave_days'] ?? 12);
             $row['sick_leave_days'] = max(8.0, (float)($row['sick_leave_days'] ?? 8));
+            $row['leave_cycle_start_month'] = max(1, min(12, (int)($row['leave_cycle_start_month'] ?? 4)));
+            $row['leave_cycle_start_day'] = max(1, min(31, (int)($row['leave_cycle_start_day'] ?? 1)));
             return array_merge($defaults, $row);
         }
 
@@ -173,6 +204,14 @@ if (!function_exists('leave_policy_save_settings')) {
         $sl_req = trim((string)($settings['sick_leave_requirement'] ?? 'medical certificate mandatory'));
         $upl_text = trim((string)($settings['unpaid_leave_text'] ?? 'otherwise UPL'));
         $unscheduled = trim((string)($settings['unscheduled_note'] ?? ''));
+        $leaveCycleMonth = (int)($settings['leave_cycle_start_month'] ?? 4);
+        $leaveCycleDay = (int)($settings['leave_cycle_start_day'] ?? 1);
+        $leaveCycleMonth = max(1, min(12, $leaveCycleMonth));
+        $leaveCycleDay = max(1, min(31, $leaveCycleDay));
+        $tRef = mktime(0, 0, 0, $leaveCycleMonth, 1, 2024);
+        if ($tRef !== false) {
+            $leaveCycleDay = min($leaveCycleDay, (int)date('t', $tRef));
+        }
         $updatedBy = (int)($updatedBy ?? 0);
 
         if ($heading === '') $heading = 'CSSB Consultant Leave Policy';
@@ -188,13 +227,13 @@ if (!function_exists('leave_policy_save_settings')) {
         $stmt->close();
 
         if ($existingId > 0) {
-            $stmt = $conn->prepare("UPDATE leave_policy_settings SET policy_heading = ?, policy_description = ?, annual_entitlement_days = ?, working_days_per_leave_day = ?, entitlement_note = ?, max_carryforward_days = ?, carryforward_note = ?, earned_leave_days = ?, earned_leave_notice_days = ?, restricted_holidays_days = ?, restricted_holidays_note = ?, sick_leave_days = ?, sick_leave_requirement = ?, unpaid_leave_text = ?, unscheduled_note = ?, updated_by = ?, updated_at = NOW() WHERE id = ?");
+            $stmt = $conn->prepare("UPDATE leave_policy_settings SET policy_heading = ?, policy_description = ?, annual_entitlement_days = ?, working_days_per_leave_day = ?, entitlement_note = ?, max_carryforward_days = ?, carryforward_note = ?, earned_leave_days = ?, earned_leave_notice_days = ?, restricted_holidays_days = ?, restricted_holidays_note = ?, sick_leave_days = ?, sick_leave_requirement = ?, unpaid_leave_text = ?, unscheduled_note = ?, leave_cycle_start_month = ?, leave_cycle_start_day = ?, updated_by = ?, updated_at = NOW() WHERE id = ?");
             if (!$stmt) return false;
-            $stmt->bind_param('ssdisdsdidisdssii', $heading, $description, $annual_entitlement_days, $working_days_per_leave_day, $entitlement_note, $max_carryforward_days, $carryforward_note, $el_days, $el_notice, $rh_days, $rh_note, $sl_days, $sl_req, $upl_text, $unscheduled, $updatedBy, $existingId);
+            $stmt->bind_param('ssdisdsdidsdsssiiii', $heading, $description, $annual_entitlement_days, $working_days_per_leave_day, $entitlement_note, $max_carryforward_days, $carryforward_note, $el_days, $el_notice, $rh_days, $rh_note, $sl_days, $sl_req, $upl_text, $unscheduled, $leaveCycleMonth, $leaveCycleDay, $updatedBy, $existingId);
         } else {
-            $stmt = $conn->prepare("INSERT INTO leave_policy_settings (policy_heading, policy_description, annual_entitlement_days, working_days_per_leave_day, entitlement_note, max_carryforward_days, carryforward_note, earned_leave_days, earned_leave_notice_days, restricted_holidays_days, restricted_holidays_note, sick_leave_days, sick_leave_requirement, unpaid_leave_text, unscheduled_note, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            $stmt = $conn->prepare("INSERT INTO leave_policy_settings (policy_heading, policy_description, annual_entitlement_days, working_days_per_leave_day, entitlement_note, max_carryforward_days, carryforward_note, earned_leave_days, earned_leave_notice_days, restricted_holidays_days, restricted_holidays_note, sick_leave_days, sick_leave_requirement, unpaid_leave_text, unscheduled_note, leave_cycle_start_month, leave_cycle_start_day, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
             if (!$stmt) return false;
-            $stmt->bind_param('ssdisdsdidisdsss', $heading, $description, $annual_entitlement_days, $working_days_per_leave_day, $entitlement_note, $max_carryforward_days, $carryforward_note, $el_days, $el_notice, $rh_days, $rh_note, $sl_days, $sl_req, $upl_text, $unscheduled, $updatedBy);
+            $stmt->bind_param('ssdisdsdidsdsssiii', $heading, $description, $annual_entitlement_days, $working_days_per_leave_day, $entitlement_note, $max_carryforward_days, $carryforward_note, $el_days, $el_notice, $rh_days, $rh_note, $sl_days, $sl_req, $upl_text, $unscheduled, $leaveCycleMonth, $leaveCycleDay, $updatedBy);
         }
 
         $ok = $stmt->execute();
@@ -218,34 +257,100 @@ if (!function_exists('leave_policy_resolve_attendance_role')) {
 }
 
 /**
- * Leave policy year: 1 April through 31 March (Indian financial / academic style).
- * Returns date bounds for the cycle containing $ymd, and the previous cycle.
+ * First calendar day of the leave / attendance cycle for a given anchor year.
+ */
+if (!function_exists('leave_policy_cycle_anchor_date')) {
+    function leave_policy_cycle_anchor_date(int $anchorYear, int $month, int $day): string {
+        $month = max(1, min(12, $month));
+        $t = mktime(0, 0, 0, $month, 1, $anchorYear);
+        if ($t === false) {
+            return sprintf('%04d-04-01', $anchorYear);
+        }
+        $maxd = (int)date('t', $t);
+        $day = max(1, min($maxd, $day));
+        return sprintf('%04d-%02d-%02d', $anchorYear, $month, $day);
+    }
+}
+
+if (!function_exists('leave_policy_format_leave_cycle_range')) {
+    function leave_policy_format_leave_cycle_range(array $bounds): string {
+        $a = (string)($bounds['cycle_start'] ?? '');
+        $b = (string)($bounds['cycle_end'] ?? '');
+        if ($a === '' || $b === '') {
+            return '';
+        }
+        $ta = strtotime($a . ' 00:00:00');
+        $tb = strtotime($b . ' 00:00:00');
+        if ($ta === false || $tb === false) {
+            return $a . ' – ' . $b;
+        }
+        return date('j M Y', $ta) . ' – ' . date('j M Y', $tb);
+    }
+}
+
+if (!function_exists('leave_policy_cycle_anchor_phrase')) {
+    function leave_policy_cycle_anchor_phrase(array $policy): string {
+        $m = max(1, min(12, (int)($policy['leave_cycle_start_month'] ?? 4)));
+        $d = max(1, min(31, (int)($policy['leave_cycle_start_day'] ?? 1)));
+        $t = mktime(0, 0, 0, $m, 1, 2020);
+        if ($t !== false) {
+            $d = min($d, (int)date('t', $t));
+        }
+        $ts = mktime(0, 0, 0, $m, $d, 2020);
+        return $ts !== false ? date('j F', $ts) : ($d . '/' . $m);
+    }
+}
+
+/**
+ * Leave / attendance policy year from leave_cycle_start_month/day (default 1 Apr).
+ * Pass $policy null for April–March behaviour. Returns cycle containing $ymd and previous cycle.
  *
  * @return array{cycle_start:string,cycle_end:string,prev_cycle_start:string,prev_cycle_end:string,april_start_year:int}
  */
 if (!function_exists('leave_policy_leave_year_bounds')) {
-    function leave_policy_leave_year_bounds(string $ymd): array {
-        $ts = strtotime($ymd);
+    /**
+     * @param string $ymd
+     * @param array|null $policy
+     */
+    function leave_policy_leave_year_bounds($ymd, $policy = null) {
+        $ymd = (string)$ymd;
+        $startMonth = 4;
+        $startDay = 1;
+        if (is_array($policy)) {
+            $startMonth = (int)($policy['leave_cycle_start_month'] ?? 4);
+            $startDay = (int)($policy['leave_cycle_start_day'] ?? 1);
+        }
+        $startMonth = max(1, min(12, $startMonth));
+        $startDay = max(1, min(31, $startDay));
+
+        $ts = strtotime($ymd . ' 00:00:00');
         if ($ts === false) {
-            $ts = time();
+            $ts = strtotime(date('Y-m-d') . ' 00:00:00');
         }
-        $m = (int)date('n', $ts);
         $y = (int)date('Y', $ts);
-        if ($m >= 4) {
-            $startY = $y;
+
+        $thisYearAnchor = leave_policy_cycle_anchor_date($y, $startMonth, $startDay);
+        $thisAnchorTs = strtotime($thisYearAnchor . ' 00:00:00');
+        if ($thisAnchorTs !== false && $ts < $thisAnchorTs) {
+            $anchorYear = $y - 1;
         } else {
-            $startY = $y - 1;
+            $anchorYear = $y;
         }
-        $cycleStart = sprintf('%04d-04-01', $startY);
-        $cycleEnd = sprintf('%04d-03-31', $startY + 1);
-        $prevStart = sprintf('%04d-04-01', $startY - 1);
-        $prevEnd = sprintf('%04d-03-31', $startY);
+
+        $cycleStart = leave_policy_cycle_anchor_date($anchorYear, $startMonth, $startDay);
+        $nextStart = leave_policy_cycle_anchor_date($anchorYear + 1, $startMonth, $startDay);
+        $nextTs = strtotime($nextStart . ' 00:00:00');
+        $cycleEnd = ($nextTs !== false) ? date('Y-m-d', $nextTs - 86400) : $cycleStart;
+        $prevStart = leave_policy_cycle_anchor_date($anchorYear - 1, $startMonth, $startDay);
+        $startTs = strtotime($cycleStart . ' 00:00:00');
+        $prevEnd = ($startTs !== false) ? date('Y-m-d', $startTs - 86400) : $cycleStart;
+
         return [
             'cycle_start' => $cycleStart,
             'cycle_end' => $cycleEnd,
             'prev_cycle_start' => $prevStart,
             'prev_cycle_end' => $prevEnd,
-            'april_start_year' => $startY,
+            'april_start_year' => $anchorYear,
         ];
     }
 }
@@ -262,7 +367,8 @@ if (!function_exists('leave_policy_reset_user_el_accrual')) {
         }
         leave_policy_ensure_quota_table($conn);
         $today = date('Y-m-d');
-        $bounds = leave_policy_leave_year_bounds($today);
+        $policy = leave_policy_get_settings($conn);
+        $bounds = leave_policy_leave_year_bounds($today, $policy);
         $aprilYear = (int)$bounds['april_start_year'];
         $conn->query("INSERT IGNORE INTO consultant_leave_quotas (user_id) VALUES ($userId)");
         $st = $conn->prepare('UPDATE consultant_leave_quotas SET el_acc_start_override = ?, el_skip_carryforward = 1, el_quota_cycle_april_year = ?, updated_at = NOW() WHERE user_id = ?');
@@ -277,13 +383,16 @@ if (!function_exists('leave_policy_reset_user_el_accrual')) {
 }
 
 if (!function_exists('leave_policy_sync_earned_leave_balance')) {
-    function leave_policy_sync_earned_leave_balance($conn, $userId, $role = '', array $policy = null) {
+    /**
+     * @param array|null $policy
+     */
+    function leave_policy_sync_earned_leave_balance($conn, $userId, $role = '', $policy = null) {
         $userId = (int)$userId;
         if ($userId <= 0 || !$conn || $conn->connect_error) {
             return ['working_days' => 0, 'earned_total' => 0.0, 'used_days' => 0.0, 'carry_forward' => 0.0, 'balance' => 0.0];
         }
 
-        if ($policy === null) {
+        if ($policy === null || !is_array($policy)) {
             $policy = leave_policy_get_settings($conn);
         }
         $workingDaysPerLeaveDay = max(1, (int)($policy['working_days_per_leave_day'] ?? 20));
@@ -297,7 +406,7 @@ if (!function_exists('leave_policy_sync_earned_leave_balance')) {
         }
 
         $today = date('Y-m-d');
-        $bounds = leave_policy_leave_year_bounds($today);
+        $bounds = leave_policy_leave_year_bounds($today, $policy);
         $yearStart = $bounds['cycle_start'];
         $yearEnd = $bounds['cycle_end'];
         $prevYearStart = $bounds['prev_cycle_start'];
