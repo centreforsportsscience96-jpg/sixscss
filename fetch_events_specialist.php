@@ -32,6 +32,17 @@ if ($conn->connect_error) {
     exit;
 }
 
+// Build an assignment map from appointment_requests to use as the source of truth for filtering all sources
+$assignment_truth = [];
+$at_res = $conn->query("SELECT registration_id, requested_date, slot_start_time, assigned_staff_id FROM appointment_requests WHERE status IN ('pending', 'assigned', 'auto_assigned', 'booked')");
+if ($at_res) {
+    while ($at_row = $at_res->fetch_assoc()) {
+        $at_time = substr((string)$at_row['slot_start_time'], 0, 5);
+        $at_key = (int)$at_row['registration_id'] . '|' . $at_row['requested_date'] . '|' . $at_time;
+        $assignment_truth[$at_key] = (int)$at_row['assigned_staff_id'];
+    }
+}
+
 $col = $conn->query("SHOW COLUMNS FROM staff LIKE 'user_id'");
 if (!$col || $col->num_rows === 0) {
     $conn->query("ALTER TABLE staff ADD COLUMN user_id INT NULL DEFAULT NULL AFTER staff_id");
@@ -159,6 +170,15 @@ if ($tbl_appts && $tbl_appts->num_rows > 0 && !empty($staff_ids)) {
         while ($row = $res_appts->fetch_assoc()) {
             $start = str_replace(' ', 'T', $row['start_time']);
             $end = str_replace(' ', 'T', $row['end_time']);
+
+            // STRICT FILTER: Must exist in appointment_requests
+            $check_date = substr($row['start_time'], 0, 10);
+            $check_time = substr($row['start_time'], 11, 5);
+            $check_key = (int)$row['registration_id'] . '|' . $check_date . '|' . $check_time;
+            if (!isset($assignment_truth[$check_key]) || $assignment_truth[$check_key] !== (int)$row['staff_id']) {
+                continue;
+            }
+
             $title = ($row['patient_name'] ?: 'Athlete') . ' – ' . ($row['service_type'] ?: 'Session');
             if ($is_hod && count($staff_ids) > 1) {
                 $title .= ' (' . ($row['specialist_name'] ?: '') . ')';
@@ -215,6 +235,14 @@ if ($tbl_sa && $tbl_sa->num_rows > 0 && !empty($staff_ids)) {
             $date = is_string($row['scheduled_date']) ? trim(explode(' ', $row['scheduled_date'])[0]) : date('Y-m-d', strtotime($row['scheduled_date']));
             $time = (string)$row['scheduled_time'];
             if (preg_match('/^\d{1,2}:\d{2}$/', $time)) $time .= ':00';
+
+            // STRICT FILTER: If there is no matching request or a different specialist assigned, skip
+            $check_time = substr($time, 0, 5);
+            $check_key = (int)$row['registration_id'] . '|' . $date . '|' . $check_time;
+            if (!isset($assignment_truth[$check_key]) || $assignment_truth[$check_key] !== (int)$row['staff_id']) {
+                continue;
+            }
+
             $start = $date . 'T' . $time;
             $end = date('Y-m-d\TH:i:s', strtotime($start . ' +45 minutes'));
             
@@ -280,6 +308,14 @@ if (!empty($staff_ids) && $has_date && $has_time) {
                 $date = $row['appointment_date'];
                 $time = $row['appointment_time'];
                 if (strlen($time) === 5) $time .= ':00';
+
+                // STRICT FILTER: If there is no matching request or a different specialist assigned, skip
+                $check_time = substr($time, 0, 5);
+                $check_key = (int)$row['registration_id'] . '|' . $date . '|' . $check_time;
+                if (!isset($assignment_truth[$check_key]) || $assignment_truth[$check_key] !== (int)$row['allotted_staff_id']) {
+                    continue;
+                }
+
                 $start_datetime = $date . 'T' . $time;
                 
                 // Deduplicate

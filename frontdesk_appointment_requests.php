@@ -271,7 +271,7 @@ $db->close();
                                     $rowClass = $is_stable ? 'hover:bg-slate-50/80' : 'appt-row-needs-assignment';
                                     $ss = is_string($r['slot_start_time'] ?? null) ? substr((string) $r['slot_start_time'], 0, 5) : '';
                                     $se = is_string($r['slot_end_time'] ?? null) ? substr((string) $r['slot_end_time'], 0, 5) : '';
-                                    $slotLabel = $ss . ($se !== '' && $se !== $ss ? ' – ' . $se : '');
+                                    $slotLabel = $ss . ($se !== '' ? ' - ' . $se : '');
                                     $contact = trim((string) ($r['athlete_phone'] ?? ''));
                                     if ($contact === '') {
                                         $contact = trim((string) ($r['athlete_email'] ?? ''));

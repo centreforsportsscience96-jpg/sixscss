@@ -38,6 +38,17 @@ if ($conn->connect_error) {
     exit;
 }
 
+// Build an assignment map from appointment_requests to use as the source of truth for filtering all sources
+$assignment_truth = [];
+$at_res = $conn->query("SELECT registration_id, requested_date, slot_start_time, assigned_staff_id FROM appointment_requests WHERE status IN ('pending', 'assigned', 'auto_assigned', 'booked')");
+if ($at_res) {
+    while ($at_row = $at_res->fetch_assoc()) {
+        $at_time = substr((string)$at_row['slot_start_time'], 0, 5);
+        $at_key = (int)$at_row['registration_id'] . '|' . $at_row['requested_date'] . '|' . $at_time;
+        $assignment_truth[$at_key] = (int)$at_row['assigned_staff_id'];
+    }
+}
+
 // Resolve role-based scope: who can see what
 $scope_staff_id = null;   // Specialist: only their schedule
 $scope_department_id = null; // HOD: only their department
@@ -175,6 +186,15 @@ if ($tbl && $tbl->num_rows > 0) {
             $end = str_replace(' ', 'T', $end);
             if (strlen($start) === 19) $start = substr($start, 0, 19);
             if (strlen($end) === 19) $end = substr($end, 0, 19);
+
+            // STRICT FILTER: Must exist in appointment_requests
+            $check_date = substr($row['start_time'], 0, 10);
+            $check_time = substr($row['start_time'], 11, 5);
+            $check_key = (int)$row['registration_id'] . '|' . $check_date . '|' . $check_time;
+            if (!isset($assignment_truth[$check_key]) || $assignment_truth[$check_key] !== (int)$row['staff_id']) {
+                continue;
+            }
+
             $title = ($row['patient_name'] ?: 'Athlete') . ' – ' . ($row['service_type'] ?: 'Session') . ' (' . ($row['specialist_name'] ?: '') . ')';
             $color = '#2563eb';
             if ($row['status'] === 'Completed') $color = '#4b5563';
@@ -252,8 +272,8 @@ if ($use_session_allocations) {
         }
     }
     $sa_sql = "SELECT sa.id AS allocation_id, sa.registration_id, sa.staff_id, 
-                     COALESCE(r.appointment_date, sa.scheduled_date) AS scheduled_date, 
-                     COALESCE(r.appointment_time, sa.scheduled_time) AS scheduled_time, 
+                     sa.scheduled_date, 
+                     sa.scheduled_time, 
                      sa.status,
                      r.full_name AS patient_name, s.full_name AS specialist_name
               FROM session_allocations sa
@@ -281,6 +301,14 @@ if ($use_session_allocations) {
             } else {
                 $time = '09:00:00';
             }
+
+            // STRICT FILTER: If there is no matching request or a different specialist assigned, skip
+            $check_time = substr($time, 0, 5);
+            $check_key = (int)$row['registration_id'] . '|' . $date . '|' . $check_time;
+            if (!isset($assignment_truth[$check_key]) || $assignment_truth[$check_key] !== (int)$row['staff_id']) {
+                continue;
+            }
+
             $start = $date . 'T' . $time;
             $end = date('Y-m-d\TH:i:s', strtotime($start . ' +45 minutes'));
             $title = ($row['patient_name'] ?: 'Athlete') . ' – Allotted (' . ($row['specialist_name'] ?: '') . ')';
@@ -370,6 +398,14 @@ if ($use_session_allocations) {
                     $secs = (int)$timeRaw;
                     $time = sprintf('%02d:%02d:%02d', (int)floor($secs / 3600), (int)floor(($secs % 3600) / 60), $secs % 60);
                 } else { $time = '09:00:00'; }
+
+                // STRICT FILTER: If there is no matching request or a different specialist assigned, skip
+                $check_time = substr($time, 0, 5);
+                $check_key = (int)$row['registration_id'] . '|' . $date . '|' . $check_time;
+                if (!isset($assignment_truth[$check_key]) || $assignment_truth[$check_key] !== (int)$row['staff_id']) {
+                    continue;
+                }
+
                 $start = $date . 'T' . $time;
                 $dedupe_key = (int) $row['registration_id'] . '|' . $date . '|' . substr($time, 0, 5);
                 if (isset($allotted_seen_keys[$dedupe_key])) {
@@ -628,8 +664,8 @@ if ($use_session_allocations) {
 // Included after both modern and fallback sources to allow deduplication using seen keys.
 $tbl_ar = $conn->query("SHOW TABLES LIKE 'appointment_requests'");
 if ($tbl_ar && $tbl_ar->num_rows > 0) {
-    // Include pending, assigned, auto_assigned.
-    $ar_where = ["ar.status IN ('pending', 'assigned', 'auto_assigned')"];
+    // Include pending, assigned, auto_assigned, booked.
+    $ar_where = ["ar.status IN ('pending', 'assigned', 'auto_assigned', 'booked')"];
     $ar_params = [];
     $ar_types = '';
 
