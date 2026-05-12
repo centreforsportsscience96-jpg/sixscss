@@ -195,13 +195,24 @@ $mime = 'application/octet-stream';
 if ($ext === 'pdf') {
     $mime = 'application/pdf';
 } elseif (in_array($ext, ['png', 'jpg', 'jpeg', 'gif', 'webp'], true)) {
-    $mime = match ($ext) {
-        'png' => 'image/png',
-        'jpg', 'jpeg' => 'image/jpeg',
-        'gif' => 'image/gif',
-        'webp' => 'image/webp',
-        default => 'application/octet-stream',
-    };
+    switch ($ext) {
+        case 'png':
+            $mime = 'image/png';
+            break;
+        case 'jpg':
+        case 'jpeg':
+            $mime = 'image/jpeg';
+            break;
+        case 'gif':
+            $mime = 'image/gif';
+            break;
+        case 'webp':
+            $mime = 'image/webp';
+            break;
+        default:
+            $mime = 'application/octet-stream';
+            break;
+    }
 } elseif ($ext === 'txt') {
     $mime = 'text/plain; charset=utf-8';
 }
