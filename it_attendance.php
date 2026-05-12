@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/includes/session_init.php';
+date_default_timezone_set('Asia/Kolkata');
 rbac_require_it_console_access();
 require_once __DIR__ . '/includes/leave_policy_settings.php';
 require_once __DIR__ . '/includes/national_holidays.php';
@@ -12,6 +13,7 @@ $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) {
     die("Database connection failed.");
 }
+$conn->query("SET time_zone = '+05:30'");
 
 $currentHolidayYear = (int)date('Y');
 national_holidays_seed_year($conn, $currentHolidayYear);
@@ -269,6 +271,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $error_msg = 'Could not save leave policy.';
             }
         }
+    } elseif (isset($_POST['reset_el_accrual_user'])) {
+        $uid = (int)($_POST['reset_el_user_id'] ?? 0);
+        if ($uid <= 0) {
+            $error_msg = 'Select a user to reset earned leave accrual.';
+        } else {
+            $roleStmt = $conn->prepare("SELECT role FROM users WHERE id = ? AND role IN ('Admin', 'Frontdesk', 'Specialist', 'Department Head', 'Centre Head', 'IT Support', 'Super Admin') LIMIT 1");
+            $roleOk = false;
+            $roleVal = '';
+            if ($roleStmt) {
+                $roleStmt->bind_param('i', $uid);
+                $roleStmt->execute();
+                $roleRes = $roleStmt->get_result();
+                if ($roleRes && ($rr = $roleRes->fetch_assoc())) {
+                    $roleOk = true;
+                    $roleVal = (string)($rr['role'] ?? '');
+                }
+                $roleStmt->close();
+            }
+            if (!$roleOk) {
+                $error_msg = 'Invalid user for EL accrual reset.';
+            } elseif (leave_policy_reset_user_el_accrual($conn, $uid)) {
+                $policy_for_sync = leave_policy_get_settings($conn);
+                leave_policy_sync_earned_leave_balance($conn, $uid, $roleVal, $policy_for_sync);
+                $success_msg = 'Earned leave accrual was reset for the selected user. Their EL balance now follows attendance from today within the current leave year (1 Apr–31 Mar), with no carry-forward from the previous leave year.';
+            } else {
+                $error_msg = 'Could not reset earned leave accrual.';
+            }
+        }
     } elseif (isset($_POST['add_rule'])) {
         $rule_name = trim($_POST['rule_name'] ?? '');
         $rule_description = trim($_POST['rule_description'] ?? '');
@@ -336,6 +366,15 @@ if ($res && $res->num_rows > 0) {
 }
 
 $leave_policy = leave_policy_get_settings($conn);
+$leave_year_bounds = leave_policy_leave_year_bounds(date('Y-m-d'));
+$leave_year_label = date('j M Y', strtotime($leave_year_bounds['cycle_start'])) . ' – ' . date('j M Y', strtotime($leave_year_bounds['cycle_end']));
+$el_reset_staff_options = [];
+$stElStaff = $conn->query("SELECT u.id, COALESCE(up.full_name, u.full_name, u.username) AS staff_name, u.role FROM users u LEFT JOIN user_profiles up ON up.user_id = u.id WHERE u.role IN ('Admin', 'Frontdesk', 'Specialist', 'Department Head', 'Centre Head', 'IT Support', 'Super Admin') ORDER BY staff_name ASC");
+if ($stElStaff) {
+    while ($er = $stElStaff->fetch_assoc()) {
+        $el_reset_staff_options[] = $er;
+    }
+}
 $policy_heading = (string)($leave_policy['policy_heading'] ?? 'CSSB Consultant Leave Policy');
 $policy_description = (string)($leave_policy['policy_description'] ?? 'Annual entitlement is 12 days, earned gradually at 1 day for every 20 working days. SL 8 days/year (medical certificate mandatory); otherwise UPL.');
 $annual_entitlement_days = (float)($leave_policy['annual_entitlement_days'] ?? ($leave_policy['earned_leave_days'] ?? 12));
@@ -482,7 +521,7 @@ $conn->close();
                 <div class="p-6 border-b border-slate-100 flex flex-wrap justify-between items-center gap-4">
                     <div>
                         <h2 class="text-lg font-black text-slate-800">Leave policies</h2>
-                        <p class="text-slate-500 text-sm">Edit the leave policy text and thresholds used by IT Support and other leave forms.</p>
+                        <p class="text-slate-500 text-sm">Edit the leave policy text and thresholds used by IT Support and other leave forms. Accrual, carry-forward, EL/RH usage, and sick/casual (SL) quotas use the leave year <strong class="text-slate-700"><?php echo htmlspecialchars($leave_year_label); ?></strong> (1 Apr–31 Mar).</p>
                     </div>
                 </div>
                 <div class="p-6 grid grid-cols-1 lg:grid-cols-2 gap-8">
@@ -578,6 +617,24 @@ $conn->close();
                             <p class="text-slate-500"><strong>Restricted Holidays:</strong> <?php echo htmlspecialchars($restricted_holidays_note); ?></p>
                             <p class="text-slate-500"><?php echo htmlspecialchars($unscheduled_note); ?></p>
                         </div>
+                    </div>
+
+                    <div class="lg:col-span-2 border-t border-slate-100 pt-6 mt-2">
+                        <h3 class="text-sm font-black text-slate-800 mb-2">Reset earned leave (EL) for a user</h3>
+                        <p class="text-slate-500 text-sm mb-4">Use this when you need to clear someone's EL accrual for the <strong class="text-slate-700">current leave year</strong>: attendance before today in this cycle no longer counts toward earned days, carry-forward from the previous leave year is ignored, and their EL balance is recalculated. Pending or approved EL in this cycle still reduces the balance. This does not delete leave applications.</p>
+                        <form method="post" class="flex flex-wrap items-end gap-3" onsubmit="return confirm('Reset EL accrual for this user for the current leave year?');">
+                            <input type="hidden" name="reset_el_accrual_user" value="1">
+                            <div class="min-w-[220px] flex-1">
+                                <label class="block text-slate-600 text-xs font-semibold mb-1">User</label>
+                                <select name="reset_el_user_id" required class="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+                                    <option value="">Select user...</option>
+                                    <?php foreach ($el_reset_staff_options as $eso): ?>
+                                        <option value="<?php echo (int)$eso['id']; ?>"><?php echo htmlspecialchars((string)($eso['staff_name'] ?? '') . ' — ' . (string)($eso['role'] ?? '')); ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                            <button type="submit" class="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-sm font-semibold transition shadow-sm shrink-0">Reset EL accrual</button>
+                        </form>
                     </div>
                 </div>
             </div>
