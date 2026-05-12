@@ -398,6 +398,7 @@ $group_sessions = $conn->query("
         gs.assigned_staff_id,
         st.full_name AS specialist_name,
         COUNT(gsm.registration_id) AS athlete_count,
+        GROUP_CONCAT(DISTINCT gsm.registration_id ORDER BY gsm.registration_id SEPARATOR ',') AS athlete_ids,
         GROUP_CONCAT(DISTINCT r.full_name ORDER BY r.full_name SEPARATOR ', ') AS athlete_names
     FROM group_sessions gs
     LEFT JOIN group_session_members gsm ON gsm.group_session_id = gs.id
@@ -1074,6 +1075,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                     $gs_name = (string) ($gs['group_name'] ?? '');
                                     $gs_date = (string) ($gs['scheduled_date'] ?? '');
                                     $athlete_names = (string) ($gs['athlete_names'] ?? '');
+                                    $athlete_ids = (string) ($gs['athlete_ids'] ?? '');
                                     $athlete_count = (int) ($gs['athlete_count'] ?? 0);
                                     $spec_name = (string) ($gs['specialist_name'] ?? '');
                                     if (mb_strlen($athlete_names) > 90)
@@ -1094,6 +1096,13 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                                 </p>
                                             </div>
                                             <div class="w-full md:w-auto">
+                                                <div class="flex flex-wrap gap-2 justify-start md:justify-end mb-2">
+                                                    <button type="button"
+                                                        onclick='openGroupBookAgainModal(<?php echo json_encode($gs_name); ?>, <?php echo json_encode($athlete_ids); ?>, <?php echo json_encode($spec_name ?: ''); ?>)'
+                                                        class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-semibold transition text-sm">
+                                                        Book Again
+                                                    </button>
+                                                </div>
                                                 <?php if (!empty($gs['assigned_staff_id'])): ?>
                                                     <div
                                                         class="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 text-sm font-semibold">
@@ -1823,6 +1832,21 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                         modal.classList.remove('hidden');
                     }
 
+                    function openGroupSessionsModalPrefill(groupName, athleteIdsCsv) {
+                        openGroupSessionsModal();
+                        var nameEl = document.getElementById('groupSessionName');
+                        if (nameEl) nameEl.value = String(groupName || '').trim();
+                        var ids = String(athleteIdsCsv || '')
+                            .split(',')
+                            .map(function (x) { return String(x || '').trim(); })
+                            .filter(function (x) { return x !== ''; });
+                        if (!ids.length) return;
+                        var checks = document.querySelectorAll('#groupAthletesList input[type="checkbox"]');
+                        checks.forEach(function (c) {
+                            c.checked = ids.indexOf(String(c.value)) !== -1;
+                        });
+                    }
+
                     function closeGroupSessionsModal() {
                         var modal = document.getElementById('groupSessionsModal');
                         if (modal) modal.classList.add('hidden');
@@ -1896,14 +1920,42 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                             return;
                         }
 
-                        var fd = new FormData();
-                        fd.append('group_session_id', groupSessionId);
-                        fd.append('staff_id', staff_id);
+                        function doAssign(overwrite) {
+                            var fd = new FormData();
+                            fd.append('group_session_id', groupSessionId);
+                            fd.append('staff_id', staff_id);
+                            if (overwrite) fd.append('overwrite_existing', '1');
+                            return fetch('assign_group_session.php', { method: 'POST', body: fd, credentials: 'same-origin' });
+                        }
 
-                        fetch('assign_group_session.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                        doAssign(false)
                             .then(function (r) { return r.json(); })
                             .then(function (data) {
                                 if (!data || !data.ok) {
+                                    if (data && data.code === 'MEMBER_ALREADY_SCHEDULED' && Array.isArray(data.conflicts) && data.conflicts.length) {
+                                        var lines = data.conflicts.slice(0, 12).map(function (c) {
+                                            var nm = (c.full_name || ('Registration #' + c.registration_id));
+                                            var when = (c.appointment_date || '') + ' ' + (c.appointment_time || '');
+                                            return '- ' + nm + ' (' + when.trim() + ')';
+                                        });
+                                        var extra = data.conflicts.length > 12 ? ('\n...and ' + (data.conflicts.length - 12) + ' more') : '';
+                                        var msg = 'Some athletes already have an active slot:\n\n' + lines.join('\n') + extra + '\n\nDo you want to OVERWRITE their existing slot(s) and book this group again?';
+                                        if (confirm(msg)) {
+                                            doAssign(true)
+                                                .then(function (r2) { return r2.json(); })
+                                                .then(function (d2) {
+                                                    if (!d2 || !d2.ok) {
+                                                        alert((d2 && d2.message) ? d2.message : 'Could not assign group.');
+                                                        return;
+                                                    }
+                                                    window.location.reload();
+                                                })
+                                                .catch(function () {
+                                                    alert('Request failed while assigning group.');
+                                                });
+                                        }
+                                        return;
+                                    }
                                     alert((data && data.message) ? data.message : 'Could not assign group.');
                                     return;
                                 }
@@ -2636,6 +2688,9 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                     var bookAgainStaffId = 0;
                     var bookAgainBookedTimes = [];
                     var bookAgainSpecialistRequestId = 0;
+                    var bookAgainBulkRegIds = [];
+                    var bookAgainBulkGroupName = '';
+                    var bookAgainIsBulk = false;
 
                     function getBookAgainDepartmentId() {
                         var deptEl = document.getElementById('bookAgainDepartment');
@@ -2826,6 +2881,9 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
 
                     function openBookAgainModal(regId, regName, defaultDepartment, assignedStaffId, assignedStaffName) {
                         bookAgainRegId = parseInt(regId, 10) || 0;
+                        bookAgainBulkRegIds = [];
+                        bookAgainBulkGroupName = '';
+                        bookAgainIsBulk = false;
                         bookAgainStaffId = 0;
                         document.getElementById('bookAgainRegName').textContent = regName || ('Registration #' + regId);
                         var deptEl = document.getElementById('bookAgainDepartment');
@@ -2882,9 +2940,63 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                         }
                         document.getElementById('bookAgainModal').classList.remove('hidden');
                     }
+
+                    function openGroupBookAgainModal(groupName, athleteIdsCsv, preferredSpecialistName) {
+                        // Reuse the same modal/slot logic as Walk-ins Book Again.
+                        bookAgainRegId = 0;
+                        bookAgainBulkGroupName = String(groupName || '').trim();
+                        bookAgainBulkRegIds = String(athleteIdsCsv || '')
+                            .split(',')
+                            .map(function (x) { return parseInt(String(x || '').trim(), 10) || 0; })
+                            .filter(function (x) { return x > 0; });
+                        bookAgainIsBulk = bookAgainBulkRegIds.length > 0;
+
+                        bookAgainStaffId = 0;
+                        var label = bookAgainBulkGroupName !== '' ? ('Group: ' + bookAgainBulkGroupName) : 'Group booking';
+                        if (bookAgainBulkRegIds.length) label += ' (' + bookAgainBulkRegIds.length + ' athletes)';
+                        document.getElementById('bookAgainRegName').textContent = label;
+
+                        // Reset UI state similarly to openBookAgainModal
+                        var deptEl = document.getElementById('bookAgainDepartment');
+                        var dateEl = document.getElementById('bookAgainDate');
+                        var slotsEl = document.getElementById('bookAgainSlots');
+                        var noneEl = document.getElementById('bookAgainSlotsNone');
+                        var btn = document.getElementById('bookAgainBtn');
+                        var today = new Date().toISOString().slice(0, 10);
+                        if (dateEl) {
+                            dateEl.min = today;
+                            dateEl.value = today;
+                        }
+                        if (slotsEl) slotsEl.innerHTML = '';
+                        if (noneEl) noneEl.classList.add('hidden');
+                        var statusEl = document.getElementById('bookAgainSpecialistStatus');
+                        if (statusEl) statusEl.classList.add('hidden');
+                        var altSection = document.getElementById('bookAgainAltSection');
+                        if (altSection) altSection.classList.add('hidden');
+                        var altSelect = document.getElementById('bookAgainAltSpecialist');
+                        if (altSelect) altSelect.innerHTML = '<option value="">— Choose specialist —</option>';
+                        bookAgainBookedTimes = [];
+                        var bu = document.getElementById('bookAgainUnlock');
+                        if (bu) bu.checked = false;
+                        var timeInput = document.getElementById('bookAgainTime');
+                        if (timeInput) timeInput.value = '';
+                        if (btn) btn.disabled = true;
+
+                        // Try to preselect department based on preferred specialist name if possible (best effort)
+                        if (deptEl && deptEl.value === '') {
+                            // Keep blank; user picks department.
+                        }
+
+                        // Load specialists list for selected dept/date, then user picks one.
+                        loadBookAgainSpecialists(0, String(preferredSpecialistName || '').trim());
+                        document.getElementById('bookAgainModal').classList.remove('hidden');
+                    }
                     function closeBookAgainModal() {
                         document.getElementById('bookAgainModal').classList.add('hidden');
                         bookAgainRegId = 0;
+                        bookAgainBulkRegIds = [];
+                        bookAgainBulkGroupName = '';
+                        bookAgainIsBulk = false;
                         setBookAgainSelectedSpecialist(0, '');
                         if (document.getElementById('bookAgainDepartment')) document.getElementById('bookAgainDepartment').value = '';
                         resetBookAgainSlotState();
@@ -2960,22 +3072,71 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                         var date = document.getElementById('bookAgainDate').value;
                         var timeInput = document.getElementById('bookAgainTime');
                         var time = timeInput ? timeInput.value : '';
-                        if (!dept || !date || !time || bookAgainRegId <= 0 || bookAgainStaffId <= 0) {
+                        if (!dept || !date || !time || bookAgainStaffId <= 0) {
                             alert('Please select department, date, and a time slot. HOD-assigned specialist is required.');
                             return;
                         }
-                        var fd = new FormData();
-                        fd.append('registration_id', String(bookAgainRegId));
-                        fd.append('staff_id', String(bookAgainStaffId));
-                        fd.append('department_id', String(getBookAgainDepartmentId()));
-                        fd.append('department', dept);
-                        fd.append('appointment_date', date);
-                        fd.append('appointment_time', time);
+
                         var unlock = document.getElementById('bookAgainUnlock') && document.getElementById('bookAgainUnlock').checked;
-                        if (unlock) {
-                            fd.append('override_same_day_deadline', '1');
-                            fd.append('override_booking_lead_time', '1');
+
+                        function buildFd(regId) {
+                            var fd = new FormData();
+                            fd.append('registration_id', String(regId));
+                            fd.append('staff_id', String(bookAgainStaffId));
+                            fd.append('department_id', String(getBookAgainDepartmentId()));
+                            fd.append('department', dept);
+                            fd.append('appointment_date', date);
+                            fd.append('appointment_time', time);
+                            if (unlock) {
+                                fd.append('override_same_day_deadline', '1');
+                                fd.append('override_booking_lead_time', '1');
+                            }
+                            // Mark as explicit group booking so backend can safely allow same-slot multi-booking.
+                            if (bookAgainIsBulk) {
+                                fd.append('allow_group_double_booking', '1');
+                                if (bookAgainBulkGroupName) fd.append('group_name', bookAgainBulkGroupName);
+                            }
+                            return fd;
                         }
+
+                        // Bulk booking: book all athletes in the group into same slot.
+                        if (bookAgainIsBulk && Array.isArray(bookAgainBulkRegIds) && bookAgainBulkRegIds.length > 0) {
+                            var btn = document.getElementById('bookAgainBtn');
+                            if (btn) btn.disabled = true;
+
+                            var promises = bookAgainBulkRegIds.map(function (rid) {
+                                return fetch('book_appointment.php', { method: 'POST', body: buildFd(rid), credentials: 'same-origin' })
+                                    .then(function (r) { return r.json(); })
+                                    .then(function (data) {
+                                        return { rid: rid, ok: !!(data && data.ok), message: (data && data.message) ? data.message : '' };
+                                    })
+                                    .catch(function () { return { rid: rid, ok: false, message: 'Request failed' }; });
+                            });
+
+                            Promise.all(promises).then(function (results) {
+                                var failed = results.filter(function (x) { return !x.ok; });
+                                if (failed.length === 0) {
+                                    alert('Group booked successfully (' + results.length + ' athletes).');
+                                    closeBookAgainModal();
+                                    window.location.reload();
+                                    return;
+                                }
+                                var lines = failed.slice(0, 8).map(function (f) {
+                                    return 'Registration #' + f.rid + ': ' + (f.message || 'Booking failed');
+                                });
+                                var more = failed.length > 8 ? ('\n...and ' + (failed.length - 8) + ' more') : '';
+                                alert('Some bookings failed:\n\n' + lines.join('\n') + more);
+                                if (btn) btn.disabled = false;
+                            });
+                            return;
+                        }
+
+                        if (bookAgainRegId <= 0) {
+                            alert('No athlete selected for booking.');
+                            return;
+                        }
+
+                        var fd = buildFd(bookAgainRegId);
                         fetch('book_appointment.php', { method: 'POST', body: fd, credentials: 'same-origin' })
                             .then(function (r) { return r.json(); })
                             .then(function (data) {

@@ -23,6 +23,9 @@ $requested_department_id = (int) ($_POST['department_id'] ?? 0);
 $appointment_date = trim($_POST['appointment_date'] ?? '');
 $appointment_time = trim($_POST['appointment_time'] ?? '');
 $is_express_booking = (string)($_POST['express_booking'] ?? '') === '1';
+$allow_group_double_booking = (string)($_POST['allow_group_double_booking'] ?? '') === '1';
+$group_session_id = (int)($_POST['group_session_id'] ?? 0);
+$group_name = trim((string)($_POST['group_name'] ?? ''));
 $session_role = strtolower(trim((string)($_SESSION['role'] ?? '')));
 $can_express_bypass_package = $is_express_booking && in_array($session_role, ['frontdesk', 'front desk', 'admin', 'super admin', 'super user', 'director', 'it support', 'centre head'], true);
 if ($registration_id <= 0 || $staff_id <= 0 || $appointment_date === '' || $appointment_time === '') {
@@ -106,8 +109,19 @@ $override_same_day_deadline = (
 );
 $override_lead = $override_same_day_deadline;
 $session_role_norm = strtolower(trim((string)($_SESSION['role'] ?? '')));
-$privileged_roles = ['frontdesk', 'front desk', 'admin', 'super admin', 'super user', 'director', 'it support', 'centre head', 'department head', 'specialist'];
+$privileged_roles = ['frontdesk', 'front desk', 'admin', 'super admin', 'super user', 'director', 'it support', 'centre head', 'department head', 'specialist', 'admin/frontdesk', 'admin / frontdesk', 'admin/front desk', 'admin / front desk'];
 $is_privileged_role = in_array($session_role_norm, $privileged_roles, true);
+if (!$is_privileged_role) {
+    // Be resilient to formatting like "Admin / Front Desk", "Admin/Frontdesk", etc.
+    $role_compact = preg_replace('/\s+/', '', $session_role_norm);
+    if ($role_compact !== null) {
+        $is_privileged_role = (
+            strpos($role_compact, 'frontdesk') !== false
+            || (strpos($role_compact, 'front') !== false && strpos($role_compact, 'desk') !== false)
+            || (strpos($role_compact, 'admin') !== false && strpos($role_compact, 'front') !== false)
+        );
+    }
+}
 $is_hod = scheduling_user_is_department_hod($conn, $booking_user_id);
 $hod_ok = $is_privileged_role || $is_hod || rbac_has_centre_head_dashboard();
 
@@ -207,26 +221,30 @@ if (in_array($session_role_norm, ['athlete', 'visitor'], true)) {
 }
 
 // Slot lock: no double-booking for the same specialist date + time.
-$conflictStmt = $conn->prepare("
-    SELECT id
-    FROM registrations
-    WHERE id <> ?
-      AND allotted_staff_id = ?
-      AND appointment_date = ?
-      AND COALESCE(appointment_status,'') IN ('Allotted','Extended')
-      AND (appointment_time = ? OR TIME(appointment_time) = TIME(?))
-    LIMIT 1
-");
-if ($conflictStmt) {
-    $conflictStmt->bind_param("iisss", $registration_id, $staff_id, $appointment_date, $appointment_time, $appointment_time);
-    $conflictStmt->execute();
-    $conflictRow = $conflictStmt->get_result()->fetch_assoc();
-    $conflictStmt->close();
+// Exception: explicit group booking can book multiple athletes into the same slot (Frontdesk/Admin only).
+$skip_slot_lock = ($allow_group_double_booking && $hod_ok);
+if (!$skip_slot_lock) {
+    $conflictStmt = $conn->prepare("
+        SELECT id
+        FROM registrations
+        WHERE id <> ?
+          AND allotted_staff_id = ?
+          AND appointment_date = ?
+          AND COALESCE(appointment_status,'') IN ('Allotted','Extended')
+          AND (appointment_time = ? OR TIME(appointment_time) = TIME(?))
+        LIMIT 1
+    ");
+    if ($conflictStmt) {
+        $conflictStmt->bind_param("iisss", $registration_id, $staff_id, $appointment_date, $appointment_time, $appointment_time);
+        $conflictStmt->execute();
+        $conflictRow = $conflictStmt->get_result()->fetch_assoc();
+        $conflictStmt->close();
 
-    if ($conflictRow) {
-        $conn->close();
-        echo json_encode(['ok' => false, 'message' => 'Selected time slot is already booked for this specialist.']);
-        exit;
+        if ($conflictRow) {
+            $conn->close();
+            echo json_encode(['ok' => false, 'message' => 'Selected time slot is already booked for this specialist.']);
+            exit;
+        }
     }
 }
 
@@ -320,7 +338,9 @@ if ($apt_tbl && $apt_tbl->num_rows > 0) {
     }
 }
 
-if (!$overlap_found) {
+// For explicit group bookings, allow multiple athletes in same slot.
+// Still keep hard overlap checks against real appointments and extensions.
+if (!$overlap_found && !($allow_group_double_booking && $hod_ok)) {
     $req_tbl = $conn->query("SHOW TABLES LIKE 'appointment_requests'");
     if ($req_tbl && $req_tbl->num_rows > 0) {
         $req_stmt = $conn->prepare("SELECT slot_start_time, slot_end_time, COALESCE(status,'') AS status FROM appointment_requests WHERE assigned_staff_id = ? AND requested_date = ? AND COALESCE(status,'') NOT IN ('cancelled','rejected')");
@@ -342,7 +362,7 @@ if (!$overlap_found) {
     }
 }
 
-if (!$overlap_found) {
+if (!$overlap_found && !($allow_group_double_booking && $hod_ok)) {
     $sa_tbl = $conn->query("SHOW TABLES LIKE 'session_allocations'");
     if ($sa_tbl && $sa_tbl->num_rows > 0) {
         $sa_stmt = $conn->prepare("SELECT session_type, scheduled_time FROM session_allocations WHERE staff_id = ? AND scheduled_date = ? AND LOWER(COALESCE(status,'')) != 'cancelled'");
@@ -485,8 +505,23 @@ try {
         exit;
     }
     $stmt->bind_param("issii", $staff_id, $appointment_date, $appointment_time, $dept_id, $registration_id);
-    $done = $stmt->execute() && $stmt->affected_rows > 0;
+    $exec_ok = $stmt->execute();
+    $affected = $stmt->affected_rows;
     $stmt->close();
+
+    // MySQL may return affected_rows=0 when values are unchanged; treat that as success if the row exists.
+    $row_exists = false;
+    if ($exec_ok && $affected === 0) {
+        $chk = $conn->prepare("SELECT 1 FROM registrations WHERE id = ? LIMIT 1");
+        if ($chk) {
+            $chk->bind_param("i", $registration_id);
+            $chk->execute();
+            $row_exists = $chk->get_result()->num_rows > 0;
+            $chk->close();
+        }
+    }
+
+    $done = $exec_ok && ($affected > 0 || $row_exists);
     if (!$done) {
         $conn->rollback();
         $conn->close();
@@ -531,11 +566,55 @@ try {
         INDEX idx_scheduled (scheduled_date, scheduled_time)
     )");
     dept_session_ensure_session_allocations_department_column($conn);
-    $ins = $conn->prepare("INSERT INTO session_allocations (registration_id, staff_id, department_id, session_type, scheduled_date, scheduled_time, status) VALUES (?, ?, ?, 'regular', ?, ?, 'scheduled')");
-    if ($ins) {
-        $ins->bind_param("iiiss", $registration_id, $staff_id, $dept_id, $appointment_date, $appointment_time);
-        $ins->execute();
-        $ins->close();
+    // Optional group metadata columns (if present / used by group sessions).
+    $colsRes = $conn->query("SHOW COLUMNS FROM session_allocations");
+    $existingCols = [];
+    if ($colsRes) {
+        while ($c = $colsRes->fetch_assoc()) {
+            $existingCols[] = $c['Field'];
+        }
+    }
+    if (!in_array('group_session_id', $existingCols, true)) {
+        // Only add when used to avoid schema churn.
+        if ($allow_group_double_booking || $group_session_id > 0 || $group_name !== '') {
+            $conn->query("ALTER TABLE session_allocations ADD COLUMN group_session_id INT NULL DEFAULT NULL");
+        }
+    }
+    if (!in_array('group_name', $existingCols, true)) {
+        if ($allow_group_double_booking || $group_session_id > 0 || $group_name !== '') {
+            $conn->query("ALTER TABLE session_allocations ADD COLUMN group_name VARCHAR(160) NULL DEFAULT NULL");
+        }
+    }
+
+    $has_group_cols = in_array('group_session_id', $existingCols, true) || in_array('group_name', $existingCols, true);
+    if (!$has_group_cols && ($allow_group_double_booking || $group_session_id > 0 || $group_name !== '')) {
+        // Re-scan after possible ALTERs
+        $colsRes2 = $conn->query("SHOW COLUMNS FROM session_allocations");
+        $existingCols = [];
+        if ($colsRes2) {
+            while ($c = $colsRes2->fetch_assoc()) {
+                $existingCols[] = $c['Field'];
+            }
+        }
+        $has_group_cols = in_array('group_session_id', $existingCols, true) || in_array('group_name', $existingCols, true);
+    }
+
+    if ($has_group_cols) {
+        $gid = ($group_session_id > 0) ? $group_session_id : null;
+        $gname = ($group_name !== '') ? $group_name : null;
+        $ins = $conn->prepare("INSERT INTO session_allocations (registration_id, staff_id, department_id, session_type, scheduled_date, scheduled_time, status, group_session_id, group_name) VALUES (?, ?, ?, 'regular', ?, ?, 'scheduled', ?, ?)");
+        if ($ins) {
+            $ins->bind_param("iiissis", $registration_id, $staff_id, $dept_id, $appointment_date, $appointment_time, $gid, $gname);
+            $ins->execute();
+            $ins->close();
+        }
+    } else {
+        $ins = $conn->prepare("INSERT INTO session_allocations (registration_id, staff_id, department_id, session_type, scheduled_date, scheduled_time, status) VALUES (?, ?, ?, 'regular', ?, ?, 'scheduled')");
+        if ($ins) {
+            $ins->bind_param("iiiss", $registration_id, $staff_id, $dept_id, $appointment_date, $appointment_time);
+            $ins->execute();
+            $ins->close();
+        }
     }
 
     
