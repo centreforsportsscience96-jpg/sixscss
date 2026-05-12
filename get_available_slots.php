@@ -52,6 +52,14 @@ if (consultant_leave_is_staff_blocked_on_date($conn, $staff_id, $date)) {
 $booked_times = [];
 $esc_date = $conn->real_escape_string($date);
 
+$session_mins = 30;
+if ($department !== '') {
+    $derived_duration = scheduling_default_duration_for_service($conn, $department);
+    if ($derived_duration !== null && $derived_duration > 0) {
+        $session_mins = (int) $derived_duration;
+    }
+}
+
 // 1. Check registrations table (Legacy Allotted)
 $has_reg_date = $conn->query("SHOW COLUMNS FROM registrations LIKE 'appointment_date'")->num_rows > 0;
 $has_reg_time = $conn->query("SHOW COLUMNS FROM registrations LIKE 'appointment_time'")->num_rows > 0;
@@ -60,8 +68,15 @@ if ($has_reg_date && $has_reg_time) {
     if ($r)
         while ($row = $r->fetch_assoc()) {
             $bt = (string) $row['appointment_time'];
-            if ($bt !== '')
-                $booked_times[] = substr($bt, 0, 5);
+            if ($bt !== '') {
+                $start_ts = strtotime($date . ' ' . $bt);
+                $end_ts = $start_ts + ($session_mins * 60);
+                for ($t = $start_ts; $t < $end_ts; $t += 60) {
+                    if (date('Y-m-d', $t) === $date) {
+                        $booked_times[] = date('H:i', $t);
+                    }
+                }
+            }
         }
 }
 
@@ -81,17 +96,41 @@ if ($apt_tbl && $apt_tbl->num_rows > 0) {
         }
 }
 
+// 2b. Check appointment_requests table (Direct/HOD booking windows)
+$req_tbl = $conn->query("SHOW TABLES LIKE 'appointment_requests'");
+if ($req_tbl && $req_tbl->num_rows > 0) {
+    $r = $conn->query("SELECT slot_start_time, slot_end_time FROM appointment_requests WHERE assigned_staff_id = $staff_id AND requested_date = '$esc_date' AND COALESCE(status,'') NOT IN ('cancelled','rejected')");
+    if ($r)
+        while ($row = $r->fetch_assoc()) {
+            $start_ts = strtotime($date . ' ' . (string) $row['slot_start_time']);
+            $end_ts = strtotime($date . ' ' . (string) $row['slot_end_time']);
+            if ($start_ts && $end_ts && $end_ts > $start_ts) {
+                for ($t = $start_ts; $t < $end_ts; $t += 60) {
+                    if (date('Y-m-d', $t) === $date)
+                        $booked_times[] = date('H:i', $t);
+                }
+            }
+        }
+}
+
 // 3. Check session_allocations table (HOD Allotted Sessions)
 $sa_tbl = $conn->query("SHOW TABLES LIKE 'session_allocations'");
 if ($sa_tbl && $sa_tbl->num_rows > 0) {
-    $r = $conn->query("SELECT scheduled_time FROM session_allocations WHERE staff_id = $staff_id AND scheduled_date = '$esc_date' AND status != 'Cancelled'");
+    $r = $conn->query("SELECT scheduled_time, session_type FROM session_allocations WHERE staff_id = $staff_id AND scheduled_date = '$esc_date' AND status != 'Cancelled'");
     if ($r)
         while ($row = $r->fetch_assoc()) {
             $st = (string) $row['scheduled_time'];
             if ($st !== '') {
                 $h = substr($st, 0, 2);
                 $m = substr($st, 3, 2);
-                $booked_times[] = "$h:$m";
+                $start_ts = strtotime($date . ' ' . $h . ':' . $m . ':00');
+                $stype = strtolower(trim((string)($row['session_type'] ?? 'regular')));
+                $mins = $stype === 'counselling' ? 30 : 45;
+                $end_ts = $start_ts + ($mins * 60);
+                for ($t = $start_ts; $t < $end_ts; $t += 60) {
+                    if (date('Y-m-d', $t) === $date)
+                        $booked_times[] = date('H:i', $t);
+                }
             }
         }
 }
@@ -175,14 +214,6 @@ $allow_override = (
 $today = date('Y-m-d');
 $is_today = ($date === $today);
 $now_hm = $is_today ? date('H:i', strtotime('+15 minutes')) : null;
-
-$session_mins = 30;
-if ($department !== '') {
-    $derived_duration = scheduling_default_duration_for_service($conn, $department);
-    if ($derived_duration !== null && $derived_duration > 0) {
-        $session_mins = (int) $derived_duration;
-    }
-}
 
 if ($is_today) {
     // Strict In-Office check for same-day bookings

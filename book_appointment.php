@@ -300,6 +300,106 @@ if ($derived_dur !== null && $derived_dur > 0) {
 }
 $end_time_ts = $scheduled_ts + ($duration_mins * 60);
 $appointment_end_time = date('H:i:s', $end_time_ts);
+$slot_start_dt = $appointment_date . ' ' . $appointment_time;
+$slot_end_dt = date('Y-m-d H:i:s', $end_time_ts);
+
+$overlap_found = false;
+$overlap_message = '';
+
+$apt_tbl = $conn->query("SHOW TABLES LIKE 'appointments'");
+if ($apt_tbl && $apt_tbl->num_rows > 0) {
+    $apt_stmt = $conn->prepare("SELECT id FROM appointments WHERE staff_id = ? AND status != 'Cancelled' AND start_time < ? AND end_time > ? LIMIT 1");
+    if ($apt_stmt) {
+        $apt_stmt->bind_param('iss', $staff_id, $slot_end_dt, $slot_start_dt);
+        $apt_stmt->execute();
+        if ($apt_stmt->get_result()->num_rows > 0) {
+            $overlap_found = true;
+            $overlap_message = 'Selected specialist already has an appointment in this time slot.';
+        }
+        $apt_stmt->close();
+    }
+}
+
+if (!$overlap_found) {
+    $req_tbl = $conn->query("SHOW TABLES LIKE 'appointment_requests'");
+    if ($req_tbl && $req_tbl->num_rows > 0) {
+        $req_stmt = $conn->prepare("SELECT slot_start_time, slot_end_time, COALESCE(status,'') AS status FROM appointment_requests WHERE assigned_staff_id = ? AND requested_date = ? AND COALESCE(status,'') NOT IN ('cancelled','rejected')");
+        if ($req_stmt) {
+            $req_stmt->bind_param('is', $staff_id, $appointment_date);
+            $req_stmt->execute();
+            $req_res = $req_stmt->get_result();
+            while ($req_res && $row = $req_res->fetch_assoc()) {
+                $req_start = strtotime($appointment_date . ' ' . (string)$row['slot_start_time']);
+                $req_end = strtotime($appointment_date . ' ' . (string)$row['slot_end_time']);
+                if ($req_start < $end_time_ts && $req_end > $scheduled_ts) {
+                    $overlap_found = true;
+                    $overlap_message = 'Selected specialist already has a booking in this time slot.';
+                    break;
+                }
+            }
+            $req_stmt->close();
+        }
+    }
+}
+
+if (!$overlap_found) {
+    $sa_tbl = $conn->query("SHOW TABLES LIKE 'session_allocations'");
+    if ($sa_tbl && $sa_tbl->num_rows > 0) {
+        $sa_stmt = $conn->prepare("SELECT session_type, scheduled_time FROM session_allocations WHERE staff_id = ? AND scheduled_date = ? AND LOWER(COALESCE(status,'')) != 'cancelled'");
+        if ($sa_stmt) {
+            $sa_stmt->bind_param('is', $staff_id, $appointment_date);
+            $sa_stmt->execute();
+            $sa_res = $sa_stmt->get_result();
+            while ($sa_res && $row = $sa_res->fetch_assoc()) {
+                $time = trim((string)($row['scheduled_time'] ?? ''));
+                if (!preg_match('/^\d{1,2}:\d{2}(:\d{2})?$/', $time)) {
+                    $time = '09:00:00';
+                }
+                if (strlen($time) === 5) {
+                    $time .= ':00';
+                }
+                $sa_start = strtotime($appointment_date . ' ' . $time);
+                $type = strtolower(trim((string)($row['session_type'] ?? 'regular')));
+                $mins = $type === 'counselling' ? 30 : 45;
+                $sa_end = $sa_start + ($mins * 60);
+                if ($sa_start < $end_time_ts && $sa_end > $scheduled_ts) {
+                    $overlap_found = true;
+                    $overlap_message = 'Selected specialist already has a session in this time slot.';
+                    break;
+                }
+            }
+            $sa_stmt->close();
+        }
+    }
+}
+
+if (!$overlap_found) {
+    $ext_tbl = $conn->query("SHOW TABLES LIKE 'session_extensions'");
+    if ($ext_tbl && $ext_tbl->num_rows > 0) {
+        $ext_stmt = $conn->prepare("SELECT extended_start, extended_end FROM session_extensions WHERE staff_id = ? AND active_block = 1 AND COALESCE(extension_status,'pending') IN ('pending','approved') AND DATE(extended_start) = ?");
+        if ($ext_stmt) {
+            $ext_stmt->bind_param('is', $staff_id, $appointment_date);
+            $ext_stmt->execute();
+            $ext_res = $ext_stmt->get_result();
+            while ($ext_res && $row = $ext_res->fetch_assoc()) {
+                $ext_start = strtotime((string)$row['extended_start']);
+                $ext_end = strtotime((string)$row['extended_end']);
+                if ($ext_start < $end_time_ts && $ext_end > $scheduled_ts) {
+                    $overlap_found = true;
+                    $overlap_message = 'Selected specialist is already booked in this time slot.';
+                    break;
+                }
+            }
+            $ext_stmt->close();
+        }
+    }
+}
+
+if ($overlap_found) {
+    $conn->close();
+    echo json_encode(['ok' => false, 'message' => $overlap_message]);
+    exit;
+}
 
 $dept_lower = strtolower($staff_dept);
 $credit_type = null;
