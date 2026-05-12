@@ -217,6 +217,65 @@ if (!function_exists('leave_policy_resolve_attendance_role')) {
     }
 }
 
+/**
+ * Leave policy year: 1 April through 31 March (Indian financial / academic style).
+ * Returns date bounds for the cycle containing $ymd, and the previous cycle.
+ *
+ * @return array{cycle_start:string,cycle_end:string,prev_cycle_start:string,prev_cycle_end:string,april_start_year:int}
+ */
+if (!function_exists('leave_policy_leave_year_bounds')) {
+    function leave_policy_leave_year_bounds(string $ymd): array {
+        $ts = strtotime($ymd);
+        if ($ts === false) {
+            $ts = time();
+        }
+        $m = (int)date('n', $ts);
+        $y = (int)date('Y', $ts);
+        if ($m >= 4) {
+            $startY = $y;
+        } else {
+            $startY = $y - 1;
+        }
+        $cycleStart = sprintf('%04d-04-01', $startY);
+        $cycleEnd = sprintf('%04d-03-31', $startY + 1);
+        $prevStart = sprintf('%04d-04-01', $startY - 1);
+        $prevEnd = sprintf('%04d-03-31', $startY);
+        return [
+            'cycle_start' => $cycleStart,
+            'cycle_end' => $cycleEnd,
+            'prev_cycle_start' => $prevStart,
+            'prev_cycle_end' => $prevEnd,
+            'april_start_year' => $startY,
+        ];
+    }
+}
+
+/**
+ * IT Support: for the current leave year, stop counting prior attendance toward EL earned,
+ * drop carry-forward from the prior leave year, and re-sync balance from today onward.
+ */
+if (!function_exists('leave_policy_reset_user_el_accrual')) {
+    function leave_policy_reset_user_el_accrual($conn, int $userId): bool {
+        $userId = (int)$userId;
+        if ($userId <= 0 || !$conn || $conn->connect_error) {
+            return false;
+        }
+        leave_policy_ensure_quota_table($conn);
+        $today = date('Y-m-d');
+        $bounds = leave_policy_leave_year_bounds($today);
+        $aprilYear = (int)$bounds['april_start_year'];
+        $conn->query("INSERT IGNORE INTO consultant_leave_quotas (user_id) VALUES ($userId)");
+        $st = $conn->prepare('UPDATE consultant_leave_quotas SET el_acc_start_override = ?, el_skip_carryforward = 1, el_quota_cycle_april_year = ?, updated_at = NOW() WHERE user_id = ?');
+        if (!$st) {
+            return false;
+        }
+        $st->bind_param('sii', $today, $aprilYear, $userId);
+        $ok = $st->execute();
+        $st->close();
+        return (bool)$ok;
+    }
+}
+
 if (!function_exists('leave_policy_sync_earned_leave_balance')) {
     function leave_policy_sync_earned_leave_balance($conn, $userId, $role = '', array $policy = null) {
         $userId = (int)$userId;
@@ -237,15 +296,45 @@ if (!function_exists('leave_policy_sync_earned_leave_balance')) {
             $resolvedRole = leave_policy_resolve_attendance_role($_SESSION['role'] ?? '');
         }
 
-        $yearStart = date('Y-01-01');
         $today = date('Y-m-d');
-        $prevYearStart = date('Y-01-01', strtotime('-1 year'));
-        $prevYearEnd = date('Y-12-31', strtotime('-1 year'));
+        $bounds = leave_policy_leave_year_bounds($today);
+        $yearStart = $bounds['cycle_start'];
+        $yearEnd = $bounds['cycle_end'];
+        $prevYearStart = $bounds['prev_cycle_start'];
+        $prevYearEnd = $bounds['prev_cycle_end'];
+        $aprilYear = (int)$bounds['april_start_year'];
+        $periodEnd = $today;
+        if (strcmp($periodEnd, $yearEnd) > 0) {
+            $periodEnd = $yearEnd;
+        }
+
+        leave_policy_ensure_quota_table($conn);
+
+        $accOverride = null;
+        $skipCarry = false;
+        $q_flags = $conn->query("SELECT el_acc_start_override, el_skip_carryforward, el_quota_cycle_april_year FROM consultant_leave_quotas WHERE user_id = $userId LIMIT 1");
+        if ($q_flags && ($qf = $q_flags->fetch_assoc())) {
+            $storedAprilY = isset($qf['el_quota_cycle_april_year']) ? (int)$qf['el_quota_cycle_april_year'] : 0;
+            if ($storedAprilY !== $aprilYear) {
+                $conn->query("UPDATE consultant_leave_quotas SET el_acc_start_override = NULL, el_skip_carryforward = 0, el_quota_cycle_april_year = " . (int)$aprilYear . " WHERE user_id = " . (int)$userId);
+            } else {
+                $rawO = $qf['el_acc_start_override'] ?? null;
+                if ($rawO !== null && $rawO !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$rawO)) {
+                    $accOverride = (string)$rawO;
+                }
+                $skipCarry = !empty($qf['el_skip_carryforward']);
+            }
+        }
+
+        $attendanceFrom = $yearStart;
+        if ($accOverride !== null && strcmp($accOverride, $yearStart) > 0) {
+            $attendanceFrom = $accOverride;
+        }
 
         $workingDays = 0;
         $st = $conn->prepare("SELECT COUNT(*) AS c FROM staff_attendance WHERE user_id = ? AND role = ? AND attendance_date BETWEEN ? AND ? AND status = 'Present'");
         if ($st) {
-            $st->bind_param('isss', $userId, $resolvedRole, $yearStart, $today);
+            $st->bind_param('isss', $userId, $resolvedRole, $attendanceFrom, $periodEnd);
             $st->execute();
             $res = $st->get_result();
             if ($res && ($row = $res->fetch_assoc())) {
@@ -288,15 +377,18 @@ if (!function_exists('leave_policy_sync_earned_leave_balance')) {
             $stPrevUsed->close();
         }
 
-        $carryForward = max(0.0, (float)$prevEarnedTotal - $prevUsedDays);
-        if ($maxCarryForwardDays > 0) {
-            $carryForward = min($carryForward, $maxCarryForwardDays);
+        $carryForward = 0.0;
+        if (!$skipCarry) {
+            $carryForward = max(0.0, (float)$prevEarnedTotal - $prevUsedDays);
+            if ($maxCarryForwardDays > 0) {
+                $carryForward = min($carryForward, $maxCarryForwardDays);
+            }
         }
 
         $usedDays = 0.0;
         $st2 = $conn->prepare("SELECT COALESCE(SUM(COALESCE(no_of_days, 1)), 0) AS used_days FROM consultant_leave_applications WHERE user_id = ? AND role = ? AND leave_type = 'EL' AND status IN ('pending', 'approved') AND start_date BETWEEN ? AND ?");
         if ($st2) {
-            $st2->bind_param('isss', $userId, $resolvedRole, $yearStart, $today);
+            $st2->bind_param('isss', $userId, $resolvedRole, $yearStart, $periodEnd);
             $st2->execute();
             $res2 = $st2->get_result();
             if ($res2 && ($row2 = $res2->fetch_assoc())) {
@@ -310,7 +402,7 @@ if (!function_exists('leave_policy_sync_earned_leave_balance')) {
         $rhUsedDays = 0.0;
         $stRhUsed = $conn->prepare("SELECT COALESCE(SUM(COALESCE(no_of_days, 1)), 0) AS used_days FROM consultant_leave_applications WHERE user_id = ? AND role = ? AND leave_type = 'RH' AND status IN ('pending', 'approved') AND start_date BETWEEN ? AND ?");
         if ($stRhUsed) {
-            $stRhUsed->bind_param('isss', $userId, $resolvedRole, $yearStart, $today);
+            $stRhUsed->bind_param('isss', $userId, $resolvedRole, $yearStart, $periodEnd);
             $stRhUsed->execute();
             $resRhUsed = $stRhUsed->get_result();
             if ($resRhUsed && ($rowRhUsed = $resRhUsed->fetch_assoc())) {
@@ -328,16 +420,16 @@ if (!function_exists('leave_policy_sync_earned_leave_balance')) {
         }
 
         if ($q_existing && $q_existing->num_rows > 0) {
-            $stmt = $conn->prepare("UPDATE consultant_leave_quotas SET el_balance = ?, rh_balance = ?, updated_at = NOW() WHERE user_id = ?");
+            $stmt = $conn->prepare("UPDATE consultant_leave_quotas SET el_balance = ?, rh_balance = ?, el_quota_cycle_april_year = ?, updated_at = NOW() WHERE user_id = ?");
             if ($stmt) {
-                $stmt->bind_param('ddi', $balance, $rhBalance, $userId);
+                $stmt->bind_param('ddii', $balance, $rhBalance, $aprilYear, $userId);
                 $stmt->execute();
                 $stmt->close();
             }
         } else {
-            $stmt = $conn->prepare("INSERT INTO consultant_leave_quotas (user_id, el_balance, rh_balance, sl_balance) VALUES (?, ?, ?, 8.00)");
+            $stmt = $conn->prepare("INSERT INTO consultant_leave_quotas (user_id, el_balance, rh_balance, sl_balance, el_quota_cycle_april_year) VALUES (?, ?, ?, 8.00, ?)");
             if ($stmt) {
-                $stmt->bind_param('idd', $userId, $balance, $rhBalance);
+                $stmt->bind_param('iddi', $userId, $balance, $rhBalance, $aprilYear);
                 $stmt->execute();
                 $stmt->close();
             }
@@ -368,6 +460,17 @@ if (!function_exists('leave_policy_ensure_quota_table')) {
         $quotaRhCol = $conn->query("SHOW COLUMNS FROM consultant_leave_quotas LIKE 'rh_balance'");
         if (!$quotaRhCol || $quotaRhCol->num_rows === 0) {
             $conn->query("ALTER TABLE consultant_leave_quotas ADD COLUMN rh_balance DECIMAL(5,2) DEFAULT 2.00 AFTER el_balance");
+        }
+        $quotaCols = [
+            'el_acc_start_override' => "ALTER TABLE consultant_leave_quotas ADD COLUMN el_acc_start_override DATE NULL DEFAULT NULL AFTER sl_balance",
+            'el_skip_carryforward' => "ALTER TABLE consultant_leave_quotas ADD COLUMN el_skip_carryforward TINYINT(1) NOT NULL DEFAULT 0 AFTER el_acc_start_override",
+            'el_quota_cycle_april_year' => "ALTER TABLE consultant_leave_quotas ADD COLUMN el_quota_cycle_april_year SMALLINT NULL DEFAULT NULL AFTER el_skip_carryforward",
+        ];
+        foreach ($quotaCols as $col => $sql) {
+            $chk = $conn->query("SHOW COLUMNS FROM consultant_leave_quotas LIKE '" . $conn->real_escape_string($col) . "'");
+            if (!$chk || $chk->num_rows === 0) {
+                $conn->query($sql);
+            }
         }
     }
 }

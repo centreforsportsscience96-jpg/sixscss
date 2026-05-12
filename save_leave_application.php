@@ -175,9 +175,10 @@ if ($leave_type === 'EL' || $leave_type === 'RH') {
     leave_policy_sync_earned_leave_balance($conn, $user_id, $role, $leave_policy);
 }
 
-// Sync SL/CL remaining balance with policy value for the current year
-$year_start = date('Y-01-01');
-$year_end = date('Y-12-31');
+// Sync SL/CL remaining balance with policy value for the current leave year (1 Apr–31 Mar)
+$leave_year = leave_policy_leave_year_bounds(date('Y-m-d'));
+$year_start = $leave_year['cycle_start'];
+$year_end = $leave_year['cycle_end'];
 $used_sl = 0.0;
 $st_sl = $conn->prepare("SELECT COALESCE(SUM(no_of_days), 0) AS used FROM consultant_leave_applications WHERE user_id = ? AND leave_type = 'SL' AND status IN ('pending','approved') AND start_date BETWEEN ? AND ?");
 if ($st_sl) {
