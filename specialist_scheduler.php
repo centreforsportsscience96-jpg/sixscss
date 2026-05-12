@@ -292,7 +292,7 @@ if ($user_id > 0) {
                 <button type="button" id="calRefresh" class="h-8 px-3 bg-slate-100 border border-slate-300 rounded-md text-xs font-semibold text-[#0a192f] hover:bg-slate-200 transition-colors whitespace-nowrap shrink-0">Refresh</button>
                 <div id="viewModeBar" class="ml-auto flex bg-slate-100 rounded-md border border-slate-300 overflow-hidden text-xs font-semibold shadow-sm shrink-0">
                     <button type="button" id="viewMonth" class="view-mode-btn px-2.5 py-1.5 transition-colors text-slate-600 hover:bg-slate-200 border-r border-slate-300" data-fc-view="dayGridMonth">Month</button>
-                    <button type="button" id="viewWeek" class="view-mode-btn px-2.5 py-1.5 transition-colors bg-blue-100 text-[#005af5] border-r border-slate-300" data-fc-view="timeGridWeek">Week</button>
+                    <button type="button" id="viewWeek" class="view-mode-btn px-2.5 py-1.5 transition-colors bg-blue-100 text-[#005af5] border-r border-slate-300" data-fc-view="dayGridWeek">Week</button>
                     <button type="button" id="viewDay" class="view-mode-btn px-2.5 py-1.5 transition-colors text-slate-600 hover:bg-slate-200" data-fc-view="timeGridDay">Day</button>
                 </div>
             </div>
@@ -1171,7 +1171,7 @@ if ($user_id > 0) {
             }
 
             function setViewBtnActive(viewName) {
-                var map = { viewMonth: 'dayGridMonth', viewWeek: 'timeGridWeek', viewDay: 'timeGridDay' };
+                var map = { viewMonth: 'dayGridMonth', viewWeek: 'dayGridWeek', viewDay: 'timeGridDay' };
                 ['viewMonth', 'viewWeek', 'viewDay'].forEach(function(id, idx) {
                     var btn = document.getElementById(id);
                     if (!btn) return;
@@ -1182,7 +1182,7 @@ if ($user_id > 0) {
             }
 
             var calendar = new FullCalendar.Calendar(calendarEl, {
-                initialView: 'timeGridWeek',
+                initialView: 'dayGridWeek',
                 timeZone: 'local',
                 headerToolbar: { left: 'prev,next today', center: 'title', right: '' },
                 height: '100%',
