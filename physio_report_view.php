@@ -561,13 +561,47 @@ if (!$athlete_mode) {
 <div class="max-w-7xl mx-auto p-4 md:p-6">
     <!-- Print options modal -->
     <div id="physio-print-options" class="fixed inset-0 z-[200] hidden items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm no-print" role="dialog" aria-modal="true">
-        <div class="bg-white w-full max-w-md rounded-2xl border border-slate-200 shadow-2xl p-5">
-            <h3 class="text-lg font-black text-slate-900">Print options</h3>
-            <p class="text-sm text-slate-600 mt-1">Choose whether to include the Pain Trend graph in the printed report.</p>
-            <div class="mt-4 flex flex-col gap-2">
-                <button type="button" id="btnPrintWithPainTrend" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-sm font-bold">Include Pain Trend Graph</button>
-                <button type="button" id="btnPrintWithoutPainTrend" class="px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-sm font-bold">Do not Include Pain Trend Graph</button>
-                <button type="button" id="btnPrintCancel" class="mt-1 px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-50 text-sm font-semibold">Cancel</button>
+        <div class="bg-white w-full max-w-md rounded-2xl border border-slate-200 shadow-2xl p-6">
+            <h3 class="text-xl font-black text-slate-900 mb-2">Print options</h3>
+            <p class="text-sm text-slate-600 mb-6">Select the visual components to include in the printed report.</p>
+            
+            <div class="space-y-4 mb-8">
+                <label class="flex items-center gap-3 p-3 rounded-xl border border-slate-100 bg-slate-50 hover:bg-slate-100 cursor-pointer transition-colors">
+                    <input type="checkbox" id="chkPrintPainTrend" class="w-5 h-5 rounded border-slate-300 text-sky-600 focus:ring-sky-500" checked>
+                    <div class="flex-1">
+                        <span class="block text-sm font-bold text-slate-800">Pain Trend Graph</span>
+                        <span class="block text-xs text-slate-500">Visual representation of VAS scores over time.</span>
+                    </div>
+                </label>
+                
+                <label class="flex items-center gap-3 p-3 rounded-xl border border-slate-100 bg-slate-50 hover:bg-slate-100 cursor-pointer transition-colors">
+                    <input type="checkbox" id="chkPrintPainMap" class="w-5 h-5 rounded border-slate-300 text-sky-600 focus:ring-sky-500" checked>
+                    <div class="flex-1">
+                        <span class="block text-sm font-bold text-slate-800">Interactive Pain Map</span>
+                        <span class="block text-xs text-slate-500">Visual body diagrams with marked pain regions.</span>
+                    </div>
+                </label>
+
+                <label class="flex items-center gap-3 p-3 rounded-xl border border-slate-100 bg-slate-50 hover:bg-slate-100 cursor-pointer transition-colors">
+                    <input type="checkbox" id="chkPrintStrengthProgress" class="w-5 h-5 rounded border-slate-300 text-sky-600 focus:ring-sky-500" checked>
+                    <div class="flex-1">
+                        <span class="block text-sm font-bold text-slate-800">Strength Progress (MMT)</span>
+                        <span class="block text-xs text-slate-500">Track muscle strength grades over time.</span>
+                    </div>
+                </label>
+
+                <label class="flex items-center gap-3 p-3 rounded-xl border border-slate-100 bg-slate-50 hover:bg-slate-100 cursor-pointer transition-colors">
+                    <input type="checkbox" id="chkPrintMobilityComparison" class="w-5 h-5 rounded border-slate-300 text-sky-600 focus:ring-sky-500" checked>
+                    <div class="flex-1">
+                        <span class="block text-sm font-bold text-slate-800">Mobility Comparison (ROM)</span>
+                        <span class="block text-xs text-slate-500">Compare range of motion across sessions.</span>
+                    </div>
+                </label>
+            </div>
+
+            <div class="flex flex-col gap-2">
+                <button type="button" id="btnPrintConfirm" class="w-full px-6 py-3 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-sm font-bold shadow-lg shadow-sky-200 transition-all">Print Report</button>
+                <button type="button" id="btnPrintCancel" class="w-full px-6 py-3 rounded-xl text-slate-500 hover:bg-slate-50 text-sm font-bold transition-all">Cancel</button>
             </div>
         </div>
     </div>
@@ -1138,7 +1172,7 @@ if (!function_exists('renderPhysioSessionDetailed')) {
 
         <?php if ($has_pain_data): ?>
         <!-- Pain map visual (cloned from the interactive UI before printing) -->
-        <div class="print-section" style="margin-top: 18px;">
+        <div id="print-pain-map-section" class="print-section" style="margin-top: 18px;">
             <h3 style="margin:0 0 10px; font-size:12px; font-weight:800; text-transform:uppercase; letter-spacing:.06em; color:#0f172a;">Interactive Pain Mapping System</h3>
             <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items:start;">
                 <div style="border:1px solid #cbd5e1; border-radius:10px; padding:10px;">
@@ -1161,6 +1195,26 @@ if (!function_exists('renderPhysioSessionDetailed')) {
                 <canvas id="print-pain-trend-canvas" width="900" height="320" style="width:100%; height:auto; display:block;"></canvas>
             </div>
             <div style="margin-top:8px; font-size:10px; color:#64748b;">Graph is taken from the saved VAS scores (same data as Recovery Analytics).</div>
+        </div>
+
+        <!-- Strength Progress MMT (optional on print) -->
+        <div id="print-mmt-section" class="print-section" style="margin-top: 18px; display:none;">
+            <h3 style="margin:0 0 10px; font-size:12px; font-weight:800; text-transform:uppercase; letter-spacing:.06em; color:#0f172a;">Strength Progress (MMT)</h3>
+            <div style="border:1px solid #cbd5e1; border-radius:10px; padding:12px; background:#fff;">
+                <div id="print-mmt-title" style="font-size:11px; font-weight:bold; color:#334155; margin-bottom:10px; text-transform:uppercase; letter-spacing:0.025em; border-left:3px solid #38bdf8; padding-left:8px;"></div>
+                <canvas id="print-mmt-canvas" width="900" height="320" style="width:100%; height:auto; display:block;"></canvas>
+            </div>
+            <div style="margin-top:8px; font-size:10px; color:#64748b;">Muscle strength grades (0-5) across clinical sessions.</div>
+        </div>
+
+        <!-- Mobility Comparison ROM (optional on print) -->
+        <div id="print-rom-section" class="print-section" style="margin-top: 18px; display:none;">
+            <h3 style="margin:0 0 10px; font-size:12px; font-weight:800; text-transform:uppercase; letter-spacing:.06em; color:#0f172a;">Mobility Comparison (ROM)</h3>
+            <div style="border:1px solid #cbd5e1; border-radius:10px; padding:12px; background:#fff;">
+                <div id="print-rom-title" style="font-size:11px; font-weight:bold; color:#334155; margin-bottom:10px; text-transform:uppercase; letter-spacing:0.025em; border-left:3px solid #0ea5e9; padding-left:8px;"></div>
+                <canvas id="print-rom-canvas" width="900" height="320" style="width:100%; height:auto; display:block;"></canvas>
+            </div>
+            <div style="margin-top:8px; font-size:10px; color:#64748b;">Range of motion values (degrees) compared across sessions.</div>
         </div>
 
         <div style="margin-top: 40px; border-top: 1px solid #cbd5e1; padding-top: 20px; display: flex; justify-content: flex-end; page-break-inside: avoid;">
@@ -1406,12 +1460,13 @@ const physioCaseId = <?php echo (int) ($case_id ?? 0); ?>;
 
 const btnPrintPhysioReport = document.getElementById('btnPrintPhysioReport');
 const printModal = document.getElementById('physio-print-options');
-const btnWithTrend = document.getElementById('btnPrintWithPainTrend');
-const btnWithoutTrend = document.getElementById('btnPrintWithoutPainTrend');
+const btnPrintConfirm = document.getElementById('btnPrintConfirm');
 const btnCancelPrint = document.getElementById('btnPrintCancel');
 const trendSection = document.getElementById('print-pain-trend-section');
 const trendCanvas = document.getElementById('print-pain-trend-canvas');
 let painTrendChart = null;
+let mmtChart = null;
+let romChart = null;
 
 function openPrintModal() {
     if (!printModal) return;
@@ -1424,13 +1479,10 @@ function closePrintModal() {
     printModal.classList.remove('flex');
 }
 
-async function buildPainTrendChart() {
+async function buildPainTrendChart(rows) {
     if (!trendSection || !trendCanvas || !window.Chart) return;
     trendSection.style.display = '';
     try {
-        const resp = await fetch('ajax_get_physio_analytics.php?case_id=' + encodeURIComponent(String(physioCaseId)), { credentials: 'same-origin' });
-        const data = await resp.json();
-        const rows = (data && data.success && Array.isArray(data.data)) ? data.data : [];
         const labels = rows.map(r => String(r.date || ''));
         const values = rows.map(r => (r.vas_score === null || r.vas_score === undefined) ? null : Number(r.vas_score));
 
@@ -1478,25 +1530,197 @@ async function buildPainTrendChart() {
             }
         });
 
-        // Give the browser a moment to paint the canvas before print snapshot
         await new Promise(r => setTimeout(r, 300));
     } catch (e) {
-        // keep section visible (even if empty) rather than breaking print
         trendSection.style.display = '';
     }
 }
 
-async function doPrint(includeTrend) {
-    closePrintModal();
-    if (includeTrend) {
-        await buildPainTrendChart();
-    } else if (trendSection) {
-        trendSection.style.display = 'none';
-        if (painTrendChart) {
-            try { painTrendChart.destroy(); } catch (e) {}
-            painTrendChart = null;
+async function buildMMTProgressChart(rows) {
+    const section = document.getElementById('print-mmt-section');
+    const canvas = document.getElementById('print-mmt-canvas');
+    const titleEl = document.getElementById('print-mmt-title');
+    if (!section || !canvas || !rows.length) return;
+
+    let joint = '';
+    let movement = '';
+    if (physioSavedPayload.mmt_data && physioSavedPayload.mmt_data[0]) {
+        joint = physioSavedPayload.mmt_data[0].jointName || '';
+        if (physioSavedPayload.mmt_data[0].rows && physioSavedPayload.mmt_data[0].rows[0]) {
+            movement = physioSavedPayload.mmt_data[0].rows[0].movement || '';
         }
     }
+    if (!joint) {
+        for (let d of rows) {
+            if (d.mmt && d.mmt[0]) {
+                joint = d.mmt[0].jointName || '';
+                if (d.mmt[0].rows && d.mmt[0].rows[0]) {
+                    movement = d.mmt[0].rows[0].movement || '';
+                }
+                break;
+            }
+        }
+    }
+    if (!joint) { section.style.display = 'none'; return; }
+
+    section.style.display = '';
+    titleEl.textContent = `Target: ${joint} — ${movement}`;
+
+    const labels = rows.map(r => r.date);
+    const leftValues = rows.map(d => {
+        const j = (d.mmt || []).find(x => x.jointName === joint);
+        const r = (j?.rows || []).find(x => x.movement === movement);
+        return (r && r.left !== '') ? parseFloat(r.left) : null;
+    });
+    const rightValues = rows.map(d => {
+        const j = (d.mmt || []).find(x => x.jointName === joint);
+        const r = (j?.rows || []).find(x => x.movement === movement);
+        return (r && r.right !== '') ? parseFloat(r.right) : null;
+    });
+
+    if (mmtChart) { try { mmtChart.destroy(); } catch(e){} }
+    const ctx = canvas.getContext('2d');
+    mmtChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels,
+            datasets: [
+                { label: 'Left', data: leftValues, borderColor: '#38bdf8', stepped: true, fill: false, tension: 0, spanGaps: true, pointRadius: 4 },
+                { label: 'Right', data: rightValues, borderColor: '#fb7185', stepped: true, fill: false, tension: 0, spanGaps: true, pointRadius: 4 }
+            ]
+        },
+        options: {
+            responsive: false,
+            maintainAspectRatio: true,
+            animation: false,
+            scales: {
+                y: { min: 0, max: 5, ticks: { stepSize: 1, color: '#334155', font: { size: 10 } } },
+                x: { ticks: { color: '#334155', font: { size: 10 } } }
+            },
+            plugins: { legend: { display: true, position: 'bottom', labels: { boxWidth: 12, font: { size: 10 } } } }
+        }
+    });
+    await new Promise(r => setTimeout(r, 300));
+}
+
+async function buildROMComparisonChart(rows) {
+    const section = document.getElementById('print-rom-section');
+    const canvas = document.getElementById('print-rom-canvas');
+    const titleEl = document.getElementById('print-rom-title');
+    if (!section || !canvas || !rows.length) return;
+
+    let joint = '';
+    let movement = '';
+    if (physioSavedPayload.rom_data && physioSavedPayload.rom_data[0]) {
+        joint = physioSavedPayload.rom_data[0].jointName || '';
+        if (physioSavedPayload.rom_data[0].rows && physioSavedPayload.rom_data[0].rows[0]) {
+            movement = physioSavedPayload.rom_data[0].rows[0].movement || '';
+        }
+    }
+    if (!joint) {
+        for (let d of rows) {
+            if (d.rom && d.rom[0]) {
+                joint = d.rom[0].jointName || '';
+                if (d.rom[0].rows && d.rom[0].rows[0]) {
+                    movement = d.rom[0].rows[0].movement || '';
+                }
+                break;
+            }
+        }
+    }
+    if (!joint) { section.style.display = 'none'; return; }
+
+    section.style.display = '';
+    titleEl.textContent = `Target: ${joint} — ${movement}`;
+
+    const labels = rows.map(r => r.date);
+    const leftValues = rows.map(d => {
+        const j = (d.rom || []).find(x => x.jointName === joint);
+        const r = (j?.rows || []).find(x => x.movement === movement);
+        return (r && r.left !== '') ? parseFloat(r.left) : null;
+    });
+    const rightValues = rows.map(d => {
+        const j = (d.rom || []).find(x => x.jointName === joint);
+        const r = (j?.rows || []).find(x => x.movement === movement);
+        return (r && r.right !== '') ? parseFloat(r.right) : null;
+    });
+
+    if (romChart) { try { romChart.destroy(); } catch(e){} }
+    const ctx = canvas.getContext('2d');
+    romChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels,
+            datasets: [
+                { label: 'Left', data: leftValues, backgroundColor: 'rgba(56, 189, 248, 0.6)', borderColor: '#38bdf8', borderWidth: 1 },
+                { label: 'Right', data: rightValues, backgroundColor: 'rgba(251, 113, 133, 0.6)', borderColor: '#fb7185', borderWidth: 1 }
+            ]
+        },
+        options: {
+            responsive: false,
+            maintainAspectRatio: true,
+            animation: false,
+            scales: {
+                y: { beginAtZero: true, ticks: { color: '#334155', font: { size: 10 } } },
+                x: { ticks: { color: '#334155', font: { size: 10 } } }
+            },
+            plugins: { legend: { display: true, position: 'bottom', labels: { boxWidth: 12, font: { size: 10 } } } }
+        }
+    });
+    await new Promise(r => setTimeout(r, 300));
+}
+
+async function doPrint() {
+    const includeTrend = document.getElementById('chkPrintPainTrend')?.checked ?? false;
+    const includeMap = document.getElementById('chkPrintPainMap')?.checked ?? false;
+    const includeMMT = document.getElementById('chkPrintStrengthProgress')?.checked ?? false;
+    const includeROM = document.getElementById('chkPrintMobilityComparison')?.checked ?? false;
+    
+    closePrintModal();
+
+    let analyticsData = [];
+    if (includeTrend || includeMMT || includeROM) {
+        try {
+            const resp = await fetch('ajax_get_physio_analytics.php?case_id=' + encodeURIComponent(String(physioCaseId)), { credentials: 'same-origin' });
+            const data = await resp.json();
+            analyticsData = (data && data.success && Array.isArray(data.data)) ? data.data : [];
+        } catch (e) {
+            console.error('Failed to fetch analytics', e);
+        }
+    }
+    
+    // Handle Pain Trend
+    if (includeTrend && trendSection) {
+        await buildPainTrendChart(analyticsData);
+    } else if (trendSection) {
+        trendSection.style.display = 'none';
+        if (painTrendChart) { try { painTrendChart.destroy(); } catch (e) {} painTrendChart = null; }
+    }
+
+    // Handle MMT
+    const mmtSection = document.getElementById('print-mmt-section');
+    if (includeMMT && mmtSection) {
+        await buildMMTProgressChart(analyticsData);
+    } else if (mmtSection) {
+        mmtSection.style.display = 'none';
+        if (mmtChart) { try { mmtChart.destroy(); } catch (e) {} mmtChart = null; }
+    }
+
+    // Handle ROM
+    const romSection = document.getElementById('print-rom-section');
+    if (includeROM && romSection) {
+        await buildROMComparisonChart(analyticsData);
+    } else if (romSection) {
+        romSection.style.display = 'none';
+        if (romChart) { try { romChart.destroy(); } catch (e) {} romChart = null; }
+    }
+    
+    // Handle Pain Map
+    const mapSection = document.getElementById('print-pain-map-section');
+    if (mapSection) {
+        mapSection.style.display = includeMap ? '' : 'none';
+    }
+    
     fillPrintPainMaps();
     window.print();
 }
@@ -1504,8 +1728,7 @@ async function doPrint(includeTrend) {
 if (btnPrintPhysioReport) btnPrintPhysioReport.addEventListener('click', openPrintModal);
 if (btnCancelPrint) btnCancelPrint.addEventListener('click', closePrintModal);
 if (printModal) printModal.addEventListener('click', (e) => { if (e.target === printModal) closePrintModal(); });
-if (btnWithTrend) btnWithTrend.addEventListener('click', () => doPrint(true));
-if (btnWithoutTrend) btnWithoutTrend.addEventListener('click', () => doPrint(false));
+if (btnPrintConfirm) btnPrintConfirm.addEventListener('click', doPrint);
 
 function fillPrintPainMaps() {
     const srcAnt = document.getElementById('anterior-map');
@@ -1519,10 +1742,13 @@ function fillPrintPainMaps() {
 window.addEventListener('beforeprint', fillPrintPainMaps);
 window.addEventListener('afterprint', function () {
     if (trendSection) trendSection.style.display = 'none';
-    if (painTrendChart) {
-        try { painTrendChart.destroy(); } catch (e) {}
-        painTrendChart = null;
-    }
+    if (painTrendChart) { try { painTrendChart.destroy(); } catch (e) {} painTrendChart = null; }
+    const mmtSection = document.getElementById('print-mmt-section');
+    if (mmtSection) mmtSection.style.display = 'none';
+    if (mmtChart) { try { mmtChart.destroy(); } catch (e) {} mmtChart = null; }
+    const romSection = document.getElementById('print-rom-section');
+    if (romSection) romSection.style.display = 'none';
+    if (romChart) { try { romChart.destroy(); } catch (e) {} romChart = null; }
 });
 
 function applyPhysioPayload(payload) {
