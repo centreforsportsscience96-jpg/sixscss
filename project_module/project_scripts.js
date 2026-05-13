@@ -965,6 +965,7 @@
                                     <input type="checkbox" data-pj-predefined-check data-purpose="Testing" 
                                         data-test="${test.name}"
                                         data-name="${p.name}"
+                                        data-unit="${p.unit || ''}"
                                         value="${displayLabel}" ${isChecked ? 'checked' : ''}>
                                     <div class="pj-chip-inner">
                                         <span class="pj-chip-icon"></span>
@@ -1050,6 +1051,8 @@
             var type = chk.getAttribute('data-type') || 'number';
             var required = chk.getAttribute('data-required') === '1';
             var test = chk.getAttribute('data-test') || null;
+            var unit = chk.getAttribute('data-unit') || '';
+            var parameterId = chk.getAttribute('data-parameter-id') || '';
             var key = chk.getAttribute('data-key') || chk.getAttribute('data-name') || label;
 
             if (chk.checked) {
@@ -1060,7 +1063,9 @@
                         type: type,
                         purpose: purpose,
                         required: required,
-                        test: test
+                        test: test,
+                        unit: unit,
+                        parameter_id: parameterId
                     });
                 }
             } else {
@@ -1122,10 +1127,12 @@
                         return {
                             key: global ? global.key : (key || label),
                             label: label,
-                            type: global ? global.type : 'text',
-                            purpose: global ? global.purpose : 'Testing',
-                            required: global ? global.required : false,
-                            test: global ? global.test : null
+                            type: (typeof md === 'object' && md !== null && md.type) ? md.type : (global ? global.type : 'text'),
+                            purpose: (typeof md === 'object' && md !== null && md.purpose) ? md.purpose : (global ? global.purpose : 'Testing'),
+                            required: (typeof md === 'object' && md !== null && md.required !== undefined) ? !!md.required : (global ? global.required : false),
+                            test: global ? global.test : null,
+                            unit: (typeof md === 'object' && md !== null && md.unit !== undefined) ? md.unit : (global && global.unit ? global.unit : ''),
+                            parameter_id: (typeof md === 'object' && md !== null && md.parameter_id !== undefined) ? md.parameter_id : ((typeof md === 'object' && md !== null && md.id !== undefined) ? md.id : '')
                         };
                     });
 
@@ -1315,7 +1322,9 @@
                     label: p.label,
                     type: p.type,
                     purpose: p.purpose,
-                    required: p.required
+                    required: p.required,
+                    unit: p.unit || '',
+                    parameter_id: p.parameter_id || ''
                 }))));
 
                 var modeInput = container.querySelector('input[name="registration_mode"]:checked');
@@ -1486,7 +1495,9 @@
                         testingParams.push({
                             key: tm.key || tm.label,
                             label: tm.label || tm.key,
-                            type: tm.type || 'text'
+                            type: tm.type || 'text',
+                            unit: tm.unit || '',
+                            parameter_id: tm.parameter_id || tm.id || ''
                         });
                     } else if (tm && tm.purpose === 'Registration') {
                         regParams.push(tm.key || tm.label);
@@ -1501,8 +1512,11 @@
                     testingParams = allParams.filter(p => p.purpose === 'Testing').map(p => ({
                         key: p.key || p.label,
                         label: p.label,
-                        type: p.type || 'text'
+                        type: p.type || 'text',
+                        unit: p.unit || '',
+                        parameter_id: p.parameter_id || p.id || ''
                     }));
+                    regParams = allParams.filter(p => p.purpose === 'Registration').map(p => p.key || p.label);
                 }
             }
 
@@ -1521,45 +1535,35 @@
             var reg = ctx.registration || {};
             var regFilter = ctx.regFilter; // Array of keys to show, or null for all
 
-            function pick(obj, keys) {
-                for (var i = 0; i < keys.length; i++) {
-                    var k = keys[i];
-                    if (obj && obj[k] !== undefined && obj[k] !== null && String(obj[k]).trim() !== '') return obj[k];
-                }
-                return '';
-            }
-
             var athleteName = athlete.athlete_name || 'Athlete';
             var headerHtml = `
-                <div class="pj-de-profile">
-                    <div class="pj-de-profile__main">
-                        <div class="pj-de-profile__name">${athleteName}</div>
-                        <div class="pj-de-profile__meta">
-                            <span class="pj-de-chip">Project ID: ${athlete.athlete_id_code || '—'}</span>
-                            <span class="pj-de-chip">Gender: ${pick(reg, ['gender']) || '—'}</span>
-                            <span class="pj-de-chip">Height: ${pick(reg, ['height', 'reg__height']) || '—'}</span>
-                        </div>
-                    </div>
-                    <div class="pj-de-profile__meta">
-                        <span class="pj-de-chip">Weight: ${pick(reg, ['weight', 'reg__weight']) || '—'}</span>
-                    </div>
+                <div style="margin-bottom:12px; display:flex; align-items:center; gap:12px;">
+                    <div style="font-size:1.4rem; font-weight:800; color:#1e293b;">${athleteName}</div>
+                    <span class="pj-badge">${athlete.athlete_id_code || 'No ID'}</span>
                 </div>
             `;
 
             var regPairs = [];
-            Object.keys(reg || {}).forEach(k => {
-                var v = reg[k];
-                if (v === null || v === undefined) return;
+            var keysToRender = new Set();
+
+            if (regFilter && regFilter.length > 0) {
+                regFilter.forEach(k => keysToRender.add(k));
+            } else {
+                // If no specific mapping filter, show anything already in reg
+                Object.keys(reg || {}).forEach(k => keysToRender.add(k));
+            }
+
+            keysToRender.forEach(k => {
+                var v = reg[k] !== undefined ? reg[k] : '';
                 var vs = String(v).trim();
-                if (vs === '') return;
 
                 // REDUNDANCY FIX: Don't show full name in reg details if it matches the header name
                 if (k.toLowerCase().includes('name') && vs === athleteName) return;
 
-                // TEMPLATE FILTER: If regFilter is set, only show those keys
-                if (regFilter && !regFilter.includes(k)) return;
+                // Humanize key for display if it's a slug
+                var label = k.replace(/reg__/g, '').replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
 
-                regPairs.push([k, vs]);
+                regPairs.push({ key: k, label: label, value: vs });
             });
 
             var regHtml = regPairs.length
@@ -1567,10 +1571,10 @@
                         <div class="pj-de-card__head">Registration Details (Editable)</div>
                         <div class="pj-de-card__body">
                             <div class="pj-de-formgrid">
-                                ${regPairs.map(([k, v]) => `
+                                ${regPairs.map(p => `
                                     <label class="pj-de-field">
-                                        <span>${k}</span>
-                                        <input type="text" class="pj-input" value="${escapeHtml(v)}" data-reg-key="${k}">
+                                        <span>${p.label}</span>
+                                        <input type="text" class="pj-input" value="${escapeHtml(p.value)}" data-reg-key="${p.key}">
                                     </label>
                                 `).join('')}
                             </div>
@@ -1595,12 +1599,16 @@
                 var key = String(p.key || p.label || '').trim();
                 if (!key) return;
                 var label = String(p.label || key);
-                var inputType = (p.type === 'number') ? 'number' : 'text';
+                var inputType = (p.type === 'number' || p.type === 'decimal') ? 'number' : 'text';
                 var existing = state.resultsByKey[key] !== undefined ? state.resultsByKey[key] : '';
+                var unit = String(p.unit || '');
+                var parameterId = String(p.parameter_id || '');
                 html += `
                     <label class="pj-de-field">
                         <span>${label}</span>
-                        <input type="${inputType}" class="pj-input" placeholder="${label}" data-param-key="${key}" data-param-label="${label}"
+                        <input type="${inputType}" class="pj-input" placeholder="${label}" data-param-key="${escapeHtml(key)}" data-param-label="${escapeHtml(label)}"
+                            data-param-type="${escapeHtml(String(p.type || 'text'))}" data-param-unit="${escapeHtml(unit)}" data-parameter-id="${escapeHtml(parameterId)}"
+                            ${inputType === 'number' ? 'step="any"' : ''}
                             value="${String(existing || '').replace(/"/g, '&quot;')}">
                     </label>
                 `;
@@ -1636,11 +1644,19 @@
                 }
                 var results = {};
                 var labels = {};
+                var paramsMeta = [];
                 formContainer.querySelectorAll('[data-param-key]').forEach(function (el) {
                     var k = el.getAttribute('data-param-key');
                     var l = el.getAttribute('data-param-label') || k;
                     results[k] = el.value;
                     labels[k] = l;
+                    paramsMeta.push({
+                        key: k,
+                        label: l,
+                        type: el.getAttribute('data-param-type') || 'text',
+                        unit: el.getAttribute('data-param-unit') || '',
+                        parameter_id: el.getAttribute('data-parameter-id') || ''
+                    });
                 });
 
                 var registration = {};
@@ -1662,6 +1678,7 @@
                 payload.append('sport_id', sportSelect.value || '0');
                 payload.append('results_json', JSON.stringify(results));
                 payload.append('labels_json', JSON.stringify(labels));
+                payload.append('params_json', JSON.stringify(paramsMeta));
                 payload.append('registration_json', JSON.stringify(registration));
 
                 var resp = await fetch(endpoint, { method: 'POST', body: payload });

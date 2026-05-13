@@ -9,6 +9,286 @@ project_module_require_pl($pdo);
 $action = (string) ($_REQUEST['action'] ?? '');
 $currentUserId = project_module_user_id();
 
+function project_module_decode_json_assoc($raw): array
+{
+    if (is_array($raw)) {
+        return $raw;
+    }
+    if (!is_string($raw) || trim($raw) === '') {
+        return [];
+    }
+    $decoded = json_decode($raw, true);
+    return is_array($decoded) ? $decoded : [];
+}
+
+function project_module_parse_parameter_unit(string $label): ?string
+{
+    if (preg_match('/\(([^()]+)\)\s*$/', $label, $matches)) {
+        $unit = trim((string) ($matches[1] ?? ''));
+        return $unit !== '' ? $unit : null;
+    }
+    return null;
+}
+
+function project_module_normalize_mapping_params($raw): array
+{
+    $items = is_array($raw) ? $raw : [];
+    $out = [];
+    foreach ($items as $item) {
+        if (is_array($item)) {
+            $key = trim((string) ($item['key'] ?? ''));
+            $label = trim((string) ($item['label'] ?? $key));
+            if ($key === '' || $label === '') {
+                continue;
+            }
+            $out[] = [
+                'key' => $key,
+                'label' => $label,
+                'type' => trim((string) ($item['type'] ?? 'text')) ?: 'text',
+                'purpose' => trim((string) ($item['purpose'] ?? 'Testing')) ?: 'Testing',
+                'required' => !empty($item['required']),
+                'unit' => isset($item['unit']) && trim((string) $item['unit']) !== ''
+                    ? trim((string) $item['unit'])
+                    : project_module_parse_parameter_unit($label),
+                'parameter_id' => isset($item['parameter_id'])
+                    ? (string) $item['parameter_id']
+                    : (isset($item['id']) ? (string) $item['id'] : null),
+            ];
+            continue;
+        }
+
+        $label = trim((string) $item);
+        if ($label === '') {
+            continue;
+        }
+        $out[] = [
+            'key' => $label,
+            'label' => $label,
+            'type' => 'text',
+            'purpose' => 'Testing',
+            'required' => false,
+            'unit' => project_module_parse_parameter_unit($label),
+            'parameter_id' => null,
+        ];
+    }
+    return $out;
+}
+
+function project_module_get_project_parameter_index(PDO $pdo, int $projectId): array
+{
+    $stmt = $pdo->prepare(
+        'SELECT id, parameter_key, parameter_label, parameter_type
+         FROM project_testing_parameters
+         WHERE project_id = :pid'
+    );
+    $stmt->execute(['pid' => $projectId]);
+
+    $index = [];
+    foreach ($stmt->fetchAll() ?: [] as $row) {
+        $key = trim((string) ($row['parameter_key'] ?? ''));
+        if ($key === '') {
+            continue;
+        }
+        $label = trim((string) ($row['parameter_label'] ?? $key));
+        $index[$key] = [
+            'parameter_id' => isset($row['id']) ? (string) $row['id'] : null,
+            'label' => $label,
+            'type' => trim((string) ($row['parameter_type'] ?? 'text')) ?: 'text',
+            'unit' => project_module_parse_parameter_unit($label),
+        ];
+    }
+    return $index;
+}
+
+function project_module_get_project_parameters(PDO $pdo, int $projectId): array
+{
+    $stmt = $pdo->prepare(
+        "SELECT id, parameter_key as `key`, parameter_label as label, parameter_type as type, parameter_purpose as purpose, is_required as required, test_name as test
+         FROM project_testing_parameters
+         WHERE project_id = :pid"
+    );
+    $stmt->execute(['pid' => $projectId]);
+    return $stmt->fetchAll(PDO::FETCH_ASSOC);
+}
+
+function project_module_get_project_registration_cols(PDO $pdo, int $projectId): array
+{
+    $all = project_module_get_project_parameters($pdo, $projectId);
+    $cols = [];
+    $seen = [];
+    foreach ($all as $p) {
+        if (($p['purpose'] ?? 'Testing') === 'Registration') {
+            $lowK = strtolower((string) $p['key']);
+            if ($lowK !== 'name' && $lowK !== 'athlete_name' && $lowK !== 'full_name' && $lowK !== 'athlete_name_reg') {
+                if (!isset($seen[$p['key']])) {
+                    $cols[] = ['key' => 'reg__' . $p['key'], 'label' => (string) ($p['label'] ?? $p['key'])];
+                    $seen[$p['key']] = true;
+                }
+            }
+        }
+    }
+    return $cols;
+}
+
+function project_module_get_effective_parameter_mapping_params(PDO $pdo, int $projectId, ?int $locationId, ?int $sportId): array
+{
+    $candidates = [[$locationId, $sportId], [$locationId, null], [null, $sportId], [null, null]];
+    foreach ($candidates as [$lid, $sid]) {
+        $where = 'project_id = :pid';
+        $params = ['pid' => $projectId];
+
+        if ($lid === null) {
+            $where .= ' AND location_id IS NULL';
+        } else {
+            $where .= ' AND location_id = :lid';
+            $params['lid'] = $lid;
+        }
+
+        if ($sid === null) {
+            $where .= ' AND sport_id IS NULL';
+        } else {
+            $where .= ' AND sport_id = :sid';
+            $params['sid'] = $sid;
+        }
+
+        $stmt = $pdo->prepare("SELECT parameter_ids FROM project_parameter_mappings WHERE $where ORDER BY id DESC LIMIT 1");
+        $stmt->execute($params);
+        $raw = $stmt->fetchColumn();
+        if ($raw) {
+            return project_module_normalize_mapping_params(project_module_decode_json_assoc((string) $raw));
+        }
+    }
+
+    return [];
+}
+
+function project_module_build_testing_values_payload(
+    array $results,
+    array $screenParams,
+    array $configuredParams,
+    array $labels,
+    array $projectParamIndex
+): array {
+    $screenLookup = [];
+    foreach ($screenParams as $param) {
+        $key = trim((string) ($param['key'] ?? ''));
+        if ($key === '') {
+            continue;
+        }
+        $screenLookup[$key] = $param;
+    }
+
+    $configuredLookup = [];
+    foreach ($configuredParams as $param) {
+        $key = trim((string) ($param['key'] ?? ''));
+        if ($key === '') {
+            continue;
+        }
+        $configuredLookup[$key] = $param;
+    }
+
+    $allowedKeys = !empty($screenLookup) ? array_keys($screenLookup) : array_keys($configuredLookup);
+    if (!empty($screenLookup) && !empty($configuredLookup)) {
+        $allowedKeys = array_values(array_filter($allowedKeys, static function (string $key) use ($configuredLookup): bool {
+            return isset($configuredLookup[$key]);
+        }));
+    }
+
+    if (empty($allowedKeys)) {
+        $allowedKeys = array_keys($results);
+    }
+
+    $payload = [];
+    foreach ($allowedKeys as $key) {
+        $rawValue = $results[$key] ?? null;
+        if (is_string($rawValue)) {
+            $rawValue = trim($rawValue);
+        }
+        if ($rawValue === '' || $rawValue === null) {
+            continue;
+        }
+
+        $meta = $screenLookup[$key] ?? $configuredLookup[$key] ?? [];
+        $projectMeta = $projectParamIndex[$key] ?? [];
+        $label = trim((string) ($meta['label'] ?? $labels[$key] ?? $projectMeta['label'] ?? $key));
+        if ($label === '') {
+            $label = $key;
+        }
+        $type = trim((string) ($meta['type'] ?? $projectMeta['type'] ?? 'text')) ?: 'text';
+        $value = $rawValue;
+        if (($type === 'number' || $type === 'decimal') && is_numeric((string) $rawValue)) {
+            $value = ((string) (float) $rawValue === (string) (int) $rawValue)
+                ? (int) $rawValue
+                : (float) $rawValue;
+        }
+
+        $payload[$key] = [
+            'label' => $label,
+            'value' => $value,
+            'type' => $type,
+            'unit' => isset($meta['unit']) && trim((string) $meta['unit']) !== ''
+                ? trim((string) $meta['unit'])
+                : ($projectMeta['unit'] ?? project_module_parse_parameter_unit($label)),
+            'parameter_id' => isset($meta['parameter_id']) && trim((string) $meta['parameter_id']) !== ''
+                ? (string) $meta['parameter_id']
+                : ($projectMeta['parameter_id'] ?? null),
+        ];
+    }
+
+    return $payload;
+}
+
+function project_module_expand_testing_values_rows($rawTestingValues, string $testedAt, int $testedBy): array
+{
+    $values = project_module_decode_json_assoc($rawTestingValues);
+    $rows = [];
+    foreach ($values as $key => $meta) {
+        if (!is_array($meta)) {
+            continue;
+        }
+        $rows[] = [
+            'parameter_key' => (string) $key,
+            'parameter_label' => (string) ($meta['label'] ?? $key),
+            'parameter_value' => $meta['value'] ?? null,
+            'tested_at' => $testedAt,
+            'tested_by' => $testedBy,
+            'type' => (string) ($meta['type'] ?? 'text'),
+            'unit' => $meta['unit'] ?? null,
+            'parameter_id' => $meta['parameter_id'] ?? null,
+        ];
+    }
+    return $rows;
+}
+
+function project_module_flatten_registration_payload($rawPayload): array
+{
+    $payload = project_module_decode_json_assoc($rawPayload);
+    $flat = [];
+    foreach ($payload as $key => $value) {
+        if (!is_string($key) || trim($key) === '') {
+            continue;
+        }
+        if (is_array($value) || is_object($value)) {
+            continue;
+        }
+        $scalar = trim((string) $value);
+        if ($scalar === '') {
+            continue;
+        }
+        $flat[$key] = $scalar;
+    }
+    return $flat;
+}
+
+function project_module_sort_param_defs(array $paramDefMap): array
+{
+    $defs = array_values($paramDefMap);
+    usort($defs, static function (array $a, array $b): int {
+        return strnatcasecmp((string) ($a['parameter_label'] ?? ''), (string) ($b['parameter_label'] ?? ''));
+    });
+    return $defs;
+}
+
 try {
     $projectId = (int) ($_REQUEST['project_id'] ?? 0);
     $subgroupId = (int) ($_REQUEST['subgroup_id'] ?? 0);
@@ -328,7 +608,17 @@ try {
             project_module_json(['ok' => false, 'message' => 'Project ID required.'], 422);
         }
 
-        $stmt = $pdo->prepare("SELECT parameter_label as label, is_required as required, parameter_purpose as purpose, test_name as test FROM project_testing_parameters WHERE project_id = :pid");
+        $stmt = $pdo->prepare(
+            "SELECT id,
+                    parameter_key as `key`,
+                    parameter_label as label,
+                    parameter_type as type,
+                    is_required as required,
+                    parameter_purpose as purpose,
+                    test_name as test
+             FROM project_testing_parameters
+             WHERE project_id = :pid"
+        );
         $stmt->execute(['pid' => $projectId]);
         $params = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
@@ -773,13 +1063,44 @@ try {
             project_module_json(['ok' => false, 'message' => 'Athlete ID required.'], 422);
         }
         $stmt = $pdo->prepare(
-            "SELECT parameter_key, parameter_label, parameter_value, tested_at, tested_by
+            "SELECT parameter_key, parameter_label, parameter_value, testing_values, tested_at, tested_by
              FROM athlete_testing_results
-             WHERE athlete_status_id = :aid"
+             WHERE athlete_id = :aid OR athlete_status_id = :aid
+             ORDER BY tested_at DESC, id DESC"
         );
         $stmt->execute(['aid' => $athleteId]);
         $rows = $stmt->fetchAll() ?: [];
-        project_module_json(['ok' => true, 'results' => $rows]);
+
+        $results = [];
+        foreach ($rows as $row) {
+            $testingValues = project_module_decode_json_assoc($row['testing_values'] ?? null);
+            if (!empty($testingValues)) {
+                $results = project_module_expand_testing_values_rows(
+                    $testingValues,
+                    (string) ($row['tested_at'] ?? ''),
+                    (int) ($row['tested_by'] ?? 0)
+                );
+                break;
+            }
+        }
+
+        if (empty($results)) {
+            foreach ($rows as $row) {
+                $pkey = trim((string) ($row['parameter_key'] ?? ''));
+                if ($pkey === '' || $pkey === '__dynamic_payload__') {
+                    continue;
+                }
+                $results[] = [
+                    'parameter_key' => $pkey,
+                    'parameter_label' => (string) ($row['parameter_label'] ?? $pkey),
+                    'parameter_value' => $row['parameter_value'] ?? null,
+                    'tested_at' => (string) ($row['tested_at'] ?? ''),
+                    'tested_by' => (int) ($row['tested_by'] ?? 0),
+                ];
+            }
+        }
+
+        project_module_json(['ok' => true, 'results' => $results]);
     }
 
     if ($action === 'save_athlete_testing_results') {
@@ -790,7 +1111,11 @@ try {
         $locationId = $locationIdRaw > 0 ? $locationIdRaw : null;
         $sportId = $sportIdRaw > 0 ? $sportIdRaw : null;
         $results = json_decode((string) ($_POST['results_json'] ?? '{}'), true);
+        $screenParams = project_module_normalize_mapping_params(
+            json_decode((string) ($_POST['params_json'] ?? '[]'), true) ?: []
+        );
         $labels = json_decode((string) ($_POST['labels_json'] ?? '{}'), true);
+        $regUpdates = json_decode((string) ($_POST['registration_json'] ?? '{}'), true);
         $expectedCode = trim((string) ($_POST['expected_athlete_id_code'] ?? ''));
 
         if ($athleteId <= 0 || $projectId <= 0) {
@@ -801,7 +1126,12 @@ try {
         }
 
         // Resolve athlete_status and verify project ownership to prevent cross-athlete leakage
-        $stmt = $pdo->prepare("SELECT athlete_id_code, project_id, athlete_name FROM athlete_status WHERE id = :id LIMIT 1");
+        $stmt = $pdo->prepare(
+            "SELECT athlete_id_code, project_id, athlete_name, subgroup_id, location_id, sport_id
+             FROM athlete_status
+             WHERE id = :id
+             LIMIT 1"
+        );
         $stmt->execute(['id' => $athleteId]);
         $aRec = $stmt->fetch();
         if (!$aRec) {
@@ -811,6 +1141,15 @@ try {
             project_module_json(['ok' => false, 'message' => 'Identity mismatch: Athlete does not belong to this project.'], 403);
         }
         $athleteProjectId = (string) ($aRec['athlete_id_code'] ?? '');
+        $savedAthleteName = (string) ($aRec['athlete_name'] ?? '');
+        if (is_array($regUpdates)) {
+            foreach ($regUpdates as $rk => $rv) {
+                $lowK = strtolower((string) $rk);
+                if (($lowK === 'full_name' || $lowK === 'athlete_name' || $lowK === 'name') && trim((string) $rv) !== '') {
+                    $savedAthleteName = (string) $rv;
+                }
+            }
+        }
 
         if ($expectedCode !== '' && strcasecmp($expectedCode, (string) $athleteProjectId) !== 0) {
             project_module_json([
@@ -819,42 +1158,74 @@ try {
             ], 409);
         }
 
+        $resolvedLocationId = $locationId ?? ((int) ($aRec['location_id'] ?? 0) ?: null);
+        $resolvedSportId = $sportId ?? ((int) ($aRec['sport_id'] ?? 0) ?: null);
+        $structureId = (int) ($aRec['subgroup_id'] ?? 0) ?: null;
+        $projectParamIndex = project_module_get_project_parameter_index($pdo, $projectId);
+        $configuredParams = array_values(array_filter(
+            project_module_get_effective_parameter_mapping_params($pdo, $projectId, $resolvedLocationId, $resolvedSportId),
+            static function (array $param): bool {
+                return (($param['purpose'] ?? 'Testing') === 'Testing');
+            }
+        ));
+        $screenTestingParams = array_values(array_filter(
+            $screenParams,
+            static function (array $param): bool {
+                return (($param['purpose'] ?? 'Testing') === 'Testing');
+            }
+        ));
+        $testingValues = project_module_build_testing_values_payload(
+            $results,
+            $screenTestingParams,
+            $configuredParams,
+            is_array($labels) ? $labels : [],
+            $projectParamIndex
+        );
+        $testingValuesJson = json_encode($testingValues, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if (!is_string($testingValuesJson) || $testingValuesJson === '') {
+            $testingValuesJson = '{}';
+        }
+
         $testedAt = (new DateTimeImmutable('now'))->format('Y-m-d H:i:s');
         $ins = $pdo->prepare(
             "INSERT INTO athlete_testing_results
-                (athlete_status_id, athlete_project_id, project_id, location_id, sport_id, parameter_key, parameter_label, parameter_value, tested_by, tested_at)
+                (athlete_id, athlete_status_id, athlete_project_id, athlete_code, athlete_name, project_id, structure_id, location_id, sport_id, parameter_key, parameter_label, parameter_value, testing_values, tested_by, tested_at)
              VALUES
-                (:aid, :apid, :pid, :lid, :sid, :pkey, :plabel, :pval, :by, :tat)
+                (:athlete_id, :athlete_status_id, :athlete_project_id, :athlete_code, :athlete_name, :project_id, :structure_id, :location_id, :sport_id, :parameter_key, :parameter_label, :parameter_value, :testing_values, :tested_by, :tested_at)
              ON DUPLICATE KEY UPDATE
+                athlete_status_id = VALUES(athlete_status_id),
+                athlete_project_id = VALUES(athlete_project_id),
+                athlete_code = VALUES(athlete_code),
+                athlete_name = VALUES(athlete_name),
+                structure_id = VALUES(structure_id),
                 location_id = VALUES(location_id),
                 sport_id = VALUES(sport_id),
+                parameter_key = VALUES(parameter_key),
                 parameter_label = VALUES(parameter_label),
                 parameter_value = VALUES(parameter_value),
+                testing_values = VALUES(testing_values),
                 tested_by = VALUES(tested_by),
                 tested_at = VALUES(tested_at)"
         );
-
-        foreach ($results as $key => $val) {
-            $pkey = trim((string) $key);
-            if ($pkey === '')
-                continue;
-            $plabel = isset($labels[$pkey]) ? trim((string) $labels[$pkey]) : $pkey;
-            $ins->execute([
-                'aid' => $athleteId,
-                'apid' => ($athleteProjectId !== '' ? $athleteProjectId : null),
-                'pid' => $projectId,
-                'lid' => $locationId,
-                'sid' => $sportId,
-                'pkey' => $pkey,
-                'plabel' => $plabel,
-                'pval' => ($val === '' ? null : (string) $val),
-                'by' => $currentUserId,
-                'tat' => $testedAt,
-            ]);
-        }
+        $ins->execute([
+            'athlete_id' => $athleteId,
+            'athlete_status_id' => $athleteId,
+            'athlete_project_id' => ($athleteProjectId !== '' ? $athleteProjectId : null),
+            'athlete_code' => ($athleteProjectId !== '' ? $athleteProjectId : null),
+            'athlete_name' => $savedAthleteName,
+            'project_id' => $projectId,
+            'structure_id' => $structureId,
+            'location_id' => $resolvedLocationId,
+            'sport_id' => $resolvedSportId,
+            'parameter_key' => '__dynamic_payload__',
+            'parameter_label' => 'Dynamic Testing Payload',
+            'parameter_value' => '',
+            'testing_values' => $testingValuesJson,
+            'tested_by' => $currentUserId,
+            'tested_at' => $testedAt,
+        ]);
 
         // 3. Update Registration Details if provided
-        $regUpdates = json_decode((string) ($_POST['registration_json'] ?? '{}'), true);
         if (is_array($regUpdates) && !empty($regUpdates)) {
             $stmtP = $pdo->prepare("SELECT captured_payload, athlete_name FROM athlete_status WHERE id = :id");
             $stmtP->execute(['id' => $athleteId]);
@@ -895,75 +1266,37 @@ try {
         $sportIdRaw = (int) ($_GET['sport_id'] ?? 0);
         $locationId = $locationIdRaw > 0 ? $locationIdRaw : null;
         $sportId = $sportIdRaw > 0 ? $sportIdRaw : null;
-
-        // 1. Get Effective Mapping for the context
-        $candidates = [[$locationId, $sportId], [$locationId, null], [null, $sportId], [null, null]];
-        $mappingData = null;
-        foreach ($candidates as [$lid, $sid]) {
-            $whereM = 'project_id = :pid';
-            $paramsM = ['pid' => $projectId];
-            if ($lid === null)
-                $whereM .= ' AND location_id IS NULL';
-            else {
-                $whereM .= ' AND location_id = :lid';
-                $paramsM['lid'] = $lid;
-            }
-            if ($sid === null)
-                $whereM .= ' AND sport_id IS NULL';
-            else {
-                $whereM .= ' AND sport_id = :sid';
-                $paramsM['sid'] = $sid;
-            }
-
-            $stmtM = $pdo->prepare("SELECT parameter_ids FROM project_parameter_mappings WHERE $whereM ORDER BY id DESC LIMIT 1");
-            $stmtM->execute($paramsM);
-            $raw = $stmtM->fetchColumn();
-            if ($raw) {
-                $mappingData = json_decode((string) $raw, true);
-                break;
-            }
+        $mappingData = project_module_get_effective_parameter_mapping_params($pdo, $projectId, $locationId, $sportId);
+        if (empty($mappingData)) {
+            $mappingData = project_module_get_project_parameters($pdo, $projectId);
         }
 
-        $regCols = [];
+        $regCols = project_module_get_project_registration_cols($pdo, $projectId);
         $paramDefs = [];
-        if ($mappingData && is_array($mappingData)) {
+        if (!empty($mappingData)) {
             foreach ($mappingData as $p) {
-                if (($p['purpose'] ?? 'Testing') === 'Registration') {
-                    $lowK = strtolower((string) $p['key']);
-                    // Hide redundant name/athlete_name columns from the results table as they are in the profile area
-                    if ($lowK !== 'name' && $lowK !== 'athlete_name' && $lowK !== 'full_name' && $lowK !== 'athlete_name_reg') {
-                        $regCols[] = ['key' => 'reg__' . $p['key'], 'label' => $p['label']];
-                    }
-                } else {
-                    $paramDefs[] = ['parameter_key' => $p['key'], 'parameter_label' => $p['label']];
+                if (($p['purpose'] ?? 'Testing') === 'Testing') {
+                    $paramDefs[] = [
+                        'parameter_key' => (string) ($p['key'] ?? ''),
+                        'parameter_label' => (string) ($p['label'] ?? $p['key'] ?? ''),
+                    ];
                 }
             }
-        } else {
-            // Fallback: Find distinct testing parameters within the filter scope
-            $where = 'r.project_id = :pid';
-            $params = ['pid' => $projectId];
-            if ($locationId !== null) {
-                $where .= ' AND (r.location_id = :lid OR r.location_id IS NULL)';
-                $params['lid'] = $locationId;
-            }
-            if ($sportId !== null) {
-                $where .= ' AND (r.sport_id = :sid OR r.sport_id IS NULL)';
-                $params['sid'] = $sportId;
-            }
-            $stmt = $pdo->prepare("SELECT DISTINCT r.parameter_key, r.parameter_label FROM athlete_testing_results r WHERE $where ORDER BY r.parameter_label ASC");
-            $stmt->execute($params);
-            $paramDefs = $stmt->fetchAll() ?: [];
         }
 
-        // 2. Fetch results and registration data
-        $sql = "SELECT a.id AS athlete_status_id,
+        $sql = "SELECT r.id,
+                       r.athlete_id,
+                       r.athlete_status_id,
                        a.athlete_id_code,
+                       a.athlete_name,
                        a.captured_payload,
+                       r.testing_values,
                        r.parameter_key,
+                       r.parameter_label,
                        r.parameter_value,
                        r.tested_at
                 FROM athlete_testing_results r
-                INNER JOIN athlete_status a ON a.id = r.athlete_status_id
+                INNER JOIN athlete_status a ON a.id = COALESCE(r.athlete_id, r.athlete_status_id)
                 WHERE r.project_id = :pid";
         $sqlParams = ['pid' => $projectId];
         if ($locationId !== null) {
@@ -974,28 +1307,68 @@ try {
             $sql .= " AND (r.sport_id = :sid OR r.sport_id IS NULL)";
             $sqlParams['sid'] = $sportId;
         }
-        $sql .= " ORDER BY r.tested_at DESC, a.athlete_id_code ASC, a.id ASC";
+        $sql .= " ORDER BY r.tested_at DESC, r.id DESC, a.athlete_id_code ASC, a.id ASC";
 
         $stmt = $pdo->prepare($sql);
         $stmt->execute($sqlParams);
         $rows = $stmt->fetchAll() ?: [];
 
         $byAthlete = [];
+        $paramDefMap = [];
         foreach ($rows as $r) {
-            $aid = (int) $r['athlete_status_id'];
+            $aid = (int) (($r['athlete_id'] ?? 0) ?: ($r['athlete_status_id'] ?? 0));
+            if ($aid <= 0) {
+                continue;
+            }
             if (!isset($byAthlete[$aid])) {
-                $payload = json_decode((string) ($r['captured_payload'] ?? '{}'), true);
                 $byAthlete[$aid] = [
                     'athlete_status_id' => $aid,
                     'athlete_id_code' => (string) ($r['athlete_id_code'] ?? ''),
+                    'athlete_name' => (string) ($r['athlete_name'] ?? ''),
                     'tested_at' => '',
                     'values' => [],
-                    'registration' => is_array($payload) ? $payload : [],
+                    'registration' => project_module_flatten_registration_payload($r['captured_payload'] ?? null),
+                    '_source' => null,
                 ];
             }
-            $pkey = (string) ($r['parameter_key'] ?? '');
-            if ($pkey !== '') {
+
+            $testingValues = project_module_decode_json_assoc($r['testing_values'] ?? null);
+            if (!empty($testingValues)) {
+                if ($byAthlete[$aid]['_source'] === 'json') {
+                    continue;
+                }
+                $byAthlete[$aid]['values'] = [];
+                foreach (project_module_expand_testing_values_rows($testingValues, (string) ($r['tested_at'] ?? ''), 0) as $tv) {
+                    $pkey = trim((string) ($tv['parameter_key'] ?? ''));
+                    if ($pkey === '') {
+                        continue;
+                    }
+                    $byAthlete[$aid]['values'][$pkey] = $tv['parameter_value'];
+                    if (empty($mappingData)) {
+                        $paramDefMap[$pkey] = [
+                            'parameter_key' => $pkey,
+                            'parameter_label' => (string) ($tv['parameter_label'] ?? $pkey),
+                        ];
+                    }
+                }
+                $byAthlete[$aid]['tested_at'] = (string) ($r['tested_at'] ?? '');
+                $byAthlete[$aid]['_source'] = 'json';
+                continue;
+            }
+
+            if ($byAthlete[$aid]['_source'] === 'json') {
+                continue;
+            }
+
+            $pkey = trim((string) ($r['parameter_key'] ?? ''));
+            if ($pkey !== '' && $pkey !== '__dynamic_payload__') {
                 $byAthlete[$aid]['values'][$pkey] = $r['parameter_value'];
+                if (empty($mappingData)) {
+                    $paramDefMap[$pkey] = [
+                        'parameter_key' => $pkey,
+                        'parameter_label' => (string) ($r['parameter_label'] ?? $pkey),
+                    ];
+                }
             }
             $testedAt = (string) ($r['tested_at'] ?? '');
             if ($testedAt !== '') {
@@ -1003,7 +1376,18 @@ try {
                     $byAthlete[$aid]['tested_at'] = $testedAt;
                 }
             }
+            if ($byAthlete[$aid]['_source'] === null) {
+                $byAthlete[$aid]['_source'] = 'legacy';
+            }
         }
+
+        if (empty($paramDefs)) {
+            $paramDefs = project_module_sort_param_defs($paramDefMap);
+        }
+        foreach ($byAthlete as &$row) {
+            unset($row['_source']);
+        }
+        unset($row);
 
         project_module_json([
             'ok' => true,
@@ -1040,21 +1424,23 @@ try {
             $subgroupNames[(int) $row['id']] = (string) $row['subgroup_name'];
         }
 
-        $where = 'r.project_id = :pid';
-        $params = ['pid' => $projectId];
-        if ($locationId !== null) {
-            $where .= ' AND (r.location_id = :lid OR r.location_id IS NULL)';
-            $params['lid'] = $locationId;
+        $mappingData = project_module_get_effective_parameter_mapping_params($pdo, $projectId, $locationId, $sportId);
+        if (empty($mappingData)) {
+            $mappingData = project_module_get_project_parameters($pdo, $projectId);
         }
-        if ($sportId !== null) {
-            $where .= ' AND (r.sport_id = :sid OR r.sport_id IS NULL)';
-            $params['sid'] = $sportId;
+        $paramDefs = [];
+        foreach ($mappingData as $p) {
+            if (($p['purpose'] ?? 'Testing') === 'Testing') {
+                $paramDefs[] = [
+                    'parameter_key' => (string) ($p['key'] ?? ''),
+                    'parameter_label' => (string) ($p['label'] ?? $p['key'] ?? ''),
+                ];
+            }
         }
-        $stmt = $pdo->prepare("SELECT DISTINCT r.parameter_key, r.parameter_label FROM athlete_testing_results r WHERE $where ORDER BY r.parameter_label ASC");
-        $stmt->execute($params);
-        $paramDefs = $stmt->fetchAll() ?: [];
 
-        $sql = "SELECT a.id AS athlete_status_id,
+        $sql = "SELECT r.id,
+                       r.athlete_id,
+                       r.athlete_status_id,
                        a.athlete_id_code,
                        a.athlete_name,
                        a.location_id AS reg_location_id,
@@ -1062,11 +1448,13 @@ try {
                        a.captured_payload,
                        r.location_id AS res_location_id,
                        r.sport_id AS res_sport_id,
+                       r.testing_values,
                        r.parameter_key,
+                       r.parameter_label,
                        r.parameter_value,
                        r.tested_at
                 FROM athlete_testing_results r
-                INNER JOIN athlete_status a ON a.id = r.athlete_status_id
+                INNER JOIN athlete_status a ON a.id = COALESCE(r.athlete_id, r.athlete_status_id)
                 WHERE r.project_id = :pid";
         $sqlParams = ['pid' => $projectId];
         if ($locationId !== null) {
@@ -1077,48 +1465,29 @@ try {
             $sql .= " AND (r.sport_id = :sid OR r.sport_id IS NULL)";
             $sqlParams['sid'] = $sportId;
         }
-        $sql .= " ORDER BY a.athlete_name ASC, a.id ASC";
+        $sql .= " ORDER BY r.tested_at DESC, r.id DESC, a.athlete_name ASC, a.id ASC";
         $stmt = $pdo->prepare($sql);
         $stmt->execute($sqlParams);
         $rows = $stmt->fetchAll() ?: [];
 
-        // registration keys
         $regKeySet = [];
-        $regByAthlete = [];
-        foreach ($rows as $r) {
-            $aid = (int) $r['athlete_status_id'];
-            if (isset($regByAthlete[$aid]))
-                continue;
-            $payloadRaw = $r['captured_payload'] ?? null;
-            $payload = [];
-            if (is_string($payloadRaw) && $payloadRaw !== '') {
-                $decoded = json_decode($payloadRaw, true);
-                if (is_array($decoded))
-                    $payload = $decoded;
-            } elseif (is_array($payloadRaw)) {
-                $payload = $payloadRaw;
-            }
-            $flat = [];
-            foreach ($payload as $k => $v) {
-                if (!is_string($k) || $k === '')
-                    continue;
-                if (is_array($v) || is_object($v))
-                    continue;
-                $vs = trim((string) $v);
-                if ($vs === '')
-                    continue;
-                $flat[$k] = $vs;
-                $regKeySet[$k] = true;
-            }
-            $regByAthlete[$aid] = $flat;
+        foreach (project_module_get_project_registration_cols($pdo, $projectId) as $rc) {
+            $rk = str_replace('reg__', '', $rc['key']);
+            $regKeySet[$rk] = true;
         }
-        $regKeys = array_keys($regKeySet);
-        sort($regKeys, SORT_NATURAL | SORT_FLAG_CASE);
 
         $byAthlete = [];
+        $paramDefMap = [];
         foreach ($rows as $r) {
-            $aid = (int) $r['athlete_status_id'];
+            $aid = (int) (($r['athlete_id'] ?? 0) ?: ($r['athlete_status_id'] ?? 0));
+            if ($aid <= 0) {
+                continue;
+            }
             if (!isset($byAthlete[$aid])) {
+                $registration = project_module_flatten_registration_payload($r['captured_payload'] ?? null);
+                foreach (array_keys($registration) as $regKey) {
+                    $regKeySet[$regKey] = true;
+                }
                 $lid = isset($r['res_location_id']) && (int) $r['res_location_id'] > 0
                     ? (int) $r['res_location_id']
                     : ((int) ($r['reg_location_id'] ?? 0) ?: 0);
@@ -1131,13 +1500,49 @@ try {
                     'location' => $lid && isset($subgroupNames[$lid]) ? $subgroupNames[$lid] : '',
                     'sport' => $sid && isset($subgroupNames[$sid]) ? $subgroupNames[$sid] : '',
                     'tested_at' => (string) ($r['tested_at'] ?? ''),
-                    'registration' => $regByAthlete[$aid] ?? [],
+                    'registration' => $registration,
                     'values' => [],
+                    '_source' => null,
                 ];
             }
-            $pkey = (string) ($r['parameter_key'] ?? '');
-            if ($pkey !== '') {
+
+            $testingValues = project_module_decode_json_assoc($r['testing_values'] ?? null);
+            if (!empty($testingValues)) {
+                if ($byAthlete[$aid]['_source'] === 'json') {
+                    continue;
+                }
+                $byAthlete[$aid]['values'] = [];
+                foreach (project_module_expand_testing_values_rows($testingValues, (string) ($r['tested_at'] ?? ''), 0) as $tv) {
+                    $pkey = trim((string) ($tv['parameter_key'] ?? ''));
+                    if ($pkey === '') {
+                        continue;
+                    }
+                    $byAthlete[$aid]['values'][$pkey] = $tv['parameter_value'];
+                    if (empty($paramDefs)) {
+                        $paramDefMap[$pkey] = [
+                            'parameter_key' => $pkey,
+                            'parameter_label' => (string) ($tv['parameter_label'] ?? $pkey),
+                        ];
+                    }
+                }
+                $byAthlete[$aid]['tested_at'] = (string) ($r['tested_at'] ?? '');
+                $byAthlete[$aid]['_source'] = 'json';
+                continue;
+            }
+
+            if ($byAthlete[$aid]['_source'] === 'json') {
+                continue;
+            }
+
+            $pkey = trim((string) ($r['parameter_key'] ?? ''));
+            if ($pkey !== '' && $pkey !== '__dynamic_payload__') {
                 $byAthlete[$aid]['values'][$pkey] = $r['parameter_value'];
+                if (empty($paramDefs)) {
+                    $paramDefMap[$pkey] = [
+                        'parameter_key' => $pkey,
+                        'parameter_label' => (string) ($r['parameter_label'] ?? $pkey),
+                    ];
+                }
             }
             $testedAt = (string) ($r['tested_at'] ?? '');
             if ($testedAt !== '') {
@@ -1145,21 +1550,31 @@ try {
                     $byAthlete[$aid]['tested_at'] = $testedAt;
                 }
             }
+            if ($byAthlete[$aid]['_source'] === null) {
+                $byAthlete[$aid]['_source'] = 'legacy';
+            }
         }
+        $regKeys = array_keys($regKeySet);
+        sort($regKeys, SORT_NATURAL | SORT_FLAG_CASE);
+        if (empty($paramDefs)) {
+            $paramDefs = project_module_sort_param_defs($paramDefMap);
+        }
+        foreach ($byAthlete as &$row) {
+            unset($row['_source']);
+        }
+        unset($row);
 
         $filename = 'testing-results-project-' . $projectId . '.csv';
         header('Content-Type: text/csv; charset=utf-8');
         header('Content-Disposition: attachment; filename="' . $filename . '"');
 
         $out = fopen('php://output', 'w');
-        $header = ['Athlete ID', 'Name'];
+        $header = ['Athlete ID'];
         foreach ($regKeys as $k) {
             $label = str_replace('_', ' ', $k);
             $label = preg_replace('/\s+/', ' ', $label);
             $header[] = ucwords(strtolower($label));
         }
-        $header[] = 'Location';
-        $header[] = 'Sport';
         $header[] = 'Tested At';
         foreach ($paramDefs as $p) {
             $header[] = (string) $p['parameter_label'];
@@ -1167,12 +1582,10 @@ try {
         fputcsv($out, $header);
 
         foreach ($byAthlete as $row) {
-            $line = [$row['athlete_id_code'], $row['athlete_name']];
+            $line = [$row['athlete_id_code']];
             foreach ($regKeys as $k) {
                 $line[] = isset($row['registration'][$k]) ? (string) $row['registration'][$k] : '';
             }
-            $line[] = $row['location'];
-            $line[] = $row['sport'];
             $line[] = $row['tested_at'];
             foreach ($paramDefs as $p) {
                 $k = (string) $p['parameter_key'];
