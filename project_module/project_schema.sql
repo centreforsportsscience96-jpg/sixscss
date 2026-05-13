@@ -95,6 +95,34 @@ CREATE TABLE IF NOT EXISTS athlete_status (
     CONSTRAINT fk_athlete_status_subgroup FOREIGN KEY (subgroup_id) REFERENCES project_subgroups(id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS athlete_testing_results (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    athlete_id INT NOT NULL,
+    athlete_status_id INT NULL,
+    athlete_project_id VARCHAR(60) NULL,
+    athlete_code VARCHAR(60) NULL,
+    athlete_name VARCHAR(255) NULL,
+    project_id INT NOT NULL,
+    structure_id INT NULL,
+    location_id INT NULL,
+    sport_id INT NULL,
+    parameter_key VARCHAR(120) NULL,
+    parameter_label VARCHAR(255) NULL,
+    parameter_value TEXT NULL,
+    testing_values JSON NULL,
+    tested_by INT NOT NULL,
+    tested_at DATETIME NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_atr_athlete (athlete_id),
+    UNIQUE KEY uk_atr_athlete_param (athlete_status_id, parameter_key),
+    KEY idx_atr_project (project_id),
+    KEY idx_atr_context (project_id, location_id, sport_id),
+    KEY idx_atr_tested_by (tested_by),
+    CONSTRAINT fk_atr_project FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
+    CONSTRAINT fk_atr_athlete_status FOREIGN KEY (athlete_status_id) REFERENCES athlete_status(id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS project_parameter_mappings (
     id INT AUTO_INCREMENT PRIMARY KEY,
     project_id INT NOT NULL,

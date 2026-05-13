@@ -114,6 +114,18 @@ if ($is_hod && $filter_staff_request > 0 && !empty($staff_ids)) {
 }
 
 $events = [];
+$event_dedupe = [];
+$event_seen = function($registration_id, $start) use (&$event_dedupe) {
+    if (empty($registration_id) || empty($start)) {
+        return false;
+    }
+    $key = (int)$registration_id . '|' . substr((string)$start, 0, 16);
+    if (isset($event_dedupe[$key])) {
+        return true;
+    }
+    $event_dedupe[$key] = true;
+    return false;
+};
 
 // 1) Schedule blocks: for this specialist only, or all in department if HOD
 if (!empty($staff_ids)) {
@@ -160,7 +172,7 @@ if ($tbl_appts && $tbl_appts->num_rows > 0 && !empty($staff_ids)) {
                   LEFT JOIN registrations r ON r.id = a.registration_id
                   LEFT JOIN staff s ON s.staff_id = a.staff_id
                   LEFT JOIN departments d ON d.id = a.department_id
-                  WHERE a.staff_id IN ($placeholders) AND a.status != 'Cancelled'
+                  WHERE a.staff_id IN ($placeholders) AND a.status IN ('Completed', 'No-Show')
                   ORDER BY a.start_time ASC";
     $stmt_appts = $conn->prepare($sql_appts);
     if ($stmt_appts) {
@@ -171,13 +183,11 @@ if ($tbl_appts && $tbl_appts->num_rows > 0 && !empty($staff_ids)) {
             $start = str_replace(' ', 'T', $row['start_time']);
             $end = str_replace(' ', 'T', $row['end_time']);
 
-            // STRICT FILTER: Must exist in appointment_requests
-            $check_date = substr($row['start_time'], 0, 10);
-            $check_time = substr($row['start_time'], 11, 5);
-            $check_key = (int)$row['registration_id'] . '|' . $check_date . '|' . $check_time;
-            if (!isset($assignment_truth[$check_key]) || $assignment_truth[$check_key] !== (int)$row['staff_id']) {
+            if ($event_seen($row['registration_id'], $start)) {
                 continue;
             }
+
+            // Only keep completed/no-show here; scheduled bookings come from appointment_requests.
 
             $title = ($row['patient_name'] ?: 'Athlete') . ' – ' . ($row['service_type'] ?: 'Session');
             if ($is_hod && count($staff_ids) > 1) {
@@ -244,6 +254,9 @@ if ($tbl_sa && $tbl_sa->num_rows > 0 && !empty($staff_ids)) {
             }
 
             $start = $date . 'T' . $time;
+            if ($event_seen($row['registration_id'], $start)) {
+                continue;
+            }
             $end = date('Y-m-d\TH:i:s', strtotime($start . ' +45 minutes'));
             
             $type = ($row['session_type'] === 'counselling') ? 'counselling' : 'allotted';
@@ -273,15 +286,6 @@ if ($tbl_sa && $tbl_sa->num_rows > 0 && !empty($staff_ids)) {
             ];
         }
         $stmt_sa->close();
-    }
-}
-
-// Deduplication helper map
-$seen_keys = [];
-foreach ($events as $ev) {
-    if (isset($ev['extendedProps']['registrationId']) && isset($ev['start'])) {
-        $key = (int)$ev['extendedProps']['registrationId'] . '|' . substr($ev['start'], 0, 16);
-        $seen_keys[$key] = true;
     }
 }
 
@@ -318,10 +322,9 @@ if (!empty($staff_ids) && $has_date && $has_time) {
 
                 $start_datetime = $date . 'T' . $time;
                 
-                // Deduplicate
-                $dkey = (int)$row['registration_id'] . '|' . substr($start_datetime, 0, 16);
-                if (isset($seen_keys[$dkey])) continue;
-                $seen_keys[$dkey] = true;
+                if ($event_seen($row['registration_id'], $start_datetime)) {
+                    continue;
+                }
 
                 $end_datetime = date('Y-m-d\TH:i:s', strtotime($start_datetime . ' +1 hour'));
                 $title = $row['patient_name'];
@@ -553,10 +556,10 @@ if ($tbl_act && $tbl_act->num_rows > 0) {
     }
 }
 
-// 8) Appointment requests (pending)
+// 8) Appointment requests (pending + booked/assigned)
 $tbl_ar = $conn->query("SHOW TABLES LIKE 'appointment_requests'");
 if ($tbl_ar && $tbl_ar->num_rows > 0) {
-    $ar_where = ["LOWER(TRIM(ar.status)) = 'pending'"];
+    $ar_where = ["LOWER(TRIM(ar.status)) IN ('pending','assigned','auto_assigned','booked')"];
     $ar_params = [];
     $ar_types = '';
 
@@ -610,15 +613,21 @@ if ($tbl_ar && $tbl_ar->num_rows > 0) {
         $ar_stmt->execute();
         $ar_res = $ar_stmt->get_result();
         while ($row = $ar_res->fetch_assoc()) {
+            $status = strtolower(trim((string)($row['status'] ?? '')));
             $date = $row['requested_date'];
             $start_time = $row['slot_start_time'];
             $end_time = $row['slot_end_time'];
             
             $start = $date . 'T' . $start_time;
             $end = $date . 'T' . $end_time;
+
+            if ($event_seen($row['registration_id'], $start)) {
+                continue;
+            }
             
             $spec_name = $row['specialist_name'] ?: ($row['department_name'] ?: 'Unassigned');
             $title = ($row['patient_name'] ?: 'Athlete') . ' - ' . $spec_name;
+            $event_type = ($status === 'pending') ? 'appointment_request' : 'appointment';
             $events[] = [
                 'id' => 'req-' . $row['id'],
                 'title' => $title,
@@ -628,7 +637,7 @@ if ($tbl_ar && $tbl_ar->num_rows > 0) {
                 'borderColor' => '#1d4ed8',
                 'textColor' => '#ffffff',
                 'extendedProps' => [
-                    'type' => 'appointment_request',
+                    'type' => $event_type,
                     'requestId' => (int)$row['id'],
                     'registrationId' => (int)$row['registration_id'],
                     'staffId' => (int)$row['assigned_staff_id'],

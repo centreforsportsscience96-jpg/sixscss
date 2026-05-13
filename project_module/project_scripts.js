@@ -1,4 +1,29 @@
 (function () {
+    function buildUrlWithParams(baseUrl, params) {
+        if (!baseUrl) return '';
+        var url;
+        try {
+            url = new URL(baseUrl, window.location.origin);
+        } catch (e) {
+            // Fallback for relative endpoints like "pl_handler.php"
+            url = new URL(String(baseUrl), window.location.href);
+        }
+        Object.keys(params || {}).forEach(function (key) {
+            if (params[key] === undefined || params[key] === null) return;
+            url.searchParams.set(key, String(params[key]));
+        });
+        return url.toString();
+    }
+
+    function escapeHtml(value) {
+        return String(value === undefined || value === null ? '' : value)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
     function setLoading(form, loading) {
         var button = form ? form.querySelector('[data-pj-submit-button]') : null;
         if (!button) return;
@@ -101,11 +126,15 @@
         if (!container || container.dataset.pjBound === '1') return;
         container.dataset.pjBound = '1';
 
+        var handlerForm = container.querySelector('form[data-pj-form]');
+        var handlerEndpoint = handlerForm ? handlerForm.getAttribute('data-endpoint') : '';
+        // Keep backwards compatibility with older installs, but prefer the real endpoint when present.
+        var endpoint = handlerEndpoint || 'pl_handler.php';
+
         var typeInput = container.querySelector('[data-pj-structure-type-input]');
         var bulkBtn = container.querySelector('#pj-bulk-sports-btn');
         var bulkContainer = container.querySelector('#pj-bulk-sports-container');
         var currentHostelRow = null;
-        var endpoint = 'pl_handler.php';
 
         function getStructureType() {
             return typeInput ? typeInput.value : 'school';
@@ -376,7 +405,7 @@
 
                 // Fetch existing structure mapping (Structure Builder only).
                 // IMPORTANT: Do not use get_project_structure here; other tabs depend on it.
-                fetch(`${endpoint}?action=get_structure_mapping&project_id=${pid}`)
+                fetch(buildUrlWithParams(endpoint, { action: 'get_structure_mapping', project_id: pid }))
                     .then(r => r.json())
                     .then(data => {
                         if (data.ok && data.structure) {
@@ -428,6 +457,253 @@
         }
 
         refreshHierarchyRows();
+    }
+
+    function bindPmStructureSnapshot(container) {
+        if (!container || container.dataset.pjBound === '1') return;
+        container.dataset.pjBound = '1';
+
+        var projectSelect = container.querySelector('[data-pj-structure-project]');
+        var view = container.querySelector('[data-pj-structure-view]');
+        var endpoint = container.getAttribute('data-endpoint') || 'pm_handler.php';
+
+        function renderTree(rows) {
+            if (!view) return;
+            if (!rows || !rows.length) {
+                view.innerHTML = '<div class="pj-empty">No structure saved yet for this project.</div>';
+                return;
+            }
+            // Render in the order received (already ordered by level/name).
+            view.innerHTML = rows.map(function (r) {
+                var level = parseInt(r.level, 10) || 1;
+                if (level < 1) level = 1;
+                if (level > 3) level = 3;
+                return '<div class="pj-tree-node pj-tree-node--level-' + level + '">' +
+                    '<span>' + escapeHtml(r.name || '') + '</span>' +
+                    '</div>';
+            }).join('');
+        }
+
+        async function load(pid) {
+            if (!pid) {
+                if (view) view.innerHTML = '<div class="pj-empty">Select a project to view saved structure.</div>';
+                return;
+            }
+            try {
+                var resp = await fetch(buildUrlWithParams(endpoint, { action: 'get_project_structure', project_id: pid }), {
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                });
+                var data = await resp.json();
+                if (data && data.ok) {
+                    renderTree(data.structure || []);
+                } else {
+                    renderTree([]);
+                }
+            } catch (e) {
+                renderTree([]);
+            }
+        }
+
+        if (projectSelect) {
+            projectSelect.addEventListener('change', function () {
+                load(projectSelect.value);
+            });
+        }
+        // Initial state
+        load(projectSelect && projectSelect.value ? projectSelect.value : '');
+    }
+
+    function bindPLOverview(container) {
+        if (!container || container.dataset.pjBound === '1') return;
+        container.dataset.pjBound = '1';
+
+        var modal = document.querySelector('#pj-pl-params-modal');
+        var modalTitle = document.querySelector('#pj-pl-params-modal-title');
+        var modalSubtitle = document.querySelector('#pj-pl-params-modal-subtitle');
+        var modalBody = document.querySelector('#pj-pl-params-modal-body');
+
+        function openModal() {
+            if (!modal) return;
+            modal.hidden = false;
+            document.body.style.overflow = 'hidden';
+        }
+
+        function closeModal() {
+            if (!modal) return;
+            modal.hidden = true;
+            document.body.style.overflow = '';
+            if (modalBody) modalBody.innerHTML = '';
+        }
+
+        function parseMappingPayload(raw) {
+            var list = Array.isArray(raw) ? raw : [];
+            return list.map(function (m) {
+                var loc = (m && (m.location_name || m.locationName)) ? (m.location_name || m.locationName) : (m && m.location_id ? ('#' + m.location_id) : 'Global');
+                var sport = (m && (m.sport_name || m.sportName)) ? (m.sport_name || m.sportName) : (m && m.sport_id ? ('#' + m.sport_id) : 'All');
+                var updatedAt = m && (m.updated_at || m.created_at || m.updatedAt || m.createdAt) ? (m.updated_at || m.created_at || m.updatedAt || m.createdAt) : null;
+
+                var pids = [];
+                try {
+                    if (m && typeof m.parameter_ids === 'string') pids = JSON.parse(m.parameter_ids || '[]');
+                    else if (m && Array.isArray(m.parameter_ids)) pids = m.parameter_ids;
+                    else if (m && m.parameter_ids) pids = m.parameter_ids;
+                } catch (e) {
+                    pids = [];
+                }
+
+                var testing = [];
+                var registration = [];
+                pids.forEach(function (p) {
+                    if (p && typeof p === 'object') {
+                        var label = String(p.label || '').trim();
+                        if (!label) return;
+                        if (String(p.purpose || '') === 'Registration') registration.push(label);
+                        else testing.push(label);
+                    } else if (p !== null && p !== undefined) {
+                        testing.push(String(p));
+                    }
+                });
+
+                // Deduplicate while preserving order.
+                function uniq(arr) {
+                    var out = [];
+                    var seen = {};
+                    arr.forEach(function (x) {
+                        var k = String(x);
+                        if (seen[k]) return;
+                        seen[k] = true;
+                        out.push(x);
+                    });
+                    return out;
+                }
+
+                return {
+                    location: String(loc || 'Global'),
+                    sport: String(sport || 'All'),
+                    testing: uniq(testing),
+                    registration: uniq(registration),
+                    updatedAt: updatedAt ? String(updatedAt) : ''
+                };
+            });
+        }
+
+        function chipList(items) {
+            if (!items || !items.length) return '<span class="pj-badge pj-badge--subtle">None</span>';
+            return '<div class="pj-chip-list" style="display:flex; gap:0.35rem; flex-wrap:wrap;">' +
+                items.map(function (t) {
+                    return '<span class="pj-badge pj-badge--subtle">' + escapeHtml(t) + '</span>';
+                }).join('') +
+                '</div>';
+        }
+
+        function renderModal(projectId) {
+            if (!modalBody) return;
+            var script = document.querySelector('#pj-pl-mappings-json-' + projectId);
+            var raw = [];
+            try {
+                raw = script ? JSON.parse(script.textContent || '[]') : [];
+            } catch (e) {
+                raw = [];
+            }
+            var entries = parseMappingPayload(raw);
+
+            // Group by Location → Sport
+            var byLocation = {};
+            entries.forEach(function (e) {
+                var loc = e.location || 'Global';
+                if (!byLocation[loc]) byLocation[loc] = [];
+                byLocation[loc].push(e);
+            });
+            Object.keys(byLocation).forEach(function (loc) {
+                byLocation[loc].sort(function (a, b) {
+                    return String(a.sport).localeCompare(String(b.sport));
+                });
+            });
+
+            var locKeys = Object.keys(byLocation);
+            locKeys.sort(function (a, b) { return String(a).localeCompare(String(b)); });
+
+            if (!locKeys.length) {
+                modalBody.innerHTML = '<div class="pj-empty">No saved parameter mappings yet for this project.</div>';
+                return;
+            }
+
+            modalBody.innerHTML = locKeys.map(function (loc) {
+                var rows = byLocation[loc] || [];
+                return (
+                    '<div class="pj-card pj-card--nested" style="margin: 0 0 1rem 0;">' +
+                    '<div class="pj-card-head" style="padding-bottom:0.75rem;">' +
+                    '<h4 style="margin:0;">' + escapeHtml(loc) + '</h4>' +
+                    '<span class="pj-badge pj-badge--subtle" style="margin-left:auto;">' + rows.length + ' context(s)</span>' +
+                    '</div>' +
+                    '<div class="pj-table-wrap">' +
+                    '<table class="pj-table">' +
+                    '<thead><tr><th style="width:160px;">Sport</th><th>Testing</th><th>Registration</th></tr></thead>' +
+                    '<tbody>' +
+                    rows.map(function (r) {
+                        return (
+                            '<tr>' +
+                            '<td><strong>' + escapeHtml(r.sport) + '</strong></td>' +
+                            '<td>' + chipList(r.testing) + '</td>' +
+                            '<td>' + chipList(r.registration) + '</td>' +
+                            '</tr>'
+                        );
+                    }).join('') +
+                    '</tbody></table></div></div>'
+                );
+            }).join('');
+        }
+
+        container.addEventListener('click', function (e) {
+            var viewBtn = e.target.closest('[data-pj-view-parameters]');
+            if (viewBtn) {
+                var projectId = viewBtn.getAttribute('data-project-id') || '';
+                if (modalTitle) modalTitle.textContent = 'Parameters';
+                if (modalSubtitle) modalSubtitle.textContent = 'By location and sport (saved mappings)';
+                renderModal(projectId);
+                openModal();
+                return;
+            }
+
+            var copyBtn = e.target.closest('[data-pj-copy-reg-url]');
+            if (copyBtn) {
+                var pid = copyBtn.getAttribute('data-pj-copy-reg-url');
+                var input = document.querySelector('[data-pj-reg-url="' + pid + '"]');
+                var val = input ? input.value : '';
+                if (!val) return;
+                if (navigator && navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(val).then(function () {
+                        copyBtn.textContent = 'Copied';
+                        window.setTimeout(function () { copyBtn.textContent = 'Copy'; }, 1200);
+                    });
+                } else {
+                    try {
+                        input.focus();
+                        input.select();
+                        document.execCommand('copy');
+                        copyBtn.textContent = 'Copied';
+                        window.setTimeout(function () { copyBtn.textContent = 'Copy'; }, 1200);
+                    } catch (err) { }
+                }
+                return;
+            }
+
+            if (e.target.closest('[data-pj-close-params-modal]')) {
+                closeModal();
+                return;
+            }
+        });
+
+        if (modal) {
+            modal.addEventListener('click', function (e) {
+                // click outside card closes modal
+                if (e.target === modal) closeModal();
+            });
+        }
+        document.addEventListener('keydown', function (e) {
+            if (!modal || modal.hidden) return;
+            if (e.key === 'Escape') closeModal();
+        });
     }
 
     function bindParamBuilder(container) {
@@ -689,6 +965,7 @@
                                     <input type="checkbox" data-pj-predefined-check data-purpose="Testing" 
                                         data-test="${test.name}"
                                         data-name="${p.name}"
+                                        data-unit="${p.unit || ''}"
                                         value="${displayLabel}" ${isChecked ? 'checked' : ''}>
                                     <div class="pj-chip-inner">
                                         <span class="pj-chip-icon"></span>
@@ -774,6 +1051,8 @@
             var type = chk.getAttribute('data-type') || 'number';
             var required = chk.getAttribute('data-required') === '1';
             var test = chk.getAttribute('data-test') || null;
+            var unit = chk.getAttribute('data-unit') || '';
+            var parameterId = chk.getAttribute('data-parameter-id') || '';
             var key = chk.getAttribute('data-key') || chk.getAttribute('data-name') || label;
 
             if (chk.checked) {
@@ -784,7 +1063,9 @@
                         type: type,
                         purpose: purpose,
                         required: required,
-                        test: test
+                        test: test,
+                        unit: unit,
+                        parameter_id: parameterId
                     });
                 }
             } else {
@@ -825,7 +1106,9 @@
 
         async function loadMapping(projectId, locationId, sportId) {
             try {
-                var resp = await fetch(`${endpoint}?action=get_parameter_mapping_effective&project_id=${projectId}&location_id=${locationId}&sport_id=${sportId}`);
+                // STRICT FETCH: Only load what is explicitly saved for this location/sport.
+                // No falling back to project defaults here.
+                var resp = await fetch(`${endpoint}?action=get_parameter_mapping&project_id=${projectId}&location_id=${locationId}&sport_id=${sportId}`);
                 var data = await resp.json();
 
                 if (data.ok && data.mapping) {
@@ -844,10 +1127,12 @@
                         return {
                             key: global ? global.key : (key || label),
                             label: label,
-                            type: global ? global.type : 'text',
-                            purpose: global ? global.purpose : 'Testing',
-                            required: global ? global.required : false,
-                            test: global ? global.test : null
+                            type: (typeof md === 'object' && md !== null && md.type) ? md.type : (global ? global.type : 'text'),
+                            purpose: (typeof md === 'object' && md !== null && md.purpose) ? md.purpose : (global ? global.purpose : 'Testing'),
+                            required: (typeof md === 'object' && md !== null && md.required !== undefined) ? !!md.required : (global ? global.required : false),
+                            test: global ? global.test : null,
+                            unit: (typeof md === 'object' && md !== null && md.unit !== undefined) ? md.unit : (global && global.unit ? global.unit : ''),
+                            parameter_id: (typeof md === 'object' && md !== null && md.parameter_id !== undefined) ? md.parameter_id : ((typeof md === 'object' && md !== null && md.id !== undefined) ? md.id : '')
                         };
                     });
 
@@ -964,8 +1249,8 @@
                     .then(r => r.json()).then(data => {
                         if (data.ok) {
                             state.globalParams = data.config || [];
-                            // If no location/sport selected, show global
-                            if (!locationSelect.value || !sportSelect.value) {
+                            // ONLY show global params if NO location and NO sport is selected.
+                            if (!locationSelect.value && !sportSelect.value) {
                                 state.chosenParams = [...state.globalParams];
                                 syncCheckboxes();
                                 updatePreview();
@@ -981,6 +1266,11 @@
         });
 
         locationSelect.addEventListener('change', function () {
+            // Immediate Reset to prevent leakage between locations
+            state.chosenParams = [];
+            syncCheckboxes();
+            updatePreview();
+
             if (this.value) {
                 renderSportOptions(this.value);
             } else {
@@ -994,12 +1284,30 @@
         });
 
         sportSelect.addEventListener('change', function () {
-            if (projectSelect.value) loadMapping(projectSelect.value, locationSelect.value || 0, this.value || 0);
+            // Immediate Reset to prevent leakage
+            state.chosenParams = [];
+            syncCheckboxes();
+            updatePreview();
+
+            if (projectSelect.value) {
+                loadMapping(projectSelect.value, locationSelect.value || 0, this.value || 0);
+            }
         });
 
         container.addEventListener('click', async function (e) {
             var saveMappingBtn = e.target.closest('#pj-save-mapping-btn');
             var generateSaveBtn = e.target.closest('#pj-generate-save-btn');
+            var removeBtn = e.target.closest('.pj-param-remove');
+
+            if (removeBtn) {
+                var idx = removeBtn.getAttribute('data-index');
+                if (idx !== null && state.chosenParams[idx]) {
+                    state.chosenParams.splice(idx, 1);
+                    syncCheckboxes();
+                    updatePreview();
+                }
+                return;
+            }
 
             if (saveMappingBtn || generateSaveBtn) {
                 if (!projectSelect.value) { alert('Please select a project.'); return; }
@@ -1014,7 +1322,9 @@
                     label: p.label,
                     type: p.type,
                     purpose: p.purpose,
-                    required: p.required
+                    required: p.required,
+                    unit: p.unit || '',
+                    parameter_id: p.parameter_id || ''
                 }))));
 
                 var modeInput = container.querySelector('input[name="registration_mode"]:checked');
@@ -1064,7 +1374,8 @@
         }
         var endpoint = (projectModuleBaseUrl() || '') + '/pl_handler.php';
 
-        var state = { structure: [], athletes: [], searchAthletes: [], resultsByKey: {} };
+        var state = { structure: [], athletes: [], searchAthletes: [], resultsByKey: {}, currentAthleteId: '' };
+
 
         async function fetchStructure(pid) {
             var r = await fetch(`${endpoint}?action=get_project_structure&project_id=${pid}`);
@@ -1083,29 +1394,74 @@
             }
         }
 
-        async function fetchRegisteredAthletes(pid, lid, sid) {
+        function rebuildAthleteSelectOptions() {
+            athleteSelect.innerHTML = '<option value="">Select athlete...</option>';
+            state.athletes.forEach(function (a) {
+                athleteSelect.innerHTML += `<option value="${a.id}">${a.athlete_name} (${a.athlete_id_code || '—'})</option>`;
+            });
+            athleteSelect.disabled = false;
+        }
+
+        function mergeAthleteIntoStateIfMissing(row) {
+            if (!row || row.id === undefined || row.id === null) return;
+            var id = String(row.id);
+            var exists = state.athletes.some(function (a) { return String(a.id) === id; });
+            if (!exists) {
+                state.athletes = state.athletes.concat([row]);
+            }
+        }
+
+        async function fetchRegisteredAthletes(pid, lid, sid, mergeAthleteRow) {
             var r = await fetch(`${endpoint}?action=get_registered_athletes&project_id=${pid}&location_id=${lid || 0}&sport_id=${sid || 0}`);
             var d = await r.json();
             if (d.ok) {
-                state.athletes = d.athletes;
-                athleteSelect.innerHTML = '<option value="">Select athlete...</option>';
-                state.athletes.forEach(a => athleteSelect.innerHTML += `<option value="${a.id}">${a.athlete_name} (${a.athlete_id_code || '—'})</option>`);
-                athleteSelect.disabled = false;
+                state.athletes = d.athletes || [];
+                if (mergeAthleteRow) {
+                    mergeAthleteIntoStateIfMissing(mergeAthleteRow);
+                }
+                rebuildAthleteSelectOptions();
             }
         }
 
         async function loadEntryWorkspace(athleteId) {
+            if (!athleteId) return;
+
             var pid = projectSelect.value;
             var lid = locationSelect.value || 0;
             var sid = sportSelect.value || 0;
 
-            var athlete = state.athletes.find(a => a.id == athleteId);
-            if (!athlete) return;
+            // IMMEDIATE RESET: Prevent stale data from previous athlete during async load
+            formContainer.innerHTML = '<div class="pj-loading" style="padding: 3rem 2rem;"><p>Loading athlete registration & testing history...</p></div>';
+
+            // Generate a fresh request ID to invalidate any previous async loads that might finish later
+            var currentLoadReq = Date.now();
+            state.activeLoadReq = currentLoadReq;
+
+            state.currentAthleteId = String(athleteId);
+            state.resultsByKey = {};
+
+            // Keep dropdown synced to the athlete whose form is loaded.
+            if (athleteSelect && state.currentAthleteId) {
+                athleteSelect.value = state.currentAthleteId;
+            }
+
+            var athlete = state.athletes.find(a => String(a.id) === String(athleteId));
+            if (!athlete) {
+                formContainer.innerHTML = '<div class="pj-alert pj-alert--danger">Athlete record not found in current context.</div>';
+                return;
+            }
 
             // Pull full registration payload/details
             var regResp = await fetch(`${endpoint}?action=get_athlete_registration&athlete_id=${athleteId}`);
             var regData = await regResp.json();
-            var payload = (regData.ok && regData.athlete && regData.athlete.captured_payload)
+            if (state.activeLoadReq !== currentLoadReq) return;
+
+            if (!regData.ok || !regData.athlete || String(regData.athlete.id) !== String(athleteId)) {
+                formContainer.innerHTML = '<div class="pj-alert pj-alert--danger">Could not load this athlete record (ID mismatch). Pick the athlete again from search or the dropdown.</div>';
+                return;
+            }
+
+            var payload = regData.athlete.captured_payload
                 ? (typeof regData.athlete.captured_payload === 'string' ? JSON.parse(regData.athlete.captured_payload || '{}') : regData.athlete.captured_payload)
                 : {};
 
@@ -1119,22 +1475,32 @@
 
             // Existing saved testing results (edit support)
             var resResp = await fetch(`${endpoint}?action=get_athlete_testing_results&athlete_id=${athleteId}`);
+            if (state.activeLoadReq !== currentLoadReq) return; // Stale request, another athlete was selected
+
             var resData = await resResp.json();
+            if (state.activeLoadReq !== currentLoadReq) return;
+
             state.resultsByKey = {};
             if (resData.ok && Array.isArray(resData.results)) {
                 resData.results.forEach(r => { state.resultsByKey[String(r.parameter_key)] = r.parameter_value; });
             }
 
-            // Build testing params from mapping JSON (preferred), falling back to project config.
+            // Build testing + registration params from mapping JSON (preferred), falling back to project config.
             var testingParams = [];
+            var regParams = null; // null means no specific mapping, show all
             if (targetMapping && targetMapping.length > 0 && typeof targetMapping[0] === 'object') {
+                regParams = [];
                 targetMapping.forEach(tm => {
                     if (tm && tm.purpose === 'Testing') {
                         testingParams.push({
                             key: tm.key || tm.label,
                             label: tm.label || tm.key,
-                            type: tm.type || 'text'
+                            type: tm.type || 'text',
+                            unit: tm.unit || '',
+                            parameter_id: tm.parameter_id || tm.id || ''
                         });
+                    } else if (tm && tm.purpose === 'Registration') {
+                        regParams.push(tm.key || tm.label);
                     }
                 });
             } else {
@@ -1146,61 +1512,71 @@
                     testingParams = allParams.filter(p => p.purpose === 'Testing').map(p => ({
                         key: p.key || p.label,
                         label: p.label,
-                        type: p.type || 'text'
+                        type: p.type || 'text',
+                        unit: p.unit || '',
+                        parameter_id: p.parameter_id || p.id || ''
                     }));
+                    regParams = allParams.filter(p => p.purpose === 'Registration').map(p => p.key || p.label);
                 }
             }
 
             renderEntryForm({
                 athlete: athlete,
                 registration: payload || {},
-                params: testingParams
+                params: testingParams,
+                regFilter: regParams
             });
         }
+
 
         function renderEntryForm(ctx) {
             var params = ctx.params || [];
             var athlete = ctx.athlete;
             var reg = ctx.registration || {};
+            var regFilter = ctx.regFilter; // Array of keys to show, or null for all
 
-            function pick(obj, keys) {
-                for (var i = 0; i < keys.length; i++) {
-                    var k = keys[i];
-                    if (obj && obj[k] !== undefined && obj[k] !== null && String(obj[k]).trim() !== '') return obj[k];
-                }
-                return '';
-            }
-
+            var athleteName = athlete.athlete_name || 'Athlete';
             var headerHtml = `
-                <div class="pj-de-profile">
-                    <div class="pj-de-profile__main">
-                        <div class="pj-de-profile__name">${athlete.athlete_name || 'Athlete'}</div>
-                        <div class="pj-de-profile__meta">
-                            <span class="pj-de-chip">Project ID: ${athlete.athlete_id_code || '—'}</span>
-                            <span class="pj-de-chip">Gender: ${pick(reg, ['gender']) || '—'}</span>
-                            <span class="pj-de-chip">Height: ${pick(reg, ['height']) || '—'}</span>
-                        </div>
-                    </div>
-                    <div class="pj-de-profile__meta">
-                        <span class="pj-de-chip">Weight: ${pick(reg, ['weight']) || '—'}</span>
-                    </div>
+                <div style="margin-bottom:12px; display:flex; align-items:center; gap:12px;">
+                    <div style="font-size:1.4rem; font-weight:800; color:#1e293b;">${athleteName}</div>
+                    <span class="pj-badge">${athlete.athlete_id_code || 'No ID'}</span>
                 </div>
             `;
 
             var regPairs = [];
-            Object.keys(reg || {}).forEach(k => {
-                var v = reg[k];
-                if (v === null || v === undefined) return;
+            var keysToRender = new Set();
+
+            if (regFilter && regFilter.length > 0) {
+                regFilter.forEach(k => keysToRender.add(k));
+            } else {
+                // If no specific mapping filter, show anything already in reg
+                Object.keys(reg || {}).forEach(k => keysToRender.add(k));
+            }
+
+            keysToRender.forEach(k => {
+                var v = reg[k] !== undefined ? reg[k] : '';
                 var vs = String(v).trim();
-                if (vs === '') return;
-                regPairs.push([k, vs]);
+
+                // REDUNDANCY FIX: Don't show full name in reg details if it matches the header name
+                if (k.toLowerCase().includes('name') && vs === athleteName) return;
+
+                // Humanize key for display if it's a slug
+                var label = k.replace(/reg__/g, '').replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
+
+                regPairs.push({ key: k, label: label, value: vs });
             });
+
             var regHtml = regPairs.length
-                ? `<div class="pj-de-card" style="margin-top:12px;">
-                        <div class="pj-de-card__head">Registration Details</div>
+                ? `<div class="pj-de-card" id="pj-de-reg-edit-card" style="margin-top:12px;">
+                        <div class="pj-de-card__head">Registration Details (Editable)</div>
                         <div class="pj-de-card__body">
-                            <div class="pj-de-readgrid">
-                                ${regPairs.map(([k,v]) => `<div class="pj-de-readitem"><strong>${k}</strong><div>${v}</div></div>`).join('')}
+                            <div class="pj-de-formgrid">
+                                ${regPairs.map(p => `
+                                    <label class="pj-de-field">
+                                        <span>${p.label}</span>
+                                        <input type="text" class="pj-input" value="${escapeHtml(p.value)}" data-reg-key="${p.key}">
+                                    </label>
+                                `).join('')}
                             </div>
                         </div>
                    </div>`
@@ -1215,19 +1591,24 @@
             html += '<div class="pj-de-grid" style="margin-top:12px;">';
             // Span full width so inputs can lay out horizontally.
             html += '<div class="pj-de-card" style="grid-column: 1 / -1;"><div class="pj-de-card__head">Testing Inputs</div><div class="pj-de-card__body">';
-            html += '<form class="pj-form" id="pj-test-data-form" style="margin:0;">';
+            // Explicitly bind the athlete identity to this specific form instance
+            html += `<form class="pj-form" id="pj-test-data-form" data-athlete-id="${athlete.id}" data-athlete-code="${escapeHtml(String(athlete.athlete_id_code || '').trim())}" style="margin:0;">`;
             html += '<div class="pj-de-formgrid">';
 
             params.forEach(p => {
                 var key = String(p.key || p.label || '').trim();
                 if (!key) return;
                 var label = String(p.label || key);
-                var inputType = (p.type === 'number') ? 'number' : 'text';
+                var inputType = (p.type === 'number' || p.type === 'decimal') ? 'number' : 'text';
                 var existing = state.resultsByKey[key] !== undefined ? state.resultsByKey[key] : '';
+                var unit = String(p.unit || '');
+                var parameterId = String(p.parameter_id || '');
                 html += `
                     <label class="pj-de-field">
                         <span>${label}</span>
-                        <input type="${inputType}" class="pj-input" placeholder="${label}" data-param-key="${key}" data-param-label="${label}"
+                        <input type="${inputType}" class="pj-input" placeholder="${label}" data-param-key="${escapeHtml(key)}" data-param-label="${escapeHtml(label)}"
+                            data-param-type="${escapeHtml(String(p.type || 'text'))}" data-param-unit="${escapeHtml(unit)}" data-parameter-id="${escapeHtml(parameterId)}"
+                            ${inputType === 'number' ? 'step="any"' : ''}
                             value="${String(existing || '').replace(/"/g, '&quot;')}">
                     </label>
                 `;
@@ -1241,35 +1622,75 @@
             html += '</form></div></div></div>';
             formContainer.innerHTML = html;
 
+            var boundAthleteId = String(athlete.id);
             formContainer.querySelector('form').addEventListener('submit', async function (e) {
                 e.preventDefault();
+                var currentFormAthleteId = e.currentTarget.dataset.athleteId;
+
+                if (!currentFormAthleteId || currentFormAthleteId !== boundAthleteId) {
+                    alert('CRITICAL ERROR: Form identity mismatch. Please reload the athlete.');
+                    return;
+                }
+
+                if (String(state.currentAthleteId) !== boundAthleteId) {
+                    alert('CRITICAL ERROR: Active state mismatch. Please reload the athlete.');
+                    return;
+                }
+
+                if (athleteSelect && athleteSelect.value && String(athleteSelect.value) !== boundAthleteId) {
+                    // Hard guard: prevent saving to a different athlete than the one currently shown.
+                    alert('Athlete selection changed in dropdown. Please re-open the correct athlete before saving.');
+                    return;
+                }
                 var results = {};
                 var labels = {};
+                var paramsMeta = [];
                 formContainer.querySelectorAll('[data-param-key]').forEach(function (el) {
                     var k = el.getAttribute('data-param-key');
                     var l = el.getAttribute('data-param-label') || k;
                     results[k] = el.value;
                     labels[k] = l;
+                    paramsMeta.push({
+                        key: k,
+                        label: l,
+                        type: el.getAttribute('data-param-type') || 'text',
+                        unit: el.getAttribute('data-param-unit') || '',
+                        parameter_id: el.getAttribute('data-parameter-id') || ''
+                    });
+                });
+
+                var registration = {};
+                formContainer.querySelectorAll('[data-reg-key]').forEach(function (el) {
+                    var k = el.getAttribute('data-reg-key');
+                    registration[k] = el.value;
                 });
 
                 var payload = new FormData();
                 payload.append('action', 'save_athlete_testing_results');
-                payload.append('athlete_id', athleteSelect.value);
+                payload.append('athlete_id', boundAthleteId);
+                var expectedCode = (e.currentTarget.getAttribute('data-athlete-code') || '').trim();
+                if (expectedCode) {
+                    payload.append('expected_athlete_id_code', expectedCode);
+                }
+
                 payload.append('project_id', projectSelect.value);
                 payload.append('location_id', locationSelect.value || '0');
                 payload.append('sport_id', sportSelect.value || '0');
                 payload.append('results_json', JSON.stringify(results));
                 payload.append('labels_json', JSON.stringify(labels));
+                payload.append('params_json', JSON.stringify(paramsMeta));
+                payload.append('registration_json', JSON.stringify(registration));
 
                 var resp = await fetch(endpoint, { method: 'POST', body: payload });
                 var res = await resp.json();
                 if (res.ok) {
-                    alert('Testing results saved successfully!');
-                    // Reset athlete/testing form only; keep context (project/location/sport)
-                    athleteSelect.value = '';
-                    state.resultsByKey = {};
-                    formContainer.innerHTML = '<div class="pj-empty-state" style="padding: 4rem 2rem;"><h4>Saved</h4><p>Select next athlete or search by ID/name.</p></div>';
+                    // Reactive refresh: Re-fetch saved testing results for current context
                     await loadSavedResults();
+                    // Clear active form context
+                    athleteSelect.value = '';
+                    state.currentAthleteId = '';
+                    state.resultsByKey = {};
+                    formContainer.innerHTML = '<div class="pj-empty-state" style="padding: 4rem 2rem;"><h4>Data Saved</h4><p>The results for the athlete have been persisted. Select another athlete to continue.</p></div>';
                 } else {
                     alert('Error: ' + (res.message || 'Unable to save'));
                 }
@@ -1348,13 +1769,19 @@
             if (exportContextLink) exportContextLink.href = exportUrl(pid, lid, sid);
         }
 
-        async function reloadAthletesAndParams() {
+        async function reloadAthletesAndParams(options) {
+            options = options || {};
+            var clearForm = options.clearForm !== false;
             var pid = projectSelect.value;
             if (!pid) return;
-            await fetchRegisteredAthletes(pid, locationSelect.value || 0, sportSelect.value || 0);
-            formContainer.innerHTML = '<div class="pj-empty-state" style="padding: 3rem 2rem;"><p>Select an athlete to load registration + mapped testing parameters.</p></div>';
+            if (clearForm) {
+                state.currentAthleteId = '';
+                formContainer.innerHTML = '<div class="pj-empty-state" style="padding: 3rem 2rem;"><p>Select an athlete to load registration + mapped testing parameters.</p></div>';
+            }
+            await fetchRegisteredAthletes(pid, locationSelect.value || 0, sportSelect.value || 0, options.mergeAthleteRow || null);
             await loadSavedResults();
         }
+
 
         projectSelect.addEventListener('change', async function () {
             if (!this.value) return;
@@ -1374,7 +1801,15 @@
             reloadAthletesAndParams();
         });
         sportSelect.addEventListener('change', function () { reloadAthletesAndParams(); });
-        athleteSelect.addEventListener('change', function () { if (this.value) loadEntryWorkspace(this.value); });
+        athleteSelect.addEventListener('change', function () {
+            if (this.value) {
+                loadEntryWorkspace(this.value);
+            } else {
+                state.currentAthleteId = '';
+                state.resultsByKey = {};
+                formContainer.innerHTML = '<div class="pj-empty-state" style="padding: 3rem 2rem;"><p>Select an athlete to load registration + mapped testing parameters.</p></div>';
+            }
+        });
 
         // Search athletes (ID or name) within project and jump to entry.
         if (athleteSearch && searchResults) {
@@ -1422,29 +1857,36 @@
                 var lid = btn.getAttribute('data-location-id') || '0';
                 var sid = btn.getAttribute('data-sport-id') || '0';
 
-                // Try to align context selectors (optional). This helps load correct mapping.
-                if (locationSelect && lid && lid !== '0') {
-                    locationSelect.value = lid;
-                    locationSelect.dispatchEvent(new Event('change'));
-                }
-                if (sportSelect && sid && sid !== '0') {
-                    sportSelect.value = sid;
-                    sportSelect.dispatchEvent(new Event('change'));
-                }
-
-                // Populate selector directly from search results (avoids context filters clearing the list)
-                var selected = (state.searchAthletes || []).find(a => String(a.id) === String(aid));
-                if (selected) {
-                    state.athletes = state.searchAthletes.slice(0);
-                    athleteSelect.innerHTML = '<option value="">Select athlete...</option>' +
-                        state.athletes.map(a => `<option value="${a.id}">${a.athlete_name} (${a.athlete_id_code || '—'})</option>`).join('');
-                    athleteSelect.disabled = false;
-                    athleteSelect.value = aid;
-                    athleteSelect.dispatchEvent(new Event('change'));
-                }
+                var selected = (state.searchAthletes || []).find(function (a) { return String(a.id) === String(aid); });
+                if (!selected) return;
 
                 searchResults.style.display = 'none';
                 searchResults.innerHTML = '';
+
+                // Align filters WITHOUT dispatching change — that raced reloadAthletesAndParams vs loadEntryWorkspace and caused wrong-athlete saves.
+                if (locationSelect && lid && lid !== '0') {
+                    locationSelect.value = lid;
+                    var lidNum = parseInt(lid, 10);
+                    var sports = state.structure.filter(function (s) {
+                        return s.level == 3 && String(s.parent_id) === String(lidNum);
+                    });
+                    sportSelect.innerHTML = '<option value="">(Optional) All sports</option>';
+                    sports.forEach(function (s) {
+                        sportSelect.innerHTML += `<option value="${s.id}">${s.name}</option>`;
+                    });
+                    sportSelect.disabled = false;
+                }
+                if (sportSelect && sid && sid !== '0') {
+                    sportSelect.value = sid;
+                }
+
+                await reloadAthletesAndParams({
+                    clearForm: true,
+                    mergeAthleteRow: selected
+                });
+
+                athleteSelect.value = String(aid);
+                await loadEntryWorkspace(aid);
             });
         }
 
@@ -1545,6 +1987,8 @@
     function initInteractive(scope) {
         var root = scope || document;
         root.querySelectorAll('[data-pj-row-builder]').forEach(bindRowBuilder);
+        root.querySelectorAll('[data-pj-structure-snapshot]').forEach(bindPmStructureSnapshot);
+        root.querySelectorAll('[data-pj-pl-overview]').forEach(bindPLOverview);
         root.querySelectorAll('[data-pj-param-rows]').forEach(function (el) {
             bindParamBuilder(el.closest('form') || el.parentElement);
         });

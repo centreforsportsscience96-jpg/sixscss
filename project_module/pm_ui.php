@@ -126,6 +126,32 @@ try {
                     </div>
                 </div>
 
+                <div class="pj-card pj-card--nested" data-pj-structure-snapshot
+                    data-endpoint="<?php echo project_module_h($base . '/pm_handler.php'); ?>">
+                    <div class="pj-card-head">
+                        <div>
+                            <h4>Saved Structure Snapshot</h4>
+                            <p>Select a project to view its saved hierarchy.</p>
+                        </div>
+                    </div>
+                    <div class="pj-grid pj-grid--2" style="align-items: end;">
+                        <label>
+                            <span>Project</span>
+                            <select data-pj-structure-project>
+                                <option value="">Select project</option>
+                                <?php foreach ($projects as $project): ?>
+                                    <option value="<?php echo (int) $project['id']; ?>">
+                                        <?php echo project_module_h((string) $project['project_name']); ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </label>
+                    </div>
+                    <div class="pj-tree-list" data-pj-structure-view>
+                        <div class="pj-empty">Select a project to view saved structure.</div>
+                    </div>
+                </div>
+
                 <div class="pj-grid pj-grid--2">
                     <?php foreach ($projectCards as $card): ?>
                         <?php

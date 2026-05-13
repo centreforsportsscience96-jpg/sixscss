@@ -6,17 +6,94 @@ $pdo = project_module_pdo();
 project_module_ensure_schema($pdo);
 project_module_require_pm($pdo);
 
-$action = (string) ($_POST['action'] ?? '');
+$action = (string) ($_REQUEST['action'] ?? '');
 $currentUserId = project_module_user_id();
 
 try {
-    $projectId = (int) ($_POST['project_id'] ?? 0);
-    if ($projectId > 0 && $action !== 'create_project') {
+    $projectId = (int) ($_REQUEST['project_id'] ?? 0);
+    if ($projectId > 0 && $action !== 'create_project' && $action !== 'get_project_structure' && $action !== 'get_structure_mapping') {
         $check = $pdo->prepare('SELECT 1 FROM projects WHERE id = :id');
         $check->execute(['id' => $projectId]);
         if (!$check->fetch()) {
             project_module_json(['ok' => false, 'message' => 'This project has been deleted or is no longer available.'], 404);
         }
+    }
+
+    if ($action === 'get_project_structure') {
+        $projectId = (int) ($_GET['project_id'] ?? 0);
+        if ($projectId <= 0) {
+            project_module_json(['ok' => false, 'message' => 'Project ID required.'], 422);
+        }
+        $stmt = $pdo->prepare(
+            'SELECT id, subgroup_name as name, subgroup_level as level, parent_id
+             FROM project_subgroups
+             WHERE project_id = :pid
+             ORDER BY subgroup_level ASC, subgroup_name ASC'
+        );
+        $stmt->execute(['pid' => $projectId]);
+        project_module_json(['ok' => true, 'structure' => $stmt->fetchAll() ?: []]);
+    }
+
+    // Structure Builder-only: JSON-driven hierarchy mapping loader.
+    // This lets Structure Builder re-hydrate the exact saved row order.
+    if ($action === 'get_structure_mapping') {
+        $projectId = (int) ($_GET['project_id'] ?? 0);
+        if ($projectId <= 0) {
+            project_module_json(['ok' => false, 'message' => 'Project ID required.'], 422);
+        }
+
+        $stmt = $pdo->prepare(
+            'SELECT id, project_id, location_id, sport_id, structure_json, created_by, created_at
+             FROM project_structure_mappings
+             WHERE project_id = :pid AND location_id IS NULL AND sport_id IS NULL
+             ORDER BY id DESC
+             LIMIT 1'
+        );
+        $stmt->execute(['pid' => $projectId]);
+        $mapping = $stmt->fetch();
+
+        if ($mapping && isset($mapping['structure_json'])) {
+            $decoded = json_decode((string) $mapping['structure_json'], true);
+            $rows = is_array($decoded['rows'] ?? null) ? $decoded['rows'] : [];
+
+            $flat = [];
+            $idByRowIndex = [];
+            foreach ($rows as $idx => $row) {
+                $id = $idx + 1;
+                $idByRowIndex[$idx] = $id;
+                $flat[] = [
+                    'id' => $id,
+                    'name' => (string) ($row['name'] ?? ''),
+                    'level' => (int) ($row['level'] ?? 1),
+                    'parent_id' => null,
+                ];
+            }
+            foreach ($rows as $idx => $row) {
+                $parentRef = $row['parent_ref'] ?? null;
+                if ($parentRef !== null && $parentRef !== '' && ctype_digit((string) $parentRef)) {
+                    $pIdx = (int) $parentRef;
+                    if (isset($idByRowIndex[$pIdx])) {
+                        $flat[$idx]['parent_id'] = $idByRowIndex[$pIdx];
+                    }
+                }
+            }
+
+            project_module_json([
+                'ok' => true,
+                'mapping' => $mapping,
+                'structure' => $flat,
+            ]);
+        }
+
+        // Fallback: return existing project_subgroups for older projects.
+        $stmt = $pdo->prepare(
+            'SELECT id, subgroup_name as name, subgroup_level as level, parent_id
+             FROM project_subgroups
+             WHERE project_id = :pid
+             ORDER BY subgroup_level ASC, subgroup_name ASC'
+        );
+        $stmt->execute(['pid' => $projectId]);
+        project_module_json(['ok' => true, 'mapping' => null, 'structure' => $stmt->fetchAll() ?: []]);
     }
 
     if ($action === 'create_project') {
@@ -198,95 +275,121 @@ try {
 
     if ($action === 'save_subgroups_batch') {
         $projectId = (int) ($_POST['project_id'] ?? 0);
+        if ($projectId <= 0) {
+            project_module_json(['ok' => false, 'message' => 'Project ID required.'], 422);
+        }
+
         $levels = $_POST['subgroup_level'] ?? [];
         $names = $_POST['subgroup_name'] ?? [];
         $parentRefs = $_POST['parent_ref'] ?? [];
 
-        if ($projectId <= 0 || !is_array($levels) || !is_array($names)) {
-            project_module_json(['ok' => false, 'message' => 'Project and subgroup rows are required.'], 422);
-        }
-
-        $rows = [];
-        $count = count($levels);
-        for ($i = 0; $i < $count; $i++) {
-            $level = (int) ($levels[$i] ?? 0);
-            $name = trim((string) ($names[$i] ?? ''));
-            $parentRefRaw = trim((string) ($parentRefs[$i] ?? ''));
-
-            if ($name === '' || $level < 1 || $level > 3) {
-                continue;
-            }
-
-            $rows[] = [
-                'original_index' => $i,
-                'level' => $level,
-                'name' => $name,
-                'parent_ref' => $parentRefRaw,
-            ];
-        }
-
-        if (!$rows) {
-            project_module_json(['ok' => false, 'message' => 'Add at least one valid hierarchy row before saving.'], 422);
+        if (!$names) {
+            project_module_json(['ok' => false, 'message' => 'No structure data received.'], 400);
         }
 
         $pdo->beginTransaction();
-        $insertedRows = [];
-        $levelStack = [];
-        foreach ($rows as $row) {
-            $level = (int) $row['level'];
-            $name = (string) $row['name'];
-            $parentId = null;
+        try {
+            // Structure type is optional in PM UI; default to the current project setting or 'school'.
+            $type = trim((string) ($_POST['structure_type'] ?? ''));
+            if (!in_array($type, ['school', 'organization'], true)) {
+                $stmt = $pdo->prepare('SELECT structure_type FROM projects WHERE id = :id');
+                $stmt->execute(['id' => $projectId]);
+                $type = (string) ($stmt->fetchColumn() ?: 'school');
+            } else {
+                $upd = $pdo->prepare('UPDATE projects SET structure_type = :type WHERE id = :id');
+                $upd->execute(['type' => $type, 'id' => $projectId]);
+            }
 
-            if ($level > 1) {
-                $parentRefRaw = (string) $row['parent_ref'];
-                if ($parentRefRaw !== '' && ctype_digit($parentRefRaw)) {
-                    $refIndex = (int) $parentRefRaw;
-                    if (isset($insertedRows[$refIndex])) {
-                        $parentMeta = $insertedRows[$refIndex];
-                        if ((int) $parentMeta['level'] !== ($level - 1)) {
-                            throw new RuntimeException('Parent hierarchy mismatch detected.');
-                        }
-                        $parentId = (int) $parentMeta['id'];
+            // Build normalized row set from UI without enforcing parent requirements.
+            $rows = [];
+            foreach ((array) $names as $idx => $name) {
+                $name = trim((string) $name);
+                if ($name === '') {
+                    continue;
+                }
+                $level = (int) ($levels[$idx] ?? 1);
+                if ($level < 1) $level = 1;
+                if ($level > 3) $level = 3;
+                $rows[] = [
+                    'i' => (int) $idx,
+                    'level' => $level,
+                    'name' => $name,
+                    'parent_ref' => trim((string) ($parentRefs[$idx] ?? '')),
+                ];
+            }
+
+            $structureJson = json_encode([
+                'version' => 1,
+                'structure_type' => $type,
+                'rows' => array_values(array_map(static function (array $r): array {
+                    return [
+                        'level' => (int) $r['level'],
+                        'name' => (string) $r['name'],
+                        'parent_ref' => $r['parent_ref'] === '' ? null : (string) $r['parent_ref'],
+                    ];
+                }, $rows)),
+            ], JSON_UNESCAPED_UNICODE);
+
+            // Upsert behavior for NULL/NULL context: delete then insert.
+            $pdo->prepare('DELETE FROM project_structure_mappings WHERE project_id = :pid AND location_id IS NULL AND sport_id IS NULL')
+                ->execute(['pid' => $projectId]);
+            $insMap = $pdo->prepare(
+                'INSERT INTO project_structure_mappings (project_id, location_id, sport_id, structure_json, created_by)
+                 VALUES (:pid, NULL, NULL, :json, :uid)'
+            );
+            $insMap->execute([
+                'pid' => $projectId,
+                'json' => $structureJson ?: '{}',
+                'uid' => $currentUserId,
+            ]);
+
+            // Backward compatibility: rebuild project_subgroups (other tabs depend on it).
+            $pdo->prepare('DELETE FROM project_subgroups WHERE project_id = :id')->execute(['id' => $projectId]);
+            $stmt = $pdo->prepare(
+                'INSERT INTO project_subgroups (project_id, parent_id, subgroup_level, subgroup_name, is_feeder_level)
+                 VALUES (:pid, :parent, :level, :name, :is_feeder)'
+            );
+
+            $insertedIds = [];
+            $lastByLevel = [];
+            foreach ($rows as $r) {
+                $level = (int) $r['level'];
+                $name = (string) $r['name'];
+                $isFeeder = ($level === 3 ? 1 : 0);
+
+                $parentId = null;
+                if ($level > 1) {
+                    $parentRef = (string) $r['parent_ref'];
+                    if ($parentRef !== '' && ctype_digit($parentRef) && isset($insertedIds[(int) $parentRef])) {
+                        $parentId = (int) $insertedIds[(int) $parentRef];
+                    } elseif (isset($lastByLevel[$level - 1])) {
+                        $parentId = (int) $lastByLevel[$level - 1];
                     }
                 }
 
-                if ($parentId === null && isset($levelStack[$level - 1])) {
-                    $parentId = (int) $levelStack[$level - 1]['id'];
-                }
+                $stmt->execute([
+                    'pid' => $projectId,
+                    'parent' => $parentId,
+                    'level' => $level,
+                    'name' => $name,
+                    'is_feeder' => $isFeeder,
+                ]);
+                $newId = (int) $pdo->lastInsertId();
+                $insertedIds[(int) $r['i']] = $newId;
+                $lastByLevel[$level] = $newId;
 
-                if ($parentId === null || $parentId <= 0) {
-                    $parentLabel = $level === 2 ? 'School' : 'Location';
-                    throw new RuntimeException('Please add a parent ' . $parentLabel . ' row before saving level ' . $level . '.');
+                for ($clear = $level + 1; $clear <= 3; $clear++) {
+                    unset($lastByLevel[$clear]);
                 }
             }
 
-            $stmt = $pdo->prepare(
-                'INSERT INTO project_subgroups (project_id, parent_id, subgroup_level, subgroup_name, is_feeder_level)
-                 VALUES (:project_id, :parent_id, :subgroup_level, :subgroup_name, :is_feeder_level)'
-            );
-            $stmt->bindValue(':project_id', $projectId, PDO::PARAM_INT);
-            $stmt->bindValue(':parent_id', $parentId, $parentId === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
-            $stmt->bindValue(':subgroup_level', $level, PDO::PARAM_INT);
-            $stmt->bindValue(':subgroup_name', $name, PDO::PARAM_STR);
-            $stmt->bindValue(':is_feeder_level', $level === 3 ? 1 : 0, PDO::PARAM_INT);
-            $stmt->execute();
-
-            $newId = (int) $pdo->lastInsertId();
-            $insertedRows[(int) $row['original_index']] = [
-                'id' => $newId,
-                'level' => $level,
-            ];
-            $levelStack[$level] = [
-                'id' => $newId,
-                'level' => $level,
-            ];
-
-            for ($clearLevel = $level + 1; $clearLevel <= 3; $clearLevel++) {
-                unset($levelStack[$clearLevel]);
-            }
+            $pdo->commit();
+            project_module_sync_project_compat_table($pdo, $projectId);
+            project_module_json(['ok' => true, 'message' => 'Structure saved successfully.']);
+        } catch (Throwable $e) {
+            $pdo->rollBack();
+            throw $e;
         }
-        $pdo->commit();
-        project_module_json(['ok' => true, 'message' => 'Subgroups saved successfully.']);
     }
 
     project_module_json(['ok' => false, 'message' => 'Invalid action.'], 400);

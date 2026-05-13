@@ -127,64 +127,171 @@ try {
                         <p>Track progress and readiness for your assigned projects.</p>
                     </div>
                 </div>
-                <div class="pj-grid pj-grid--1" style="margin-top: 2rem;">
+                <div class="pj-grid pj-grid--1" style="margin-top: 2rem;" data-pj-pl-overview>
                     <?php foreach ($projectCards as $card): ?>
-                        <?php if ($card['mappings']): ?>
-                            <div class="pj-card pj-card--nested">
-                                <div class="pj-card-head">
-                                    <h4>Saved Context Mappings: <?php echo project_module_h($card['project']['project_name']); ?>
-                                    </h4>
+                        <?php
+                        $project = $card['project'];
+                        $projectId = (int) ($project['id'] ?? 0);
+                        $projectName = (string) ($project['project_name'] ?? '');
+                        $projectCode = (string) ($project['project_code'] ?? '');
+                        $structureType = (string) ($project['structure_type'] ?? 'school');
+                        $subgroups = $card['subgroups'] ?? [];
+                        $mappings = $card['mappings'] ?? [];
+
+                        $level1 = [];
+                        $level2 = [];
+                        $level3 = [];
+                        foreach ($subgroups as $sg) {
+                            $lvl = (int) ($sg['subgroup_level'] ?? 0);
+                            if ($lvl === 1) $level1[] = (string) ($sg['subgroup_name'] ?? '');
+                            if ($lvl === 2) $level2[] = (string) ($sg['subgroup_name'] ?? '');
+                            if ($lvl === 3) $level3[] = (string) ($sg['subgroup_name'] ?? '');
+                        }
+
+                        $testingCount = 0;
+                        $registrationCount = 0;
+                        $hasAnyReg = false;
+                        foreach ($mappings as $m) {
+                            $pids = json_decode((string) ($m['parameter_ids'] ?? '[]'), true) ?: [];
+                            foreach ($pids as $p) {
+                                if (is_array($p)) {
+                                    $label = trim((string) ($p['label'] ?? ''));
+                                    $purpose = (string) ($p['purpose'] ?? '');
+                                    if ($label === '') continue;
+                                    if ($purpose === 'Registration') {
+                                        $registrationCount++;
+                                        $hasAnyReg = true;
+                                    } else {
+                                        $testingCount++;
+                                    }
+                                } else {
+                                    $testingCount++;
+                                }
+                            }
+                        }
+
+                        $base = rtrim(PROJECT_MODULE_BASE_URL, '/');
+                        $registrationUrl = $projectCode !== '' ? ($base . '/register_athlete.php?project_code=' . rawurlencode($projectCode)) : '';
+                        ?>
+
+                        <div class="pj-card pj-card--nested">
+                            <div class="pj-card-head" style="align-items: flex-start;">
+                                <div>
+                                    <h4 style="margin-bottom: 0.25rem;"><?php echo project_module_h($projectName); ?></h4>
+                                    <p style="margin: 0; color: var(--pj-text-muted); font-weight: 700;">
+                                        <?php echo project_module_h($projectCode); ?>
+                                        <span class="pj-badge pj-badge--subtle" style="margin-left: 0.5rem;">
+                                            <?php echo project_module_h($structureType === 'organization' ? 'Organization Mode' : 'School Mode'); ?>
+                                        </span>
+                                    </p>
                                 </div>
-                                <table class="pj-table">
-                                    <thead>
-                                        <tr>
-                                            <th>Location</th>
-                                            <th>Sport</th>
-                                            <th>Testing Params</th>
-                                            <th>Registration Params</th>
-                                            <th>Updated</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        <?php foreach ($card['mappings'] as $m): ?>
-                                            <?php
-                                            $pids = json_decode((string) $m['parameter_ids'], true) ?: [];
-                                            $testing = [];
-                                            $registration = [];
-                                            foreach ($pids as $p) {
-                                                if (is_array($p)) {
-                                                    $label = (string) ($p['label'] ?? '');
-                                                    $purpose = (string) ($p['purpose'] ?? '');
-                                                    if ($label === '') continue;
-                                                    if ($purpose === 'Registration') $registration[] = $label;
-                                                    else $testing[] = $label;
-                                                } else {
-                                                    // Legacy label-only entries (assume testing)
-                                                    $testing[] = (string) $p;
-                                                }
-                                            }
-                                            $updatedAt = $m['updated_at'] ?? $m['created_at'] ?? null;
-                                            ?>
-                                            <tr>
-                                                <td><strong><?php echo project_module_h($m['location_name'] ?: 'Global'); ?></strong>
-                                                </td>
-                                                <td><?php echo project_module_h($m['sport_name'] ?: 'All'); ?></td>
-                                                <td style="font-size: 0.85rem;">
-                                                    <?php echo $testing ? project_module_h(implode(', ', array_slice($testing, 0, 12))) . (count($testing) > 12 ? '…' : '') : '<span class="pj-badge pj-badge--subtle">None</span>'; ?>
-                                                </td>
-                                                <td style="font-size: 0.85rem;">
-                                                    <?php echo $registration ? project_module_h(implode(', ', array_slice($registration, 0, 12))) . (count($registration) > 12 ? '…' : '') : '<span class="pj-badge pj-badge--subtle">None</span>'; ?>
-                                                </td>
-                                                <td style="white-space: nowrap; font-size: 0.8rem;">
-                                                    <?php echo $updatedAt ? project_module_h(date('d M, H:i', strtotime((string) $updatedAt))) : '—'; ?>
-                                                </td>
-                                            </tr>
-                                        <?php endforeach; ?>
-                                    </tbody>
-                                </table>
+                                <div style="margin-left: auto; display: flex; gap: 0.5rem; flex-wrap: wrap; justify-content: flex-end;">
+                                    <span class="pj-badge pj-badge--subtle"><?php echo (int) count($mappings); ?> mappings</span>
+                                    <span class="pj-badge pj-badge--subtle"><?php echo (int) $testingCount; ?> testing</span>
+                                    <span class="pj-badge pj-badge--subtle"><?php echo (int) $registrationCount; ?> registration</span>
+                                </div>
                             </div>
-                        <?php endif; ?>
+
+                            <div class="pj-grid pj-grid--2" style="gap: 1.25rem; align-items: stretch;">
+                                <div class="pj-card pj-card--nested" style="margin: 0;">
+                                    <div class="pj-card-head" style="padding-bottom: 0.75rem;">
+                                        <h4 style="margin: 0;">Structure</h4>
+                                        <span class="pj-badge pj-badge--subtle" style="margin-left: auto;">
+                                            <?php echo (int) count($subgroups); ?> rows
+                                        </span>
+                                    </div>
+                                    <div class="pj-tree-list" style="max-height: 260px; overflow: auto;">
+                                        <?php if (!$subgroups): ?>
+                                            <div class="pj-empty">No structure saved yet.</div>
+                                        <?php else: ?>
+                                            <?php foreach ($subgroups as $sg): ?>
+                                                <div class="pj-tree-node pj-tree-node--level-<?php echo (int) ($sg['subgroup_level'] ?? 1); ?>">
+                                                    <span><?php echo project_module_h((string) ($sg['subgroup_name'] ?? '')); ?></span>
+                                                </div>
+                                            <?php endforeach; ?>
+                                        <?php endif; ?>
+                                    </div>
+                                </div>
+
+                                <div class="pj-card pj-card--nested" style="margin: 0;">
+                                    <div class="pj-card-head" style="padding-bottom: 0.75rem;">
+                                        <h4 style="margin: 0;">Parameters & Registration</h4>
+                                    </div>
+
+                                    <div class="pj-note pj-note--inline" style="margin-bottom: 0.75rem;">
+                                        <strong>Parameters</strong>
+                                        <span style="margin-left: 0.5rem; color: var(--pj-text-muted); font-weight: 700;">
+                                            Saved per location/sport mapping. Click to view.
+                                        </span>
+                                    </div>
+
+                                    <div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-bottom: 0.75rem;">
+                                        <button type="button" class="pj-btn pj-btn--secondary pj-btn--sm"
+                                            data-pj-view-parameters
+                                            data-project-id="<?php echo $projectId; ?>">
+                                            View parameters
+                                        </button>
+                                        <a class="pj-btn pj-btn--ghost pj-btn--sm"
+                                            href="<?php echo project_module_h($base . '/pl_ui.php'); ?>"
+                                            style="pointer-events:none; opacity:0; width:0; padding:0; margin:0;"></a>
+                                    </div>
+
+                                    <div class="pj-note pj-note--inline" style="margin-bottom: 0.5rem;">
+                                        <strong>Registration Link</strong>
+                                        <span style="margin-left: 0.5rem; color: var(--pj-text-muted); font-weight: 700;">
+                                            <?php echo $hasAnyReg ? 'Ready' : 'No registration parameters selected yet'; ?>
+                                        </span>
+                                    </div>
+
+                                    <?php if ($registrationUrl !== ''): ?>
+                                        <div style="display:flex; gap:0.5rem; flex-wrap: wrap; align-items: center;">
+                                            <input type="text" class="pj-input pj-input--sm" readonly
+                                                value="<?php echo project_module_h($registrationUrl); ?>"
+                                                style="flex:1; min-width: 240px; background: #fff;"
+                                                data-pj-reg-url="<?php echo $projectId; ?>">
+                                            <button type="button" class="pj-btn pj-btn--secondary pj-btn--sm"
+                                                data-pj-copy-reg-url="<?php echo $projectId; ?>">
+                                                Copy
+                                            </button>
+                                            <a class="pj-btn pj-btn--ghost pj-btn--sm" target="_blank"
+                                                href="<?php echo project_module_h($registrationUrl); ?>">
+                                                Test
+                                            </a>
+                                        </div>
+                                    <?php else: ?>
+                                        <div class="pj-empty">Project code missing; link unavailable.</div>
+                                    <?php endif; ?>
+                                </div>
+                            </div>
+
+                            <script type="application/json" id="pj-pl-mappings-json-<?php echo $projectId; ?>">
+                                <?php echo json_encode($mappings, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); ?>
+                            </script>
+                        </div>
                     <?php endforeach; ?>
+
+                    <?php if (!$projectCards): ?>
+                        <div class="pj-empty">No projects assigned as Lead yet.</div>
+                    <?php endif; ?>
+                </div>
+
+                <!-- View Parameters Modal -->
+                <div id="pj-pl-params-modal" hidden
+                    style="position: fixed; inset: 0; background: rgba(15,23,42,0.55); z-index: 9999; padding: 2rem; overflow:auto;">
+                    <div class="pj-card pj-card--nested" style="max-width: 980px; margin: 0 auto; background: #fff;">
+                        <div class="pj-card-head" style="align-items: flex-start;">
+                            <div>
+                                <h4 style="margin-bottom: 0.25rem;" id="pj-pl-params-modal-title">Parameters</h4>
+                                <p style="margin: 0; color: var(--pj-text-muted); font-weight: 700;" id="pj-pl-params-modal-subtitle">
+                                    By location and sport
+                                </p>
+                            </div>
+                            <button type="button" class="pj-btn pj-btn--ghost pj-btn--sm" data-pj-close-params-modal style="margin-left:auto;">
+                                Close
+                            </button>
+                        </div>
+                        <div id="pj-pl-params-modal-body" style="padding: 0 1.5rem 1.5rem;"></div>
+                    </div>
                 </div>
             </div>
 

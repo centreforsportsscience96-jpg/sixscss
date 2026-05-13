@@ -145,7 +145,12 @@
                             type: 'number',
                             purpose: 'Testing',
                             source: 'sport',
-                            dataset: { test: test.name || '', name: p.name || '' }
+                            dataset: {
+                                test: test.name || '',
+                                name: p.name || '',
+                                unit: p.unit || '',
+                                'parameter-id': p.id || ''
+                            }
                         }));
                     });
                     bodyParts.push(list);

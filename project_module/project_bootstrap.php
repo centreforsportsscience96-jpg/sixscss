@@ -167,18 +167,24 @@ function project_module_ensure_schema(PDO $pdo): void
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         "CREATE TABLE IF NOT EXISTS athlete_testing_results (
             id INT AUTO_INCREMENT PRIMARY KEY,
-            athlete_status_id INT NOT NULL,
+            athlete_id INT NOT NULL,
+            athlete_status_id INT NULL,
             athlete_project_id VARCHAR(60) NULL,
+            athlete_code VARCHAR(60) NULL,
+            athlete_name VARCHAR(255) NULL,
             project_id INT NOT NULL,
+            structure_id INT NULL,
             location_id INT NULL,
             sport_id INT NULL,
-            parameter_key VARCHAR(120) NOT NULL,
-            parameter_label VARCHAR(255) NOT NULL,
+            parameter_key VARCHAR(120) NULL,
+            parameter_label VARCHAR(255) NULL,
             parameter_value TEXT NULL,
+            testing_values JSON NULL,
             tested_by INT NOT NULL,
             tested_at DATETIME NOT NULL,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            UNIQUE KEY uk_atr_athlete (athlete_id),
             UNIQUE KEY uk_atr_athlete_param (athlete_status_id, parameter_key),
             KEY idx_atr_project (project_id),
             KEY idx_atr_context (project_id, location_id, sport_id),
@@ -393,32 +399,47 @@ function project_module_ensure_athlete_testing_results_columns(PDO $pdo): void
             return;
         }
 
+        if (!isset($cols['athlete_id'])) {
+            $pdo->exec("ALTER TABLE athlete_testing_results ADD COLUMN athlete_id INT NULL AFTER id");
+        }
         if (!isset($cols['athlete_status_id'])) {
-            $pdo->exec("ALTER TABLE athlete_testing_results ADD COLUMN athlete_status_id INT NOT NULL AFTER id");
+            $pdo->exec("ALTER TABLE athlete_testing_results ADD COLUMN athlete_status_id INT NULL AFTER athlete_id");
         }
         if (!isset($cols['athlete_project_id'])) {
             $pdo->exec("ALTER TABLE athlete_testing_results ADD COLUMN athlete_project_id VARCHAR(60) NULL AFTER athlete_status_id");
         }
+        if (!isset($cols['athlete_code'])) {
+            $pdo->exec("ALTER TABLE athlete_testing_results ADD COLUMN athlete_code VARCHAR(60) NULL AFTER athlete_project_id");
+        }
+        if (!isset($cols['athlete_name'])) {
+            $pdo->exec("ALTER TABLE athlete_testing_results ADD COLUMN athlete_name VARCHAR(255) NULL AFTER athlete_code");
+        }
         if (!isset($cols['project_id'])) {
-            $pdo->exec("ALTER TABLE athlete_testing_results ADD COLUMN project_id INT NOT NULL AFTER athlete_project_id");
+            $pdo->exec("ALTER TABLE athlete_testing_results ADD COLUMN project_id INT NOT NULL AFTER athlete_name");
+        }
+        if (!isset($cols['structure_id'])) {
+            $pdo->exec("ALTER TABLE athlete_testing_results ADD COLUMN structure_id INT NULL AFTER project_id");
         }
         if (!isset($cols['location_id'])) {
-            $pdo->exec("ALTER TABLE athlete_testing_results ADD COLUMN location_id INT NULL AFTER project_id");
+            $pdo->exec("ALTER TABLE athlete_testing_results ADD COLUMN location_id INT NULL AFTER structure_id");
         }
         if (!isset($cols['sport_id'])) {
             $pdo->exec("ALTER TABLE athlete_testing_results ADD COLUMN sport_id INT NULL AFTER location_id");
         }
         if (!isset($cols['parameter_key'])) {
-            $pdo->exec("ALTER TABLE athlete_testing_results ADD COLUMN parameter_key VARCHAR(120) NOT NULL AFTER sport_id");
+            $pdo->exec("ALTER TABLE athlete_testing_results ADD COLUMN parameter_key VARCHAR(120) NULL AFTER sport_id");
         }
         if (!isset($cols['parameter_label'])) {
-            $pdo->exec("ALTER TABLE athlete_testing_results ADD COLUMN parameter_label VARCHAR(255) NOT NULL AFTER parameter_key");
+            $pdo->exec("ALTER TABLE athlete_testing_results ADD COLUMN parameter_label VARCHAR(255) NULL AFTER parameter_key");
         }
         if (!isset($cols['parameter_value'])) {
             $pdo->exec("ALTER TABLE athlete_testing_results ADD COLUMN parameter_value TEXT NULL AFTER parameter_label");
         }
+        if (!isset($cols['testing_values'])) {
+            $pdo->exec("ALTER TABLE athlete_testing_results ADD COLUMN testing_values JSON NULL AFTER parameter_value");
+        }
         if (!isset($cols['tested_by'])) {
-            $pdo->exec("ALTER TABLE athlete_testing_results ADD COLUMN tested_by INT NOT NULL AFTER parameter_value");
+            $pdo->exec("ALTER TABLE athlete_testing_results ADD COLUMN tested_by INT NOT NULL AFTER testing_values");
         }
         if (!isset($cols['tested_at'])) {
             $pdo->exec("ALTER TABLE athlete_testing_results ADD COLUMN tested_at DATETIME NOT NULL AFTER tested_by");
@@ -427,9 +448,41 @@ function project_module_ensure_athlete_testing_results_columns(PDO $pdo): void
             $pdo->exec("ALTER TABLE athlete_testing_results ADD COLUMN updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP AFTER created_at");
         }
 
+        // Align legacy strict columns with JSON-backed storage.
+        try {
+            $pdo->exec("ALTER TABLE athlete_testing_results MODIFY athlete_id INT NULL");
+        } catch (Throwable $e) {
+            // ignore
+        }
+        try {
+            $pdo->exec("ALTER TABLE athlete_testing_results MODIFY athlete_status_id INT NULL");
+        } catch (Throwable $e) {
+            // ignore
+        }
+        try {
+            $pdo->exec("ALTER TABLE athlete_testing_results MODIFY parameter_key VARCHAR(120) NULL");
+        } catch (Throwable $e) {
+            // ignore
+        }
+        try {
+            $pdo->exec("ALTER TABLE athlete_testing_results MODIFY parameter_label VARCHAR(255) NULL");
+        } catch (Throwable $e) {
+            // ignore
+        }
+        try {
+            $pdo->exec("ALTER TABLE athlete_testing_results MODIFY parameter_value TEXT NULL");
+        } catch (Throwable $e) {
+            // ignore
+        }
+
         // Ensure unique key for upserts (ignore failures if already exists)
         try {
             $pdo->exec("CREATE UNIQUE INDEX uk_atr_athlete_param ON athlete_testing_results(athlete_status_id, parameter_key)");
+        } catch (Throwable $e) {
+            // ignore
+        }
+        try {
+            $pdo->exec("CREATE UNIQUE INDEX uk_atr_athlete ON athlete_testing_results(athlete_id)");
         } catch (Throwable $e) {
             // ignore
         }

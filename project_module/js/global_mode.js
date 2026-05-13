@@ -138,7 +138,8 @@
                                     section: section.key || '',
                                     group: group.key || '',
                                     category: cat.key || '',
-                                    unit: p.unit || ''
+                                    unit: p.unit || '',
+                                    'parameter-id': p.id || ''
                                 }
                             }));
                         });

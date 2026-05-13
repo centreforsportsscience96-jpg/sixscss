@@ -1806,6 +1806,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                     </div>
                 </div>
                 <script>
+                    var canBackdate = <?php echo json_encode(in_array($active_role, ['Admin', 'Frontdesk', 'Front Desk', 'Admin/Frontdesk', 'Admin / Front Desk', 'Super Admin', 'Director'], true)); ?>;
                     const deptDurations = <?php echo json_encode($dept_durations); ?>;
                     const deptIdsByName = <?php echo json_encode(array_column($dept_options, 'id', 'name')); ?>;
                     // --- Group Sessions (Frontdesk) ---
@@ -2088,7 +2089,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                         document.getElementById('inOfficeSection').classList.remove('hidden');
                         var today = new Date().toISOString().slice(0, 10);
                         document.getElementById('schedulePreferredDate').value = today;
-                        document.getElementById('schedulePreferredDate').min = today;
+                        if (!canBackdate) document.getElementById('schedulePreferredDate').min = today;
                         document.getElementById('schedulePreferredTime').value = '09:00';
                         loadScheduleSpecialists();
                     });
@@ -2140,7 +2141,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                     function showDateTimeSection() {
                         var today = new Date().toISOString().slice(0, 10);
                         document.getElementById('scheduleDate').value = today;
-                        document.getElementById('scheduleDate').min = today;
+                        if (!canBackdate) document.getElementById('scheduleDate').min = today;
                         document.getElementById('dateTimeSection').classList.remove('hidden');
                         loadSlots();
                     }
@@ -2398,7 +2399,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                         document.getElementById('expressRegName').textContent = regName || ('Registration #' + regId);
                         var today = new Date().toISOString().slice(0, 10);
                         var d = document.getElementById('expressDate');
-                        if (d) { d.value = today; d.min = today; }
+                        if (d) { d.value = today; if (!canBackdate) d.min = today; }
                         expressBookedTimes = [];
                         var et = document.getElementById('expressTime');
                         if (et) et.value = '';
@@ -2896,7 +2897,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                         var today = new Date().toISOString().slice(0, 10);
                         setBookAgainDepartmentValue(defaultDepartment || '');
                         if (dateEl) {
-                            dateEl.min = today;
+                            if (!canBackdate) dateEl.min = today;
                             dateEl.value = today;
                         }
                         setBookAgainSelectedSpecialist(parseInt(assignedStaffId, 10) || 0, assignedStaffName || '');
@@ -2964,7 +2965,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                         var btn = document.getElementById('bookAgainBtn');
                         var today = new Date().toISOString().slice(0, 10);
                         if (dateEl) {
-                            dateEl.min = today;
+                            if (!canBackdate) dateEl.min = today;
                             dateEl.value = today;
                         }
                         if (slotsEl) slotsEl.innerHTML = '';
@@ -3523,7 +3524,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                         if (!dateInput || !slotsEl || !confirmBtn) return;
 
                         var today = new Date().toISOString().slice(0, 10);
-                        dateInput.min = today;
+                        if (!canBackdate) dateInput.min = today;
 
                         if (defaultDate && String(defaultDate) >= today) {
                             dateInput.value = String(defaultDate);

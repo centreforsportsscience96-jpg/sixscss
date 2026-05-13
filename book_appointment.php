@@ -127,6 +127,8 @@ $hod_ok = $is_privileged_role || $is_hod || rbac_has_centre_head_dashboard();
 
 $slot_date = date('Y-m-d', $scheduled_ts);
 $today = date('Y-m-d');
+$is_backdated = ($slot_date < $today);
+$allow_backdated = $is_privileged_role;
 if ($slot_date === $today && !($override_same_day_deadline && $hod_ok)) {
     $deadline_ts = $scheduled_ts - (BOOKING_SAME_DAY_DEADLINE_MINS_BEFORE_START * 60);
     if (time() > $deadline_ts) {
@@ -140,7 +142,7 @@ if ($slot_date === $today && !($override_same_day_deadline && $hod_ok)) {
 }
 
 if (($scheduled_ts - time()) < (20 * 60)) {
-    if (!($override_lead && $hod_ok)) {
+    if (!($override_lead && $hod_ok) && !($is_backdated && $allow_backdated)) {
         $conn->close();
         echo json_encode(['ok' => false, 'message' => 'Booking is closed for this slot. Please book at least 20 minutes before session start. HOD: use “override” with your HOD login if appropriate.']);
         exit;
