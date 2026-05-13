@@ -122,7 +122,9 @@ if ($athlete_mode) {
         }
     }
     if ($dept_name === '') {
-        [, $dept_name] = dept_session_resolve_department($conn, (int) ($report['athlete_id'] ?? 0), (int) ($report['specialist_id'] ?? 0), (int) ($report['appointment_id'] ?? 0));
+        if ((int) ($report['appointment_id'] ?? 0) > 0) {
+            [, $dept_name] = dept_session_appointment_department($conn, (int) ($report['appointment_id'] ?? 0));
+        }
     }
     if ($dept_name !== '' && !dept_session_kind_matches_name('snc', $dept_name)) {
         $conn->close();
@@ -211,24 +213,12 @@ if ($athlete_mode) {
         exit;
     }
 
+    // Session-based: never infer department from the athlete's current allotment.
+    // Use immutable report.department_id; otherwise derive from appointment.department_id.
     $report_dept_id = (int) ($report['department_id'] ?? 0);
-    if ($report_dept_id <= 0) {
-        [$report_dept_id] = dept_session_resolve_department($conn, (int) ($report['athlete_id'] ?? 0), (int) ($report['specialist_id'] ?? 0), (int) ($report['appointment_id'] ?? 0));
-    }
-    $dept_name = '';
-    $dept_id = (int) ($report['department_id'] ?? 0);
-    if ($dept_id > 0) {
-        $dq = $conn->prepare('SELECT name FROM departments WHERE id = ? LIMIT 1');
-        if ($dq) {
-            $dq->bind_param('i', $dept_id);
-            $dq->execute();
-            $dr = $dq->get_result()->fetch_assoc();
-            $dq->close();
-            $dept_name = trim((string) ($dr['name'] ?? ''));
-        }
-    }
-    if ($dept_name === '') {
-        [, $dept_name] = dept_session_resolve_department($conn, (int) ($report['athlete_id'] ?? 0), $staff_id, (int) ($report['appointment_id'] ?? 0));
+    $dept_name = $report_dept_id > 0 ? dept_session_department_name_by_id($conn, $report_dept_id) : '';
+    if ($dept_name === '' && (int)($report['appointment_id'] ?? 0) > 0) {
+        [$report_dept_id, $dept_name] = dept_session_appointment_department($conn, (int)($report['appointment_id'] ?? 0));
     }
     $is_snc_report = $dept_name !== '' && dept_session_kind_matches_name('snc', $dept_name);
     if (!$is_snc_profile && !$is_snc_report) {

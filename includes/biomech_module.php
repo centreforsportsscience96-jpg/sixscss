@@ -315,6 +315,9 @@ function biomech_ensure_tables(mysqli $conn): void
             @$conn->query("ALTER TABLE biomech_runner_assessments ADD $index_def");
         }
     }
+
+    // Older live DBs may predate invalidated_* columns; silent ALTER failures left SELECTs crashing.
+    biomech_ensure_runner_assessments_invalidation_columns($conn);
 }
 
 function biomech_ensure_columns(mysqli $conn, string $table, array $columns): void
@@ -322,9 +325,58 @@ function biomech_ensure_columns(mysqli $conn, string $table, array $columns): vo
     foreach ($columns as $col_name => $col_def) {
         $safe_table = preg_replace('/[^A-Za-z0-9_]/', '', $table);
         $safe_col = preg_replace('/[^A-Za-z0-9_]/', '', $col_name);
-        $col_check = $conn->query("SHOW COLUMNS FROM $safe_table LIKE '$safe_col'");
+        $col_check = $conn->query("SHOW COLUMNS FROM `$safe_table` LIKE '" . $conn->real_escape_string($safe_col) . "'");
         if (!$col_check || $col_check->num_rows === 0) {
-            @$conn->query("ALTER TABLE $safe_table ADD COLUMN $safe_col $col_def");
+            $sql = "ALTER TABLE `$safe_table` ADD COLUMN `$safe_col` $col_def";
+            try {
+                $conn->query($sql);
+            } catch (\Throwable $e) {
+                @$conn->query($sql);
+            }
+        }
+    }
+}
+
+/**
+ * Ensures biomech_runner_assessments has invalidated_at / invalidated_by (required by biomech_testing.php).
+ * Re-runs safely; tolerates failed ALTERs where privileges are missing.
+ */
+function biomech_ensure_runner_assessments_invalidation_columns(mysqli $conn): void
+{
+    $tRes = $conn->query("SHOW TABLES LIKE 'biomech_runner_assessments'");
+    if (!$tRes || $tRes->num_rows === 0) {
+        return;
+    }
+    $table = 'biomech_runner_assessments';
+    foreach ([
+        'invalidated_at' => 'DATETIME NULL',
+        'invalidated_by' => 'INT NULL',
+    ] as $col => $def) {
+        $safeCol = preg_replace('/[^A-Za-z0-9_]/', '', $col);
+        if ($safeCol === '') {
+            continue;
+        }
+        $chk = $conn->query("SHOW COLUMNS FROM `$table` LIKE '" . $conn->real_escape_string($safeCol) . "'");
+        if ($chk && $chk->num_rows > 0) {
+            continue;
+        }
+        $variants = [
+            "ALTER TABLE `$table` ADD COLUMN `$safeCol` $def AFTER submitted_at",
+            "ALTER TABLE `$table` ADD COLUMN `$safeCol` $def AFTER sent_at",
+            "ALTER TABLE `$table` ADD COLUMN `$safeCol` $def",
+        ];
+        foreach ($variants as $sql) {
+            try {
+                if ($conn->query($sql)) {
+                    break;
+                }
+            } catch (\Throwable $e) {
+                try {
+                    @$conn->query($sql);
+                } catch (\Throwable $e2) {
+                    // leave missing; page may still 500 until DBA runs ALTER
+                }
+            }
         }
     }
 }
@@ -607,9 +659,49 @@ function biomech_refresh_followup_flags(mysqli $conn): void
     }
 }
 
+/**
+ * Fetch one associative row from a statement without requiring mysqlnd.
+ * mysqli_stmt::get_result() exists in some builds but returns false when mysqlnd is absent.
+ */
+function biomech_mysqli_stmt_fetch_assoc(mysqli_stmt $stmt): ?array
+{
+    if (method_exists($stmt, 'get_result')) {
+        $res = @$stmt->get_result();
+        if ($res instanceof mysqli_result) {
+            $row = $res->fetch_assoc();
+            return $row ?: null;
+        }
+    }
+
+    $meta = $stmt->result_metadata();
+    if (!$meta) {
+        return null;
+    }
+    $row = [];
+    $bind = [];
+    while ($field = $meta->fetch_field()) {
+        $row[$field->name] = null;
+        $bind[] = &$row[$field->name];
+    }
+    $meta->free();
+    if (!empty($bind)) {
+        @call_user_func_array([$stmt, 'bind_result'], $bind);
+    }
+    @$stmt->store_result();
+    if (!$stmt->fetch()) {
+        return null;
+    }
+    $out = [];
+    foreach ($row as $k => $v) {
+        $out[$k] = $v;
+    }
+    return $out;
+}
+
 function biomech_resolve_specialist(mysqli $conn, int $user_id): ?array
 {
-    $st = $conn->prepare("
+    try {
+        $st = $conn->prepare("
         SELECT s.staff_id, s.full_name, COALESCE(d.name, s.department, '') AS dept_name
         FROM staff s
         INNER JOIN users u ON u.id = s.user_id
@@ -617,12 +709,20 @@ function biomech_resolve_specialist(mysqli $conn, int $user_id): ?array
         WHERE u.id = ? AND u.role = 'Specialist'
         LIMIT 1
     ");
+    } catch (\Throwable $e) {
+        return null;
+    }
     if (!$st) {
         return null;
     }
     $st->bind_param("i", $user_id);
-    $st->execute();
-    $out = $st->get_result()->fetch_assoc();
+    try {
+        $st->execute();
+    } catch (\Throwable $e) {
+        $st->close();
+        return null;
+    }
+    $out = biomech_mysqli_stmt_fetch_assoc($st);
     $st->close();
     return $out ?: null;
 }

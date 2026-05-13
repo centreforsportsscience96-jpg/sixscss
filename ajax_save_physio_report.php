@@ -88,22 +88,27 @@ if (!$physio_mapped) {
 if ($appointment_id <= 0) {
     $appointment_id = dept_session_find_appointment_id($conn, $athlete_id, $staff_id, '', '', $requested_department_id);
 }
-[$session_department_id, $session_department_name] = dept_session_resolve_department($conn, $athlete_id, $staff_id, $appointment_id, '', $requested_department_id);
-if ($session_department_id > 0 && !dept_session_kind_matches_name('physio', $session_department_name)) {
+// Session-based: do not require current registrations allotment.
+$ok_session = false;
+$session_department_id = 0;
+$session_department_name = '';
+if ($appointment_id > 0) {
+    [$ok_session, $session_department_id, $session_department_name] = dept_session_authorize_appointment_kind($conn, $appointment_id, $staff_id, 'physio');
+}
+if (!$ok_session) {
+    [$ok_session, $session_department_id, $session_department_name] = dept_session_authorize_allocation_history_kind($conn, $athlete_id, $staff_id, 'physio', $requested_department_id);
+}
+if (!$ok_session) {
+    [$ok_history, $history_department_id, $history_department_name] = dept_session_authorize_history_kind($conn, $athlete_id, $staff_id, 'physio', $requested_department_id);
+    if ($ok_history) {
+        $ok_session = true;
+        $session_department_id = (int)$history_department_id;
+        $session_department_name = (string)$history_department_name;
+    }
+}
+if (!$ok_session) {
     echo json_encode(['success' => false, 'message' => 'This active session is not assigned under Physiotherapy.']);
     exit;
-}
-
-$rq = $conn->prepare("SELECT id FROM registrations WHERE id = ? AND allotted_staff_id = ? AND COALESCE(appointment_status,'') IN ('Allotted','Extended') LIMIT 1");
-if ($rq) {
-    $rq->bind_param("ii", $athlete_id, $staff_id);
-    $rq->execute();
-    $reg = $rq->get_result()->fetch_assoc();
-    $rq->close();
-    if (!$reg) {
-        echo json_encode(['success' => false, 'message' => 'This athlete is not in your active allotted list.']);
-        exit;
-    }
 }
 
 $workflow = trim((string)($payload['workflow_action'] ?? 'draft'));

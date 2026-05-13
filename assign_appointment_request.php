@@ -207,6 +207,7 @@ try {
         $ins->execute();
         $ins->close();
     }
+    dept_session_ensure_appointment_record($conn, $registration_id, $staff_id, $request_department_id, (string)$appointment_date, (string)$appointment_time, (string)($row['slot_end_time'] ?? ''), '');
 
     $conn->commit();
 } catch (Exception $e) {

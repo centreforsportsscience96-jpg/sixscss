@@ -348,18 +348,29 @@ if (!$is_snc) {
     snc_import_json(['ok' => false, 'message' => 'Only Strength & Conditioning specialists can import this report.']);
 }
 
-$rq = $conn->prepare("SELECT id FROM registrations WHERE id = ? AND allotted_staff_id = ? AND COALESCE(appointment_status,'') IN ('Allotted','Extended') LIMIT 1");
-$rq->bind_param('ii', $registration_id, $staff_id);
-$rq->execute();
-$reg = $rq->get_result()->fetch_assoc();
-$rq->close();
-if (!$reg) {
-    $conn->close();
-    snc_import_json(['ok' => false, 'message' => 'This athlete is not in your active allotted list.']);
+// Session-based authorization (import should not depend on current registrations allotment).
+$ok_session = false;
+$session_department_id = 0;
+$session_department_name = '';
+if ($appointment_id > 0) {
+    [$ok_session, $session_department_id, $session_department_name] = dept_session_authorize_appointment_kind($conn, $appointment_id, $staff_id, 'snc');
 }
-
-[$session_department_id, $session_department_name] = dept_session_resolve_department($conn, $registration_id, $staff_id, $appointment_id);
-if ($session_department_id > 0 && !dept_session_kind_matches_name('snc', $session_department_name)) {
+if (!$ok_session) {
+    $ath_tmp = null;
+    $cand = $conn->prepare("SELECT appointment_date, appointment_time FROM registrations WHERE id = ? LIMIT 1");
+    if ($cand) {
+        $cand->bind_param('i', $registration_id);
+        $cand->execute();
+        $ath_tmp = $cand->get_result()->fetch_assoc() ?: null;
+        $cand->close();
+    }
+    $d = trim((string)($ath_tmp['appointment_date'] ?? ''));
+    $t = trim((string)($ath_tmp['appointment_time'] ?? ''));
+    if ($d !== '' && $t !== '') {
+        [$ok_session, $session_department_id, $session_department_name] = dept_session_authorize_allocation_kind($conn, $registration_id, $staff_id, $d, $t, 'snc');
+    }
+}
+if (!$ok_session || ($session_department_id > 0 && !dept_session_kind_matches_name('snc', $session_department_name))) {
     $conn->close();
     snc_import_json(['ok' => false, 'message' => 'This active session is not assigned under Strength & Conditioning.']);
 }

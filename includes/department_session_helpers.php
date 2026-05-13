@@ -34,6 +34,82 @@ function dept_session_kind_matches_name(string $kind, string $departmentName): b
     return false;
 }
 
+/**
+ * Fetch associative rows without requiring mysqlnd (mysqli_stmt::get_result()).
+ * Returns null when no row exists.
+ */
+function dept_session_stmt_fetch_assoc(mysqli_stmt $stmt): ?array
+{
+    if (method_exists($stmt, 'get_result')) {
+        $res = @$stmt->get_result();
+        if ($res instanceof mysqli_result) {
+            return $res->fetch_assoc() ?: null;
+        }
+    }
+
+    $meta = $stmt->result_metadata();
+    if (!$meta) {
+        return null;
+    }
+    $row = [];
+    $bind = [];
+    while ($field = $meta->fetch_field()) {
+        $row[$field->name] = null;
+        $bind[] = &$row[$field->name];
+    }
+    $meta->free();
+    if (!empty($bind)) {
+        @call_user_func_array([$stmt, 'bind_result'], $bind);
+    }
+    @$stmt->store_result();
+    if (!$stmt->fetch()) {
+        return null;
+    }
+    $out = [];
+    foreach ($row as $k => $v) {
+        $out[$k] = $v;
+    }
+    return $out;
+}
+
+/**
+ * Fetch all rows as associative arrays without mysqlnd.
+ */
+function dept_session_stmt_fetch_all(mysqli_stmt $stmt): array
+{
+    if (method_exists($stmt, 'get_result')) {
+        $res = @$stmt->get_result();
+        if ($res instanceof mysqli_result) {
+            return $res->fetch_all(MYSQLI_ASSOC) ?: [];
+        }
+    }
+
+    $meta = $stmt->result_metadata();
+    if (!$meta) {
+        return [];
+    }
+    $row = [];
+    $bind = [];
+    while ($field = $meta->fetch_field()) {
+        $row[$field->name] = null;
+        $bind[] = &$row[$field->name];
+    }
+    $meta->free();
+    if (!empty($bind)) {
+        @call_user_func_array([$stmt, 'bind_result'], $bind);
+    }
+    @$stmt->store_result();
+    $rows = [];
+    while ($stmt->fetch()) {
+        $out = [];
+        foreach ($row as $k => $v) {
+            $out[$k] = $v;
+        }
+        $rows[] = $out;
+    }
+    return $rows;
+}
+
 function dept_session_get_user_mapped_departments(mysqli $conn, int $userId): array
 {
     if ($userId <= 0) {
@@ -53,8 +129,7 @@ function dept_session_get_user_mapped_departments(mysqli $conn, int $userId): ar
         if ($st) {
             $st->bind_param('i', $userId);
             $st->execute();
-            $res = $st->get_result();
-            while ($res && ($row = $res->fetch_assoc())) {
+            foreach (dept_session_stmt_fetch_all($st) as $row) {
                 $deptId = (int) ($row['department_id'] ?? 0);
                 if ($deptId <= 0) {
                     continue;
@@ -84,8 +159,7 @@ function dept_session_get_user_mapped_departments(mysqli $conn, int $userId): ar
         return [];
     }
     $st->execute();
-    $res = $st->get_result();
-    $row = $res ? $res->fetch_assoc() : null;
+    $row = dept_session_stmt_fetch_assoc($st);
     $st->close();
     $deptId = (int) ($row['department_id'] ?? 0);
     if ($deptId <= 0) {
@@ -109,8 +183,7 @@ function dept_session_get_staff_mapped_departments(mysqli $conn, int $staffId): 
     }
     $st->bind_param('i', $staffId);
     $st->execute();
-    $res = $st->get_result();
-    $row = $res ? $res->fetch_assoc() : null;
+    $row = dept_session_stmt_fetch_assoc($st);
     $st->close();
     $userId = (int) ($row['user_id'] ?? 0);
     if ($userId <= 0) {
@@ -132,6 +205,100 @@ function dept_session_staff_is_mapped_to_department(mysqli $conn, int $staffId, 
     return false;
 }
 
+function dept_session_department_kind(string $departmentName): string
+{
+    foreach (['physio', 'snc', 'biomech', 'psych'] as $kind) {
+        if (dept_session_kind_matches_name($kind, $departmentName)) {
+            return $kind;
+        }
+    }
+    return '';
+}
+
+function dept_session_staff_department_by_kind(mysqli $conn, int $staffId, string $kind): array
+{
+    $kind = strtolower(trim($kind));
+    if ($staffId <= 0 || $kind === '') {
+        return [0, ''];
+    }
+
+    foreach (dept_session_get_staff_mapped_departments($conn, $staffId) as $department) {
+        $deptId = (int) ($department['id'] ?? 0);
+        $deptName = trim((string) ($department['name'] ?? ''));
+        if ($deptName === '' && $deptId > 0) {
+            $deptName = dept_session_department_name_by_id($conn, $deptId);
+        }
+        if ($deptName !== '' && dept_session_kind_matches_name($kind, $deptName)) {
+            return [$deptId, $deptName];
+        }
+    }
+
+    $st = $conn->prepare('SELECT COALESCE(department, "") AS department FROM staff WHERE staff_id = ? LIMIT 1');
+    if ($st) {
+        $st->bind_param('i', $staffId);
+        $st->execute();
+        $row = dept_session_stmt_fetch_assoc($st);
+        $st->close();
+        $staffDeptName = trim((string) ($row['department'] ?? ''));
+        if ($staffDeptName !== '' && dept_session_kind_matches_name($kind, $staffDeptName)) {
+            [$deptId, $deptName] = dept_session_department_by_kind($conn, $kind);
+            return [$deptId, $deptName !== '' ? $deptName : $staffDeptName];
+        }
+    }
+
+    return [0, ''];
+}
+
+function dept_session_staff_report_department_for_session(mysqli $conn, int $staffId, string $sessionDepartmentName = '', int $sessionDepartmentId = 0, array $allowedKinds = []): array
+{
+    $allowed = [];
+    foreach ($allowedKinds as $kind) {
+        $kind = strtolower(trim((string) $kind));
+        if ($kind !== '') {
+            $allowed[$kind] = true;
+        }
+    }
+
+    if ($sessionDepartmentName === '' && $sessionDepartmentId > 0) {
+        $sessionDepartmentName = dept_session_department_name_by_id($conn, $sessionDepartmentId);
+    }
+    $sessionKind = dept_session_department_kind($sessionDepartmentName);
+    if ($sessionKind !== '' && (empty($allowed) || isset($allowed[$sessionKind]))) {
+        [$mappedDeptId, $mappedDeptName] = dept_session_staff_department_by_kind($conn, $staffId, $sessionKind);
+        if ($mappedDeptId > 0 || $mappedDeptName !== '' || ($sessionDepartmentId > 0 && dept_session_staff_is_mapped_to_department($conn, $staffId, $sessionDepartmentId))) {
+            return [
+                $sessionDepartmentId > 0 ? $sessionDepartmentId : $mappedDeptId,
+                $sessionDepartmentName !== '' ? $sessionDepartmentName : $mappedDeptName,
+                $sessionKind,
+            ];
+        }
+    }
+
+    foreach (dept_session_get_staff_mapped_departments($conn, $staffId) as $department) {
+        $deptId = (int) ($department['id'] ?? 0);
+        $deptName = trim((string) ($department['name'] ?? ''));
+        if ($deptName === '' && $deptId > 0) {
+            $deptName = dept_session_department_name_by_id($conn, $deptId);
+        }
+        $kind = dept_session_department_kind($deptName);
+        if ($kind !== '' && (empty($allowed) || isset($allowed[$kind]))) {
+            return [$deptId, $deptName, $kind];
+        }
+    }
+
+    foreach (['physio', 'snc', 'biomech', 'psych'] as $kind) {
+        if (!empty($allowed) && !isset($allowed[$kind])) {
+            continue;
+        }
+        [$deptId, $deptName] = dept_session_staff_department_by_kind($conn, $staffId, $kind);
+        if ($deptId > 0 || $deptName !== '') {
+            return [$deptId, $deptName, $kind];
+        }
+    }
+
+    return [0, '', ''];
+}
+
 function dept_session_user_is_hod_of_department(mysqli $conn, int $userId, int $departmentId): bool
 {
     if ($userId <= 0 || $departmentId <= 0) {
@@ -142,8 +309,7 @@ function dept_session_user_is_hod_of_department(mysqli $conn, int $userId, int $
     if ($st) {
         $st->bind_param('i', $userId);
         $st->execute();
-        $res = $st->get_result();
-        $row = $res ? $res->fetch_assoc() : null;
+        $row = dept_session_stmt_fetch_assoc($st);
         $st->close();
         if ($row) {
             $isHod = !empty($row['is_hod']) && (string) $row['is_hod'] !== '0';
@@ -161,7 +327,7 @@ function dept_session_user_is_hod_of_department(mysqli $conn, int $userId, int $
         if ($st) {
             $st->bind_param('ii', $userId, $departmentId);
             $st->execute();
-            $row = $st->get_result()->fetch_assoc();
+            $row = dept_session_stmt_fetch_assoc($st);
             $st->close();
             return (bool) $row;
         }
@@ -196,6 +362,744 @@ function dept_session_ensure_report_department_column(mysqli $conn, string $tabl
     if (!$col || $col->num_rows === 0) {
         @$conn->query("ALTER TABLE `$safeTable` ADD COLUMN department_id INT NULL AFTER appointment_id");
     }
+}
+
+function dept_session_department_name_by_id(mysqli $conn, int $departmentId): string
+{
+    if ($departmentId <= 0) {
+        return '';
+    }
+    $st = $conn->prepare('SELECT name FROM departments WHERE id = ? LIMIT 1');
+    if (!$st) {
+        return '';
+    }
+    $st->bind_param('i', $departmentId);
+    $st->execute();
+    $row = dept_session_stmt_fetch_assoc($st);
+    $st->close();
+    return trim((string)($row['name'] ?? ''));
+}
+
+/**
+ * Session-based authorization: validate ownership against a specific appointment record.
+ *
+ * Returns [ok, department_id, department_name].
+ */
+function dept_session_authorize_appointment_kind(mysqli $conn, int $appointmentId, int $staffId, string $kind): array
+{
+    $appointmentId = (int)$appointmentId;
+    $staffId = (int)$staffId;
+    if ($appointmentId <= 0 || $staffId <= 0) {
+        return [false, 0, ''];
+    }
+
+    $apTable = $conn->query("SHOW TABLES LIKE 'appointments'");
+    if (!$apTable || $apTable->num_rows === 0) {
+        return [false, 0, ''];
+    }
+
+    $st = $conn->prepare('SELECT staff_id, COALESCE(department_id, 0) AS department_id FROM appointments WHERE id = ? LIMIT 1');
+    if (!$st) {
+        return [false, 0, ''];
+    }
+    $st->bind_param('i', $appointmentId);
+    $st->execute();
+    $row = dept_session_stmt_fetch_assoc($st);
+    $st->close();
+    if (!$row) {
+        return [false, 0, ''];
+    }
+
+    $rowStaff = (int)($row['staff_id'] ?? 0);
+    if ($rowStaff !== $staffId) {
+        return [false, 0, ''];
+    }
+    $deptId = (int)($row['department_id'] ?? 0);
+    $deptName = $deptId > 0 ? dept_session_department_name_by_id($conn, $deptId) : '';
+    if ($deptName !== '' && !dept_session_kind_matches_name($kind, $deptName)) {
+        [$mappedDeptId, $mappedDeptName] = dept_session_staff_department_by_kind($conn, $staffId, $kind);
+        if ($mappedDeptId > 0 || $mappedDeptName !== '') {
+            return [true, $mappedDeptId, $mappedDeptName];
+        }
+        return [false, $deptId, $deptName];
+    }
+    if ($deptName === '' && $deptId <= 0) {
+        [$mappedDeptId, $mappedDeptName] = dept_session_staff_department_by_kind($conn, $staffId, $kind);
+        if ($mappedDeptId > 0 || $mappedDeptName !== '') {
+            return [true, $mappedDeptId, $mappedDeptName];
+        }
+    }
+    return [true, $deptId, $deptName];
+}
+
+/**
+ * Fetch department for an appointment id (no ownership check).
+ * Returns [department_id, department_name].
+ */
+function dept_session_appointment_department(mysqli $conn, int $appointmentId): array
+{
+    $appointmentId = (int)$appointmentId;
+    if ($appointmentId <= 0) {
+        return [0, ''];
+    }
+    $apTable = $conn->query("SHOW TABLES LIKE 'appointments'");
+    if (!$apTable || $apTable->num_rows === 0) {
+        return [0, ''];
+    }
+    $st = $conn->prepare('SELECT COALESCE(department_id, 0) AS department_id FROM appointments WHERE id = ? LIMIT 1');
+    if (!$st) {
+        return [0, ''];
+    }
+    $st->bind_param('i', $appointmentId);
+    $st->execute();
+    $row = dept_session_stmt_fetch_assoc($st);
+    $st->close();
+    $deptId = (int)($row['department_id'] ?? 0);
+    return [$deptId, $deptId > 0 ? dept_session_department_name_by_id($conn, $deptId) : ''];
+}
+
+function dept_session_ensure_appointments_table(mysqli $conn): void
+{
+    @$conn->query("CREATE TABLE IF NOT EXISTS appointments (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        registration_id INT NOT NULL,
+        staff_id INT NOT NULL,
+        department_id INT NOT NULL,
+        service_type VARCHAR(100) NULL,
+        resource_id INT NULL,
+        start_time DATETIME NOT NULL,
+        end_time DATETIME NOT NULL,
+        status ENUM('Scheduled', 'Completed', 'Cancelled', 'No-Show') NOT NULL DEFAULT 'Scheduled',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        KEY idx_staff (staff_id),
+        KEY idx_department (department_id),
+        KEY idx_resource (resource_id),
+        KEY idx_start (start_time)
+    )");
+}
+
+function dept_session_default_duration_minutes(string $departmentName): int
+{
+    if (dept_session_kind_matches_name('snc', $departmentName) || dept_session_kind_matches_name('biomech', $departmentName)) {
+        return 60;
+    }
+    if (dept_session_kind_matches_name('psych', $departmentName)) {
+        return 45;
+    }
+    return 30;
+}
+
+function dept_session_ensure_appointment_record(mysqli $conn, int $registrationId, int $staffId, int $departmentId, string $date, string $time, string $endTime = '', string $serviceType = ''): int
+{
+    $registrationId = (int)$registrationId;
+    $staffId = (int)$staffId;
+    $departmentId = (int)$departmentId;
+    $date = trim($date);
+    $time = trim($time);
+    if ($registrationId <= 0 || $staffId <= 0 || $departmentId <= 0 || $date === '' || $time === '') {
+        return 0;
+    }
+
+    $startTs = strtotime($date . ' ' . $time);
+    if (!$startTs) {
+        return 0;
+    }
+    $startAt = date('Y-m-d H:i:s', $startTs);
+    $endTs = $endTime !== '' ? strtotime($date . ' ' . $endTime) : false;
+    if (!$endTs || $endTs <= $startTs) {
+        $deptName = dept_session_department_name_by_id($conn, $departmentId);
+        $endTs = $startTs + (dept_session_default_duration_minutes($deptName) * 60);
+    }
+    $endAt = date('Y-m-d H:i:s', (int)$endTs);
+
+    dept_session_ensure_appointments_table($conn);
+    $existing = $conn->prepare("
+        SELECT id
+        FROM appointments
+        WHERE registration_id = ?
+          AND staff_id = ?
+          AND department_id = ?
+          AND start_time = ?
+          AND COALESCE(status, '') != 'Cancelled'
+        ORDER BY id DESC
+        LIMIT 1
+    ");
+    if ($existing) {
+        $existing->bind_param('iiis', $registrationId, $staffId, $departmentId, $startAt);
+        $existing->execute();
+        $row = dept_session_stmt_fetch_assoc($existing);
+        $existing->close();
+        $id = (int)($row['id'] ?? 0);
+        if ($id > 0) {
+            return $id;
+        }
+    }
+
+    $ins = $conn->prepare("INSERT INTO appointments (registration_id, staff_id, department_id, service_type, resource_id, start_time, end_time, status) VALUES (?, ?, ?, ?, 0, ?, ?, 'Scheduled')");
+    if (!$ins) {
+        return 0;
+    }
+    $ins->bind_param('iiisss', $registrationId, $staffId, $departmentId, $serviceType, $startAt, $endAt);
+    $ok = $ins->execute();
+    $id = $ok ? (int)$conn->insert_id : 0;
+    $ins->close();
+    return $id;
+}
+
+/**
+ * Session-based authorization: validate ownership against a specific session_allocations row (by registration+staff+date+time).
+ * Returns [ok, department_id, department_name].
+ */
+function dept_session_authorize_allocation_kind(mysqli $conn, int $registrationId, int $staffId, string $scheduledDate, string $scheduledTime, string $kind): array
+{
+    $registrationId = (int)$registrationId;
+    $staffId = (int)$staffId;
+    $scheduledDate = trim($scheduledDate);
+    $scheduledTime = trim($scheduledTime);
+    if ($registrationId <= 0 || $staffId <= 0 || $scheduledDate === '' || $scheduledTime === '') {
+        return [false, 0, ''];
+    }
+
+    $saTable = $conn->query("SHOW TABLES LIKE 'session_allocations'");
+    if (!$saTable || $saTable->num_rows === 0) {
+        return [false, 0, ''];
+    }
+
+    dept_session_ensure_session_allocations_department_column($conn);
+
+    // Normalize time to TIME format for comparison
+    if (preg_match('/^(\d{1,2}):(\d{2})/', $scheduledTime, $m)) {
+        $scheduledTime = sprintf('%02d:%02d:00', (int)$m[1], (int)$m[2]);
+    }
+
+    $st = $conn->prepare("
+        SELECT COALESCE(department_id, 0) AS department_id
+        FROM session_allocations
+        WHERE registration_id = ?
+          AND staff_id = ?
+          AND scheduled_date = ?
+          AND TIME(scheduled_time) = TIME(?)
+          AND LOWER(COALESCE(status,'')) != 'cancelled'
+        ORDER BY updated_at DESC, id DESC
+        LIMIT 1
+    ");
+    if (!$st) {
+        return [false, 0, ''];
+    }
+    $st->bind_param('iiss', $registrationId, $staffId, $scheduledDate, $scheduledTime);
+    $st->execute();
+    $row = dept_session_stmt_fetch_assoc($st);
+    $st->close();
+    if (!$row) {
+        return [false, 0, ''];
+    }
+
+    $deptId = (int)($row['department_id'] ?? 0);
+    $deptName = $deptId > 0 ? dept_session_department_name_by_id($conn, $deptId) : '';
+    if ($deptName !== '' && !dept_session_kind_matches_name($kind, $deptName)) {
+        [$mappedDeptId, $mappedDeptName] = dept_session_staff_department_by_kind($conn, $staffId, $kind);
+        if ($mappedDeptId > 0 || $mappedDeptName !== '') {
+            return [true, $mappedDeptId, $mappedDeptName];
+        }
+        return [false, $deptId, $deptName];
+    }
+    if ($deptName === '' && $deptId <= 0) {
+        [$mappedDeptId, $mappedDeptName] = dept_session_staff_department_by_kind($conn, $staffId, $kind);
+        if ($mappedDeptId > 0 || $mappedDeptName !== '') {
+            return [true, $mappedDeptId, $mappedDeptName];
+        }
+    }
+    return [true, $deptId, $deptName];
+}
+
+/**
+ * Session-based authorization: validate ownership against session_allocations history
+ * for this registration+staff and department kind (without using mutable registrations fields).
+ *
+ * Returns [ok, department_id, department_name].
+ */
+function dept_session_authorize_allocation_history_kind(mysqli $conn, int $registrationId, int $staffId, string $kind, int $preferredDepartmentId = 0): array
+{
+    $registrationId = (int)$registrationId;
+    $staffId = (int)$staffId;
+    $kind = strtolower(trim($kind));
+    if ($registrationId <= 0 || $staffId <= 0 || $kind === '') {
+        return [false, 0, ''];
+    }
+
+    $saTable = $conn->query("SHOW TABLES LIKE 'session_allocations'");
+    if (!$saTable || $saTable->num_rows === 0) {
+        return [false, 0, ''];
+    }
+    dept_session_ensure_session_allocations_department_column($conn);
+
+    $mappedDeptId = 0;
+    $mappedDeptName = '';
+    if ($preferredDepartmentId > 0) {
+        $preferredName = dept_session_department_name_by_id($conn, $preferredDepartmentId);
+        if ($preferredName !== '' && dept_session_kind_matches_name($kind, $preferredName)) {
+            $mappedDeptId = $preferredDepartmentId;
+            $mappedDeptName = $preferredName;
+        }
+    }
+    if ($mappedDeptId <= 0 && $mappedDeptName === '') {
+        [$mappedDeptId, $mappedDeptName] = dept_session_staff_department_by_kind($conn, $staffId, $kind);
+    }
+    if ($mappedDeptId <= 0 && $mappedDeptName === '') {
+        [$mappedDeptId, $mappedDeptName] = dept_session_department_by_kind($conn, $kind);
+    }
+
+    $st = $conn->prepare("
+        SELECT COALESCE(sa.department_id, 0) AS department_id, COALESCE(d.name, '') AS department_name
+        FROM session_allocations sa
+        LEFT JOIN departments d ON d.id = sa.department_id
+        WHERE sa.registration_id = ?
+          AND sa.staff_id = ?
+          AND COALESCE(sa.session_type, 'regular') = 'regular'
+          AND LOWER(COALESCE(sa.status,'')) != 'cancelled'
+        ORDER BY sa.scheduled_date DESC, sa.scheduled_time DESC, sa.updated_at DESC, sa.id DESC
+    ");
+    if (!$st) {
+        return [false, 0, ''];
+    }
+    $st->bind_param('ii', $registrationId, $staffId);
+    $st->execute();
+    foreach (dept_session_stmt_fetch_all($st) as $row) {
+        $deptId = (int)($row['department_id'] ?? 0);
+        $deptName = trim((string)($row['department_name'] ?? ''));
+        if ($deptName === '' && $deptId > 0) {
+            $deptName = dept_session_department_name_by_id($conn, $deptId);
+        }
+        if ($deptName !== '') {
+            if (dept_session_kind_matches_name($kind, $deptName)) {
+                $st->close();
+                return [true, $deptId, $deptName];
+            }
+            continue;
+        }
+        if ($deptId > 0 && $mappedDeptId > 0 && $deptId === $mappedDeptId) {
+            $st->close();
+            return [true, $deptId, $mappedDeptName];
+        }
+        if ($deptId <= 0 && ($mappedDeptId > 0 || $mappedDeptName !== '')) {
+            $st->close();
+            return [true, (int)$mappedDeptId, (string)$mappedDeptName];
+        }
+    }
+    $st->close();
+
+    return [false, 0, ''];
+}
+
+/**
+ * Validate that this specialist has ever had this athlete/person booked for the requested department kind.
+ *
+ * This intentionally looks at appointment history tables instead of the mutable registrations.allotted_* fields.
+ * Returns [ok, department_id, department_name, source].
+ */
+function dept_session_authorize_history_kind(mysqli $conn, int $registrationId, int $staffId, string $kind, int $preferredDepartmentId = 0): array
+{
+    $registrationId = (int)$registrationId;
+    $staffId = (int)$staffId;
+    $kind = strtolower(trim($kind));
+    if ($registrationId <= 0 || $staffId <= 0 || $kind === '') {
+        return [false, 0, '', ''];
+    }
+
+    $mappedDeptId = 0;
+    $mappedDeptName = '';
+    if ($preferredDepartmentId > 0) {
+        $preferredName = dept_session_department_name_by_id($conn, $preferredDepartmentId);
+        if ($preferredName !== '' && dept_session_kind_matches_name($kind, $preferredName)) {
+            $mappedDeptId = $preferredDepartmentId;
+            $mappedDeptName = $preferredName;
+        }
+    }
+    if ($mappedDeptId <= 0 && $mappedDeptName === '') {
+        [$mappedDeptId, $mappedDeptName] = dept_session_staff_department_by_kind($conn, $staffId, $kind);
+    }
+    if ($mappedDeptId <= 0 && $mappedDeptName === '') {
+        [$mappedDeptId, $mappedDeptName] = dept_session_department_by_kind($conn, $kind);
+    }
+
+    $matchesKind = static function (int $deptId, string $deptName) use ($conn, $kind, $mappedDeptId, $mappedDeptName): bool {
+        $deptName = trim($deptName);
+        if ($deptName === '' && $deptId > 0) {
+            $deptName = dept_session_department_name_by_id($conn, $deptId);
+        }
+        if ($deptName !== '') {
+            return dept_session_kind_matches_name($kind, $deptName);
+        }
+        if ($deptId > 0 && $mappedDeptId > 0) {
+            return $deptId === $mappedDeptId;
+        }
+        return $mappedDeptId > 0 || $mappedDeptName !== '';
+    };
+
+    $sourceChecks = [
+        'appointments' => "
+            SELECT COALESCE(a.department_id, 0) AS department_id, COALESCE(d.name, '') AS department_name
+            FROM appointments a
+            LEFT JOIN departments d ON d.id = a.department_id
+            WHERE a.registration_id = ? AND a.staff_id = ? AND COALESCE(a.status, '') != 'Cancelled'
+            ORDER BY a.start_time DESC, a.id DESC
+        ",
+        'session_allocations' => "
+            SELECT COALESCE(sa.department_id, 0) AS department_id, COALESCE(d.name, '') AS department_name
+            FROM session_allocations sa
+            LEFT JOIN departments d ON d.id = sa.department_id
+            WHERE sa.registration_id = ? AND sa.staff_id = ?
+              AND LOWER(COALESCE(sa.status, '')) != 'cancelled'
+            ORDER BY sa.scheduled_date DESC, sa.scheduled_time DESC, sa.id DESC
+        ",
+        'appointment_requests' => "
+            SELECT COALESCE(ar.department_id, 0) AS department_id, COALESCE(d.name, '') AS department_name
+            FROM appointment_requests ar
+            LEFT JOIN departments d ON d.id = ar.department_id
+            WHERE ar.registration_id = ? AND ar.assigned_staff_id = ?
+              AND LOWER(COALESCE(ar.status, '')) NOT IN ('cancelled', 'rejected')
+            ORDER BY ar.requested_date DESC, ar.slot_start_time DESC, ar.id DESC
+        ",
+    ];
+
+    foreach ($sourceChecks as $tableName => $sql) {
+        $table = $conn->query("SHOW TABLES LIKE '" . $conn->real_escape_string($tableName) . "'");
+        if (!$table || $table->num_rows === 0) {
+            continue;
+        }
+        if ($tableName === 'session_allocations') {
+            dept_session_ensure_session_allocations_department_column($conn);
+        }
+        $st = $conn->prepare($sql);
+        if (!$st) {
+            continue;
+        }
+        $st->bind_param('ii', $registrationId, $staffId);
+        $st->execute();
+        foreach (dept_session_stmt_fetch_all($st) as $row) {
+            $deptId = (int)($row['department_id'] ?? 0);
+            $deptName = trim((string)($row['department_name'] ?? ''));
+            if ($matchesKind($deptId, $deptName)) {
+                $st->close();
+                if ($deptId <= 0) {
+                    $deptId = (int)$mappedDeptId;
+                }
+                if ($deptName === '') {
+                    $deptName = $mappedDeptName !== '' ? $mappedDeptName : ($deptId > 0 ? dept_session_department_name_by_id($conn, $deptId) : '');
+                }
+                return [true, $deptId, $deptName, $tableName];
+            }
+        }
+        $st->close();
+    }
+
+    return [false, 0, '', ''];
+}
+
+/**
+ * Resolve a report context for a staff+athlete pair using immutable history sources only.
+ *
+ * Returns [appointment_id, department_id, department_name, department_kind, source].
+ * Source is one of: appointments_at_time, session_allocations_at_time, appointments_latest, history_kind.
+ */
+function dept_session_resolve_report_context_from_history(
+    mysqli $conn,
+    int $registrationId,
+    int $staffId,
+    array $allowedKinds = [],
+    string $scheduledDate = '',
+    string $scheduledTime = ''
+): array {
+    $registrationId = (int)$registrationId;
+    $staffId = (int)$staffId;
+    $scheduledDate = trim($scheduledDate);
+    $scheduledTime = trim($scheduledTime);
+    if ($registrationId <= 0 || $staffId <= 0) {
+        return [0, 0, '', '', ''];
+    }
+
+    $allowed = [];
+    foreach ($allowedKinds as $kind) {
+        $kind = strtolower(trim((string)$kind));
+        if ($kind !== '') {
+            $allowed[$kind] = true;
+        }
+    }
+    $kind_allowed = static function (string $kind) use ($allowed): bool {
+        if ($kind === '') {
+            return false;
+        }
+        return empty($allowed) || isset($allowed[$kind]);
+    };
+
+    $normalize_time = static function (string $value): string {
+        $value = trim($value);
+        if (preg_match('/^(\d{1,2}):(\d{2})/', $value, $m)) {
+            return sprintf('%02d:%02d:00', (int)$m[1], (int)$m[2]);
+        }
+        return $value;
+    };
+
+    // 1) Try exact appointment on scheduled datetime.
+    if ($scheduledDate !== '' && $scheduledTime !== '') {
+        $time = $normalize_time($scheduledTime);
+        $startTs = strtotime($scheduledDate . ' ' . $time);
+        if ($startTs) {
+            $startAt = date('Y-m-d H:i:s', $startTs);
+            $st = $conn->prepare("
+                SELECT id, COALESCE(department_id, 0) AS department_id
+                FROM appointments
+                WHERE registration_id = ?
+                  AND staff_id = ?
+                  AND status != 'Cancelled'
+                  AND start_time = ?
+                ORDER BY id DESC
+                LIMIT 1
+            ");
+            if ($st) {
+                $st->bind_param('iis', $registrationId, $staffId, $startAt);
+                $st->execute();
+                $row = dept_session_stmt_fetch_assoc($st);
+                $st->close();
+                if ($row) {
+                    $appointmentId = (int)($row['id'] ?? 0);
+                    $deptId = (int)($row['department_id'] ?? 0);
+                    $deptName = $deptId > 0 ? dept_session_department_name_by_id($conn, $deptId) : '';
+                    $deptKind = dept_session_department_kind($deptName);
+                    if ($kind_allowed($deptKind)) {
+                        return [$appointmentId, $deptId, $deptName, $deptKind, 'appointments_at_time'];
+                    }
+                }
+            }
+        }
+    }
+
+    // 2) Try exact session_allocation on scheduled datetime.
+    if ($scheduledDate !== '' && $scheduledTime !== '') {
+        $time = $normalize_time($scheduledTime);
+        dept_session_ensure_session_allocations_department_column($conn);
+        $st = $conn->prepare("
+            SELECT COALESCE(department_id, 0) AS department_id
+            FROM session_allocations
+            WHERE registration_id = ?
+              AND staff_id = ?
+              AND COALESCE(session_type, 'regular') = 'regular'
+              AND LOWER(COALESCE(status,'')) != 'cancelled'
+              AND scheduled_date = ?
+              AND TIME(scheduled_time) = TIME(?)
+            ORDER BY updated_at DESC, id DESC
+            LIMIT 1
+        ");
+        if ($st) {
+            $st->bind_param('iiss', $registrationId, $staffId, $scheduledDate, $time);
+            $st->execute();
+            $row = dept_session_stmt_fetch_assoc($st);
+            $st->close();
+            if ($row) {
+                $deptId = (int)($row['department_id'] ?? 0);
+                $deptName = $deptId > 0 ? dept_session_department_name_by_id($conn, $deptId) : '';
+                $deptKind = dept_session_department_kind($deptName);
+                if ($kind_allowed($deptKind)) {
+                    $apptId = $deptId > 0
+                        ? dept_session_find_appointment_id($conn, $registrationId, $staffId, $scheduledDate, $scheduledTime, $deptId)
+                        : dept_session_find_appointment_id($conn, $registrationId, $staffId, $scheduledDate, $scheduledTime, 0);
+                    return [(int)$apptId, $deptId, $deptName, $deptKind, 'session_allocations_at_time'];
+                }
+            }
+        }
+    }
+
+    // 3) Latest appointment for this athlete+staff.
+    $st = $conn->prepare("
+        SELECT id, COALESCE(department_id, 0) AS department_id
+        FROM appointments
+        WHERE registration_id = ?
+          AND staff_id = ?
+          AND status != 'Cancelled'
+        ORDER BY start_time DESC, id DESC
+        LIMIT 1
+    ");
+    if ($st) {
+        $st->bind_param('ii', $registrationId, $staffId);
+        $st->execute();
+        $row = dept_session_stmt_fetch_assoc($st);
+        $st->close();
+        if ($row) {
+            $appointmentId = (int)($row['id'] ?? 0);
+            $deptId = (int)($row['department_id'] ?? 0);
+            $deptName = $deptId > 0 ? dept_session_department_name_by_id($conn, $deptId) : '';
+            $deptKind = dept_session_department_kind($deptName);
+            if ($kind_allowed($deptKind)) {
+                return [$appointmentId, $deptId, $deptName, $deptKind, 'appointments_latest'];
+            }
+        }
+    }
+
+    // 4) Kind-by-kind history fallback.
+    $kinds = empty($allowed)
+        ? ['physio', 'snc', 'biomech', 'psych']
+        : array_keys($allowed);
+    foreach ($kinds as $kind) {
+        [$ok, $deptId, $deptName] = dept_session_authorize_history_kind($conn, $registrationId, $staffId, $kind, 0);
+        if ($ok) {
+            $apptId = 0;
+            if ((int)$deptId > 0) {
+                $apptId = dept_session_find_appointment_id($conn, $registrationId, $staffId, '', '', (int)$deptId);
+            }
+            if ($apptId <= 0) {
+                $apptId = dept_session_find_appointment_id($conn, $registrationId, $staffId, '', '', 0);
+            }
+            return [(int)$apptId, (int)$deptId, (string)$deptName, (string)$kind, 'history_kind'];
+        }
+    }
+
+    return [0, 0, '', '', ''];
+}
+
+/**
+ * One-time style backfill utility: create missing appointments from historical
+ * session_allocations / appointment_requests rows.
+ *
+ * Returns ['created' => int, 'from_allocations' => int, 'from_requests' => int].
+ */
+function dept_session_backfill_missing_appointments_from_history(mysqli $conn, int $limitPerSource = 5000): array
+{
+    $created = 0;
+    $fromAlloc = 0;
+    $fromReq = 0;
+    $limitPerSource = max(1, (int)$limitPerSource);
+
+    dept_session_ensure_appointments_table($conn);
+    dept_session_ensure_session_allocations_department_column($conn);
+
+    $saTable = $conn->query("SHOW TABLES LIKE 'session_allocations'");
+    if ($saTable && $saTable->num_rows > 0) {
+        $sql = "
+            SELECT sa.registration_id,
+                   sa.staff_id,
+                   COALESCE(sa.department_id, 0) AS department_id,
+                   sa.scheduled_date,
+                   sa.scheduled_time
+            FROM session_allocations sa
+            WHERE COALESCE(sa.session_type, 'regular') = 'regular'
+              AND LOWER(COALESCE(sa.status,'')) != 'cancelled'
+              AND sa.registration_id > 0
+              AND sa.staff_id > 0
+            ORDER BY sa.scheduled_date DESC, sa.scheduled_time DESC, sa.id DESC
+            LIMIT " . (int)$limitPerSource;
+        $res = $conn->query($sql);
+        while ($res && ($row = $res->fetch_assoc())) {
+            $regId = (int)($row['registration_id'] ?? 0);
+            $staffId = (int)($row['staff_id'] ?? 0);
+            $deptId = (int)($row['department_id'] ?? 0);
+            $date = trim((string)($row['scheduled_date'] ?? ''));
+            $time = trim((string)($row['scheduled_time'] ?? ''));
+            if ($regId <= 0 || $staffId <= 0 || $date === '' || $time === '') {
+                continue;
+            }
+            if ($deptId <= 0) {
+                $deptId = dept_session_department_from_staff_mapping_or_profile($conn, $staffId);
+            }
+            if ($deptId <= 0) {
+                continue;
+            }
+            $existing = dept_session_find_appointment_id($conn, $regId, $staffId, $date, $time, $deptId);
+            if ($existing > 0) {
+                continue;
+            }
+            $newId = dept_session_ensure_appointment_record($conn, $regId, $staffId, $deptId, $date, $time, '', '');
+            if ($newId > 0) {
+                $created++;
+                $fromAlloc++;
+            }
+        }
+    }
+
+    $arTable = $conn->query("SHOW TABLES LIKE 'appointment_requests'");
+    if ($arTable && $arTable->num_rows > 0) {
+        $sql = "
+            SELECT ar.registration_id,
+                   ar.assigned_staff_id AS staff_id,
+                   COALESCE(ar.department_id, 0) AS department_id,
+                   ar.requested_date,
+                   ar.slot_start_time,
+                   ar.slot_end_time
+            FROM appointment_requests ar
+            WHERE ar.registration_id > 0
+              AND COALESCE(ar.assigned_staff_id, 0) > 0
+              AND LOWER(COALESCE(ar.status,'')) NOT IN ('cancelled', 'rejected')
+            ORDER BY ar.requested_date DESC, ar.slot_start_time DESC, ar.id DESC
+            LIMIT " . (int)$limitPerSource;
+        $res = $conn->query($sql);
+        while ($res && ($row = $res->fetch_assoc())) {
+            $regId = (int)($row['registration_id'] ?? 0);
+            $staffId = (int)($row['staff_id'] ?? 0);
+            $deptId = (int)($row['department_id'] ?? 0);
+            $date = trim((string)($row['requested_date'] ?? ''));
+            $time = trim((string)($row['slot_start_time'] ?? ''));
+            $end = trim((string)($row['slot_end_time'] ?? ''));
+            if ($regId <= 0 || $staffId <= 0 || $date === '' || $time === '') {
+                continue;
+            }
+            if ($deptId <= 0) {
+                $deptId = dept_session_department_from_staff_mapping_or_profile($conn, $staffId);
+            }
+            if ($deptId <= 0) {
+                continue;
+            }
+            $existing = dept_session_find_appointment_id($conn, $regId, $staffId, $date, $time, $deptId);
+            if ($existing > 0) {
+                continue;
+            }
+            $newId = dept_session_ensure_appointment_record($conn, $regId, $staffId, $deptId, $date, $time, $end, '');
+            if ($newId > 0) {
+                $created++;
+                $fromReq++;
+            }
+        }
+    }
+
+    return [
+        'created' => $created,
+        'from_allocations' => $fromAlloc,
+        'from_requests' => $fromReq,
+    ];
+}
+
+function dept_session_department_from_staff_mapping_or_profile(mysqli $conn, int $staffId): int
+{
+    $staffId = (int)$staffId;
+    if ($staffId <= 0) {
+        return 0;
+    }
+    foreach (dept_session_get_staff_mapped_departments($conn, $staffId) as $department) {
+        $deptId = (int)($department['id'] ?? 0);
+        if ($deptId > 0) {
+            return $deptId;
+        }
+    }
+    $st = $conn->prepare("SELECT department FROM staff WHERE staff_id = ? LIMIT 1");
+    if (!$st) {
+        return 0;
+    }
+    $st->bind_param('i', $staffId);
+    $st->execute();
+    $row = dept_session_stmt_fetch_assoc($st);
+    $st->close();
+    $label = trim((string)($row['department'] ?? ''));
+    if ($label === '') {
+        return 0;
+    }
+    $st2 = $conn->prepare("SELECT id FROM departments WHERE TRIM(name) = ? LIMIT 1");
+    if (!$st2) {
+        return 0;
+    }
+    $st2->bind_param('s', $label);
+    $st2->execute();
+    $row2 = dept_session_stmt_fetch_assoc($st2);
+    $st2->close();
+    return (int)($row2['id'] ?? 0);
 }
 
 function dept_session_backfill_existing_departments(mysqli $conn): void
@@ -357,24 +1261,6 @@ function dept_session_backfill_existing_departments(mysqli $conn): void
     }
 }
 
-function dept_session_department_name_by_id(mysqli $conn, int $departmentId): string
-{
-    if ($departmentId <= 0) {
-        return '';
-    }
-
-    $st = $conn->prepare("SELECT name FROM departments WHERE id = ? LIMIT 1");
-    if (!$st) {
-        return '';
-    }
-    $st->bind_param('i', $departmentId);
-    $st->execute();
-    $res = $st->get_result();
-    $row = $res ? $res->fetch_assoc() : null;
-    $st->close();
-    return trim((string) ($row['name'] ?? ''));
-}
-
 function dept_session_department_by_kind(mysqli $conn, string $kind): array
 {
     $departments = $conn->query("SELECT id, name FROM departments ORDER BY id ASC");
@@ -423,8 +1309,7 @@ function dept_session_find_appointment_id(mysqli $conn, int $registrationId, int
                 $st->bind_param('iis', $registrationId, $staffId, $startAt);
             }
             $st->execute();
-            $res = $st->get_result();
-            $row = $res ? $res->fetch_assoc() : null;
+            $row = dept_session_stmt_fetch_assoc($st);
             $st->close();
             $id = (int) ($row['id'] ?? 0);
             if ($id > 0) {
@@ -450,8 +1335,7 @@ function dept_session_find_appointment_id(mysqli $conn, int $registrationId, int
         $st->bind_param('ii', $registrationId, $staffId);
     }
     $st->execute();
-    $res = $st->get_result();
-    $row = $res ? $res->fetch_assoc() : null;
+    $row = dept_session_stmt_fetch_assoc($st);
     $st->close();
     return (int) ($row['id'] ?? 0);
 }
@@ -509,8 +1393,7 @@ function dept_session_resolve_department(mysqli $conn, int $registrationId = 0, 
         if ($st) {
             $st->bind_param('i', $appointmentId);
             $st->execute();
-            $res = $st->get_result();
-            $row = $res ? $res->fetch_assoc() : null;
+            $row = dept_session_stmt_fetch_assoc($st);
             $st->close();
             $deptId = (int) ($row['department_id'] ?? 0);
             if ($deptId > 0) {
@@ -538,8 +1421,7 @@ function dept_session_resolve_department(mysqli $conn, int $registrationId = 0, 
         if ($stReg) {
             $stReg->bind_param('i', $registrationId);
             $stReg->execute();
-            $res = $stReg->get_result();
-            $regRow = $res ? $res->fetch_assoc() : null;
+            $regRow = dept_session_stmt_fetch_assoc($stReg);
             $stReg->close();
             $regAllottedId = (int) ($regRow['allotted_department_id'] ?? 0);
             $regAllottedName = trim((string) ($regRow['allotted_department_name'] ?? ''));
@@ -569,8 +1451,7 @@ function dept_session_resolve_department(mysqli $conn, int $registrationId = 0, 
                         $st->bind_param('ii', $registrationId, $staffId);
                     }
                     $st->execute();
-                    $res = $st->get_result();
-                    $row = $res ? $res->fetch_assoc() : null;
+                    $row = dept_session_stmt_fetch_assoc($st);
                     $st->close();
                     $deptId = (int) ($row['department_id'] ?? 0);
                     if ($deptId > 0) {
@@ -595,8 +1476,7 @@ function dept_session_resolve_department(mysqli $conn, int $registrationId = 0, 
                     $stAp->bind_param('ii', $registrationId, $staffId);
                 }
                 $stAp->execute();
-                $res = $stAp->get_result();
-                $apRow = $res ? $res->fetch_assoc() : null;
+                $apRow = dept_session_stmt_fetch_assoc($stAp);
                 $stAp->close();
                 $apDeptId = (int) ($apRow['department_id'] ?? 0);
                 if ($apDeptId > 0) {
@@ -618,8 +1498,7 @@ function dept_session_resolve_department(mysqli $conn, int $registrationId = 0, 
                     $stReq->bind_param('ii', $registrationId, $staffId);
                 }
                 $stReq->execute();
-                $res = $stReq->get_result();
-                $reqRow = $res ? $res->fetch_assoc() : null;
+                $reqRow = dept_session_stmt_fetch_assoc($stReq);
                 $stReq->close();
                 $reqDeptId = (int) ($reqRow['department_id'] ?? 0);
                 if ($reqDeptId > 0) {
@@ -652,8 +1531,7 @@ function dept_session_resolve_department(mysqli $conn, int $registrationId = 0, 
                     $st->bind_param('i', $registrationId);
                 }
                 $st->execute();
-                $res = $st->get_result();
-                $row = $res ? $res->fetch_assoc() : null;
+                $row = dept_session_stmt_fetch_assoc($st);
                 $st->close();
                 $deptId = (int) ($row['department_id'] ?? 0);
                 if ($deptId > 0) {

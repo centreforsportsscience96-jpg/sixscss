@@ -344,6 +344,7 @@ if ($assigned_specialist_id > 0) {
             $ins_sa->execute();
             $ins_sa->close();
         }
+        dept_session_ensure_appointment_record($conn, $registration_id, $assigned_specialist_id, $department_id, $requested_date, $slot_start_time, $slot_end_time, $dept_name);
         
         require_once __DIR__ . '/includes/workspace_notifications.php';
         workspace_clear_dept_allocation_notifications($conn, $registration_id);

@@ -75,17 +75,10 @@ if (!$row) {
 $dept_name = '';
 $dept_id = (int) ($row['department_id'] ?? 0);
 if ($dept_id > 0) {
-    $dq = $conn->prepare('SELECT name FROM departments WHERE id = ? LIMIT 1');
-    if ($dq) {
-        $dq->bind_param('i', $dept_id);
-        $dq->execute();
-        $dr = $dq->get_result()->fetch_assoc();
-        $dq->close();
-        $dept_name = trim((string) ($dr['name'] ?? ''));
-    }
+    $dept_name = dept_session_department_name_by_id($conn, $dept_id);
 }
-if ($dept_name === '') {
-    [, $dept_name] = dept_session_resolve_department($conn, $reg_id, (int) ($row['specialist_id'] ?? 0), (int) ($row['appointment_id'] ?? 0));
+if ($dept_name === '' && (int)($row['appointment_id'] ?? 0) > 0) {
+    [, $dept_name] = dept_session_appointment_department($conn, (int)($row['appointment_id'] ?? 0));
 }
 $conn->close();
 if ($dept_name !== '' && !dept_session_kind_matches_name('psych', $dept_name)) {

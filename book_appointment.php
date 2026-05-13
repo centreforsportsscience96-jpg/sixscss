@@ -640,6 +640,20 @@ try {
         $ins_req->close();
     }
 
+    // Normalize booking history: every valid booking must have an appointments row.
+    if ($dept_id > 0) {
+        dept_session_ensure_appointment_record(
+            $conn,
+            $registration_id,
+            $staff_id,
+            $dept_id,
+            $appointment_date,
+            $appointment_time,
+            $appointment_end_time,
+            $staff_dept
+        );
+    }
+
     $conn->commit();
     require_once __DIR__ . '/includes/reschedule_queue_helpers.php';
     reschedule_queue_resolve_for_registration($conn, $registration_id);

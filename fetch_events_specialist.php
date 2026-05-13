@@ -327,6 +327,11 @@ if (!empty($staff_ids) && $has_date && $has_time) {
                 $title = $row['patient_name'];
                 if ($is_hod && count($staff_ids) > 1) $title .= ' (' . $row['specialist_name'] . ')';
                 [$resolved_dept_id, $resolved_dept_name] = dept_session_resolve_department($conn, (int)$row['registration_id'], (int)$row['allotted_staff_id'], 0, $date, (int)$row['allotted_department_id']);
+                [$report_dept_id, $report_dept_name, $report_dept_kind] = dept_session_staff_report_department_for_session($conn, (int)$row['allotted_staff_id'], $resolved_dept_name, (int)$resolved_dept_id);
+                if ($report_dept_kind !== '') {
+                    $resolved_dept_id = (int)$report_dept_id;
+                    $resolved_dept_name = $report_dept_name;
+                }
                 $report_url = dept_session_report_url_for_department($conn, (int)$row['registration_id'], $resolved_dept_name, 0, $resolved_dept_id, 'scheduler');
 
                 $events[] = [
