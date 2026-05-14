@@ -226,27 +226,50 @@ if (in_array($session_role_norm, ['athlete', 'visitor'], true)) {
 // Exception: explicit group booking can book multiple athletes into the same slot (Frontdesk/Admin only).
 $skip_slot_lock = ($allow_group_double_booking && $hod_ok);
 if (!$skip_slot_lock) {
-    $conflictStmt = $conn->prepare("
-        SELECT id
-        FROM registrations
-        WHERE id <> ?
-          AND allotted_staff_id = ?
-          AND appointment_date = ?
-          AND COALESCE(appointment_status,'') IN ('Allotted','Extended')
-          AND (appointment_time = ? OR TIME(appointment_time) = TIME(?))
-        LIMIT 1
-    ");
-    if ($conflictStmt) {
-        $conflictStmt->bind_param("iisss", $registration_id, $staff_id, $appointment_date, $appointment_time, $appointment_time);
-        $conflictStmt->execute();
-        $conflictRow = $conflictStmt->get_result()->fetch_assoc();
-        $conflictStmt->close();
-
-        if ($conflictRow) {
-            $conn->close();
-            echo json_encode(['ok' => false, 'message' => 'Selected time slot is already booked for this specialist.']);
-            exit;
+    $conflict_found = false;
+    $req_tbl = $conn->query("SHOW TABLES LIKE 'appointment_requests'");
+    if ($req_tbl && $req_tbl->num_rows > 0) {
+        $req_stmt = $conn->prepare("SELECT slot_start_time, slot_end_time FROM appointment_requests WHERE assigned_staff_id = ? AND requested_date = ? AND COALESCE(status,'') NOT IN ('cancelled','rejected')");
+        if ($req_stmt) {
+            $req_stmt->bind_param('is', $staff_id, $appointment_date);
+            $req_stmt->execute();
+            $req_res = $req_stmt->get_result();
+            while ($req_res && $row = $req_res->fetch_assoc()) {
+                $req_start = strtotime($appointment_date . ' ' . (string)$row['slot_start_time']);
+                $req_end = strtotime($appointment_date . ' ' . (string)$row['slot_end_time']);
+                if ($req_start < $scheduled_ts + 1 && $req_end > $scheduled_ts) {
+                    $conflict_found = true;
+                    break;
+                }
+            }
+            $req_stmt->close();
         }
+    } else {
+        $conflictStmt = $conn->prepare("
+            SELECT id
+            FROM registrations
+            WHERE id <> ?
+              AND allotted_staff_id = ?
+              AND appointment_date = ?
+              AND COALESCE(appointment_status,'') IN ('Allotted','Extended')
+              AND (appointment_time = ? OR TIME(appointment_time) = TIME(?))
+            LIMIT 1
+        ");
+        if ($conflictStmt) {
+            $conflictStmt->bind_param("iisss", $registration_id, $staff_id, $appointment_date, $appointment_time, $appointment_time);
+            $conflictStmt->execute();
+            $conflictRow = $conflictStmt->get_result()->fetch_assoc();
+            $conflictStmt->close();
+            if ($conflictRow) {
+                $conflict_found = true;
+            }
+        }
+    }
+
+    if ($conflict_found) {
+        $conn->close();
+        echo json_encode(['ok' => false, 'message' => 'Selected time slot is already booked for this specialist.']);
+        exit;
     }
 }
 
@@ -325,46 +348,50 @@ $slot_end_dt = date('Y-m-d H:i:s', $end_time_ts);
 
 $overlap_found = false;
 $overlap_message = '';
+$use_request_timeline = false;
+$req_table_check = $conn->query("SHOW TABLES LIKE 'appointment_requests'");
+if ($req_table_check && $req_table_check->num_rows > 0) {
+    $use_request_timeline = true;
+}
 
-$apt_tbl = $conn->query("SHOW TABLES LIKE 'appointments'");
-if ($apt_tbl && $apt_tbl->num_rows > 0) {
-    $apt_stmt = $conn->prepare("SELECT id FROM appointments WHERE staff_id = ? AND status != 'Cancelled' AND start_time < ? AND end_time > ? LIMIT 1");
-    if ($apt_stmt) {
-        $apt_stmt->bind_param('iss', $staff_id, $slot_end_dt, $slot_start_dt);
-        $apt_stmt->execute();
-        if ($apt_stmt->get_result()->num_rows > 0) {
-            $overlap_found = true;
-            $overlap_message = 'Selected specialist already has an appointment in this time slot.';
+if (!$use_request_timeline) {
+    $apt_tbl = $conn->query("SHOW TABLES LIKE 'appointments'");
+    if ($apt_tbl && $apt_tbl->num_rows > 0) {
+        $apt_stmt = $conn->prepare("SELECT id FROM appointments WHERE staff_id = ? AND status != 'Cancelled' AND start_time < ? AND end_time > ? LIMIT 1");
+        if ($apt_stmt) {
+            $apt_stmt->bind_param('iss', $staff_id, $slot_end_dt, $slot_start_dt);
+            $apt_stmt->execute();
+            if ($apt_stmt->get_result()->num_rows > 0) {
+                $overlap_found = true;
+                $overlap_message = 'Selected specialist already has an appointment in this time slot.';
+            }
+            $apt_stmt->close();
         }
-        $apt_stmt->close();
     }
 }
 
 // For explicit group bookings, allow multiple athletes in same slot.
 // Still keep hard overlap checks against real appointments and extensions.
-if (!$overlap_found && !($allow_group_double_booking && $hod_ok)) {
-    $req_tbl = $conn->query("SHOW TABLES LIKE 'appointment_requests'");
-    if ($req_tbl && $req_tbl->num_rows > 0) {
-        $req_stmt = $conn->prepare("SELECT slot_start_time, slot_end_time, COALESCE(status,'') AS status FROM appointment_requests WHERE assigned_staff_id = ? AND requested_date = ? AND COALESCE(status,'') NOT IN ('cancelled','rejected')");
-        if ($req_stmt) {
-            $req_stmt->bind_param('is', $staff_id, $appointment_date);
-            $req_stmt->execute();
-            $req_res = $req_stmt->get_result();
-            while ($req_res && $row = $req_res->fetch_assoc()) {
-                $req_start = strtotime($appointment_date . ' ' . (string)$row['slot_start_time']);
-                $req_end = strtotime($appointment_date . ' ' . (string)$row['slot_end_time']);
-                if ($req_start < $end_time_ts && $req_end > $scheduled_ts) {
-                    $overlap_found = true;
-                    $overlap_message = 'Selected specialist already has a booking in this time slot.';
-                    break;
-                }
+if (!$overlap_found && !($allow_group_double_booking && $hod_ok) && $use_request_timeline) {
+    $req_stmt = $conn->prepare("SELECT slot_start_time, slot_end_time, COALESCE(status,'') AS status FROM appointment_requests WHERE assigned_staff_id = ? AND requested_date = ? AND COALESCE(status,'') NOT IN ('cancelled','rejected')");
+    if ($req_stmt) {
+        $req_stmt->bind_param('is', $staff_id, $appointment_date);
+        $req_stmt->execute();
+        $req_res = $req_stmt->get_result();
+        while ($req_res && $row = $req_res->fetch_assoc()) {
+            $req_start = strtotime($appointment_date . ' ' . (string)$row['slot_start_time']);
+            $req_end = strtotime($appointment_date . ' ' . (string)$row['slot_end_time']);
+            if ($req_start < $end_time_ts && $req_end > $scheduled_ts) {
+                $overlap_found = true;
+                $overlap_message = 'Selected specialist already has a booking in this time slot.';
+                break;
             }
-            $req_stmt->close();
         }
+        $req_stmt->close();
     }
 }
 
-if (!$overlap_found && !($allow_group_double_booking && $hod_ok)) {
+if (!$overlap_found && !($allow_group_double_booking && $hod_ok) && !$use_request_timeline) {
     $sa_tbl = $conn->query("SHOW TABLES LIKE 'session_allocations'");
     if ($sa_tbl && $sa_tbl->num_rows > 0) {
         $sa_stmt = $conn->prepare("SELECT session_type, scheduled_time FROM session_allocations WHERE staff_id = ? AND scheduled_date = ? AND LOWER(COALESCE(status,'')) != 'cancelled'");
@@ -395,7 +422,7 @@ if (!$overlap_found && !($allow_group_double_booking && $hod_ok)) {
     }
 }
 
-if (!$overlap_found) {
+if (!$overlap_found && !$use_request_timeline) {
     $ext_tbl = $conn->query("SHOW TABLES LIKE 'session_extensions'");
     if ($ext_tbl && $ext_tbl->num_rows > 0) {
         $ext_stmt = $conn->prepare("SELECT extended_start, extended_end FROM session_extensions WHERE staff_id = ? AND active_block = 1 AND COALESCE(extension_status,'pending') IN ('pending','approved') AND DATE(extended_start) = ?");
