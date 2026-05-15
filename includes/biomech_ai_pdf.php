@@ -409,24 +409,12 @@ function biomech_ai_apply_metrics(mysqli $conn, int $case_id, array $metrics, st
             'ai_extraction' => $metric,
         ], JSON_UNESCAPED_UNICODE);
 
-        $stmt = $conn->prepare("INSERT INTO biomech_session_data (case_id, test_catalog_id, trial_1_value, trial_2_value, trial_3_value, trial_4_value, trial_5_value, trial_6_value, file_path, notes, unit, aggregation, aggregation_method, trial_count, final_value, source_type, source_file_reference, structured_payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'external', ?, ?) ON DUPLICATE KEY UPDATE trial_1_value=VALUES(trial_1_value), trial_2_value=VALUES(trial_2_value), trial_3_value=VALUES(trial_3_value), trial_4_value=VALUES(trial_4_value), trial_5_value=VALUES(trial_5_value), trial_6_value=VALUES(trial_6_value), file_path=VALUES(file_path), notes=VALUES(notes), unit=VALUES(unit), aggregation=VALUES(aggregation), aggregation_method=VALUES(aggregation_method), trial_count=VALUES(trial_count), final_value=VALUES(final_value), source_type='external', source_file_reference=VALUES(source_file_reference), structured_payload=VALUES(structured_payload)");
-        if (!$stmt) {
-            continue;
-        }
-        $t1 = (string)$trials[0];
-        $t2 = (string)$trials[1];
-        $t3 = (string)$trials[2];
-        $t4 = (string)$trials[3];
-        $t5 = (string)$trials[4];
-        $t6 = (string)$trials[5];
-        $unit = (string)($meta['unit'] ?? '');
-        $aggregation = (string)($meta['aggregation'] ?? 'NONE');
-        $stmt->bind_param("iisssssssssssisss", $case_id, $test_id, $t1, $t2, $t3, $t4, $t5, $t6, $file_reference, $notes, $unit, $aggregation, $aggregation_method, $trial_count, $final_value, $file_reference, $structured_payload);
-        if ($stmt->execute()) {
-            biomech_replace_assessment_values($conn, $case_id, $meta, array_slice($trials, 0, $trial_count), $final_value, 'external', $file_reference, $aggregation_method);
-            $applied++;
-        }
-        $stmt->close();
+        $entry_batch_id = biomech_entry_batch_id();
+        $trial_rows = array_slice($trials, 0, $trial_count);
+        biomech_insert_session_data_rows($conn, $case_id, $test_id, $meta, $trial_rows, $final_value, 'external', $file_reference, $notes, $structured_payload, $aggregation_method, $entry_batch_id);
+        biomech_replace_assessment_values($conn, $case_id, $meta, $trial_rows, $final_value, 'external', $file_reference, $aggregation_method);
+        biomech_insert_report_value_rows($conn, $case_id, $test_id, $meta, $trial_rows, $final_value, 'external', $file_reference, $notes, $structured_payload, $aggregation_method, $entry_batch_id);
+        $applied++;
     }
 
     return $applied;

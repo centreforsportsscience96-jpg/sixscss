@@ -59,21 +59,12 @@ if (!$biomech_has_grant && $biomech_free_used !== 0) {
     exit;
 }
 
-$athlete_payload = [
-    'summary' => trim((string)($_POST['athlete_summary'] ?? '')),
-    'visualization_links' => trim((string)($_POST['athlete_visuals'] ?? '')),
-];
-$coach_payload = [
-    'technique_interpretation' => trim((string)($_POST['coach_technique'] ?? '')),
-    'coach_notes' => trim((string)($_POST['coach_notes'] ?? '')),
-];
-$tech_payload = [
-    'detailed_interpretation' => trim((string)($_POST['tech_detailed'] ?? '')),
-    'actionable_training_plan' => trim((string)($_POST['tech_plan'] ?? '')),
-];
-$aj = json_encode($athlete_payload);
-$cj = json_encode($coach_payload);
-$tj = json_encode($tech_payload);
+$athlete_summary = trim((string)($_POST['athlete_summary'] ?? ''));
+$athlete_visuals = trim((string)($_POST['athlete_visuals'] ?? ''));
+$coach_technique = trim((string)($_POST['coach_technique'] ?? ''));
+$coach_notes = trim((string)($_POST['coach_notes'] ?? ''));
+$tech_detail = trim((string)($_POST['tech_detailed'] ?? ''));
+$tech_plan = trim((string)($_POST['tech_plan'] ?? ''));
 
 $rid = 0;
 $gr = $conn->prepare('SELECT id FROM biomech_reports WHERE case_id = ? ORDER BY created_at DESC LIMIT 1');
@@ -86,10 +77,12 @@ if ($row) {
 }
 
 if ($rid > 0) {
-    $up = $conn->prepare('UPDATE biomech_reports SET athlete_report_json = ?, coach_report_json = ?, tech_staff_report_json = ? WHERE id = ?');
-    $up->bind_param('sssi', $aj, $cj, $tj, $rid);
+    $up = $conn->prepare('INSERT INTO biomech_reports (case_id, athlete_summary, athlete_visualization_links, coach_technique_interpretation, coach_notes_text, tech_detailed_interpretation, tech_actionable_training_plan, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, NOW())');
+    $up->bind_param('issssss', $case_id, $athlete_summary, $athlete_visuals, $coach_technique, $coach_notes, $tech_detail, $tech_plan);
     $up->execute();
+    $new_report_id = (int)$conn->insert_id;
     $up->close();
+    biomech_attach_report_values_to_report($conn, $case_id, $new_report_id);
 }
 
 $conn->query('UPDATE biomech_cases SET specialist_free_edit_used = 1 WHERE id = ' . (int) $case_id);

@@ -53,7 +53,6 @@ function biomech_ensure_tables(mysqli $conn): void
         structured_payload LONGTEXT NULL,
         created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-        UNIQUE KEY uq_case_test (case_id, test_catalog_id),
         INDEX idx_biomech_session_case (case_id),
         INDEX idx_biomech_session_test (test_catalog_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
@@ -73,7 +72,6 @@ function biomech_ensure_tables(mysqli $conn): void
         file_reference VARCHAR(500) NULL,
         created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-        UNIQUE KEY uq_biomech_assessment_value (assessment_id, test_name, parameter, trial_number),
         INDEX idx_biomech_assessment_case (assessment_id),
         INDEX idx_biomech_assessment_category (category)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
@@ -88,7 +86,6 @@ function biomech_ensure_tables(mysqli $conn): void
         source_type VARCHAR(40) NOT NULL DEFAULT 'external_upload',
         uploaded_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-        UNIQUE KEY uq_biomech_external_assessment_test (assessment_id, test_name),
         INDEX idx_biomech_external_assessment (assessment_id),
         INDEX idx_biomech_external_test (test_name)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
@@ -106,7 +103,6 @@ function biomech_ensure_tables(mysqli $conn): void
         structured_payload LONGTEXT NULL,
         created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-        UNIQUE KEY uq_biomech_demographic_parameter (case_id, parameter_key),
         INDEX idx_biomech_demographic_case (case_id),
         INDEX idx_biomech_demographic_athlete (athlete_id),
         INDEX idx_biomech_demographic_specialist (specialist_id),
@@ -120,7 +116,7 @@ function biomech_ensure_tables(mysqli $conn): void
         interpretation_json JSON NULL,
         created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-        UNIQUE KEY uq_biomech_analysis_case (case_id)
+        INDEX idx_biomech_analysis_case (case_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
     $conn->query("CREATE TABLE IF NOT EXISTS biomech_reports (
@@ -131,6 +127,34 @@ function biomech_ensure_tables(mysqli $conn): void
         tech_staff_report_json JSON NULL,
         created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         INDEX idx_biomech_report_case (case_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+    $conn->query("CREATE TABLE IF NOT EXISTS biomech_report_values (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        case_id INT NOT NULL,
+        report_id INT NULL,
+        test_catalog_id INT NOT NULL,
+        category VARCHAR(100) NOT NULL,
+        parameter_group VARCHAR(100) NULL,
+        parameter_name VARCHAR(180) NOT NULL,
+        trial_1_value VARCHAR(100) NULL,
+        trial_2_value VARCHAR(100) NULL,
+        trial_3_value VARCHAR(100) NULL,
+        trial_4_value VARCHAR(100) NULL,
+        trial_5_value VARCHAR(100) NULL,
+        trial_6_value VARCHAR(100) NULL,
+        final_value VARCHAR(100) NULL,
+        unit VARCHAR(40) NULL,
+        aggregation_method ENUM('mean','median','max','min','sum') NULL,
+        source_type ENUM('manual','external') NOT NULL DEFAULT 'manual',
+        file_reference VARCHAR(500) NULL,
+        notes TEXT NULL,
+        structured_payload LONGTEXT NULL,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        INDEX idx_biomech_report_value_case (case_id),
+        INDEX idx_biomech_report_value_report (report_id),
+        INDEX idx_biomech_report_value_category (category)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
     $conn->query("CREATE TABLE IF NOT EXISTS biomech_followup_flags (
@@ -212,6 +236,11 @@ function biomech_ensure_tables(mysqli $conn): void
         'required' => 'TINYINT(1) NOT NULL DEFAULT 0',
     ]);
     biomech_ensure_columns($conn, 'biomech_session_data', [
+        'entry_batch_id' => 'VARCHAR(40) NULL',
+        'parameter_name' => 'VARCHAR(180) NULL',
+        'trial_number' => 'INT NULL',
+        'value' => 'VARCHAR(100) NULL',
+        'value_numeric' => 'DECIMAL(14,4) NULL',
         'unit' => 'VARCHAR(40) NULL',
         'aggregation' => "ENUM('NONE','AVG','MAX','MIN') NOT NULL DEFAULT 'NONE'",
         'aggregation_method' => "ENUM('mean','median','max','min','sum') NULL",
@@ -223,9 +252,14 @@ function biomech_ensure_tables(mysqli $conn): void
         'source_type' => "ENUM('manual','external') NOT NULL DEFAULT 'manual'",
         'source_file_reference' => 'VARCHAR(500) NULL',
         'structured_payload' => 'LONGTEXT NULL',
+        'captured_at' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
     ]);
     biomech_ensure_columns($conn, 'biomech_assessment_values', [
+        'test_catalog_id' => 'INT NULL',
+        'entry_batch_id' => 'VARCHAR(40) NULL',
+        'value_numeric' => 'DECIMAL(14,4) NULL',
         'aggregation_method' => "ENUM('mean','median','max','min','sum') NULL",
+        'captured_at' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
     ]);
     biomech_ensure_columns($conn, 'biomech_external_uploads', [
         'assessment_id' => 'INT NOT NULL',
@@ -241,20 +275,73 @@ function biomech_ensure_tables(mysqli $conn): void
         'case_id' => 'INT NOT NULL',
         'athlete_id' => 'INT NOT NULL',
         'specialist_id' => 'INT NOT NULL',
+        'response_id' => 'INT NULL',
+        'entry_batch_id' => 'VARCHAR(40) NULL',
         'subcategory' => 'VARCHAR(100) NOT NULL',
         'parameter_key' => 'VARCHAR(120) NOT NULL',
         'parameter_name' => 'VARCHAR(180) NOT NULL',
         'input_type' => "ENUM('text','number','select','date','textarea') NOT NULL DEFAULT 'text'",
         'value' => 'TEXT NULL',
+        'value_numeric' => 'DECIMAL(14,4) NULL',
+        'structured_payload' => 'LONGTEXT NULL',
+        'recorded_at' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+        'created_at' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+        'updated_at' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP',
+    ]);
+    biomech_ensure_columns($conn, 'biomech_case_analysis', [
+        'analysis_type' => "ENUM('analysis','interpretation') NULL",
+        'field_key' => 'VARCHAR(120) NULL',
+        'field_label' => 'VARCHAR(180) NULL',
+        'field_value' => 'TEXT NULL',
+        'created_by' => 'INT NULL',
+        'recorded_at' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+    ]);
+    biomech_ensure_columns($conn, 'biomech_reports', [
+        'athlete_summary' => 'TEXT NULL',
+        'athlete_visualization_links' => 'TEXT NULL',
+        'coach_technique_interpretation' => 'TEXT NULL',
+        'coach_notes_text' => 'TEXT NULL',
+        'tech_detailed_interpretation' => 'TEXT NULL',
+        'tech_actionable_training_plan' => 'TEXT NULL',
+    ]);
+    biomech_ensure_columns($conn, 'biomech_report_values', [
+        'case_id' => 'INT NOT NULL',
+        'report_id' => 'INT NULL',
+        'test_catalog_id' => 'INT NOT NULL',
+        'entry_batch_id' => 'VARCHAR(40) NULL',
+        'category' => 'VARCHAR(100) NOT NULL',
+        'parameter_group' => 'VARCHAR(100) NULL',
+        'parameter_name' => 'VARCHAR(180) NOT NULL',
+        'trial_number' => 'INT NULL',
+        'value' => 'VARCHAR(100) NULL',
+        'value_numeric' => 'DECIMAL(14,4) NULL',
+        'trial_1_value' => 'VARCHAR(100) NULL',
+        'trial_2_value' => 'VARCHAR(100) NULL',
+        'trial_3_value' => 'VARCHAR(100) NULL',
+        'trial_4_value' => 'VARCHAR(100) NULL',
+        'trial_5_value' => 'VARCHAR(100) NULL',
+        'trial_6_value' => 'VARCHAR(100) NULL',
+        'final_value' => 'VARCHAR(100) NULL',
+        'unit' => 'VARCHAR(40) NULL',
+        'aggregation_method' => "ENUM('mean','median','max','min','sum') NULL",
+        'source_type' => "ENUM('manual','external') NOT NULL DEFAULT 'manual'",
+        'file_reference' => 'VARCHAR(500) NULL',
+        'notes' => 'TEXT NULL',
         'structured_payload' => 'LONGTEXT NULL',
         'created_at' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
         'updated_at' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP',
     ]);
     biomech_ensure_columns($conn, 'biomech_runner_assessments', [
+        'parent_request_id' => 'INT NULL',
+        'entry_type' => "ENUM('request','response_value') NOT NULL DEFAULT 'request'",
         'case_id' => 'INT NOT NULL',
         'registration_id' => 'INT NOT NULL',
         'specialist_id' => 'INT NOT NULL',
         'form_type' => "ENUM('running','demographic') NOT NULL DEFAULT 'running'",
+        'question_key' => 'VARCHAR(180) NULL',
+        'question_label' => 'VARCHAR(255) NULL',
+        'answer_value' => 'TEXT NULL',
+        'answer_numeric' => 'DECIMAL(14,4) NULL',
         'recipient_email' => 'VARCHAR(255) NOT NULL',
         'token' => 'VARCHAR(80) NOT NULL',
         'status' => "ENUM('Sent', 'Submitted', 'Expired', 'Invalidated') NOT NULL DEFAULT 'Sent'",
@@ -296,10 +383,25 @@ function biomech_ensure_tables(mysqli $conn): void
         'updated_at' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP',
     ]);
 
-    foreach (['biomech_test_catalog', 'biomech_session_data', 'biomech_assessment_values'] as $table) {
+    foreach (['biomech_test_catalog', 'biomech_session_data', 'biomech_assessment_values', 'biomech_report_values'] as $table) {
         $safe_table = preg_replace('/[^A-Za-z0-9_]/', '', $table);
         @$conn->query("ALTER TABLE $safe_table MODIFY aggregation_method ENUM('mean','median','max','min','sum') NULL");
     }
+
+    biomech_drop_index_if_exists($conn, 'biomech_session_data', 'uq_case_test');
+    biomech_drop_index_if_exists($conn, 'biomech_assessment_values', 'uq_biomech_assessment_value');
+    biomech_drop_index_if_exists($conn, 'biomech_demographic_data', 'uq_biomech_demographic_parameter');
+    biomech_drop_index_if_exists($conn, 'biomech_case_analysis', 'uq_biomech_analysis_case');
+    biomech_drop_index_if_exists($conn, 'biomech_report_values', 'uq_biomech_report_value_case_test');
+    biomech_drop_index_if_exists($conn, 'biomech_external_uploads', 'uq_biomech_external_assessment_test');
+    biomech_add_index_if_missing($conn, 'biomech_session_data', 'idx_biomech_session_latest', 'INDEX idx_biomech_session_latest (case_id, test_catalog_id, trial_number, id)');
+    biomech_add_index_if_missing($conn, 'biomech_assessment_values', 'idx_biomech_assessment_parameter', 'INDEX idx_biomech_assessment_parameter (assessment_id, test_catalog_id, trial_number, id)');
+    biomech_add_index_if_missing($conn, 'biomech_demographic_data', 'idx_biomech_demographic_latest', 'INDEX idx_biomech_demographic_latest (case_id, parameter_key, id)');
+    biomech_add_index_if_missing($conn, 'biomech_case_analysis', 'idx_biomech_analysis_field', 'INDEX idx_biomech_analysis_field (case_id, analysis_type, field_key, id)');
+    biomech_add_index_if_missing($conn, 'biomech_report_values', 'idx_biomech_report_value_latest', 'INDEX idx_biomech_report_value_latest (case_id, test_catalog_id, trial_number, id)');
+    biomech_add_index_if_missing($conn, 'biomech_runner_assessments', 'idx_biomech_runner_parent', 'INDEX idx_biomech_runner_parent (parent_request_id, entry_type)');
+
+    biomech_backfill_report_values_from_session_data($conn);
 
     $required_indexes = [
         'uq_biomech_running_assessment_token' => 'UNIQUE KEY uq_biomech_running_assessment_token (token)',
@@ -318,6 +420,96 @@ function biomech_ensure_tables(mysqli $conn): void
 
     // Older live DBs may predate invalidated_* columns; silent ALTER failures left SELECTs crashing.
     biomech_ensure_runner_assessments_invalidation_columns($conn);
+}
+
+function biomech_backfill_report_values_from_session_data(mysqli $conn): void
+{
+    try {
+        @$conn->query("INSERT INTO biomech_report_values (
+            case_id,
+            test_catalog_id,
+            entry_batch_id,
+            category,
+            parameter_group,
+            parameter_name,
+            trial_1_value,
+            trial_2_value,
+            trial_3_value,
+            trial_4_value,
+            trial_5_value,
+            trial_6_value,
+            final_value,
+            unit,
+            aggregation_method,
+            source_type,
+            file_reference,
+            notes,
+            structured_payload
+        )
+        SELECT
+            sd.case_id,
+            sd.test_catalog_id,
+            CONCAT('legacy-session-', sd.id),
+            tc.category,
+            tc.parameter_group,
+            tc.test_name,
+            sd.trial_1_value,
+            sd.trial_2_value,
+            sd.trial_3_value,
+            sd.trial_4_value,
+            sd.trial_5_value,
+            sd.trial_6_value,
+            sd.final_value,
+            sd.unit,
+            sd.aggregation_method,
+            sd.source_type,
+            COALESCE(NULLIF(sd.source_file_reference, ''), sd.file_path),
+            sd.notes,
+            sd.structured_payload
+        FROM biomech_session_data sd
+        INNER JOIN biomech_test_catalog tc ON tc.id = sd.test_catalog_id
+        WHERE NOT EXISTS (
+            SELECT 1
+            FROM biomech_report_values rv
+            WHERE rv.entry_batch_id = CONCAT('legacy-session-', sd.id)
+        )");
+    } catch (\Throwable $e) {
+        // Backfill is non-critical; active saves write directly to biomech_report_values.
+    }
+}
+
+function biomech_drop_index_if_exists(mysqli $conn, string $table, string $index_name): void
+{
+    $safe_table = preg_replace('/[^A-Za-z0-9_]/', '', $table);
+    $safe_index = preg_replace('/[^A-Za-z0-9_]/', '', $index_name);
+    if ($safe_table === '' || $safe_index === '') {
+        return;
+    }
+    $idx = $conn->query("SHOW INDEX FROM `$safe_table` WHERE Key_name = '" . $conn->real_escape_string($safe_index) . "'");
+    if ($idx && $idx->num_rows > 0) {
+        try {
+            @$conn->query("ALTER TABLE `$safe_table` DROP INDEX `$safe_index`");
+        } catch (\Throwable $e) {
+            // Index cleanup is best-effort for legacy installations with limited ALTER privileges.
+        }
+    }
+}
+
+function biomech_add_index_if_missing(mysqli $conn, string $table, string $index_name, string $index_def): void
+{
+    $safe_table = preg_replace('/[^A-Za-z0-9_]/', '', $table);
+    $safe_index = preg_replace('/[^A-Za-z0-9_]/', '', $index_name);
+    if ($safe_table === '' || $safe_index === '') {
+        return;
+    }
+    $idx = $conn->query("SHOW INDEX FROM `$safe_table` WHERE Key_name = '" . $conn->real_escape_string($safe_index) . "'");
+    if ($idx && $idx->num_rows === 0) {
+        try {
+            @$conn->query("ALTER TABLE `$safe_table` ADD $index_def");
+        } catch (\Throwable $e) {
+            // Non-critical; queries still work without the helper index.
+        }
+    }
 }
 
 function biomech_ensure_columns(mysqli $conn, string $table, array $columns): void
@@ -379,6 +571,103 @@ function biomech_ensure_runner_assessments_invalidation_columns(mysqli $conn): v
             }
         }
     }
+}
+
+function biomech_entry_batch_id(): string
+{
+    try {
+        return date('YmdHis') . '-' . bin2hex(random_bytes(4));
+    } catch (\Throwable $e) {
+        return date('YmdHis') . '-' . substr(md5((string)microtime(true)), 0, 8);
+    }
+}
+
+function biomech_numeric_or_null(string $value): ?float
+{
+    $value = trim($value);
+    if ($value === '' || !is_numeric($value)) {
+        return null;
+    }
+    return (float)$value;
+}
+
+function biomech_insert_session_data_rows(mysqli $conn, int $case_id, int $test_catalog_id, array $catalog_row, array $trials, string $final_value, string $source_type, string $file_reference, string $notes, string $structured_payload, string $aggregation_method = '', string $entry_batch_id = ''): void
+{
+    if ($entry_batch_id === '') {
+        $entry_batch_id = biomech_entry_batch_id();
+    }
+    $parameter_name = (string)($catalog_row['test_name'] ?? '');
+    $unit = (string)($catalog_row['unit'] ?? '');
+    $aggregation = (string)($catalog_row['aggregation'] ?? 'NONE');
+    if ($aggregation_method === '') {
+        $aggregation_method = (string)($catalog_row['aggregation_method'] ?? biomech_default_aggregation_method((string)($catalog_row['category'] ?? ''), (string)($catalog_row['parameter_group'] ?? ''), $aggregation));
+    }
+
+    $ins = $conn->prepare("INSERT INTO biomech_session_data (case_id, test_catalog_id, entry_batch_id, parameter_name, trial_number, value, value_numeric, unit, aggregation, aggregation_method, trial_count, final_value, source_type, source_file_reference, file_path, notes, structured_payload, captured_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())");
+    if (!$ins) {
+        return;
+    }
+    $trial_count = count($trials);
+    foreach ($trials as $idx => $trial_value) {
+        $trial_value = trim((string)$trial_value);
+        if ($trial_value === '' && $file_reference === '') {
+            continue;
+        }
+        $trial_number = ((string)($catalog_row['data_type'] ?? '') === 'Multiple Trials') ? ((int)$idx + 1) : 1;
+        $value_numeric = biomech_numeric_or_null($trial_value);
+        $ins->bind_param("iissisdsssissssss", $case_id, $test_catalog_id, $entry_batch_id, $parameter_name, $trial_number, $trial_value, $value_numeric, $unit, $aggregation, $aggregation_method, $trial_count, $final_value, $source_type, $file_reference, $file_reference, $notes, $structured_payload);
+        $ins->execute();
+    }
+    $ins->close();
+}
+
+function biomech_insert_report_value_rows(mysqli $conn, int $case_id, int $test_catalog_id, array $catalog_row, array $trials, string $final_value, string $source_type, string $file_reference, string $notes, string $structured_payload, string $aggregation_method = '', string $entry_batch_id = ''): void
+{
+    if ($entry_batch_id === '') {
+        $entry_batch_id = biomech_entry_batch_id();
+    }
+    $category = (string)($catalog_row['category'] ?? '');
+    $parameter_group = (string)($catalog_row['parameter_group'] ?? '');
+    $parameter_name = (string)($catalog_row['test_name'] ?? '');
+    $unit = (string)($catalog_row['unit'] ?? '');
+    if ($aggregation_method === '') {
+        $aggregation_method = (string)($catalog_row['aggregation_method'] ?? biomech_default_aggregation_method($category, $parameter_group, (string)($catalog_row['aggregation'] ?? '')));
+    }
+
+    $ins = $conn->prepare("INSERT INTO biomech_report_values (case_id, test_catalog_id, entry_batch_id, category, parameter_group, parameter_name, trial_number, value, value_numeric, final_value, unit, aggregation_method, source_type, file_reference, notes, structured_payload, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())");
+    if (!$ins) {
+        return;
+    }
+    foreach ($trials as $idx => $trial_value) {
+        $trial_value = trim((string)$trial_value);
+        if ($trial_value === '' && $final_value === '' && $file_reference === '') {
+            continue;
+        }
+        $trial_number = ((string)($catalog_row['data_type'] ?? '') === 'Multiple Trials') ? ((int)$idx + 1) : 1;
+        $value_numeric = biomech_numeric_or_null($trial_value);
+        $ins->bind_param("iissssisdsssssss", $case_id, $test_catalog_id, $entry_batch_id, $category, $parameter_group, $parameter_name, $trial_number, $trial_value, $value_numeric, $final_value, $unit, $aggregation_method, $source_type, $file_reference, $notes, $structured_payload);
+        $ins->execute();
+    }
+    $ins->close();
+}
+
+function biomech_upsert_report_value(mysqli $conn, int $case_id, int $test_catalog_id, array $catalog_row, array $trials, string $final_value, string $source_type, string $file_reference, string $notes, string $structured_payload, string $aggregation_method = ''): void
+{
+    biomech_insert_report_value_rows($conn, $case_id, $test_catalog_id, $catalog_row, $trials, $final_value, $source_type, $file_reference, $notes, $structured_payload, $aggregation_method);
+}
+
+function biomech_attach_report_values_to_report(mysqli $conn, int $case_id, int $report_id): void
+{
+    if ($case_id <= 0 || $report_id <= 0) {
+        return;
+    }
+    $up = $conn->prepare("UPDATE biomech_report_values SET report_id = ? WHERE case_id = ? AND report_id IS NULL");
+    if (!$up) {
+        return;
+    }
+    $up->bind_param("ii", $report_id, $case_id);
+    $up->execute();
+    $up->close();
 }
 
 function biomech_seed_catalog(mysqli $conn): void
@@ -597,15 +886,10 @@ function biomech_calculate_final_value(array $values, string $aggregation): stri
 
 function biomech_replace_assessment_values(mysqli $conn, int $case_id, array $catalog_row, array $trials, string $final_value, string $source_type, string $file_reference, string $aggregation_method = ''): void
 {
+    $test_catalog_id = (int)($catalog_row['id'] ?? 0);
+    $entry_batch_id = biomech_entry_batch_id();
     $test_name = (string)$catalog_row['test_name'];
-    $del = $conn->prepare("DELETE FROM biomech_assessment_values WHERE assessment_id = ? AND test_name = ?");
-    if ($del) {
-        $del->bind_param("is", $case_id, $test_name);
-        $del->execute();
-        $del->close();
-    }
-
-    $ins = $conn->prepare("INSERT INTO biomech_assessment_values (assessment_id, category, test_name, parameter, trial_number, value, unit, final_value, aggregation_method, source_type, file_reference) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    $ins = $conn->prepare("INSERT INTO biomech_assessment_values (assessment_id, test_catalog_id, entry_batch_id, category, test_name, parameter, trial_number, value, value_numeric, unit, final_value, aggregation_method, source_type, file_reference, captured_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())");
     if (!$ins) {
         return;
     }
@@ -621,7 +905,8 @@ function biomech_replace_assessment_values(mysqli $conn, int $case_id, array $ca
             continue;
         }
         $trial_number = ((string)$catalog_row['data_type'] === 'Multiple Trials') ? ((int)$idx + 1) : null;
-        $ins->bind_param("isssissssss", $case_id, $category, $test_name, $parameter, $trial_number, $value, $unit, $final_value, $aggregation_method, $source_type, $file_reference);
+        $value_numeric = biomech_numeric_or_null($value);
+        $ins->bind_param("iissssisdsssss", $case_id, $test_catalog_id, $entry_batch_id, $category, $test_name, $parameter, $trial_number, $value, $value_numeric, $unit, $final_value, $aggregation_method, $source_type, $file_reference);
         $ins->execute();
     }
     $ins->close();

@@ -50,14 +50,47 @@ if (!$case) {
 }
 
 $raw = [];
-$rr = $conn->prepare("SELECT tc.category, tc.test_name, sd.trial_1_value, sd.trial_2_value, sd.trial_3_value, sd.file_path, sd.notes FROM biomech_session_data sd INNER JOIN biomech_test_catalog tc ON tc.id=sd.test_catalog_id WHERE sd.case_id=? ORDER BY tc.category, tc.test_name");
-$rr->bind_param("i", $case_id);
+$rr = $conn->prepare("
+    SELECT rv.category, rv.parameter_name AS test_name, rv.trial_number, rv.value, rv.final_value, rv.unit, rv.file_reference AS file_path, rv.notes
+    FROM biomech_report_values rv
+    INNER JOIN (
+        SELECT test_catalog_id, COALESCE(trial_number, 0) AS trial_key, MAX(id) AS max_id
+        FROM biomech_report_values
+        WHERE case_id = ?
+        GROUP BY test_catalog_id, COALESCE(trial_number, 0)
+    ) latest ON latest.max_id = rv.id
+    WHERE rv.case_id=?
+    ORDER BY rv.category, rv.parameter_group, rv.parameter_name, rv.trial_number
+");
+$rr->bind_param("ii", $case_id, $case_id);
 $rr->execute();
 $re = $rr->get_result();
 while ($re && ($r = $re->fetch_assoc())) {
     $raw[] = $r;
 }
 $rr->close();
+if (empty($raw)) {
+    $rr = $conn->prepare("
+        SELECT tc.category, tc.test_name, sd.trial_number, sd.value, sd.final_value, sd.unit, COALESCE(sd.source_file_reference, sd.file_path) AS file_path, sd.notes
+        FROM biomech_session_data sd
+        INNER JOIN biomech_test_catalog tc ON tc.id=sd.test_catalog_id
+        INNER JOIN (
+            SELECT test_catalog_id, COALESCE(trial_number, 0) AS trial_key, MAX(id) AS max_id
+            FROM biomech_session_data
+            WHERE case_id = ?
+            GROUP BY test_catalog_id, COALESCE(trial_number, 0)
+        ) latest ON latest.max_id = sd.id
+        WHERE sd.case_id=?
+        ORDER BY tc.category, tc.test_name, sd.trial_number
+    ");
+    $rr->bind_param("ii", $case_id, $case_id);
+    $rr->execute();
+    $re = $rr->get_result();
+    while ($re && ($r = $re->fetch_assoc())) {
+        $raw[] = $r;
+    }
+    $rr->close();
+}
 
 $msg = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -73,15 +106,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         'detailed_interpretation' => trim((string)($_POST['tech_detailed'] ?? '')),
         'actionable_training_plan' => trim((string)($_POST['tech_plan'] ?? '')),
     ];
-    $aj = json_encode($athlete_payload);
-    $cj = json_encode($coach_payload);
-    $tj = json_encode($tech_payload);
-    $ins = $conn->prepare("INSERT INTO biomech_reports (case_id, athlete_report_json, coach_report_json, tech_staff_report_json, created_at) VALUES (?, ?, ?, ?, NOW())");
-    $ins->bind_param("isss", $case_id, $aj, $cj, $tj);
+    $athlete_summary_db = $athlete_payload['summary'];
+    $athlete_visuals_db = $athlete_payload['visualization_links'];
+    $coach_technique_db = $coach_payload['technique_interpretation'];
+    $coach_notes_db = $coach_payload['coach_notes'];
+    $tech_detail_db = $tech_payload['detailed_interpretation'];
+    $tech_plan_db = $tech_payload['actionable_training_plan'];
+    $ins = $conn->prepare("INSERT INTO biomech_reports (case_id, athlete_summary, athlete_visualization_links, coach_technique_interpretation, coach_notes_text, tech_detailed_interpretation, tech_actionable_training_plan, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, NOW())");
+    $ins->bind_param("issssss", $case_id, $athlete_summary_db, $athlete_visuals_db, $coach_technique_db, $coach_notes_db, $tech_detail_db, $tech_plan_db);
     $ok = $ins->execute();
+    $report_id = $ok ? (int)$conn->insert_id : 0;
     $ins->close();
     
     if ($ok) {
+        biomech_attach_report_values_to_report($conn, $case_id, $report_id);
+
         $u = $conn->prepare("UPDATE biomech_cases SET status='Completed' WHERE id=?");
         $u->bind_param("i", $case_id);
         $u->execute();
@@ -181,20 +220,32 @@ $conn->close();
                 </div>
               </div>
               <p class="text-xs font-bold text-[#0a192f] mb-2"><?php echo htmlspecialchars($r['test_name']??'Test Name'); ?></p>
+              <?php
+                $trial_no = (int)($r['trial_number'] ?? 0);
+                $trial_value = (string)($r['value'] ?? '');
+                $display_t1 = $trial_no === 1 ? $trial_value : (string)($r['trial_1_value'] ?? '—');
+                $display_t2 = $trial_no === 2 ? $trial_value : (string)($r['trial_2_value'] ?? '—');
+                $display_t3 = $trial_no === 3 ? $trial_value : (string)($r['trial_3_value'] ?? '—');
+              ?>
               <div class="grid grid-cols-3 gap-1 mb-2">
                 <div class="bg-slate-50 rounded-lg p-1.5 text-center">
                   <span class="block text-[8px] text-slate-400 uppercase font-bold">T1</span>
-                  <span class="text-[10px] font-black transition-all"><?php echo htmlspecialchars((string)($r['trial_1_value'] ?? '—')); ?></span>
+                  <span class="text-[10px] font-black transition-all"><?php echo htmlspecialchars($display_t1); ?></span>
                 </div>
                 <div class="bg-slate-50 rounded-lg p-1.5 text-center">
                   <span class="block text-[8px] text-slate-400 uppercase font-bold">T2</span>
-                  <span class="text-[10px] font-black transition-all"><?php echo htmlspecialchars((string)($r['trial_2_value'] ?? '—')); ?></span>
+                  <span class="text-[10px] font-black transition-all"><?php echo htmlspecialchars($display_t2); ?></span>
                 </div>
                 <div class="bg-slate-50 rounded-lg p-1.5 text-center">
                   <span class="block text-[8px] text-slate-400 uppercase font-bold">T3</span>
-                  <span class="text-[10px] font-black transition-all"><?php echo htmlspecialchars((string)($r['trial_3_value'] ?? '—')); ?></span>
+                  <span class="text-[10px] font-black transition-all"><?php echo htmlspecialchars($display_t3); ?></span>
                 </div>
               </div>
+              <?php if ((string)($r['final_value'] ?? '') !== ''): ?>
+                <p class="mb-2 text-[10px] font-black text-slate-600">
+                  Final: <?php echo htmlspecialchars((string)$r['final_value']); ?> <?php echo htmlspecialchars((string)($r['unit'] ?? '')); ?>
+                </p>
+              <?php endif; ?>
               <?php if (!empty($r['notes'])): ?>
                 <p class="text-[9px] text-slate-400 italic bg-blue-50/30 p-2 rounded-lg leading-relaxed">"<?php echo htmlspecialchars($r['notes']); ?>"</p>
               <?php endif; ?>

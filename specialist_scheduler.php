@@ -11,9 +11,7 @@ $active_role = rbac_session_effective_role();
 $nav_active = 'scheduler';
 $user_id = (int)($_SESSION['user_id'] ?? 0);
 $is_super_user_specialist_view = function_exists('rbac_is_super_user_specialist_view') && rbac_is_super_user_specialist_view();
-$forced_hod_department_id = $is_super_user_specialist_view
-    ? (int)($_GET['hod_department_id'] ?? ($_SESSION['super_user_hod_department_id'] ?? 0))
-    : 0;
+$forced_hod_department_id = (int)($_GET['hod_department_id'] ?? ($_GET['active_hod_dept_id'] ?? ($_SESSION['active_hod_dept_id'] ?? ($_SESSION['super_user_hod_department_id'] ?? 0))));
 $can_mentor = false;
 $has_internship_coordinator_permission = false;
 $is_hod = false;
@@ -23,6 +21,163 @@ $my_staff_id = 0;
 $hod_dept_specialists = [];
 $hod_department_options = [];
 $my_specialist_name = '';
+
+function specialist_scheduler_page_staff_for_department(mysqli $conn, int $department_id): array
+{
+    if ($department_id <= 0) {
+        return [];
+    }
+
+    $staff = [];
+    $add_staff = function ($sid, $name, $uid) use (&$staff) {
+        $sid = (int)$sid;
+        if ($sid <= 0) {
+            return;
+        }
+        $staff[$sid] = [
+            'staff_id' => $sid,
+            'full_name' => (string)$name,
+            'user_id' => (int)$uid,
+        ];
+    };
+
+    $department_name = '';
+    $dn = $conn->query("SELECT name FROM departments WHERE id = " . (int)$department_id . " LIMIT 1");
+    if ($dn && ($dr = $dn->fetch_assoc())) {
+        $department_name = trim((string)($dr['name'] ?? ''));
+    }
+
+    $st = $conn->prepare("SELECT s.staff_id, s.full_name, s.user_id FROM staff s INNER JOIN users u ON u.id = s.user_id WHERE LOWER(TRIM(u.role)) IN ('specialist', 'specialists', 'centre head', 'department head') AND u.department_id = ? ORDER BY s.full_name ASC");
+    if ($st) {
+        $st->bind_param("i", $department_id);
+        if ($st->execute()) {
+            $res = $st->get_result();
+            while ($res && $row = $res->fetch_assoc()) {
+                $add_staff($row['staff_id'] ?? 0, $row['full_name'] ?? '', $row['user_id'] ?? 0);
+            }
+        }
+        $st->close();
+    }
+
+    $map = $conn->query("SHOW TABLES LIKE 'user_department_mapping'");
+    if ($map && $map->num_rows > 0) {
+        $mst = $conn->prepare("
+            SELECT s.staff_id, s.full_name, s.user_id
+            FROM user_department_mapping udm
+            INNER JOIN users u ON u.id = udm.user_id
+            INNER JOIN staff s ON s.user_id = u.id
+            WHERE LOWER(TRIM(u.role)) IN ('specialist', 'specialists', 'centre head', 'department head') AND udm.department_id = ?
+            ORDER BY s.full_name ASC
+        ");
+        if ($mst) {
+            $mst->bind_param("i", $department_id);
+            if ($mst->execute()) {
+                $res = $mst->get_result();
+                while ($res && $row = $res->fetch_assoc()) {
+                    $add_staff($row['staff_id'] ?? 0, $row['full_name'] ?? '', $row['user_id'] ?? 0);
+                }
+            }
+            $mst->close();
+        }
+    }
+
+    if ($department_name !== '') {
+        $dst = $conn->prepare("SELECT staff_id, full_name, user_id FROM staff WHERE department = ? ORDER BY full_name ASC");
+        if ($dst) {
+            $dst->bind_param("s", $department_name);
+            if ($dst->execute()) {
+                $res = $dst->get_result();
+                while ($res && $row = $res->fetch_assoc()) {
+                    $add_staff($row['staff_id'] ?? 0, $row['full_name'] ?? '', $row['user_id'] ?? 0);
+                }
+            }
+            $dst->close();
+        }
+    }
+
+    uasort($staff, function ($a, $b) {
+        return strcasecmp((string)$a['full_name'], (string)$b['full_name']);
+    });
+
+    return array_values($staff);
+}
+
+function specialist_scheduler_page_resolve_hod_context(mysqli $conn, int $user_id, int $preferred_department_id): array
+{
+    $candidates = [];
+    $add_candidate = function ($dept_id, $dept_name, $is_primary) use (&$candidates) {
+        $dept_id = (int)$dept_id;
+        if ($dept_id <= 0) {
+            return;
+        }
+        $candidates[$dept_id] = [
+            'id' => $dept_id,
+            'name' => trim((string)$dept_name),
+            'is_primary' => !empty($is_primary),
+        ];
+    };
+
+    $map = $conn->query("SHOW TABLES LIKE 'user_department_mapping'");
+    if ($map && $map->num_rows > 0) {
+        $st = $conn->prepare("
+            SELECT udm.department_id, COALESCE(d.name, '') AS dept_name, udm.is_primary
+            FROM user_department_mapping udm
+            LEFT JOIN departments d ON d.id = udm.department_id
+            WHERE udm.user_id = ? AND udm.is_hod = 1
+            ORDER BY udm.is_primary DESC, udm.department_id ASC
+        ");
+        if ($st) {
+            $st->bind_param('i', $user_id);
+            if ($st->execute()) {
+                $res = $st->get_result();
+                while ($res && $row = $res->fetch_assoc()) {
+                    $add_candidate($row['department_id'] ?? 0, $row['dept_name'] ?? '', $row['is_primary'] ?? 0);
+                }
+            }
+            $st->close();
+        }
+    }
+
+    $legacy = $conn->prepare("SELECT is_hod, role, department_id FROM users WHERE id = ? LIMIT 1");
+    if ($legacy) {
+        $legacy->bind_param('i', $user_id);
+        if ($legacy->execute()) {
+            $row = $legacy->get_result()->fetch_assoc();
+            $legacy_is_hod = $row && (!empty($row['is_hod']) || in_array((string)($row['role'] ?? ''), ['Department Head', 'Centre Head'], true));
+            $legacy_dept_id = (int)($row['department_id'] ?? 0);
+            if ($legacy_is_hod && $legacy_dept_id > 0 && !isset($candidates[$legacy_dept_id])) {
+                $dept_name = '';
+                $dn = $conn->query("SELECT name FROM departments WHERE id = " . $legacy_dept_id . " LIMIT 1");
+                if ($dn && ($dr = $dn->fetch_assoc())) {
+                    $dept_name = (string)($dr['name'] ?? '');
+                }
+                $add_candidate($legacy_dept_id, $dept_name, true);
+            }
+        }
+        $legacy->close();
+    }
+
+    if (empty($candidates)) {
+        return [false, 0, ''];
+    }
+
+    if ($preferred_department_id > 0 && isset($candidates[$preferred_department_id])) {
+        $chosen = $candidates[$preferred_department_id];
+    } else {
+        $chosen = null;
+        foreach ($candidates as $candidate) {
+            if (!empty($candidate['is_primary'])) {
+                $chosen = $candidate;
+                break;
+            }
+        }
+        if (!$chosen) {
+            $chosen = reset($candidates);
+        }
+    }
+
+    return [true, (int)$chosen['id'], (string)$chosen['name']];
+}
 
 if ($user_id > 0) {
     $servername = "localhost";
@@ -73,6 +228,14 @@ if ($user_id > 0) {
             if ($hod_department_id > 0) {
                 $_SESSION['super_user_hod_department_id'] = $hod_department_id;
             }
+        } else {
+            [$mapped_is_hod, $mapped_hod_department_id, $mapped_hod_department_name] = specialist_scheduler_page_resolve_hod_context($conn, $user_id, $forced_hod_department_id);
+            if ($mapped_is_hod && $mapped_hod_department_id > 0) {
+                $is_hod = true;
+                $hod_department_id = $mapped_hod_department_id;
+                $hod_department_name = $mapped_hod_department_name;
+                $_SESSION['active_hod_dept_id'] = $hod_department_id;
+            }
         }
 
         $stf = $conn->prepare("SELECT staff_id FROM staff WHERE user_id = ? LIMIT 1");
@@ -104,24 +267,7 @@ if ($user_id > 0) {
 
         if ($is_hod && $hod_department_id > 0) {
             $hod_department_options[] = ['id' => $hod_department_id, 'name' => $hod_department_name];
-            $st = $conn->prepare("SELECT s.staff_id, s.full_name, s.user_id FROM staff s INNER JOIN users u ON u.id = s.user_id WHERE u.role = 'Specialist' AND u.department_id = ? ORDER BY s.full_name ASC");
-            if ($st) {
-                $st->bind_param("i", $hod_department_id);
-                if ($st->execute()) {
-                    $bsid = null;
-                    $bfn = null;
-                    $buid = null;
-                    $st->bind_result($bsid, $bfn, $buid);
-                    while ($st->fetch()) {
-                        $hod_dept_specialists[] = [
-                            'staff_id' => (int) $bsid,
-                            'full_name' => (string) $bfn,
-                            'user_id' => (int) $buid,
-                        ];
-                    }
-                }
-                $st->close();
-            }
+            $hod_dept_specialists = specialist_scheduler_page_staff_for_department($conn, (int)$hod_department_id);
         }
 
         $conn->close();
@@ -1059,7 +1205,8 @@ if ($user_id > 0) {
                             title: (fd.get('title') || '').toString(),
                             start_at: startVal,
                             end_at: endVal,
-                            notes: (fd.get('notes') || '').toString()
+                            notes: (fd.get('notes') || '').toString(),
+                            department_id: hodDepartmentId || 0
                         };
                         fetch('ajax_save_scheduler_activity.php', {
                             method: 'POST',
@@ -1314,7 +1461,26 @@ if ($user_id > 0) {
                         return;
                     }
                     fetch('fetch_events_specialist.php' + currentKey)
-                        .then(function(r) { return r.json(); })
+                        .then(function(r) {
+                            return r.text().then(function(text) {
+                                var data = null;
+                                try {
+                                    data = text ? JSON.parse(text) : [];
+                                } catch (err) {
+                                    console.error('Invalid scheduler events response', text);
+                                    throw err;
+                                }
+                                if (!r.ok) {
+                                    console.error('Scheduler events request failed ' + JSON.stringify(data));
+                                    return [];
+                                }
+                                if (!Array.isArray(data)) {
+                                    console.error('Scheduler events response was not an array ' + JSON.stringify(data));
+                                    return [];
+                                }
+                                return data;
+                            });
+                        })
                         .then(function(data) {
                             allEventsCache = data;
                             allEventsCacheKey = currentKey;

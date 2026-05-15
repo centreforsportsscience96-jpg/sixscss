@@ -37,14 +37,6 @@ function demographic_form_fields(): array
             ['dominant_leg', 'Dominant Leg', 'select', ['Right', 'Left', 'Both']],
             ['date_of_assessment', 'Date of Assessment', 'date'],
         ],
-        'Anthropometry' => [
-            ['height', 'Height (cm)', 'number'],
-            ['weight', 'Weight (kg)', 'number'],
-            ['bmi', 'BMI (kg/m²)', 'number'],
-            ['body_fat_percentage', 'Body Fat %', 'number'],
-            ['body_water_percentage', 'Body Water %', 'number'],
-            ['bone_mass', 'Bone Mass (kg)', 'number'],
-        ],
         'Sport History' => [
             ['events', 'Events', 'text'],
             ['duration_playing_sport_years', 'Duration of Playing Sport (in years)', 'number'],
@@ -86,7 +78,9 @@ function demographic_save_values(mysqli $conn, array $request_row, array $posted
     $athlete_id = (int)$request_row['registration_id'];
     $specialist_id = (int)$request_row['specialist_id'];
     $saved_count = 0;
-    $up = $conn->prepare("INSERT INTO biomech_demographic_data (case_id, athlete_id, specialist_id, subcategory, parameter_key, parameter_name, input_type, value, structured_payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE athlete_id=VALUES(athlete_id), specialist_id=VALUES(specialist_id), subcategory=VALUES(subcategory), parameter_name=VALUES(parameter_name), input_type=VALUES(input_type), value=VALUES(value), structured_payload=VALUES(structured_payload), updated_at=NOW()");
+    $response_id = (int)($request_row['id'] ?? 0);
+    $entry_batch_id = biomech_entry_batch_id();
+    $up = $conn->prepare("INSERT INTO biomech_demographic_data (case_id, athlete_id, specialist_id, response_id, entry_batch_id, subcategory, parameter_key, parameter_name, input_type, value, value_numeric, structured_payload, recorded_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW(), NOW())");
     if (!$up) {
         return 0;
     }
@@ -104,7 +98,8 @@ function demographic_save_values(mysqli $conn, array $request_row, array $posted
                 'input_type' => $type,
                 'value' => $value,
             ], JSON_UNESCAPED_UNICODE);
-            $up->bind_param("iiissssss", $case_id, $athlete_id, $specialist_id, $subcategory, $key, $label, $type, $value, $payload);
+            $value_numeric = biomech_numeric_or_null($value);
+            $up->bind_param("iiiissssssds", $case_id, $athlete_id, $specialist_id, $response_id, $entry_batch_id, $subcategory, $key, $label, $type, $value, $value_numeric, $payload);
             if ($up->execute()) {
                 $saved_count++;
             }
@@ -162,11 +157,10 @@ $fields = demographic_form_fields();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit_demographic_form']) && !$readonly && $request_row) {
     $posted = isset($_POST['demographic']) && is_array($_POST['demographic']) ? $_POST['demographic'] : [];
-    $payload_json = json_encode($posted, JSON_UNESCAPED_UNICODE);
     $rid = (int)$request_row['id'];
-    $save = $conn->prepare("UPDATE biomech_runner_assessments SET form_payload = ?, status = 'Submitted', submitted_at = NOW() WHERE id = ? AND token = ? AND form_type = 'demographic' AND status = 'Sent' LIMIT 1");
+    $save = $conn->prepare("UPDATE biomech_runner_assessments SET form_payload = NULL, status = 'Submitted', submitted_at = NOW() WHERE id = ? AND token = ? AND form_type = 'demographic' AND status = 'Sent' LIMIT 1");
     if ($save) {
-        $save->bind_param('sis', $payload_json, $rid, $token);
+        $save->bind_param('is', $rid, $token);
         $save->execute();
         $saved_rows = $save->affected_rows;
         $save->close();
@@ -186,7 +180,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit_demographic_fo
     }
 }
 
-$sv = $conn->prepare("SELECT parameter_key, value FROM biomech_demographic_data WHERE case_id = ? AND athlete_id = ? AND specialist_id = ?");
+$sv = $conn->prepare("
+    SELECT d.parameter_key, d.value
+    FROM biomech_demographic_data d
+    INNER JOIN (
+        SELECT parameter_key, MAX(id) AS max_id
+        FROM biomech_demographic_data
+        WHERE case_id = ? AND athlete_id = ? AND specialist_id = ?
+        GROUP BY parameter_key
+    ) latest ON latest.max_id = d.id
+    ORDER BY d.subcategory, d.parameter_name
+");
 if ($sv && $request_row) {
     $case_id = (int)$request_row['case_id'];
     $athlete_id = (int)$request_row['registration_id'];

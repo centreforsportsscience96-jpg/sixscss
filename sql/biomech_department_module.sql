@@ -51,7 +51,6 @@ CREATE TABLE IF NOT EXISTS biomech_session_data (
     structured_payload LONGTEXT NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    UNIQUE KEY uq_case_test (case_id, test_catalog_id),
     INDEX idx_biomech_session_case (case_id),
     INDEX idx_biomech_session_test (test_catalog_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -71,7 +70,6 @@ CREATE TABLE IF NOT EXISTS biomech_assessment_values (
     file_reference VARCHAR(500) NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    UNIQUE KEY uq_biomech_assessment_value (assessment_id, test_name, parameter, trial_number),
     INDEX idx_biomech_assessment_case (assessment_id),
     INDEX idx_biomech_assessment_category (category)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -86,7 +84,6 @@ CREATE TABLE IF NOT EXISTS biomech_external_uploads (
     source_type VARCHAR(40) NOT NULL DEFAULT 'external_upload',
     uploaded_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    UNIQUE KEY uq_biomech_external_assessment_test (assessment_id, test_name),
     INDEX idx_biomech_external_assessment (assessment_id),
     INDEX idx_biomech_external_test (test_name)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -104,7 +101,6 @@ CREATE TABLE IF NOT EXISTS biomech_demographic_data (
     structured_payload LONGTEXT NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    UNIQUE KEY uq_biomech_demographic_parameter (case_id, parameter_key),
     INDEX idx_biomech_demographic_case (case_id),
     INDEX idx_biomech_demographic_athlete (athlete_id),
     INDEX idx_biomech_demographic_specialist (specialist_id),
@@ -118,7 +114,7 @@ CREATE TABLE IF NOT EXISTS biomech_case_analysis (
     interpretation_json JSON NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    UNIQUE KEY uq_biomech_analysis_case (case_id)
+    INDEX idx_biomech_analysis_case (case_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS biomech_reports (
@@ -130,6 +126,87 @@ CREATE TABLE IF NOT EXISTS biomech_reports (
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_biomech_report_case (case_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS biomech_report_values (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    case_id INT NOT NULL,
+    report_id INT NULL,
+    test_catalog_id INT NOT NULL,
+    entry_batch_id VARCHAR(40) NULL,
+    category VARCHAR(100) NOT NULL,
+    parameter_group VARCHAR(100) NULL,
+    parameter_name VARCHAR(180) NOT NULL,
+    trial_number INT NULL,
+    value VARCHAR(100) NULL,
+    value_numeric DECIMAL(14,4) NULL,
+    trial_1_value VARCHAR(100) NULL,
+    trial_2_value VARCHAR(100) NULL,
+    trial_3_value VARCHAR(100) NULL,
+    trial_4_value VARCHAR(100) NULL,
+    trial_5_value VARCHAR(100) NULL,
+    trial_6_value VARCHAR(100) NULL,
+    final_value VARCHAR(100) NULL,
+    unit VARCHAR(40) NULL,
+    aggregation_method ENUM('mean','median','max','min','sum') NULL,
+    source_type ENUM('manual','external') NOT NULL DEFAULT 'manual',
+    file_reference VARCHAR(500) NULL,
+    notes TEXT NULL,
+    structured_payload LONGTEXT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_biomech_report_value_case (case_id),
+    INDEX idx_biomech_report_value_report (report_id),
+    INDEX idx_biomech_report_value_category (category)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO biomech_report_values (
+    case_id,
+    test_catalog_id,
+    entry_batch_id,
+    category,
+    parameter_group,
+    parameter_name,
+    trial_1_value,
+    trial_2_value,
+    trial_3_value,
+    trial_4_value,
+    trial_5_value,
+    trial_6_value,
+    final_value,
+    unit,
+    aggregation_method,
+    source_type,
+    file_reference,
+    notes,
+    structured_payload
+)
+SELECT
+    sd.case_id,
+    sd.test_catalog_id,
+    CONCAT('legacy-session-', sd.id),
+    tc.category,
+    tc.parameter_group,
+    tc.test_name,
+    sd.trial_1_value,
+    sd.trial_2_value,
+    sd.trial_3_value,
+    sd.trial_4_value,
+    sd.trial_5_value,
+    sd.trial_6_value,
+    sd.final_value,
+    sd.unit,
+    sd.aggregation_method,
+    sd.source_type,
+    COALESCE(NULLIF(sd.source_file_reference, ''), sd.file_path),
+    sd.notes,
+    sd.structured_payload
+FROM biomech_session_data sd
+INNER JOIN biomech_test_catalog tc ON tc.id = sd.test_catalog_id
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM biomech_report_values rv
+    WHERE rv.entry_batch_id = CONCAT('legacy-session-', sd.id)
+);
 
 CREATE TABLE IF NOT EXISTS biomech_runner_assessments (
     id INT AUTO_INCREMENT PRIMARY KEY,

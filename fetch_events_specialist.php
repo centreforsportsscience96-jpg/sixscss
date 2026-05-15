@@ -3,6 +3,20 @@ require_once __DIR__ . '/includes/session_init.php';
 require_once __DIR__ . '/includes/department_session_helpers.php';
 
 header('Content-Type: application/json');
+register_shutdown_function(function () {
+    $error = error_get_last();
+    if ($error && in_array((int)($error['type'] ?? 0), [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR], true)) {
+        if (!headers_sent()) {
+            http_response_code(500);
+            header('Content-Type: application/json');
+        }
+        echo json_encode([
+            'ok' => false,
+            'message' => 'fetch_events_specialist fatal error',
+            'error' => basename((string)($error['file'] ?? '')) . ':' . (int)($error['line'] ?? 0) . ' ' . (string)($error['message'] ?? ''),
+        ]);
+    }
+});
 
 if (!isset($_SESSION['is_logged_in']) || !rbac_user_is_specialist_equivalent()) {
     echo json_encode([]);
@@ -17,9 +31,7 @@ if ($user_id <= 0) {
 
 $filter_staff_request = isset($_GET['filter_staff_id']) ? (int) $_GET['filter_staff_id'] : 0;
 $is_super_user_specialist_view = function_exists('rbac_is_super_user_specialist_view') && rbac_is_super_user_specialist_view();
-$requested_hod_department_id = $is_super_user_specialist_view
-    ? (int)($_GET['hod_department_id'] ?? ($_SESSION['super_user_hod_department_id'] ?? 0))
-    : 0;
+$requested_hod_department_id = (int)($_GET['hod_department_id'] ?? ($_SESSION['active_hod_dept_id'] ?? ($_SESSION['super_user_hod_department_id'] ?? 0)));
 
 $servername = "localhost";
 $username = "ilitmysport_admin";
@@ -32,14 +44,172 @@ if ($conn->connect_error) {
     exit;
 }
 
+function specialist_scheduler_staff_ids_for_department(mysqli $conn, int $department_id): array
+{
+    if ($department_id <= 0) {
+        return [];
+    }
+
+    $staff_ids = [];
+    $add_staff_id = function ($sid) use (&$staff_ids) {
+        $sid = (int)$sid;
+        if ($sid > 0) {
+            $staff_ids[$sid] = $sid;
+        }
+    };
+
+    $department_name = '';
+    $dn = $conn->query("SELECT name FROM departments WHERE id = " . (int)$department_id . " LIMIT 1");
+    if ($dn && ($dr = $dn->fetch_assoc())) {
+        $department_name = trim((string)($dr['name'] ?? ''));
+    }
+
+    $st = $conn->prepare("SELECT s.staff_id FROM staff s INNER JOIN users u ON u.id = s.user_id WHERE LOWER(TRIM(u.role)) IN ('specialist', 'specialists', 'centre head', 'department head') AND u.department_id = ?");
+    if ($st) {
+        $st->bind_param("i", $department_id);
+        $st->execute();
+        $rr = $st->get_result();
+        while ($rr && $row = $rr->fetch_assoc()) {
+            $add_staff_id($row['staff_id'] ?? 0);
+        }
+        $st->close();
+    }
+
+    $map = $conn->query("SHOW TABLES LIKE 'user_department_mapping'");
+    if ($map && $map->num_rows > 0) {
+        $mst = $conn->prepare("
+            SELECT s.staff_id
+            FROM user_department_mapping udm
+            INNER JOIN users u ON u.id = udm.user_id
+            INNER JOIN staff s ON s.user_id = u.id
+            WHERE LOWER(TRIM(u.role)) IN ('specialist', 'specialists', 'centre head', 'department head') AND udm.department_id = ?
+        ");
+        if ($mst) {
+            $mst->bind_param("i", $department_id);
+            $mst->execute();
+            $mrr = $mst->get_result();
+            while ($mrr && $row = $mrr->fetch_assoc()) {
+                $add_staff_id($row['staff_id'] ?? 0);
+            }
+            $mst->close();
+        }
+    }
+
+    if ($department_name !== '') {
+        $dst = $conn->prepare("SELECT staff_id FROM staff WHERE department = ?");
+        if ($dst) {
+            $dst->bind_param("s", $department_name);
+            $dst->execute();
+            $drr = $dst->get_result();
+            while ($drr && $row = $drr->fetch_assoc()) {
+                $add_staff_id($row['staff_id'] ?? 0);
+            }
+            $dst->close();
+        }
+    }
+
+    return array_values($staff_ids);
+}
+
+function specialist_scheduler_resolve_hod_context(mysqli $conn, int $user_id, int $preferred_department_id): array
+{
+    $candidates = [];
+    $add_candidate = function ($dept_id, $dept_name, $is_primary) use (&$candidates) {
+        $dept_id = (int)$dept_id;
+        if ($dept_id <= 0) {
+            return;
+        }
+        $candidates[$dept_id] = [
+            'id' => $dept_id,
+            'name' => trim((string)$dept_name),
+            'is_primary' => !empty($is_primary),
+        ];
+    };
+
+    $map = $conn->query("SHOW TABLES LIKE 'user_department_mapping'");
+    if ($map && $map->num_rows > 0) {
+        $st = $conn->prepare("
+            SELECT udm.department_id, COALESCE(d.name, '') AS dept_name, udm.is_primary
+            FROM user_department_mapping udm
+            LEFT JOIN departments d ON d.id = udm.department_id
+            WHERE udm.user_id = ? AND udm.is_hod = 1
+            ORDER BY udm.is_primary DESC, udm.department_id ASC
+        ");
+        if ($st) {
+            $st->bind_param('i', $user_id);
+            $st->execute();
+            $res = $st->get_result();
+            while ($res && $row = $res->fetch_assoc()) {
+                $add_candidate($row['department_id'] ?? 0, $row['dept_name'] ?? '', $row['is_primary'] ?? 0);
+            }
+            $st->close();
+        }
+    }
+
+    $legacy = $conn->prepare("SELECT is_hod, role, department_id FROM users WHERE id = ? LIMIT 1");
+    if ($legacy) {
+        $legacy->bind_param('i', $user_id);
+        $legacy->execute();
+        $row = $legacy->get_result()->fetch_assoc();
+        $legacy->close();
+        $legacy_is_hod = $row && (!empty($row['is_hod']) || in_array((string)($row['role'] ?? ''), ['Department Head', 'Centre Head'], true));
+        $legacy_dept_id = (int)($row['department_id'] ?? 0);
+        if ($legacy_is_hod && $legacy_dept_id > 0 && !isset($candidates[$legacy_dept_id])) {
+            $dept_name = '';
+            $dn = $conn->query("SELECT name FROM departments WHERE id = " . $legacy_dept_id . " LIMIT 1");
+            if ($dn && ($dr = $dn->fetch_assoc())) {
+                $dept_name = (string)($dr['name'] ?? '');
+            }
+            $add_candidate($legacy_dept_id, $dept_name, true);
+        }
+    }
+
+    if (empty($candidates)) {
+        return [false, 0, ''];
+    }
+
+    if ($preferred_department_id > 0 && isset($candidates[$preferred_department_id])) {
+        $chosen = $candidates[$preferred_department_id];
+    } else {
+        $chosen = null;
+        foreach ($candidates as $candidate) {
+            if (!empty($candidate['is_primary'])) {
+                $chosen = $candidate;
+                break;
+            }
+        }
+        if (!$chosen) {
+            $chosen = reset($candidates);
+        }
+    }
+
+    return [true, (int)$chosen['id'], (string)$chosen['name']];
+}
+
 // Build an assignment map from appointment_requests to use as the source of truth for filtering all sources
 $assignment_truth = [];
-$at_res = $conn->query("SELECT registration_id, requested_date, slot_start_time, assigned_staff_id FROM appointment_requests WHERE status IN ('pending', 'assigned', 'auto_assigned', 'booked')");
-if ($at_res) {
-    while ($at_row = $at_res->fetch_assoc()) {
-        $at_time = substr((string)$at_row['slot_start_time'], 0, 5);
-        $at_key = (int)$at_row['registration_id'] . '|' . $at_row['requested_date'] . '|' . $at_time;
-        $assignment_truth[$at_key] = (int)$at_row['assigned_staff_id'];
+$at_tbl = $conn->query("SHOW TABLES LIKE 'appointment_requests'");
+if ($at_tbl && $at_tbl->num_rows > 0) {
+    $at_res = $conn->query("SELECT registration_id, requested_date, slot_start_time, assigned_staff_id FROM appointment_requests WHERE status IN ('pending', 'assigned', 'auto_assigned', 'booked')");
+    if ($at_res) {
+        while ($at_row = $at_res->fetch_assoc()) {
+            $at_time = substr((string)$at_row['slot_start_time'], 0, 5);
+            $at_key = (int)$at_row['registration_id'] . '|' . $at_row['requested_date'] . '|' . $at_time;
+            $assignment_truth[$at_key] = (int)$at_row['assigned_staff_id'];
+        }
+    }
+}
+
+$allocation_truth = [];
+$sat_tbl = $conn->query("SHOW TABLES LIKE 'session_allocations'");
+if ($sat_tbl && $sat_tbl->num_rows > 0) {
+    $sat_res = $conn->query("SELECT registration_id, scheduled_date, scheduled_time, staff_id FROM session_allocations WHERE LOWER(COALESCE(status,'')) != 'cancelled'");
+    if ($sat_res) {
+        while ($sat_row = $sat_res->fetch_assoc()) {
+            $sat_time = substr((string)$sat_row['scheduled_time'], 0, 5);
+            $sat_key = (int)$sat_row['registration_id'] . '|' . $sat_row['scheduled_date'] . '|' . $sat_time;
+            $allocation_truth[$sat_key] = (int)$sat_row['staff_id'];
+        }
     }
 }
 
@@ -78,6 +248,13 @@ if ($is_super_user_specialist_view && $requested_hod_department_id > 0) {
     $is_hod = true;
     $hod_department_id = $requested_hod_department_id;
     $_SESSION['super_user_hod_department_id'] = $hod_department_id;
+} elseif ($user_id > 0) {
+    list($mapped_is_hod, $mapped_hod_department_id, $mapped_hod_department_name) = specialist_scheduler_resolve_hod_context($conn, $user_id, $requested_hod_department_id);
+    if ($mapped_is_hod && $mapped_hod_department_id > 0) {
+        $is_hod = true;
+        $hod_department_id = $mapped_hod_department_id;
+        $_SESSION['active_hod_dept_id'] = $hod_department_id;
+    }
 }
 if ($staff_id === null) {
     $stmt_s = $conn->prepare("SELECT staff_id FROM staff WHERE user_id = ? LIMIT 1");
@@ -93,14 +270,7 @@ if ($staff_id === null) {
 // Staff IDs to include: only this specialist, or all specialists in department if HOD
 $staff_ids = [];
 if ($is_hod && $hod_department_id > 0) {
-    $st = $conn->prepare("SELECT s.staff_id FROM staff s INNER JOIN users u ON u.id = s.user_id WHERE u.role = 'Specialist' AND u.department_id = ?");
-    if ($st) {
-        $st->bind_param("i", $hod_department_id);
-        $st->execute();
-        $rr = $st->get_result();
-        while ($rr && $row = $rr->fetch_assoc()) $staff_ids[] = (int)$row['staff_id'];
-        $st->close();
-    }
+    $staff_ids = specialist_scheduler_staff_ids_for_department($conn, (int)$hod_department_id);
     if (empty($staff_ids) && $staff_id !== null) $staff_ids = [$staff_id];
 } elseif ($staff_id !== null) {
     $staff_ids = [$staff_id];
@@ -174,30 +344,78 @@ if (!empty($staff_ids)) {
 
 // 1.5) Appointments table: Modern scheduler bookings
 $tbl_appts = $conn->query("SHOW TABLES LIKE 'appointments'");
-if ($tbl_appts && $tbl_appts->num_rows > 0 && !empty($staff_ids)) {
-    $placeholders = implode(',', array_fill(0, count($staff_ids), '?'));
-    $sql_appts = "SELECT a.id, a.registration_id, a.staff_id, a.department_id, a.service_type, a.resource_id, a.start_time, a.end_time, a.status,
-                         r.full_name AS patient_name, r.email AS patient_email, s.full_name AS specialist_name, d.name AS department_name
+if ($tbl_appts && $tbl_appts->num_rows > 0 && (!empty($staff_ids) || ($is_hod && $hod_department_id > 0))) {
+    $has_appt_dept_col = false;
+    $appt_dept_col = $conn->query("SHOW COLUMNS FROM appointments LIKE 'department_id'");
+    if ($appt_dept_col && $appt_dept_col->num_rows > 0) {
+        $has_appt_dept_col = true;
+    }
+    $appt_where = ["a.status != 'Cancelled'"];
+    $appt_params = [];
+    $appt_types = '';
+    if ($is_hod && $hod_department_id > 0 && $filter_staff_request <= 0) {
+        if ($has_appt_dept_col && !empty($staff_ids)) {
+            $placeholders = implode(',', array_fill(0, count($staff_ids), '?'));
+            $appt_where[] = "(a.department_id = ? OR a.staff_id IN ($placeholders))";
+            $appt_params[] = (int)$hod_department_id;
+            $appt_types .= 'i';
+            foreach ($staff_ids as $sid) {
+                $appt_params[] = (int)$sid;
+                $appt_types .= 'i';
+            }
+        } elseif ($has_appt_dept_col) {
+            $appt_where[] = "a.department_id = ?";
+            $appt_params[] = (int)$hod_department_id;
+            $appt_types .= 'i';
+        } elseif (!empty($staff_ids)) {
+            $placeholders = implode(',', array_fill(0, count($staff_ids), '?'));
+            $appt_where[] = "a.staff_id IN ($placeholders)";
+            foreach ($staff_ids as $sid) {
+                $appt_params[] = (int)$sid;
+                $appt_types .= 'i';
+            }
+        } else {
+            $appt_where[] = "1 = 0";
+        }
+    } else {
+        $placeholders = implode(',', array_fill(0, count($staff_ids), '?'));
+        $appt_where[] = "a.staff_id IN ($placeholders)";
+        foreach ($staff_ids as $sid) {
+            $appt_params[] = (int)$sid;
+            $appt_types .= 'i';
+        }
+    }
+    $appt_dept_select = $has_appt_dept_col ? "a.department_id" : "0 AS department_id";
+    $appt_dept_join = $has_appt_dept_col ? "LEFT JOIN departments d ON d.id = a.department_id" : "";
+    $appt_dept_name_select = $has_appt_dept_col ? "d.name AS department_name" : "'' AS department_name";
+    $sql_appts = "SELECT a.id, a.registration_id, a.staff_id, $appt_dept_select, a.service_type, a.resource_id, a.start_time, a.end_time, a.status,
+                         r.full_name AS patient_name, r.email AS patient_email, s.full_name AS specialist_name, $appt_dept_name_select
                   FROM appointments a
                   LEFT JOIN registrations r ON r.id = a.registration_id
                   LEFT JOIN staff s ON s.staff_id = a.staff_id
-                  LEFT JOIN departments d ON d.id = a.department_id
-                  WHERE a.staff_id IN ($placeholders) AND a.status IN ('Completed', 'No-Show')
+                  $appt_dept_join
+                  WHERE " . implode(' AND ', $appt_where) . "
                   ORDER BY a.start_time ASC";
     $stmt_appts = $conn->prepare($sql_appts);
     if ($stmt_appts) {
-        $stmt_appts->bind_param(str_repeat('i', count($staff_ids)), ...$staff_ids);
+        if ($appt_types !== '') $stmt_appts->bind_param($appt_types, ...$appt_params);
         $stmt_appts->execute();
         $res_appts = $stmt_appts->get_result();
         while ($row = $res_appts->fetch_assoc()) {
             $start = str_replace(' ', 'T', $row['start_time']);
             $end = str_replace(' ', 'T', $row['end_time']);
+            $check_date = substr((string)$row['start_time'], 0, 10);
+            $check_time = substr((string)$row['start_time'], 11, 5);
+            $check_key = (int)$row['registration_id'] . '|' . $check_date . '|' . $check_time;
+            $status_norm = strtolower(trim((string)($row['status'] ?? '')));
+
+            if ($status_norm === 'scheduled' && (isset($assignment_truth[$check_key]) || isset($allocation_truth[$check_key]))) {
+                continue;
+            }
 
             if ($event_seen($row['registration_id'], $start)) {
                 continue;
             }
-
-            // Only keep completed/no-show here; scheduled bookings come from appointment_requests.
 
             $title = ($row['patient_name'] ?: 'Athlete') . ' – ' . ($row['service_type'] ?: 'Session');
             if ($is_hod && count($staff_ids) > 1) {
@@ -359,19 +577,58 @@ if ($tbl_ar && $tbl_ar->num_rows > 0) {
 
 // 1.7) Session Allocations table: Modern mapping for allotted/counselling
 $tbl_sa = $conn->query("SHOW TABLES LIKE 'session_allocations'");
-if ($tbl_sa && $tbl_sa->num_rows > 0 && !empty($staff_ids)) {
-    $placeholders = implode(',', array_fill(0, count($staff_ids), '?'));
+if ($tbl_sa && $tbl_sa->num_rows > 0 && (!empty($staff_ids) || ($is_hod && $hod_department_id > 0))) {
+    $has_sa_dept_col = false;
+    $sa_dept_col = $conn->query("SHOW COLUMNS FROM session_allocations LIKE 'department_id'");
+    if ($sa_dept_col && $sa_dept_col->num_rows > 0) {
+        $has_sa_dept_col = true;
+    }
+    $sa_where = ["LOWER(COALESCE(sa.status,'')) != 'cancelled'"];
+    $sa_params = [];
+    $sa_types = '';
+    if ($is_hod && $hod_department_id > 0 && $filter_staff_request <= 0) {
+        if ($has_sa_dept_col && !empty($staff_ids)) {
+            $placeholders = implode(',', array_fill(0, count($staff_ids), '?'));
+            $sa_where[] = "(sa.department_id = ? OR sa.staff_id IN ($placeholders))";
+            $sa_params[] = (int)$hod_department_id;
+            $sa_types .= 'i';
+            foreach ($staff_ids as $sid) {
+                $sa_params[] = (int)$sid;
+                $sa_types .= 'i';
+            }
+        } elseif ($has_sa_dept_col) {
+            $sa_where[] = "sa.department_id = ?";
+            $sa_params[] = (int)$hod_department_id;
+            $sa_types .= 'i';
+        } elseif (!empty($staff_ids)) {
+            $placeholders = implode(',', array_fill(0, count($staff_ids), '?'));
+            $sa_where[] = "sa.staff_id IN ($placeholders)";
+            foreach ($staff_ids as $sid) {
+                $sa_params[] = (int)$sid;
+                $sa_types .= 'i';
+            }
+        } else {
+            $sa_where[] = "1 = 0";
+        }
+    } else {
+        $placeholders = implode(',', array_fill(0, count($staff_ids), '?'));
+        $sa_where[] = "sa.staff_id IN ($placeholders)";
+        foreach ($staff_ids as $sid) {
+            $sa_params[] = (int)$sid;
+            $sa_types .= 'i';
+        }
+    }
     $sql_sa = "SELECT sa.id, sa.registration_id, sa.staff_id, sa.scheduled_date, sa.scheduled_time, sa.session_type, sa.status,
                       r.full_name AS patient_name, s.full_name AS specialist_name, u.department_id AS staff_dept_id
                FROM session_allocations sa
                INNER JOIN registrations r ON r.id = sa.registration_id
                INNER JOIN staff s ON s.staff_id = sa.staff_id
                LEFT JOIN users u ON u.id = s.user_id
-               WHERE sa.staff_id IN ($placeholders) AND LOWER(COALESCE(sa.status,'')) != 'cancelled'
+               WHERE " . implode(' AND ', $sa_where) . "
                ORDER BY sa.scheduled_date ASC, sa.scheduled_time ASC";
     $stmt_sa = $conn->prepare($sql_sa);
     if ($stmt_sa) {
-        $stmt_sa->bind_param(str_repeat('i', count($staff_ids)), ...$staff_ids);
+        if ($sa_types !== '') $stmt_sa->bind_param($sa_types, ...$sa_params);
         $stmt_sa->execute();
         $res_sa = $stmt_sa->get_result();
         while ($row = $res_sa->fetch_assoc()) {
@@ -379,10 +636,10 @@ if ($tbl_sa && $tbl_sa->num_rows > 0 && !empty($staff_ids)) {
             $time = (string)$row['scheduled_time'];
             if (preg_match('/^\d{1,2}:\d{2}$/', $time)) $time .= ':00';
 
-            // STRICT FILTER: If there is no matching request or a different specialist assigned, skip
+            // If a request exists for this slot, it remains authoritative for the assigned specialist.
             $check_time = substr($time, 0, 5);
             $check_key = (int)$row['registration_id'] . '|' . $date . '|' . $check_time;
-            if (!isset($assignment_truth[$check_key]) || $assignment_truth[$check_key] !== (int)$row['staff_id']) {
+            if (isset($assignment_truth[$check_key]) && $assignment_truth[$check_key] !== (int)$row['staff_id']) {
                 continue;
             }
 
@@ -425,18 +682,63 @@ if ($tbl_sa && $tbl_sa->num_rows > 0 && !empty($staff_ids)) {
 // 2) Allocations: patients allotted to this specialist (or to any specialist in department if HOD)
 $has_date = $conn->query("SHOW COLUMNS FROM registrations LIKE 'appointment_date'")->num_rows > 0;
 $has_time = $conn->query("SHOW COLUMNS FROM registrations LIKE 'appointment_time'")->num_rows > 0;
-if (!empty($staff_ids) && $has_date && $has_time) {
-    $placeholders = implode(',', array_fill(0, count($staff_ids), '?'));
-    $alloc_sql = "SELECT r.id AS registration_id, r.allotted_staff_id, r.allotted_department_id, r.appointment_date, r.appointment_time, r.full_name AS patient_name, s.full_name AS specialist_name, 
-                         COALESCE(d_reg.name, s.department, '') AS department_name
+if ((!empty($staff_ids) || ($is_hod && $hod_department_id > 0)) && $has_date && $has_time) {
+    $has_reg_allotted_dept_col = false;
+    $reg_dept_col = $conn->query("SHOW COLUMNS FROM registrations LIKE 'allotted_department_id'");
+    if ($reg_dept_col && $reg_dept_col->num_rows > 0) {
+        $has_reg_allotted_dept_col = true;
+    }
+    $alloc_where = [
+        "r.appointment_date IS NOT NULL",
+        "r.appointment_time IS NOT NULL",
+        "LOWER(TRIM(COALESCE(r.category,''))) != 'intern'"
+    ];
+    $alloc_params = [];
+    $alloc_types = '';
+    if ($is_hod && $hod_department_id > 0 && $filter_staff_request <= 0) {
+        if ($has_reg_allotted_dept_col && !empty($staff_ids)) {
+            $placeholders = implode(',', array_fill(0, count($staff_ids), '?'));
+            $alloc_where[] = "(r.allotted_department_id = ? OR r.allotted_staff_id IN ($placeholders))";
+            $alloc_params[] = (int)$hod_department_id;
+            $alloc_types .= 'i';
+            foreach ($staff_ids as $sid) {
+                $alloc_params[] = (int)$sid;
+                $alloc_types .= 'i';
+            }
+        } elseif ($has_reg_allotted_dept_col) {
+            $alloc_where[] = "r.allotted_department_id = ?";
+            $alloc_params[] = (int)$hod_department_id;
+            $alloc_types .= 'i';
+        } elseif (!empty($staff_ids)) {
+            $placeholders = implode(',', array_fill(0, count($staff_ids), '?'));
+            $alloc_where[] = "r.allotted_staff_id IN ($placeholders)";
+            foreach ($staff_ids as $sid) {
+                $alloc_params[] = (int)$sid;
+                $alloc_types .= 'i';
+            }
+        } else {
+            $alloc_where[] = "1 = 0";
+        }
+    } else {
+        $placeholders = implode(',', array_fill(0, count($staff_ids), '?'));
+        $alloc_where[] = "r.allotted_staff_id IN ($placeholders)";
+        foreach ($staff_ids as $sid) {
+            $alloc_params[] = (int)$sid;
+            $alloc_types .= 'i';
+        }
+    }
+    $reg_dept_select = $has_reg_allotted_dept_col ? "r.allotted_department_id" : "0 AS allotted_department_id";
+    $reg_dept_join = $has_reg_allotted_dept_col ? "LEFT JOIN departments d_reg ON d_reg.id = r.allotted_department_id" : "";
+    $reg_dept_name_select = $has_reg_allotted_dept_col ? "COALESCE(d_reg.name, s.department, '') AS department_name" : "COALESCE(s.department, '') AS department_name";
+    $alloc_sql = "SELECT r.id AS registration_id, r.allotted_staff_id, $reg_dept_select, r.appointment_date, r.appointment_time, r.full_name AS patient_name, s.full_name AS specialist_name,
+                         $reg_dept_name_select
                   FROM registrations r
                   INNER JOIN staff s ON r.allotted_staff_id = s.staff_id
-                  LEFT JOIN departments d_reg ON d_reg.id = r.allotted_department_id
-                  WHERE r.allotted_staff_id IN ($placeholders) AND r.appointment_date IS NOT NULL AND r.appointment_time IS NOT NULL
-                    AND LOWER(TRIM(COALESCE(r.category,''))) != 'intern'";
+                  $reg_dept_join
+                  WHERE " . implode(' AND ', $alloc_where);
     $stmt_a = $conn->prepare($alloc_sql);
     if ($stmt_a) {
-        $stmt_a->bind_param(str_repeat('i', count($staff_ids)), ...$staff_ids);
+        if ($alloc_types !== '') $stmt_a->bind_param($alloc_types, ...$alloc_params);
         $stmt_a->execute();
         $alloc = $stmt_a->get_result();
         $stmt_a->close();
@@ -446,10 +748,10 @@ if (!empty($staff_ids) && $has_date && $has_time) {
                 $time = $row['appointment_time'];
                 if (strlen($time) === 5) $time .= ':00';
 
-                // STRICT FILTER: If there is no matching request or a different specialist assigned, skip
+                // If a request exists for this slot, it remains authoritative for the assigned specialist.
                 $check_time = substr($time, 0, 5);
                 $check_key = (int)$row['registration_id'] . '|' . $date . '|' . $check_time;
-                if (!isset($assignment_truth[$check_key]) || $assignment_truth[$check_key] !== (int)$row['allotted_staff_id']) {
+                if (isset($assignment_truth[$check_key]) && $assignment_truth[$check_key] !== (int)$row['allotted_staff_id']) {
                     continue;
                 }
 
@@ -655,6 +957,12 @@ if ($tbl_act && $tbl_act->num_rows > 0) {
             $at .= str_repeat('i', count($staff_ids));
             foreach ($staff_ids as $sid) $ap[] = (int)$sid;
         }
+    } elseif ($is_hod && $hod_department_id > 0 && $filter_staff_request <= 0) {
+        $aw[] = "sa.department_id = ?";
+        $ap[] = (int)$hod_department_id;
+        $at .= 'i';
+    } else {
+        $aw[] = "1 = 0";
     }
     $sqlA = "SELECT sa.id, sa.title, sa.notes, sa.start_at, sa.end_at, sa.staff_id, sa.department_id,
                     COALESCE(NULLIF(TRIM(u.full_name), ''), u.username, 'User') AS created_by_name

@@ -76,7 +76,7 @@ $fpi = $conn->prepare("
     FROM biomech_session_data bsd
     INNER JOIN biomech_test_catalog btc ON btc.id = bsd.test_catalog_id
     WHERE bsd.case_id = ? AND btc.test_name = 'Foot Posture Index (FPI-6)'
-    LIMIT 1
+    ORDER BY bsd.id DESC LIMIT 1
 ");
 if ($fpi) {
     $fpi->bind_param("i", $case_id);
@@ -91,15 +91,28 @@ if ($fpi) {
         ];
     }
 }
-$g = $conn->prepare("SELECT analysis_json, interpretation_json FROM biomech_case_analysis WHERE case_id=? LIMIT 1");
+$g = $conn->prepare("
+    SELECT analysis_type, field_key, field_value, analysis_json, interpretation_json
+    FROM biomech_case_analysis
+    WHERE case_id=?
+    ORDER BY id ASC
+");
 $g->bind_param("i", $case_id);
 $g->execute();
-$ar = $g->get_result()->fetch_assoc();
+$gr = $g->get_result();
 $g->close();
 
-if ($ar) {
-    $analysis_json = json_decode((string)$ar['analysis_json'], true) ?: [];
-    $interpret_json = json_decode((string)$ar['interpretation_json'], true) ?: [];
+while ($gr && ($ar = $gr->fetch_assoc())) {
+    if (!empty($ar['field_key'])) {
+        if ((string)$ar['analysis_type'] === 'interpretation') {
+            $interpret_json[(string)$ar['field_key']] = (string)($ar['field_value'] ?? '');
+        } else {
+            $analysis_json[(string)$ar['field_key']] = (string)($ar['field_value'] ?? '');
+        }
+    } elseif (!empty($ar['analysis_json']) || !empty($ar['interpretation_json'])) {
+        $analysis_json = array_merge($analysis_json, json_decode((string)$ar['analysis_json'], true) ?: []);
+        $interpret_json = array_merge($interpret_json, json_decode((string)$ar['interpretation_json'], true) ?: []);
+    }
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -114,12 +127,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         'individual_team_metrics' => trim((string)($_POST['individual_team_metrics'] ?? '')),
         'final_recommendations' => trim((string)($_POST['final_recommendations'] ?? '')),
     ];
-    $aj = json_encode($analysis_json);
-    $ij = json_encode($interpret_json);
-    $up = $conn->prepare("INSERT INTO biomech_case_analysis (case_id, analysis_json, interpretation_json) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE analysis_json=VALUES(analysis_json), interpretation_json=VALUES(interpretation_json)");
-    $up->bind_param("iss", $case_id, $aj, $ij);
-    $up->execute();
-    $up->close();
+    $up = $conn->prepare("INSERT INTO biomech_case_analysis (case_id, analysis_type, field_key, field_label, field_value, created_by, recorded_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, NOW(), NOW(), NOW())");
+    if ($up) {
+        foreach ($analysis_json as $key => $value) {
+            $type = 'analysis';
+            $label = ucwords(str_replace('_', ' ', (string)$key));
+            $value = (string)$value;
+            $up->bind_param("issssi", $case_id, $type, $key, $label, $value, $user_id);
+            $up->execute();
+        }
+        foreach ($interpret_json as $key => $value) {
+            $type = 'interpretation';
+            $label = ucwords(str_replace('_', ' ', (string)$key));
+            $value = (string)$value;
+            $up->bind_param("issssi", $case_id, $type, $key, $label, $value, $user_id);
+            $up->execute();
+        }
+        $up->close();
+    }
     
     if (isset($_POST['proceed_reporting'])) {
         $u = $conn->prepare("UPDATE biomech_cases SET status='Reporting' WHERE id=?");

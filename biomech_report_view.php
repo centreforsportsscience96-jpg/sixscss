@@ -76,7 +76,7 @@ if (!$is_case_owner && !$is_hod_case_view) {
 
 $case_id = (int)$case['id'];
 $report = null;
-$rp = $conn->prepare("SELECT athlete_report_json, coach_report_json, tech_staff_report_json, created_at FROM biomech_reports WHERE case_id = ? ORDER BY created_at DESC LIMIT 1");
+$rp = $conn->prepare("SELECT id, athlete_report_json, coach_report_json, tech_staff_report_json, athlete_summary, athlete_visualization_links, coach_technique_interpretation, coach_notes_text, tech_detailed_interpretation, tech_actionable_training_plan, created_at FROM biomech_reports WHERE case_id = ? ORDER BY created_at DESC, id DESC LIMIT 1");
 $rp->bind_param("i", $case_id);
 $rp->execute();
 $report = $rp->get_result()->fetch_assoc();
@@ -88,6 +88,37 @@ $tech_j = $report ? json_decode((string)($report['tech_staff_report_json'] ?? '{
 if (!is_array($athlete_j)) $athlete_j = [];
 if (!is_array($coach_j)) $coach_j = [];
 if (!is_array($tech_j)) $tech_j = [];
+if ($report) {
+    $athlete_j['summary'] = (string)($report['athlete_summary'] ?? ($athlete_j['summary'] ?? ''));
+    $athlete_j['visualization_links'] = (string)($report['athlete_visualization_links'] ?? ($athlete_j['visualization_links'] ?? ''));
+    $coach_j['technique_interpretation'] = (string)($report['coach_technique_interpretation'] ?? ($coach_j['technique_interpretation'] ?? ''));
+    $coach_j['coach_notes'] = (string)($report['coach_notes_text'] ?? ($coach_j['coach_notes'] ?? ''));
+    $tech_j['detailed_interpretation'] = (string)($report['tech_detailed_interpretation'] ?? ($tech_j['detailed_interpretation'] ?? ''));
+    $tech_j['actionable_training_plan'] = (string)($report['tech_actionable_training_plan'] ?? ($tech_j['actionable_training_plan'] ?? ''));
+}
+
+$report_values = [];
+$rv = $conn->prepare("
+    SELECT rv.category, rv.parameter_group, rv.parameter_name, rv.trial_number, rv.value, rv.final_value, rv.unit, rv.aggregation_method, rv.source_type, rv.file_reference, rv.notes
+    FROM biomech_report_values rv
+    INNER JOIN (
+        SELECT test_catalog_id, COALESCE(trial_number, 0) AS trial_key, MAX(id) AS max_id
+        FROM biomech_report_values
+        WHERE case_id = ?
+        GROUP BY test_catalog_id, COALESCE(trial_number, 0)
+    ) latest ON latest.max_id = rv.id
+    WHERE rv.case_id = ?
+    ORDER BY rv.category, rv.parameter_group, rv.parameter_name, rv.trial_number
+");
+if ($rv) {
+    $rv->bind_param("ii", $case_id, $case_id);
+    $rv->execute();
+    $res = $rv->get_result();
+    while ($res && ($row = $res->fetch_assoc())) {
+        $report_values[] = $row;
+    }
+    $rv->close();
+}
 
 $report_ctx_biomech = 'biomech_case';
 report_edit_ensure_tables($conn);
@@ -257,6 +288,57 @@ $biomech_split_visuals = static function (string $raw): array {
         <?php else: ?>
         <!-- Read Only View Mode -->
         <div class="space-y-10 pb-20 animate-in fade-in slide-in-from-bottom-6 duration-700">
+            <?php if (!empty($report_values)): ?>
+            <section class="report-section glass-panel rounded-[2rem] p-8 relative overflow-hidden group">
+                <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+                    <div>
+                        <p class="text-[10px] font-black text-blue-500 uppercase tracking-[0.2em]">Report Parameters</p>
+                        <h2 class="text-2xl font-black text-[#0a192f] mt-1">Saved Test Values</h2>
+                    </div>
+                    <span class="px-4 py-1.5 rounded-full bg-blue-50 text-blue-700 border border-blue-100 text-xs font-black">
+                        <?php echo count($report_values); ?> values
+                    </span>
+                </div>
+                <div class="overflow-x-auto rounded-2xl border border-slate-100 bg-white">
+                    <table class="w-full text-sm">
+                        <thead class="bg-slate-50 border-b border-slate-100">
+                            <tr>
+                                <th class="text-left p-3 text-[10px] font-black uppercase tracking-widest text-slate-400">Section</th>
+                                <th class="text-left p-3 text-[10px] font-black uppercase tracking-widest text-slate-400">Parameter</th>
+                                <th class="text-left p-3 text-[10px] font-black uppercase tracking-widest text-slate-400">Final Value</th>
+                                <th class="text-left p-3 text-[10px] font-black uppercase tracking-widest text-slate-400">Trials</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach ($report_values as $rv):
+                                $trials = [];
+                                $trial_number = (int)($rv['trial_number'] ?? 0);
+                                $trial_value = trim((string)($rv['value'] ?? ''));
+                                if ($trial_number > 0 && $trial_value !== '') {
+                                    $trials[] = 'T' . $trial_number . ': ' . $trial_value;
+                                }
+                            ?>
+                            <tr class="border-b border-slate-100 last:border-b-0">
+                                <td class="p-3 align-top">
+                                    <p class="font-black text-blue-600"><?php echo htmlspecialchars((string)($rv['category'] ?? '')); ?></p>
+                                    <?php if ((string)($rv['parameter_group'] ?? '') !== ''): ?>
+                                        <p class="text-xs text-slate-400 mt-0.5"><?php echo htmlspecialchars((string)$rv['parameter_group']); ?></p>
+                                    <?php endif; ?>
+                                </td>
+                                <td class="p-3 align-top font-bold text-slate-700"><?php echo htmlspecialchars((string)($rv['parameter_name'] ?? '')); ?></td>
+                                <td class="p-3 align-top font-black text-slate-900">
+                                    <?php echo htmlspecialchars((string)($rv['final_value'] ?? '')); ?>
+                                    <span class="text-xs text-slate-400"><?php echo htmlspecialchars((string)($rv['unit'] ?? '')); ?></span>
+                                </td>
+                                <td class="p-3 align-top text-xs text-slate-500"><?php echo htmlspecialchars(implode(', ', $trials)); ?></td>
+                            </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+            <?php endif; ?>
+
             <!-- Athlete Section -->
             <section class="report-section glass-panel rounded-[2rem] p-10 relative overflow-hidden group">
                 <h2 class="text-3xl font-black text-[#0a192f] mb-8 flex items-center gap-4">

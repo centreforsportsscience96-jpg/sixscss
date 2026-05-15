@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/includes/session_init.php';
+require_once __DIR__ . '/includes/department_session_helpers.php';
 header('Content-Type: application/json; charset=utf-8');
 
 if (!isset($_SESSION['is_logged_in'])) {
@@ -27,6 +28,7 @@ $title = trim((string)($data['title'] ?? ''));
 $start_at = trim((string)($data['start_at'] ?? ''));
 $end_at = trim((string)($data['end_at'] ?? ''));
 $notes = trim((string)($data['notes'] ?? ''));
+$requested_department_id = (int)($data['department_id'] ?? 0);
 if ($title === '' || $start_at === '' || $end_at === '') {
     echo json_encode(['ok' => false, 'message' => 'Title, start and end are required']);
     exit;
@@ -81,6 +83,20 @@ if ($uStmt) {
         $staff_id = (int)($row['staff_id'] ?? 0);
         $department_id = (int)($row['department_id'] ?? 0);
     }
+}
+
+if ($requested_department_id > 0) {
+    $role_norm = strtolower(trim($active_role));
+    $can_use_requested_department = in_array($role_norm, ['super admin', 'director', 'admin', 'it support'], true)
+        || dept_session_user_is_hod_of_department($conn, $user_id, $requested_department_id);
+
+    if (!$can_use_requested_department && $requested_department_id !== $department_id) {
+        $conn->close();
+        echo json_encode(['ok' => false, 'message' => 'You cannot create activity for this department']);
+        exit;
+    }
+
+    $department_id = $requested_department_id;
 }
 
 $start_sql = date('Y-m-d H:i:s', $sTs);

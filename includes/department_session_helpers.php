@@ -158,6 +158,7 @@ function dept_session_get_user_mapped_departments(mysqli $conn, int $userId): ar
     if (!$st) {
         return [];
     }
+    $st->bind_param('i', $userId);
     $st->execute();
     $row = dept_session_stmt_fetch_assoc($st);
     $st->close();

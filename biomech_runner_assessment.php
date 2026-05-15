@@ -71,16 +71,62 @@ if ($mode === 'invalid' && $request_id > 0 && $is_logged_in_specialist) {
     }
 }
 
+if (!function_exists('biomech_runner_flatten_payload_rows')) {
+    function biomech_runner_flatten_payload_rows($value, array &$out, string $prefix = ''): void
+    {
+        if (is_array($value)) {
+            foreach ($value as $k => $v) {
+                $next = $prefix === '' ? (string)$k : ($prefix . ' > ' . $k);
+                biomech_runner_flatten_payload_rows($v, $out, $next);
+            }
+            return;
+        }
+        $out[$prefix] = is_scalar($value) ? (string)$value : '';
+    }
+}
+
+if (!function_exists('biomech_runner_store_response_rows')) {
+    function biomech_runner_store_response_rows(mysqli $conn, array $request_row, array $payload, string $token): void
+    {
+        $flat = [];
+        biomech_runner_flatten_payload_rows($payload, $flat);
+        $parent_id = (int)($request_row['id'] ?? 0);
+        if ($parent_id <= 0 || empty($flat)) {
+            return;
+        }
+        $case_id = (int)($request_row['case_id'] ?? 0);
+        $registration_id = (int)($request_row['registration_id'] ?? 0);
+        $specialist_id = (int)($request_row['specialist_id'] ?? 0);
+        $recipient_email = (string)($request_row['recipient_email'] ?? ($request_row['email'] ?? ''));
+        $form_type = 'running';
+        $entry_type = 'response_value';
+        $status = 'Submitted';
+        $ins = $conn->prepare("INSERT INTO biomech_runner_assessments (parent_request_id, entry_type, case_id, registration_id, specialist_id, form_type, recipient_email, token, status, question_key, question_label, answer_value, answer_numeric, submitted_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW(), NOW())");
+        if (!$ins) {
+            return;
+        }
+        $i = 0;
+        foreach ($flat as $key => $answer) {
+            $i++;
+            $child_token = substr($token, 0, 50) . ':v' . str_pad((string)$i, 4, '0', STR_PAD_LEFT);
+            $answer_numeric = biomech_numeric_or_null((string)$answer);
+            $ins->bind_param('isiiisssssssd', $parent_id, $entry_type, $case_id, $registration_id, $specialist_id, $form_type, $recipient_email, $child_token, $status, $key, $key, $answer, $answer_numeric);
+            $ins->execute();
+        }
+        $ins->close();
+    }
+}
+
 if ($mode === 'public' && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit_running_assessment']) && !$readonly) {
     $payload_json = (string)($_POST['assessment_payload'] ?? '');
     $decoded = json_decode($payload_json, true);
     if (!is_array($decoded) || empty($decoded)) {
         $error = 'Please fill the form before submitting.';
     } else {
-        $save = $conn->prepare("UPDATE biomech_runner_assessments SET form_payload = ?, status = 'Submitted', submitted_at = NOW() WHERE id = ? AND token = ? AND status = 'Sent' LIMIT 1");
+        $save = $conn->prepare("UPDATE biomech_runner_assessments SET form_payload = NULL, status = 'Submitted', submitted_at = NOW() WHERE id = ? AND token = ? AND status = 'Sent' LIMIT 1");
         if ($save) {
             $rid = (int)($request_row['id'] ?? 0);
-            $save->bind_param('sis', $payload_json, $rid, $token);
+            $save->bind_param('is', $rid, $token);
             $ok = $save->execute();
             $saved_rows = $save->affected_rows;
             $save->close();
@@ -88,7 +134,8 @@ if ($mode === 'public' && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST[
                 $notice = 'Thank you. Your running assessment form has been submitted successfully.';
                 $readonly = true;
                 $request_row['status'] = 'Submitted';
-                $request_row['form_payload'] = $payload_json;
+                $request_row['form_payload'] = null;
+                biomech_runner_store_response_rows($conn, $request_row, $decoded, $token);
             } else {
                 $error = 'This form link is no longer active. Please use the latest link shared by your biomechanics specialist.';
             }
@@ -117,6 +164,21 @@ if (!empty($request_row['form_payload']) && is_string($request_row['form_payload
     if (is_array($tmp_payload)) {
         $submitted_payload = $tmp_payload;
     }
+}
+if (empty($submitted_payload) && !empty($request_row['id'])) {
+    $flat_payload = [];
+    $vr = $conn->prepare("SELECT question_key, answer_value FROM biomech_runner_assessments WHERE parent_request_id = ? AND entry_type = 'response_value' ORDER BY id");
+    if ($vr) {
+        $parent_id = (int)$request_row['id'];
+        $vr->bind_param('i', $parent_id);
+        $vr->execute();
+        $rs = $vr->get_result();
+        while ($rs && ($row = $rs->fetch_assoc())) {
+            $flat_payload[(string)$row['question_key']] = (string)($row['answer_value'] ?? '');
+        }
+        $vr->close();
+    }
+    $submitted_payload = $flat_payload;
 }
 
 if ($mode === 'invalid') {
