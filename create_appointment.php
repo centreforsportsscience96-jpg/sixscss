@@ -90,8 +90,89 @@ if ($duration_mins <= 0) {
 $end_dt = date('Y-m-d H:i:s', strtotime($start_dt . ' +' . $duration_mins . ' minutes'));
 $end_ts = strtotime($end_dt);
 
+function appointment_requests_table_exists(mysqli $conn): bool {
+    $tbl = $conn->query("SHOW TABLES LIKE 'appointment_requests'");
+    return $tbl && $tbl->num_rows > 0;
+}
+
+/**
+ * @return array<int, array{s_ts:int,e_ts:int,src:string}>
+ */
+function appointment_request_intervals_for_staff(mysqli $conn, int $staff_id): array {
+    $out = [];
+    $stmt = $conn->prepare("SELECT requested_date, slot_start_time, slot_end_time FROM appointment_requests WHERE assigned_staff_id = ? AND COALESCE(status,'') NOT IN ('cancelled','rejected')");
+    if ($stmt) {
+        $stmt->bind_param('i', $staff_id);
+        $stmt->execute();
+        $res = $stmt->get_result();
+        while ($res && $row = $res->fetch_assoc()) {
+            $date = trim((string)($row['requested_date'] ?? ''));
+            $start_time = trim((string)($row['slot_start_time'] ?? ''));
+            $end_time = trim((string)($row['slot_end_time'] ?? ''));
+            if ($date === '' || $start_time === '' || $end_time === '') {
+                continue;
+            }
+            $start = $date . ' ' . $start_time;
+            $end = $date . ' ' . $end_time;
+            $s_ts = strtotime($start);
+            $e_ts = strtotime($end);
+            if ($s_ts && $e_ts) {
+                $out[] = ['s_ts' => $s_ts, 'e_ts' => $e_ts, 'src' => 'appointment_request'];
+            }
+        }
+        $stmt->close();
+    }
+    return scheduling_normalize_intervals($out);
+}
+
+/**
+ * @return array<int, array{s_ts:int,e_ts:int,src:string}>
+ */
+function appointment_request_intervals_for_registration(mysqli $conn, int $registration_id): array {
+    $out = [];
+    $stmt = $conn->prepare("SELECT requested_date, slot_start_time, slot_end_time FROM appointment_requests WHERE registration_id = ? AND COALESCE(status,'') NOT IN ('cancelled','rejected')");
+    if ($stmt) {
+        $stmt->bind_param('i', $registration_id);
+        $stmt->execute();
+        $res = $stmt->get_result();
+        while ($res && $row = $res->fetch_assoc()) {
+            $date = trim((string)($row['requested_date'] ?? ''));
+            $start_time = trim((string)($row['slot_start_time'] ?? ''));
+            $end_time = trim((string)($row['slot_end_time'] ?? ''));
+            if ($date === '' || $start_time === '' || $end_time === '') {
+                continue;
+            }
+            $start = $date . ' ' . $start_time;
+            $end = $date . ' ' . $end_time;
+            $s_ts = strtotime($start);
+            $e_ts = strtotime($end);
+            if ($s_ts && $e_ts) {
+                $out[] = ['s_ts' => $s_ts, 'e_ts' => $e_ts, 'src' => 'appointment_request'];
+            }
+        }
+        $stmt->close();
+    }
+    return scheduling_normalize_intervals($out);
+}
+
 function has_staff_conflict(mysqli $conn, int $staff_id, string $start_dt, string $end_dt) {
     $busy_windows = [];
+
+    if (appointment_requests_table_exists($conn)) {
+        $req_intervals = appointment_request_intervals_for_staff($conn, $staff_id);
+        $start_ts = strtotime($start_dt);
+        $end_ts = strtotime($end_dt);
+        foreach ($req_intervals as $iv) {
+            if (!($iv['e_ts'] <= $start_ts || $iv['s_ts'] >= $end_ts)) {
+                $busy_windows[] = [
+                    'start_time' => date('Y-m-d H:i:s', $iv['s_ts']),
+                    'end_time' => date('Y-m-d H:i:s', $iv['e_ts']),
+                    'source_label' => 'Appointment Request'
+                ];
+            }
+        }
+        return $busy_windows;
+    }
 
     $stmt_app = $conn->prepare("SELECT start_time, end_time, 'Appointment' AS source_label FROM appointments WHERE staff_id = ? AND status != 'Cancelled' AND start_time < ? AND end_time > ?");
     if ($stmt_app) {
@@ -172,7 +253,8 @@ $dept_row = $conn->query("SELECT name FROM departments WHERE id = " . (int) $dep
 $dept_name_for_buffer = ($dept_row && $dept_row->num_rows > 0) ? (string) $dept_row->fetch_assoc()['name'] : '';
 $buf_mins_appt = scheduling_booking_buffer_minutes_for_department_name($dept_name_for_buffer);
 $buf_sec = $buf_mins_appt * 60;
-$staff_iv = scheduling_get_staff_timeline($conn, $staff_id, 0);
+$use_request_timeline = appointment_requests_table_exists($conn);
+$staff_iv = $use_request_timeline ? appointment_request_intervals_for_staff($conn, $staff_id) : scheduling_get_staff_timeline($conn, $staff_id, 0);
 $st_check = scheduling_validate_booking_buffers($staff_iv, $start_ts, $end_ts, $buf_sec, 'this specialist\'s calendar');
 if (!$st_check['approved']) {
     $conn->close();
@@ -180,7 +262,7 @@ if (!$st_check['approved']) {
     exit;
 }
 
-$ath_iv = scheduling_get_athlete_timeline($conn, $registration_id, 0);
+$ath_iv = $use_request_timeline ? appointment_request_intervals_for_registration($conn, $registration_id) : scheduling_get_athlete_timeline($conn, $registration_id, 0);
 $at_check = scheduling_validate_booking_buffers($ath_iv, $start_ts, $end_ts, $buf_sec, 'this athlete\'s calendar');
 if (!$at_check['approved']) {
     $conn->close();

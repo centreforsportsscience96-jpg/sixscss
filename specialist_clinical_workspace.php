@@ -211,28 +211,35 @@ $is_visitor = (strtolower(trim((string) ($athlete['category'] ?? ''))) === 'visi
 $name_label = $is_visitor ? 'Name' : 'Athlete Name';
 
 
-$activeReg = $conn->prepare("SELECT id FROM registrations WHERE id = ? AND allotted_staff_id = ? AND COALESCE(appointment_status,'') IN ('Allotted','Extended') LIMIT 1");
-if ($activeReg) {
-    $activeReg->bind_param("ii", $registration_id, $staff_id);
-    $activeReg->execute();
-    $activeRow = $activeReg->get_result()->fetch_assoc();
-    $activeReg->close();
-    if (!$activeRow) {
-        $conn->close();
-        header("Location: specialist_dashboard.php#specialist");
-        exit;
+// Session-based authorization:
+// - Do NOT rely on current registrations.allotted_staff_id / allotted_department_id (mutable).
+// - If appointment_id is provided, require it belongs to this specialist and is a Physio appointment.
+// - If appointment_id is not provided, allow access to the physio case history owned by this specialist.
+$session_department_id = 0;
+$session_department_name = '';
+if ($appointment_id > 0) {
+    [$ok_appt, $dept_id, $dept_name] = dept_session_authorize_appointment_kind($conn, $appointment_id, $staff_id, 'physio');
+    if (!$ok_appt) {
+        [$ok_appt, $dept_id, $dept_name] = dept_session_authorize_allocation_history_kind($conn, $registration_id, $staff_id, 'physio', $requested_department_id);
     }
-}
-
-if ($appointment_id <= 0) {
-    $appointment_id = dept_session_find_appointment_id($conn, $registration_id, $staff_id, '', '', $requested_department_id);
-}
-[$session_department_id, $session_department_name] = dept_session_resolve_department($conn, $registration_id, $staff_id, $appointment_id, '', $requested_department_id);
-if ($session_department_id > 0 && !dept_session_kind_matches_name('physio', $session_department_name)) {
-    $conn->close();
-    http_response_code(403);
-    echo "Access denied: this session is not assigned under Physiotherapy.";
-    exit;
+    if (!$ok_appt) {
+        [$ok_appt, $dept_id, $dept_name] = dept_session_authorize_history_kind($conn, $registration_id, $staff_id, 'physio', $requested_department_id);
+        if (!$ok_appt) {
+            $conn->close();
+            http_response_code(403);
+            echo "Access denied: this session is not assigned under Physiotherapy.";
+            exit;
+        }
+    }
+    $session_department_id = (int)$dept_id;
+    $session_department_name = (string)$dept_name;
+} else {
+    [$ok_alloc, $session_department_id, $session_department_name] = dept_session_authorize_allocation_history_kind($conn, $registration_id, $staff_id, 'physio', $requested_department_id);
+    // If allocation validation fails, we still allow case-history access (physio is case-based).
+    // This prevents future department re-allotment from blocking historical access.
+    if (empty($ok_alloc)) {
+        [$ok_alloc, $session_department_id, $session_department_name] = dept_session_authorize_history_kind($conn, $registration_id, $staff_id, 'physio', $requested_department_id);
+    }
 }
 
 // Find case context:

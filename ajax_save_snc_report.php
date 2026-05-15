@@ -143,25 +143,32 @@ if ($appointment_id <= 0) {
     $appointment_id = dept_session_find_appointment_id($conn, $registration_id, $staff_id, '', '', $requested_department_id);
 }
 
-[$session_department_id, $session_department_name] = dept_session_resolve_department($conn, $registration_id, $staff_id, $appointment_id, '', $requested_department_id);
+// Session-based: do not require current registrations allotment.
+$ok_session = false;
+$session_department_id = 0;
+$session_department_name = '';
+if ($appointment_id > 0) {
+    [$ok_session, $session_department_id, $session_department_name] = dept_session_authorize_appointment_kind($conn, $appointment_id, $staff_id, 'snc');
+}
+if (!$ok_session) {
+    [$ok_session, $session_department_id, $session_department_name] = dept_session_authorize_allocation_history_kind($conn, $registration_id, $staff_id, 'snc', $requested_department_id);
+}
+if (!$ok_session) {
+    [$ok_history, $history_dept_id, $history_dept_name] = dept_session_authorize_history_kind($conn, $registration_id, $staff_id, 'snc', $requested_department_id);
+    if ($ok_history) {
+        $ok_session = true;
+        $session_department_id = (int)$history_dept_id;
+        $session_department_name = (string)$history_dept_name;
+    }
+}
 $is_snc_session = $session_department_name !== '' && dept_session_kind_matches_name('snc', $session_department_name);
 if (!$is_snc_profile && !$is_snc_session) {
     $conn->close();
     snc_json(['ok' => false, 'message' => 'Only Strength & Conditioning sessions can submit this report.']);
 }
-if ($session_department_id > 0 && !$is_snc_session) {
+if (!$ok_session || ($session_department_id > 0 && !$is_snc_session)) {
     $conn->close();
     snc_json(['ok' => false, 'message' => 'This active session is not assigned under Strength & Conditioning.']);
-}
-
-$rq = $conn->prepare("SELECT id FROM registrations WHERE id = ? AND allotted_staff_id = ? AND COALESCE(appointment_status,'') IN ('Allotted','Extended') LIMIT 1");
-$rq->bind_param("ii", $registration_id, $staff_id);
-$rq->execute();
-$reg = $rq->get_result()->fetch_assoc();
-$rq->close();
-if (!$reg) {
-    $conn->close();
-    snc_json(['ok' => false, 'message' => 'This athlete is not in your active allotted list.']);
 }
 
 if ($appointment_id <= 0) {
@@ -182,13 +189,30 @@ if ($appointment_id <= 0) {
     }
 }
 
-[$session_department_id, $session_department_name] = dept_session_resolve_department($conn, $registration_id, $staff_id, $appointment_id, '', $requested_department_id);
+// Re-validate after appointment fallback.
+$ok_session = false;
+$session_department_id = 0;
+$session_department_name = '';
+if ($appointment_id > 0) {
+    [$ok_session, $session_department_id, $session_department_name] = dept_session_authorize_appointment_kind($conn, $appointment_id, $staff_id, 'snc');
+}
+if (!$ok_session) {
+    [$ok_session, $session_department_id, $session_department_name] = dept_session_authorize_allocation_history_kind($conn, $registration_id, $staff_id, 'snc', $requested_department_id);
+}
+if (!$ok_session) {
+    [$ok_history, $history_dept_id, $history_dept_name] = dept_session_authorize_history_kind($conn, $registration_id, $staff_id, 'snc', $requested_department_id);
+    if ($ok_history) {
+        $ok_session = true;
+        $session_department_id = (int)$history_dept_id;
+        $session_department_name = (string)$history_dept_name;
+    }
+}
 $is_snc_session = $session_department_name !== '' && dept_session_kind_matches_name('snc', $session_department_name);
 if (!$is_snc_profile && !$is_snc_session) {
     $conn->close();
     snc_json(['ok' => false, 'message' => 'Only Strength & Conditioning sessions can submit this report.']);
 }
-if ($session_department_id > 0 && !$is_snc_session) {
+if (!$ok_session || ($session_department_id > 0 && !$is_snc_session)) {
     $conn->close();
     snc_json(['ok' => false, 'message' => 'This active session is not assigned under Strength & Conditioning.']);
 }

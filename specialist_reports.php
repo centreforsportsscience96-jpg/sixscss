@@ -32,6 +32,11 @@ $is_psych_specialist = false;
 $viewer_report_department_id = 0;
 $viewer_report_department_name = '';
 
+// Multi-department specialists: department-wise segregation (Reports dashboard)
+$available_dept_kinds = [];
+$dept_kind_param = strtolower(trim((string)($_GET['dept_kind'] ?? 'all')));
+$active_dept_kind = $dept_kind_param;
+
 if ($user_id > 0) {
     $cr = $conn->query("SHOW COLUMNS FROM users LIKE 'staff_id'");
     if ($cr && $cr->num_rows > 0) {
@@ -62,6 +67,13 @@ if ($user_id > 0) {
     if ($staff_id !== null && $staff_id > 0) {
         $mapped_departments = dept_session_get_staff_mapped_departments($conn, $staff_id);
         foreach ($mapped_departments as $mapped_department) {
+            $dn_raw = trim((string)($mapped_department['name'] ?? ''));
+            if ($dn_raw !== '') {
+                if (dept_session_kind_matches_name('biomech', $dn_raw)) $available_dept_kinds['biomech'] = 'Biomechanics';
+                if (dept_session_kind_matches_name('physio', $dn_raw)) $available_dept_kinds['physio'] = 'Physiotherapy';
+                if (dept_session_kind_matches_name('snc', $dn_raw)) $available_dept_kinds['snc'] = 'S&C';
+                if (dept_session_kind_matches_name('psych', $dn_raw)) $available_dept_kinds['psych'] = 'Psychology';
+            }
             $dept_name = strtolower(trim((string) ($mapped_department['name'] ?? '')));
             if ($viewer_report_department_id <= 0 && $dept_name !== '') {
                 $viewer_report_department_id = (int) ($mapped_department['id'] ?? 0);
@@ -123,6 +135,17 @@ if ($user_id > 0) {
             $st_dept->close();
         }
     }
+}
+
+// Stable order + validate selection
+$available_dept_kinds = array_filter([
+    'biomech' => $available_dept_kinds['biomech'] ?? null,
+    'physio' => $available_dept_kinds['physio'] ?? null,
+    'snc' => $available_dept_kinds['snc'] ?? null,
+    'psych' => $available_dept_kinds['psych'] ?? null,
+]);
+if ($active_dept_kind !== 'all' && !array_key_exists($active_dept_kind, $available_dept_kinds)) {
+    $active_dept_kind = 'all';
 }
 
 $current_user_name = trim($_SESSION['login_username'] ?? '');
@@ -271,6 +294,20 @@ if ($staff_id !== null && $staff_id > 0) {
                 <div class="p-6 border-b border-white/50">
                     <h2 class="text-lg font-bold text-[#0a192f]">Clients Assigned to You</h2>
                     <p class="text-slate-500 text-sm mt-1">Open a record and click Fill Report to add session notes.</p>
+                    <?php if (!empty($available_dept_kinds)): ?>
+                        <div class="mt-4 flex flex-wrap gap-2">
+                            <a href="specialist_reports.php?dept_kind=all"
+                                class="px-4 py-2 rounded-xl font-bold border transition <?php echo $active_dept_kind === 'all' ? 'bg-[#005af5] text-white border-[#005af5]' : 'bg-white/80 text-slate-700 border-white/50 hover:bg-white'; ?>">
+                                All
+                            </a>
+                            <?php foreach ($available_dept_kinds as $k => $label): ?>
+                                <a href="specialist_reports.php?dept_kind=<?php echo urlencode($k); ?>"
+                                    class="px-4 py-2 rounded-xl font-bold border transition <?php echo $active_dept_kind === $k ? 'bg-[#005af5] text-white border-[#005af5]' : 'bg-white/80 text-slate-700 border-white/50 hover:bg-white'; ?>">
+                                    <?php echo htmlspecialchars((string)$label, ENT_QUOTES, 'UTF-8'); ?>
+                                </a>
+                            <?php endforeach; ?>
+                        </div>
+                    <?php endif; ?>
                     <div class="mt-4 flex flex-col sm:flex-row sm:items-center gap-3">
                         <div class="relative w-full sm:max-w-md">
                             <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400 pointer-events-none">
@@ -314,44 +351,32 @@ if ($staff_id !== null && $staff_id > 0) {
                                     // so resolve sessions/appointments using the viewer staff id,
                                     // not the athlete's current/previous allotted_staff_id (which may be stale after reassignment).
                                     $session_staff_id = (int) $staff_id;
-                                    $current_allotted_dept_id = (int) ($row['allotted_department_id'] ?? 0);
                                     $is_currently_allotted_to_viewer = ((int) ($row['allotted_staff_id'] ?? 0) === (int) $staff_id)
                                         && in_array((string) ($row['appointment_status'] ?? ''), ['Allotted', 'Extended'], true);
-                                    $session_assigned_dept_id = (int) ($row['session_department_id'] ?? 0);
-                                    if ($is_currently_allotted_to_viewer && $viewer_report_department_id > 0) {
-                                        $session_assigned_dept_id = $viewer_report_department_id;
-                                    } elseif ($session_assigned_dept_id <= 0) {
-                                        $session_assigned_dept_id = $current_allotted_dept_id;
-                                    }
+                                    $session_assigned_dept_id = 0;
                                     $effective_session_date = $is_currently_allotted_to_viewer
                                         ? (string)($row['appointment_date'] ?? $row['session_date'] ?? '')
                                         : (string)($row['session_date'] ?? $row['appointment_date'] ?? '');
                                     $effective_session_time = $is_currently_allotted_to_viewer
                                         ? (string)($row['appointment_time'] ?? $row['session_time'] ?? '')
                                         : (string)($row['session_time'] ?? $row['appointment_time'] ?? '');
-                                    $session_appointment_id = dept_session_find_appointment_id(
+                                    $viewer_kinds = [];
+                                    if ($is_physio_specialist) $viewer_kinds[] = 'physio';
+                                    if ($is_snc_specialist) $viewer_kinds[] = 'snc';
+                                    if ($is_biomech_specialist) $viewer_kinds[] = 'biomech';
+                                    if ($is_psych_specialist) $viewer_kinds[] = 'psych';
+
+                                    [$history_appointment_id, $history_department_id, $history_department_name] = dept_session_resolve_report_context_from_history(
                                         $conn,
                                         $reg_id,
                                         $session_staff_id,
+                                        $viewer_kinds,
                                         $effective_session_date,
-                                        $effective_session_time,
-                                        0 // Do NOT restrict by department ID here; find ANY appointment at this time
+                                        $effective_session_time
                                     );
-                                    // Source of truth: resolve the department dynamically, prioritizing appointments for the session date
-                                    [$resolved_dept_id, $resolved_dept_name] = dept_session_resolve_department(
-                                        $conn,
-                                        $reg_id,
-                                        $session_staff_id,
-                                        $session_appointment_id,
-                                        $effective_session_date,
-                                        $session_assigned_dept_id
-                                    );
-                                    $session_assigned_dept_id = (int) $resolved_dept_id;
-                                    $session_dept_name = $resolved_dept_name;
-                                    if ($is_currently_allotted_to_viewer && $viewer_report_department_id > 0) {
-                                        $session_assigned_dept_id = $viewer_report_department_id;
-                                        $session_dept_name = $viewer_report_department_name;
-                                    }
+                                    $session_appointment_id = (int)$history_appointment_id;
+                                    $session_assigned_dept_id = (int)$history_department_id;
+                                    $session_dept_name = trim((string)$history_department_name);
 
                                     // If the viewer is a Psychology specialist, prefer the latest Psychology appointment for this athlete+specialist.
                                     // This handles cases where the text purpose/older session allocation still shows Biomechanics but the booking is under Psychology.
@@ -372,19 +397,28 @@ if ($staff_id !== null && $staff_id > 0) {
                                             }
                                         }
                                     }
-                                    $viewer_kinds = [];
-                                    if ($is_physio_specialist) $viewer_kinds[] = 'physio';
-                                    if ($is_snc_specialist) $viewer_kinds[] = 'snc';
-                                    if ($is_biomech_specialist) $viewer_kinds[] = 'biomech';
-                                    if ($is_psych_specialist) $viewer_kinds[] = 'psych';
 
-                                    $can_fill_report = false;
-                                    foreach ($viewer_kinds as $vk) {
-                                        if (dept_session_kind_matches_name($vk, $session_dept_name)) {
-                                            $can_fill_report = true;
-                                            break;
+                                    [$report_dept_id, $report_dept_name, $report_dept_kind] = dept_session_staff_report_department_for_session(
+                                        $conn,
+                                        $session_staff_id,
+                                        $session_dept_name,
+                                        $session_assigned_dept_id,
+                                        $viewer_kinds
+                                    );
+                                    $can_fill_report = ($report_dept_kind !== '');
+                                    if ($can_fill_report) {
+                                        $session_assigned_dept_id = (int) $report_dept_id;
+                                        $session_dept_name = $report_dept_name;
+                                    }
+
+                                    // Department tab filter: use the resolved report department so a session booked under a different
+                                    // appointment department still appears under the specialist's report workspace.
+                                    if ($active_dept_kind !== 'all') {
+                                        if (!$can_fill_report || !dept_session_kind_matches_name($active_dept_kind, $session_dept_name)) {
+                                            continue;
                                         }
                                     }
+
                                     $fill_report_url = $can_fill_report
                                         ? dept_session_report_url_for_department($conn, $reg_id, $session_dept_name, $session_appointment_id, $session_assigned_dept_id, 'dashboard')
                                         : ('view_profile.php?id=' . $reg_id);

@@ -83,64 +83,12 @@ foreach (dept_session_get_staff_mapped_departments($conn, $staff_id) as $mapped_
 $is_snc_profile = $is_snc_profile || dept_session_kind_matches_name('snc', $dept_name);
 
 $athlete = null;
-$a = $conn->prepare("
-    SELECT *
-    FROM registrations
-    WHERE id = ? AND allotted_staff_id = ? AND COALESCE(appointment_status,'') IN ('Allotted','Extended')
-    LIMIT 1
-");
-$a->bind_param('ii', $registration_id, $staff_id);
-$a->execute();
-$athlete = $a->get_result()->fetch_assoc();
-$a->close();
-if (!$athlete) {
-    // Fallback for reassigned clients: registrations.allotted_staff_id may be stale.
-    // Allow access if there is an active SnC appointment/allocation for this specialist.
-    $cand = $conn->prepare("SELECT * FROM registrations WHERE id = ? LIMIT 1");
-    $ath_candidate = null;
-    if ($cand) {
-        $cand->bind_param("i", $registration_id);
-        $cand->execute();
-        $ath_candidate = $cand->get_result()->fetch_assoc() ?: null;
-        $cand->close();
-    }
-    if ($ath_candidate) {
-        // Prefer department id for SnC.
-        if ($requested_department_id <= 0) {
-            [$snc_dept_id] = dept_session_department_by_kind($conn, 'snc');
-            $requested_department_id = (int)$snc_dept_id;
-            if ($requested_department_id <= 0) {
-                foreach (dept_session_get_staff_mapped_departments($conn, $staff_id) as $md) {
-                    $md_id = (int)($md['id'] ?? 0);
-                    $md_name = (string)($md['name'] ?? '');
-                    if ($md_id > 0 && dept_session_kind_matches_name('snc', $md_name)) {
-                        $requested_department_id = $md_id;
-                        break;
-                    }
-                }
-            }
-        }
-        if ($appointment_id <= 0) {
-            $appointment_id = dept_session_find_appointment_id($conn, $registration_id, $staff_id, '', '', $requested_department_id);
-        }
-        [$tmp_dept_id, $tmp_dept_name] = dept_session_resolve_department($conn, $registration_id, $staff_id, $appointment_id, '', $requested_department_id);
-        $ok_snc = ($tmp_dept_id > 0 && dept_session_kind_matches_name('snc', $tmp_dept_name));
-        if (!$ok_snc) {
-            $sa = $conn->query("SHOW TABLES LIKE 'session_allocations'");
-            if ($sa && $sa->num_rows > 0) {
-                $saq = $conn->prepare("SELECT 1 FROM session_allocations WHERE registration_id = ? AND staff_id = ? AND COALESCE(session_type,'regular') = 'regular' ORDER BY updated_at DESC, id DESC LIMIT 1");
-                if ($saq) {
-                    $saq->bind_param("ii", $registration_id, $staff_id);
-                    $saq->execute();
-                    $ok_snc = (bool)$saq->get_result()->fetch_assoc();
-                    $saq->close();
-                }
-            }
-        }
-        if ($ok_snc) {
-            $athlete = $ath_candidate;
-        }
-    }
+$cand = $conn->prepare("SELECT * FROM registrations WHERE id = ? LIMIT 1");
+if ($cand) {
+    $cand->bind_param("i", $registration_id);
+    $cand->execute();
+    $athlete = $cand->get_result()->fetch_assoc() ?: null;
+    $cand->close();
 }
 if (!$athlete) {
     $conn->close();
@@ -148,11 +96,37 @@ if (!$athlete) {
     exit;
 }
 
-if ($appointment_id <= 0) {
-    $appointment_id = dept_session_find_appointment_id($conn, $registration_id, $staff_id, '', '', $requested_department_id);
+// Session-based authorization (never depend on current registrations.allotted_staff_id / department):
+// Prefer appointment_id; otherwise attempt to locate a matching appointment/allocation for this specialist.
+if ($requested_department_id <= 0) {
+    [$snc_dept_id] = dept_session_department_by_kind($conn, 'snc');
+    $requested_department_id = (int)$snc_dept_id;
 }
 
-[$session_department_id, $session_department_name] = dept_session_resolve_department($conn, $registration_id, $staff_id, $appointment_id, '', $requested_department_id);
+$session_department_id = 0;
+$session_department_name = '';
+$ok_session = false;
+
+if ($appointment_id > 0) {
+    [$ok_session, $session_department_id, $session_department_name] = dept_session_authorize_appointment_kind($conn, $appointment_id, $staff_id, 'snc');
+} else {
+    $try_appt_id = dept_session_find_appointment_id($conn, $registration_id, $staff_id, '', '', $requested_department_id);
+    if ($try_appt_id > 0) {
+        $appointment_id = (int)$try_appt_id;
+        [$ok_session, $session_department_id, $session_department_name] = dept_session_authorize_appointment_kind($conn, $appointment_id, $staff_id, 'snc');
+    }
+    if (!$ok_session) {
+        [$ok_session, $session_department_id, $session_department_name] = dept_session_authorize_allocation_history_kind($conn, $registration_id, $staff_id, 'snc', $requested_department_id);
+    }
+}
+if (!$ok_session) {
+    [$ok_history, $history_dept_id, $history_dept_name] = dept_session_authorize_history_kind($conn, $registration_id, $staff_id, 'snc', $requested_department_id);
+    if ($ok_history) {
+        $ok_session = true;
+        $session_department_id = (int)$history_dept_id;
+        $session_department_name = (string)$history_dept_name;
+    }
+}
 $is_snc_session = $session_department_name !== '' && dept_session_kind_matches_name('snc', $session_department_name);
 if (!$is_snc_profile && !$is_snc_session) {
     $conn->close();
@@ -160,7 +134,7 @@ if (!$is_snc_profile && !$is_snc_session) {
     echo 'Access denied: SnC session report is only available for Strength & Conditioning specialists.';
     exit;
 }
-if ($session_department_id > 0 && !$is_snc_session) {
+if (!$ok_session || ($session_department_id > 0 && !$is_snc_session)) {
     $conn->close();
     http_response_code(403);
     echo 'Access denied: this session is not assigned under Strength & Conditioning.';

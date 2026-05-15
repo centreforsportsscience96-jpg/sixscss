@@ -3,6 +3,68 @@ require_once __DIR__ . '/includes/session_init.php';
 require_once __DIR__ . '/includes/biomech_module.php';
 require_once __DIR__ . '/includes/department_session_helpers.php';
 
+$debug_mode = ((string)($_GET['__debug'] ?? '') === '1');
+// Always capture fatal errors to a log file (many servers hide PHP errors, resulting in opaque HTTP 500).
+// If __debug=1 is provided, also print the fatal details to the browser.
+ini_set('log_errors', '1');
+error_reporting(E_ALL);
+register_shutdown_function(function () use ($debug_mode) {
+    $err = error_get_last();
+    if (!$err || !in_array((int)$err['type'], [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR], true)) {
+        return;
+    }
+
+    $uri = (string)($_SERVER['REQUEST_URI'] ?? '');
+    $msg = (string)($err['message'] ?? '');
+    $file = (string)($err['file'] ?? '');
+    $line = (string)($err['line'] ?? '');
+
+    $logDir = __DIR__ . '/logs';
+    if (!is_dir($logDir)) {
+        @mkdir($logDir, 0775, true);
+    }
+    $logFile = $logDir . '/biomech_testing_fatal.log';
+    $stamp = date('Y-m-d H:i:s');
+    @error_log("[$stamp] $uri | $msg | $file:$line\n", 3, $logFile);
+
+    if ($debug_mode) {
+        if (!headers_sent()) {
+            http_response_code(500);
+            header('Content-Type: text/plain; charset=utf-8');
+        }
+        echo "\n[FATAL] " . $msg . "\n";
+        echo "[FILE] " . $file . ":" . $line . "\n";
+        echo "[LOG] " . $logFile . "\n";
+    }
+});
+
+set_exception_handler(function (\Throwable $e) use ($debug_mode) {
+    $uri = (string)($_SERVER['REQUEST_URI'] ?? '');
+    $logDir = __DIR__ . '/logs';
+    if (!is_dir($logDir)) {
+        @mkdir($logDir, 0775, true);
+    }
+    $logFile = $logDir . '/biomech_testing_fatal.log';
+    $stamp = date('Y-m-d H:i:s');
+    $trace = $e->getTraceAsString();
+    @error_log("[$stamp] EXCEPTION $uri | " . $e->getMessage() . " | " . $e->getFile() . ':' . $e->getLine() . "\n" . $trace . "\n", 3, $logFile);
+    if (!headers_sent()) {
+        http_response_code(500);
+        header('Content-Type: text/plain; charset=utf-8');
+    }
+    if ($debug_mode) {
+        echo "[EXCEPTION] " . $e->getMessage() . "\n[FILE] " . $e->getFile() . ':' . $e->getLine() . "\n[LOG] " . $logFile . "\n";
+    } else {
+        echo "Server error. Open this URL with &__debug=1 for details, or check logs/biomech_testing_fatal.log on the server.\n";
+    }
+    exit(1);
+});
+
+if ($debug_mode) {
+    ini_set('display_errors', '1');
+    ini_set('display_startup_errors', '1');
+}
+
 if (!isset($_SESSION['is_logged_in']) || !rbac_user_is_specialist_equivalent()) {
     header("Location: login.html");
     exit;
@@ -22,10 +84,125 @@ if ($conn->connect_error) {
     die("Database connection failed.");
 }
 $conn->set_charset('utf8mb4');
-biomech_ensure_tables($conn);
-biomech_seed_catalog($conn);
-biomech_refresh_followup_flags($conn);
+if (!function_exists('biomech_resolve_specialist')) {
+    $conn->close();
+    http_response_code(500);
+    echo $debug_mode
+        ? "Biomech module functions are unavailable (biomech_resolve_specialist missing)."
+        : "Server module error.";
+    exit;
+}
+if (function_exists('biomech_ensure_tables')) {
+    biomech_ensure_tables($conn);
+}
+if (function_exists('biomech_ensure_runner_assessments_invalidation_columns')) {
+    biomech_ensure_runner_assessments_invalidation_columns($conn);
+}
+if (function_exists('biomech_seed_catalog')) {
+    biomech_seed_catalog($conn);
+}
+if (function_exists('biomech_refresh_followup_flags')) {
+    biomech_refresh_followup_flags($conn);
+}
 dept_session_backfill_existing_departments($conn);
+
+function biomech_prepare_or_fail(mysqli $conn, bool $debug_mode, string $sql): mysqli_stmt
+{
+    try {
+        $stmt = $conn->prepare($sql);
+    } catch (\Throwable $e) {
+        $message = 'Database prepare failed: ' . $e->getMessage();
+        $conn->close();
+        http_response_code(500);
+        echo $debug_mode ? $message : 'Server database error.';
+        exit;
+    }
+    if (!$stmt) {
+        $message = 'Database prepare failed: ' . $conn->error;
+        $conn->close();
+        http_response_code(500);
+        echo $debug_mode ? $message : 'Server database error.';
+        exit;
+    }
+    return $stmt;
+}
+
+/**
+ * Fetch associative rows without requiring mysqlnd (mysqli_stmt::get_result()).
+ * Returns null when no row exists.
+ */
+function biomech_stmt_fetch_assoc(mysqli_stmt $stmt): ?array
+{
+    if (method_exists($stmt, 'get_result')) {
+        $res = @$stmt->get_result();
+        if ($res instanceof mysqli_result) {
+            return $res->fetch_assoc() ?: null;
+        }
+    }
+
+    $meta = $stmt->result_metadata();
+    if (!$meta) {
+        return null;
+    }
+    $row = [];
+    $bind = [];
+    while ($field = $meta->fetch_field()) {
+        $row[$field->name] = null;
+        $bind[] = &$row[$field->name];
+    }
+    $meta->free();
+    if (!empty($bind)) {
+        @call_user_func_array([$stmt, 'bind_result'], $bind);
+    }
+    // Ensure results are buffered so fetch works reliably.
+    @$stmt->store_result();
+    if (!$stmt->fetch()) {
+        return null;
+    }
+    $out = [];
+    foreach ($row as $k => $v) {
+        $out[$k] = $v;
+    }
+    return $out;
+}
+
+/**
+ * Fetch all rows as associative arrays without mysqlnd.
+ */
+function biomech_stmt_fetch_all(mysqli_stmt $stmt): array
+{
+    if (method_exists($stmt, 'get_result')) {
+        $res = @$stmt->get_result();
+        if ($res instanceof mysqli_result) {
+            return $res->fetch_all(MYSQLI_ASSOC) ?: [];
+        }
+    }
+
+    $meta = $stmt->result_metadata();
+    if (!$meta) {
+        return [];
+    }
+    $row = [];
+    $bind = [];
+    while ($field = $meta->fetch_field()) {
+        $row[$field->name] = null;
+        $bind[] = &$row[$field->name];
+    }
+    $meta->free();
+    if (!empty($bind)) {
+        @call_user_func_array([$stmt, 'bind_result'], $bind);
+    }
+    @$stmt->store_result();
+    $rows = [];
+    while ($stmt->fetch()) {
+        $out = [];
+        foreach ($row as $k => $v) {
+            $out[$k] = $v;
+        }
+        $rows[] = $out;
+    }
+    return $rows;
+}
 
 $spec = biomech_resolve_specialist($conn, $user_id);
 if (!$spec) {
@@ -91,11 +268,49 @@ if (!$is_biomech) {
     exit;
 }
 
+if ($requested_department_id <= 0) {
+    $staff_biomech_dept_id = 0;
+    if (function_exists('dept_session_staff_department_by_kind')) {
+        [$staff_biomech_dept_id] = dept_session_staff_department_by_kind($conn, $staff_id, 'biomech');
+    }
+    if ((int)$staff_biomech_dept_id > 0) {
+        $requested_department_id = (int)$staff_biomech_dept_id;
+    } else {
+        [$biomech_dept_id] = dept_session_department_by_kind($conn, 'biomech');
+        $requested_department_id = (int)$biomech_dept_id;
+    }
+}
+
 if ($appointment_id <= 0) {
     $appointment_id = dept_session_find_appointment_id($conn, $registration_id, $staff_id, '', '', $requested_department_id);
 }
-[$session_department_id, $session_department_name] = dept_session_resolve_department($conn, $registration_id, $staff_id, $appointment_id, '', $requested_department_id);
-if ($session_department_id > 0 && !dept_session_kind_matches_name('biomech', $session_department_name)) {
+// Prefer immutable appointment/session records; keep a narrow active-allotment fallback for legacy rows.
+$session_department_id = 0;
+$session_department_name = '';
+$ok_session = false;
+if ($appointment_id > 0 && function_exists('dept_session_authorize_appointment_kind')) {
+    [$ok_session, $session_department_id, $session_department_name] = dept_session_authorize_appointment_kind($conn, $appointment_id, $staff_id, 'biomech');
+}
+if (!$ok_session && function_exists('dept_session_authorize_allocation_history_kind')) {
+    [$ok_session, $session_department_id, $session_department_name] = dept_session_authorize_allocation_history_kind($conn, $registration_id, $staff_id, 'biomech', $requested_department_id);
+}
+if (!$ok_session && function_exists('dept_session_authorize_history_kind')) {
+    [$ok_history, $history_dept_id, $history_dept_name] = dept_session_authorize_history_kind($conn, $registration_id, $staff_id, 'biomech', $requested_department_id);
+    if ($ok_history) {
+        $ok_session = true;
+        $session_department_id = (int)$history_dept_id;
+        $session_department_name = (string)$history_dept_name;
+    }
+}
+if (!$ok_session && function_exists('dept_session_resolve_department')) {
+    [$legacy_dept_id, $legacy_dept_name] = dept_session_resolve_department($conn, $registration_id, $staff_id, $appointment_id, '', $requested_department_id);
+    if ((int)$legacy_dept_id > 0 && dept_session_kind_matches_name('biomech', (string)$legacy_dept_name)) {
+        $ok_session = true;
+        $session_department_id = (int)$legacy_dept_id;
+        $session_department_name = (string)$legacy_dept_name;
+    }
+}
+if (!$ok_session) {
     $conn->close();
     http_response_code(403);
     echo "Access denied: this session is not assigned under Biomechanics.";
@@ -103,10 +318,10 @@ if ($session_department_id > 0 && !dept_session_kind_matches_name('biomech', $se
 }
 
 $ath = null;
-$sa = $conn->prepare("SELECT * FROM registrations WHERE id = ? AND allotted_staff_id = ? AND COALESCE(appointment_status,'') IN ('Allotted','Extended') LIMIT 1");
-$sa->bind_param("ii", $registration_id, $staff_id);
+$sa = biomech_prepare_or_fail($conn, $debug_mode, "SELECT * FROM registrations WHERE id = ? LIMIT 1");
+$sa->bind_param("i", $registration_id);
 $sa->execute();
-$ath = $sa->get_result()->fetch_assoc();
+$ath = biomech_stmt_fetch_assoc($sa) ?: null;
 $sa->close();
 if (!$ath) {
     $conn->close();
@@ -115,14 +330,14 @@ if (!$ath) {
 }
 
 $case = null;
-$cs = $conn->prepare("SELECT * FROM biomech_cases WHERE athlete_id = ? AND specialist_id = ? AND status != 'Completed' ORDER BY created_at DESC LIMIT 1");
+$cs = biomech_prepare_or_fail($conn, $debug_mode, "SELECT * FROM biomech_cases WHERE athlete_id = ? AND specialist_id = ? AND status != 'Completed' ORDER BY created_at DESC LIMIT 1");
 $cs->bind_param("ii", $registration_id, $staff_id);
 $cs->execute();
-$case = $cs->get_result()->fetch_assoc();
+$case = biomech_stmt_fetch_assoc($cs) ?: null;
 $cs->close();
 if (!$case) {
     $tracking = 3;
-    $ins = $conn->prepare("INSERT INTO biomech_cases (athlete_id, specialist_id, tracking_interval_months, status) VALUES (?, ?, ?, 'Testing')");
+    $ins = biomech_prepare_or_fail($conn, $debug_mode, "INSERT INTO biomech_cases (athlete_id, specialist_id, tracking_interval_months, status) VALUES (?, ?, ?, 'Testing')");
     $ins->bind_param("iii", $registration_id, $staff_id, $tracking);
     $ins->execute();
     $case_id = (int)$conn->insert_id;
@@ -619,7 +834,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_testing_data']))
             'benchmark' => $benchmark_payload,
             'trials' => $structured_trials,
         ], JSON_UNESCAPED_UNICODE);
-        $up = $conn->prepare("INSERT INTO biomech_session_data (case_id, test_catalog_id, trial_1_value, trial_2_value, trial_3_value, trial_4_value, trial_5_value, trial_6_value, file_path, notes, unit, aggregation, aggregation_method, trial_count, final_value, source_type, source_file_reference, structured_payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE trial_1_value=VALUES(trial_1_value), trial_2_value=VALUES(trial_2_value), trial_3_value=VALUES(trial_3_value), trial_4_value=VALUES(trial_4_value), trial_5_value=VALUES(trial_5_value), trial_6_value=VALUES(trial_6_value), file_path=VALUES(file_path), notes=VALUES(notes), unit=VALUES(unit), aggregation=VALUES(aggregation), aggregation_method=VALUES(aggregation_method), trial_count=VALUES(trial_count), final_value=VALUES(final_value), source_type=VALUES(source_type), source_file_reference=VALUES(source_file_reference), structured_payload=VALUES(structured_payload)");
+        $up = biomech_prepare_or_fail($conn, $debug_mode, "INSERT INTO biomech_session_data (case_id, test_catalog_id, trial_1_value, trial_2_value, trial_3_value, trial_4_value, trial_5_value, trial_6_value, file_path, notes, unit, aggregation, aggregation_method, trial_count, final_value, source_type, source_file_reference, structured_payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE trial_1_value=VALUES(trial_1_value), trial_2_value=VALUES(trial_2_value), trial_3_value=VALUES(trial_3_value), trial_4_value=VALUES(trial_4_value), trial_5_value=VALUES(trial_5_value), trial_6_value=VALUES(trial_6_value), file_path=VALUES(file_path), notes=VALUES(notes), unit=VALUES(unit), aggregation=VALUES(aggregation), aggregation_method=VALUES(aggregation_method), trial_count=VALUES(trial_count), final_value=VALUES(final_value), source_type=VALUES(source_type), source_file_reference=VALUES(source_file_reference), structured_payload=VALUES(structured_payload)");
         $up->bind_param("iisssssssssssissss", $case_id, $tid, $t1, $t2, $t3, $t4, $t5, $t6, $fp, $nt, $unit, $aggregation, $aggregation_method, $trial_count, $final_value, $source_type, $file_reference, $structured_payload);
         $up->execute();
         $up->close();
@@ -636,7 +851,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_testing_data']))
     }
 }
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['move_to_analysis'])) {
-    $u = $conn->prepare("UPDATE biomech_cases SET status='Analysis' WHERE id=?");
+    $u = biomech_prepare_or_fail($conn, $debug_mode, "UPDATE biomech_cases SET status='Analysis' WHERE id=?");
     $u->bind_param("i", $case_id);
     $u->execute();
     $u->close();
@@ -707,34 +922,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_external_upload'
                 } else {
                     $rel = 'uploads/biomech_external/' . date('Y') . '/' . date('m') . '/' . $file_name;
                     $old_path = '';
-                    $old = $conn->prepare("SELECT file_path FROM biomech_external_uploads WHERE assessment_id = ? AND test_name = ? LIMIT 1");
-                    if ($old) {
-                        $old->bind_param("is", $case_id, $external_test_name);
-                        $old->execute();
-                        $old_row = $old->get_result()->fetch_assoc();
-                        $old_path = (string)($old_row['file_path'] ?? '');
-                        $old->close();
-                    }
+                    $old = biomech_prepare_or_fail($conn, $debug_mode, "SELECT file_path FROM biomech_external_uploads WHERE assessment_id = ? AND test_name = ? LIMIT 1");
+                    $old->bind_param("is", $case_id, $external_test_name);
+                    $old->execute();
+                    $old_row = biomech_stmt_fetch_assoc($old) ?: null;
+                    $old_path = (string)($old_row['file_path'] ?? '');
+                    $old->close();
 
                     $source_type = 'external_upload';
                     $original_name = (string)$upload_file['name'];
-                    $up = $conn->prepare("INSERT INTO biomech_external_uploads (assessment_id, test_name, file_path, file_reference, original_file_name, source_type, uploaded_at) VALUES (?, ?, ?, ?, ?, ?, NOW()) ON DUPLICATE KEY UPDATE file_path=VALUES(file_path), file_reference=VALUES(file_reference), original_file_name=VALUES(original_file_name), source_type=VALUES(source_type), uploaded_at=NOW(), updated_at=NOW()");
-                    if ($up) {
-                        $up->bind_param("isssss", $case_id, $external_test_name, $rel, $rel, $original_name, $source_type);
-                        if ($up->execute()) {
-                            if ($old_path !== '' && $old_path !== $rel) {
-                                biomech_external_upload_delete_file($old_path);
-                            }
-                            $saved_upload_count++;
-                        } else {
-                            $external_errors[] = 'Could not save upload record for ' . $external_test_name . '.';
-                            biomech_external_upload_delete_file($rel);
+                    $up = biomech_prepare_or_fail($conn, $debug_mode, "INSERT INTO biomech_external_uploads (assessment_id, test_name, file_path, file_reference, original_file_name, source_type, uploaded_at) VALUES (?, ?, ?, ?, ?, ?, NOW()) ON DUPLICATE KEY UPDATE file_path=VALUES(file_path), file_reference=VALUES(file_reference), original_file_name=VALUES(original_file_name), source_type=VALUES(source_type), uploaded_at=NOW(), updated_at=NOW()");
+                    $up->bind_param("isssss", $case_id, $external_test_name, $rel, $rel, $original_name, $source_type);
+                    if ($up->execute()) {
+                        if ($old_path !== '' && $old_path !== $rel) {
+                            biomech_external_upload_delete_file($old_path);
                         }
-                        $up->close();
+                        $saved_upload_count++;
                     } else {
-                        $external_errors[] = 'Could not prepare upload record for ' . $external_test_name . '.';
+                        $external_errors[] = 'Could not save upload record for ' . $external_test_name . '.';
                         biomech_external_upload_delete_file($rel);
                     }
+                    $up->close();
                 }
             }
         }
@@ -755,25 +963,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_external_uploa
     $upload_id = (int)($_POST['external_upload_id'] ?? 0);
     if ($upload_id > 0) {
         $existing_path = '';
-        $sel = $conn->prepare("SELECT file_path FROM biomech_external_uploads WHERE id = ? AND assessment_id = ? LIMIT 1");
-        if ($sel) {
-            $sel->bind_param("ii", $upload_id, $case_id);
-            $sel->execute();
-            $row = $sel->get_result()->fetch_assoc();
-            $existing_path = (string)($row['file_path'] ?? '');
-            $sel->close();
+        $sel = biomech_prepare_or_fail($conn, $debug_mode, "SELECT file_path FROM biomech_external_uploads WHERE id = ? AND assessment_id = ? LIMIT 1");
+        $sel->bind_param("ii", $upload_id, $case_id);
+        $sel->execute();
+        $row = biomech_stmt_fetch_assoc($sel) ?: null;
+        $existing_path = (string)($row['file_path'] ?? '');
+        $sel->close();
+        $del = biomech_prepare_or_fail($conn, $debug_mode, "DELETE FROM biomech_external_uploads WHERE id = ? AND assessment_id = ?");
+        $del->bind_param("ii", $upload_id, $case_id);
+        if ($del->execute()) {
+            biomech_external_upload_delete_file($existing_path);
+            $msg = 'External upload deleted.';
+        } else {
+            $err = 'Could not delete upload.';
         }
-        $del = $conn->prepare("DELETE FROM biomech_external_uploads WHERE id = ? AND assessment_id = ?");
-        if ($del) {
-            $del->bind_param("ii", $upload_id, $case_id);
-            if ($del->execute()) {
-                biomech_external_upload_delete_file($existing_path);
-                $msg = 'External upload deleted.';
-            } else {
-                $err = 'Could not delete upload.';
-            }
-            $del->close();
-        }
+        $del->close();
     }
 }
 
@@ -782,41 +986,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_demographic_form
     $posted = isset($_POST['demographic']) && is_array($_POST['demographic']) ? $_POST['demographic'] : [];
     $structured = [];
     $saved_count = 0;
-    $up = $conn->prepare("INSERT INTO biomech_demographic_data (case_id, athlete_id, specialist_id, subcategory, parameter_key, parameter_name, input_type, value, structured_payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE athlete_id=VALUES(athlete_id), specialist_id=VALUES(specialist_id), subcategory=VALUES(subcategory), parameter_name=VALUES(parameter_name), input_type=VALUES(input_type), value=VALUES(value), structured_payload=VALUES(structured_payload), updated_at=NOW()");
-    if ($up) {
-        foreach ($field_groups as $subcategory => $fields) {
-            foreach ($fields as $field) {
-                [$key, $label, $type] = $field;
-                $value = trim((string)($posted[$key] ?? ''));
-                $structured[$subcategory][$key] = [
-                    'parameter' => $label,
-                    'input_type' => $type,
-                    'value' => $value,
-                ];
-                $payload = json_encode([
-                    'case_id' => $case_id,
-                    'athlete_id' => $registration_id,
-                    'specialist_id' => $staff_id,
-                    'subcategory' => $subcategory,
-                    'parameter_key' => $key,
-                    'parameter_name' => $label,
-                    'input_type' => $type,
-                    'value' => $value,
-                ], JSON_UNESCAPED_UNICODE);
-                $up->bind_param("iiissssss", $case_id, $registration_id, $staff_id, $subcategory, $key, $label, $type, $value, $payload);
-                if ($up->execute()) {
-                    $saved_count++;
-                }
+    $up = biomech_prepare_or_fail($conn, $debug_mode, "INSERT INTO biomech_demographic_data (case_id, athlete_id, specialist_id, subcategory, parameter_key, parameter_name, input_type, value, structured_payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE athlete_id=VALUES(athlete_id), specialist_id=VALUES(specialist_id), subcategory=VALUES(subcategory), parameter_name=VALUES(parameter_name), input_type=VALUES(input_type), value=VALUES(value), structured_payload=VALUES(structured_payload), updated_at=NOW()");
+    foreach ($field_groups as $subcategory => $fields) {
+        foreach ($fields as $field) {
+            [$key, $label, $type] = $field;
+            $value = trim((string)($posted[$key] ?? ''));
+            $structured[$subcategory][$key] = [
+                'parameter' => $label,
+                'input_type' => $type,
+                'value' => $value,
+            ];
+            $payload = json_encode([
+                'case_id' => $case_id,
+                'athlete_id' => $registration_id,
+                'specialist_id' => $staff_id,
+                'subcategory' => $subcategory,
+                'parameter_key' => $key,
+                'parameter_name' => $label,
+                'input_type' => $type,
+                'value' => $value,
+            ], JSON_UNESCAPED_UNICODE);
+            $up->bind_param("iiissssss", $case_id, $registration_id, $staff_id, $subcategory, $key, $label, $type, $value, $payload);
+            if ($up->execute()) {
+                $saved_count++;
             }
         }
-        $up->close();
-        $msg = 'Demographic form saved with ' . $saved_count . ' parameters.';
-    } else {
-        $err = 'Could not prepare demographic form storage.';
     }
+    $up->close();
+    $msg = 'Demographic form saved with ' . $saved_count . ' parameters.';
 }
 
-  if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['send_running_assessment'])) {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['send_running_assessment'])) {
     $requested_form_type = trim((string)($_POST['assessment_form_type'] ?? 'running'));
     $requested_form_type = $requested_form_type === 'demographic' ? 'demographic' : 'running';
     $form_label = $requested_form_type === 'demographic' ? 'Demographic Form' : 'Running Assessment Form';
@@ -825,13 +1025,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_demographic_form
       $err = 'Please enter a valid email address to send the selected form.';
     } else {
       $active_existing_form = null;
-      $activeCheck = $conn->prepare("SELECT id, status FROM biomech_runner_assessments WHERE registration_id = ? AND specialist_id = ? AND form_type = ? AND status IN ('Sent', 'Submitted') ORDER BY id DESC LIMIT 1");
-      if ($activeCheck) {
-        $activeCheck->bind_param('iis', $registration_id, $staff_id, $requested_form_type);
-        $activeCheck->execute();
-        $active_existing_form = $activeCheck->get_result()->fetch_assoc() ?: null;
-        $activeCheck->close();
-      }
+      $activeCheck = biomech_prepare_or_fail($conn, $debug_mode, "SELECT id, status FROM biomech_runner_assessments WHERE registration_id = ? AND specialist_id = ? AND form_type = ? AND status IN ('Sent', 'Submitted') ORDER BY id DESC LIMIT 1");
+      $activeCheck->bind_param('iis', $registration_id, $staff_id, $requested_form_type);
+      $activeCheck->execute();
+      $active_existing_form = biomech_stmt_fetch_assoc($activeCheck) ?: null;
+      $activeCheck->close();
       if ($active_existing_form && !$can_resend_assessment_form) {
         $err = $form_label . ' has already been sent to this client. Use View Response for submitted forms, or ask an admin/coordinator to resend.';
       }
@@ -839,12 +1037,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_demographic_form
 
     if ($err === '') {
       if (!empty($active_existing_form) && $can_resend_assessment_form) {
-        $invalidate = $conn->prepare("UPDATE biomech_runner_assessments SET status = 'Invalidated', invalidated_at = NOW(), invalidated_by = ? WHERE registration_id = ? AND specialist_id = ? AND form_type = ? AND status IN ('Sent', 'Submitted')");
-        if ($invalidate) {
-          $invalidate->bind_param('iiis', $user_id, $registration_id, $staff_id, $requested_form_type);
-          $invalidate->execute();
-          $invalidate->close();
-        }
+        $invalidate = biomech_prepare_or_fail($conn, $debug_mode, "UPDATE biomech_runner_assessments SET status = 'Invalidated', invalidated_at = NOW(), invalidated_by = ? WHERE registration_id = ? AND specialist_id = ? AND form_type = ? AND status IN ('Sent', 'Submitted')");
+        $invalidate->bind_param('iiis', $user_id, $registration_id, $staff_id, $requested_form_type);
+        $invalidate->execute();
+        $invalidate->close();
       }
       try {
         if (function_exists('random_bytes')) {
@@ -863,21 +1059,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_demographic_form
       } else {
         $generated_running_assessment_url = $assessmentUrl;
       }
-      $insReq = $conn->prepare("INSERT INTO biomech_runner_assessments (case_id, registration_id, specialist_id, form_type, recipient_email, token) VALUES (?, ?, ?, ?, ?, ?)");
-      if ($insReq) {
-        try {
-          $insReq->bind_param('iiisss', $case_id, $registration_id, $staff_id, $requested_form_type, $to_email, $token);
-          $savedReq = $insReq->execute();
-          if (!$savedReq) {
-            $err = 'Database error: ' . $insReq->error;
-          }
-          $insReq->close();
-        } catch (\Throwable $e) {
-          $savedReq = false;
-          $err = 'System error: ' . $e->getMessage();
+      $insReq = biomech_prepare_or_fail($conn, $debug_mode, "INSERT INTO biomech_runner_assessments (case_id, registration_id, specialist_id, form_type, recipient_email, token) VALUES (?, ?, ?, ?, ?, ?)");
+      $savedReq = false;
+      try {
+        $insReq->bind_param('iiisss', $case_id, $registration_id, $staff_id, $requested_form_type, $to_email, $token);
+        $savedReq = $insReq->execute();
+        if (!$savedReq) {
+          $err = 'Database error: ' . $insReq->error;
         }
+        $insReq->close();
+      } catch (\Throwable $e) {
+        $savedReq = false;
+        $err = 'System error: ' . $e->getMessage();
+      }
 
-        if ($savedReq) {
+      if ($savedReq) {
           $athleteName = (string)($ath['full_name'] ?? 'Athlete');
           $safeName = htmlspecialchars($athleteName, ENT_QUOTES, 'UTF-8');
           $safeSpec = htmlspecialchars($spec_name, ENT_QUOTES, 'UTF-8');
@@ -920,9 +1116,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_demographic_form
             $err = 'Could not save running assessment request.';
           }
         }
-      } else {
-        $err = 'Could not prepare running assessment request.';
-      }
     }
   }
 
@@ -933,19 +1126,19 @@ while ($cr && ($r = $cr->fetch_assoc())) {
     $catalog[] = $r;
 }
 $saved = [];
-$sv = $conn->prepare("SELECT * FROM biomech_session_data WHERE case_id = ?");
+$sv = biomech_prepare_or_fail($conn, $debug_mode, "SELECT * FROM biomech_session_data WHERE case_id = ?");
 $sv->bind_param("i", $case_id);
 $sv->execute();
-$rs = $sv->get_result();
-while ($rs && ($r = $rs->fetch_assoc())) {
-    $saved[(int)$r['test_catalog_id']] = $r;
+$rows = biomech_stmt_fetch_all($sv);
+foreach ($rows as $r) {
+    $saved[(int)($r['test_catalog_id'] ?? 0)] = $r;
 }
 $sv->close();
 
 $benchmark_rows = $active_benchmark_rows;
 
 $history_cases = [];
-$hq = $conn->prepare(
+$hq = biomech_prepare_or_fail($conn, $debug_mode,
     "SELECT bc.id, bc.status, bc.created_at, bc.updated_at, "
     . "(SELECT COUNT(*) FROM biomech_reports br WHERE br.case_id = bc.id) AS report_count, "
     . "(SELECT COUNT(*) FROM biomech_demographic_data bdd WHERE bdd.case_id = bc.id) AS demographic_count "
@@ -954,8 +1147,8 @@ $hq = $conn->prepare(
 );
 $hq->bind_param("ii", $registration_id, $staff_id);
 $hq->execute();
-$hr = $hq->get_result();
-while ($hr && ($row = $hr->fetch_assoc())) {
+$rows = biomech_stmt_fetch_all($hq);
+foreach ($rows as $row) {
     $history_cases[] = $row;
 }
 $hq->close();
@@ -967,42 +1160,34 @@ $latest_demographic_assessment_url = '';
 $latest_running_response = null;
 $latest_demographic_response = null;
 $sent_form_types = [];
-$ra = $conn->prepare("SELECT id, recipient_email, token, status, sent_at, submitted_at, invalidated_at FROM biomech_runner_assessments WHERE registration_id = ? AND specialist_id = ? AND COALESCE(form_type, 'running') = 'running' AND status IN ('Sent', 'Submitted') ORDER BY id DESC LIMIT 1");
-if ($ra) {
-  $ra->bind_param('ii', $registration_id, $staff_id);
-  $ra->execute();
-  $latest_running_assessment = $ra->get_result()->fetch_assoc() ?: null;
-  $ra->close();
-}
+$ra = biomech_prepare_or_fail($conn, $debug_mode, "SELECT id, recipient_email, token, status, sent_at, submitted_at, invalidated_at FROM biomech_runner_assessments WHERE registration_id = ? AND specialist_id = ? AND COALESCE(form_type, 'running') = 'running' AND status IN ('Sent', 'Submitted') ORDER BY id DESC LIMIT 1");
+$ra->bind_param('ii', $registration_id, $staff_id);
+$ra->execute();
+$latest_running_assessment = biomech_stmt_fetch_assoc($ra) ?: null;
+$ra->close();
 if (!empty($latest_running_assessment['token'])) {
   $latest_running_assessment_url = biomech_build_running_assessment_url((string)$latest_running_assessment['token']);
   $sent_form_types['running'] = true;
 }
-$da = $conn->prepare("SELECT id, recipient_email, token, status, sent_at, submitted_at, invalidated_at FROM biomech_runner_assessments WHERE registration_id = ? AND specialist_id = ? AND form_type = 'demographic' AND status IN ('Sent', 'Submitted') ORDER BY id DESC LIMIT 1");
-if ($da) {
-  $da->bind_param('ii', $registration_id, $staff_id);
-  $da->execute();
-  $latest_demographic_assessment = $da->get_result()->fetch_assoc() ?: null;
-  $da->close();
-}
+$da = biomech_prepare_or_fail($conn, $debug_mode, "SELECT id, recipient_email, token, status, sent_at, submitted_at, invalidated_at FROM biomech_runner_assessments WHERE registration_id = ? AND specialist_id = ? AND form_type = 'demographic' AND status IN ('Sent', 'Submitted') ORDER BY id DESC LIMIT 1");
+$da->bind_param('ii', $registration_id, $staff_id);
+$da->execute();
+$latest_demographic_assessment = biomech_stmt_fetch_assoc($da) ?: null;
+$da->close();
 if (!empty($latest_demographic_assessment['token'])) {
   $latest_demographic_assessment_url = biomech_build_demographic_assessment_url((string)$latest_demographic_assessment['token']);
   $sent_form_types['demographic'] = true;
 }
-$rr = $conn->prepare("SELECT id, recipient_email, token, status, sent_at, submitted_at, invalidated_at FROM biomech_runner_assessments WHERE registration_id = ? AND specialist_id = ? AND COALESCE(form_type, 'running') = 'running' AND submitted_at IS NOT NULL AND status IN ('Submitted', 'Invalidated') ORDER BY submitted_at DESC, id DESC LIMIT 1");
-if ($rr) {
-  $rr->bind_param('ii', $registration_id, $staff_id);
-  $rr->execute();
-  $latest_running_response = $rr->get_result()->fetch_assoc() ?: null;
-  $rr->close();
-}
-$dr = $conn->prepare("SELECT id, recipient_email, token, status, sent_at, submitted_at, invalidated_at FROM biomech_runner_assessments WHERE registration_id = ? AND specialist_id = ? AND form_type = 'demographic' AND submitted_at IS NOT NULL AND status IN ('Submitted', 'Invalidated') ORDER BY submitted_at DESC, id DESC LIMIT 1");
-if ($dr) {
-  $dr->bind_param('ii', $registration_id, $staff_id);
-  $dr->execute();
-  $latest_demographic_response = $dr->get_result()->fetch_assoc() ?: null;
-  $dr->close();
-}
+$rr = biomech_prepare_or_fail($conn, $debug_mode, "SELECT id, recipient_email, token, status, sent_at, submitted_at, invalidated_at FROM biomech_runner_assessments WHERE registration_id = ? AND specialist_id = ? AND COALESCE(form_type, 'running') = 'running' AND submitted_at IS NOT NULL AND status IN ('Submitted', 'Invalidated') ORDER BY submitted_at DESC, id DESC LIMIT 1");
+$rr->bind_param('ii', $registration_id, $staff_id);
+$rr->execute();
+$latest_running_response = biomech_stmt_fetch_assoc($rr) ?: null;
+$rr->close();
+$dr = biomech_prepare_or_fail($conn, $debug_mode, "SELECT id, recipient_email, token, status, sent_at, submitted_at, invalidated_at FROM biomech_runner_assessments WHERE registration_id = ? AND specialist_id = ? AND form_type = 'demographic' AND submitted_at IS NOT NULL AND status IN ('Submitted', 'Invalidated') ORDER BY submitted_at DESC, id DESC LIMIT 1");
+$dr->bind_param('ii', $registration_id, $staff_id);
+$dr->execute();
+$latest_demographic_response = biomech_stmt_fetch_assoc($dr) ?: null;
+$dr->close();
 $can_send_running_form = $can_resend_assessment_form || empty($sent_form_types['running']);
 $can_send_demographic_form = $can_resend_assessment_form || empty($sent_form_types['demographic']);
 $has_sendable_assessment_form = $can_send_running_form || $can_send_demographic_form;
@@ -1010,16 +1195,14 @@ $has_sendable_assessment_form = $can_send_running_form || $can_send_demographic_
 $external_upload_tests = biomech_external_upload_tests();
 $demographic_fields = biomech_demographic_fields();
 $demographic_saved = [];
-$dg = $conn->prepare("SELECT parameter_key, value FROM biomech_demographic_data WHERE case_id = ? AND athlete_id = ? AND specialist_id = ?");
-if ($dg) {
-    $dg->bind_param("iii", $case_id, $registration_id, $staff_id);
-    $dg->execute();
-    $dgr = $dg->get_result();
-    while ($dgr && ($row = $dgr->fetch_assoc())) {
-        $demographic_saved[(string)$row['parameter_key']] = (string)($row['value'] ?? '');
-    }
-    $dg->close();
+$dg = biomech_prepare_or_fail($conn, $debug_mode, "SELECT parameter_key, value FROM biomech_demographic_data WHERE case_id = ? AND athlete_id = ? AND specialist_id = ?");
+$dg->bind_param("iii", $case_id, $registration_id, $staff_id);
+$dg->execute();
+$rows = biomech_stmt_fetch_all($dg);
+foreach ($rows as $row) {
+    $demographic_saved[(string)($row['parameter_key'] ?? '')] = (string)($row['value'] ?? '');
 }
+$dg->close();
 $demographic_defaults = [
     'name' => (string)($ath['full_name'] ?? ''),
     'dob' => (string)($ath['dob'] ?? ''),
@@ -1032,16 +1215,14 @@ $demographic_defaults = [
     'date_of_assessment' => date('Y-m-d'),
 ];
 $external_uploads = [];
-$eu = $conn->prepare("SELECT id, test_name, file_path, file_reference, original_file_name, source_type, uploaded_at FROM biomech_external_uploads WHERE assessment_id = ? ORDER BY uploaded_at DESC, id DESC");
-if ($eu) {
-    $eu->bind_param("i", $case_id);
-    $eu->execute();
-    $eur = $eu->get_result();
-    while ($eur && ($row = $eur->fetch_assoc())) {
-        $external_uploads[] = $row;
-    }
-    $eu->close();
+$eu = biomech_prepare_or_fail($conn, $debug_mode, "SELECT id, test_name, file_path, file_reference, original_file_name, source_type, uploaded_at FROM biomech_external_uploads WHERE assessment_id = ? ORDER BY uploaded_at DESC, id DESC");
+$eu->bind_param("i", $case_id);
+$eu->execute();
+$rows = biomech_stmt_fetch_all($eu);
+foreach ($rows as $row) {
+    $external_uploads[] = $row;
 }
+$eu->close();
 
 $conn->close();
 

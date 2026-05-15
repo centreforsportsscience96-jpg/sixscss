@@ -82,26 +82,32 @@ if (!$physio_mapped) {
 if ($appointment_id <= 0) {
     $appointment_id = dept_session_find_appointment_id($conn, $athlete_id, $staff_id, '', '', $requested_department_id);
 }
-[$session_department_id, $session_department_name] = dept_session_resolve_department($conn, $athlete_id, $staff_id, $appointment_id, '', $requested_department_id);
-if ($session_department_id > 0 && !dept_session_kind_matches_name('physio', $session_department_name)) {
+// Session-based: do not require current registrations allotment.
+$ok_session = false;
+$session_department_id = 0;
+$session_department_name = '';
+if ($appointment_id > 0) {
+    [$ok_session, $session_department_id, $session_department_name] = dept_session_authorize_appointment_kind($conn, $appointment_id, $staff_id, 'physio');
+}
+if (!$ok_session) {
+    $ath_tmp = null;
+    $cand = $conn->prepare("SELECT appointment_date, appointment_time FROM registrations WHERE id = ? LIMIT 1");
+    if ($cand) {
+        $cand->bind_param('i', $athlete_id);
+        $cand->execute();
+        $ath_tmp = $cand->get_result()->fetch_assoc() ?: null;
+        $cand->close();
+    }
+    $d = trim((string)($ath_tmp['appointment_date'] ?? ''));
+    $t = trim((string)($ath_tmp['appointment_time'] ?? ''));
+    if ($d !== '' && $t !== '') {
+        [$ok_session, $session_department_id, $session_department_name] = dept_session_authorize_allocation_kind($conn, $athlete_id, $staff_id, $d, $t, 'physio');
+    }
+}
+if (!$ok_session) {
     $conn->close();
     echo json_encode(['success' => false, 'message' => 'This active session is not assigned under Physiotherapy.']);
     exit;
-}
-
-if ($athlete_id > 0 && $staff_id > 0) {
-    $rq = $conn->prepare("SELECT id FROM registrations WHERE id = ? AND allotted_staff_id = ? AND COALESCE(appointment_status,'') IN ('Allotted','Extended') LIMIT 1");
-    if ($rq) {
-        $rq->bind_param("ii", $athlete_id, $staff_id);
-        $rq->execute();
-        $reg = $rq->get_result()->fetch_assoc();
-        $rq->close();
-        if (!$reg) {
-            $conn->close();
-            echo json_encode(['success' => false, 'message' => 'This athlete is not in your active allotted list.']);
-            exit;
-        }
-    }
 }
 
 // Fetch latest saved report for this case (any status) that has at least some content.

@@ -174,17 +174,10 @@ if (!$report || (int)$report['specialist_id'] !== $staff_id) {
 $report_department_id = (int) ($report['department_id'] ?? 0);
 $report_department_name = '';
 if ($report_department_id > 0) {
-    $dpt = $conn->prepare("SELECT name FROM departments WHERE id = ? LIMIT 1");
-    if ($dpt) {
-        $dpt->bind_param('i', $report_department_id);
-        $dpt->execute();
-        $drow = $dpt->get_result()->fetch_assoc();
-        $dpt->close();
-        $report_department_name = trim((string) ($drow['name'] ?? ''));
-    }
+    $report_department_name = dept_session_department_name_by_id($conn, $report_department_id);
 }
-if ($report_department_name === '') {
-    [, $report_department_name] = dept_session_resolve_department($conn, (int) ($report['athlete_id'] ?? 0), $staff_id, (int) ($report['appointment_id'] ?? 0));
+if ($report_department_name === '' && (int)($report['appointment_id'] ?? 0) > 0) {
+    [, $report_department_name] = dept_session_appointment_department($conn, (int)($report['appointment_id'] ?? 0));
 }
 if ($report_department_name !== '' && !dept_session_kind_matches_name('physio', $report_department_name)) {
     $conn->close();
