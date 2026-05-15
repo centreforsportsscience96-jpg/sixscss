@@ -348,7 +348,9 @@ if ($use_session_allocations) {
                 continue;
             }
             if (preg_match('/^(\d{4}-\d{2}-\d{2})[T ](\d{1,2}:\d{2})/', (string) $start, $m)) {
-                $allotted_seen_keys[$rid . '|' . $m[1] . '|' . substr($m[2], 0, 5)] = true;
+                $time = $m[2];
+                if (preg_match('/^\d:/', $time)) $time = '0' . $time;
+                $allotted_seen_keys[$rid . '|' . $m[1] . '|' . substr($time, 0, 5)] = true;
             }
         }
 
@@ -733,7 +735,10 @@ if ($tbl_ar && $tbl_ar->num_rows > 0) {
             $rid = (int) ($ev['extendedProps']['registrationId'] ?? 0);
             $start = (string) ($ev['start'] ?? '');
             if ($rid > 0 && $start !== '') {
-                $key = $rid . '|' . substr($start, 0, 10) . '|' . substr($start, 11, 5);
+                $date = substr($start, 0, 10);
+                $time = substr($start, 11, 5);
+                if (preg_match('/^\d:/', $time)) $time = '0' . $time;
+                $key = $rid . '|' . $date . '|' . $time;
                 $seen_session_keys[$key] = true;
             }
         }
@@ -746,7 +751,9 @@ if ($tbl_ar && $tbl_ar->num_rows > 0) {
             $start = $date . 'T' . $start_time;
             $end = $date . 'T' . $end_time;
 
-            $dedupe_key = (int)$row['registration_id'] . '|' . $date . '|' . substr((string)$start_time, 0, 5);
+            $t_start_norm = $start_time;
+            if (preg_match('/^\d:/', $t_start_norm)) $t_start_norm = '0' . $t_start_norm;
+            $dedupe_key = (int)$row['registration_id'] . '|' . $date . '|' . substr((string)$t_start_norm, 0, 5);
             if (isset($seen_session_keys[$dedupe_key])) {
                 continue;
             }
