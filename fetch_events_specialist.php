@@ -59,7 +59,7 @@ if ($has_hod) $user_cols .= ", is_hod";
 if ($has_dept) $user_cols .= ", department_id";
 $has_staff_col = $conn->query("SHOW COLUMNS FROM users LIKE 'staff_id'")->num_rows > 0;
 if ($has_staff_col) $user_cols .= ", staff_id";
-$stmt_u = $conn->prepare("SELECT " . $user_cols . " FROM users WHERE id = ? AND role IN ('Specialist', 'Centre Head')");
+$stmt_u = $conn->prepare("SELECT " . $user_cols . " FROM users WHERE id = ? AND role IN ('Specialist', 'Centre Head', 'Department Head')");
 if ($stmt_u) {
     $stmt_u->bind_param("i", $user_id);
     $stmt_u->execute();
@@ -564,9 +564,19 @@ if ($tbl_ar && $tbl_ar->num_rows > 0) {
     $ar_types = '';
 
     if ($is_hod && $hod_department_id > 0) {
-        $ar_where[] = "ar.department_id = ?";
-        $ar_params[] = $hod_department_id;
-        $ar_types .= 'i';
+        if (!empty($staff_ids)) {
+            $staff_placeholders = implode(',', array_fill(0, count($staff_ids), '?'));
+            $ar_where[] = "(ar.department_id = ? OR ar.assigned_staff_id IN ($staff_placeholders))";
+            $ar_params[] = $hod_department_id;
+            foreach ($staff_ids as $sid) {
+                $ar_params[] = (int)$sid;
+            }
+            $ar_types .= 'i' . str_repeat('i', count($staff_ids));
+        } else {
+            $ar_where[] = "ar.department_id = ?";
+            $ar_params[] = $hod_department_id;
+            $ar_types .= 'i';
+        }
     } elseif ($staff_id !== null) {
         // For specialists: show appointment requests for their primary assignment OR any departments they're mapped to
         $mapped_depts = [];
