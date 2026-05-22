@@ -148,6 +148,7 @@ function it_nav_tab(string $label, string $tab_id, bool $is_active, string $icon
 
         <p class="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] px-4 mt-6 mb-2">Scheduling</p>
         <?php it_nav_link('Scheduler', 'central_scheduler.php', $it_nav_active === 'calendar', '📅'); ?>
+        <?php it_nav_link('Cancel appointments', 'it_cancel_appointments.php', $it_nav_active === 'cancel_appointments', '❌'); ?>
 
         <p class="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] px-4 mt-6 mb-2">Registries</p>
         <?php it_nav_link('Onboard', 'it_athlete_visitors.php', $it_nav_active === 'athlete_visitors', '🏃'); ?>

@@ -64,22 +64,6 @@ foreach ($completed_bills_all as $b) {
     $key = strtolower(trim($b['full_name'] ?? '')) . '|' . trim($b['phone'] ?? '');
     if (!isset($athlete_history[$key])) {
         $athlete_history[$key] = [];
-        // The first one we encounter (per key) is the latest one due to ODER BY reg_date DESC
-        $b['payment_count'] = 0;
-        $completed_bills[] = &$athlete_history[$key . '_latest']; 
-        $athlete_history[$key . '_latest'] = $b;
-    }
-    $athlete_history[$key . '_latest']['payment_count']++;
-    $athlete_history[$key][] = $b;
-}
-unset($athlete_history); // cleanup ref
-// Re-assign because I used references in a slightly complex way, let's simplify.
-$completed_bills = [];
-$athlete_history = [];
-foreach ($completed_bills_all as $b) {
-    $key = strtolower(trim($b['full_name'] ?? '')) . '|' . trim($b['phone'] ?? '');
-    if (!isset($athlete_history[$key])) {
-        $athlete_history[$key] = [];
         $b['payment_count'] = 0;
         $completed_bills[$key] = $b;
     }
@@ -434,12 +418,12 @@ function fmtMoney($n) {
                                     $mode = trim($b['payment_mode'] ?? '') ?: '—';
                                     $date = !empty($b['reg_date']) ? date('M j, Y', strtotime($b['reg_date'])) : '—';
                                     $rid = (int)($b['id'] ?? 0);
-                                    echo "<tr class='bill-row completed-row border-b border-white/50 hover:bg-slate-50' data-bill-category=\"" . htmlspecialchars($filter_cat) . "\">";
-                                    $history_key = htmlspecialchars(strtolower(trim($b['full_name'] ?? '')) . '|' . trim($b['phone'] ?? ''));
+                                    $history_key = htmlspecialchars(strtolower(trim($b['full_name'] ?? '')) . '|' . trim($b['phone'] ?? ''), ENT_QUOTES, 'UTF-8');
                                     $p_count = (int)($b['payment_count'] ?? 1);
-                                    $session_badge = ($p_count > 1) ? " <span class='text-[10px] align-middle bg-blue-50 text-blue-600 px-1.5 py-0.5 rounded-full border border-blue-100 ml-1 font-bold'>$p_count sessions</span>" : "";
+                                    $session_badge = ($p_count > 1) ? " <span class='text-[10px] align-middle bg-blue-50 text-blue-600 px-1.5 py-0.5 rounded-full border border-blue-100 ml-1 font-bold'>$p_count payments</span>" : "";
+                                    echo "<tr class='bill-row completed-row completed-row-clickable border-b border-white/50 hover:bg-slate-50 cursor-pointer' data-bill-category=\"" . htmlspecialchars($filter_cat) . "\" data-history-key=\"$history_key\">";
                                     echo "<td class='py-3 pr-4 font-medium text-[#0a192f]'>";
-                                    echo "<span class='view-history-btn cursor-pointer hover:underline text-blue-700 decoration-blue-400' data-history-key=\"$history_key\" title='View payment history'>" . htmlspecialchars($b['full_name'] ?? '') . $session_badge . "</span>";
+                                    echo "<span class='view-history-btn text-blue-700 hover:underline decoration-blue-400' data-history-key=\"$history_key\" title='View all completed payments'>" . htmlspecialchars($b['full_name'] ?? '') . $session_badge . "</span>";
                                     echo "</td>";
                                     echo "<td class='py-3 pr-4 text-[#0a192f]'>" . htmlspecialchars($cat_display) . "</td>";
                                     echo "<td class='py-3 pr-4 text-green-400 font-medium'>" . $amt . "</td>";
@@ -448,13 +432,19 @@ function fmtMoney($n) {
                                     $is_generated = (int)($b['is_invoice_generated'] ?? 0) === 1;
                                     $is_mail_sent = (int)($b['is_mail_sent'] ?? 0) === 1;
                                     $invoice_id = (string)($b['generated_invoice_id'] ?? '');
+                                    echo "<td class='py-3'><div class='flex flex-wrap items-center gap-2 billing-row-actions'>";
+                                    echo "<button type='button' class='billing-another-pay-btn px-3 py-1.5 bg-green-600 hover:bg-green-500 text-white text-sm rounded-lg border border-green-600 transition font-medium' data-reg-id='" . $rid . "' data-name=\"" . htmlspecialchars($b['full_name'] ?? '', ENT_QUOTES) . "\" data-category=\"" . htmlspecialchars($cat, ENT_QUOTES) . "\" title='Record another payment for this person'>Another payment</button>";
                                     if (!$is_generated) {
-                                        echo "<td class='py-3'><button type='button' class='billing-invoice-btn px-3 py-1.5 bg-amber-600 hover:bg-amber-500 text-white text-sm rounded-lg border border-amber-600 transition' data-reg-id='" . $rid . "' data-name=\"" . htmlspecialchars($b['full_name'] ?? '', ENT_QUOTES) . "\" data-amount=\"" . htmlspecialchars($amount_raw, ENT_QUOTES) . "\" data-payment-mode=\"" . htmlspecialchars($mode, ENT_QUOTES) . "\" data-category=\"" . htmlspecialchars($cat, ENT_QUOTES) . "\" data-address=\"" . htmlspecialchars($b['address'] ?? '', ENT_QUOTES) . "\" data-city=\"" . htmlspecialchars($b['city'] ?? '', ENT_QUOTES) . "\" data-state=\"" . htmlspecialchars($b['state'] ?? '', ENT_QUOTES) . "\" data-postal=\"" . htmlspecialchars($b['postal_code'] ?? '', ENT_QUOTES) . "\">Invoice</button></td>";
+                                        echo "<button type='button' class='billing-invoice-btn px-3 py-1.5 bg-amber-600 hover:bg-amber-500 text-white text-sm rounded-lg border border-amber-600 transition' data-reg-id='" . $rid . "' data-name=\"" . htmlspecialchars($b['full_name'] ?? '', ENT_QUOTES) . "\" data-amount=\"" . htmlspecialchars($amount_raw, ENT_QUOTES) . "\" data-payment-mode=\"" . htmlspecialchars($mode, ENT_QUOTES) . "\" data-category=\"" . htmlspecialchars($cat, ENT_QUOTES) . "\" data-address=\"" . htmlspecialchars($b['address'] ?? '', ENT_QUOTES) . "\" data-city=\"" . htmlspecialchars($b['city'] ?? '', ENT_QUOTES) . "\" data-state=\"" . htmlspecialchars($b['state'] ?? '', ENT_QUOTES) . "\" data-postal=\"" . htmlspecialchars($b['postal_code'] ?? '', ENT_QUOTES) . "\">Invoice</button>";
                                     } elseif ($is_mail_sent) {
-                                        echo "<td class='py-3'><div class='flex flex-wrap items-center gap-2'><span class='inline-flex items-center px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-sm font-medium'>Mail Sent</span><a href='invoice_print.php?invoice_id=" . urlencode($invoice_id) . "' target='_blank' class='px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm rounded-lg border border-slate-300 transition font-medium'>View</a></div></td>";
+                                        echo "<span class='inline-flex items-center px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-sm font-medium'>Mail Sent</span>";
+                                        echo "<a href='invoice_print.php?invoice_id=" . urlencode($invoice_id) . "' target='_blank' class='px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm rounded-lg border border-slate-300 transition font-medium'>View invoice</a>";
                                     } else {
-                                        echo "<td class='py-3'><div class='flex flex-wrap items-center gap-2'><span class='inline-flex items-center px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 border border-slate-200 text-sm font-medium'>Invoice Generated</span><button type='button' class='billing-send-mail-btn px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white text-sm rounded-lg border border-blue-600 transition' data-reg-id='" . $rid . "' data-invoice-id=\"" . htmlspecialchars($invoice_id, ENT_QUOTES) . "\">Send Mail</button><a href='invoice_print.php?invoice_id=" . urlencode($invoice_id) . "' target='_blank' class='px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm rounded-lg border border-slate-300 transition font-medium'>View</a></div></td>";
+                                        echo "<span class='inline-flex items-center px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 border border-slate-200 text-sm font-medium'>Invoice generated</span>";
+                                        echo "<button type='button' class='billing-send-mail-btn px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white text-sm rounded-lg border border-blue-600 transition' data-reg-id='" . $rid . "' data-invoice-id=\"" . htmlspecialchars($invoice_id, ENT_QUOTES) . "\">Send Mail</button>";
+                                        echo "<a href='invoice_print.php?invoice_id=" . urlencode($invoice_id) . "' target='_blank' class='px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm rounded-lg border border-slate-300 transition font-medium'>View invoice</a>";
                                     }
+                                    echo "</div></td>";
                                     echo "</tr>";
                                 }
                             }
@@ -624,7 +614,7 @@ function fmtMoney($n) {
                 <div class="px-6 py-4 border-b border-white/50 flex justify-between items-center bg-white/50">
                     <div>
                         <h3 class="text-xl font-bold text-[#0a192f]" id="historyAthleteName">Payment History</h3>
-                        <p class="text-xs text-slate-500 mt-0.5">Full history of single-session payments</p>
+                        <p class="text-xs text-slate-500 mt-0.5">All completed payments for this person. Use View invoice per row or Another payment for a new session.</p>
                     </div>
                     <button type="button" id="historyCloseBtn" class="text-slate-400 hover:text-[#0a192f] transition p-2 hover:bg-slate-100 rounded-full">
                         <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
@@ -645,8 +635,9 @@ function fmtMoney($n) {
                         </tbody>
                     </table>
                 </div>
-                <div class="px-6 py-4 bg-slate-50/50 border-t border-white/50 flex justify-end">
-                    <button type="button" id="historyCloseFooterBtn" class="bg-white hover:bg-slate-100 text-[#0a192f] px-5 py-2 rounded-xl text-sm font-semibold border border-slate-200 shadow-sm transition">Close</button>
+                <div class="px-6 py-4 bg-slate-50/50 border-t border-white/50 flex flex-wrap justify-between items-center gap-3">
+                    <button type="button" id="historyAnotherPayBtn" class="hidden px-5 py-2 rounded-xl text-sm font-semibold bg-green-600 hover:bg-green-500 text-white border border-green-600 shadow-sm transition">Another payment</button>
+                    <button type="button" id="historyCloseFooterBtn" class="bg-white hover:bg-slate-100 text-[#0a192f] px-5 py-2 rounded-xl text-sm font-semibold border border-slate-200 shadow-sm transition ml-auto">Close</button>
                 </div>
             </div>
         </div>
@@ -1538,6 +1529,10 @@ function fmtMoney($n) {
         var historyModal = document.getElementById('paymentHistoryModal');
         var historyTableBody = document.getElementById('historyTableBody');
         var historyAthleteName = document.getElementById('historyAthleteName');
+        var historyAnotherPayBtn = document.getElementById('historyAnotherPayBtn');
+        var historyActiveSourceRegId = 0;
+        var historyActiveCategory = '';
+        var historyActiveName = '';
 
         function formatDate(dstr) {
             if (!dstr) return '—';
@@ -1546,17 +1541,49 @@ function fmtMoney($n) {
             return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
         }
 
-        // Handle clicking the athlete's name or count badge (supports main table only)
-        document.addEventListener('click', function(e) {
-            var hBtn = e.target.closest('.view-history-btn');
-            if (!hBtn) return;
-            
-            e.stopPropagation();
-            var key = hBtn.getAttribute('data-history-key');
+        function startAnotherPayment(regId, name, category) {
+            var rid = parseInt(regId, 10) || 0;
+            if (!rid) return;
+            var btn = document.querySelector('.billing-another-pay-btn[data-reg-id="' + rid + '"]');
+            if (btn) {
+                btn.click();
+                return;
+            }
+            var fd = new FormData();
+            fd.append('registration_id', String(rid));
+            fetch('api_billing_another_payment.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    if (!data || !data.ok) {
+                        alert((data && data.message) ? data.message : 'Could not start another payment.');
+                        return;
+                    }
+                    openInlineBillingWindow(
+                        String(data.new_registration_id),
+                        data.full_name || name || '',
+                        data.category || category || ''
+                    );
+                })
+                .catch(function() { alert('Request failed. Please try again.'); });
+        }
+
+        function openPaymentHistory(key) {
+            if (!key) return;
             var records = historyData[key] || [];
             if (!records.length) return;
 
-            historyAthleteName.textContent = 'Payment History: ' + (records[0].full_name || 'Athlete');
+            var latest = records[0];
+            historyActiveSourceRegId = parseInt(latest.id, 10) || 0;
+            historyActiveCategory = String(latest.category || '');
+            historyActiveName = String(latest.full_name || 'Athlete');
+
+            historyAthleteName.textContent = 'Payment History: ' + historyActiveName;
+            if (historyAnotherPayBtn) {
+                historyAnotherPayBtn.classList.remove('hidden');
+                historyAnotherPayBtn.setAttribute('data-reg-id', String(historyActiveSourceRegId));
+                historyAnotherPayBtn.setAttribute('data-name', historyActiveName);
+                historyAnotherPayBtn.setAttribute('data-category', historyActiveCategory);
+            }
             historyTableBody.innerHTML = '';
 
             records.forEach(function(r) {
@@ -1583,9 +1610,9 @@ function fmtMoney($n) {
                                   'data-postal="' + escHtml(r.postal_code || '') + '"' +
                                   '>Invoice</button>';
                 } else if (isMailSent) {
-                    actionsHtml = '<div class="flex items-center justify-end gap-2"><span class="text-[10px] text-emerald-600 font-bold">SENT</span><a href="invoice_print.php?invoice_id=' + encodeURIComponent(invoiceId) + '" target="_blank" class="px-2 py-1 bg-slate-100 text-slate-700 text-xs rounded border border-slate-200 hover:bg-slate-200">View</a></div>';
+                    actionsHtml = '<div class="flex items-center justify-end gap-2"><span class="text-[10px] text-emerald-600 font-bold">SENT</span><a href="invoice_print.php?invoice_id=' + encodeURIComponent(invoiceId) + '" target="_blank" class="px-2 py-1 bg-slate-100 text-slate-700 text-xs rounded border border-slate-200 hover:bg-slate-200 font-medium">View invoice</a></div>';
                 } else {
-                    actionsHtml = '<div class="flex items-center justify-end gap-2"><button type="button" class="billing-send-mail-btn px-2 py-1 bg-blue-100 text-blue-700 text-xs rounded border border-blue-200 hover:bg-blue-200" data-reg-id="' + r.id + '" data-invoice-id="' + invoiceId + '">Mail</button><a href="invoice_print.php?invoice_id=' + encodeURIComponent(invoiceId) + '" target="_blank" class="px-2 py-1 bg-slate-100 text-slate-700 text-xs rounded border border-slate-200 hover:bg-slate-200">View</a></div>';
+                    actionsHtml = '<div class="flex items-center justify-end gap-2"><button type="button" class="billing-send-mail-btn px-2 py-1 bg-blue-100 text-blue-700 text-xs rounded border border-blue-200 hover:bg-blue-200" data-reg-id="' + r.id + '" data-invoice-id="' + invoiceId + '">Mail</button><a href="invoice_print.php?invoice_id=' + encodeURIComponent(invoiceId) + '" target="_blank" class="px-2 py-1 bg-slate-100 text-slate-700 text-xs rounded border border-slate-200 hover:bg-slate-200 font-medium">View invoice</a></div>';
                 }
 
                 tr.innerHTML = '<td class="py-3 pr-4 text-xs font-medium text-slate-700">' + formatDate(r.reg_date) + '</td>' +
@@ -1596,7 +1623,67 @@ function fmtMoney($n) {
             });
 
             historyModal.classList.remove('hidden');
+        }
+
+        document.addEventListener('click', function(e) {
+            if (e.target.closest('.billing-row-actions')) return;
+
+            var hBtn = e.target.closest('.view-history-btn');
+            if (hBtn) {
+                e.preventDefault();
+                e.stopPropagation();
+                openPaymentHistory(hBtn.getAttribute('data-history-key'));
+                return;
+            }
+
+            var row = e.target.closest('.completed-row-clickable');
+            if (row) {
+                e.preventDefault();
+                openPaymentHistory(row.getAttribute('data-history-key'));
+            }
         });
+
+        document.querySelectorAll('.billing-another-pay-btn').forEach(function(btn) {
+            btn.addEventListener('click', function(e) {
+                e.stopPropagation();
+                var self = this;
+                if (self.disabled) return;
+                self.disabled = true;
+                var rid = self.getAttribute('data-reg-id');
+                var rname = self.getAttribute('data-name') || '';
+                var rcat = self.getAttribute('data-category') || '';
+                var fd = new FormData();
+                fd.append('registration_id', rid);
+                fetch('api_billing_another_payment.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                    .then(function(r) { return r.json(); })
+                    .then(function(data) {
+                        self.disabled = false;
+                        if (!data || !data.ok) {
+                            alert((data && data.message) ? data.message : 'Could not start another payment.');
+                            return;
+                        }
+                        openInlineBillingWindow(
+                            String(data.new_registration_id),
+                            data.full_name || rname,
+                            data.category || rcat
+                        );
+                    })
+                    .catch(function() {
+                        self.disabled = false;
+                        alert('Request failed. Please try again.');
+                    });
+            });
+        });
+
+        if (historyAnotherPayBtn) {
+            historyAnotherPayBtn.addEventListener('click', function() {
+                startAnotherPayment(
+                    historyAnotherPayBtn.getAttribute('data-reg-id') || historyActiveSourceRegId,
+                    historyAnotherPayBtn.getAttribute('data-name') || historyActiveName,
+                    historyAnotherPayBtn.getAttribute('data-category') || historyActiveCategory
+                );
+            });
+        }
 
         var closeHistory = function() { historyModal.classList.add('hidden'); };
         document.getElementById('historyCloseBtn').addEventListener('click', closeHistory);

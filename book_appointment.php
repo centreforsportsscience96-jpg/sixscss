@@ -26,6 +26,7 @@ $is_express_booking = (string)($_POST['express_booking'] ?? '') === '1';
 $allow_group_double_booking = (string)($_POST['allow_group_double_booking'] ?? '') === '1';
 $group_session_id = (int)($_POST['group_session_id'] ?? 0);
 $group_name = trim((string)($_POST['group_name'] ?? ''));
+$specialist_self_book = (string)($_POST['specialist_self_book'] ?? '') === '1';
 $session_role = strtolower(trim((string)($_SESSION['role'] ?? '')));
 $can_express_bypass_package = $is_express_booking && in_array($session_role, ['frontdesk', 'front desk', 'admin', 'super admin', 'super user', 'director', 'it support', 'centre head'], true);
 if ($registration_id <= 0 || $staff_id <= 0 || $appointment_date === '' || $appointment_time === '') {
@@ -77,6 +78,66 @@ if ($billing_stmt) {
     }
 }
 $can_skip_package_requirement = $can_express_bypass_package || in_array($registration_billing_category, ['DYES', 'GETHNA', 'VIP'], true);
+
+if ($specialist_self_book) {
+    if (!rbac_user_is_specialist_equivalent($_SESSION['role'] ?? '')) {
+        $conn->close();
+        echo json_encode(['ok' => false, 'message' => 'Unauthorized']);
+        exit;
+    }
+    $cat_stmt = $conn->prepare("SELECT LOWER(TRIM(COALESCE(category,''))) AS cat FROM registrations WHERE id = ? LIMIT 1");
+    if ($cat_stmt) {
+        $cat_stmt->bind_param('i', $registration_id);
+        $cat_stmt->execute();
+        $cat_row = $cat_stmt->get_result()->fetch_assoc();
+        $cat_stmt->close();
+        if (!$cat_row) {
+            $conn->close();
+            echo json_encode(['ok' => false, 'message' => 'Registration not found']);
+            exit;
+        }
+        if ((string)($cat_row['cat'] ?? '') === 'intern') {
+            $conn->close();
+            echo json_encode(['ok' => false, 'message' => 'Intern registrations cannot be booked through this flow.']);
+            exit;
+        }
+    }
+    $booking_user_id_early = (int)($_SESSION['user_id'] ?? 0);
+    $self_staff_id = 0;
+    if ($booking_user_id_early > 0) {
+        $ss = $conn->prepare('SELECT staff_id FROM staff WHERE user_id = ? LIMIT 1');
+        if ($ss) {
+            $ss->bind_param('i', $booking_user_id_early);
+            $ss->execute();
+            $ss_row = $ss->get_result()->fetch_assoc();
+            $ss->close();
+            if ($ss_row) {
+                $self_staff_id = (int)($ss_row['staff_id'] ?? 0);
+            }
+        }
+        if ($self_staff_id <= 0) {
+            $uc = $conn->query("SHOW COLUMNS FROM users LIKE 'staff_id'");
+            if ($uc && $uc->num_rows > 0) {
+                $us = $conn->prepare("SELECT staff_id FROM users WHERE id = ? LIMIT 1");
+                if ($us) {
+                    $us->bind_param('i', $booking_user_id_early);
+                    $us->execute();
+                    $ur = $us->get_result()->fetch_assoc();
+                    $us->close();
+                    if ($ur && !empty($ur['staff_id'])) {
+                        $self_staff_id = (int)$ur['staff_id'];
+                    }
+                }
+            }
+        }
+    }
+    if ($self_staff_id <= 0 || $self_staff_id !== $staff_id) {
+        $conn->close();
+        echo json_encode(['ok' => false, 'message' => 'You can only book appointments on your own calendar.']);
+        exit;
+    }
+    $can_skip_package_requirement = true;
+}
 
 // Ensure registrations has appointment columns (session allotment only — used after counselling is done)
 foreach (['appointment_status', 'allotted_staff_id', 'appointment_date', 'appointment_time'] as $c) {

@@ -452,7 +452,8 @@ if ($user_id > 0) {
                 <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded bg-[#059669]"></span><span>Allotted</span></span>
                 <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded bg-[#7c3aed]"></span><span>Counselling</span></span>
                 <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded bg-[#4b5563]"></span><span>Completed</span></span>
-                <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded bg-[#dc2626]"></span><span>No-show</span></span>
+                <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded bg-[#dc2626]"></span><span>Cancelled</span></span>
+                <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded bg-[#991b1b]"></span><span>No-show</span></span>
             </div>
             <div id="calendar" class="flex-1 min-h-0 w-full bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden mx-1 mb-1"></div>
         </div>
@@ -1300,6 +1301,10 @@ if ($user_id > 0) {
                 var type = String(ep.type || '').toLowerCase();
                 var raw = String(ev.title || '').trim();
                 raw = raw.replace(/\s+\(\d{1,2}:\d{2}\s*(?:AM|PM)\s*-\s*\d{1,2}:\d{2}\s*(?:AM|PM)\)\s*$/i, '');
+                if (type === 'cancelled') {
+                    var pnCancel = ep.patientName ? String(ep.patientName).trim() : '';
+                    return (pnCancel || raw) + ' - Cancelled';
+                }
                 if (type === 'appointment' || type === 'appointment_request') {
                     var pn = ep.patientName ? String(ep.patientName).trim() : '';
                     var sub = '';
@@ -1403,8 +1408,9 @@ if ($user_id > 0) {
                     }
                     arg.el.setAttribute('title', tooltip);
                     var bg = '#2563eb';
-                    if (status === 'completed') bg = '#4b5563';
-                    else if (status === 'no-show') bg = '#dc2626';
+                    if (status === 'cancelled' || type === 'cancelled') bg = '#dc2626';
+                    else if (status === 'completed') bg = '#4b5563';
+                    else if (status === 'no-show') bg = '#991b1b';
                     else if (type === 'allotted') bg = '#059669';
                     else if (type === 'counselling') bg = '#7c3aed';
                     else if (type === 'scheduler_activity') bg = '#0f766e';
