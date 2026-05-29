@@ -33,6 +33,34 @@ if ($conn->connect_error) {
     exit;
 }
 
+$session_role_slots = function_exists('rbac_session_effective_role')
+    ? rbac_session_effective_role()
+    : (string)($_SESSION['role'] ?? '');
+$privileged_slot_roles = ['Super Admin', 'Admin', 'Frontdesk', 'IT Support', 'Director', 'Department Head'];
+$is_privileged_slot_role = in_array($session_role_slots, $privileged_slot_roles, true)
+    || (function_exists('rbac_user_is_admin_equivalent') && rbac_user_is_admin_equivalent($session_role_slots));
+if (function_exists('rbac_user_is_specialist_equivalent') && rbac_user_is_specialist_equivalent($session_role_slots) && !$is_privileged_slot_role) {
+    $own_staff_id = 0;
+    $uid_slots = (int)($_SESSION['user_id'] ?? 0);
+    if ($uid_slots > 0) {
+        $sg = $conn->prepare('SELECT staff_id FROM staff WHERE user_id = ? LIMIT 1');
+        if ($sg) {
+            $sg->bind_param('i', $uid_slots);
+            $sg->execute();
+            $sgr = $sg->get_result()->fetch_assoc();
+            $sg->close();
+            if ($sgr) {
+                $own_staff_id = (int)($sgr['staff_id'] ?? 0);
+            }
+        }
+    }
+    if ($own_staff_id > 0 && $staff_id !== $own_staff_id) {
+        $conn->close();
+        echo json_encode(['ok' => false, 'slots' => [], 'message' => 'You can only view your own availability.']);
+        exit;
+    }
+}
+
 require_once __DIR__ . '/includes/scheduling_calendar_availability.php';
 require_once __DIR__ . '/includes/scheduling_buffer_rules.php';
 if (scheduling_calendar_date_blocks_booking($conn, $date) !== null) {

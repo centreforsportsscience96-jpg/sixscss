@@ -307,6 +307,126 @@ $event_seen = function($registration_id, $start) use (&$event_dedupe) {
     return false;
 };
 
+$cancelled_slot_keys = [];
+$cancelled_event_rows = [];
+$scheduler_slot_key = static function (int $registration_id, string $date, string $time): string {
+    return $registration_id . '|' . $date . '|' . substr($time, 0, 5);
+};
+
+if (!empty($staff_ids)) {
+    $tbl_ar_cancel = $conn->query("SHOW TABLES LIKE 'appointment_requests'");
+    if ($tbl_ar_cancel && $tbl_ar_cancel->num_rows > 0) {
+        $ph = implode(',', array_fill(0, count($staff_ids), '?'));
+        $types = str_repeat('i', count($staff_ids));
+        $sql_cr = "SELECT ar.id, ar.registration_id, ar.requested_date, ar.slot_start_time, ar.slot_end_time, ar.assigned_staff_id,
+                          r.full_name AS patient_name, s.full_name AS specialist_name
+                   FROM appointment_requests ar
+                   INNER JOIN registrations r ON r.id = ar.registration_id
+                   LEFT JOIN staff s ON s.staff_id = ar.assigned_staff_id
+                   WHERE LOWER(TRIM(COALESCE(ar.status,''))) = 'cancelled'
+                     AND ar.assigned_staff_id IN ($ph)";
+        $st_cr = $conn->prepare($sql_cr);
+        if ($st_cr) {
+            $st_cr->bind_param($types, ...$staff_ids);
+            $st_cr->execute();
+            $res_cr = $st_cr->get_result();
+            while ($res_cr && ($crow = $res_cr->fetch_assoc())) {
+                $date = (string)$crow['requested_date'];
+                $start_time = (string)$crow['slot_start_time'];
+                $end_time = (string)$crow['slot_end_time'];
+                if (strlen($start_time) === 5) {
+                    $start_time .= ':00';
+                }
+                if (strlen($end_time) === 5) {
+                    $end_time .= ':00';
+                }
+                $sk = $scheduler_slot_key((int)$crow['registration_id'], $date, $start_time);
+                $cancelled_slot_keys[$sk] = true;
+                $start = $date . 'T' . $start_time;
+                $end = $date . 'T' . $end_time;
+                $title = ($crow['patient_name'] ?: 'Athlete') . ' - Cancelled';
+                if ($is_hod && count($staff_ids) > 1) {
+                    $title .= ' (' . ($crow['specialist_name'] ?: '') . ')';
+                }
+                $cancelled_event_rows[] = [
+                    'id' => 'req-cancelled-' . (int)$crow['id'],
+                    'title' => $title,
+                    'start' => $start,
+                    'end' => $end,
+                    'backgroundColor' => '#dc2626',
+                    'borderColor' => '#dc2626',
+                    'textColor' => '#ffffff',
+                    'extendedProps' => [
+                        'type' => 'cancelled',
+                        'requestId' => (int)$crow['id'],
+                        'registrationId' => (int)$crow['registration_id'],
+                        'staffId' => (int)$crow['assigned_staff_id'],
+                        'patientName' => $crow['patient_name'],
+                        'specialistName' => $crow['specialist_name'],
+                        'status' => 'cancelled',
+                    ],
+                ];
+            }
+            $st_cr->close();
+        }
+    }
+
+    $tbl_ap_cancel = $conn->query("SHOW TABLES LIKE 'appointments'");
+    if ($tbl_ap_cancel && $tbl_ap_cancel->num_rows > 0) {
+        $ph = implode(',', array_fill(0, count($staff_ids), '?'));
+        $types = str_repeat('i', count($staff_ids));
+        $sql_ac = "SELECT a.id, a.registration_id, a.staff_id, a.start_time, a.end_time,
+                          r.full_name AS patient_name, s.full_name AS specialist_name
+                   FROM appointments a
+                   INNER JOIN registrations r ON r.id = a.registration_id
+                   LEFT JOIN staff s ON s.staff_id = a.staff_id
+                   WHERE LOWER(TRIM(COALESCE(a.status,''))) = 'cancelled'
+                     AND a.staff_id IN ($ph)";
+        $st_ac = $conn->prepare($sql_ac);
+        if ($st_ac) {
+            $st_ac->bind_param($types, ...$staff_ids);
+            $st_ac->execute();
+            $res_ac = $st_ac->get_result();
+            while ($res_ac && ($crow = $res_ac->fetch_assoc())) {
+                $start_sql = (string)$crow['start_time'];
+                $end_sql = (string)$crow['end_time'];
+                $date = substr($start_sql, 0, 10);
+                $time = substr($start_sql, 11, 8);
+                $sk = $scheduler_slot_key((int)$crow['registration_id'], $date, $time);
+                if (isset($cancelled_slot_keys[$sk])) {
+                    continue;
+                }
+                $cancelled_slot_keys[$sk] = true;
+                $start = str_replace(' ', 'T', $start_sql);
+                $end = str_replace(' ', 'T', $end_sql);
+                $title = ($crow['patient_name'] ?: 'Athlete') . ' - Cancelled';
+                if ($is_hod && count($staff_ids) > 1) {
+                    $title .= ' (' . ($crow['specialist_name'] ?: '') . ')';
+                }
+                $cancelled_event_rows[] = [
+                    'id' => 'app-cancelled-' . (int)$crow['id'],
+                    'title' => $title,
+                    'start' => $start,
+                    'end' => $end,
+                    'backgroundColor' => '#dc2626',
+                    'borderColor' => '#dc2626',
+                    'textColor' => '#ffffff',
+                    'extendedProps' => [
+                        'type' => 'cancelled',
+                        'appointmentId' => (int)$crow['id'],
+                        'registrationId' => (int)$crow['registration_id'],
+                        'staffId' => (int)$crow['staff_id'],
+                        'patientName' => $crow['patient_name'],
+                        'specialistName' => $crow['specialist_name'],
+                        'status' => 'cancelled',
+                    ],
+                ];
+            }
+            $st_ac->close();
+        }
+    }
+}
+
 // 1) Schedule blocks: for this specialist only, or all in department if HOD
 if (!empty($staff_ids)) {
     $placeholders = implode(',', array_fill(0, count($staff_ids), '?'));
@@ -408,6 +528,10 @@ if ($tbl_appts && $tbl_appts->num_rows > 0 && (!empty($staff_ids) || ($is_hod &&
             $check_time = substr((string)$row['start_time'], 11, 5);
             $check_key = (int)$row['registration_id'] . '|' . $check_date . '|' . $check_time;
             $status_norm = strtolower(trim((string)($row['status'] ?? '')));
+
+            if (isset($cancelled_slot_keys[$check_key])) {
+                continue;
+            }
 
             if ($status_norm === 'scheduled' && (isset($assignment_truth[$check_key]) || isset($allocation_truth[$check_key]))) {
                 continue;
@@ -525,6 +649,11 @@ if ($tbl_ar && $tbl_ar->num_rows > 0) {
             
             $start = $date . 'T' . $start_time;
             $end = $date . 'T' . $end_time;
+
+            $slot_key = $scheduler_slot_key((int)$row['registration_id'], (string)$date, (string)$start_time);
+            if (isset($cancelled_slot_keys[$slot_key])) {
+                continue;
+            }
 
             if ($event_seen($row['registration_id'], $start)) {
                 continue;
@@ -648,6 +777,9 @@ if ($tbl_sa && $tbl_sa->num_rows > 0 && (!empty($staff_ids) || ($is_hod && $hod_
             // If a request exists for this slot, it remains authoritative for the assigned specialist.
             $check_time = substr($time, 0, 5);
             $check_key = (int)$row['registration_id'] . '|' . $date . '|' . $check_time;
+            if (isset($cancelled_slot_keys[$check_key])) {
+                continue;
+            }
             if (isset($assignment_truth[$check_key]) && $assignment_truth[$check_key] !== (int)$row['staff_id']) {
                 continue;
             }
@@ -700,7 +832,8 @@ if ((!empty($staff_ids) || ($is_hod && $hod_department_id > 0)) && $has_date && 
     $alloc_where = [
         "r.appointment_date IS NOT NULL",
         "r.appointment_time IS NOT NULL",
-        "LOWER(TRIM(COALESCE(r.category,''))) != 'intern'"
+        "LOWER(TRIM(COALESCE(r.category,''))) != 'intern'",
+        "LOWER(TRIM(COALESCE(r.appointment_status,''))) NOT IN ('cancelled')"
     ];
     $alloc_params = [];
     $alloc_types = '';
@@ -760,6 +893,9 @@ if ((!empty($staff_ids) || ($is_hod && $hod_department_id > 0)) && $has_date && 
                 // If a request exists for this slot, it remains authoritative for the assigned specialist.
                 $check_time = substr($time, 0, 5);
                 $check_key = (int)$row['registration_id'] . '|' . $date . '|' . $check_time;
+                if (isset($cancelled_slot_keys[$check_key])) {
+                    continue;
+                }
                 if (isset($assignment_truth[$check_key]) && $assignment_truth[$check_key] !== (int)$row['allotted_staff_id']) {
                     continue;
                 }
@@ -1088,6 +1224,11 @@ if ($tbl_ar && $tbl_ar->num_rows > 0) {
             $start = $date . 'T' . $start_time;
             $end = $date . 'T' . $end_time;
 
+            $slot_key = $scheduler_slot_key((int)$row['registration_id'], (string)$date, (string)$start_time);
+            if (isset($cancelled_slot_keys[$slot_key])) {
+                continue;
+            }
+
             if ($event_seen($row['registration_id'], $start)) {
                 continue;
             }
@@ -1117,6 +1258,10 @@ if ($tbl_ar && $tbl_ar->num_rows > 0) {
         }
         $ar_stmt->close();
     }
+}
+
+foreach ($cancelled_event_rows as $cancelled_event) {
+    $events[] = $cancelled_event;
 }
 
 echo json_encode($events);

@@ -1865,12 +1865,18 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                     <input type="hidden" id="specialistQueueAckSig"
                         value="<?php echo htmlspecialchars($specialist_today_queue_sig, ENT_QUOTES, 'UTF-8'); ?>">
                     <input type="hidden" id="specialistQueueAckCnt" value="<?php echo (int) $allotted_count; ?>">
-                    <a href="specialist_attendance.php"
-                        class="block mb-6 p-4 bg-[#005af5]/10 border border-[#005af5]/50 rounded-xl text-[#005af5] hover:bg-green-900/30 transition">
-                        <span class="font-medium">📋 My Attendance</span> — Mark start of day (In Office / Out of Office)
-                        and end of day. Athlete booking uses the schedule except on Sundays, declared holidays, or days you
-                        are on approved leave.
-                    </a>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+                        <a href="specialist_attendance.php"
+                            class="block p-4 bg-[#005af5]/10 border border-[#005af5]/50 rounded-xl text-[#005af5] hover:bg-blue-50 transition">
+                            <span class="font-medium">📋 My Attendance</span>
+                            <span class="block text-sm text-slate-600 mt-1 font-normal">Mark In Office / Out of Office and end of day.</span>
+                        </a>
+                        <a href="specialist_book_appointment.php"
+                            class="block p-4 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 hover:bg-emerald-100 transition">
+                            <span class="font-medium">📆 Book appointment</span>
+                            <span class="block text-sm text-emerald-700/90 mt-1 font-normal">Book on your calendar for any registered person (not interns), including future dates.</span>
+                        </a>
+                    </div>
                     <div class="kpi-grid grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
                         <div
                             class="kpi-card bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl flex items-center justify-between">

@@ -121,7 +121,7 @@ if ($tbl && $tbl->num_rows > 0) {
          AND a_exact.staff_id = ar.assigned_staff_id
          AND DATE(a_exact.start_time) = ar.requested_date
          AND TIME(a_exact.start_time) = TIME(ar.slot_start_time)
-         AND a_exact.status != 'Cancelled'
+         AND LOWER(TRIM(COALESCE(a_exact.status,''))) != 'cancelled'
          AND a_exact.id = (
              SELECT MAX(a2.id)
              FROM appointments a2
@@ -129,8 +129,14 @@ if ($tbl && $tbl->num_rows > 0) {
                AND a2.staff_id = ar.assigned_staff_id
                AND DATE(a2.start_time) = ar.requested_date
                AND TIME(a2.start_time) = TIME(ar.slot_start_time)
-               AND a2.status != 'Cancelled'
+               AND LOWER(TRIM(COALESCE(a2.status,''))) != 'cancelled'
          )
+        LEFT JOIN appointments a_cancelled
+          ON a_cancelled.registration_id = ar.registration_id
+         AND a_cancelled.staff_id = ar.assigned_staff_id
+         AND DATE(a_cancelled.start_time) = ar.requested_date
+         AND TIME(a_cancelled.start_time) = TIME(ar.slot_start_time)
+         AND LOWER(TRIM(COALESCE(a_cancelled.status,''))) = 'cancelled'
         LEFT JOIN departments d_appt ON d_appt.id = a_exact.department_id";
         $exactAppointmentDepartmentName = "d_appt.name";
     } else {
@@ -138,6 +144,9 @@ if ($tbl && $tbl->num_rows > 0) {
         $exactAppointmentDepartmentName = "''";
     }
 
+    $cancelledJoin = $hasAppointments
+        ? ", (a_cancelled.id IS NOT NULL) AS is_appt_cancelled"
+        : ", 0 AS is_appt_cancelled";
     $sql = "
         SELECT ar.id, ar.registration_id, ar.department_id, ar.requested_date, ar.slot_start_time, ar.slot_end_time,
                ar.status, ar.assigned_staff_id, ar.assigned_at, ar.created_at,
@@ -150,6 +159,7 @@ if ($tbl && $tbl->num_rows > 0) {
                END AS department_name,
                s.full_name AS specialist_name,
                $sessionCountExpr
+               $cancelledJoin
         FROM appointment_requests ar
         INNER JOIN registrations r ON r.id = ar.registration_id
         LEFT JOIN departments d1 ON d1.id = ar.department_id
@@ -169,7 +179,7 @@ if ($tbl && $tbl->num_rows > 0) {
     // KPI Fetching
     $today = date('Y-m-d');
     $todayCount = 0;
-    $tcRes = $db->query("SELECT COUNT(*) AS total FROM appointment_requests WHERE requested_date = '$today' AND LOWER(COALESCE(status, '')) != 'cancelled'");
+    $tcRes = $db->query("SELECT COUNT(*) AS total FROM appointment_requests WHERE requested_date = '$today' AND LOWER(TRIM(COALESCE(status, ''))) NOT IN ('cancelled','rejected')");
     if ($tcRes) {
         $todayCount = (int)$tcRes->fetch_assoc()['total'];
     }
@@ -267,8 +277,13 @@ $db->close();
                                 <?php foreach ($requests as $r): ?>
                                     <?php
                                     $st = strtolower(trim((string) ($r['status'] ?? '')));
-                                    $is_stable = in_array($st, ['assigned', 'auto_assigned', 'confirmed', 'scheduled'], true);
-                                    $rowClass = $is_stable ? 'hover:bg-slate-50/80' : 'appt-row-needs-assignment';
+                                    $is_cancelled = ($st === 'cancelled')
+                                        || ($st === 'rejected')
+                                        || !empty($r['is_appt_cancelled']);
+                                    $is_stable = !$is_cancelled && in_array($st, ['assigned', 'auto_assigned', 'confirmed', 'scheduled', 'booked'], true);
+                                    $rowClass = $is_cancelled
+                                        ? 'bg-red-50/90 hover:bg-red-50'
+                                        : ($is_stable ? 'hover:bg-slate-50/80' : 'appt-row-needs-assignment');
                                     $ss = is_string($r['slot_start_time'] ?? null) ? substr((string) $r['slot_start_time'], 0, 5) : '';
                                     $se = is_string($r['slot_end_time'] ?? null) ? substr((string) $r['slot_end_time'], 0, 5) : '';
                                     $slotLabel = $ss . ($se !== '' ? ' - ' . $se : '');
@@ -291,7 +306,9 @@ $db->close();
                                         <td class="px-4 py-3 whitespace-nowrap"><?php echo htmlspecialchars((string) ($r['requested_date'] ?? '')); ?></td>
                                         <td class="px-4 py-3 whitespace-nowrap"><?php echo htmlspecialchars($slotLabel); ?></td>
                                         <td class="px-4 py-3">
-                                            <?php if ($st === 'assigned' || $st === 'auto_assigned'): ?>
+                                            <?php if ($is_cancelled): ?>
+                                                <span class="text-red-600 font-bold">Cancelled</span>
+                                            <?php elseif ($st === 'assigned' || $st === 'auto_assigned' || $st === 'booked'): ?>
                                                 <span class="text-emerald-600 font-bold">Assigned to <?php echo htmlspecialchars((string) ($r['specialist_name'] ?? 'specialist')); ?></span>
                                             <?php else: ?>
                                                 <span class="text-orange-500 italic">Pending assignment</span>
