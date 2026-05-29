@@ -3,9 +3,6 @@
  * Render internship certificate HTML (browser preview) and email-safe HTML.
  * @param array $d keys: full_name, date_from, date_to, issued_on, coordinator_name, director_name, program_title, m_pre..m_final bool
  */
-function internship_cert_cell($ok) {
-    return $ok ? '<td style="text-align:center;font-weight:bold;color:#022041;">✓</td>' : '<td style="text-align:center;color:#94a3b8;">—</td>';
-}
 
 /**
  * SVG data-URI for a diagonal watermark; works in many clients as td background-image.
@@ -113,9 +110,6 @@ function internship_cert_render_preview_html(array $d) {
         .corner-br { bottom: 0.25in; right: 0.25in; background: linear-gradient(-45deg, var(--cert-navy) 40%, var(--cert-gold) 40%, var(--cert-gold) 45%, transparent 45%); }
         .navy-text { color: var(--cert-navy); }
         .gold-text { color: var(--cert-gold); }
-        .milestone-table { border-collapse: collapse; width: 320px; margin-top: 5px; }
-        .milestone-table th { background-color: #f8fafc; color: #1e293b; text-transform: uppercase; font-size: 0.65rem; letter-spacing: 0.12em; padding: 5px 12px; border: 1px solid #e2e8f0; }
-        .milestone-table td { border: 1px solid #e2e8f0; padding: 4px 12px; font-size: 0.75rem; color: #475569; line-height: 1.2; }
         .signature-box { display: flex; flex-direction: column; align-items: center; width: 200px; }
         .signature-line { width: 100%; height: 1.5px; background-color: var(--cert-navy); margin-bottom: 6px; }
         .institution-title-container { width: 75%; display: flex; justify-content: center; align-items: center; }
@@ -153,19 +147,6 @@ function internship_cert_render_preview_html(array $d) {
                     <p class="text-base text-gray-700"><?php echo $completion_line; ?></p>
                     <h4 class="text-xl font-bold navy-text mt-1 uppercase tracking-wider"><?php echo $pt; ?></h4>
                     <p class="text-base mt-1 italic text-gray-600"><?php echo $held_from_prefix; ?> <strong><?php echo $df; ?></strong> <?php echo $held_to_connector; ?> <strong><?php echo $dt; ?></strong></p>
-                </div>
-                <div class="mt-5">
-                    <table class="milestone-table">
-                        <thead><tr><th><?php echo $milestone_heading; ?></th><th class="text-center"><?php echo $milestone_status_heading; ?></th></tr></thead>
-                        <tbody>
-                            <tr><td><?php echo $milestone_pre_label; ?></td><?php echo internship_cert_cell(!empty($d['m_pre'])); ?></tr>
-                            <tr><td><?php echo $milestone_w1_label; ?></td><?php echo internship_cert_cell(!empty($d['m_w1'])); ?></tr>
-                            <tr><td><?php echo $milestone_w2_label; ?></td><?php echo internship_cert_cell(!empty($d['m_w2'])); ?></tr>
-                            <tr><td><?php echo $milestone_w3_label; ?></td><?php echo internship_cert_cell(!empty($d['m_w3'])); ?></tr>
-                            <tr><td><?php echo $milestone_w4_label; ?></td><?php echo internship_cert_cell(!empty($d['m_w4'])); ?></tr>
-                            <tr><td><?php echo $milestone_final_label; ?></td><?php echo internship_cert_cell(!empty($d['m_final'])); ?></tr>
-                        </tbody>
-                    </table>
                 </div>
             </div>
             <footer class="relative z-20 w-full px-12 flex justify-between items-end mb-4">
@@ -236,20 +217,6 @@ function internship_cert_render_email_html(array $d, array $opts = []) {
         ? '<p style="margin:16px 0 0;text-align:center;font-size:10px;color:#94a3b8;line-height:1.5;">© ' . $year . ' Sports Science Engine. All rights reserved.<br>This is an automated message, please do not reply directly to this email.</p>'
         : '';
 
-    $rows = [
-        [($d['milestone_pre_label'] ?? 'Pre - Evaluation'), !empty($d['m_pre'])],
-        [($d['milestone_w1_label'] ?? 'Weekly Assessment - 1'), !empty($d['m_w1'])],
-        [($d['milestone_w2_label'] ?? 'Weekly Assessment - 2'), !empty($d['m_w2'])],
-        [($d['milestone_w3_label'] ?? 'Weekly Assessment - 3'), !empty($d['m_w3'])],
-        [($d['milestone_w4_label'] ?? 'Weekly Assessment - 4'), !empty($d['m_w4'])],
-        [($d['milestone_final_label'] ?? 'Final Assessment'), !empty($d['m_final'])],
-    ];
-    $tb = '';
-    foreach ($rows as $r) {
-        $st = $r[1] ? '✓' : '—';
-        $tb .= '<tr><td style="border:1px solid #e2e8f0;padding:6px 12px;font-size:12px;line-height:1.35;color:#475569;font-family:Georgia,\'Times New Roman\',serif;">' . htmlspecialchars($r[0]) . '</td>'
-            . '<td style="border:1px solid #e2e8f0;padding:6px 10px;text-align:center;font-weight:bold;font-size:12px;color:#022041;font-family:Georgia,\'Times New Roman\',serif;">' . $st . '</td></tr>';
-    }
 
     // Landscape letter proportion (~11in × 8.5in), navy + gold double frame, SVG watermark (bg) + visible fallback for strict clients
     $content_td = 'padding:0;background-color:#ffffff;'
@@ -280,13 +247,6 @@ function internship_cert_render_email_html(array $d, array $opts = []) {
         . '<p style="margin:20px 0 0;text-align:center;font-size:15px;color:#334155;line-height:1.5;">' . $completion_line . '</p>'
         . '<p style="margin:8px 0 0;text-align:center;font-size:17px;font-weight:700;color:#022041;text-transform:uppercase;letter-spacing:0.06em;line-height:1.3;">' . $pt . '</p>'
         . '<p style="margin:8px 0 0;text-align:center;font-size:15px;color:#475569;font-style:italic;line-height:1.5;">' . $held_from_prefix . ' <strong style="color:#022041;">' . $df . '</strong> ' . $held_to_connector . ' <strong style="color:#022041;">' . $dt . '</strong></p>'
-        . '</td></tr>'
-        . '<tr><td style="padding:0 36px 24px;font-family:Georgia,\'Times New Roman\',serif;">'
-        . '<table cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;width:320px;max-width:100%;margin:0 auto;">'
-        . '<tr><th style="background-color:#f8fafc;border:1px solid #e2e8f0;padding:6px 10px;font-size:9px;font-weight:700;color:#1e293b;text-transform:uppercase;letter-spacing:0.1em;text-align:left;font-family:Georgia,\'Times New Roman\',serif;">' . $milestone_heading . '</th>'
-        . '<th style="background-color:#f8fafc;border:1px solid #e2e8f0;padding:6px 10px;font-size:9px;font-weight:700;color:#1e293b;text-transform:uppercase;letter-spacing:0.1em;text-align:center;font-family:Georgia,\'Times New Roman\',serif;">' . $milestone_status_heading . '</th></tr>'
-        . $tb
-        . '</table>'
         . '</td></tr>'
         . '<tr><td style="padding:8px 28px 28px;font-family:Georgia,\'Times New Roman\',serif;">'
         . '<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;border-collapse:collapse;">'

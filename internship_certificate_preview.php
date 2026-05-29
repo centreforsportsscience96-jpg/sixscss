@@ -135,7 +135,7 @@ $d = $data;
                 </select>
             </label>
         </div>
-        <div class="mt-4 flex flex-wrap gap-4 text-sm">
+        <div class="hidden mt-4 flex flex-wrap gap-4 text-sm">
             <label class="flex items-center gap-2"><input type="checkbox" id="m_pre" class="rounded" <?php echo !empty($d['m_pre']) ? 'checked' : ''; ?>> Pre-Evaluation</label>
             <label class="flex items-center gap-2"><input type="checkbox" id="m_w1" class="rounded" <?php echo !empty($d['m_w1']) ? 'checked' : ''; ?>> Weekly 1</label>
             <label class="flex items-center gap-2"><input type="checkbox" id="m_w2" class="rounded" <?php echo !empty($d['m_w2']) ? 'checked' : ''; ?>> Weekly 2</label>

@@ -276,9 +276,9 @@ if ($is_hod && $hod_department_id > 0) {
     $staff_ids = [$staff_id];
 }
 
-// HOD only: narrow calendar to one department specialist (must belong to same department list).
-if ($is_hod && $filter_staff_request > 0 && !empty($staff_ids)) {
-    if (in_array($filter_staff_request, $staff_ids, true)) {
+// HOD only: narrow calendar to the specialist chosen in the filter dropdown.
+if ($is_hod && $filter_staff_request > 0) {
+    if (empty($staff_ids) || in_array($filter_staff_request, $staff_ids, true)) {
         $staff_ids = [$filter_staff_request];
     }
 }
@@ -460,9 +460,18 @@ if ($tbl_ar && $tbl_ar->num_rows > 0) {
     $ar_types = '';
 
     if ($is_hod && $hod_department_id > 0) {
-        $ar_where[] = "ar.department_id = ?";
-        $ar_params[] = $hod_department_id;
-        $ar_types .= 'i';
+        if ($filter_staff_request > 0 && !empty($staff_ids)) {
+            $staff_placeholders = implode(',', array_fill(0, count($staff_ids), '?'));
+            $ar_where[] = "ar.assigned_staff_id IN ($staff_placeholders)";
+            foreach ($staff_ids as $sid) {
+                $ar_params[] = (int)$sid;
+                $ar_types .= 'i';
+            }
+        } else {
+            $ar_where[] = "ar.department_id = ?";
+            $ar_params[] = $hod_department_id;
+            $ar_types .= 'i';
+        }
     } elseif ($staff_id !== null) {
         // For specialists: show appointment requests for their primary assignment OR any departments they're mapped to
         $mapped_depts = [];
@@ -1005,7 +1014,14 @@ if ($tbl_ar && $tbl_ar->num_rows > 0) {
     $ar_types = '';
 
     if ($is_hod && $hod_department_id > 0) {
-        if (!empty($staff_ids)) {
+        if ($filter_staff_request > 0 && !empty($staff_ids)) {
+            $staff_placeholders = implode(',', array_fill(0, count($staff_ids), '?'));
+            $ar_where[] = "ar.assigned_staff_id IN ($staff_placeholders)";
+            foreach ($staff_ids as $sid) {
+                $ar_params[] = (int)$sid;
+                $ar_types .= 'i';
+            }
+        } elseif (!empty($staff_ids)) {
             $staff_placeholders = implode(',', array_fill(0, count($staff_ids), '?'));
             $ar_where[] = "(ar.department_id = ? OR ar.assigned_staff_id IN ($staff_placeholders))";
             $ar_params[] = $hod_department_id;
