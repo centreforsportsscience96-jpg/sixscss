@@ -585,6 +585,110 @@ if (!function_exists('leave_policy_ensure_quota_table')) {
         if (!$cmplCol || $cmplCol->num_rows === 0) {
             $conn->query("ALTER TABLE consultant_leave_quotas ADD COLUMN cmpl_balance DECIMAL(5,2) NOT NULL DEFAULT 0.00 AFTER rh_balance");
         }
+        $cmplExpCol = $conn->query("SHOW COLUMNS FROM consultant_leave_quotas LIKE 'cmpl_balance_expires_at'");
+        if (!$cmplExpCol || $cmplExpCol->num_rows === 0) {
+            $conn->query("ALTER TABLE consultant_leave_quotas ADD COLUMN cmpl_balance_expires_at DATETIME NULL DEFAULT NULL AFTER cmpl_balance");
+        }
+    }
+}
+
+if (!function_exists('leave_policy_cmpl_is_expired')) {
+    function leave_policy_cmpl_is_expired(?string $expiresAt): bool
+    {
+        $expiresAt = trim((string)($expiresAt ?? ''));
+        if ($expiresAt === '') {
+            return false;
+        }
+        $ts = strtotime($expiresAt);
+
+        return $ts !== false && $ts <= time();
+    }
+}
+
+if (!function_exists('leave_policy_cmpl_effective_balance')) {
+    /**
+     * Complimentary balance available to apply (0 if expired). Optionally clears expired allocation in DB.
+     */
+    function leave_policy_cmpl_effective_balance(mysqli $conn, int $userId, bool $clearWhenExpired = true): float
+    {
+        if ($userId <= 0 || !$conn || $conn->connect_error) {
+            return 0.0;
+        }
+        leave_policy_ensure_quota_table($conn);
+        $st = $conn->prepare(
+            'SELECT COALESCE(cmpl_balance, 0) AS bal, cmpl_balance_expires_at
+             FROM consultant_leave_quotas WHERE user_id = ? LIMIT 1'
+        );
+        if (!$st) {
+            return 0.0;
+        }
+        $st->bind_param('i', $userId);
+        $st->execute();
+        $row = $st->get_result()->fetch_assoc();
+        $st->close();
+        if (!$row) {
+            return 0.0;
+        }
+        $bal = (float)($row['bal'] ?? 0);
+        if ($bal <= 0) {
+            return 0.0;
+        }
+        $expiresAt = (string)($row['cmpl_balance_expires_at'] ?? '');
+        if ($expiresAt !== '' && leave_policy_cmpl_is_expired($expiresAt)) {
+            if ($clearWhenExpired) {
+                $clr = $conn->prepare(
+                    'UPDATE consultant_leave_quotas SET cmpl_balance = 0, cmpl_balance_expires_at = NULL WHERE user_id = ?'
+                );
+                if ($clr) {
+                    $clr->bind_param('i', $userId);
+                    $clr->execute();
+                    $clr->close();
+                }
+            }
+
+            return 0.0;
+        }
+
+        return $bal;
+    }
+}
+
+if (!function_exists('leave_policy_cmpl_set_allocation')) {
+    /** Set complimentary days; expiry is one calendar month from allocation when balance > 0. */
+    function leave_policy_cmpl_set_allocation(mysqli $conn, int $userId, float $balance): bool
+    {
+        if ($userId <= 0 || !$conn || $conn->connect_error) {
+            return false;
+        }
+        leave_policy_ensure_quota_table($conn);
+        $conn->query("INSERT IGNORE INTO consultant_leave_quotas (user_id, cmpl_balance) VALUES ($userId, 0)");
+
+        if ($balance <= 0) {
+            $st = $conn->prepare(
+                'UPDATE consultant_leave_quotas SET cmpl_balance = 0, cmpl_balance_expires_at = NULL WHERE user_id = ?'
+            );
+            if (!$st) {
+                return false;
+            }
+            $st->bind_param('i', $userId);
+            $ok = $st->execute();
+            $st->close();
+
+            return $ok;
+        }
+
+        $expiresAt = date('Y-m-d H:i:s', strtotime('+1 month'));
+        $st = $conn->prepare(
+            'UPDATE consultant_leave_quotas SET cmpl_balance = ?, cmpl_balance_expires_at = ? WHERE user_id = ?'
+        );
+        if (!$st) {
+            return false;
+        }
+        $st->bind_param('dsi', $balance, $expiresAt, $userId);
+        $ok = $st->execute();
+        $st->close();
+
+        return $ok;
     }
 }
 

@@ -21,6 +21,7 @@ $el_balance = 12.00;
 $rh_balance = 2.00;
 $sl_balance = 8.00;
 $cmpl_balance = 0.00;
+$cmpl_expires_at = '';
 $leave_policy = [
     'policy_heading' => 'CSSB Consultant Leave Policy',
     'policy_description' => 'Annual entitlement is 12 days, earned gradually at 1 day for every 20 working days. SL 8 days/year (medical certificate mandatory); otherwise UPL.',
@@ -262,12 +263,13 @@ if (!$conn_leave_ui->connect_error) {
     }
     // Fetch balances
     if ($current_user_id > 0) {
-        $q_bal = $conn_leave_ui->query("SELECT el_balance, rh_balance, sl_balance, COALESCE(cmpl_balance, 0) AS cmpl_balance FROM consultant_leave_quotas WHERE user_id = $current_user_id LIMIT 1");
+        $q_bal = $conn_leave_ui->query("SELECT el_balance, rh_balance, sl_balance, COALESCE(cmpl_balance, 0) AS cmpl_balance, cmpl_balance_expires_at FROM consultant_leave_quotas WHERE user_id = $current_user_id LIMIT 1");
         if ($q_bal && ($r_bal = $q_bal->fetch_assoc())) {
             $el_balance = (float)$r_bal['el_balance'];
             $rh_balance = isset($r_bal['rh_balance']) ? (float)$r_bal['rh_balance'] : 2.00;
             $sl_balance = (float)$r_bal['sl_balance'];
-            $cmpl_balance = (float)($r_bal['cmpl_balance'] ?? 0);
+            $cmpl_balance = leave_policy_cmpl_effective_balance($conn_leave_ui, $current_user_id, true);
+            $cmpl_expires_at = trim((string)($r_bal['cmpl_balance_expires_at'] ?? ''));
         } else {
             $conn_leave_ui->query("INSERT IGNORE INTO consultant_leave_quotas (user_id) VALUES ($current_user_id)");
         }
@@ -345,8 +347,10 @@ $unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without
                 <div class="p-4 rounded-2xl <?php echo $is_slate ? 'bg-slate-700/50' : 'bg-violet-50/50'; ?> border <?php echo $is_slate ? 'border-slate-600' : 'border-violet-100'; ?> col-span-2">
                     <p class="text-[0.55rem] font-black uppercase tracking-widest <?php echo $is_slate ? 'text-slate-400' : 'text-violet-600'; ?> mb-1">Complimentary (CMPL)</p>
                     <p class="text-2xl font-black <?php echo $is_slate ? 'text-white' : 'text-slate-800'; ?>"><?php echo number_format($cmpl_balance, 1); ?> <span class="text-[0.65rem] font-bold opacity-50">days</span></p>
-                    <?php if ($cmpl_balance <= 0): ?>
-                    <p class="text-[0.6rem] <?php echo $modal_desc; ?> mt-1">Allocated by IT Support only.</p>
+                    <?php if ($cmpl_balance > 0 && $cmpl_expires_at !== ''): ?>
+                    <p class="text-[0.6rem] <?php echo $modal_desc; ?> mt-1">Expires <?php echo htmlspecialchars(date('j M Y', strtotime($cmpl_expires_at))); ?> (1 month from allocation).</p>
+                    <?php elseif ($cmpl_balance <= 0): ?>
+                    <p class="text-[0.6rem] <?php echo $modal_desc; ?> mt-1">Allocated by IT Support only. Unused balance expires 1 month after allocation.</p>
                     <?php endif; ?>
                 </div>
             </div>

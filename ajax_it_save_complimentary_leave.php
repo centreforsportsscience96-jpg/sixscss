@@ -57,14 +57,8 @@ foreach ($rows as $row) {
         continue;
     }
 
-    $conn->query("INSERT IGNORE INTO consultant_leave_quotas (user_id, cmpl_balance) VALUES ($uid, 0)");
-    $st = $conn->prepare('UPDATE consultant_leave_quotas SET cmpl_balance = ? WHERE user_id = ?');
-    if ($st) {
-        $st->bind_param('di', $bal, $uid);
-        if ($st->execute()) {
-            $updated++;
-        }
-        $st->close();
+    if (leave_policy_cmpl_set_allocation($conn, $uid, $bal)) {
+        $updated++;
     }
 }
 $conn->close();

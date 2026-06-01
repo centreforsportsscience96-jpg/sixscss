@@ -17,7 +17,8 @@ $sql = "SELECT u.id,
                COALESCE(NULLIF(TRIM(up.full_name), ''), NULLIF(TRIM(u.full_name), ''), u.username) AS display_name,
                u.role,
                COALESCE(d.name, '') AS department_name,
-               COALESCE(q.cmpl_balance, 0) AS cmpl_balance
+               COALESCE(q.cmpl_balance, 0) AS cmpl_balance,
+               q.cmpl_balance_expires_at
         FROM users u
         LEFT JOIN user_profiles up ON up.user_id = u.id
         LEFT JOIN departments d ON d.id = u.department_id
@@ -48,14 +49,14 @@ $it_nav_active = 'complimentary_leave';
     <main class="flex-1 flex flex-col min-w-0 overflow-hidden">
         <?php
         $it_header_title = 'Complimentary Leave';
-        $it_header_subtitle = 'Set complimentary leave days for specialists and IT Support staff. They can apply only when balance is greater than zero.';
+        $it_header_subtitle = 'Set complimentary leave days for specialists and IT Support staff. Each allocation expires 1 month after you save it.';
         $it_header_extra = '<a href="it_attendance.php#leave-policies" class="bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 px-4 py-2 rounded-lg font-bold text-xs shadow-sm transition-all">Leave policies</a>';
         require __DIR__ . '/includes/it_header.php';
         ?>
         <div class="flex-1 overflow-y-auto p-4 md:p-8">
             <div class="bg-white/90 border border-slate-200 rounded-2xl shadow-sm overflow-hidden max-w-5xl mx-auto">
                 <div class="px-5 py-4 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3">
-                    <p class="text-sm text-slate-600">Enter days per person and click <strong>Save all</strong>. Balance is deducted when they submit complimentary leave and restored if rejected.</p>
+                    <p class="text-sm text-slate-600">Enter days per person and click <strong>Save all</strong>. Each save sets a new 1-month expiry. Unused balance is cleared after expiry. Balance is deducted when they apply and restored if rejected.</p>
                     <button type="button" id="saveAllCmpl" class="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-bold hover:bg-blue-500">Save all</button>
                 </div>
                 <p id="cmplSaveMsg" class="hidden px-5 py-2 text-sm font-semibold"></p>
@@ -67,10 +68,16 @@ $it_nav_active = 'complimentary_leave';
                                 <th class="px-4 py-3">Role</th>
                                 <th class="px-4 py-3">Department</th>
                                 <th class="px-4 py-3 w-40">Complimentary days</th>
+                                <th class="px-4 py-3">Expires</th>
                             </tr>
                         </thead>
                         <tbody>
                             <?php foreach ($specialists as $sp): ?>
+                            <?php
+                            $spBal = (float)($sp['cmpl_balance'] ?? 0);
+                            $spExp = trim((string)($sp['cmpl_balance_expires_at'] ?? ''));
+                            $spExpired = $spBal > 0 && $spExp !== '' && leave_policy_cmpl_is_expired($spExp);
+                            ?>
                             <tr class="border-b border-slate-100 hover:bg-slate-50/80">
                                 <td class="px-4 py-2 font-semibold"><?php echo htmlspecialchars((string)($sp['display_name'] ?? '')); ?></td>
                                 <td class="px-4 py-2 text-slate-600"><?php echo htmlspecialchars((string)($sp['role'] ?? '')); ?></td>
@@ -79,12 +86,23 @@ $it_nav_active = 'complimentary_leave';
                                     <input type="number" min="0" max="99" step="0.5"
                                            class="cmpl-input w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-none"
                                            data-user-id="<?php echo (int)($sp['id'] ?? 0); ?>"
-                                           value="<?php echo htmlspecialchars(rtrim(rtrim(number_format((float)($sp['cmpl_balance'] ?? 0), 2, '.', ''), '0'), '.')); ?>">
+                                           value="<?php echo htmlspecialchars(rtrim(rtrim(number_format($spBal, 2, '.', ''), '0'), '.')); ?>">
+                                </td>
+                                <td class="px-4 py-2 text-sm <?php echo $spExpired ? 'text-rose-600 font-semibold' : 'text-slate-600'; ?>">
+                                    <?php if ($spBal <= 0): ?>
+                                        —
+                                    <?php elseif ($spExp === ''): ?>
+                                        On next save (+1 month)
+                                    <?php elseif ($spExpired): ?>
+                                        Expired <?php echo htmlspecialchars(date('j M Y, g:i A', strtotime($spExp))); ?>
+                                    <?php else: ?>
+                                        <?php echo htmlspecialchars(date('j M Y, g:i A', strtotime($spExp))); ?>
+                                    <?php endif; ?>
                                 </td>
                             </tr>
                             <?php endforeach; ?>
                             <?php if (empty($specialists)): ?>
-                            <tr><td colspan="4" class="px-4 py-10 text-center text-slate-500">No staff found.</td></tr>
+                            <tr><td colspan="5" class="px-4 py-10 text-center text-slate-500">No staff found.</td></tr>
                             <?php endif; ?>
                         </tbody>
                     </table>

@@ -56,10 +56,9 @@ if (!in_array($leave_type, ['EL', 'SL', 'RH', 'UPL', 'CMPL'], true)) {
     sendJson(['ok' => false, 'message' => 'Invalid leave type. Use EL, SL, RH, UPL, or Complimentary Leave (CMPL).']);
 }
 if ($leave_type === 'CMPL') {
-    $cmplRes = $conn->query("SELECT COALESCE(cmpl_balance, 0) AS cmpl_balance FROM consultant_leave_quotas WHERE user_id = $user_id LIMIT 1");
-    $cmplBal = ($cmplRes && ($cmplRow = $cmplRes->fetch_assoc())) ? (float)($cmplRow['cmpl_balance'] ?? 0) : 0.0;
+    $cmplBal = leave_policy_cmpl_effective_balance($conn, $user_id, true);
     if ($cmplBal <= 0) {
-        sendJson(['ok' => false, 'message' => 'You have no complimentary leave balance. Contact IT Support to allocate complimentary leave.']);
+        sendJson(['ok' => false, 'message' => 'You have no complimentary leave balance, or your allocation has expired. Contact IT Support to allocate complimentary leave.']);
     }
 }
 $sl_sub_type = strtoupper(trim((string)($_POST['sl_sub_type'] ?? '')));
@@ -212,13 +211,17 @@ if (in_array($final_leave_type, ['EL', 'SL', 'RH', 'CMPL'], true)) {
     } elseif ($final_leave_type === 'CMPL') {
         $col = 'cmpl_balance';
     }
-    if ($col !== '') {
+    if ($final_leave_type === 'CMPL') {
+        $balance = leave_policy_cmpl_effective_balance($conn, $user_id, true);
+        if ($balance < $no_of_days) {
+            sendJson(['ok' => false, 'message' => "Insufficient Complimentary Leave balance. Available: $balance, Requested: $no_of_days."]);
+        }
+    } elseif ($col !== '') {
         $qres = $conn->query("SELECT $col FROM consultant_leave_quotas WHERE user_id = $user_id LIMIT 1");
         if ($qres && ($qrow = $qres->fetch_assoc())) {
             $balance = (float)$qrow[$col];
             if ($balance < $no_of_days) {
-                $label = $final_leave_type === 'CMPL' ? 'Complimentary Leave' : $final_leave_type;
-                sendJson(['ok' => false, 'message' => "Insufficient $label balance. Available: $balance, Requested: $no_of_days."]);
+                sendJson(['ok' => false, 'message' => "Insufficient $final_leave_type balance. Available: $balance, Requested: $no_of_days."]);
             }
         }
     }
