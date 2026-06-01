@@ -35,6 +35,8 @@ $conn->query("SET time_zone = '+05:30'");
 
 require_once __DIR__ . '/includes/leave_policy_settings.php';
 require_once __DIR__ . '/includes/national_holidays.php';
+leave_policy_ensure_quota_table($conn);
+leave_policy_ensure_leave_type_cmpl($conn);
 $leave_policy = leave_policy_get_settings($conn);
 $earned_leave_notice_days = max(0, (int)($leave_policy['earned_leave_notice_days'] ?? 7));
 $restricted_holidays_days = max(0, (float)($leave_policy['restricted_holidays_days'] ?? 2));
@@ -50,8 +52,15 @@ leave_policy_ensure_quota_table($conn);
 $conn->query("INSERT IGNORE INTO consultant_leave_quotas (user_id) VALUES ($user_id)");
 
 $leave_type = strtoupper(trim($_POST['leave_type'] ?? ''));
-if (!in_array($leave_type, ['EL', 'SL', 'RH', 'UPL'], true)) {
-    sendJson(['ok' => false, 'message' => 'Invalid leave type. Use EL (Earned Leave), SL (Sick Leave), RH (Restricted Holiday), or UPL (Unpaid Leave).']);
+if (!in_array($leave_type, ['EL', 'SL', 'RH', 'UPL', 'CMPL'], true)) {
+    sendJson(['ok' => false, 'message' => 'Invalid leave type. Use EL, SL, RH, UPL, or Complimentary Leave (CMPL).']);
+}
+if ($leave_type === 'CMPL') {
+    $cmplRes = $conn->query("SELECT COALESCE(cmpl_balance, 0) AS cmpl_balance FROM consultant_leave_quotas WHERE user_id = $user_id LIMIT 1");
+    $cmplBal = ($cmplRes && ($cmplRow = $cmplRes->fetch_assoc())) ? (float)($cmplRow['cmpl_balance'] ?? 0) : 0.0;
+    if ($cmplBal <= 0) {
+        sendJson(['ok' => false, 'message' => 'You have no complimentary leave balance. Contact IT Support to allocate complimentary leave.']);
+    }
 }
 $sl_sub_type = strtoupper(trim((string)($_POST['sl_sub_type'] ?? '')));
 if ($leave_type === 'SL' && !in_array($sl_sub_type, ['SL', 'CL'], true)) {
@@ -192,13 +201,25 @@ $sl_balance_expected = max(0.0, $sick_leave_days - $used_sl);
 $conn->query("UPDATE consultant_leave_quotas SET sl_balance = " . (float)$sl_balance_expected . " WHERE user_id = " . (int)$user_id);
 
 // Check Quota Balance
-if ($final_leave_type === 'EL' || $final_leave_type === 'SL' || $final_leave_type === 'RH') {
-    $col = ($final_leave_type === 'EL') ? 'el_balance' : (($final_leave_type === 'SL') ? 'sl_balance' : 'rh_balance');
-    $qres = $conn->query("SELECT $col FROM consultant_leave_quotas WHERE user_id = $user_id LIMIT 1");
-    if ($qres && ($qrow = $qres->fetch_assoc())) {
-        $balance = (float)$qrow[$col];
-        if ($balance < $no_of_days) {
-            sendJson(['ok' => false, 'message' => "Insufficient $final_leave_type balance. Available: $balance, Requested: $no_of_days."]);
+if (in_array($final_leave_type, ['EL', 'SL', 'RH', 'CMPL'], true)) {
+    $col = '';
+    if ($final_leave_type === 'EL') {
+        $col = 'el_balance';
+    } elseif ($final_leave_type === 'SL') {
+        $col = 'sl_balance';
+    } elseif ($final_leave_type === 'RH') {
+        $col = 'rh_balance';
+    } elseif ($final_leave_type === 'CMPL') {
+        $col = 'cmpl_balance';
+    }
+    if ($col !== '') {
+        $qres = $conn->query("SELECT $col FROM consultant_leave_quotas WHERE user_id = $user_id LIMIT 1");
+        if ($qres && ($qrow = $qres->fetch_assoc())) {
+            $balance = (float)$qrow[$col];
+            if ($balance < $no_of_days) {
+                $label = $final_leave_type === 'CMPL' ? 'Complimentary Leave' : $final_leave_type;
+                sendJson(['ok' => false, 'message' => "Insufficient $label balance. Available: $balance, Requested: $no_of_days."]);
+            }
         }
     }
 }
@@ -243,9 +264,20 @@ $sl_sub_type_val = ($final_leave_type === 'SL') ? $sl_sub_type : null;
 $stmt->bind_param("issssssisiisi", $user_id, $role_val, $final_leave_type, $sl_sub_type_val, $application_mode, $start_date, $end_date, $no_of_days, $reason, $request_leave_from_user_id, $handover_duties_user_id, $med_path_bind, $notice_days);
 if ($stmt->execute()) {
     // Deduct from quota
-    if ($final_leave_type === 'EL' || $final_leave_type === 'SL' || $final_leave_type === 'RH') {
-        $col = ($final_leave_type === 'EL') ? 'el_balance' : (($final_leave_type === 'SL') ? 'sl_balance' : 'rh_balance');
-        $conn->query("UPDATE consultant_leave_quotas SET $col = $col - $no_of_days WHERE user_id = $user_id");
+    if (in_array($final_leave_type, ['EL', 'SL', 'RH', 'CMPL'], true)) {
+        $col = '';
+        if ($final_leave_type === 'EL') {
+            $col = 'el_balance';
+        } elseif ($final_leave_type === 'SL') {
+            $col = 'sl_balance';
+        } elseif ($final_leave_type === 'RH') {
+            $col = 'rh_balance';
+        } elseif ($final_leave_type === 'CMPL') {
+            $col = 'cmpl_balance';
+        }
+        if ($col !== '') {
+            $conn->query("UPDATE consultant_leave_quotas SET $col = $col - $no_of_days WHERE user_id = $user_id");
+        }
     }
     $stmt->close();
     $conn->close();
@@ -291,8 +323,8 @@ function save_leave_application_ensure_schema($conn) {
     $ltCol = $conn->query("SHOW COLUMNS FROM consultant_leave_applications LIKE 'leave_type'");
     if ($ltCol && ($ltRow = $ltCol->fetch_assoc())) {
         $typeDef = (string)($ltRow['Type'] ?? '');
-        if (strpos($typeDef, "'RH'") === false) {
-            $conn->query("ALTER TABLE consultant_leave_applications MODIFY leave_type ENUM('EL','SL','RH','UPL') NOT NULL");
+        if (strpos($typeDef, "'CMPL'") === false) {
+            $conn->query("ALTER TABLE consultant_leave_applications MODIFY leave_type ENUM('EL','SL','RH','UPL','CMPL') NOT NULL");
         }
     }
     leave_policy_ensure_quota_table($conn);

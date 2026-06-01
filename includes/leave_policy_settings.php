@@ -581,5 +581,30 @@ if (!function_exists('leave_policy_ensure_quota_table')) {
                 $conn->query($sql);
             }
         }
+        $cmplCol = $conn->query("SHOW COLUMNS FROM consultant_leave_quotas LIKE 'cmpl_balance'");
+        if (!$cmplCol || $cmplCol->num_rows === 0) {
+            $conn->query("ALTER TABLE consultant_leave_quotas ADD COLUMN cmpl_balance DECIMAL(5,2) NOT NULL DEFAULT 0.00 AFTER rh_balance");
+        }
+    }
+}
+
+if (!function_exists('leave_policy_ensure_leave_type_cmpl')) {
+    /** Allow CMPL (complimentary leave) in consultant_leave_applications.leave_type. */
+    function leave_policy_ensure_leave_type_cmpl(mysqli $conn): void
+    {
+        if (!$conn || $conn->connect_error) {
+            return;
+        }
+        $ltCol = $conn->query("SHOW COLUMNS FROM consultant_leave_applications LIKE 'leave_type'");
+        if (!$ltCol || !($ltRow = $ltCol->fetch_assoc())) {
+            return;
+        }
+        $typeDef = (string)($ltRow['Type'] ?? '');
+        if (stripos($typeDef, "'CMPL'") !== false) {
+            return;
+        }
+        if (stripos($typeDef, 'enum') !== false) {
+            $conn->query("ALTER TABLE consultant_leave_applications MODIFY leave_type ENUM('EL','SL','RH','UPL','CMPL') NOT NULL");
+        }
     }
 }

@@ -12,6 +12,8 @@ $it_current_script = basename((string)($_SERVER['SCRIPT_NAME'] ?? ''));
 
 $it_pending_report_requests = 0;
 $it_pending_tickets = 0;
+$it_pending_leave_requests = 0;
+$it_show_leave_requests = false;
 if (!isset($it_skip_request_count) && isset($_SESSION['is_logged_in'])) {
     $it_role_sidebar = function_exists('rbac_session_effective_role') ? rbac_session_effective_role() : (string)($_SESSION['role'] ?? '');
     if ($it_role_sidebar === 'IT Support' || $it_role_sidebar === 'Super Admin') {
@@ -26,6 +28,13 @@ if (!isset($it_skip_request_count) && isset($_SESSION['is_logged_in'])) {
             if ($tr) {
                 $tr_row = $tr->fetch_assoc();
                 $it_pending_tickets = (int)($tr_row['cnt'] ?? 0);
+            }
+
+            require_once __DIR__ . '/consultant_leave_helper.php';
+            $it_uid = (int)($_SESSION['user_id'] ?? 0);
+            $it_show_leave_requests = consultant_leave_user_is_it_coordinator($it_count_conn, $it_uid);
+            if ($it_show_leave_requests) {
+                $it_pending_leave_requests = consultant_leave_pending_it_support_count($it_count_conn);
             }
             
             $it_count_conn->close();
@@ -159,9 +168,28 @@ function it_nav_tab(string $label, string $tab_id, bool $is_active, string $icon
         <?php it_nav_link('Billing', 'it_billing.php', $it_nav_active === 'it_billing', '💰'); ?>
         <?php it_nav_link('Attendance Registry', 'it_attendance.php', $it_nav_active === 'attendance', '📅'); ?>
         <?php it_nav_link('Leave calendar cycle', 'it_leave_calendar_cycle.php', $it_nav_active === 'leave_calendar_cycle', '🗓️'); ?>
+        <?php it_nav_link('Complimentary leave', 'it_complimentary_leave.php', $it_nav_active === 'complimentary_leave', '🎁'); ?>
         <?php it_nav_link('Inventory', 'user_inventory.php', $it_nav_active === 'inventory', '📦'); ?>
 
         <p class="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] px-4 mt-6 mb-2">Staff Utility</p>
+        <?php if (!empty($it_show_leave_requests)): ?>
+        <?php
+        $leave_req_base = "flex items-center justify-between px-4 py-3 rounded-xl transition-all text-sm font-semibold";
+        if ($it_nav_active === 'leave_requests') {
+            $leave_req_class = $leave_req_base . ' bg-blue-100 text-blue-600 font-bold shadow-sm shadow-blue-500/10';
+        } else {
+            $leave_req_class = $leave_req_base . ' text-slate-500 hover:text-blue-600 hover:bg-blue-50';
+        }
+        ?>
+        <a href="it_leave_requests.php" class="<?php echo $leave_req_class; ?>">
+            <span class="flex items-center gap-3"><span class="text-lg">📋</span> Leave requests</span>
+            <?php if ($it_pending_leave_requests > 0): ?>
+                <span class="relative flex h-5 min-w-[1.25rem] px-1">
+                    <span class="relative inline-flex items-center justify-center rounded-full h-5 min-w-[1.25rem] px-1 bg-red-600 text-white text-[10px] font-bold"><?php echo min($it_pending_leave_requests, 99); ?></span>
+                </span>
+            <?php endif; ?>
+        </a>
+        <?php endif; ?>
         <?php it_nav_link('Messages', 'internal_messages.php', $it_nav_active === 'messages', '📨'); ?>
         <?php it_nav_link('My Attendance', 'it_my_attendance.php', $it_nav_active === 'my_attendance', '📋'); ?>
     </nav>

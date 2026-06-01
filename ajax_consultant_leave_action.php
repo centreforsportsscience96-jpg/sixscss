@@ -67,8 +67,17 @@ if ($status === 'rejected') {
             $ltype = $row_info['leave_type'];
             $ndays = (float)$row_info['no_of_days'];
             $uid = (int)$row_info['user_id'];
-            if ($ltype === 'EL' || $ltype === 'SL') {
-                $col = ($ltype === 'EL') ? 'el_balance' : 'sl_balance';
+            $col = null;
+            if ($ltype === 'EL') {
+                $col = 'el_balance';
+            } elseif ($ltype === 'SL') {
+                $col = 'sl_balance';
+            } elseif ($ltype === 'RH') {
+                $col = 'rh_balance';
+            } elseif ($ltype === 'CMPL') {
+                $col = 'cmpl_balance';
+            }
+            if ($col !== null) {
                 $conn->query("UPDATE consultant_leave_quotas SET $col = $col + $ndays WHERE user_id = $uid");
             }
         }

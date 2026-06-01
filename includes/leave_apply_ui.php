@@ -20,6 +20,7 @@ $default_hod_user_id = 0;
 $el_balance = 12.00;
 $rh_balance = 2.00;
 $sl_balance = 8.00;
+$cmpl_balance = 0.00;
 $leave_policy = [
     'policy_heading' => 'CSSB Consultant Leave Policy',
     'policy_description' => 'Annual entitlement is 12 days, earned gradually at 1 day for every 20 working days. SL 8 days/year (medical certificate mandatory); otherwise UPL.',
@@ -46,6 +47,10 @@ $handover_member_label = $is_frontdesk_leave ? 'Staff Member' : 'Department Memb
 
 $conn_leave_ui = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
 if (!$conn_leave_ui->connect_error) {
+    require_once __DIR__ . '/leave_policy_settings.php';
+    leave_policy_ensure_quota_table($conn_leave_ui);
+    leave_policy_ensure_leave_type_cmpl($conn_leave_ui);
+
     $has_users_active_col = false;
     $users_active_col = $conn_leave_ui->query("SHOW COLUMNS FROM users LIKE 'active'");
     if ($users_active_col && $users_active_col->num_rows > 0) {
@@ -257,11 +262,12 @@ if (!$conn_leave_ui->connect_error) {
     }
     // Fetch balances
     if ($current_user_id > 0) {
-        $q_bal = $conn_leave_ui->query("SELECT el_balance, rh_balance, sl_balance FROM consultant_leave_quotas WHERE user_id = $current_user_id LIMIT 1");
+        $q_bal = $conn_leave_ui->query("SELECT el_balance, rh_balance, sl_balance, COALESCE(cmpl_balance, 0) AS cmpl_balance FROM consultant_leave_quotas WHERE user_id = $current_user_id LIMIT 1");
         if ($q_bal && ($r_bal = $q_bal->fetch_assoc())) {
             $el_balance = (float)$r_bal['el_balance'];
             $rh_balance = isset($r_bal['rh_balance']) ? (float)$r_bal['rh_balance'] : 2.00;
             $sl_balance = (float)$r_bal['sl_balance'];
+            $cmpl_balance = (float)($r_bal['cmpl_balance'] ?? 0);
         } else {
             $conn_leave_ui->query("INSERT IGNORE INTO consultant_leave_quotas (user_id) VALUES ($current_user_id)");
         }
@@ -336,6 +342,13 @@ $unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without
                     <p class="text-[0.55rem] font-black uppercase tracking-widest <?php echo $is_slate ? 'text-slate-400' : 'text-emerald-600'; ?> mb-1">Sick/Casual (SL/CL)</p>
                     <p class="text-2xl font-black <?php echo $is_slate ? 'text-white' : 'text-slate-800'; ?>"><?php echo number_format($sl_balance, 1); ?> <span class="text-[0.65rem] font-bold opacity-50">days</span></p>
                 </div>
+                <div class="p-4 rounded-2xl <?php echo $is_slate ? 'bg-slate-700/50' : 'bg-violet-50/50'; ?> border <?php echo $is_slate ? 'border-slate-600' : 'border-violet-100'; ?> col-span-2">
+                    <p class="text-[0.55rem] font-black uppercase tracking-widest <?php echo $is_slate ? 'text-slate-400' : 'text-violet-600'; ?> mb-1">Complimentary (CMPL)</p>
+                    <p class="text-2xl font-black <?php echo $is_slate ? 'text-white' : 'text-slate-800'; ?>"><?php echo number_format($cmpl_balance, 1); ?> <span class="text-[0.65rem] font-bold opacity-50">days</span></p>
+                    <?php if ($cmpl_balance <= 0): ?>
+                    <p class="text-[0.6rem] <?php echo $modal_desc; ?> mt-1">Allocated by IT Support only.</p>
+                    <?php endif; ?>
+                </div>
             </div>
             <p class="text-[0.6rem] <?php echo $modal_desc; ?> mt-4 leading-relaxed"><?php echo htmlspecialchars($entitlement_note); ?></p>
             <p class="text-[0.6rem] <?php echo $modal_desc; ?> mt-2 leading-relaxed">Counts decrease upon application. If rejected, the count is restored.</p>
@@ -372,6 +385,7 @@ $unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without
                                         $lt_label = $lt;
                                         if ($lt === 'SL' && $lst === 'SL') $lt_label = 'SL (Sick)';
                                         if ($lt === 'SL' && $lst === 'CL') $lt_label = 'SL (Casual)';
+                                        if ($lt === 'CMPL') $lt_label = 'Complimentary';
                                         echo htmlspecialchars($lt_label);
                                         ?>
                                     </td>
@@ -417,11 +431,13 @@ $unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without
                                 <option value="EL">Earned Leave (EL) – <?php echo htmlspecialchars(rtrim(rtrim(number_format($annual_entitlement_days, 2, '.', ''), '0'), '.')); ?> days/year, earned 1 day per <?php echo (int)$working_days_per_leave_day; ?> working days</option>
                                 <option value="SL">Sick/Casual Leave (SL/CL) – <?php echo htmlspecialchars(rtrim(rtrim(number_format($sick_leave_days, 2, '.', ''), '0'), '.')); ?> days/year, <?php echo htmlspecialchars($sick_leave_requirement); ?></option>
                                 <option value="RH">Restricted Holiday (RH) – <?php echo htmlspecialchars(rtrim(rtrim(number_format($restricted_holidays_days, 2, '.', ''), '0'), '.')); ?> days/year, <?php echo htmlspecialchars($restricted_holidays_note); ?></option>
+                                <option value="CMPL">Complimentary Leave (CMPL) – <?php echo number_format($cmpl_balance, 1); ?> days available</option>
                                 <option value="UPL">Unpaid Leave (UPL)</option>
                             </select>
                             <p id="leaveTypeHintEL" class="text-xs text-amber-400 mt-1">Earned gradually: 1 day for every <?php echo (int)$working_days_per_leave_day; ?> working days. <?php echo (int)$earned_leave_notice_days; ?> days notice required for EL.</p>
                             <p id="leaveTypeHintSL" class="text-xs text-amber-400 mt-1 hidden"><?php echo htmlspecialchars($sick_leave_requirement); ?> Select Sick or Casual below.</p>
                             <p id="leaveTypeHintRH" class="text-xs text-amber-400 mt-1 hidden"><?php echo htmlspecialchars($restricted_holidays_note); ?> Use for festival leave only. Declared holidays cannot be selected.</p>
+                            <p id="leaveTypeHintCMPL" class="text-xs text-amber-400 mt-1 hidden">Complimentary leave is allocated by IT Support. No notice or certificate rules apply.</p>
                         </div>
                         <div id="slSubTypeWrap" class="hidden">
                             <label class="<?php echo $label_class; ?>">Sick/Casual choice <span class="text-red-400">*</span></label>
@@ -559,6 +575,7 @@ $unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without
     var elBalance = <?php echo (float)$el_balance; ?>;
     var slBalance = <?php echo (float)$sl_balance; ?>;
     var rhBalance = <?php echo (float)($rh_balance ?? 2.0); ?>;
+    var cmplBalance = <?php echo (float)$cmpl_balance; ?>;
     var elBalanceShown = <?php echo (float)$el_balance; ?>;
 
     function checkBalances() {
@@ -575,6 +592,10 @@ $unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without
             if (options[i].value === 'RH' && rhBalance <= 0) {
                 options[i].disabled = true;
                 options[i].text += ' (Insufficient balance)';
+            }
+            if (options[i].value === 'CMPL' && cmplBalance <= 0) {
+                options[i].disabled = true;
+                options[i].text += ' (Not allocated)';
             }
         }
     }
@@ -639,6 +660,9 @@ $unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without
     function updateEarnedLeaveDateConstraint() {
         if (!leaveStartDate) return;
         var minDate = (leaveTypeSelect && leaveTypeSelect.value === 'EL') ? dateOnlyOffset(<?php echo (int)$earned_leave_notice_days; ?>) : dateOnlyNow();
+        if (leaveTypeSelect && leaveTypeSelect.value === 'CMPL') {
+            minDate = dateOnlyNow();
+        }
         leaveStartDate.min = minDate;
         if (leaveStartDate.value && leaveStartDate.value < minDate) {
             leaveStartDate.value = minDate;
@@ -662,8 +686,8 @@ $unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without
 
         // Balance warning
         var type = leaveTypeSelect ? leaveTypeSelect.value : 'EL';
-        var bal = (type === 'EL') ? elBalance : (type === 'SL' ? slBalance : 999);
-        if (count > bal && (type === 'EL' || type === 'SL')) {
+        var bal = (type === 'EL') ? elBalance : (type === 'SL' ? slBalance : (type === 'CMPL' ? cmplBalance : (type === 'RH' ? rhBalance : 999)));
+        if (count > bal && (type === 'EL' || type === 'SL' || type === 'CMPL' || type === 'RH')) {
             leaveNoOfDays.classList.add('text-rose-500', 'border-rose-300');
             leaveNoOfDays.classList.remove('text-slate-700', 'border-slate-200');
         } else {
@@ -684,6 +708,10 @@ $unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without
             if (opt.value === 'SL') {
                 opt.disabled = false;
                 opt.text = 'Sick/Casual Leave (SL/CL) – <?php echo htmlspecialchars(rtrim(rtrim(number_format($sick_leave_days, 2, '.', ''), '0'), '.')); ?> days/year, <?php echo htmlspecialchars($sick_leave_requirement); ?>';
+            }
+            if (opt.value === 'CMPL') {
+                opt.disabled = cmplBalance <= 0;
+                opt.text = 'Complimentary Leave (CMPL) – ' + cmplBalance.toFixed(1) + ' days available' + (cmplBalance <= 0 ? ' (Not allocated)' : '');
             }
         }
     }
@@ -716,7 +744,9 @@ $unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without
             if (leaveTypeHintEL) leaveTypeHintEL.classList.toggle('hidden', v !== 'EL');
             if (leaveTypeHintSL) leaveTypeHintSL.classList.toggle('hidden', v !== 'SL');
             var leaveTypeHintRH = document.getElementById('leaveTypeHintRH');
+            var leaveTypeHintCMPL = document.getElementById('leaveTypeHintCMPL');
             if (leaveTypeHintRH) leaveTypeHintRH.classList.toggle('hidden', v !== 'RH');
+            if (leaveTypeHintCMPL) leaveTypeHintCMPL.classList.toggle('hidden', v !== 'CMPL');
             if (slSubTypeWrap) slSubTypeWrap.classList.toggle('hidden', v !== 'SL');
             updateEarnedLeaveDateConstraint();
             updateSickRadioAvailability();
