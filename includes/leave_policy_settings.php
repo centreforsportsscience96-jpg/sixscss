@@ -359,26 +359,171 @@ if (!function_exists('leave_policy_leave_year_bounds')) {
  * IT Support: for the current leave year, stop counting prior attendance toward EL earned,
  * drop carry-forward from the prior leave year, and re-sync balance from today onward.
  */
-if (!function_exists('leave_policy_reset_user_el_accrual')) {
-    function leave_policy_reset_user_el_accrual($conn, int $userId): bool {
+if (!function_exists('leave_policy_parse_date_input')) {
+    /** Accept YYYY-MM-DD or DD-MM-YYYY; returns YYYY-MM-DD or null. */
+    function leave_policy_parse_date_input(string $raw): ?string
+    {
+        $raw = trim($raw);
+        if ($raw === '') {
+            return null;
+        }
+        if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $raw, $m)) {
+            return checkdate((int)$m[2], (int)$m[3], (int)$m[1]) ? $raw : null;
+        }
+        if (preg_match('/^(\d{1,2})-(\d{1,2})-(\d{4})$/', $raw, $m)) {
+            $d = (int)$m[1];
+            $mo = (int)$m[2];
+            $y = (int)$m[3];
+
+            return checkdate($mo, $d, $y) ? sprintf('%04d-%02d-%02d', $y, $mo, $d) : null;
+        }
+
+        return null;
+    }
+}
+
+if (!function_exists('leave_policy_get_user_probation_start')) {
+    /** Probation / personal cycle start (IT-set). Null if using global leave year only. */
+    function leave_policy_get_user_probation_start(mysqli $conn, int $userId): ?string
+    {
+        $userId = (int)$userId;
+        if ($userId <= 0 || !$conn || $conn->connect_error) {
+            return null;
+        }
+        leave_policy_ensure_quota_table($conn);
+        $res = $conn->query(
+            "SELECT el_acc_start_override FROM consultant_leave_quotas WHERE user_id = $userId LIMIT 1"
+        );
+        if (!$res || !($row = $res->fetch_assoc())) {
+            return null;
+        }
+        $raw = trim((string)($row['el_acc_start_override'] ?? ''));
+        if ($raw === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $raw)) {
+            return null;
+        }
+
+        return $raw;
+    }
+}
+
+if (!function_exists('leave_policy_user_leave_year_bounds')) {
+    /**
+     * Leave/attendance year for a user. Probation staff use a personal cycle from their start date.
+     *
+     * @return array{cycle_start:string,cycle_end:string,prev_cycle_start:string,prev_cycle_end:string,april_start_year:int,probation_start:?string}
+     */
+    function leave_policy_user_leave_year_bounds(mysqli $conn, int $userId, string $ymd, $policy = null): array
+    {
+        $probStart = leave_policy_get_user_probation_start($conn, $userId);
+        if ($probStart === null) {
+            $bounds = leave_policy_leave_year_bounds($ymd, $policy);
+
+            return array_merge($bounds, ['probation_start' => null]);
+        }
+
+        $ts = strtotime($ymd . ' 00:00:00');
+        if ($ts === false) {
+            $ts = strtotime(date('Y-m-d') . ' 00:00:00');
+        }
+        $y = (int)date('Y', $ts);
+        $parts = explode('-', $probStart);
+        $m = max(1, min(12, (int)($parts[1] ?? 4)));
+        $d = max(1, min(31, (int)($parts[2] ?? 1)));
+
+        $thisYearAnchor = leave_policy_cycle_anchor_date($y, $m, $d);
+        $thisAnchorTs = strtotime($thisYearAnchor . ' 00:00:00');
+        $anchorYear = ($thisAnchorTs !== false && $ts < $thisAnchorTs) ? $y - 1 : $y;
+
+        $cycleStart = leave_policy_cycle_anchor_date($anchorYear, $m, $d);
+        if (strcmp($probStart, $cycleStart) > 0) {
+            $cycleStart = $probStart;
+        }
+
+        $nextStart = leave_policy_cycle_anchor_date($anchorYear + 1, $m, $d);
+        $nextTs = strtotime($nextStart . ' 00:00:00');
+        $cycleEnd = ($nextTs !== false) ? date('Y-m-d', $nextTs - 86400) : $cycleStart;
+        $prevStart = leave_policy_cycle_anchor_date($anchorYear - 1, $m, $d);
+        if (strcmp($probStart, $prevStart) > 0) {
+            $prevStart = $probStart;
+        }
+        $startTs = strtotime($cycleStart . ' 00:00:00');
+        $prevEnd = ($startTs !== false) ? date('Y-m-d', $startTs - 86400) : $cycleStart;
+
+        return [
+            'cycle_start' => $cycleStart,
+            'cycle_end' => $cycleEnd,
+            'prev_cycle_start' => $prevStart,
+            'prev_cycle_end' => $prevEnd,
+            'april_start_year' => $anchorYear,
+            'probation_start' => $probStart,
+        ];
+    }
+}
+
+if (!function_exists('leave_policy_set_user_probation_start')) {
+    /**
+     * IT only: start personal attendance/EL cycle from a date (no carry-forward from before).
+     */
+    function leave_policy_set_user_probation_start(mysqli $conn, int $userId, string $startDate): bool
+    {
+        $userId = (int)$userId;
+        $startDate = trim($startDate);
+        if ($userId <= 0 || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $startDate) || !$conn || $conn->connect_error) {
+            return false;
+        }
+
+        leave_policy_ensure_quota_table($conn);
+        $ts = strtotime($startDate . ' 00:00:00');
+        $y = ($ts !== false) ? (int)date('Y', $ts) : (int)date('Y');
+        $m = ($ts !== false) ? (int)date('m', $ts) : 4;
+        $d = ($ts !== false) ? (int)date('d', $ts) : 1;
+        $thisYearAnchor = leave_policy_cycle_anchor_date($y, $m, $d);
+        $thisAnchorTs = strtotime($thisYearAnchor . ' 00:00:00');
+        $aprilYear = ($thisAnchorTs !== false && $ts !== false && $ts < $thisAnchorTs) ? $y - 1 : $y;
+        $conn->query("INSERT IGNORE INTO consultant_leave_quotas (user_id) VALUES ($userId)");
+        $st = $conn->prepare(
+            'UPDATE consultant_leave_quotas SET el_acc_start_override = ?, el_skip_carryforward = 1, el_quota_cycle_april_year = ?, updated_at = NOW() WHERE user_id = ?'
+        );
+        if (!$st) {
+            return false;
+        }
+        $st->bind_param('sii', $startDate, $aprilYear, $userId);
+        $ok = $st->execute();
+        $st->close();
+
+        return (bool)$ok;
+    }
+}
+
+if (!function_exists('leave_policy_clear_user_probation_start')) {
+    function leave_policy_clear_user_probation_start(mysqli $conn, int $userId): bool
+    {
         $userId = (int)$userId;
         if ($userId <= 0 || !$conn || $conn->connect_error) {
             return false;
         }
         leave_policy_ensure_quota_table($conn);
-        $today = date('Y-m-d');
         $policy = leave_policy_get_settings($conn);
-        $bounds = leave_policy_leave_year_bounds($today, $policy);
+        $bounds = leave_policy_leave_year_bounds(date('Y-m-d'), $policy);
         $aprilYear = (int)$bounds['april_start_year'];
         $conn->query("INSERT IGNORE INTO consultant_leave_quotas (user_id) VALUES ($userId)");
-        $st = $conn->prepare('UPDATE consultant_leave_quotas SET el_acc_start_override = ?, el_skip_carryforward = 1, el_quota_cycle_april_year = ?, updated_at = NOW() WHERE user_id = ?');
+        $st = $conn->prepare(
+            'UPDATE consultant_leave_quotas SET el_acc_start_override = NULL, el_skip_carryforward = 0, el_quota_cycle_april_year = ?, updated_at = NOW() WHERE user_id = ?'
+        );
         if (!$st) {
             return false;
         }
-        $st->bind_param('sii', $today, $aprilYear, $userId);
+        $st->bind_param('ii', $aprilYear, $userId);
         $ok = $st->execute();
         $st->close();
+
         return (bool)$ok;
+    }
+}
+
+if (!function_exists('leave_policy_reset_user_el_accrual')) {
+    function leave_policy_reset_user_el_accrual($conn, int $userId): bool {
+        return leave_policy_set_user_probation_start($conn, $userId, date('Y-m-d'));
     }
 }
 
@@ -406,7 +551,7 @@ if (!function_exists('leave_policy_sync_earned_leave_balance')) {
         }
 
         $today = date('Y-m-d');
-        $bounds = leave_policy_leave_year_bounds($today, $policy);
+        $bounds = leave_policy_user_leave_year_bounds($conn, $userId, $today, $policy);
         $yearStart = $bounds['cycle_start'];
         $yearEnd = $bounds['cycle_end'];
         $prevYearStart = $bounds['prev_cycle_start'];
@@ -424,19 +569,30 @@ if (!function_exists('leave_policy_sync_earned_leave_balance')) {
         $q_flags = $conn->query("SELECT el_acc_start_override, el_skip_carryforward, el_quota_cycle_april_year FROM consultant_leave_quotas WHERE user_id = $userId LIMIT 1");
         if ($q_flags && ($qf = $q_flags->fetch_assoc())) {
             $storedAprilY = isset($qf['el_quota_cycle_april_year']) ? (int)$qf['el_quota_cycle_april_year'] : 0;
+            $rawO = $qf['el_acc_start_override'] ?? null;
+            if ($rawO !== null && $rawO !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$rawO)) {
+                $accOverride = (string)$rawO;
+            }
+            $skipCarry = !empty($qf['el_skip_carryforward']);
             if ($storedAprilY !== $aprilYear) {
-                $conn->query("UPDATE consultant_leave_quotas SET el_acc_start_override = NULL, el_skip_carryforward = 0, el_quota_cycle_april_year = " . (int)$aprilYear . " WHERE user_id = " . (int)$userId);
-            } else {
-                $rawO = $qf['el_acc_start_override'] ?? null;
-                if ($rawO !== null && $rawO !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$rawO)) {
-                    $accOverride = (string)$rawO;
+                if ($accOverride !== null) {
+                    $conn->query(
+                        'UPDATE consultant_leave_quotas SET el_quota_cycle_april_year = ' . (int)$aprilYear
+                        . ' WHERE user_id = ' . (int)$userId
+                    );
+                } else {
+                    $conn->query(
+                        'UPDATE consultant_leave_quotas SET el_acc_start_override = NULL, el_skip_carryforward = 0, el_quota_cycle_april_year = '
+                        . (int)$aprilYear . ' WHERE user_id = ' . (int)$userId
+                    );
+                    $accOverride = null;
+                    $skipCarry = false;
                 }
-                $skipCarry = !empty($qf['el_skip_carryforward']);
             }
         }
 
         $attendanceFrom = $yearStart;
-        if ($accOverride !== null && strcmp($accOverride, $yearStart) > 0) {
+        if ($accOverride !== null && strcmp($accOverride, $attendanceFrom) > 0) {
             $attendanceFrom = $accOverride;
         }
 

@@ -22,6 +22,8 @@ $rh_balance = 2.00;
 $sl_balance = 8.00;
 $cmpl_balance = 0.00;
 $cmpl_expires_at = '';
+$probation_start = null;
+$leave_cycle_label = '';
 $leave_policy = [
     'policy_heading' => 'CSSB Consultant Leave Policy',
     'policy_description' => 'Annual entitlement is 12 days, earned gradually at 1 day for every 20 working days. SL 8 days/year (medical certificate mandatory); otherwise UPL.',
@@ -279,10 +281,12 @@ if (!$conn_leave_ui->connect_error) {
         $sick_leave_days = max(8.0, (float)($leave_policy['sick_leave_days'] ?? 8));
         leave_policy_sync_earned_leave_balance($conn_leave_ui, $current_user_id, (string)($_SESSION['role'] ?? ''), $leave_policy);
 
-        // Sync SL/CL remaining balance for the current leave year (policy cycle)
-        $leave_year = leave_policy_leave_year_bounds(date('Y-m-d'), $leave_policy);
+        // Sync SL/CL remaining balance for the current leave year (global or personal probation cycle)
+        $leave_year = leave_policy_user_leave_year_bounds($conn_leave_ui, $current_user_id, date('Y-m-d'), $leave_policy);
         $year_start = $leave_year['cycle_start'];
         $year_end = $leave_year['cycle_end'];
+        $probation_start = $leave_year['probation_start'] ?? null;
+        $leave_cycle_label = leave_policy_format_leave_cycle_range($leave_year);
         $used_sl = 0.0;
         $st_sl = $conn_leave_ui->prepare("SELECT COALESCE(SUM(no_of_days), 0) AS used FROM consultant_leave_applications WHERE user_id = ? AND leave_type = 'SL' AND status IN ('pending','approved') AND start_date BETWEEN ? AND ?");
         if ($st_sl) {
@@ -354,6 +358,11 @@ $unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without
                     <?php endif; ?>
                 </div>
             </div>
+            <?php if (!empty($probation_start) && $leave_cycle_label !== ''): ?>
+            <div class="mt-4 p-3 rounded-xl border <?php echo $is_slate ? 'bg-amber-900/30 border-amber-700/50 text-amber-100' : 'bg-amber-50 border-amber-200 text-amber-900'; ?>">
+                <p class="text-[0.65rem] font-bold leading-relaxed">Your leave and attendance cycle started on <?php echo htmlspecialchars(date('j M Y', strtotime((string)$probation_start))); ?>. Earned leave and sick leave for this year use attendance from that date only (current cycle: <?php echo htmlspecialchars($leave_cycle_label); ?>).</p>
+            </div>
+            <?php endif; ?>
             <p class="text-[0.6rem] <?php echo $modal_desc; ?> mt-4 leading-relaxed"><?php echo htmlspecialchars($entitlement_note); ?></p>
             <p class="text-[0.6rem] <?php echo $modal_desc; ?> mt-2 leading-relaxed">Counts decrease upon application. If rejected, the count is restored.</p>
         </div>

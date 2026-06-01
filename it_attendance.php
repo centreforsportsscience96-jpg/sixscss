@@ -297,9 +297,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } elseif (leave_policy_reset_user_el_accrual($conn, $uid)) {
                 $policy_for_sync = leave_policy_get_settings($conn);
                 leave_policy_sync_earned_leave_balance($conn, $uid, $roleVal, $policy_for_sync);
-                $bounds_msg = leave_policy_leave_year_bounds(date('Y-m-d'), $policy_for_sync);
+                $bounds_msg = leave_policy_user_leave_year_bounds($conn, $uid, date('Y-m-d'), $policy_for_sync);
                 $range_msg = leave_policy_format_leave_cycle_range($bounds_msg);
-                $success_msg = 'Earned leave accrual was reset for the selected user. Their EL balance now follows attendance from today within the current leave year'
+                $success_msg = 'Earned leave accrual was reset for the selected user. Their EL balance now follows attendance from today within their leave year'
                     . ($range_msg !== '' ? ' (' . $range_msg . ')' : '')
                     . ', with no carry-forward from the previous leave year.';
             } else {
@@ -629,7 +629,7 @@ $conn->close();
 
                     <div class="lg:col-span-2 border-t border-slate-100 pt-6 mt-2">
                         <h3 class="text-sm font-black text-slate-800 mb-2">Reset earned leave (EL) for a user</h3>
-                        <p class="text-slate-500 text-sm mb-4">Use this when you need to clear someone's EL accrual for the <strong class="text-slate-700">current leave year</strong> (<?php echo htmlspecialchars($leave_year_label); ?>): attendance before today in this cycle no longer counts toward earned days, carry-forward from the previous leave year is ignored, and their EL balance is recalculated. Pending or approved EL in this cycle still reduces the balance. This does not delete leave applications.</p>
+                        <p class="text-slate-500 text-sm mb-4">Quick reset: attendance from <strong class="text-slate-700">today</strong> only within the current leave year (<?php echo htmlspecialchars($leave_year_label); ?>). For probation with a <strong>specific start date</strong> and a personal anniversary cycle, use <a href="it_probation_cycles.php" class="text-blue-600 font-semibold hover:underline">Probation cycles</a> instead.</p>
                         <form method="post" class="flex flex-wrap items-end gap-3" onsubmit="return confirm('Reset EL accrual for this user for the current leave year?');">
                             <input type="hidden" name="reset_el_accrual_user" value="1">
                             <div class="min-w-[220px] flex-1">

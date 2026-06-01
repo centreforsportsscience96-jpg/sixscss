@@ -183,8 +183,8 @@ if ($leave_type === 'EL' || $leave_type === 'RH') {
     leave_policy_sync_earned_leave_balance($conn, $user_id, $role, $leave_policy);
 }
 
-// Sync SL/CL remaining balance with policy value for the current leave year (policy cycle)
-$leave_year = leave_policy_leave_year_bounds(date('Y-m-d'), $leave_policy);
+// Sync SL/CL remaining balance for current leave year (global or personal probation cycle)
+$leave_year = leave_policy_user_leave_year_bounds($conn, $user_id, date('Y-m-d'), $leave_policy);
 $year_start = $leave_year['cycle_start'];
 $year_end = $leave_year['cycle_end'];
 $used_sl = 0.0;
