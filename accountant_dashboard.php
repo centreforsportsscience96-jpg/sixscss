@@ -64,6 +64,41 @@ $stmt->execute();
 $payments = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
 $stmt->close();
 
+// --- Query total expenditures for summary card ---
+$total_expenditure = 0.0;
+$stmt = $conn->prepare("SELECT COALESCE(SUM(total_amount), 0) AS total FROM expenditures WHERE MONTH(created_at) = ? AND YEAR(created_at) = ?");
+$stmt->bind_param("ii", $view_month, $view_year);
+$stmt->execute();
+$total_expenditure = (float)$stmt->get_result()->fetch_assoc()['total'];
+$stmt->close();
+
+// --- Query all expenditures for table ---
+$expenditures_list = [];
+$stmt = $conn->prepare("
+    SELECT id, bill_name, total_amount, created_at
+    FROM expenditures
+    WHERE MONTH(created_at) = ? AND YEAR(created_at) = ?
+    ORDER BY created_at DESC, id DESC
+");
+$stmt->bind_param("ii", $view_month, $view_year);
+$stmt->execute();
+$res_exp = $stmt->get_result();
+while ($row = $res_exp->fetch_assoc()) {
+    $exp_id = (int)$row['id'];
+    $items = [];
+    $stmt_items = $conn->prepare("SELECT product_name, amount FROM expenditure_items WHERE expenditure_id = ?");
+    $stmt_items->bind_param("i", $exp_id);
+    $stmt_items->execute();
+    $res_items = $stmt_items->get_result();
+    while ($item_row = $res_items->fetch_assoc()) {
+        $items[] = $item_row;
+    }
+    $stmt_items->close();
+    $row['items'] = $items;
+    $expenditures_list[] = $row;
+}
+$stmt->close();
+
 $conn->close();
 
 function formatCurrency($val) {
@@ -115,10 +150,10 @@ function formatCurrency($val) {
         require __DIR__ . '/includes/it_header.php';
         ?>
 
-        <div class="flex-1 overflow-y-auto p-6 md:p-8 flex flex-col custom-scrollbar">
+        <div class="flex-1 overflow-y-auto p-6 md:p-8 custom-scrollbar">
             
             <!-- Summary Metric Cards -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+            <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-6 mb-8">
                 <!-- Total Collections -->
                 <div class="bg-white/95 backdrop-blur-2xl border border-white/60 p-6 rounded-3xl shadow-md flex items-center justify-between">
                     <div>
@@ -158,10 +193,20 @@ function formatCurrency($val) {
                     </div>
                     <div class="w-12 h-12 rounded-2xl bg-indigo-50 flex items-center justify-center text-indigo-600 text-2xl shadow-inner">👤</div>
                 </div>
+
+                <!-- Expenditures/Purchases -->
+                <div class="bg-white/95 backdrop-blur-2xl border border-white/60 p-6 rounded-3xl shadow-md flex items-center justify-between">
+                    <div>
+                        <p class="text-slate-400 text-xs font-black uppercase tracking-wider">Expenditures / Purchases</p>
+                        <p class="text-3xl font-black text-red-500 mt-1"><?php echo formatCurrency($total_expenditure); ?></p>
+                        <p class="text-slate-400 text-[10px] font-bold mt-1">Other bills recorded</p>
+                    </div>
+                    <div class="w-12 h-12 rounded-2xl bg-red-50 flex items-center justify-center text-red-500 text-2xl shadow-inner">💸</div>
+                </div>
             </div>
 
             <!-- Table and Filters panel -->
-            <section class="bg-white/90 backdrop-blur-2xl border border-white/60 rounded-3xl shadow-xl shadow-slate-200/50 overflow-hidden flex flex-col flex-1">
+            <section class="bg-white/90 backdrop-blur-2xl border border-white/60 rounded-3xl shadow-xl shadow-slate-200/50 overflow-hidden mb-8">
                 <div class="p-6 border-b border-slate-100">
                     <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
                         <div>
@@ -204,7 +249,7 @@ function formatCurrency($val) {
                 </div>
 
                 <!-- Payments Table Container -->
-                <div class="overflow-x-auto flex-1 custom-scrollbar">
+                <div class="overflow-x-auto max-h-[400px] overflow-y-auto custom-scrollbar">
                     <table class="min-w-full text-sm">
                         <thead class="bg-slate-50/80 sticky top-0 z-10">
                             <tr class="text-left border-b border-slate-100">
@@ -259,6 +304,65 @@ function formatCurrency($val) {
                                         </td>
                                         <td class="px-6 py-4 text-xs font-mono text-slate-500">
                                             <?php echo htmlspecialchars($p['utr_no'] ?? '—'); ?>
+                                        </td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            <?php endif; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- Expenditures & Purchases History Section -->
+            <section class="bg-white/90 backdrop-blur-2xl border border-white/60 rounded-3xl shadow-xl shadow-slate-200/50 overflow-hidden">
+                <div class="p-6 border-b border-slate-100">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <h3 class="text-base font-black text-[#0a192f]">Expenditures & Purchases History</h3>
+                            <p class="text-xs text-slate-500 font-semibold mt-1">
+                                Month Period: <?php echo date('F Y', mktime(0, 0, 0, $view_month, 1, $view_year)); ?> · 
+                                <?php echo count($expenditures_list); ?> bill(s) recorded
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Expenditures Table Container -->
+                <div class="overflow-x-auto max-h-[300px] overflow-y-auto custom-scrollbar">
+                    <table class="min-w-full text-sm">
+                        <thead class="bg-slate-50/80 sticky top-0 z-10">
+                            <tr class="text-left border-b border-slate-100">
+                                <th class="px-6 py-4 text-[10px] font-black uppercase tracking-[0.18em] text-slate-500">Date Added</th>
+                                <th class="px-6 py-4 text-[10px] font-black uppercase tracking-[0.18em] text-slate-500">Bill Name / Description</th>
+                                <th class="px-6 py-4 text-[10px] font-black uppercase tracking-[0.18em] text-slate-500">Items Breakdown</th>
+                                <th class="px-6 py-4 text-[10px] font-black uppercase tracking-[0.18em] text-slate-500">Total Amount</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            <?php if (empty($expenditures_list)): ?>
+                                <tr>
+                                    <td colspan="4" class="px-6 py-12 text-center text-slate-400 font-medium text-sm">
+                                        No expenditures found for the selected month.
+                                    </td>
+                                </tr>
+                            <?php else: ?>
+                                <?php foreach ($expenditures_list as $exp): ?>
+                                    <tr class="hover:bg-slate-50/70 transition-colors">
+                                        <td class="px-6 py-4 text-xs font-semibold text-slate-500 whitespace-nowrap">
+                                            <?php echo htmlspecialchars(!empty($exp['created_at']) ? date('M j, Y g:i A', strtotime($exp['created_at'])) : '—'); ?>
+                                        </td>
+                                        <td class="px-6 py-4 text-sm font-bold text-[#0a192f]">
+                                            <?php echo htmlspecialchars($exp['bill_name']); ?>
+                                        </td>
+                                        <td class="px-6 py-4 text-xs text-slate-600">
+                                            <div class="space-y-1">
+                                                <?php foreach ($exp['items'] as $item): ?>
+                                                    <div>• <?php echo htmlspecialchars($item['product_name']); ?>: <span class="font-semibold text-slate-700"><?php echo formatCurrency($item['amount']); ?></span></div>
+                                                <?php endforeach; ?>
+                                            </div>
+                                        </td>
+                                        <td class="px-6 py-4 text-sm font-black text-red-600">
+                                            <?php echo formatCurrency($exp['total_amount']); ?>
                                         </td>
                                     </tr>
                                 <?php endforeach; ?>
