@@ -512,12 +512,12 @@ if (!empty($profile['date_of_joining'])) {
                 <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl border border-white/50 p-6">
                     <h2 class="text-lg font-bold text-[#0a192f] border-b border-white/50 pb-3 mb-4 flex items-center justify-between">
                         <span>Change Password</span>
-                        <a href="#" class="text-sm font-medium text-blue-400 hover:text-blue-300 flex items-center gap-1 transition">
+                        <a href="change_my_password.php" class="text-sm font-medium text-blue-400 hover:text-blue-300 flex items-center gap-1 transition">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"></path></svg>
                             Change Password
                         </a>
                     </h2>
-                    <p class="text-slate-500 text-sm">Use the link above to update your password. (Feature can be wired to a password change page.)</p>
+                    <p class="text-slate-500 text-sm">Use the link above to open the password update page.</p>
                 </div>
 
                 <div class="flex justify-end">
