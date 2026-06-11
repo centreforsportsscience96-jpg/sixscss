@@ -153,7 +153,7 @@ function it_nav_tab(string $label, string $tab_id, bool $is_active, string $icon
             <?php it_nav_link('AMS', 'ams.php', $it_nav_active === 'ams', '📊'); ?>
         <?php endif; ?>
 
-        <?php it_nav_link('Benchmarks Library', 'biomech_benchmark_library.php', $it_nav_active === 'benchmarks' || $it_current_script === 'biomech_benchmark_library.php', 'Bench'); ?>
+        <?php it_nav_link('Benchmarks Library', 'biomech_benchmark_library.php', $it_nav_active === 'benchmarks' || $it_current_script === 'biomech_benchmark_library.php', '🏋️'); ?>
 
         <p class="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] px-4 mt-6 mb-2">Scheduling</p>
         <?php it_nav_link('Scheduler', 'central_scheduler.php', $it_nav_active === 'calendar', '📅'); ?>
