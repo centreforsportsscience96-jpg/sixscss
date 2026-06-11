@@ -529,7 +529,7 @@ $conn->close();
                 <div class="p-6 border-b border-slate-100 flex flex-wrap justify-between items-center gap-4">
                     <div>
                         <h2 class="text-lg font-black text-slate-800">Leave policies</h2>
-                        <p class="text-slate-500 text-sm">Edit the leave policy text and thresholds used by IT Support and other leave forms. Accrual, carry-forward, EL/RH usage, and sick/casual (SL) quotas use the leave year <strong class="text-slate-700"><?php echo htmlspecialchars($leave_year_label); ?></strong> (cycle starts <?php echo htmlspecialchars($leave_cycle_anchor_phrase); ?> each year). To change the start date, use <a href="it_leave_calendar_cycle.php" class="text-blue-600 font-semibold hover:underline">Leave calendar cycle</a>.</p>
+                        <p class="text-slate-500 text-sm">Edit the leave policy text and thresholds used by IT Support and other leave forms. Accrual, carry-forward, EL/RH usage, and sick/casual (SL) quotas use the leave year <strong class="text-slate-700"><?php echo htmlspecialchars($leave_year_label); ?></strong> (cycle starts <?php echo htmlspecialchars($leave_cycle_anchor_phrase); ?> each year). To change the start date, use <a href="it_leave_management.php?tab=calendar" class="text-blue-600 font-semibold hover:underline">Leave calendar cycle</a>.</p>
                     </div>
                 </div>
                 <div class="p-6 grid grid-cols-1 lg:grid-cols-2 gap-8">
@@ -629,7 +629,7 @@ $conn->close();
 
                     <div class="lg:col-span-2 border-t border-slate-100 pt-6 mt-2">
                         <h3 class="text-sm font-black text-slate-800 mb-2">Reset earned leave (EL) for a user</h3>
-                        <p class="text-slate-500 text-sm mb-4">Quick reset: attendance from <strong class="text-slate-700">today</strong> only within the current leave year (<?php echo htmlspecialchars($leave_year_label); ?>). For probation with a <strong>specific start date</strong> and a personal anniversary cycle, use <a href="it_probation_cycles.php" class="text-blue-600 font-semibold hover:underline">Probation cycles</a> instead.</p>
+                        <p class="text-slate-500 text-sm mb-4">Quick reset: attendance from <strong class="text-slate-700">today</strong> only within the current leave year (<?php echo htmlspecialchars($leave_year_label); ?>). For probation with a <strong>specific start date</strong> and a personal anniversary cycle, use <a href="it_leave_management.php?tab=probation" class="text-blue-600 font-semibold hover:underline">Probation cycles</a> instead.</p>
                         <form method="post" class="flex flex-wrap items-end gap-3" onsubmit="return confirm('Reset EL accrual for this user for the current leave year?');">
                             <input type="hidden" name="reset_el_accrual_user" value="1">
                             <div class="min-w-[220px] flex-1">

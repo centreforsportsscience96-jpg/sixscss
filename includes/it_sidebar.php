@@ -167,9 +167,7 @@ function it_nav_tab(string $label, string $tab_id, bool $is_active, string $icon
         <?php it_nav_link('Forms', 'it_joining_form.php', $it_nav_active === 'joining_form', '📋'); ?>
         <?php it_nav_link('Billing', 'it_billing.php', $it_nav_active === 'it_billing', '💰'); ?>
         <?php it_nav_link('Attendance Registry', 'it_attendance.php', $it_nav_active === 'attendance', '📅'); ?>
-        <?php it_nav_link('Leave calendar cycle', 'it_leave_calendar_cycle.php', $it_nav_active === 'leave_calendar_cycle', '🗓️'); ?>
-        <?php it_nav_link('Probation cycles', 'it_probation_cycles.php', $it_nav_active === 'probation_cycles', '⏳'); ?>
-        <?php it_nav_link('Complimentary leave', 'it_complimentary_leave.php', $it_nav_active === 'complimentary_leave', '🎁'); ?>
+        <?php it_nav_link('Leave Management', 'it_leave_management.php', $it_nav_active === 'leave_management', '🗓️'); ?>
         <?php it_nav_link('Inventory', 'user_inventory.php', $it_nav_active === 'inventory', '📦'); ?>
 
         <p class="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] px-4 mt-6 mb-2">Staff Utility</p>
