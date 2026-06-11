@@ -1,0 +1,76 @@
+<?php
+/**
+ * Global Accountant Sidebar
+ * Usage: $nav_active = 'dashboard'; include 'includes/accountant_sidebar.php';
+ */
+$nav_active = $nav_active ?? '';
+$sidebar_role = function_exists('rbac_session_effective_role') ? rbac_session_effective_role() : (string) ($_SESSION['role'] ?? 'Accountant');
+$sidebar_label = 'Accountant';
+?>
+<!-- Sidebar Backdrop -->
+<div id="sidebar-backdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 hidden md:hidden"></div>
+
+<!-- Combined Sidebar -->
+<aside id="mobile-sidebar"
+    class="w-64 bg-white/80 backdrop-blur-2xl border-r border-white/50 shadow-sm z-50 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 transition-transform duration-300 ease-in-out flex flex-col flex-shrink-0 min-h-0 overflow-hidden text-[#0a192f]">
+    <div class="p-8 border-b border-white/50">
+        <div class="flex items-center gap-3">
+            <div
+                class="w-10 h-10 bg-[#005af5] rounded-xl flex items-center justify-center text-white font-black text-xl shadow-lg shadow-blue-500/20">
+                💰</div>
+            <div>
+                <p class="font-black text-slate-800 tracking-tight leading-tight text-sm">Sports Science Engine</p>
+                <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-0.5">
+                    <?php echo htmlspecialchars($sidebar_label); ?><?php if (function_exists('rbac_is_super_user_accountant_view') && rbac_is_super_user_accountant_view()): ?>
+                        <span class="text-amber-600 font-semibold">(Super User)</span><?php endif; ?></p>
+            </div>
+        </div>
+    </div>
+
+    <?php if (function_exists('rbac_is_super_user_accountant_view') && rbac_is_super_user_accountant_view()): ?>
+        <div class="px-6 pb-2">
+            <a href="super_user_clear_view.php"
+                class="block w-full text-center px-3 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold hover:bg-amber-100 transition">←
+                Super User hub</a>
+        </div>
+    <?php endif; ?>
+
+    <nav id="accountant-sidebar-nav" class="p-6 space-y-1.5 flex-1 min-h-0 overflow-y-auto custom-scrollbar">
+        <p class="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] px-4 mb-2">Main Menu</p>
+        <a href="accountant_dashboard.php"
+            class="flex items-center gap-3 px-4 py-3 <?php echo ($nav_active === 'dashboard') ? 'bg-blue-100 text-blue-600 font-bold shadow-sm shadow-blue-500/10' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
+            🏠 Dashboard
+        </a>
+    </nav>
+
+    <div class="p-6 border-t border-white/50">
+        <a href="login.html"
+            class="flex items-center justify-center gap-2 w-full text-center px-4 py-3 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/20 rounded-xl transition-all font-bold text-xs uppercase tracking-widest">Logout</a>
+    </div>
+</aside>
+
+<!-- Mobile Sidebar Toggle Script -->
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        var mobileMenuBtn = document.getElementById('mobile-menu-btn');
+        var mobileSidebar = document.getElementById('mobile-sidebar');
+        var sidebarBackdrop = document.getElementById('sidebar-backdrop');
+
+        if (mobileMenuBtn && mobileSidebar && sidebarBackdrop && !mobileMenuBtn.hasAttribute('data-sidebar-bound')) {
+            mobileMenuBtn.setAttribute('data-sidebar-bound', 'true');
+            function toggleSidebar() {
+                var isClosed = mobileSidebar.classList.contains('-translate-x-full');
+                if (isClosed) {
+                    mobileSidebar.classList.remove('-translate-x-full');
+                    sidebarBackdrop.classList.remove('hidden');
+                } else {
+                    mobileSidebar.classList.add('-translate-x-full');
+                    sidebarBackdrop.classList.add('hidden');
+                }
+            }
+
+            mobileMenuBtn.addEventListener('click', toggleSidebar);
+            sidebarBackdrop.addEventListener('click', toggleSidebar);
+        }
+    });
+</script>

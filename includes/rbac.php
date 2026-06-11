@@ -135,6 +135,11 @@ function rbac_is_super_user_intern_view(): bool
     return rbac_super_user_emulated_role() === 'Interns';
 }
 
+function rbac_is_super_user_accountant_view(): bool
+{
+    return rbac_super_user_emulated_role() === 'Accountant';
+}
+
 function rbac_session_is_athlete_or_visitor(): bool
 {
     return isset($_SESSION['is_logged_in'])
@@ -245,4 +250,17 @@ function rbac_session_effective_role(): string
 function rbac_has_ams_permission(): bool
 {
     return !empty($_SESSION['ams_permission']);
+}
+
+function rbac_require_accountant_dashboard(): void
+{
+    if (!isset($_SESSION['is_logged_in'])) {
+        header('Location: login.html');
+        exit;
+    }
+    if (rbac_session_effective_role() !== 'Accountant') {
+        $r = trim((string)($_SESSION['role'] ?? ''));
+        header('Location: ' . ($r === 'Super User' ? 'super_user_dashboard.php' : 'login.html'));
+        exit;
+    }
 }

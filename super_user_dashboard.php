@@ -147,6 +147,15 @@ $display_name = trim((string) ($_SESSION['login_username'] ?? ''));
                     </div>
                     <span class="text-xs font-bold uppercase tracking-widest text-rose-700 mt-auto">Open →</span>
                 </a>
+                <a href="super_user_open_dashboard.php?target=accountant"
+                   class="group flex flex-col items-start gap-3 p-6 rounded-2xl border border-slate-200 bg-white shadow-sm hover:border-emerald-500/40 hover:shadow-md transition text-left">
+                    <span class="text-2xl">💰</span>
+                    <div>
+                        <div class="font-bold text-[#0a192f] text-lg group-hover:text-emerald-600 transition-colors">Accountant</div>
+                        <div class="text-sm text-slate-500 mt-1">Open Accountant dashboard to view all completed payments with month filters.</div>
+                    </div>
+                    <span class="text-xs font-bold uppercase tracking-widest text-emerald-600 mt-auto">Open →</span>
+                </a>
             </div>
         </div>
     </main>

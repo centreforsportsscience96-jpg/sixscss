@@ -284,6 +284,8 @@ if ($user && password_verify($password, $user['password_hash'])) {
         $redirect_url = 'coach_dashboard.php';
     } else if ($role === 'Athlete' || $role === 'Visitor') {
         $redirect_url = 'athlete_dashboard.php';
+    } else if ($role === 'Accountant') {
+        $redirect_url = 'accountant_dashboard.php';
     }
     login_success($redirect_url, $is_ajax);
 }

@@ -87,6 +87,13 @@ if ($target === 'centre_head' || $target === 'center_head') {
     exit;
 }
 
+if ($target === 'accountant') {
+    $clear_impersonation();
+    $_SESSION['super_user_view_as'] = 'Accountant';
+    header('Location: accountant_dashboard.php');
+    exit;
+}
+
 if (in_array($target, ['athlete', 'visitor', 'intern', 'interns'], true)) {
     $clear_impersonation();
     header('Location: super_user_quick_impersonate.php?target=' . urlencode($target));

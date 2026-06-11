@@ -29,6 +29,52 @@ ensure_billing_schema($conn);
 $view_month = isset($_GET['m']) ? (int)$_GET['m'] : (int)date('m');
 $view_year = isset($_GET['y']) ? (int)$_GET['y'] : (int)date('Y');
 
+// Ensure expenditures tables exist
+$conn->query("
+    CREATE TABLE IF NOT EXISTS expenditures (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        bill_name VARCHAR(255) NOT NULL,
+        total_amount DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+        billing_month INT NOT NULL,
+        billing_year INT NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+");
+$conn->query("
+    CREATE TABLE IF NOT EXISTS expenditure_items (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        expenditure_id INT NOT NULL,
+        product_name VARCHAR(255) NOT NULL,
+        amount DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+        FOREIGN KEY (expenditure_id) REFERENCES expenditures(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+");
+
+// Query total expenditures for the selected month and year
+$total_expenditure = 0.0;
+$r_exp = $conn->query("SELECT SUM(total_amount) AS total FROM expenditures WHERE billing_month = $view_month AND billing_year = $view_year");
+if ($r_exp && $row_exp = $r_exp->fetch_assoc()) {
+    $total_expenditure = (float)($row_exp['total'] ?? 0.0);
+}
+
+// Query all expenditures for the list
+$expenditures_list = [];
+$q_exp = $conn->query("SELECT id, bill_name, total_amount, created_at FROM expenditures WHERE billing_month = $view_month AND billing_year = $view_year ORDER BY created_at DESC, id DESC");
+if ($q_exp) {
+    while ($row = $q_exp->fetch_assoc()) {
+        $exp_id = (int)$row['id'];
+        $items = [];
+        $q_items = $conn->query("SELECT product_name, amount FROM expenditure_items WHERE expenditure_id = $exp_id");
+        if ($q_items) {
+            while ($item_row = $q_items->fetch_assoc()) {
+                $items[] = $item_row;
+            }
+        }
+        $row['items'] = $items;
+        $expenditures_list[] = $row;
+    }
+}
+
 $intern_revenue = 0;
 $athlete_revenue = 0;
 $visitor_revenue = 0;
@@ -381,9 +427,15 @@ function fmtMoney($n) {
                     <div class="w-12 h-12 rounded-full bg-green-500/20 flex items-center justify-center text-green-400 text-2xl">👁️</div>
                 </div>
             </div>
-            <div class="mt-8 bg-white/90 backdrop-blur-2xl border border-white/50 p-6 rounded-2xl">
-                <h2 class="text-lg font-bold border-b border-white/50 pb-2 mb-3">Total Revenue</h2>
-                <p class="text-2xl font-bold text-[#0a192f]"><?php echo fmtMoney($intern_revenue + $athlete_revenue + $visitor_revenue); ?></p>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mt-8">
+                <div class="bg-white/90 backdrop-blur-2xl border border-white/50 p-6 rounded-2xl">
+                    <h2 class="text-lg font-bold border-b border-white/50 pb-2 mb-3">Total Revenue</h2>
+                    <p class="text-2xl font-bold text-[#0a192f]"><?php echo fmtMoney($intern_revenue + $athlete_revenue + $visitor_revenue); ?></p>
+                </div>
+                <div class="bg-white/90 backdrop-blur-2xl border border-white/50 p-6 rounded-2xl">
+                    <h2 class="text-lg font-bold border-b border-white/50 pb-2 mb-3">Expenditures/Purchases</h2>
+                    <p class="text-2xl font-bold text-red-500"><?php echo fmtMoney($total_expenditure); ?></p>
+                </div>
             </div>
 
             <!-- Completed Bills -->
@@ -525,9 +577,66 @@ function fmtMoney($n) {
                         </tbody>
                     </table>
                 </div>
+            </div>
+
+            <!-- Other Bills / Expenditures / Purchases Section -->
+            <div id="expenditure-bills-section" class="order-3 mt-8 bg-white/90 backdrop-blur-2xl border border-white/50 p-6 rounded-2xl">
+                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-white/50 pb-2 mb-3">
+                    <h2 class="text-lg font-bold text-[#0a192f]">Other Bills / Expenditures / Purchases</h2>
+                    <div class="flex flex-wrap items-center gap-3">
+                        <button type="button" id="openAddExpenditureBtn" class="bg-[#005af5] hover:bg-blue-600 text-white px-4 py-2 rounded-xl text-xs font-bold shadow-sm transition">
+                            + Add New Bill
+                        </button>
+                    </div>
                 </div>
                 
+                <div class="overflow-x-auto overflow-y-auto max-h-[320px] border border-white/50 rounded-lg">
+                    <table class="w-full text-left">
+                        <thead>
+                            <tr class="text-slate-500 text-sm border-b border-white/50">
+                                <th class="pb-3 pr-4 pl-4">Bill Name / Description</th>
+                                <th class="pb-3 pr-4">Items Breakdown</th>
+                                <th class="pb-3 pr-4">Total Amount</th>
+                                <th class="pb-3">Date Added</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php if (empty($expenditures_list)): ?>
+                                <tr>
+                                    <td colspan="4" class="py-6 text-center text-slate-500 text-sm font-semibold">
+                                        No expenditures recorded for this month.
+                                    </td>
+                                </tr>
+                            <?php else: ?>
+                                <?php foreach ($expenditures_list as $exp): ?>
+                                    <tr class="border-b border-white/50 hover:bg-slate-50">
+                                        <td class="py-3 pr-4 pl-4 font-semibold text-[#0a192f]">
+                                            <?php echo htmlspecialchars($exp['bill_name']); ?>
+                                        </td>
+                                        <td class="py-3 pr-4 text-xs text-slate-600">
+                                            <div class="space-y-1">
+                                                <?php foreach ($exp['items'] as $item): ?>
+                                                    <div>
+                                                        <span class="font-medium text-slate-800"><?php echo htmlspecialchars($item['product_name']); ?></span>: 
+                                                        <span><?php echo fmtMoney($item['amount']); ?></span>
+                                                    </div>
+                                                <?php endforeach; ?>
+                                            </div>
+                                        </td>
+                                        <td class="py-3 pr-4 text-sm font-black text-red-500">
+                                            <?php echo fmtMoney($exp['total_amount']); ?>
+                                        </td>
+                                        <td class="py-3 text-xs text-slate-500">
+                                            <?php echo htmlspecialchars(date('M j, Y g:i A', strtotime($exp['created_at']))); ?>
+                                        </td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            <?php endif; ?>
+                        </tbody>
+                    </table>
+                </div>
             </div>
+
         </div>
     </main>
 
@@ -1612,10 +1721,152 @@ function fmtMoney($n) {
             url.searchParams.set('y', date.getFullYear());
             window.location.href = url.toString();
         };
+        // Dynamic Expenditures Modal Handler
+        function initExpenditures() {
+            var addExpenditureModal = document.getElementById('addExpenditureModal');
+            var openAddExpenditureBtn = document.getElementById('openAddExpenditureBtn');
+            var closeExpenditureModal = document.getElementById('closeExpenditureModal');
+            var cancelExpenditureBtn = document.getElementById('cancelExpenditureBtn');
+            var expenditureForm = document.getElementById('expenditureForm');
+            var itemsContainer = document.getElementById('itemsContainer');
+            var addItemBtn = document.getElementById('addItemBtn');
+            var expenditureError = document.getElementById('expenditureError');
+            var expenditureBackdrop = document.getElementById('expenditureBackdrop');
+
+            if (openAddExpenditureBtn && addExpenditureModal) {
+                openAddExpenditureBtn.addEventListener('click', function() {
+                    addExpenditureModal.classList.remove('hidden');
+                    // Reset form and container to single row
+                    expenditureForm.reset();
+                    itemsContainer.innerHTML = `
+                        <div class="item-row flex items-center gap-2">
+                            <input required type="text" name="product_name[]" class="flex-1 bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-[#0a192f] text-xs focus:border-[#005af5] outline-none" placeholder="Product name">
+                            <input required type="number" step="0.01" min="0" name="product_amount[]" class="w-24 bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-[#0a192f] text-xs focus:border-[#005af5] outline-none" placeholder="Amount">
+                            <button type="button" class="remove-item-btn text-red-500 hover:text-red-700 text-xs font-bold px-2">✕</button>
+                        </div>
+                    `;
+                    expenditureError.classList.add('hidden');
+                    expenditureError.textContent = '';
+                });
+            }
+
+            var closeExpModal = function() {
+                if (addExpenditureModal) {
+                    addExpenditureModal.classList.add('hidden');
+                }
+            };
+
+            if (closeExpenditureModal) closeExpenditureModal.addEventListener('click', closeExpModal);
+            if (cancelExpenditureBtn) cancelExpenditureBtn.addEventListener('click', closeExpModal);
+            if (expenditureBackdrop) expenditureBackdrop.addEventListener('click', closeExpModal);
+
+            if (addItemBtn && itemsContainer) {
+                addItemBtn.addEventListener('click', function() {
+                    var row = document.createElement('div');
+                    row.className = 'item-row flex items-center gap-2 mt-2';
+                    row.innerHTML = `
+                        <input required type="text" name="product_name[]" class="flex-1 bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-[#0a192f] text-xs focus:border-[#005af5] outline-none" placeholder="Product name">
+                        <input required type="number" step="0.01" min="0" name="product_amount[]" class="w-24 bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-[#0a192f] text-xs focus:border-[#005af5] outline-none" placeholder="Amount">
+                        <button type="button" class="remove-item-btn text-red-500 hover:text-red-700 text-xs font-bold px-2">✕</button>
+                    `;
+                    itemsContainer.appendChild(row);
+                });
+            }
+
+            if (itemsContainer) {
+                itemsContainer.addEventListener('click', function(e) {
+                    if (e.target.classList.contains('remove-item-btn')) {
+                        var rows = itemsContainer.querySelectorAll('.item-row');
+                        if (rows.length > 1) {
+                            e.target.closest('.item-row').remove();
+                        } else {
+                            // Clear the single remaining row
+                            var inputs = rows[0].querySelectorAll('input');
+                            inputs.forEach(function(i) { i.value = ''; });
+                        }
+                    }
+                });
+            }
+
+            if (expenditureForm) {
+                expenditureForm.addEventListener('submit', function(e) {
+                    e.preventDefault();
+                    expenditureError.classList.add('hidden');
+                    expenditureError.textContent = '';
+
+                    var formData = new FormData(expenditureForm);
+                    // Attach the active month and year filters
+                    formData.append('m', '<?php echo $view_month; ?>');
+                    formData.append('y', '<?php echo $view_year; ?>');
+
+                    fetch('ajax_save_expenditure.php', {
+                        method: 'POST',
+                        body: formData
+                    })
+                    .then(function(res) { return res.json(); })
+                    .then(function(data) {
+                        if (data.ok) {
+                            window.location.reload();
+                        } else {
+                            expenditureError.textContent = data.message || 'Failed to save bill.';
+                            expenditureError.classList.remove('hidden');
+                        }
+                    })
+                    .catch(function() {
+                        expenditureError.textContent = 'Error connecting to the server.';
+                        expenditureError.classList.remove('hidden');
+                    });
+                });
+            }
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initExpenditures);
+        } else {
+            initExpenditures();
+        }
 
     })();
     </script>
 
+    <!-- Add New Expenditure/Bill Modal -->
+    <div id="addExpenditureModal" class="fixed inset-0 z-[100] hidden overflow-y-auto" aria-modal="true">
+        <div class="flex min-h-full items-center justify-center p-4">
+            <div class="fixed inset-0 bg-black/60" id="expenditureBackdrop"></div>
+            <div class="relative bg-white/95 backdrop-blur-2xl border border-white/50 rounded-2xl shadow-xl w-full max-w-lg overflow-hidden">
+                <div class="p-4 border-b border-white/50 flex justify-between items-center bg-white/50">
+                    <h3 class="text-lg font-bold text-[#0a192f]">Add New Expenditure / Purchase</h3>
+                    <button type="button" id="closeExpenditureModal" class="text-slate-500 hover:text-[#005af5] p-1 rounded font-bold">✕</button>
+                </div>
+                <form id="expenditureForm" class="p-6 space-y-4">
+                    <div>
+                        <label class="block text-sm font-bold text-[#4b5563] mb-1 uppercase tracking-wide text-[0.7rem]">Bill Name / Description</label>
+                        <input required type="text" id="expBillName" name="bill_name" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-2.5 text-[#0a192f] text-sm focus:border-[#005af5] outline-none" placeholder="e.g. Office Supplies June">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-bold text-[#4b5563] mb-2 uppercase tracking-wide text-[0.7rem]">Products purchased</label>
+                        <div id="itemsContainer" class="space-y-3 max-h-[200px] overflow-y-auto pr-1 font-sans">
+                            <div class="item-row flex items-center gap-2">
+                                <input required type="text" name="product_name[]" class="flex-1 bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-[#0a192f] text-xs focus:border-[#005af5] outline-none" placeholder="Product name">
+                                <input required type="number" step="0.01" min="0" name="product_amount[]" class="w-24 bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-[#0a192f] text-xs focus:border-[#005af5] outline-none" placeholder="Amount">
+                                <button type="button" class="remove-item-btn text-red-500 hover:text-red-700 text-xs font-bold px-2">✕</button>
+                            </div>
+                        </div>
+                        <button type="button" id="addItemBtn" class="mt-2 text-xs font-bold text-[#005af5] hover:underline flex items-center gap-1">
+                            ➕ Add Product
+                        </button>
+                    </div>
+                    
+                    <div id="expenditureError" class="hidden p-3 rounded-xl bg-red-50 border border-red-200 text-red-600 text-xs font-semibold text-center"></div>
+
+                    <div class="mt-6 flex justify-end gap-2 border-t border-slate-100 pt-4">
+                        <button type="button" id="cancelExpenditureBtn" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-bold hover:bg-slate-50 transition">Cancel</button>
+                        <button type="submit" class="px-4 py-2 rounded-xl bg-[#005af5] text-white text-xs font-bold hover:bg-blue-600 transition">Save Bill</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
 
     <?php include __DIR__ . '/includes/floating_faq_roles.php'; ?>
 </body>
