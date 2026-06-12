@@ -52,14 +52,14 @@ $conn->query("
 
 // Query total expenditures for the selected month and year
 $total_expenditure = 0.0;
-$r_exp = $conn->query("SELECT SUM(total_amount) AS total FROM expenditures WHERE billing_month = $view_month AND billing_year = $view_year");
+$r_exp = $conn->query("SELECT SUM(total_amount) AS total FROM expenditures WHERE MONTH(created_at) = $view_month AND YEAR(created_at) = $view_year");
 if ($r_exp && $row_exp = $r_exp->fetch_assoc()) {
     $total_expenditure = (float)($row_exp['total'] ?? 0.0);
 }
 
 // Query all expenditures for the list
 $expenditures_list = [];
-$q_exp = $conn->query("SELECT id, bill_name, total_amount, created_at FROM expenditures WHERE billing_month = $view_month AND billing_year = $view_year ORDER BY created_at DESC, id DESC");
+$q_exp = $conn->query("SELECT id, bill_name, total_amount, created_at FROM expenditures WHERE MONTH(created_at) = $view_month AND YEAR(created_at) = $view_year ORDER BY created_at DESC, id DESC");
 if ($q_exp) {
     while ($row = $q_exp->fetch_assoc()) {
         $exp_id = (int)$row['id'];
