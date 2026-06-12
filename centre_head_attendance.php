@@ -291,7 +291,6 @@ if ($user_id > 0) {
                                     <label for="locationSelectInOffice" class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Workstation Location <span class="text-red-500">*</span></label>
                                     <select id="locationSelectInOffice" name="location_select_in_office" class="w-full bg-slate-50 border border-slate-100 rounded-2xl py-3.5 px-5 font-semibold text-sm text-slate-700 appearance-none cursor-pointer focus:ring-2 focus:ring-blue-500 outline-none">
                                         <option value="">— Select location —</option>
-                                        <option value="CSS Kanteerva">CSS Kanteerva</option>
                                         <option value="Other">Other</option>
                                     </select>
                                     <div id="locationOtherWrapInOffice" class="mt-3 hidden">
@@ -391,7 +390,6 @@ if ($user_id > 0) {
                                 <label for="backToInOfficeLocationSelect" class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Location <span class="text-red-500">*</span></label>
                                 <select id="backToInOfficeLocationSelect" class="w-full bg-slate-50 border border-slate-100 rounded-2xl py-3.5 px-5 font-semibold text-sm text-slate-700 appearance-none cursor-pointer focus:ring-2 focus:ring-blue-500 outline-none mb-3">
                                     <option value="">— Select location —</option>
-                                    <option value="CSS Kanteerva">CSS Kanteerva</option>
                                     <option value="Other">Other</option>
                                 </select>
                                 <div id="backToInOfficeLocationOtherWrap" class="mb-4 hidden">
@@ -498,6 +496,29 @@ if ($user_id > 0) {
 
     <script>
 (function() {
+    // Dynamic office locations loader
+    function loadOfficeLocations() {
+        fetch('get_office_locations.php')
+            .then(function(r) { return r.json(); })
+            .then(function(d) {
+                if (!d.ok || !d.locations) return;
+                var selectors = ['locationSelectInOffice', 'backToInOfficeLocationSelect'];
+                selectors.forEach(function(selId) {
+                    var sel = document.getElementById(selId);
+                    if (!sel) return;
+                    var otherOpt = sel.querySelector('option[value="Other"]');
+                    d.locations.forEach(function(loc) {
+                        var opt = document.createElement('option');
+                        opt.value = loc.location_name;
+                        opt.textContent = loc.location_name;
+                        if (otherOpt) sel.insertBefore(opt, otherOpt);
+                        else sel.appendChild(opt);
+                    });
+                });
+            });
+    }
+    loadOfficeLocations();
+
     var startTypeInput = document.getElementById('startType');
     var btnInOffice = document.getElementById('btnInOffice');
     var btnOutOfOffice = document.getElementById('btnOutOfOffice');

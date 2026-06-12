@@ -4,6 +4,7 @@ date_default_timezone_set('Asia/Kolkata');
 rbac_require_it_console_access();
 require_once __DIR__ . '/includes/leave_policy_settings.php';
 require_once __DIR__ . '/includes/national_holidays.php';
+require_once __DIR__ . '/includes/office_locations.php';
 
 $servername = "localhost";
 $username = "ilitmysport_admin";
@@ -408,6 +409,7 @@ $dhr = $conn->query("SELECT holiday_date, holiday_name FROM staff_holidays ORDER
 if ($dhr) {
     while ($row = $dhr->fetch_assoc()) $declared_holiday_rows[] = $row;
 }
+$office_locations_all = office_locations_get_all($conn);
 $conn->close();
 ?>
 <!DOCTYPE html>
@@ -491,6 +493,85 @@ $conn->close();
                     <?php else: ?>
                         <div class="px-4 py-4 bg-white text-sm text-slate-500">No declared holidays yet.</div>
                     <?php endif; ?>
+                </div>
+            </div>
+
+            <!-- Office Locations Management -->
+            <div class="mb-8 bg-white rounded-2xl border border-slate-100 overflow-hidden shadow-sm">
+                <div class="p-6 border-b border-slate-100 flex flex-wrap justify-between items-center gap-4">
+                    <div>
+                        <h2 class="text-lg font-black text-slate-800">In Office locations</h2>
+                        <p class="text-slate-500 text-sm">Manage the dropdown values shown when staff mark "In Office" on their attendance page.</p>
+                    </div>
+                    <button type="button" id="btnAddOfficeLocation" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg transition shadow-sm text-sm">+ Add location</button>
+                </div>
+
+                <!-- Add location inline form -->
+                <div id="addOfficeLocationForm" class="hidden p-6 border-b border-slate-100 bg-slate-50">
+                    <h3 class="text-sm font-bold text-slate-800 mb-3">New location</h3>
+                    <div class="flex flex-wrap items-end gap-3 max-w-xl">
+                        <div class="flex-1 min-w-[200px]">
+                            <label class="block text-slate-600 text-xs font-semibold mb-1">Location name</label>
+                            <input type="text" id="newOfficeLocationName" maxlength="255" required class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none" placeholder="e.g. CSS Koramangala">
+                        </div>
+                        <button type="button" id="btnSaveNewOfficeLocation" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg transition text-sm">Save</button>
+                        <button type="button" id="btnCancelAddOfficeLocation" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 font-semibold rounded-lg transition text-sm">Cancel</button>
+                    </div>
+                    <div id="addOfficeLocationMsg" class="mt-2 text-sm hidden"></div>
+                </div>
+
+                <!-- Locations table -->
+                <div class="divide-y divide-slate-100 bg-white" id="officeLocationsListWrap">
+                    <?php if (empty($office_locations_all)): ?>
+                        <div class="px-6 py-4 text-sm text-slate-500" id="officeLocationsEmpty">No office locations configured yet. Click "+ Add location" to create one.</div>
+                    <?php else: ?>
+                        <?php foreach ($office_locations_all as $ol): ?>
+                        <div class="px-6 py-3 flex items-center justify-between gap-3 group office-location-row" data-id="<?php echo (int)$ol['id']; ?>">
+                            <div class="flex items-center gap-3 min-w-0 flex-1">
+                                <span class="office-loc-name font-semibold text-sm text-slate-700"><?php echo htmlspecialchars($ol['location_name']); ?></span>
+                                <span class="px-2 py-0.5 rounded text-[0.65rem] font-bold <?php echo (int)$ol['is_active'] ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'; ?>">
+                                    <?php echo (int)$ol['is_active'] ? 'Active' : 'Inactive'; ?>
+                                </span>
+                            </div>
+                            <div class="flex items-center gap-2 shrink-0">
+                                <button type="button" class="office-loc-edit px-3 py-1.5 text-xs rounded-lg border border-blue-200 bg-blue-50 text-blue-600 hover:bg-blue-100 font-semibold transition" data-id="<?php echo (int)$ol['id']; ?>" data-name="<?php echo htmlspecialchars($ol['location_name'], ENT_QUOTES, 'UTF-8'); ?>">Edit</button>
+                                <button type="button" class="office-loc-toggle px-3 py-1.5 text-xs rounded-lg border font-semibold transition <?php echo (int)$ol['is_active'] ? 'border-amber-200 bg-amber-50 text-amber-600 hover:bg-amber-100' : 'border-emerald-200 bg-emerald-50 text-emerald-600 hover:bg-emerald-100'; ?>" data-id="<?php echo (int)$ol['id']; ?>">
+                                    <?php echo (int)$ol['is_active'] ? 'Deactivate' : 'Activate'; ?>
+                                </button>
+                                <button type="button" class="office-loc-delete px-3 py-1.5 text-xs rounded-lg border border-red-200 bg-red-50 text-red-600 hover:bg-red-100 font-semibold transition" data-id="<?php echo (int)$ol['id']; ?>">Delete</button>
+                            </div>
+                        </div>
+                        <?php endforeach; ?>
+                    <?php endif; ?>
+                </div>
+
+                <!-- Edit modal (inline) -->
+                <div id="editOfficeLocationModal" class="fixed inset-0 z-50 hidden" aria-modal="true" role="dialog">
+                    <div class="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" id="editOfficeLocBackdrop"></div>
+                    <div class="relative z-10 min-h-full flex items-center justify-center p-4">
+                        <div class="w-full max-w-sm rounded-2xl border border-slate-100 bg-white shadow-2xl overflow-hidden">
+                            <div class="px-5 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50">
+                                <h3 class="text-sm font-bold text-slate-800">Edit location</h3>
+                                <button type="button" id="btnCloseEditOfficeLoc" class="text-slate-400 hover:text-slate-600 transition">✕</button>
+                            </div>
+                            <div class="p-5 space-y-4">
+                                <input type="hidden" id="editOfficeLocId" value="">
+                                <div>
+                                    <label class="block text-slate-600 text-xs font-semibold mb-1">Location name</label>
+                                    <input type="text" id="editOfficeLocName" maxlength="255" class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                                </div>
+                                <div id="editOfficeLocMsg" class="text-sm hidden"></div>
+                                <div class="flex justify-end gap-2">
+                                    <button type="button" id="btnCancelEditOfficeLoc" class="px-4 py-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 font-semibold text-sm transition">Cancel</button>
+                                    <button type="button" id="btnSaveEditOfficeLoc" class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm transition shadow-sm">Save changes</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="px-6 py-3 bg-slate-50 border-t border-slate-100">
+                    <p class="text-xs text-slate-400">"Other" is always shown as the last option. Active locations appear in the dropdown across all attendance pages.</p>
                 </div>
             </div>
 
@@ -993,6 +1074,139 @@ $conn->close();
             btnAddHolidayDate.addEventListener('click', function() {
                 holidayDatesWrap.appendChild(createHolidayDateRow());
             });
+        }
+    // === Office Locations CRUD ===
+        var btnAddOfficeLoc = document.getElementById('btnAddOfficeLocation');
+        var addOfficeLocForm = document.getElementById('addOfficeLocationForm');
+        var btnCancelAddOfficeLoc = document.getElementById('btnCancelAddOfficeLocation');
+        var btnSaveNewOfficeLoc = document.getElementById('btnSaveNewOfficeLocation');
+        var newOfficeLocName = document.getElementById('newOfficeLocationName');
+        var addOfficeLocMsg = document.getElementById('addOfficeLocationMsg');
+
+        // Add form toggle
+        if (btnAddOfficeLoc && addOfficeLocForm) {
+            btnAddOfficeLoc.addEventListener('click', function() {
+                addOfficeLocForm.classList.remove('hidden');
+                if (newOfficeLocName) newOfficeLocName.focus();
+            });
+        }
+        if (btnCancelAddOfficeLoc && addOfficeLocForm) {
+            btnCancelAddOfficeLoc.addEventListener('click', function() {
+                addOfficeLocForm.classList.add('hidden');
+                if (newOfficeLocName) newOfficeLocName.value = '';
+                if (addOfficeLocMsg) addOfficeLocMsg.classList.add('hidden');
+            });
+        }
+
+        // Save new location
+        if (btnSaveNewOfficeLoc) {
+            btnSaveNewOfficeLoc.addEventListener('click', function() {
+                var name = newOfficeLocName ? newOfficeLocName.value.trim() : '';
+                if (!name) { showOfficeLocMsg(addOfficeLocMsg, 'Please enter a location name.', true); return; }
+                btnSaveNewOfficeLoc.disabled = true;
+                var fd = new FormData();
+                fd.append('action', 'add');
+                fd.append('location_name', name);
+                fetch('ajax_office_locations.php', { method: 'POST', body: fd })
+                    .then(function(r) { return r.json(); })
+                    .then(function(d) {
+                        if (d.ok) {
+                            location.reload();
+                        } else {
+                            showOfficeLocMsg(addOfficeLocMsg, d.error || 'Error', true);
+                        }
+                    })
+                    .catch(function() { showOfficeLocMsg(addOfficeLocMsg, 'Network error.', true); })
+                    .finally(function() { btnSaveNewOfficeLoc.disabled = false; });
+            });
+        }
+
+        // Edit modal
+        var editOfficeLocModal = document.getElementById('editOfficeLocationModal');
+        var editOfficeLocBackdrop = document.getElementById('editOfficeLocBackdrop');
+        var btnCloseEditOfficeLoc = document.getElementById('btnCloseEditOfficeLoc');
+        var btnCancelEditOfficeLoc = document.getElementById('btnCancelEditOfficeLoc');
+        var btnSaveEditOfficeLoc = document.getElementById('btnSaveEditOfficeLoc');
+        var editOfficeLocId = document.getElementById('editOfficeLocId');
+        var editOfficeLocName = document.getElementById('editOfficeLocName');
+        var editOfficeLocMsg = document.getElementById('editOfficeLocMsg');
+
+        function openEditOfficeLocModal(id, name) {
+            if (!editOfficeLocModal) return;
+            editOfficeLocId.value = id;
+            editOfficeLocName.value = name;
+            editOfficeLocMsg.classList.add('hidden');
+            editOfficeLocModal.classList.remove('hidden');
+        }
+        function closeEditOfficeLocModal() {
+            if (editOfficeLocModal) editOfficeLocModal.classList.add('hidden');
+        }
+        if (editOfficeLocBackdrop) editOfficeLocBackdrop.addEventListener('click', closeEditOfficeLocModal);
+        if (btnCloseEditOfficeLoc) btnCloseEditOfficeLoc.addEventListener('click', closeEditOfficeLocModal);
+        if (btnCancelEditOfficeLoc) btnCancelEditOfficeLoc.addEventListener('click', closeEditOfficeLocModal);
+
+        document.querySelectorAll('.office-loc-edit').forEach(function(btn) {
+            btn.addEventListener('click', function() {
+                openEditOfficeLocModal(this.getAttribute('data-id'), this.getAttribute('data-name'));
+            });
+        });
+
+        if (btnSaveEditOfficeLoc) {
+            btnSaveEditOfficeLoc.addEventListener('click', function() {
+                var id = editOfficeLocId.value;
+                var name = editOfficeLocName.value.trim();
+                if (!name) { showOfficeLocMsg(editOfficeLocMsg, 'Please enter a location name.', true); return; }
+                btnSaveEditOfficeLoc.disabled = true;
+                var fd = new FormData();
+                fd.append('action', 'update');
+                fd.append('id', id);
+                fd.append('location_name', name);
+                fetch('ajax_office_locations.php', { method: 'POST', body: fd })
+                    .then(function(r) { return r.json(); })
+                    .then(function(d) {
+                        if (d.ok) {
+                            location.reload();
+                        } else {
+                            showOfficeLocMsg(editOfficeLocMsg, d.error || 'Error', true);
+                        }
+                    })
+                    .catch(function() { showOfficeLocMsg(editOfficeLocMsg, 'Network error.', true); })
+                    .finally(function() { btnSaveEditOfficeLoc.disabled = false; });
+            });
+        }
+
+        // Toggle active/inactive
+        document.querySelectorAll('.office-loc-toggle').forEach(function(btn) {
+            btn.addEventListener('click', function() {
+                var id = this.getAttribute('data-id');
+                var fd = new FormData();
+                fd.append('action', 'toggle');
+                fd.append('id', id);
+                fetch('ajax_office_locations.php', { method: 'POST', body: fd })
+                    .then(function(r) { return r.json(); })
+                    .then(function(d) { if (d.ok) location.reload(); });
+            });
+        });
+
+        // Delete
+        document.querySelectorAll('.office-loc-delete').forEach(function(btn) {
+            btn.addEventListener('click', function() {
+                if (!confirm('Delete this office location? This cannot be undone.')) return;
+                var id = this.getAttribute('data-id');
+                var fd = new FormData();
+                fd.append('action', 'delete');
+                fd.append('id', id);
+                fetch('ajax_office_locations.php', { method: 'POST', body: fd })
+                    .then(function(r) { return r.json(); })
+                    .then(function(d) { if (d.ok) location.reload(); });
+            });
+        });
+
+        function showOfficeLocMsg(el, text, isError) {
+            if (!el) return;
+            el.textContent = text;
+            el.className = 'mt-2 text-sm ' + (isError ? 'text-red-600' : 'text-emerald-600');
+            el.classList.remove('hidden');
         }
     });
     </script>
