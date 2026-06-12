@@ -86,6 +86,7 @@ $cohort_month_labels = [
     7 => 'July', 8 => 'August', 9 => 'September', 10 => 'October', 11 => 'November', 12 => 'December',
 ];
 
+$selected_date = isset($_GET['date']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GET['date']) ? $_GET['date'] : date('Y-m-d');
 $intern_list = [];
 $sql = "SELECT id, full_name, batch_code, batch_number, college, photo_path, reg_date FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) = 'intern' AND DATE_FORMAT(reg_date, '%Y-%m') = ? ORDER BY batch_number ASC, full_name";
 $st_il = $conn->prepare($sql);
@@ -100,6 +101,17 @@ if ($st_il) {
     }
     $st_il->close();
 }
+
+$filtered_list = [];
+foreach ($intern_list as $i) {
+    $reg_date = substr($i['reg_date'], 0, 10);
+    $prog = get_intern_progress_excluding_sundays_only($reg_date);
+    $end_date = $prog['period_end'];
+    if ($selected_date >= $reg_date && $selected_date <= $end_date) {
+        $filtered_list[] = $i;
+    }
+}
+$intern_list = $filtered_list;
 
 $cohort_total_count = count($intern_list);
 $show_cohort_visibility_empty = shouldShowCohortVisibilityEmptyMessage($selected_batch, $cohort_total_count);
@@ -125,25 +137,8 @@ if ($ar && $ar->num_rows > 0) {
 }
 
 $current_phase_badge = [];
-if (!$is_it_access && $specialist_user_id > 0 && $has_mentor_table && $mentor_management_enabled && !$is_past_cohort_month) {
-    $filtered_list = [];
-    foreach ($intern_list as $i) {
-        $rid = (int)$i['id'];
-        $ma = $mentor_assignments[$rid] ?? null;
-        if (!$ma) continue;
-        $program_start = get_intern_program_start_date($conn, $i['batch_code'] ?? null, $i['reg_date'] ?? date('Y-m-d'));
-        $batch_num = isset($i['batch_number']) && $i['batch_number'] !== null && $i['batch_number'] !== '' ? (int)$i['batch_number'] : null;
-        $week_info = getCurrentInternWeek($conn, $program_start, $batch_num);
-        $week = $week_info['week'];
-        $col = 'week_' . $week . '_mentor_id';
-        $assigned_mentor_id = isset($ma[$col]) ? (int)$ma[$col] : 0;
-        if ($assigned_mentor_id === $specialist_user_id) {
-            $filtered_list[] = $i;
-            $current_phase_badge[$rid] = 'Week ' . $week_info['week'] . ' (Days ' . $week_info['day_start'] . '-' . $week_info['day_end'] . ')';
-        }
-    }
-    $intern_list = $filtered_list;
-}
+// Bypass weekly mentor filtering for the general intern list used in the Attendance tab
+// to ensure the attendance of all active interns in the batch is displayed.
 
 $intern_list_batch1 = array_filter($intern_list, function ($i) { $n = isset($i['batch_number']) && $i['batch_number'] !== null && $i['batch_number'] !== '' ? (int)$i['batch_number'] : null; return $n === 1; });
 $intern_list_batch2 = array_filter($intern_list, function ($i) { $n = isset($i['batch_number']) && $i['batch_number'] !== null && $i['batch_number'] !== '' ? (int)$i['batch_number'] : null; return $n === 2; });
@@ -159,7 +154,7 @@ $cr_self = $conn->query("SHOW TABLES LIKE 'intern_self_attendance'");
 if ($cr_self && $cr_self->num_rows > 0) $has_self = true;
 $attendance_table_exists = $has_intern_attendance; // UI message still uses this
 
-$selected_date = isset($_GET['date']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GET['date']) ? $_GET['date'] : date('Y-m-d');
+// $selected_date is resolved at the top of the file
 $attendance_by_reg = [];
 
 // 1) Specialist overrides for this date (intern_attendance)

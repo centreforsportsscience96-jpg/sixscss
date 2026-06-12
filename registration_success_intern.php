@@ -4,9 +4,15 @@ require_once __DIR__ . '/includes/session_init.php';
 $show = $_SESSION['intern_show_credentials'] ?? false;
 $unique_id = $_SESSION['intern_unique_id'] ?? '';
 $password = $_SESSION['intern_password'] ?? '';
+$mentor_allocation = $_SESSION['mentor_auto_allocation'] ?? null;
 
 if ($show && $unique_id && $password) {
     unset($_SESSION['intern_show_credentials'], $_SESSION['intern_unique_id'], $_SESSION['intern_password']);
+}
+
+// Clear allocation info from session
+if ($mentor_allocation) {
+    unset($_SESSION['mentor_auto_allocation']);
 }
 ?>
 <!DOCTYPE html>
@@ -47,6 +53,21 @@ if ($show && $unique_id && $password) {
             <p class="text-lg font-mono font-bold text-gray-900"><?php echo htmlspecialchars($password); ?></p>
             <p class="text-xs text-amber-700 mt-2">Save these credentials. Use role <strong>Interns</strong> on the login page.</p>
         </div>
+        <?php endif; ?>
+        
+        <?php if ($mentor_allocation && is_array($mentor_allocation)): ?>
+            <?php if ($mentor_allocation['success'] ?? false): ?>
+            <div class="bg-green-50 border border-green-200 rounded-xl p-4 mb-6 text-left">
+                <p class="text-sm font-medium text-green-800 mb-2">✓ Mentor Auto-Assigned</p>
+                <p class="text-base font-semibold text-gray-900"><?php echo htmlspecialchars($mentor_allocation['mentor_name'] ?? 'Assigned Mentor'); ?></p>
+                <p class="text-xs text-green-700 mt-2">Your mentor has been automatically assigned for all 4 weeks based on registration order.</p>
+            </div>
+            <?php else: ?>
+            <div class="bg-blue-50 border border-blue-200 rounded-xl p-4 mb-6 text-left">
+                <p class="text-sm font-medium text-blue-800 mb-1">ℹ Mentor Assignment</p>
+                <p class="text-xs text-blue-700"><?php echo htmlspecialchars($mentor_allocation['message'] ?? 'Mentor will be assigned by your coordinator.'); ?></p>
+            </div>
+            <?php endif; ?>
         <?php endif; ?>
         <div class="space-y-3">
             <a href="login.html" class="block w-full py-3 px-4 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl transition">Go to Login</a>

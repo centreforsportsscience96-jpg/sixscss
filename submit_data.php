@@ -429,6 +429,23 @@ if ($category === 'intern' && $reg_id) {
     $_SESSION['intern_unique_id'] = $unique_id;
     $_SESSION['intern_password'] = $plain_password;
 
+    // Auto-allocate mentor to the newly registered intern
+    if ($category === 'intern' && $reg_id > 0) {
+        require_once __DIR__ . '/includes/mentor_rotation_helper.php';
+        
+        // Initialize rotation system
+        mentor_rotation_init($conn);
+        
+        // Get batch month for the registration
+        $batch_month = date('Y-m', strtotime($reg_date ?? 'now'));
+        
+        // Auto-allocate mentor (will assign same mentor to all 4 weeks)
+        $allocation_result = auto_allocate_mentor_for_intern($conn, $reg_id, $batch_month);
+        
+        // Store allocation result in session for display on confirmation screen
+        $_SESSION['mentor_auto_allocation'] = $allocation_result;
+    }
+
     // --- Registration success email (registrations@) for Intern — with credentials, to user + coach ---
     if (!function_exists('send_ilitmysport_mail')) {
         require_once __DIR__ . '/includes/send_ilitmysport_mail.php';

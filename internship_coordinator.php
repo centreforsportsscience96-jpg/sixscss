@@ -628,7 +628,40 @@ $conn->close();
                             <button type="button" id="mentorApplyGlobalBtn" class="inline-flex items-center justify-center px-3 py-2 rounded-lg text-xs font-bold bg-white border border-slate-300 text-slate-800 hover:bg-slate-50 shadow-sm transition-colors">Apply to selected</button>
                             <button type="button" id="mentorBulkAutoRotateBtn" class="inline-flex items-center justify-center px-3 py-2 rounded-lg text-xs font-bold bg-white border border-slate-300 text-slate-800 hover:bg-slate-50 shadow-sm transition-colors">Auto-rotate selected</button>
                             <button type="button" id="mentorBulkSaveBtn" class="inline-flex items-center justify-center px-4 py-2 rounded-lg text-xs font-black bg-amber-500 hover:bg-amber-600 text-white shadow-md border border-amber-600/30 transition-colors">Save selected schedules</button>
+                            <input type="file" id="mentorImportFile" class="hidden" accept=".xlsx,.csv">
+                            <button type="button" id="mentorImportBtn" class="inline-flex items-center justify-center px-3 py-2 rounded-lg text-xs font-bold bg-white border border-emerald-300 text-emerald-800 hover:bg-emerald-50 shadow-sm transition-colors">Import Mentor Allocation</button>
+                            <a href="download_mentor_allocation_template.php?<?php echo htmlspecialchars(http_build_query(['batch' => $selected_batch]), ENT_QUOTES, 'UTF-8'); ?>" class="inline-flex items-center justify-center px-3 py-2 rounded-lg text-xs font-bold bg-white border border-slate-300 text-slate-800 hover:bg-slate-50 shadow-sm transition-colors">Download Sample Template</a>
                         </div>
+                    </div>
+                </div>
+                <div id="mentorImportPreview" class="hidden border-b border-emerald-200 bg-emerald-50/60 px-4 py-4">
+                    <div class="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                            <h3 class="text-sm font-black text-slate-800 uppercase tracking-wider">Import preview</h3>
+                            <p class="text-xs text-slate-600 mt-1">Review the populated Week 1-4 mentor fields below, fix any invalid names if needed, then save the imported assignments.</p>
+                        </div>
+                        <div class="flex flex-wrap gap-2">
+                            <button type="button" id="mentorImportSaveBtn" class="inline-flex items-center justify-center px-4 py-2 rounded-lg text-xs font-black bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition-colors">Save imported assignments</button>
+                            <button type="button" id="mentorImportClearBtn" class="inline-flex items-center justify-center px-3 py-2 rounded-lg text-xs font-bold bg-white border border-slate-300 text-slate-800 hover:bg-slate-50 shadow-sm transition-colors">Clear preview</button>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 md:grid-cols-5 gap-2 mt-4 text-xs" id="mentorImportSummary"></div>
+                    <div id="mentorImportErrors" class="mt-3 space-y-2"></div>
+                    <div class="mt-4 overflow-x-auto rounded-xl border border-emerald-200 bg-white max-h-64 overflow-y-auto">
+                        <table class="w-full text-left text-xs whitespace-nowrap">
+                            <thead class="bg-slate-50 text-slate-600 sticky top-0">
+                                <tr>
+                                    <th class="px-3 py-2">Row</th>
+                                    <th class="px-3 py-2">Intern</th>
+                                    <th class="px-3 py-2">Week 1</th>
+                                    <th class="px-3 py-2">Week 2</th>
+                                    <th class="px-3 py-2">Week 3</th>
+                                    <th class="px-3 py-2">Week 4</th>
+                                    <th class="px-3 py-2">Status</th>
+                                </tr>
+                            </thead>
+                            <tbody id="mentorImportPreviewBody" class="divide-y divide-slate-100"></tbody>
+                        </table>
                     </div>
                 </div>
                 <div class="overflow-x-auto max-h-[calc(100vh-20rem)] overflow-y-auto w-full custom-scrollbar block">
@@ -709,6 +742,8 @@ $conn->close();
             <script>
             (function() {
                 var specialistIds = <?php echo json_encode($ic_spec_ids_for_js); ?>;
+                var selectedMentorBatch = <?php echo json_encode($selected_batch); ?>;
+                var importedMentorRegIds = [];
                 function icMentorToast(msg, isError) {
                     var t = document.getElementById('mentorBulkToast');
                     if (!t) return;
@@ -784,6 +819,169 @@ $conn->close();
                             si++;
                         }
                     });
+                }
+                function mentorEscapeHtml(value) {
+                    return String(value == null ? '' : value)
+                        .replace(/&/g, '&amp;')
+                        .replace(/</g, '&lt;')
+                        .replace(/>/g, '&gt;')
+                        .replace(/"/g, '&quot;')
+                        .replace(/'/g, '&#039;');
+                }
+                function getMentorRowByRegId(regId) {
+                    return document.querySelector('.mentor-intern-row[data-reg-id="' + String(regId).replace(/"/g, '\\"') + '"]');
+                }
+                function setMentorRowChecked(tr, on) {
+                    if (!tr) return;
+                    var cb = tr.querySelector('.mentor-row-check');
+                    if (cb) cb.checked = !!on;
+                    setRowSelectedVisual(tr, !!on);
+                }
+                function setMentorSelectValue(tr, week, mentorId) {
+                    if (!tr) return;
+                    var sel = tr.querySelector('.mentor-select[data-week="' + week + '"]');
+                    if (!sel) return;
+                    var val = mentorId ? String(mentorId) : '';
+                    sel.value = val;
+                    if (sel.value !== val) {
+                        sel.value = '';
+                    }
+                }
+                function collectMentorAssignmentsFromRows(rows) {
+                    var assignments = [];
+                    rows.forEach(function(tr) {
+                        var rid = tr && tr.getAttribute('data-reg-id');
+                        if (!rid) return;
+                        var w1 = tr.querySelector('.mentor-select[data-week="1"]');
+                        var w2 = tr.querySelector('.mentor-select[data-week="2"]');
+                        var w3 = tr.querySelector('.mentor-select[data-week="3"]');
+                        var w4 = tr.querySelector('.mentor-select[data-week="4"]');
+                        assignments.push({
+                            intern_id: parseInt(rid, 10),
+                            week_1_mentor_id: w1 ? parseInt(w1.value, 10) || 0 : 0,
+                            week_2_mentor_id: w2 ? parseInt(w2.value, 10) || 0 : 0,
+                            week_3_mentor_id: w3 ? parseInt(w3.value, 10) || 0 : 0,
+                            week_4_mentor_id: w4 ? parseInt(w4.value, 10) || 0 : 0
+                        });
+                    });
+                    return assignments;
+                }
+                function mentorWeekPreviewCell(week, row, weekNumber) {
+                    if (!week || week.status === 'blank') {
+                        return '<span class="text-slate-400">Unassigned</span>';
+                    }
+                    if (week.status === 'valid') {
+                        return '<span class="font-semibold text-emerald-800">' + mentorEscapeHtml(week.mentor_name || week.raw) + '</span>';
+                    }
+                    if (week.status === 'department_choice') {
+                        var candidates = week.candidates || [];
+                        var options = '<option value="">Choose S&amp;C mentor</option>' + candidates.map(function(candidate) {
+                            return '<option value="' + mentorEscapeHtml(candidate.id) + '">' + mentorEscapeHtml(candidate.name) + '</option>';
+                        }).join('');
+                        return '<select class="mentor-import-candidate-select bg-white border border-amber-300 text-slate-800 rounded px-2 py-1 text-xs min-w-[160px]" data-reg-id="' + mentorEscapeHtml(row.intern_id || '') + '" data-week="' + mentorEscapeHtml(weekNumber) + '">' + options + '</select><div class="text-[10px] text-amber-700 mt-1">' + mentorEscapeHtml(week.message || 'Choose a mentor') + '</div>';
+                    }
+                    return '<span class="font-semibold text-rose-700">Invalid: ' + mentorEscapeHtml(week.raw) + '</span>';
+                }
+                function renderMentorImportPreview(data) {
+                    var panel = document.getElementById('mentorImportPreview');
+                    var summaryEl = document.getElementById('mentorImportSummary');
+                    var errorsEl = document.getElementById('mentorImportErrors');
+                    var body = document.getElementById('mentorImportPreviewBody');
+                    if (!panel || !summaryEl || !errorsEl || !body) return;
+
+                    var s = data.summary || {};
+                    var summaryCards = [
+                        ['Total rows processed', s.total_rows_processed || 0],
+                        ['Successfully matched interns', s.successfully_matched_interns || 0],
+                        ['Unmatched interns', s.unmatched_interns || 0],
+                        ['Invalid mentor names', s.invalid_mentor_names || 0],
+                        ['Successful assignments', s.successful_assignments || 0]
+                    ];
+                    summaryEl.innerHTML = summaryCards.map(function(card) {
+                        return '<div class="rounded-lg border border-white/70 bg-white px-3 py-2 shadow-sm"><div class="text-[10px] font-bold uppercase text-slate-500">' + mentorEscapeHtml(card[0]) + '</div><div class="text-lg font-black text-slate-800">' + mentorEscapeHtml(card[1]) + '</div></div>';
+                    }).join('');
+
+                    var errorHtml = '';
+                    if (data.unmatched_interns && data.unmatched_interns.length) {
+                        errorHtml += '<div class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900"><div class="font-black mb-1">Unmatched interns</div>';
+                        errorHtml += data.unmatched_interns.slice(0, 8).map(function(item) {
+                            return '<div>Row ' + mentorEscapeHtml(item.row_number) + ': ' + mentorEscapeHtml(item.intern_name) + ' - ' + mentorEscapeHtml(item.message || 'Not found') + '</div>';
+                        }).join('');
+                        if (data.unmatched_interns.length > 8) errorHtml += '<div>+' + (data.unmatched_interns.length - 8) + ' more</div>';
+                        errorHtml += '</div>';
+                    }
+                    if (data.invalid_mentors && data.invalid_mentors.length) {
+                        errorHtml += '<div class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-900"><div class="font-black mb-1">Invalid mentor names</div>';
+                        errorHtml += data.invalid_mentors.slice(0, 8).map(function(item) {
+                            return '<div>Row ' + mentorEscapeHtml(item.row_number) + ', Week ' + mentorEscapeHtml(item.week) + ': ' + mentorEscapeHtml(item.mentor_name) + ' - ' + mentorEscapeHtml(item.message || 'Invalid') + '</div>';
+                        }).join('');
+                        if (data.invalid_mentors.length > 8) errorHtml += '<div>+' + (data.invalid_mentors.length - 8) + ' more</div>';
+                        errorHtml += '</div>';
+                    }
+                    errorsEl.innerHTML = errorHtml;
+
+                    body.innerHTML = (data.preview_rows || []).map(function(row) {
+                        var status = row.matched ? '<span class="text-emerald-700 font-bold">Matched</span>' : '<span class="text-amber-700 font-bold">' + mentorEscapeHtml(row.message || 'Not matched') + '</span>';
+                        var weeks = row.weeks || {};
+                        return '<tr>'
+                            + '<td class="px-3 py-2 text-slate-500">' + mentorEscapeHtml(row.row_number || '') + '</td>'
+                            + '<td class="px-3 py-2 font-semibold text-slate-800">' + mentorEscapeHtml(row.intern_name || row.excel_intern_name || '') + '</td>'
+                            + '<td class="px-3 py-2">' + mentorWeekPreviewCell(weeks['1'], row, 1) + '</td>'
+                            + '<td class="px-3 py-2">' + mentorWeekPreviewCell(weeks['2'], row, 2) + '</td>'
+                            + '<td class="px-3 py-2">' + mentorWeekPreviewCell(weeks['3'], row, 3) + '</td>'
+                            + '<td class="px-3 py-2">' + mentorWeekPreviewCell(weeks['4'], row, 4) + '</td>'
+                            + '<td class="px-3 py-2">' + status + '</td>'
+                            + '</tr>';
+                    }).join('');
+                    panel.classList.remove('hidden');
+                }
+                function applyMentorImportPreview(data) {
+                    importedMentorRegIds = [];
+                    (data.preview_rows || []).forEach(function(row) {
+                        if (!row || !row.matched || !row.intern_id) return;
+                        var tr = getMentorRowByRegId(row.intern_id);
+                        if (!tr) return;
+                        setMentorSelectValue(tr, 1, row.week_1_mentor_id || 0);
+                        setMentorSelectValue(tr, 2, row.week_2_mentor_id || 0);
+                        setMentorSelectValue(tr, 3, row.week_3_mentor_id || 0);
+                        setMentorSelectValue(tr, 4, row.week_4_mentor_id || 0);
+                        setMentorRowChecked(tr, true);
+                        importedMentorRegIds.push(String(row.intern_id));
+                    });
+                    syncMentorMasterFromVisible();
+                }
+                function saveMentorAssignments(assignments, btn, busyText) {
+                    if (!assignments || assignments.length === 0) {
+                        icMentorToast('No valid rows to save.', true);
+                        return;
+                    }
+                    var prev = btn ? btn.textContent : '';
+                    if (btn) {
+                        btn.disabled = true;
+                        btn.textContent = busyText || 'Saving...';
+                    }
+                    fetch('ajax_save_bulk_mentors.php', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ assignments: assignments }),
+                        credentials: 'same-origin'
+                    })
+                        .then(function(r) { return r.json(); })
+                        .then(function(d) {
+                            if (btn) {
+                                btn.disabled = false;
+                                btn.textContent = prev;
+                            }
+                            if (d.ok) icMentorToast(d.message || 'Schedules saved.', false);
+                            else icMentorToast(d.message || 'Save failed.', true);
+                        })
+                        .catch(function() {
+                            if (btn) {
+                                btn.disabled = false;
+                                btn.textContent = prev;
+                            }
+                            icMentorToast('Request failed.', true);
+                        });
                 }
 
                 var mentorSearch = document.getElementById('mentorSearch');
@@ -910,6 +1108,88 @@ $conn->close();
                             icMentorToast('Request failed.', true);
                         });
                 });
+
+                var importBtn = document.getElementById('mentorImportBtn');
+                var importInput = document.getElementById('mentorImportFile');
+                if (importBtn && importInput) {
+                    importBtn.addEventListener('click', function() {
+                        importInput.click();
+                    });
+                    importInput.addEventListener('change', function() {
+                        var file = this.files && this.files[0] ? this.files[0] : null;
+                        if (!file) return;
+                        var fd = new FormData();
+                        fd.append('mentor_allocation_file', file);
+                        fd.append('batch', selectedMentorBatch);
+                        importBtn.disabled = true;
+                        var prev = importBtn.textContent;
+                        importBtn.textContent = 'Importing...';
+                        fetch('ajax_import_mentor_allocation.php', {
+                            method: 'POST',
+                            body: fd,
+                            credentials: 'same-origin'
+                        })
+                            .then(function(r) { return r.json(); })
+                            .then(function(d) {
+                                importBtn.disabled = false;
+                                importBtn.textContent = prev;
+                                importInput.value = '';
+                                if (!d.ok) {
+                                    icMentorToast(d.message || 'Import failed.', true);
+                                    return;
+                                }
+                                renderMentorImportPreview(d);
+                                applyMentorImportPreview(d);
+                                var matched = d.summary && d.summary.successfully_matched_interns ? d.summary.successfully_matched_interns : 0;
+                                icMentorToast('Import preview ready. Populated ' + matched + ' matched row(s).', false);
+                            })
+                            .catch(function() {
+                                importBtn.disabled = false;
+                                importBtn.textContent = prev;
+                                importInput.value = '';
+                                icMentorToast('Import request failed.', true);
+                            });
+                    });
+                }
+
+                document.getElementById('mentorImportSaveBtn') && document.getElementById('mentorImportSaveBtn').addEventListener('click', function() {
+                    var rows = importedMentorRegIds.map(function(id) {
+                        return getMentorRowByRegId(id);
+                    }).filter(Boolean);
+                    if (rows.length === 0) {
+                        icMentorToast('Import a file with matched interns before saving.', true);
+                        return;
+                    }
+                    saveMentorAssignments(collectMentorAssignmentsFromRows(rows), this, 'Saving...');
+                });
+
+                document.getElementById('mentorImportClearBtn') && document.getElementById('mentorImportClearBtn').addEventListener('click', function() {
+                    var panel = document.getElementById('mentorImportPreview');
+                    if (panel) panel.classList.add('hidden');
+                    importedMentorRegIds = [];
+                    icMentorToast('Import preview cleared. Current table selections were left as-is.', false);
+                });
+
+                var importPreviewBody = document.getElementById('mentorImportPreviewBody');
+                if (importPreviewBody) {
+                    importPreviewBody.addEventListener('change', function(e) {
+                        if (!e.target || !e.target.classList.contains('mentor-import-candidate-select')) {
+                            return;
+                        }
+                        var regId = e.target.getAttribute('data-reg-id') || '';
+                        var week = e.target.getAttribute('data-week') || '';
+                        var tr = getMentorRowByRegId(regId);
+                        if (!tr || !week) {
+                            return;
+                        }
+                        setMentorSelectValue(tr, week, parseInt(e.target.value, 10) || 0);
+                        setMentorRowChecked(tr, true);
+                        if (importedMentorRegIds.indexOf(String(regId)) === -1) {
+                            importedMentorRegIds.push(String(regId));
+                        }
+                        syncMentorMasterFromVisible();
+                    });
+                }
 
                 document.querySelectorAll('.auto-rotate-btn').forEach(function(btn) {
                     btn.addEventListener('click', function() {
