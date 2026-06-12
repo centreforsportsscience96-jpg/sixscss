@@ -584,6 +584,9 @@ function fmtMoney($n) {
                 <div class="flex flex-wrap items-center justify-between gap-3 border-b border-white/50 pb-2 mb-3">
                     <h2 class="text-lg font-bold text-[#0a192f]">Other Bills / Expenditures / Purchases</h2>
                     <div class="flex flex-wrap items-center gap-3">
+                        <a href="export_expenditures.php?m=<?php echo $view_month; ?>&y=<?php echo $view_year; ?>" class="bg-green-600 hover:bg-green-500 text-white px-4 py-2 rounded-xl text-xs font-bold shadow-sm transition inline-flex items-center gap-1.5">
+                            📥 Export Data
+                        </a>
                         <button type="button" id="openAddExpenditureBtn" class="bg-[#005af5] hover:bg-blue-600 text-white px-4 py-2 rounded-xl text-xs font-bold shadow-sm transition">
                             + Add New Bill
                         </button>
