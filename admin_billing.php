@@ -262,8 +262,18 @@ $conn->close();
                     <div id="manualAmountWrap" class="hidden mt-3 pt-3 border-t border-slate-200">
                         <label class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">Manual Total (Taxable Value)</label>
                         <input type="number" step="0.01" id="manual_amount" name="manual_amount" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-[#0a192f] outline-none transition" placeholder="0.00">
-                        <p class="text-[10px] text-slate-500 mt-1 italic">Enter the taxable amount. GST (18%) will be added automatically.</p>
+                        <p class="text-[10px] text-slate-500 mt-1 italic">Enter the taxable amount.</p>
                     </div>
+                </div>
+
+                <div id="gstTogglePanel" class="p-4 rounded-xl border border-indigo-200 bg-indigo-50">
+                    <label class="inline-flex items-center gap-3 cursor-pointer group">
+                        <input type="checkbox" id="include_gst" name="include_gst" value="1" class="w-5 h-5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                        <div>
+                            <span class="block text-sm font-bold text-slate-700 group-hover:text-indigo-700 transition">Include GST (18%)</span>
+                            <span class="text-[10px] text-slate-500 font-medium">9% CGST + 9% SGST will be added to the subtotal</span>
+                        </div>
+                    </label>
                 </div>
 
                 <input type="hidden" id="billing_category" name="billing_category" value="">
@@ -807,23 +817,12 @@ $conn->close();
         }
     }
 
+    var includeGstCheck = document.getElementById('include_gst');
+
     function getGstRate(cat) {
-        // Physiotherapy sessions are GST-exempt.
-        if (hasPhysiotherapySelection()) return 0.00;
-        // Standard rate is 18% (9% CGST + 9% SGST)
-        return 18.00;
-    }
-
-    function isPhysiotherapyName(name) {
-        var n = String(name || '').trim().toLowerCase();
-        return n.indexOf('physiotherapy') !== -1 || n.indexOf('physiotharapy') !== -1 || n.indexOf('physio') !== -1;
-    }
-
-    function hasPhysiotherapySelection() {
-        var baseItems = byIds(selectedBaseIds);
-        var extraItems = extraItemsFromSelections(selectedExtraTokens);
-        return baseItems.some(function (item) { return isPhysiotherapyName(item.treatment_name); }) ||
-            extraItems.some(function (item) { return isPhysiotherapyName(item.treatment_name); });
+        // GST is now controlled by the "Include GST" checkbox.
+        if (includeGstCheck && includeGstCheck.checked) return 18.00;
+        return 0.00;
     }
 
     function renderSplitPreview() {
@@ -979,6 +978,9 @@ $conn->close();
         }); 
     });
     document.getElementById('vip_custom_amount').addEventListener('input', renderSplitPreview);
+    if (includeGstCheck) {
+        includeGstCheck.addEventListener('change', renderSplitPreview);
+    }
     if (installmentCheck) {
         installmentCheck.addEventListener('change', function () {
             installmentWrap.classList.toggle('hidden', !installmentCheck.checked);

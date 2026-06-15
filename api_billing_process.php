@@ -83,6 +83,9 @@ try {
     $number_of_installments = (int)($_POST['number_of_installments'] ?? 1);
     if ($number_of_installments <= 0) $number_of_installments = 1;
 
+    // GST inclusion is now controlled by an explicit checkbox
+    $include_gst = !empty($_POST['include_gst']) && $_POST['include_gst'] !== '0';
+
     $treatment_ids = parse_ids($_POST['treatment_ids'] ?? []);
     $extra_treatment_ids = parse_extra_selections($_POST['extra_treatment_ids'] ?? []);
 
@@ -115,6 +118,7 @@ try {
         'treatment_ids' => $treatment_ids,
         'extra_treatment_ids' => $extra_treatment_ids,
         'package_details' => $package_details,
+        'include_gst' => $include_gst,
     ]);
 
     $athlete_total = (float)billing_athlete_total_from_payloads($computed['invoice_payloads']);
@@ -196,7 +200,7 @@ try {
         'postal_code' => '',
         'amount_paid' => $amount_paid_str,
         'payment_mode' => $payment_mode_label,
-        'gst_exempt' => !empty($computed['preview']['gst_exempt_due_to_physio']),
+        'gst_exempt' => empty($computed['preview']['include_gst']),
         'remarks' => $remarks,
     ];
     $stMeta = $conn->prepare("SELECT full_name, category, COALESCE(address,'') AS address, COALESCE(city,'') AS city, COALESCE(state,'') AS state, COALESCE(postal_code,'') AS postal_code FROM registrations WHERE id = ? LIMIT 1");

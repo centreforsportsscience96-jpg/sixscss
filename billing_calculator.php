@@ -777,11 +777,6 @@ function fetch_extra_treatments_by_selection(mysqli $conn, array $selections)
 
         $row['effective_amount'] = $amount;
         $row['treatment_name'] = $label;
-        $row['gst_exempt'] = (
-            strcasecmp((string) ($row['treatment_code'] ?? ''), 'PHYSIO_CONSULT') === 0
-            || stripos((string) ($row['treatment_name'] ?? ''), 'Physiotharapy') !== false
-            || stripos((string) ($row['treatment_name'] ?? ''), 'Physiotherapy') !== false
-        ) ? 1 : 0;
         $out[] = $row;
     }
     return $out;
@@ -935,15 +930,8 @@ function billing_compute_payment(mysqli $conn, array $input)
     $treatments = fetch_treatments_by_ids($conn, $treatment_ids, $category);
     $extras = fetch_extra_treatments_by_selection($conn, $extra_treatment_ids);
 
-    $gst_exempt_due_to_physio = false;
-    foreach (array_merge($treatments, $extras) as $item) {
-        $item_code = strtoupper(trim((string) ($item['treatment_code'] ?? '')));
-        $item_name = strtolower(trim((string) ($item['treatment_name'] ?? '')));
-        if ($item_code === 'PHYSIO_CONSULT' || strpos($item_name, 'physiotharapy') !== false || strpos($item_name, 'physiotherapy') !== false) {
-            $gst_exempt_due_to_physio = true;
-            break;
-        }
-    }
+    // GST inclusion is now controlled by the user via the checkbox.
+    $include_gst = !empty($input['include_gst']);
 
     $regular_total = 0.0;
     foreach ($treatments as $t)
@@ -959,7 +947,7 @@ function billing_compute_payment(mysqli $conn, array $input)
         'billing_category' => $category,
         'dyes_session_count_before' => null,
         'dyes_session_count_after' => null,
-        'gst_exempt_due_to_physio' => $gst_exempt_due_to_physio,
+        'include_gst' => $include_gst,
     ];
 
     switch ($category) {
@@ -1154,9 +1142,8 @@ function billing_compute_payment(mysqli $conn, array $input)
     // New: Inject GST calculation into all 'Athlete' billed payloads
     foreach ($invoice_payloads as &$p) {
         $bt = $p['billed_to'] ?? '';
-        $has_physio_exempt_item = $gst_exempt_due_to_physio;
         if (strcasecmp($bt, 'Athlete') === 0 || strcasecmp($bt, 'Visitor') === 0 || strcasecmp($bt, 'Special Athlete') === 0) {
-            $gst_rate = $has_physio_exempt_item ? 0.00 : 18.00;
+            $gst_rate = $include_gst ? 18.00 : 0.00;
             $p['gst_rate'] = $gst_rate;
             $p['cgst_amount'] = $gst_rate > 0 ? round(($p['total_amount'] * ($gst_rate / 2)) / 100, 2) : 0;
             $p['sgst_amount'] = $gst_rate > 0 ? round(($p['total_amount'] * ($gst_rate / 2)) / 100, 2) : 0;

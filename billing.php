@@ -1471,7 +1471,7 @@ function fmtMoney($n) {
             } else if (['athlete', 'visitor', 'special_athlete', 'special athlete'].indexOf(currentInvoiceCategory) >= 0) {
                 invDesc.value = p.description || tplStandard.default_description || 'Physiotherapy / Strength & Conditioning Sessions';
                 invHsn.value = tplStandard.default_hsn || '9993';
-                invCgstRate.value = currentInvoiceGstExempt ? '0' : '9'; // 18% GST (9+9) unless physiotherapy is exempt
+                invCgstRate.value = currentInvoiceGstExempt ? '0' : '9'; // 18% GST (9+9) unless GST was not included
                 invSgstRate.value = currentInvoiceGstExempt ? '0' : '9';
                 invBankDetails.value = tplStandard.bank_details_text || invBankDetails.value;
             } else {
