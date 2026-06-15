@@ -49,7 +49,7 @@ try {
         </div>
     <?php endif; ?>
 
-    <nav class="p-6 space-y-1.5 flex-1 min-h-0 overflow-y-auto custom-scrollbar">
+    <nav id="director-sidebar-nav" class="p-6 space-y-1.5 flex-1 min-h-0 overflow-y-auto custom-scrollbar">
         <p class="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] px-4 mb-2">Main Menu</p>
         <a href="director_analytics.php" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'analytics' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
             📊 Intelligence
@@ -134,6 +134,17 @@ try {
 <!-- Mobile Sidebar Toggle Script (Global) -->
 <script>
     document.addEventListener('DOMContentLoaded', function () {
+        var sidebarNav = document.getElementById('director-sidebar-nav');
+        if (sidebarNav) {
+            var savedScrollTop = sessionStorage.getItem('directorSidebarScrollTop');
+            if (savedScrollTop !== null) {
+                sidebarNav.scrollTop = parseInt(savedScrollTop, 10);
+            }
+            sidebarNav.addEventListener('scroll', function() {
+                sessionStorage.setItem('directorSidebarScrollTop', sidebarNav.scrollTop.toString());
+            });
+        }
+
         var mobileMenuBtn = document.getElementById('mobile-menu-btn');
         var mobileSidebar = document.getElementById('mobile-sidebar');
         var sidebarBackdrop = document.getElementById('sidebar-backdrop');

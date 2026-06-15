@@ -29,7 +29,7 @@
                     <p class="text-[10px] uppercase tracking-wider text-slate-500 font-bold">Leave / absence status</p>
                     <p id="attendanceLeaveStatus" class="text-sm font-semibold text-slate-800 mt-1">—</p>
                 </div>
-                <div class="rounded-xl border border-slate-200 p-3 bg-slate-50/50 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div id="updateAttendanceStatusBlock" class="rounded-xl border border-slate-200 p-3 bg-slate-50/50 flex flex-col md:flex-row md:items-center justify-between gap-3">
                     <div>
                         <p class="text-[10px] uppercase tracking-wider text-slate-500 font-bold">Update Attendance Status</p>
                         <p class="text-[11px] text-slate-400 mt-0.5">Change presence status for this day</p>
@@ -104,6 +104,14 @@
         var ms = d.month_summary || {};
         monthEl.textContent = 'Present: ' + (ms.present || 0) + ' days | Absent: ' + (ms.absent || 0) + ' days | On Leave: ' + (ms.on_leave || 0) + ' days';
         leaveEl.textContent = d.leave_status || '—';
+        var updateBlock = document.getElementById('updateAttendanceStatusBlock');
+        if (updateBlock) {
+            if (d.show_update_controls) {
+                updateBlock.classList.remove('hidden');
+            } else {
+                updateBlock.classList.add('hidden');
+            }
+        }
         if (statusSelectEl && d.current_status) {
             statusSelectEl.value = d.current_status;
         }

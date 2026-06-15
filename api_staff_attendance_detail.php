@@ -485,6 +485,8 @@ $hours = intdiv($presence_minutes, 60);
 $mins = $presence_minutes % 60;
 $conn->close();
 
+$show_update_controls = !in_array($role, ['Director', 'Super Admin', 'Admin'], true);
+
 echo json_encode([
     'ok' => true,
     'staff' => [
@@ -500,5 +502,6 @@ echo json_encode([
     'leave_status' => $leave_status,
     'sessions' => $sessions,
     'current_status' => $effective_status,
+    'show_update_controls' => $show_update_controls,
 ]);
 

@@ -153,6 +153,150 @@ usort($list, function($a, $b) {
     return $weightA <=> $weightB;
 });
 
+// --- ATTENDANCE REPORT PRE-CALCULATIONS ---
+$startDateLimit = date('Y-m-d', strtotime('-29 days'));
+$endDateLimit = date('Y-m-d');
+
+$saMap = [];
+$saStmt = $conn->prepare("SELECT user_id, attendance_date, status FROM staff_attendance WHERE attendance_date BETWEEN ? AND ?");
+if ($saStmt) {
+    $saStmt->bind_param('ss', $startDateLimit, $endDateLimit);
+    $saStmt->execute();
+    $res = $saStmt->get_result();
+    while ($row = $res->fetch_assoc()) {
+        $saMap[$row['user_id']][$row['attendance_date']] = $row['status'];
+    }
+    $saStmt->close();
+}
+
+$spaMap = [];
+$spaStmt = $conn->prepare("SELECT user_id, attendance_date, start_type FROM specialist_attendance WHERE attendance_date BETWEEN ? AND ?");
+if ($spaStmt) {
+    $spaStmt->bind_param('ss', $startDateLimit, $endDateLimit);
+    $spaStmt->execute();
+    $res = $spaStmt->get_result();
+    while ($row = $res->fetch_assoc()) {
+        $spaMap[$row['user_id']][$row['attendance_date']] = $row['start_type'];
+    }
+    $spaStmt->close();
+}
+
+$leaveMap = [];
+$lv_tbl = $conn->query("SHOW TABLES LIKE 'consultant_leave_applications'");
+if ($lv_tbl && $lv_tbl->num_rows > 0) {
+    $lvStmt = $conn->prepare("SELECT user_id, start_date, end_date FROM consultant_leave_applications WHERE status = 'approved' AND (start_date <= ? AND end_date >= ?)");
+    if ($lvStmt) {
+        $lvStmt->bind_param('ss', $endDateLimit, $startDateLimit);
+        $lvStmt->execute();
+        $res = $lvStmt->get_result();
+        while ($row = $res->fetch_assoc()) {
+            $uid = (int)$row['user_id'];
+            $start = $row['start_date'];
+            $end = $row['end_date'];
+            
+            $cur = new DateTime($start);
+            $last = new DateTime($end);
+            while ($cur <= $last) {
+                $dStr = $cur->format('Y-m-d');
+                if ($dStr >= $startDateLimit && $dStr <= $endDateLimit) {
+                    $leaveMap[$uid][$dStr] = true;
+                }
+                $cur->modify('+1 day');
+            }
+        }
+        $lvStmt->close();
+    }
+}
+
+$holidayMap = [];
+$hStmt = $conn->prepare("SELECT holiday_date FROM staff_holidays WHERE holiday_date BETWEEN ? AND ?");
+if ($hStmt) {
+    $hStmt->bind_param('ss', $startDateLimit, $endDateLimit);
+    $hStmt->execute();
+    $res = $hStmt->get_result();
+    while ($row = $res->fetch_assoc()) {
+        $holidayMap[$row['holiday_date']] = true;
+    }
+    $hStmt->close();
+}
+
+if (!function_exists('calculateStats')) {
+    function calculateStats($userId, $userRole, $daysCount, $saMap, $spaMap, $leaveMap, $holidayMap) {
+        $present = 0;
+        $absent = 0;
+        $onLeave = 0;
+        
+        for ($i = 0; $i < $daysCount; $i++) {
+            $date = date('Y-m-d', strtotime("-$i days"));
+            
+            $status = 'Absent';
+            if (isset($leaveMap[$userId][$date])) {
+                $status = 'On Leave';
+            } elseif (in_array($userRole, ['Specialist', 'Department Head', 'Centre Head'], true)) {
+                if (isset($spaMap[$userId][$date])) {
+                    $status = ($spaMap[$userId][$date] === 'leave') ? 'On Leave' : 'Present';
+                } elseif (isset($saMap[$userId][$date])) {
+                    $status = $saMap[$userId][$date];
+                }
+            } else {
+                if (isset($saMap[$userId][$date])) {
+                    $status = $saMap[$userId][$date];
+                }
+            }
+            
+            $isSunday = date('w', strtotime($date)) === '0';
+            $isHoliday = isset($holidayMap[$date]);
+            
+            if ($status === 'Present') {
+                $present++;
+            } elseif ($status === 'On Leave') {
+                $onLeave++;
+            } else {
+                if (!$isSunday && !$isHoliday) {
+                    $absent++;
+                }
+            }
+        }
+        
+        $total = $present + $absent + $onLeave;
+        $rate = $total > 0 ? (int)round(($present / $total) * 100) : 0;
+        
+        return [
+            'present' => $present,
+            'absent' => $absent,
+            'on_leave' => $onLeave,
+            'rate' => $rate
+        ];
+    }
+}
+
+$reportList = [];
+$uQuery = "SELECT u.id AS user_id, u.role, COALESCE(up.full_name, u.full_name, u.username) AS staff_name
+           FROM users u
+           LEFT JOIN user_profiles up ON up.user_id = u.id
+           WHERE TRIM(u.role) IN ('Admin', 'Frontdesk', 'Specialist', 'Department Head', 'Centre Head', 'IT Support', 'Super Admin')
+           ORDER BY FIELD(TRIM(u.role), 'Super Admin', 'IT Support', 'Admin', 'Department Head', 'Centre Head', 'Frontdesk', 'Specialist'), staff_name";
+$uRes = $conn->query($uQuery);
+if ($uRes) {
+    while ($row = $uRes->fetch_assoc()) {
+        $uid = (int)$row['user_id'];
+        $role = $row['role'];
+        $name = $row['staff_name'];
+        
+        $weeklyStats = calculateStats($uid, $role, 7, $saMap, $spaMap, $leaveMap, $holidayMap);
+        $monthlyStats = calculateStats($uid, $role, 30, $saMap, $spaMap, $leaveMap, $holidayMap);
+        
+        $reportList[] = [
+            'user_id' => $uid,
+            'staff_name' => $name,
+            'role' => $role,
+            'weekly' => $weeklyStats,
+            'monthly' => $monthlyStats
+        ];
+    }
+}
+// --- END ATTENDANCE REPORT PRE-CALCULATIONS ---
+
 require_once __DIR__ . '/includes/super_admin_staff_out_in_helper.php';
 $out_in_map = super_admin_fetch_out_in_map($conn, $listForHelper, $date_filter);
 $conn->close();
@@ -219,7 +363,18 @@ $conn->close();
         ?>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8 custom-scrollbar">
-            <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-3xl shadow-xl shadow-slate-200/50 overflow-hidden animate-in">
+            <!-- Tabs Navigation -->
+            <div class="mb-6 flex gap-4 border-b border-slate-200/60 pb-px text-sm font-bold text-slate-400">
+                <button type="button" id="tab-manifest-btn" class="pb-3 border-b-2 border-blue-600 text-blue-600 focus:outline-none transition-all px-2 flex items-center gap-1.5">
+                    📋 Manifest
+                </button>
+                <button type="button" id="tab-report-btn" class="pb-3 border-b-2 border-transparent hover:text-slate-600 focus:outline-none transition-all px-2 flex items-center gap-1.5">
+                    📊 Attendance Report
+                </button>
+            </div>
+
+            <!-- Manifest View -->
+            <div id="manifest-container" class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-3xl shadow-xl shadow-slate-200/50 overflow-hidden animate-in">
                 <div class="p-8 border-b border-slate-100 flex items-center justify-between">
                     <div>
                         <h2 class="text-lg font-black text-[#0a192f]">Staff Attendance Manifest</h2>
@@ -285,7 +440,104 @@ $conn->close();
                         </tbody>
                     </table>
                 </div>
-            </div>
+            </div> <!-- End Manifest View -->
+
+            <!-- Report View -->
+            <div id="report-container" class="hidden bg-white/90 backdrop-blur-2xl border border-white/50 rounded-3xl shadow-xl shadow-slate-200/50 overflow-hidden animate-in">
+                <div class="p-8 border-b border-slate-100 flex flex-wrap items-center justify-between gap-4">
+                    <div>
+                        <h2 class="text-lg font-black text-[#0a192f]">Staff Attendance Report</h2>
+                        <p class="text-slate-400 text-[10px] font-black uppercase tracking-widest mt-1">Aggregated Metrics Overview</p>
+                    </div>
+                    <div class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200/50">
+                        <button type="button" id="btn-report-weekly" class="px-4 py-1.5 bg-white text-blue-600 shadow-sm rounded-lg text-xs font-black transition-all">Weekly</button>
+                        <button type="button" id="btn-report-monthly" class="px-4 py-1.5 text-slate-500 rounded-lg text-xs font-bold transition-all">Monthly</button>
+                    </div>
+                </div>
+                
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left">
+                        <thead>
+                            <tr class="bg-slate-50/50 border-b border-slate-100 text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                                <th class="p-5">Staff Identity</th>
+                                <th class="p-5 text-center">Authorization</th>
+                                <th class="p-5 text-center">Period</th>
+                                <th class="p-5 text-center">Present</th>
+                                <th class="p-5 text-center">Absent</th>
+                                <th class="p-5 text-center">On Leave</th>
+                                <th class="p-5 text-center">Attendance Rate</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            <?php foreach ($reportList as $rep): ?>
+                            <!-- Weekly Row -->
+                            <tr class="js-report-row-weekly hover:bg-slate-50/50 transition-colors">
+                                <td class="p-5">
+                                    <div class="flex items-center gap-3">
+                                        <div class="w-10 h-10 bg-slate-100 rounded-xl flex items-center justify-center text-slate-400 font-bold text-xs uppercase">
+                                            <?php echo strtoupper(substr($rep['staff_name'], 0, 1)); ?>
+                                        </div>
+                                        <div class="flex flex-col">
+                                            <span class="text-sm font-bold text-[#0a192f] uppercase tracking-tight"><?php echo htmlspecialchars($rep['staff_name']); ?></span>
+                                            <span class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-0.5">ENTITY_ID: #<?php echo str_pad((string)$rep['user_id'], 3, '0', STR_PAD_LEFT); ?></span>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td class="p-5 text-center">
+                                    <span class="px-3 py-1 bg-slate-100 text-slate-500 rounded-lg text-[9px] font-black uppercase tracking-widest border border-slate-200">
+                                        <?php echo htmlspecialchars($rep['role']); ?>
+                                    </span>
+                                </td>
+                                <td class="p-5 text-center text-xs font-bold text-slate-500 uppercase tracking-wider">Last 7 Days</td>
+                                <td class="p-5 text-center text-sm font-black text-emerald-600"><?php echo $rep['weekly']['present']; ?>d</td>
+                                <td class="p-5 text-center text-sm font-black text-red-500"><?php echo $rep['weekly']['absent']; ?>d</td>
+                                <td class="p-5 text-center text-sm font-black text-blue-500"><?php echo $rep['weekly']['on_leave']; ?>d</td>
+                                <td class="p-5 text-center">
+                                    <div class="inline-flex items-center gap-2">
+                                        <span class="text-sm font-black text-slate-700"><?php echo $rep['weekly']['rate']; ?>%</span>
+                                        <div class="w-16 bg-slate-100 rounded-full h-1.5 overflow-hidden">
+                                            <div class="bg-emerald-500 h-1.5" style="width: <?php echo $rep['weekly']['rate']; ?>%"></div>
+                                        </div>
+                                    </div>
+                                </td>
+                            </tr>
+                            <!-- Monthly Row -->
+                            <tr class="js-report-row-monthly hidden hover:bg-slate-50/50 transition-colors">
+                                <td class="p-5">
+                                    <div class="flex items-center gap-3">
+                                        <div class="w-10 h-10 bg-slate-100 rounded-xl flex items-center justify-center text-slate-400 font-bold text-xs uppercase">
+                                            <?php echo strtoupper(substr($rep['staff_name'], 0, 1)); ?>
+                                        </div>
+                                        <div class="flex flex-col">
+                                            <span class="text-sm font-bold text-[#0a192f] uppercase tracking-tight"><?php echo htmlspecialchars($rep['staff_name']); ?></span>
+                                            <span class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-0.5">ENTITY_ID: #<?php echo str_pad((string)$rep['user_id'], 3, '0', STR_PAD_LEFT); ?></span>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td class="p-5 text-center">
+                                    <span class="px-3 py-1 bg-slate-100 text-slate-500 rounded-lg text-[9px] font-black uppercase tracking-widest border border-slate-200">
+                                        <?php echo htmlspecialchars($rep['role']); ?>
+                                    </span>
+                                </td>
+                                <td class="p-5 text-center text-xs font-bold text-slate-500 uppercase tracking-wider">Last 30 Days</td>
+                                <td class="p-5 text-center text-sm font-black text-emerald-600"><?php echo $rep['monthly']['present']; ?>d</td>
+                                <td class="p-5 text-center text-sm font-black text-red-500"><?php echo $rep['monthly']['absent']; ?>d</td>
+                                <td class="p-5 text-center text-sm font-black text-blue-500"><?php echo $rep['monthly']['on_leave']; ?>d</td>
+                                <td class="p-5 text-center">
+                                    <div class="inline-flex items-center gap-2">
+                                        <span class="text-sm font-black text-slate-700"><?php echo $rep['monthly']['rate']; ?>%</span>
+                                        <div class="w-16 bg-slate-100 rounded-full h-1.5 overflow-hidden">
+                                            <div class="bg-emerald-500 h-1.5" style="width: <?php echo $rep['monthly']['rate']; ?>%"></div>
+                                        </div>
+                                    </div>
+                                </td>
+                            </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </div> <!-- End Report View -->
+
             <p class="text-center text-slate-400 text-[10px] font-black uppercase tracking-[0.3em] mt-12 mb-8 italic">End of Cross-Departmental Presence Diagnostic Archive</p>
         </div>
     </main>
@@ -396,6 +648,72 @@ $conn->close();
             if (exportMenu.contains(e.target)) return;
             closeMenu();
         });
+
+        // Tab switching
+        var tabManifestBtn = document.getElementById('tab-manifest-btn');
+        var tabReportBtn = document.getElementById('tab-report-btn');
+        var manifestContainer = document.getElementById('manifest-container');
+        var reportContainer = document.getElementById('report-container');
+
+        if (tabManifestBtn && tabReportBtn && manifestContainer && reportContainer) {
+            tabManifestBtn.addEventListener('click', function() {
+                tabManifestBtn.classList.add('border-blue-600', 'text-blue-600');
+                tabManifestBtn.classList.remove('border-transparent', 'text-slate-400');
+                tabReportBtn.classList.remove('border-blue-600', 'text-blue-600');
+                tabReportBtn.classList.add('border-transparent', 'text-slate-400');
+                
+                manifestContainer.classList.remove('hidden');
+                reportContainer.classList.add('hidden');
+            });
+
+            tabReportBtn.addEventListener('click', function() {
+                tabReportBtn.classList.add('border-blue-600', 'text-blue-600');
+                tabReportBtn.classList.remove('border-transparent', 'text-slate-400');
+                tabManifestBtn.classList.remove('border-blue-600', 'text-blue-600');
+                tabManifestBtn.classList.add('border-transparent', 'text-slate-400');
+                
+                reportContainer.classList.remove('hidden');
+                manifestContainer.classList.add('hidden');
+            });
+        }
+
+        // Weekly / Monthly report filter
+        var btnReportWeekly = document.getElementById('btn-report-weekly');
+        var btnReportMonthly = document.getElementById('btn-report-monthly');
+        var weeklyRows = document.querySelectorAll('.js-report-row-weekly');
+        var monthlyRows = document.querySelectorAll('.js-report-row-monthly');
+
+        if (btnReportWeekly && btnReportMonthly) {
+            btnReportWeekly.addEventListener('click', function() {
+                btnReportWeekly.classList.add('bg-white', 'text-blue-600', 'shadow-sm');
+                btnReportWeekly.classList.remove('text-slate-500');
+                btnReportWeekly.classList.add('font-black');
+                btnReportWeekly.classList.remove('font-bold');
+
+                btnReportMonthly.classList.remove('bg-white', 'text-blue-600', 'shadow-sm');
+                btnReportMonthly.classList.add('text-slate-500');
+                btnReportMonthly.classList.add('font-bold');
+                btnReportMonthly.classList.remove('font-black');
+
+                weeklyRows.forEach(row => row.classList.remove('hidden'));
+                monthlyRows.forEach(row => row.classList.add('hidden'));
+            });
+
+            btnReportMonthly.addEventListener('click', function() {
+                btnReportMonthly.classList.add('bg-white', 'text-blue-600', 'shadow-sm');
+                btnReportMonthly.classList.remove('text-slate-500');
+                btnReportMonthly.classList.add('font-black');
+                btnReportMonthly.classList.remove('font-bold');
+
+                btnReportWeekly.classList.remove('bg-white', 'text-blue-600', 'shadow-sm');
+                btnReportWeekly.classList.add('text-slate-500');
+                btnReportWeekly.classList.add('font-bold');
+                btnReportWeekly.classList.remove('font-black');
+
+                weeklyRows.forEach(row => row.classList.add('hidden'));
+                monthlyRows.forEach(row => row.classList.remove('hidden'));
+            });
+        }
     })();
     </script>
 </body>
