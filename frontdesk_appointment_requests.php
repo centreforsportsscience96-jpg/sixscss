@@ -221,13 +221,21 @@ $db->close();
                 </div>
             </div>
             
-            <div class="relative flex-1 max-w-md w-full md:w-auto">
-                <input type="text" id="appointmentSearch" placeholder="Search athlete, ID, department or specialist..." 
-                    class="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-none transition-all shadow-sm">
-                <div class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                    </svg>
+            <div class="flex items-center gap-3 w-full md:w-auto">
+                <div class="relative flex-shrink-0">
+                    <input type="date" id="appointmentDateFilter" 
+                        class="pl-3 pr-8 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-none transition-all shadow-sm cursor-pointer text-slate-600 font-semibold">
+                    <button type="button" id="clearDateFilter" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 font-bold text-[10px]">✕</button>
+                </div>
+                
+                <div class="relative flex-1 max-w-xs md:max-w-md w-full">
+                    <input type="text" id="appointmentSearch" placeholder="Search athlete, ID, department or specialist..." 
+                        class="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-none transition-all shadow-sm">
+                    <div class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                        </svg>
+                    </div>
                 </div>
             </div>
         </header>
@@ -295,7 +303,7 @@ $db->close();
                                         $contact = '—';
                                     }
                                     ?>
-                                    <tr class="<?php echo htmlspecialchars($rowClass, ENT_QUOTES, 'UTF-8'); ?> transition-colors">
+                                    <tr class="<?php echo htmlspecialchars($rowClass, ENT_QUOTES, 'UTF-8'); ?> transition-colors" data-requested-date="<?php echo htmlspecialchars((string) ($r['requested_date'] ?? '')); ?>">
                                         <td class="px-4 py-3 font-mono text-xs"><?php echo (int) $r['id']; ?></td>
                                         <td class="px-4 py-3 font-semibold text-[#0a192f]"><?php echo htmlspecialchars((string) ($r['athlete_name'] ?? '—')); ?></td>
                                         <td class="px-4 py-3 text-slate-600"><?php echo htmlspecialchars($contact); ?></td>
@@ -327,23 +335,50 @@ $db->close();
     <script>
         document.addEventListener('DOMContentLoaded', function() {
             const searchInput = document.getElementById('appointmentSearch');
+            const dateInput = document.getElementById('appointmentDateFilter');
+            const clearDateBtn = document.getElementById('clearDateFilter');
             const tableRows = document.querySelectorAll('tbody tr');
             
+            function applyFilters() {
+                const query = searchInput ? searchInput.value.toLowerCase().trim() : '';
+                const selectedDate = dateInput ? dateInput.value : '';
+
+                if (selectedDate) {
+                    clearDateBtn.classList.remove('hidden');
+                } else {
+                    clearDateBtn.classList.add('hidden');
+                }
+
+                tableRows.forEach(row => {
+                    // Skip the "No results" row if it exists
+                    if (row.cells.length < 2) return;
+
+                    const rowText = row.textContent.toLowerCase();
+                    const rowDate = row.getAttribute('data-requested-date') || '';
+
+                    const matchesText = rowText.includes(query);
+                    const matchesDate = !selectedDate || (rowDate === selectedDate);
+
+                    if (matchesText && matchesDate) {
+                        row.style.display = '';
+                    } else {
+                        row.style.display = 'none';
+                    }
+                });
+            }
+
             if (searchInput) {
-                searchInput.addEventListener('input', function() {
-                    const query = this.value.toLowerCase().trim();
-                    
-                    tableRows.forEach(row => {
-                        // Skip the "No results" row if it exists
-                        if (row.cells.length < 2) return;
-                        
-                        const text = row.textContent.toLowerCase();
-                        if (text.includes(query)) {
-                            row.style.display = '';
-                        } else {
-                            row.style.display = 'none';
-                        }
-                    });
+                searchInput.addEventListener('input', applyFilters);
+            }
+
+            if (dateInput) {
+                dateInput.addEventListener('change', applyFilters);
+            }
+
+            if (clearDateBtn) {
+                clearDateBtn.addEventListener('click', function() {
+                    dateInput.value = '';
+                    applyFilters();
                 });
             }
 
