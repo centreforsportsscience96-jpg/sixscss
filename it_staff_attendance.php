@@ -249,7 +249,7 @@ $conn->close();
                                     </td>
                                     <td class="p-5 text-right">
                                         <div class="flex flex-col items-end gap-2">
-                                            <button type="button" class="px-4 py-2 bg-white hover:bg-slate-50 text-slate-400 hover:text-blue-600 border border-slate-200 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all">Audit Detail</button>
+                                            <button type="button" class="js-audit-detail-btn px-4 py-2 bg-white hover:bg-slate-50 text-slate-400 hover:text-blue-600 border border-slate-200 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all">Audit Detail</button>
                                             <?php if (!empty($row['show_lunch_override'])): ?>
                                             <button type="button" class="js-clear-lunch-lock px-4 py-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all" data-user-id="<?php echo (int) $row['user_id']; ?>" data-date="<?php echo htmlspecialchars($date_filter, ENT_QUOTES, 'UTF-8'); ?>">Clear lunch lock</button>
                                             <?php endif; ?>

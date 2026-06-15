@@ -29,6 +29,22 @@
                     <p class="text-[10px] uppercase tracking-wider text-slate-500 font-bold">Leave / absence status</p>
                     <p id="attendanceLeaveStatus" class="text-sm font-semibold text-slate-800 mt-1">—</p>
                 </div>
+                <div class="rounded-xl border border-slate-200 p-3 bg-slate-50/50 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                    <div>
+                        <p class="text-[10px] uppercase tracking-wider text-slate-500 font-bold">Update Attendance Status</p>
+                        <p class="text-[11px] text-slate-400 mt-0.5">Change presence status for this day</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <select id="attendanceStatusSelect" class="rounded-lg border border-slate-200 text-xs font-bold text-slate-700 bg-white px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all">
+                            <option value="Present">Present</option>
+                            <option value="Absent">Absent</option>
+                            <option value="On Leave">On Leave</option>
+                        </select>
+                        <button type="button" id="btnUpdateAttendanceStatus" class="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold shadow-sm hover:shadow transition-all flex items-center gap-2">
+                            Update
+                        </button>
+                    </div>
+                </div>
                 <div class="rounded-xl border border-slate-200 p-3">
                     <p class="text-[10px] uppercase tracking-wider text-slate-500 font-bold mb-2">Full punch log (chronological)</p>
                     <div id="attendanceTimelineWrap" class="space-y-2 text-sm"></div>
@@ -56,6 +72,8 @@
     var leaveEl = document.getElementById('attendanceLeaveStatus');
     var timelineWrap = document.getElementById('attendanceTimelineWrap');
     var sessionsWrap = document.getElementById('attendanceSessionsWrap');
+    var statusSelectEl = document.getElementById('attendanceStatusSelect');
+    var updateBtnEl = document.getElementById('btnUpdateAttendanceStatus');
     var state = { userId: 0, date: '' };
 
     function shiftDate(ymd, delta) {
@@ -86,6 +104,9 @@
         var ms = d.month_summary || {};
         monthEl.textContent = 'Present: ' + (ms.present || 0) + ' days | Absent: ' + (ms.absent || 0) + ' days | On Leave: ' + (ms.on_leave || 0) + ' days';
         leaveEl.textContent = d.leave_status || '—';
+        if (statusSelectEl && d.current_status) {
+            statusSelectEl.value = d.current_status;
+        }
 
         var tl = Array.isArray(d.timeline) ? d.timeline : [];
         if (!tl.length) {
@@ -143,6 +164,46 @@
     if (closeX) closeX.addEventListener('click', closeModal);
     if (prevBtn) prevBtn.addEventListener('click', function() { state.date = shiftDate(state.date, -1); loadDetail(); });
     if (nextBtn) nextBtn.addEventListener('click', function() { state.date = shiftDate(state.date, 1); loadDetail(); });
+
+    if (updateBtnEl) {
+        updateBtnEl.addEventListener('click', function() {
+            if (!state.userId || !state.date) return;
+            var selectedStatus = statusSelectEl.value;
+            if (!confirm('Are you sure you want to change this staff member\'s attendance to ' + selectedStatus + ' for ' + state.date + '?')) {
+                return;
+            }
+            updateBtnEl.disabled = true;
+            updateBtnEl.textContent = 'Updating...';
+
+            var fd = new FormData();
+            fd.append('user_id', state.userId);
+            fd.append('date', state.date);
+            fd.append('status', selectedStatus);
+
+            fetch('save_it_staff_attendance.php', {
+                method: 'POST',
+                body: fd,
+                credentials: 'same-origin'
+            })
+            .then(function(r) { return r.json(); })
+            .then(function(res) {
+                if (res.ok) {
+                    alert(res.message || 'Attendance status updated.');
+                    window.location.reload();
+                } else {
+                    alert(res.message || 'Failed to update attendance status.');
+                    updateBtnEl.disabled = false;
+                    updateBtnEl.textContent = 'Update';
+                }
+            })
+            .catch(function(err) {
+                console.error(err);
+                alert('An error occurred while updating attendance status.');
+                updateBtnEl.disabled = false;
+                updateBtnEl.textContent = 'Update';
+            });
+        });
+    }
 })();
 </script>
 

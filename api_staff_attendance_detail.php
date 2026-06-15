@@ -442,6 +442,45 @@ if (in_array($role_name, ['Specialist', 'Department Head'], true)) {
     }
 }
 
+$effective_status = 'Absent';
+if (in_array($role_name, ['Specialist', 'Department Head', 'Centre Head'], true)) {
+    $sp_stmt = $conn->prepare("SELECT start_type FROM specialist_attendance WHERE user_id = ? AND attendance_date = ? LIMIT 1");
+    if ($sp_stmt) {
+        $sp_stmt->bind_param('is', $user_id, $date);
+        $sp_stmt->execute();
+        $sp_res = $sp_stmt->get_result()->fetch_assoc();
+        $sp_stmt->close();
+        if ($sp_res) {
+            $effective_status = ($sp_res['start_type'] === 'leave') ? 'On Leave' : 'Present';
+        } else {
+            $sa_stmt = $conn->prepare("SELECT status FROM staff_attendance WHERE user_id = ? AND attendance_date = ? LIMIT 1");
+            if ($sa_stmt) {
+                $sa_stmt->bind_param('is', $user_id, $date);
+                $sa_stmt->execute();
+                $sa_res = $sa_stmt->get_result()->fetch_assoc();
+                $sa_stmt->close();
+                if ($sa_res) {
+                    $effective_status = $sa_res['status'];
+                }
+            }
+        }
+    }
+} else {
+    $sa_stmt = $conn->prepare("SELECT status FROM staff_attendance WHERE user_id = ? AND attendance_date = ? LIMIT 1");
+    if ($sa_stmt) {
+        $sa_stmt->bind_param('is', $user_id, $date);
+        $sa_stmt->execute();
+        $sa_res = $sa_stmt->get_result()->fetch_assoc();
+        $sa_stmt->close();
+        if ($sa_res) {
+            $effective_status = $sa_res['status'];
+        }
+    }
+}
+if ($effective_status === null || $effective_status === '') {
+    $effective_status = 'Absent';
+}
+
 $hours = intdiv($presence_minutes, 60);
 $mins = $presence_minutes % 60;
 $conn->close();
@@ -460,5 +499,6 @@ echo json_encode([
     'month_summary' => $month_summary,
     'leave_status' => $leave_status,
     'sessions' => $sessions,
+    'current_status' => $effective_status,
 ]);
 

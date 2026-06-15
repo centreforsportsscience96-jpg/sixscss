@@ -33,8 +33,8 @@ if ($conn->connect_error) {
 }
 $conn->query("SET time_zone = '+05:30'");
 
-// Get user's role (must be Admin, Frontdesk, Specialist, or Department Head)
-$u = $conn->prepare("SELECT id, role FROM users WHERE id = ? AND role IN ('Admin', 'Frontdesk', 'Specialist', 'Department Head')");
+// Get user's role (must be Admin, Frontdesk, Specialist, Department Head, Centre Head, IT Support, or Super Admin)
+$u = $conn->prepare("SELECT id, role FROM users WHERE id = ? AND role IN ('Admin', 'Frontdesk', 'Specialist', 'Department Head', 'Centre Head', 'IT Support', 'Super Admin')");
 $u->bind_param("i", $user_id);
 $u->execute();
 $uRes = $u->get_result();
@@ -46,7 +46,7 @@ if (!$userRow) {
 }
 
 $userRole = $userRow['role'];
-$staff_attendance_role = in_array($userRole, ['Specialist', 'Department Head'], true) ? 'Specialist' : 'Admin';
+$staff_attendance_role = in_array($userRole, ['Specialist', 'Department Head', 'Centre Head'], true) ? 'Specialist' : 'Admin';
 
 // Ensure staff_attendance has required columns
 $tbl = $conn->query("SHOW TABLES LIKE 'staff_attendance'");
@@ -121,7 +121,7 @@ if ($status === 'Present') {
 }
 
 // Keep specialist_attendance in sync so scheduler and dashboards (e.g. "In office" list) reflect the change
-if (in_array($userRole, ['Specialist', 'Department Head'], true)) {
+if (in_array($userRole, ['Specialist', 'Department Head', 'Centre Head'], true)) {
     $spec_tbl = $conn->query("SHOW TABLES LIKE 'specialist_attendance'");
     if ($spec_tbl && $spec_tbl->num_rows > 0) {
         if ($status === 'Present') {
