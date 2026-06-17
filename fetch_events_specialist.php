@@ -533,6 +533,12 @@ if ($tbl_appts && $tbl_appts->num_rows > 0 && (!empty($staff_ids) || ($is_hod &&
                 continue;
             }
 
+            // STRICT FILTER: If appointment_requests table exists, check if this session has a corresponding request
+            $at_tbl_exists = ($conn->query("SHOW TABLES LIKE 'appointment_requests'")->num_rows > 0);
+            if ($at_tbl_exists && !isset($assignment_truth[$check_key])) {
+                continue;
+            }
+
             if ($status_norm === 'scheduled' && (isset($assignment_truth[$check_key]) || isset($allocation_truth[$check_key]))) {
                 continue;
             }
@@ -780,6 +786,15 @@ if ($tbl_sa && $tbl_sa->num_rows > 0 && (!empty($staff_ids) || ($is_hod && $hod_
             if (isset($cancelled_slot_keys[$check_key])) {
                 continue;
             }
+
+            // STRICT FILTER: If appointment_requests table exists and session is not counselling, check if this session has a corresponding request
+            if ($row['session_type'] !== 'counselling') {
+                $at_tbl_exists = ($conn->query("SHOW TABLES LIKE 'appointment_requests'")->num_rows > 0);
+                if ($at_tbl_exists && !isset($assignment_truth[$check_key])) {
+                    continue;
+                }
+            }
+
             if (isset($assignment_truth[$check_key]) && $assignment_truth[$check_key] !== (int)$row['staff_id']) {
                 continue;
             }
@@ -896,6 +911,13 @@ if ((!empty($staff_ids) || ($is_hod && $hod_department_id > 0)) && $has_date && 
                 if (isset($cancelled_slot_keys[$check_key])) {
                     continue;
                 }
+
+                // STRICT FILTER: If appointment_requests table exists, check if this session has a corresponding request
+                $at_tbl_exists = ($conn->query("SHOW TABLES LIKE 'appointment_requests'")->num_rows > 0);
+                if ($at_tbl_exists && !isset($assignment_truth[$check_key])) {
+                    continue;
+                }
+
                 if (isset($assignment_truth[$check_key]) && $assignment_truth[$check_key] !== (int)$row['allotted_staff_id']) {
                     continue;
                 }

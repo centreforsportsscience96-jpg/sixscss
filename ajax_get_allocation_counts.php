@@ -122,12 +122,25 @@ if ($staff_id !== null && $staff_id > 0) {
 
         // Filter to Today's Queue for badge counts (all specialists, including HOD — matches KPI / My Clients)
         $today_val = date('Y-m-d');
+        $ar_tbl_exists = ($conn->query("SHOW TABLES LIKE 'appointment_requests'")->num_rows > 0);
+        $exists_clause = "";
+        if ($ar_tbl_exists) {
+            $exists_clause = " AND EXISTS (
+                SELECT 1 FROM appointment_requests ar 
+                WHERE ar.registration_id = r.id 
+                  AND ar.requested_date = r.appointment_date 
+                  AND TIME(ar.slot_start_time) = TIME(r.appointment_time)
+                  AND ar.assigned_staff_id = r.allotted_staff_id
+                  AND ar.status IN ('pending', 'assigned', 'auto_assigned', 'booked')
+            )";
+        }
         $res_today = $conn->query("
             SELECT COUNT(*) AS c 
-            FROM registrations 
-            WHERE ($where) 
-              AND appointment_date = '" . $conn->real_escape_string($today_val) . "'
-              AND (STR_TO_DATE(CONCAT(appointment_date, ' ', appointment_time), '%Y-%m-%d %H:%i:%s') + INTERVAL 30 MINUTE) > NOW()
+            FROM registrations r
+            WHERE (COALESCE(r.appointment_status,'') IN ('Allotted','Extended') AND LOWER(TRIM(COALESCE(r.category,''))) != 'intern' AND r.allotted_staff_id = " . $staff_id . ($has_counsellor_col ? " AND (COALESCE(r.counselling_completed, 0) = 1 OR r.counsellor_staff_id IS NULL)" : "") . ") 
+              AND r.appointment_date = '" . $conn->real_escape_string($today_val) . "'
+              AND (STR_TO_DATE(CONCAT(r.appointment_date, ' ', r.appointment_time), '%Y-%m-%d %H:%i:%s') + INTERVAL 30 MINUTE) > NOW()
+              $exists_clause
         ");
         if ($res_today && ($row_t = $res_today->fetch_assoc())) {
             $specialist_allotted_count = (int)$row_t['c'];

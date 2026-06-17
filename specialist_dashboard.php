@@ -358,6 +358,38 @@ if ($my_patients && $my_patients->num_rows > 0) {
     while ($row = $my_patients->fetch_assoc())
         $specialist_list[] = $row;
 }
+
+// Build an assignment map from appointment_requests to use as the source of truth for filtering
+$assignment_truth = [];
+$ar_tbl_check = $conn->query("SHOW TABLES LIKE 'appointment_requests'");
+if ($ar_tbl_check && $ar_tbl_check->num_rows > 0) {
+    $at_res = $conn->query("SELECT registration_id, requested_date, slot_start_time, assigned_staff_id FROM appointment_requests WHERE status IN ('pending', 'assigned', 'auto_assigned', 'booked')");
+    if ($at_res) {
+        while ($at_row = $at_res->fetch_assoc()) {
+            $at_time = substr((string)$at_row['slot_start_time'], 0, 5);
+            $at_key = (int)$at_row['registration_id'] . '|' . $at_row['requested_date'] . '|' . $at_time;
+            $assignment_truth[$at_key] = (int)$at_row['assigned_staff_id'];
+        }
+    }
+    
+    // Filter $specialist_list
+    $filtered_specialist_list = [];
+    foreach ($specialist_list as $row) {
+        $d = trim((string)($row['appointment_date'] ?? ''));
+        $t = trim((string)($row['appointment_time'] ?? ''));
+        if ($d !== '' && $t !== '') {
+            if (strlen($t) === 5) $t .= ':00';
+            $check_time = substr($t, 0, 5);
+            $check_key = (int)$row['id'] . '|' . $d . '|' . $check_time;
+            if (!isset($assignment_truth[$check_key]) || $assignment_truth[$check_key] !== (int)$row['allotted_staff_id']) {
+                continue; // Skip because the appointment request was deleted or cancelled
+            }
+        }
+        $filtered_specialist_list[] = $row;
+    }
+    $specialist_list = $filtered_specialist_list;
+}
+
 $session_extended_by_session_key = [];
 $session_extension_end_by_session_key = [];
 $dept_allocated_list = [];
@@ -864,6 +896,16 @@ if ($kpi_staff_id > 0) {
                 $ts_apd = strtotime($row_apd['start_time']);
                 if (!$ts_apd)
                     continue;
+
+                // STRICT FILTER: If appointment_requests table exists, check if this session has a corresponding request
+                $ar_tbl_exists = ($conn->query("SHOW TABLES LIKE 'appointment_requests'")->num_rows > 0);
+                if ($ar_tbl_exists) {
+                    $check_time_apd = date('H:i', $ts_apd);
+                    $check_key_apd = (int)$row_apd['reg_id'] . '|' . date('Y-m-d', $ts_apd) . '|' . $check_time_apd;
+                    if (!isset($assignment_truth[$check_key_apd]) || $assignment_truth[$check_key_apd] !== $kpi_staff_id) {
+                        continue;
+                    }
+                }
 
                 // Deduplicate against specialist_list-based entries
                 $is_dup = false;
