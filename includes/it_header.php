@@ -172,6 +172,30 @@ $header_subtitle = $it_header_subtitle ?? 'IT Support Console';
                     if(!panel.classList.contains('hidden')) {
                         renderList(); // Only re-render if panel is open visually
                     }
+
+                    // Trigger native browser desktop notifications for new unread messages
+                    if ('Notification' in window) {
+                        var seenIds = {};
+                        try {
+                            seenIds = JSON.parse(localStorage.getItem('seen_desktop_notifs') || '{}');
+                        } catch (e) {}
+                        var updated = false;
+                        cachedMessages.forEach(function(msg) {
+                            if (!msg.read_at) {
+                                var key = String(msg.id);
+                                if (!seenIds[key]) {
+                                    seenIds[key] = true;
+                                    updated = true;
+                                    if (Notification.permission === 'granted') {
+                                        new Notification(msg.subject || 'New Notification', { body: msg.body || '' });
+                                    }
+                                }
+                            }
+                        });
+                        if (updated) {
+                            localStorage.setItem('seen_desktop_notifs', JSON.stringify(seenIds));
+                        }
+                    }
                 } catch (e) {}
                 fetchTimeout = setTimeout(fetchNotifications, 30000);
             };
@@ -202,6 +226,10 @@ $header_subtitle = $it_header_subtitle ?? 'IT Support Console';
             if (!panel || panel.classList.contains('hidden')) return;
             if (!panel.contains(e.target) && !bell.contains(e.target)) panel.classList.add('hidden');
         });
+
+        if ('Notification' in window && Notification.permission === 'default') {
+            Notification.requestPermission().catch(function() {});
+        }
 
         // initial fetch without popup open
         fetchNotifications();

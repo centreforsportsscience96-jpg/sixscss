@@ -145,5 +145,54 @@ if (!isset($admin_has_internship_coordinator)) {
         }
     });
 </script>
+<!-- System Attendance Desktop Notification Poller -->
+<script>
+    (function() {
+        if (!('Notification' in window)) return;
+
+        if (Notification.permission === 'default') {
+            Notification.requestPermission().catch(function() {});
+        }
+
+        var lastSeenNotifIds = {};
+        try {
+            lastSeenNotifIds = JSON.parse(localStorage.getItem('seen_desktop_notifs') || '{}');
+        } catch(e) {}
+
+        function checkAttendanceDesktopNotifications() {
+            var xhr = new XMLHttpRequest();
+            xhr.open('GET', 'api_get_notifications.php');
+            xhr.onload = function() {
+                if (xhr.status !== 200) return;
+                try {
+                    var d = JSON.parse(xhr.responseText);
+                    if (!d.ok || !d.messages) return;
+                    var updated = false;
+                    d.messages.forEach(function(msg) {
+                        if (!msg.read_at) {
+                            var key = String(msg.id);
+                            if (!lastSeenNotifIds[key]) {
+                                lastSeenNotifIds[key] = true;
+                                updated = true;
+                                if (Notification.permission === 'granted') {
+                                    new Notification(msg.subject || 'New Notification', {
+                                        body: msg.body || ''
+                                    });
+                                }
+                            }
+                        }
+                    });
+                    if (updated) {
+                        localStorage.setItem('seen_desktop_notifs', JSON.stringify(lastSeenNotifIds));
+                    }
+                } catch(e) {}
+            };
+            xhr.send();
+        }
+
+        setTimeout(checkAttendanceDesktopNotifications, 1500);
+        setInterval(checkAttendanceDesktopNotifications, 30000);
+    })();
+</script>
 
 <?php include __DIR__ . '/floating_faq_roles.php'; ?>
