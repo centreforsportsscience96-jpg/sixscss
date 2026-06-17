@@ -369,7 +369,7 @@ function it_format_usage_hms(int $sec): string
     return $h . ' h ' . $m . ' m ' . $s . ' s';
 }
 
-$roles_for_select = ['Super Admin', 'IT Support', 'Super User', 'Admin', 'Specialist', 'Centre Head', 'Frontdesk', 'Department Head', 'Athlete', 'Visitor', 'Coach', 'Accountant'];
+$roles_for_select = ['Super Admin', 'IT Support', 'Admin', 'Specialist', 'Centre Head', 'Frontdesk', 'Department Head', 'Athlete', 'Visitor', 'Coach', 'Accountant'];
 
 $tab_param = isset($_GET['tab']) ? trim($_GET['tab']) : 'users';
 if (!in_array($tab_param, ['users', 'logs', 'packages'], true)) $tab_param = 'users';

@@ -29,7 +29,7 @@ if ($user_id > 0 && !$is_super_admin) {
         $conn_check->close();
     }
 }
-if (!$is_super_admin && !$has_coordinator_permission && !rbac_is_super_user_admin_view()) {
+if (!$is_super_admin && !$has_coordinator_permission) {
     bulk_mentor_json(false, 'Unauthorized');
 }
 

@@ -7,7 +7,7 @@ $nav_active = $nav_active ?? 'calendar';
 $centre_head_page = (string)($_GET['page'] ?? '');
 $centre_head_dashboard_href = 'centre_head_dashboard.php';
 $centre_head_project_href = $centre_head_dashboard_href . '?page=projects';
-$is_super_user_centre_head = function_exists('rbac_is_super_user_centre_head_view') && rbac_is_super_user_centre_head_view();
+$is_super_user_centre_head = false;
 
 $pending_leaves_count = 0;
 try {
@@ -38,20 +38,12 @@ try {
                 C</div>
             <div>
                 <p class="font-black text-slate-800 tracking-tight leading-tight text-sm">Sports Science Engine</p>
-                <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-0.5">Centre
-                    Head<?php if ($is_super_user_centre_head): ?> <span
-                            class="text-amber-600 font-semibold normal-case">(Super User)</span><?php endif; ?></p>
+                <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-0.5">Centre Head</p>
             </div>
         </div>
     </div>
 
-    <?php if ($is_super_user_centre_head): ?>
-        <div class="px-6 pb-2 pt-6">
-            <a href="super_user_clear_view.php"
-                class="block w-full text-center px-3 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold hover:bg-amber-100 transition">←
-                Super User hub</a>
-        </div>
-    <?php endif; ?>
+
 
     <!-- Nav -->
     <nav class="p-6 space-y-1.5 flex-1 min-h-0 overflow-y-auto custom-scrollbar">

@@ -9,12 +9,7 @@ header("Pragma: no-cache");
 header("Expires: 0");
 
 if (!isset($_SESSION['is_logged_in']) || rbac_session_effective_role() !== 'IT Support') {
-    if (!isset($_SESSION['is_logged_in'])) {
-        header('Location: login.html');
-    } else {
-        $r = trim((string)($_SESSION['role'] ?? ''));
-        header('Location: ' . ($r === 'Super User' ? 'super_user_dashboard.php' : 'login.html'));
-    }
+    header('Location: login.html');
     exit;
 }
 

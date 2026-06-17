@@ -14,7 +14,6 @@ function dashboard_staff_roles(): array
         'Department Head',
         'Specialist',
         'Centre Head',
-        'Super User',
     ];
 }
 

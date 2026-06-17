@@ -52,14 +52,10 @@ if (!isset($admin_has_internship_coordinator)) {
                 $display_role = 'Admin / Front Desk';
             }
             echo htmlspecialchars($display_role); 
-        ?></span><?php if (function_exists('rbac_is_super_user_admin_view') && rbac_is_super_user_admin_view()): ?> <span class="text-amber-600 font-semibold">(Super User)</span><?php endif; ?></p>
+        ?></span></p>
     </div>
 
-    <?php if (function_exists('rbac_is_super_user_admin_view') && rbac_is_super_user_admin_view()): ?>
-    <div class="px-4 pb-2">
-        <a href="super_user_clear_view.php" class="block w-full text-center px-3 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold hover:bg-amber-100 transition">← Super User hub</a>
-    </div>
-    <?php endif; ?>
+
     
     <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto custom-scrollbar">
         <?php if ($admin_has_internship_coordinator): ?>
@@ -97,7 +93,7 @@ if (!isset($admin_has_internship_coordinator)) {
         </a>
         <?php 
             $inventory_url = 'frontdesk_inventory.php';
-            if (in_array($active_role, ['Super Admin', 'IT Support', 'Director'], true) || (function_exists('rbac_is_super_user_admin_view') && rbac_is_super_user_admin_view())) {
+            if (in_array($active_role, ['Super Admin', 'IT Support', 'Director'], true)) {
                 $inventory_url = 'user_inventory.php';
             }
         ?>

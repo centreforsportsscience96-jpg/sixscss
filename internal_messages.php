@@ -58,16 +58,16 @@ if ($user_id > 0 && rbac_user_is_specialist_equivalent($effective_role)) {
         $conn_perm->close();
     }
 }
-$back_url = 'it_dashboard.php';
-if (rbac_is_super_user_it_support_view()) {
-    $back_url = 'it_main_dashboard.php';
-}
-if ($effective_role === 'Centre Head') {
+$back_url = 'it_main_dashboard.php';
+if ($effective_role === 'Director') {
+    $back_url = 'director_dashboard.php';
+} elseif ($effective_role === 'Centre Head') {
     $back_url = 'centre_head_dashboard.php';
 } elseif (rbac_user_is_specialist_equivalent($effective_role)) {
     $back_url = 'specialist_dashboard.php';
+} elseif (rbac_user_is_admin_equivalent($effective_role)) {
+    $back_url = 'admin_dashboard.php';
 }
-elseif (rbac_user_is_admin_equivalent($effective_role)) $back_url = 'admin_dashboard.php';
 
 $nav_active = 'internal_messages.php';
 $nav_link_class = 'block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition';

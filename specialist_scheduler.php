@@ -10,8 +10,8 @@ if (!isset($_SESSION['is_logged_in']) || !rbac_user_is_specialist_equivalent()) 
 $active_role = rbac_session_effective_role();
 $nav_active = 'scheduler';
 $user_id = (int)($_SESSION['user_id'] ?? 0);
-$is_super_user_specialist_view = function_exists('rbac_is_super_user_specialist_view') && rbac_is_super_user_specialist_view();
-$forced_hod_department_id = (int)($_GET['hod_department_id'] ?? ($_GET['active_hod_dept_id'] ?? ($_SESSION['active_hod_dept_id'] ?? ($_SESSION['super_user_hod_department_id'] ?? 0))));
+$is_super_user_specialist_view = false;
+$forced_hod_department_id = (int)($_GET['hod_department_id'] ?? ($_GET['active_hod_dept_id'] ?? ($_SESSION['active_hod_dept_id'] ?? 0)));
 $can_mentor = false;
 $has_internship_coordinator_permission = false;
 $is_hod = false;
@@ -211,31 +211,12 @@ if ($user_id > 0) {
             $stmt->close();
         }
 
-        if ($is_super_user_specialist_view && $forced_hod_department_id > 0) {
+        [$mapped_is_hod, $mapped_hod_department_id, $mapped_hod_department_name] = specialist_scheduler_page_resolve_hod_context($conn, $user_id, $forced_hod_department_id);
+        if ($mapped_is_hod && $mapped_hod_department_id > 0) {
             $is_hod = true;
-            $hod_department_id = $forced_hod_department_id;
-            $deptStmt = $conn->prepare("SELECT name FROM departments WHERE id = ? LIMIT 1");
-            if ($deptStmt) {
-                $deptStmt->bind_param("i", $hod_department_id);
-                if ($deptStmt->execute()) {
-                    $deptNameResult = $deptStmt->get_result();
-                    if ($deptNameResult && ($deptRow = $deptNameResult->fetch_assoc())) {
-                        $hod_department_name = (string)($deptRow['name'] ?? '');
-                    }
-                }
-                $deptStmt->close();
-            }
-            if ($hod_department_id > 0) {
-                $_SESSION['super_user_hod_department_id'] = $hod_department_id;
-            }
-        } else {
-            [$mapped_is_hod, $mapped_hod_department_id, $mapped_hod_department_name] = specialist_scheduler_page_resolve_hod_context($conn, $user_id, $forced_hod_department_id);
-            if ($mapped_is_hod && $mapped_hod_department_id > 0) {
-                $is_hod = true;
-                $hod_department_id = $mapped_hod_department_id;
-                $hod_department_name = $mapped_hod_department_name;
-                $_SESSION['active_hod_dept_id'] = $hod_department_id;
-            }
+            $hod_department_id = $mapped_hod_department_id;
+            $hod_department_name = $mapped_hod_department_name;
+            $_SESSION['active_hod_dept_id'] = $hod_department_id;
         }
 
         $stf = $conn->prepare("SELECT staff_id FROM staff WHERE user_id = ? LIMIT 1");
@@ -363,7 +344,7 @@ if ($user_id > 0) {
     require __DIR__ . '/includes/specialist_sidebar.php';
     ?>
     <?php
-    $workspace_href = 'specialist_dashboard.php' . (($is_super_user_specialist_view && $hod_department_id > 0) ? ('?hod_department_id=' . (int) $hod_department_id) : '');
+    $workspace_href = 'specialist_dashboard.php';
     ?>
 
     <!-- Main Content -->

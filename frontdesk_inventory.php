@@ -9,14 +9,8 @@ if (!isset($_SESSION['is_logged_in'])) {
     exit;
 }
 
-$session_role = trim((string)($_SESSION['role'] ?? ''));
-if ($session_role === 'Super User' && !rbac_is_super_user_admin_view()) {
-    header('Location: super_user_dashboard.php');
-    exit;
-}
-
 $effective = rbac_session_effective_role();
-if ($session_role !== 'Super User' && !rbac_user_is_admin_equivalent($effective) && !in_array($effective, ['Super Admin', 'IT Support', 'Director'], true)) {
+if (!rbac_user_is_admin_equivalent($effective) && !in_array($effective, ['Super Admin', 'IT Support', 'Director'], true)) {
     header('Location: login.html');
     exit;
 }

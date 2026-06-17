@@ -58,7 +58,7 @@ require_once __DIR__ . '/includes/rbac.php';
 $user_id = (int)($_SESSION['user_id'] ?? 0);
 date_default_timezone_set('Asia/Kolkata');
 $active_role_norm = strtolower(trim((string)($_SESSION['role'] ?? '')));
-$privileged_roles = ['super admin', 'admin', 'frontdesk', 'front desk', 'super user', 'director', 'it support', 'centre head', 'department head', 'specialist'];
+$privileged_roles = ['super admin', 'admin', 'frontdesk', 'front desk', 'director', 'it support', 'centre head', 'department head', 'specialist'];
 $can_override_same_day_deadline = in_array($active_role_norm, $privileged_roles, true)
     || scheduling_user_is_department_hod($conn, $user_id)
     || rbac_has_centre_head_dashboard();

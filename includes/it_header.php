@@ -34,9 +34,7 @@ $header_subtitle = $it_header_subtitle ?? 'IT Support Console';
             <p class="text-[10px] uppercase font-bold text-slate-500 tracking-widest"><?php
                 $hdr_role = function_exists('rbac_session_effective_role') ? rbac_session_effective_role() : (string)($_SESSION['role'] ?? 'IT Support');
                 echo htmlspecialchars($hdr_role !== '' ? $hdr_role : 'IT Support');
-                if (function_exists('rbac_is_super_user_it_support_view') && rbac_is_super_user_it_support_view()) {
-                    echo ' <span class="text-amber-600 normal-case font-semibold">(Super User)</span>';
-                }
+
             ?></p>
         </div>
         

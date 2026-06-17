@@ -20,8 +20,8 @@ $user_id = (int) ($_SESSION['user_id'] ?? 0);
 $is_hod = false;
 $hod_department_id = 0;
 $hod_department_name = '';
-$is_super_user_specialist_view = function_exists('rbac_is_super_user_specialist_view') && rbac_is_super_user_specialist_view();
-$forced_hod_department_id = $is_super_user_specialist_view ? (int) ($_GET['hod_department_id'] ?? 0) : 0;
+$is_super_user_specialist_view = false;
+$forced_hod_department_id = 0;
 $super_user_hod_departments = [];
 
 // Specialists can always access the dashboard; attendance is not required for access.
@@ -189,34 +189,7 @@ if ($user_id > 0) {
 // Global variable for backward compatibility in parts of the dashboard
 $specialist_dept_name_raw = !empty($user_departments) ? $user_departments[0]['name'] : '';
 
-if ($is_super_user_specialist_view) {
-    // Existing super user logic remains...
-    $fd_all = $conn->query("SELECT id, name FROM departments ORDER BY name ASC");
-    if ($fd_all) {
-        while ($fd_row = $fd_all->fetch_assoc()) {
-            $super_user_hod_departments[] = $fd_row;
-        }
-    }
-    if ($forced_hod_department_id <= 0) {
-        $forced_hod_department_id = $_SESSION['super_user_hod_department_id'] ?? 0;
-    }
-    if ($forced_hod_department_id <= 0) {
-        $fd = $conn->query("SELECT id FROM departments ORDER BY name ASC LIMIT 1");
-        if ($fd && ($fdrow = $fd->fetch_assoc())) {
-            $forced_hod_department_id = (int) ($fdrow['id'] ?? 0);
-        }
-    }
-    if ($forced_hod_department_id > 0) {
-        $is_hod = true;
-        $hod_department_id = $forced_hod_department_id;
-        $dn = $conn->query("SELECT name FROM departments WHERE id = " . $hod_department_id . " LIMIT 1");
-        if ($dn && ($dnrow = $dn->fetch_assoc())) {
-            $hod_department_name = trim((string) ($dnrow['name'] ?? ''));
-        }
-        $_SESSION['super_user_hod_department_id'] = $hod_department_id;
-        $_SESSION['active_hod_dept_id'] = $hod_department_id; // Sync if super user
-    }
-}
+
 
 // Logged-in user display name and photo for header
 $current_user_name = trim($_SESSION['login_username'] ?? '');
@@ -297,11 +270,7 @@ if ($user_id > 0) {
         }
     }
 }
-if ($is_super_user_specialist_view) {
-    // Super User HOD mode: allow department allocation and request tabs for selected department.
-    $can_people_dept = true;
-    $can_appt_requests = true;
-}
+
 $user_department_id_for_tabs = 0;
 if ($is_hod && $hod_department_id > 0) {
     $user_department_id_for_tabs = $hod_department_id;
@@ -1781,23 +1750,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                         <?php endif; ?>
                     </div>
 
-                    <?php if ($is_super_user_specialist_view): ?>
-                        <form method="get" action="specialist_dashboard.php" class="mt-2 flex items-center gap-2">
-                            <input type="hidden" name="super_user_hod" value="1">
-                            <label for="hod_department_id"
-                                class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Super-Admin
-                                View:</label>
-                            <select id="hod_department_id" name="hod_department_id"
-                                class="bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs font-semibold text-slate-700"
-                                onchange="this.form.submit()">
-                                <?php foreach ($super_user_hod_departments as $sud): ?>
-                                    <option value="<?php echo (int) $sud['id']; ?>" <?php echo ((int) $sud['id'] === (int) $hod_department_id) ? ' selected' : ''; ?>>
-                                        <?php echo htmlspecialchars((string) $sud['name']); ?>
-                                    </option>
-                                <?php endforeach; ?>
-                            </select>
-                        </form>
-                    <?php endif; ?>
+
                 </div>
             </div>
 

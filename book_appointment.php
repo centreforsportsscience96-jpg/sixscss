@@ -28,7 +28,7 @@ $group_session_id = (int)($_POST['group_session_id'] ?? 0);
 $group_name = trim((string)($_POST['group_name'] ?? ''));
 $specialist_self_book = (string)($_POST['specialist_self_book'] ?? '') === '1';
 $session_role = strtolower(trim((string)($_SESSION['role'] ?? '')));
-$can_express_bypass_package = $is_express_booking && in_array($session_role, ['frontdesk', 'front desk', 'admin', 'super admin', 'super user', 'director', 'it support', 'centre head'], true);
+$can_express_bypass_package = $is_express_booking && in_array($session_role, ['frontdesk', 'front desk', 'admin', 'super admin', 'director', 'it support', 'centre head'], true);
 if ($registration_id <= 0 || $staff_id <= 0 || $appointment_date === '' || $appointment_time === '') {
     echo json_encode(['ok' => false, 'message' => 'Missing registration_id, staff_id, appointment_date, or appointment_time']);
     exit;
@@ -170,7 +170,7 @@ $override_same_day_deadline = (
 );
 $override_lead = $override_same_day_deadline;
 $session_role_norm = strtolower(trim((string)($_SESSION['role'] ?? '')));
-$privileged_roles = ['frontdesk', 'front desk', 'admin', 'super admin', 'super user', 'director', 'it support', 'centre head', 'department head', 'specialist', 'admin/frontdesk', 'admin / frontdesk', 'admin/front desk', 'admin / front desk'];
+$privileged_roles = ['frontdesk', 'front desk', 'admin', 'super admin', 'director', 'it support', 'centre head', 'department head', 'specialist', 'admin/frontdesk', 'admin / frontdesk', 'admin/front desk', 'admin / front desk'];
 $is_privileged_role = in_array($session_role_norm, $privileged_roles, true);
 if (!$is_privileged_role) {
     // Be resilient to formatting like "Admin / Front Desk", "Admin/Frontdesk", etc.

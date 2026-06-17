@@ -9,12 +9,11 @@ if (!isset($_SESSION['is_logged_in'])) {
     exit;
 }
 
-$session_role = trim((string)($_SESSION['role'] ?? ''));
 $effective = rbac_session_effective_role();
 $user_id = (int)($_SESSION['user_id'] ?? 0);
 
 // Only specific roles allowed as per user request
-if (!in_array($effective, ['Super Admin', 'IT Support', 'Director'], true) && $session_role !== 'Super User') {
+if (!in_array($effective, ['Super Admin', 'IT Support', 'Director'], true)) {
     // If not one of these, maybe redirect back or show error
     header('Location: admin_dashboard.php');
     exit;

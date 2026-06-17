@@ -9,12 +9,7 @@ if (function_exists('mysqli_report')) {
 
 if (!rbac_session_has_it_console_access()) {
     ob_end_clean();
-    if (!isset($_SESSION['is_logged_in'])) {
-        header('Location: login.html');
-    } else {
-        $r = trim((string)($_SESSION['role'] ?? ''));
-        header('Location: ' . ($r === 'Super User' ? 'super_user_dashboard.php' : 'login.html'));
-    }
+    header('Location: login.html');
     exit;
 }
 

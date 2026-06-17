@@ -7,7 +7,7 @@ if (!isset($_SESSION['is_logged_in'])) {
 }
 
 $effective_role = rbac_session_effective_role();
-if ($effective_role !== 'IT Support' && $effective_role !== 'Super Admin' && !rbac_is_super_user_super_admin_view() && !rbac_is_super_user_it_support_view()) {
+if ($effective_role !== 'IT Support' && $effective_role !== 'Super Admin') {
     header('Location: login.html');
     exit;
 }

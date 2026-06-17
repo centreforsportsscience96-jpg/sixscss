@@ -25,7 +25,7 @@ if ($user_id > 0 && !$is_super_admin) {
         $conn_check->close();
     }
 }
-if (!$is_super_admin && !$has_coordinator_permission && !rbac_is_super_user_admin_view()) {
+if (!$is_super_admin && !$has_coordinator_permission) {
     header('HTTP/1.1 403 Forbidden');
     exit('Forbidden');
 }

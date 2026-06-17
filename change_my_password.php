@@ -26,7 +26,7 @@ function change_password_dashboard_url($role) {
     if ($role === 'Specialist') return 'specialist_dashboard.php';
     if ($role === 'Athlete' || $role === 'Visitor') return 'athlete_dashboard.php';
     if ($role === 'Interns') return 'intern_dashboard.php';
-    if ($role === 'Super User') return 'super_user_dashboard.php';
+
     return 'my_profile.php';
 }
 

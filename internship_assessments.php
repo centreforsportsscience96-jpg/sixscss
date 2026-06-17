@@ -15,7 +15,7 @@ if ($user_id > 0 && !$is_super_admin) {
         $c->close();
     }
 }
-if (!$is_super_admin && !$has_coordinator_permission && !rbac_is_super_user_admin_view()) { header("Location: login.html"); exit; }
+if (!$is_super_admin && !$has_coordinator_permission) { header("Location: login.html"); exit; }
 
 $conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
 if ($conn->connect_error) die("Database connection failed.");

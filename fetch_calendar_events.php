@@ -12,7 +12,7 @@ if (!isset($_SESSION['is_logged_in'])) {
 }
 
 require_once __DIR__ . '/includes/rbac.php';
-/** Use effective role so Super User in Admin/Frontdesk view gets the same calendar scope as Admin. */
+/** Use effective role so active role in Admin/Frontdesk view gets the same calendar scope as Admin. */
 $role = trim((string) rbac_session_effective_role());
 /** Lowercase role for tolerant matching (sidebar/UI may differ from DB casing). */
 $roleNorm = strtolower($role);

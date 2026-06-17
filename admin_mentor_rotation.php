@@ -13,7 +13,7 @@ $user_id = (int)($_SESSION['user_id'] ?? 0);
 $role = $_SESSION['role'] ?? '';
 $is_super_admin = ($role === 'Super Admin');
 
-if (!$is_super_admin && !rbac_is_super_user_admin_view()) {
+if (!$is_super_admin) {
     $eff = rbac_session_effective_role();
     header("Location: " . ($eff === 'Admin' ? 'admin_dashboard.php' : 'specialist_dashboard.php'));
     exit;

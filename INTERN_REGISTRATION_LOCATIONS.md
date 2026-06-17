@@ -41,29 +41,7 @@ This document identifies all locations in the codebase where intern registration
 
 ## SECONDARY REGISTRATION LOCATIONS
 
-### 2. **super_user_quick_impersonate.php**
-**File Path:** [super_user_quick_impersonate.php](super_user_quick_impersonate.php)
-**Lines:** 88-95
-
-**Purpose:** Admin tool to create shadow/impersonation accounts
-**Intern Registration Code:**
-```php
-if ($cat === 'intern') {
-    $stRegIns = $conn->prepare(
-        "INSERT INTO registrations (full_name, email, phone, category, reg_date, batch_code, batch_number, college) 
-         VALUES (?, ?, '', 'intern', ?, ?, ?, 'Super User')"
-    );
-    $stRegIns->bind_param('ssssi', $shadowFullName, $shadowUsername, $nowDate, $batchCode, $batchNumber);
-    $stRegIns->execute();
-    $registrationId = (int)$conn->insert_id;
-}
-```
-
-**Integration Note:** This is typically for admin testing/setup. Auto-allocation may or may not be desired here.
-
----
-
-### 3. **ajax_renew_package.php**
+### 2. **ajax_renew_package.php**
 **File Path:** [ajax_renew_package.php](ajax_renew_package.php)
 **Lines:** 35-65
 

@@ -24,7 +24,7 @@ if ($user_id > 0 && !$is_super_admin) {
         $cx->close();
     }
 }
-if (!$is_super_admin && !$has_coordinator_permission && !rbac_is_super_user_admin_view()) {
+if (!$is_super_admin && !$has_coordinator_permission) {
     $eff = rbac_session_effective_role();
     header('Location: ' . ($eff === 'Admin' ? 'admin_dashboard.php' : 'specialist_dashboard.php'));
     exit;

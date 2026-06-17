@@ -46,7 +46,7 @@ function rbac_require_centre_head_dashboard(): void
     }
 }
 
-/** Director area: real Director or Super User emulating Director. */
+/** Director area: real Director. */
 function rbac_require_director_dashboard(): void
 {
     if (!isset($_SESSION['is_logged_in'])) {
@@ -54,90 +54,9 @@ function rbac_require_director_dashboard(): void
         exit;
     }
     if (rbac_session_effective_role() !== 'Director') {
-        $r = trim((string)($_SESSION['role'] ?? ''));
-        header('Location: ' . ($r === 'Super User' ? 'super_user_dashboard.php' : 'login.html'));
+        header('Location: login.html');
         exit;
     }
-}
-
-/**
- * Emulated dashboard role when logged in as Super User (empty if not emulating).
- */
-function rbac_super_user_emulated_role(): string
-{
-    if ((string)($_SESSION['role'] ?? '') !== 'Super User') {
-        return '';
-    }
-
-    return trim((string)($_SESSION['super_user_view_as'] ?? ''));
-}
-
-/**
- * Super User viewing Admin/Frontdesk tools.
- */
-function rbac_is_super_user_admin_view(): bool
-{
-    return rbac_super_user_emulated_role() === 'Admin';
-}
-
-/**
- * Super User viewing Director tools.
- */
-function rbac_is_super_user_director_view(): bool
-{
-    return rbac_super_user_emulated_role() === 'Director';
-}
-
-/**
- * Super User viewing Super Admin tools (Users & Access home and related).
- */
-function rbac_is_super_user_super_admin_view(): bool
-{
-    return rbac_super_user_emulated_role() === 'Super Admin';
-}
-
-/**
- * Super User viewing IT Support tools.
- */
-function rbac_is_super_user_it_support_view(): bool
-{
-    return rbac_super_user_emulated_role() === 'IT Support';
-}
-
-/**
- * Super User viewing Specialist workspace.
- */
-function rbac_is_super_user_specialist_view(): bool
-{
-    return rbac_super_user_emulated_role() === 'Specialist';
-}
-
-/**
- * Super User viewing Centre Head workspace.
- */
-function rbac_is_super_user_centre_head_view(): bool
-{
-    return rbac_super_user_emulated_role() === 'Centre Head';
-}
-
-function rbac_is_super_user_athlete_view(): bool
-{
-    return rbac_super_user_emulated_role() === 'Athlete';
-}
-
-function rbac_is_super_user_visitor_view(): bool
-{
-    return rbac_super_user_emulated_role() === 'Visitor';
-}
-
-function rbac_is_super_user_intern_view(): bool
-{
-    return rbac_super_user_emulated_role() === 'Interns';
-}
-
-function rbac_is_super_user_accountant_view(): bool
-{
-    return rbac_super_user_emulated_role() === 'Accountant';
 }
 
 function rbac_session_is_athlete_or_visitor(): bool
@@ -153,7 +72,7 @@ function rbac_session_is_intern(): bool
 }
 
 /**
- * Logged-in user may use IT console routes (IT Support or Super Admin, including Super User emulation).
+ * Logged-in user may use IT console routes (IT Support or Super Admin).
  */
 function rbac_session_has_it_console_access(): bool
 {
@@ -177,23 +96,18 @@ function rbac_session_can_toggle_intern_login(): bool
 }
 
 /**
- * IT console: IT Support or Super Admin (real session or Super User emulation).
+ * IT console: IT Support or Super Admin.
  */
 function rbac_require_it_console_access(): void
 {
     if (!rbac_session_has_it_console_access()) {
-        if (!isset($_SESSION['is_logged_in'])) {
-            header('Location: login.html');
-        } else {
-            $r = trim((string)($_SESSION['role'] ?? ''));
-            header('Location: ' . ($r === 'Super User' ? 'super_user_dashboard.php' : 'login.html'));
-        }
+        header('Location: login.html');
         exit;
     }
 }
 
 /**
- * Super Admin dashboard only (not Director): real Super Admin or Super User emulating Super Admin.
+ * Super Admin dashboard only (not Director): real Super Admin.
  */
 function rbac_require_super_admin_dashboard(): void
 {
@@ -202,8 +116,7 @@ function rbac_require_super_admin_dashboard(): void
         exit;
     }
     if (rbac_session_effective_role() !== 'Super Admin') {
-        $r = trim((string)($_SESSION['role'] ?? ''));
-        header('Location: ' . ($r === 'Super User' ? 'super_user_dashboard.php' : 'login.html'));
+        header('Location: login.html');
         exit;
     }
 }
@@ -219,8 +132,7 @@ function rbac_require_super_admin_or_director(): void
     }
     $eff = rbac_session_effective_role();
     if (!in_array($eff, ['Super Admin', 'Director'], true)) {
-        $r = trim((string)($_SESSION['role'] ?? ''));
-        header('Location: ' . ($r === 'Super User' ? 'super_user_dashboard.php' : 'login.html'));
+        header('Location: login.html');
         exit;
     }
 }
@@ -232,15 +144,10 @@ function rbac_super_admin_area_dashboard_href(): string
 }
 
 /**
- * Role used for UI and access checks (Super User emulation overrides session role).
+ * Role used for UI and access checks.
  */
 function rbac_session_effective_role(): string
 {
-    $emu = rbac_super_user_emulated_role();
-    if ($emu !== '') {
-        return $emu;
-    }
-
     return (string)($_SESSION['role'] ?? '');
 }
 
@@ -259,8 +166,7 @@ function rbac_require_accountant_dashboard(): void
         exit;
     }
     if (rbac_session_effective_role() !== 'Accountant') {
-        $r = trim((string)($_SESSION['role'] ?? ''));
-        header('Location: ' . ($r === 'Super User' ? 'super_user_dashboard.php' : 'login.html'));
+        header('Location: login.html');
         exit;
     }
 }

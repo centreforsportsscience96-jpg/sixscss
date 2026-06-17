@@ -30,8 +30,8 @@ if ($user_id <= 0) {
 }
 
 $filter_staff_request = isset($_GET['filter_staff_id']) ? (int) $_GET['filter_staff_id'] : 0;
-$is_super_user_specialist_view = function_exists('rbac_is_super_user_specialist_view') && rbac_is_super_user_specialist_view();
-$requested_hod_department_id = (int)($_GET['hod_department_id'] ?? ($_SESSION['active_hod_dept_id'] ?? ($_SESSION['super_user_hod_department_id'] ?? 0)));
+$is_super_user_specialist_view = false;
+$requested_hod_department_id = (int)($_GET['hod_department_id'] ?? ($_SESSION['active_hod_dept_id'] ?? 0));
 
 $servername = "localhost";
 $username = "ilitmysport_admin";
@@ -243,12 +243,7 @@ if ($stmt_u) {
     $stmt_u->close();
 }
 
-if ($is_super_user_specialist_view && $requested_hod_department_id > 0) {
-    // Super User emulation does not have specialist/staff rows; force HOD scope to selected department.
-    $is_hod = true;
-    $hod_department_id = $requested_hod_department_id;
-    $_SESSION['super_user_hod_department_id'] = $hod_department_id;
-} elseif ($user_id > 0) {
+if ($user_id > 0) {
     list($mapped_is_hod, $mapped_hod_department_id, $mapped_hod_department_name) = specialist_scheduler_resolve_hod_context($conn, $user_id, $requested_hod_department_id);
     if ($mapped_is_hod && $mapped_hod_department_id > 0) {
         $is_hod = true;

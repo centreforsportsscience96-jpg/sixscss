@@ -272,8 +272,6 @@ if ($user && password_verify($password, $user['password_hash'])) {
     $redirect_url = 'admin_dashboard.php';
     if ($role === 'IT Support') {
         $redirect_url = 'it_my_attendance.php';
-    } else if ($role === 'Super User') {
-        $redirect_url = 'super_user_dashboard.php';
     } else if ($role === 'Specialist') {
         $redirect_url = 'specialist_dashboard.php';
     } else if ($role === 'Centre Head') {

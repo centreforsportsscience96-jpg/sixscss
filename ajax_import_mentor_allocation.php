@@ -24,7 +24,7 @@ function mentor_import_authorized(): bool
     $user_id = (int)($_SESSION['user_id'] ?? 0);
     $role = $_SESSION['role'] ?? '';
     $is_super_admin = ($role === 'Super Admin');
-    if ($is_super_admin || rbac_is_super_user_admin_view()) {
+    if ($is_super_admin) {
         return true;
     }
 
