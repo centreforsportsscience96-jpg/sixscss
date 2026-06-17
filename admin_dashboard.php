@@ -673,7 +673,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                         </div>
                     </div>
                 </div>
-                <a href="register.html" target="_blank"
+                <a href="register.html?source=frontdesk" target="_blank"
                     class="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 rounded-lg font-bold shadow-lg transition flex items-center gap-2">
                     <span>+ New Registration</span>
                 </a>

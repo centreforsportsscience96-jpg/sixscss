@@ -458,21 +458,27 @@ if ($staff_id !== null && (int)$staff_id > 0) {
     $staff_id_int = (int)$staff_id;
 
     $union_parts = [];
-    if (($conn->query("SHOW TABLES LIKE 'snc_session_reports'")?->num_rows ?? 0) > 0) {
+    $res_snc = $conn->query("SHOW TABLES LIKE 'snc_session_reports'");
+    if ($res_snc && $res_snc->num_rows > 0) {
         $union_parts[] = "SELECT 'snc' AS kind, id AS report_id, athlete_id, created_at AS created_at FROM snc_session_reports WHERE specialist_id = {$staff_id_int}";
     }
-    if (($conn->query("SHOW TABLES LIKE 'psychology_session_reports'")?->num_rows ?? 0) > 0) {
+    $res_psych = $conn->query("SHOW TABLES LIKE 'psychology_session_reports'");
+    if ($res_psych && $res_psych->num_rows > 0) {
         $union_parts[] = "SELECT 'psych' AS kind, id AS report_id, athlete_id, created_at AS created_at FROM psychology_session_reports WHERE specialist_id = {$staff_id_int}";
     }
     // Physio reports are tied to cases.
-    if ((($conn->query("SHOW TABLES LIKE 'physio_cases'")?->num_rows ?? 0) > 0) && (($conn->query("SHOW TABLES LIKE 'physio_session_reports'")?->num_rows ?? 0) > 0)) {
+    $res_physio_cases = $conn->query("SHOW TABLES LIKE 'physio_cases'");
+    $res_physio_reports = $conn->query("SHOW TABLES LIKE 'physio_session_reports'");
+    if ($res_physio_cases && $res_physio_cases->num_rows > 0 && $res_physio_reports && $res_physio_reports->num_rows > 0) {
         $union_parts[] = "SELECT 'physio' AS kind, pr.id AS report_id, pc.athlete_id AS athlete_id, pr.created_at AS created_at
                           FROM physio_session_reports pr
                           INNER JOIN physio_cases pc ON pc.id = pr.case_id
                           WHERE pc.specialist_id = {$staff_id_int}";
     }
     // Biomech reports are tied to cases; view page takes case_id.
-    if ((($conn->query("SHOW TABLES LIKE 'biomech_cases'")?->num_rows ?? 0) > 0) && (($conn->query("SHOW TABLES LIKE 'biomech_reports'")?->num_rows ?? 0) > 0)) {
+    $res_biomech_cases = $conn->query("SHOW TABLES LIKE 'biomech_cases'");
+    $res_biomech_reports = $conn->query("SHOW TABLES LIKE 'biomech_reports'");
+    if ($res_biomech_cases && $res_biomech_cases->num_rows > 0 && $res_biomech_reports && $res_biomech_reports->num_rows > 0) {
         $union_parts[] = "SELECT 'biomech' AS kind, bc.id AS report_id, bc.athlete_id AS athlete_id, br.created_at AS created_at
                           FROM biomech_cases bc
                           INNER JOIN biomech_reports br ON br.case_id = bc.id

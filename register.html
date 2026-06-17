@@ -747,9 +747,10 @@
         // Global state for conditional field visibility
         var gIsSlotBookingActiveBySetting = true;
         var gIsSourceQR = false;
+        var gIsFrontdesk = false;
 
         function isSlotBookingRequired() {
-            return !gIsSourceQR && gIsSlotBookingActiveBySetting;
+            return !gIsSourceQR && gIsSlotBookingActiveBySetting && !gIsFrontdesk;
         }
 
         // --- Input filters: numbers only where required ---
@@ -784,6 +785,11 @@
             });
         }
         document.addEventListener('DOMContentLoaded', function () {
+            var params = new URLSearchParams(window.location.search);
+            if (params.get('source') === 'frontdesk') {
+                gIsFrontdesk = true;
+            }
+
             // Load colleges from API (used in registration dropdown and coordinator auto-fill)
             (function loadColleges() {
                 var collegeSelect = document.getElementById('collegeSelect');
@@ -1762,7 +1768,7 @@
             // Preferred date & time slot: show for Athlete, Visitor, Special Athlete; hide for Intern
             var slotSection = document.getElementById('preferred-slot-section');
             if (slotSection) {
-                if (type === 'athlete' || type === 'special_athlete' || type === 'visitor') {
+                if (isSlotBookingRequired() && (type === 'athlete' || type === 'special_athlete' || type === 'visitor')) {
                     slotSection.classList.remove('hidden');
                     if (typeof registrationRefreshPreferredVisitConstraints === 'function') registrationRefreshPreferredVisitConstraints();
                 } else {
