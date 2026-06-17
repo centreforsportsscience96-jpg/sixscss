@@ -12,7 +12,7 @@ if (!isset($_SESSION['is_logged_in'])) {
 }
 
 $role = rbac_session_effective_role();
-$allowed = in_array($role, ['Admin', 'Frontdesk', 'Super Admin'], true);
+$allowed = in_array($role, ['Admin', 'Frontdesk', 'Super Admin'], true) || rbac_user_is_specialist_equivalent($role);
 if (!$allowed) {
     echo json_encode(['ok' => false, 'message' => 'Unauthorized']);
     exit;

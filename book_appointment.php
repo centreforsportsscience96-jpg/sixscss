@@ -744,6 +744,15 @@ try {
         );
     }
 
+    if ($group_session_id > 0) {
+        $upGs = $conn->prepare("UPDATE group_sessions SET assigned_staff_id = ?, assigned_at = NOW(), status = 'assigned' WHERE id = ?");
+        if ($upGs) {
+            $upGs->bind_param('ii', $staff_id, $group_session_id);
+            $upGs->execute();
+            $upGs->close();
+        }
+    }
+
     $conn->commit();
     require_once __DIR__ . '/includes/reschedule_queue_helpers.php';
     reschedule_queue_resolve_for_registration($conn, $registration_id);

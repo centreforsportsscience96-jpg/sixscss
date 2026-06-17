@@ -114,7 +114,14 @@ $has_internship_coordinator_permission = false;
             <div class="max-w-2xl mx-auto bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl shadow-sm p-6 md:p-8 space-y-6">
                 <div id="bookMsg" class="hidden rounded-xl px-4 py-3 text-sm font-medium"></div>
 
-                <div>
+                <div class="flex justify-between items-center mb-4 border-b border-slate-100 pb-4">
+                    <h3 id="bookingModeTitle" class="text-lg font-bold text-slate-700">Single Session Booking</h3>
+                    <button type="button" id="toggleModeBtn" class="bg-blue-50 text-blue-600 hover:bg-blue-100 px-4 py-2 rounded-xl text-xs font-bold transition shadow-sm border border-blue-200">
+                        Book Group sessions
+                    </button>
+                </div>
+
+                <div id="personSearchContainer">
                     <label for="clientSearch" class="block text-sm font-semibold text-slate-600 mb-2">Person</label>
                     <input type="text" id="clientSearch" autocomplete="off" placeholder="Type name (min. 2 characters)…"
                         class="w-full border border-slate-200 rounded-xl px-4 py-3 text-[#0a192f] focus:border-blue-500 outline-none shadow-sm">
@@ -122,6 +129,15 @@ $has_internship_coordinator_permission = false;
                     <ul id="clientResults" class="mt-2 border border-slate-200 rounded-xl bg-white shadow-lg max-h-48 overflow-y-auto hidden"></ul>
                     <p id="clientSelected" class="mt-2 text-sm text-emerald-700 font-semibold hidden"></p>
                 </div>
+
+                <!-- Selected People list for Group mode -->
+                <div id="selectedGroupContainer" class="hidden space-y-2">
+                    <label class="block text-sm font-semibold text-slate-600">Selected People</label>
+                    <div id="groupMembersList" class="flex flex-wrap gap-2 min-h-[2.5rem] p-3 bg-slate-50 border border-slate-200 rounded-xl">
+                        <span id="noMembersPlaceholder" class="text-slate-400 text-xs self-center">No people selected yet. Search and select above.</span>
+                    </div>
+                </div>
+
 
                 <div>
                     <label for="bookDepartment" class="block text-sm font-semibold text-slate-600 mb-2">Department</label>
@@ -153,7 +169,12 @@ $has_internship_coordinator_permission = false;
                     <label class="block text-sm font-semibold text-slate-600 mb-2">Time slot</label>
                     <div id="slotsWrap" class="flex flex-wrap gap-2 min-h-[3rem]"></div>
                     <p id="slotsHint" class="text-slate-500 text-sm mt-2">Choose department and date to load available slots.</p>
-                    <input type="hidden" id="selectedTime" value="">
+                </div>
+
+                <div>
+                    <label for="selectedTime" class="block text-sm font-semibold text-slate-600 mb-2">Start Time (editable)</label>
+                    <input type="time" id="selectedTime"
+                        class="w-full border border-slate-200 rounded-xl px-4 py-3 text-[#0a192f] focus:border-blue-500 outline-none shadow-sm bg-white">
                 </div>
 
                 <button type="button" id="bookSubmitBtn" disabled
@@ -181,6 +202,104 @@ $has_internship_coordinator_permission = false;
         var submitBtn = document.getElementById('bookSubmitBtn');
         var msgEl = document.getElementById('bookMsg');
 
+        var bookingMode = 'single'; // 'single' or 'group'
+        var groupMembers = [];
+        var loadedSlots = []; // stores loaded slots metadata for shifting
+
+        var toggleModeBtn = document.getElementById('toggleModeBtn');
+        var bookingModeTitle = document.getElementById('bookingModeTitle');
+        var selectedGroupContainer = document.getElementById('selectedGroupContainer');
+
+        // Helper to convert time label/string to minutes from midnight
+        function parseTimeToMinutes(timeStr) {
+            if (!timeStr) return 0;
+            var ampmMatch = timeStr.match(/^(\d+):(\d+)\s*(AM|PM)$/i);
+            if (ampmMatch) {
+                var hours = parseInt(ampmMatch[1], 10);
+                var minutes = parseInt(ampmMatch[2], 10);
+                var ampm = ampmMatch[3].toUpperCase();
+                if (ampm === 'PM' && hours < 12) hours += 12;
+                if (ampm === 'AM' && hours === 12) hours = 0;
+                return hours * 60 + minutes;
+            }
+            var hmMatch = timeStr.match(/^(\d+):(\d+)/);
+            if (hmMatch) {
+                return parseInt(hmMatch[1], 10) * 60 + parseInt(hmMatch[2], 10);
+            }
+            return 0;
+        }
+
+        // Helper to format minutes from midnight to HH:MM (24-hour format)
+        function minutesToHHMM(mins) {
+            var h = Math.floor(mins / 60) % 24;
+            var m = mins % 60;
+            return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m;
+        }
+
+        // Helper to format minutes from midnight to H:MM AM/PM
+        function minutesToAP(mins) {
+            var h = Math.floor(mins / 60) % 24;
+            var m = mins % 60;
+            var ampm = h >= 12 ? 'PM' : 'AM';
+            var displayH = h % 12;
+            if (displayH === 0) displayH = 12;
+            return displayH + ':' + (m < 10 ? '0' : '') + m + ' ' + ampm;
+        }
+
+        // Shift slots sequentially from anchorIndex
+        function shiftSlots(anchorIndex, newStartMins) {
+            if (!loadedSlots || loadedSlots.length === 0) return;
+            
+            var anchorSlot = loadedSlots[anchorIndex];
+            anchorSlot.startMins = newStartMins;
+            anchorSlot.endMins = newStartMins + anchorSlot.duration;
+            
+            for (var j = anchorIndex + 1; j < loadedSlots.length; j++) {
+                var prevSlot = loadedSlots[j - 1];
+                var currSlot = loadedSlots[j];
+                var gap = currSlot.originalStartMins - prevSlot.originalEndMins;
+                currSlot.startMins = prevSlot.endMins + gap;
+                currSlot.endMins = currSlot.startMins + currSlot.duration;
+            }
+            
+            var buttons = slotsWrap.querySelectorAll('.slot-btn');
+            buttons.forEach(function (btn) {
+                var idx = parseInt(btn.dataset.index, 10);
+                var slot = loadedSlots[idx];
+                if (slot) {
+                    var newTimeStr = minutesToHHMM(slot.startMins);
+                    btn.dataset.time = newTimeStr;
+                    btn.textContent = minutesToAP(slot.startMins) + ' - ' + minutesToAP(slot.endMins);
+                }
+            });
+        }
+
+        toggleModeBtn.addEventListener('click', function () {
+            if (bookingMode === 'single') {
+                bookingMode = 'group';
+                bookingModeTitle.textContent = 'Group Session Booking';
+                toggleModeBtn.textContent = 'Book Single session';
+                toggleModeBtn.className = 'bg-amber-50 text-amber-600 hover:bg-amber-100 px-4 py-2 rounded-xl text-xs font-bold transition shadow-sm border border-amber-200';
+                selectedGroupContainer.classList.remove('hidden');
+                
+                // Reset single person selection
+                regIdEl.value = '';
+                selectedEl.classList.add('hidden');
+                searchInput.value = '';
+            } else {
+                bookingMode = 'single';
+                bookingModeTitle.textContent = 'Single Session Booking';
+                toggleModeBtn.textContent = 'Book Group sessions';
+                toggleModeBtn.className = 'bg-blue-50 text-blue-600 hover:bg-blue-100 px-4 py-2 rounded-xl text-xs font-bold transition shadow-sm border border-blue-200';
+                selectedGroupContainer.classList.add('hidden');
+                
+                // Reset group selection
+                groupMembers = [];
+                renderGroupMembers();
+            }
+            updateSubmitState();
+        });
+
         function showMsg(text, ok) {
             msgEl.textContent = text;
             msgEl.className = 'rounded-xl px-4 py-3 text-sm font-medium ' + (ok ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-red-50 text-red-800 border border-red-200');
@@ -188,12 +307,17 @@ $has_internship_coordinator_permission = false;
         }
 
         function updateSubmitState() {
-            submitBtn.disabled = !(regIdEl.value && deptEl.value && dateEl.value && timeEl.value);
+            if (bookingMode === 'single') {
+                submitBtn.disabled = !(regIdEl.value && deptEl.value && dateEl.value && timeEl.value);
+            } else {
+                submitBtn.disabled = !(groupMembers.length > 0 && deptEl.value && dateEl.value && timeEl.value);
+            }
         }
 
         function clearSlots() {
             slotsWrap.innerHTML = '';
             timeEl.value = '';
+            loadedSlots = [];
             updateSubmitState();
         }
 
@@ -225,16 +349,34 @@ $has_internship_coordinator_permission = false;
                         return;
                     }
                     slotsHint.textContent = 'Select a time slot:';
-                    slots.forEach(function (s) {
+                    loadedSlots = [];
+                    slots.forEach(function (s, index) {
+                        var parts = s.label.split('-');
+                        var startStr = parts[0].trim();
+                        var endStr = parts[1].trim();
+                        var startMins = parseTimeToMinutes(startStr);
+                        var endMins = parseTimeToMinutes(endStr);
+                        
+                        loadedSlots.push({
+                            index: index,
+                            originalStartMins: startMins,
+                            originalEndMins: endMins,
+                            startMins: startMins,
+                            endMins: endMins,
+                            duration: endMins - startMins,
+                            time: s.time
+                        });
+
                         var btn = document.createElement('button');
                         btn.type = 'button';
                         btn.className = 'slot-btn px-3 py-2 rounded-lg border border-slate-200 text-sm font-semibold hover:border-blue-400 transition';
                         btn.textContent = s.label || s.time;
                         btn.dataset.time = s.time;
+                        btn.dataset.index = index;
                         btn.addEventListener('click', function () {
                             document.querySelectorAll('.slot-btn').forEach(function (b) { b.classList.remove('selected'); });
                             btn.classList.add('selected');
-                            timeEl.value = s.time;
+                            timeEl.value = btn.dataset.time.slice(0, 5);
                             updateSubmitState();
                         });
                         slotsWrap.appendChild(btn);
@@ -245,10 +387,51 @@ $has_internship_coordinator_permission = false;
                 });
         }
 
+        timeEl.addEventListener('input', function () {
+            var val = timeEl.value;
+            if (!val) {
+                document.querySelectorAll('.slot-btn').forEach(function (btn) {
+                    btn.classList.remove('selected');
+                });
+                updateSubmitState();
+                return;
+            }
+            
+            var selectedBtn = slotsWrap.querySelector('.slot-btn.selected');
+            var anchorIndex = 0;
+            if (selectedBtn) {
+                anchorIndex = parseInt(selectedBtn.dataset.index, 10);
+            } else {
+                var firstBtn = slotsWrap.querySelector('.slot-btn');
+                if (firstBtn) {
+                    firstBtn.classList.add('selected');
+                    anchorIndex = parseInt(firstBtn.dataset.index, 10);
+                } else {
+                    updateSubmitState();
+                    return;
+                }
+            }
+            
+            var newStartMins = parseTimeToMinutes(val);
+            shiftSlots(anchorIndex, newStartMins);
+
+            document.querySelectorAll('.slot-btn').forEach(function (btn) {
+                var btnTime = btn.dataset.time;
+                if (btnTime === val || btnTime.slice(0, 5) === val) {
+                    btn.classList.add('selected');
+                } else {
+                    btn.classList.remove('selected');
+                }
+            });
+            updateSubmitState();
+        });
+
         searchInput.addEventListener('input', function () {
             var q = searchInput.value.trim();
-            regIdEl.value = '';
-            selectedEl.classList.add('hidden');
+            if (bookingMode === 'single') {
+                regIdEl.value = '';
+                selectedEl.classList.add('hidden');
+            }
             updateSubmitState();
             if (q.length < 2) {
                 resultsEl.classList.add('hidden');
@@ -272,11 +455,21 @@ $has_internship_coordinator_permission = false;
                             var label = c.full_name + (c.category ? ' (' + c.category + ')' : '');
                             li.textContent = label;
                             li.addEventListener('click', function () {
-                                regIdEl.value = String(c.id);
-                                searchInput.value = c.full_name;
-                                selectedEl.textContent = 'Selected: ' + label + ' · ID #' + c.id;
-                                selectedEl.classList.remove('hidden');
-                                resultsEl.classList.add('hidden');
+                                if (bookingMode === 'single') {
+                                    regIdEl.value = String(c.id);
+                                    searchInput.value = c.full_name;
+                                    selectedEl.textContent = 'Selected: ' + label + ' · ID #' + c.id;
+                                    selectedEl.classList.remove('hidden');
+                                    resultsEl.classList.add('hidden');
+                                } else {
+                                    var exists = groupMembers.some(function (m) { return m.id === c.id; });
+                                    if (!exists) {
+                                        groupMembers.push({ id: c.id, name: c.full_name });
+                                        renderGroupMembers();
+                                    }
+                                    searchInput.value = '';
+                                    resultsEl.classList.add('hidden');
+                                }
                                 updateSubmitState();
                             });
                             resultsEl.appendChild(li);
@@ -286,26 +479,66 @@ $has_internship_coordinator_permission = false;
             }, 280);
         });
 
+        function renderGroupMembers() {
+            var listEl = document.getElementById('groupMembersList');
+            var placeholder = document.getElementById('noMembersPlaceholder');
+            if (!listEl) return;
+            listEl.querySelectorAll('.member-badge').forEach(function (el) { el.remove(); });
+            
+            if (groupMembers.length === 0) {
+                if (placeholder) placeholder.classList.remove('hidden');
+                return;
+            }
+            if (placeholder) placeholder.classList.add('hidden');
+            
+            groupMembers.forEach(function (m) {
+                var badge = document.createElement('span');
+                badge.className = 'member-badge inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-xs font-semibold';
+                badge.textContent = m.name;
+                
+                var removeBtn = document.createElement('button');
+                removeBtn.type = 'button';
+                removeBtn.className = 'text-blue-400 hover:text-blue-600 focus:outline-none ml-1';
+                removeBtn.textContent = '✕';
+                removeBtn.addEventListener('click', function () {
+                    groupMembers = groupMembers.filter(function (x) { return x.id !== m.id; });
+                    renderGroupMembers();
+                    updateSubmitState();
+                });
+                
+                badge.appendChild(removeBtn);
+                listEl.appendChild(badge);
+            });
+        }
+
         deptEl.addEventListener('change', loadSlots);
         dateEl.addEventListener('change', loadSlots);
         unlockEl.addEventListener('change', loadSlots);
 
-        submitBtn.addEventListener('click', function () {
+        submitBtn.addEventListener('click', async function () {
             if (submitBtn.disabled) return;
             submitBtn.disabled = true;
-            var fd = new FormData();
-            fd.append('registration_id', regIdEl.value);
-            fd.append('staff_id', String(staffId));
-            fd.append('department_id', deptEl.value);
-            fd.append('appointment_date', dateEl.value);
-            fd.append('appointment_time', timeEl.value);
-            fd.append('specialist_self_book', '1');
-            if (unlockEl.checked) {
-                fd.append('override_same_day_deadline', '1');
-            }
-            fetch('book_appointment.php', { method: 'POST', body: fd, credentials: 'same-origin' })
-                .then(function (r) { return r.json(); })
-                .then(function (d) {
+            
+            var deptVal = deptEl.value;
+            var dateVal = dateEl.value;
+            var timeVal = timeEl.value;
+            var unlockChecked = unlockEl.checked;
+            
+            if (bookingMode === 'single') {
+                var fd = new FormData();
+                fd.append('registration_id', regIdEl.value);
+                fd.append('staff_id', String(staffId));
+                fd.append('department_id', deptVal);
+                fd.append('appointment_date', dateVal);
+                fd.append('appointment_time', timeVal);
+                fd.append('specialist_self_book', '1');
+                if (unlockChecked) {
+                    fd.append('override_same_day_deadline', '1');
+                }
+                showMsg('Booking appointment...', true);
+                try {
+                    let r = await fetch('book_appointment.php', { method: 'POST', body: fd, credentials: 'same-origin' });
+                    let d = await r.json();
                     if (d.ok) {
                         showMsg(d.message || 'Appointment booked successfully.', true);
                         setTimeout(function () { window.location.href = 'specialist_dashboard.php'; }, 1200);
@@ -314,12 +547,87 @@ $has_internship_coordinator_permission = false;
                         submitBtn.disabled = false;
                         updateSubmitState();
                     }
-                })
-                .catch(function () {
+                } catch (e) {
                     showMsg('Network error. Please try again.', false);
                     submitBtn.disabled = false;
                     updateSubmitState();
+                }
+            } else {
+                // Group booking - auto-generate group name
+                var groupName = 'Group Session - ' + dateVal + ' ' + timeVal;
+                showMsg('Creating group session...', true);
+                
+                // 1. Create the group session record
+                var fdGroup = new FormData();
+                fdGroup.append('group_name', groupName);
+                fdGroup.append('scheduled_date', dateVal);
+                groupMembers.forEach(function (m) {
+                    fdGroup.append('athlete_ids[]', String(m.id));
                 });
+                
+                var groupSessionId = 0;
+                try {
+                    let r = await fetch('create_group_session.php', { method: 'POST', body: fdGroup, credentials: 'same-origin' });
+                    let d = await r.json();
+                    if (d.ok && d.group_session_id) {
+                        groupSessionId = parseInt(d.group_session_id, 10);
+                    } else {
+                        showMsg(d.message || 'Could not create group session.', false);
+                        submitBtn.disabled = false;
+                        updateSubmitState();
+                        return;
+                    }
+                } catch (e) {
+                    showMsg('Network error creating group session. Please try again.', false);
+                    submitBtn.disabled = false;
+                    updateSubmitState();
+                    return;
+                }
+                
+                // 2. Book slots for each member sequentially
+                var successCount = 0;
+                var errors = [];
+                for (var i = 0; i < groupMembers.length; i++) {
+                    var member = groupMembers[i];
+                    showMsg('Booking session for ' + member.name + ' (' + (i+1) + '/' + groupMembers.length + ')...', true);
+                    
+                    var fd = new FormData();
+                    fd.append('registration_id', String(member.id));
+                    fd.append('staff_id', String(staffId));
+                    fd.append('department_id', deptVal);
+                    fd.append('appointment_date', dateVal);
+                    fd.append('appointment_time', timeVal);
+                    fd.append('specialist_self_book', '1');
+                    fd.append('allow_group_double_booking', '1');
+                    fd.append('group_session_id', String(groupSessionId));
+                    fd.append('group_name', groupName);
+                    if (unlockChecked) {
+                        fd.append('override_same_day_deadline', '1');
+                    }
+                    
+                    try {
+                        let r = await fetch('book_appointment.php', { method: 'POST', body: fd, credentials: 'same-origin' });
+                        let d = await r.json();
+                        if (d.ok) {
+                            successCount++;
+                        } else {
+                            errors.push(member.name + ': ' + (d.message || 'Failed'));
+                        }
+                    } catch (e) {
+                        errors.push(member.name + ': Network error');
+                    }
+                }
+                
+                if (successCount === groupMembers.length) {
+                    showMsg('Successfully booked ' + successCount + ' group appointments!', true);
+                    setTimeout(function () { window.location.href = 'specialist_dashboard.php'; }, 1500);
+                } else {
+                    var errorMsg = 'Booked ' + successCount + ' of ' + groupMembers.length + ' sessions. Errors:\n' + errors.join('\n');
+                    showMsg(errorMsg, false);
+                    submitBtn.disabled = false;
+                    updateSubmitState();
+                }
+            }
         });
     })();
     </script>
