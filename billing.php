@@ -180,6 +180,7 @@ $comp_pending_sql = "
     FROM registrations r
     WHERE (r.project_id IS NULL OR r.project_id = 0)
       AND LOWER(TRIM(COALESCE(r.category, ''))) != 'coach'
+      AND NOT (LOWER(TRIM(COALESCE(r.category, ''))) = 'intern' AND UPPER(TRIM(COALESCE(r.amount_paid, ''))) = 'N/A')
       AND (
             (
                 r.amount_paid IS NULL
