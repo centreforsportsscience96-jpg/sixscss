@@ -978,7 +978,7 @@ if (!$athlete_mode) {
                     $mapBits[] = '<strong>' . htmlspecialchars(physio_view_pain_region_label((string) $rid), ENT_QUOTES, 'UTF-8') . ':</strong> ' . (int) $sev . '/10';
                 }
                 $h .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Interactive pain map</td>';
-                $h .= '<td style="padding: 8px; border: 1px solid #cbd5e1; line-height: 1.6;">' . implode(' &nbsp;|&nbsp; ', $mapBits) . '</td></tr>';
+                $h .= '<td style="padding: 8px; border: 1px solid #cbd5e1; line-height: 1.6;">' . implode('<br>', $mapBits) . '</td></tr>';
             }
 
             $pain_bits = [];
@@ -1002,7 +1002,7 @@ if (!$athlete_mode) {
 
             if (!empty($pain_bits)) {
                 $h .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Pain Assessment</td>';
-                $h .= '<td style="padding: 8px; border: 1px solid #cbd5e1; line-height: 1.6;">' . implode(' | ', $pain_bits) . '</td></tr>';
+                $h .= '<td style="padding: 8px; border: 1px solid #cbd5e1; line-height: 1.6;">' . implode('<br>', $pain_bits) . '</td></tr>';
             }
             $h .= '</tbody></table></div>';
             $blocks[] = $h;
@@ -1776,9 +1776,9 @@ if (!$athlete_mode) {
             }
 
             #physio-print-template .print-page {
-                max-width: none;
-                margin: 0;
-                padding: 0;
+                max-width: none !important;
+                margin: 0 !important;
+                padding: 0 !important;
             }
         }
 

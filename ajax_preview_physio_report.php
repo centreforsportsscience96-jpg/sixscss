@@ -171,7 +171,7 @@ function renderPhysioSessionDetailed(array $row, array $athlete) {
     
     if (!empty($pain_bits)) {
         $h .= '<tr><td style="padding: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: bold;">Pain Assessment</td>';
-        $h .= '<td style="padding: 8px; border: 1px solid #cbd5e1; line-height: 1.6;">' . implode(' | ', $pain_bits) . '</td></tr>';
+        $h .= '<td style="padding: 8px; border: 1px solid #cbd5e1; line-height: 1.6;">' . implode('<br>', $pain_bits) . '</td></tr>';
     }
     $h .= '</tbody></table></div>';
     $blocks[] = $h;
