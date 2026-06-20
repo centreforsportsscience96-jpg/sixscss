@@ -276,6 +276,23 @@ $conn->close();
                     </label>
                 </div>
 
+                <!-- Discount and Round Off Panel -->
+                <div id="discountRoundPanel" class="p-4 rounded-xl border border-slate-200 bg-slate-50 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-semibold text-slate-700 mb-2">Discount (Rs.)</label>
+                        <input type="number" step="0.01" id="discount_amount" name="discount_amount" placeholder="0.00" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    <div class="flex items-end">
+                        <label class="inline-flex items-center gap-3 cursor-pointer group pb-2">
+                            <input type="checkbox" id="round_off" name="round_off" class="w-5 h-5 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                            <div>
+                                <span class="block text-sm font-bold text-slate-700 group-hover:text-blue-700 transition">Round Off Final Value</span>
+                                <span class="text-[10px] text-slate-500 font-medium">Rounds the final payable amount to the nearest rupee</span>
+                            </div>
+                        </label>
+                    </div>
+                </div>
+
                 <input type="hidden" id="billing_category" name="billing_category" value="">
                 <div id="splitPreview" class="hidden p-4 rounded-xl border border-slate-200 bg-slate-50 text-sm"></div>
 
@@ -488,6 +505,9 @@ $conn->close();
     var manualAmountCheck = document.getElementById('enter_amount_manually');
     var manualAmountInput = document.getElementById('manual_amount');
     var billingCategoryHidden = document.getElementById('billing_category');
+    var discountInput = document.getElementById('discount_amount');
+    var roundOffCheck = document.getElementById('round_off');
+    var discountRoundPanel = document.getElementById('discountRoundPanel');
 
     var currentCategory = '';
     var currentTreatments = [];
@@ -576,6 +596,7 @@ $conn->close();
         var isRegularLike = (cat === 'Regular' || cat === 'Athlete' || cat === 'Visitor' || cat === 'Special Athlete');
         regularPanel.classList.toggle('hidden', !isRegularLike);
         manualAmountPanel.classList.toggle('hidden', cat === 'VIP');
+        discountRoundPanel.classList.toggle('hidden', cat === 'VIP');
         
         // Extra treatment toggle was historically for DYES/GETHNA but let's show it for all 
         // if that's what the user expects, or keep it for programs.
@@ -851,9 +872,16 @@ $conn->close();
             subtotal = parseFloat(manualAmountInput.value || '0');
         }
         
+        var discount = discountInput ? parseFloat(discountInput.value || '0') : 0;
+        var taxable = Math.max(0, subtotal - discount);
+
         var gstRate = getGstRate(currentCategory);
-        var gstAmount = (subtotal * gstRate) / 100;
-        var totalPayable = subtotal + gstAmount;
+        var gstAmount = (taxable * gstRate) / 100;
+        var totalPayable = taxable + gstAmount;
+
+        if (roundOffCheck && roundOffCheck.checked) {
+            totalPayable = Math.round(totalPayable);
+        }
 
         var html = '';
         var installments = installmentCheck && installmentCheck.checked ? Math.max(1, parseInt(document.getElementById('number_of_installments').value || '1', 10)) : 1;
@@ -882,6 +910,12 @@ $conn->close();
         html = '<div class="space-y-1">';
         if (hasPkg) html += '<div><b>Package:</b> ' + String(currentPackageDetails.label || currentPackageDetails.selected_package || 'Selected Package') + '</div>';
         html += '<div class="flex justify-between items-center border-b border-slate-200 pb-1 mb-1"><span>Subtotal:</span> <span>' + money(subtotal) + '</span></div>';
+        
+        if (discount > 0) {
+            html += '<div class="flex justify-between items-center text-red-500 text-xs italic"><span>Discount:</span> <span>- ' + money(discount) + '</span></div>';
+            html += '<div class="flex justify-between items-center text-slate-500 text-xs italic"><span>Taxable Amount:</span> <span>' + money(taxable) + '</span></div>';
+        }
+
         html += '<div class="flex justify-between items-center text-slate-500 text-xs italic"><span>GST (' + gstRate + '%):</span> <span>' + money(gstAmount) + '</span></div>';
         html += '<div class="flex justify-between items-center text-lg font-black text-blue-600 mt-1"><span>Total Payable:</span> <span>' + money(totalPayable) + '</span></div>';
         
@@ -916,6 +950,8 @@ $conn->close();
                     athleteNameDisplay.value = nm ? (cat ? (nm + ' (' + cat + ')') : nm) : '';
                 }
                 billingCategoryHidden.value = currentCategory;
+                if (discountInput) discountInput.value = '';
+                if (roundOffCheck) roundOffCheck.checked = false;
                 currentTreatments = data.treatments || [];
                 currentSuggestedBaseIds = data.suggested_base_treatment_ids || [];
                 currentPackageDetails = data.package_details || null;
@@ -1004,6 +1040,12 @@ $conn->close();
     }
     if (manualAmountInput) {
         manualAmountInput.addEventListener('input', renderSplitPreview);
+    }
+    if (discountInput) {
+        discountInput.addEventListener('input', renderSplitPreview);
+    }
+    if (roundOffCheck) {
+        roundOffCheck.addEventListener('change', renderSplitPreview);
     }
     function syncModulePaymentMode() {
         if (!modulePaymentMode || !moduleUtrWrap || !moduleUtrLast4 || !moduleBankWrap || !moduleBank) return;

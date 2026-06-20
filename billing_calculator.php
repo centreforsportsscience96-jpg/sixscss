@@ -908,6 +908,9 @@ function billing_compute_payment(mysqli $conn, array $input)
     $enter_amount_manually = !empty($input['enter_amount_manually']);
     $manual_amount = (float) ($input['manual_amount'] ?? 0);
 
+    $discount = max(0.0, (float) ($input['discount_amount'] ?? 0.0));
+    $round_off = !empty($input['round_off']);
+
     // Payment applicability is derived from VIP billing mode if present.
     if ($vip_billing_mode === 'vip_not_pays') {
         $payment_applicable = false;
@@ -986,17 +989,24 @@ function billing_compute_payment(mysqli $conn, array $input)
             }
 
             if ($extra_treatment && $extra_total > 0) {
+                $extra_amount = $extra_total;
+                $extra_lines = array_map(function ($e) {
+                    return ['description' => $e['treatment_name'], 'amount' => (float) ($e['effective_amount'] ?? $e['amount'] ?? 0)];
+                }, $extras);
+                if ($discount > 0.0) {
+                    $extra_amount = max(0.0, $extra_amount - $discount);
+                    $extra_lines[] = ['description' => 'Discount Applied', 'amount' => -$discount];
+                }
+
                 $invoice_payloads[] = [
                     'athlete_id' => $athlete_id,
                     'billed_to' => 'Athlete',
-                    'total_amount' => $extra_total,
+                    'total_amount' => $extra_amount,
                     'installment_plan' => 0,
                     'number_of_installments' => 1,
                     'status' => 'Generated',
                     'notes' => 'Extra treatment for DYES case; billed to athlete.',
-                    'lines' => array_map(function ($e) {
-                        return ['description' => $e['treatment_name'], 'amount' => (float) ($e['effective_amount'] ?? $e['amount'] ?? 0)];
-                    }, $extras),
+                    'lines' => $extra_lines,
                 ];
             }
             break;
@@ -1014,17 +1024,24 @@ function billing_compute_payment(mysqli $conn, array $input)
             ];
 
             if ($extra_treatment && $extra_total > 0) {
+                $extra_amount = $extra_total;
+                $extra_lines = array_map(function ($e) {
+                    return ['description' => $e['treatment_name'], 'amount' => (float) ($e['effective_amount'] ?? $e['amount'] ?? 0)];
+                }, $extras);
+                if ($discount > 0.0) {
+                    $extra_amount = max(0.0, $extra_amount - $discount);
+                    $extra_lines[] = ['description' => 'Discount Applied', 'amount' => -$discount];
+                }
+
                 $invoice_payloads[] = [
                     'athlete_id' => $athlete_id,
                     'billed_to' => 'Athlete',
-                    'total_amount' => $extra_total,
+                    'total_amount' => $extra_amount,
                     'installment_plan' => 0,
                     'number_of_installments' => 1,
                     'status' => 'Generated',
                     'notes' => 'Extra treatment for GETHNA case; billed to athlete.',
-                    'lines' => array_map(function ($e) {
-                        return ['description' => $e['treatment_name'], 'amount' => (float) ($e['effective_amount'] ?? $e['amount'] ?? 0)];
-                    }, $extras),
+                    'lines' => $extra_lines,
                 ];
             }
             break;
@@ -1129,6 +1146,11 @@ function billing_compute_payment(mysqli $conn, array $input)
                     $lines[] = ['description' => $category . ' Session', 'amount' => $amount];
             }
 
+            if ($discount > 0.0) {
+                $amount = max(0.0, $amount - $discount);
+                $lines[] = ['description' => 'Discount Applied', 'amount' => -$discount];
+            }
+
             $invoice_payloads[] = [
                 'athlete_id' => $athlete_id,
                 'billed_to' => $billed_to_label,
@@ -1151,6 +1173,9 @@ function billing_compute_payment(mysqli $conn, array $input)
             $p['cgst_amount'] = $gst_rate > 0 ? round(($p['total_amount'] * ($gst_rate / 2)) / 100, 2) : 0;
             $p['sgst_amount'] = $gst_rate > 0 ? round(($p['total_amount'] * ($gst_rate / 2)) / 100, 2) : 0;
             $p['total_amount_inclusive'] = $p['total_amount'] + $p['cgst_amount'] + $p['sgst_amount'];
+            if ($round_off) {
+                $p['total_amount_inclusive'] = round($p['total_amount_inclusive']);
+            }
         } else {
             $p['gst_rate'] = 0;
             $p['cgst_amount'] = 0;

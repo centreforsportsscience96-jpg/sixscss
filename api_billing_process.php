@@ -74,6 +74,10 @@ try {
     $enter_amount_manually = !empty($_POST['enter_amount_manually']) && $_POST['enter_amount_manually'] !== '0';
     $manual_amount = (float)($_POST['manual_amount'] ?? 0);
     
+    // New Discount and Round Off fields
+    $discount_amount = (float)($_POST['discount_amount'] ?? 0);
+    $round_off = !empty($_POST['round_off']);
+    
     $payment_applicable = !isset($_POST['payment_applicable']) || $_POST['payment_applicable'] !== '0';
     if ($vip_billing_mode === 'vip_not_pays') $payment_applicable = false;
 
@@ -119,6 +123,8 @@ try {
         'extra_treatment_ids' => $extra_treatment_ids,
         'package_details' => $package_details,
         'include_gst' => $include_gst,
+        'discount_amount' => $discount_amount,
+        'round_off' => $round_off,
     ]);
 
     $athlete_total = (float)billing_athlete_total_from_payloads($computed['invoice_payloads']);
