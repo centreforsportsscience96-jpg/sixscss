@@ -338,7 +338,7 @@ if ($plq) {
 
 $all_packages = [];
 
-$pkgs_res = $conn->query("SELECT id, name FROM packages ORDER BY name ASC");
+$pkgs_res = $conn->query("SELECT id, name, display_name, price, duration_info FROM packages ORDER BY name ASC");
 
 if ($pkgs_res) {
 
@@ -3474,31 +3474,91 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
 
                         <!-- Assign Package Section -->
 
-                        <div class="flex flex-col sm:flex-row items-center gap-2 mt-3 sm:mt-0">
+                        <div class="flex flex-col gap-3 mt-3 sm:mt-0 w-full">
 
-                            <select id="assignPackageSelect"
+                            <div class="flex flex-col sm:flex-row items-center gap-2">
 
-                                class="block w-full rounded-lg border-0 py-1.5 text-slate-900 shadow-sm ring-1 ring-inset ring-slate-300 focus:ring-2 focus:ring-inset focus:ring-blue-600 sm:text-sm sm:leading-6">
+                                <select id="assignPackageSelect"
 
-                                <option value="">— Select Package —</option>
+                                    class="block w-full rounded-lg border-0 py-1.5 text-slate-900 shadow-sm ring-1 ring-inset ring-slate-300 focus:ring-2 focus:ring-inset focus:ring-blue-600 sm:text-sm sm:leading-6">
 
-                                <?php foreach ($all_packages as $pkg): ?>
+                                    <option value="">— Select Package —</option>
 
-                                    <option value="<?php echo (int) $pkg['id']; ?>" data-name="<?php echo htmlspecialchars($pkg['name']); ?>">
+                                    <?php foreach ($all_packages as $pkg): ?>
+                                        <?php
+                                            $pkg_sessions = 0;
+                                            if (!empty($pkg['duration_info'])) {
+                                                $pkg_sessions = patient_package_extract_sessions($pkg['duration_info']);
+                                            }
+                                            $pkg_price = number_format((float)($pkg['price'] ?? 0), 0);
+                                            $pkg_label = htmlspecialchars($pkg['display_name'] ?? $pkg['name']);
+                                            if ($pkg['name'] !== 'custom_package') {
+                                                $pkg_label .= ' — ' . $pkg_sessions . ' Sessions — Rs.' . $pkg_price;
+                                            }
+                                        ?>
 
-                                        <?php echo htmlspecialchars($pkg['name']); ?></option>
+                                        <option value="<?php echo (int) $pkg['id']; ?>"
+                                            data-name="<?php echo htmlspecialchars($pkg['name']); ?>"
+                                            data-sessions="<?php echo $pkg_sessions; ?>"
+                                            data-price="<?php echo (float)($pkg['price'] ?? 0); ?>"
+                                            data-duration="<?php echo htmlspecialchars($pkg['duration_info'] ?? ''); ?>">
+                                            <?php echo $pkg_label; ?>
+                                        </option>
 
-                                <?php endforeach; ?>
+                                    <?php endforeach; ?>
 
-                            </select>
+                                </select>
 
-                            <button type="button" onclick="assignPackageFromDetails()"
+                                <button type="button" onclick="assignPackageFromDetails()"
 
-                                class="inline-flex w-full justify-center rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-500 sm:w-auto transition">
+                                    class="inline-flex w-full justify-center rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-500 sm:w-auto transition whitespace-nowrap">
 
-                                Assign Package
+                                    Assign Package
 
                             </button>
+
+                            </div>
+
+                            <!-- Package Configuration Fields (shown after selecting any package) -->
+                            <div id="packageConfigFields" class="hidden p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
+                                <h5 class="text-xs font-black text-slate-500 uppercase tracking-wider">Package Configuration</h5>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-sm">
+                                    <div>
+                                        <label class="block text-xs font-bold text-slate-500 mb-1">Sessions Start Date</label>
+                                        <input type="date" id="pkgCfgStartDate" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500 text-xs font-semibold">
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-bold text-slate-500 mb-1">Duration (Months)</label>
+                                        <select id="pkgCfgMonths" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500 text-xs font-semibold">
+                                            <?php for ($m = 1; $m <= 12; $m++): ?>
+                                                <option value="<?php echo $m; ?>"><?php echo $m; ?> Month<?php echo $m > 1 ? 's' : ''; ?></option>
+                                            <?php endfor; ?>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-bold text-slate-500 mb-1">Discount (%)</label>
+                                        <input type="number" id="pkgCfgDiscount" min="0" max="100" step="0.01" value="0" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500 text-xs font-semibold" placeholder="0">
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-bold text-slate-500 mb-1">Total Sessions</label>
+                                        <input type="number" id="pkgCfgSessions" min="1" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500 text-xs font-semibold">
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-bold text-slate-500 mb-1">Base Amount (Rs.)</label>
+                                        <input type="number" id="pkgCfgBaseAmount" step="0.01" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500 text-xs font-semibold bg-slate-100" readonly>
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-bold text-slate-500 mb-1">Final Amount (Rs.) <span class="text-green-600">Auto</span></label>
+                                        <input type="number" id="pkgCfgFinalAmount" step="0.01" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500 text-xs font-bold text-green-700">
+                                    </div>
+                                    <div class="sm:col-span-2">
+                                        <div class="text-xs text-slate-500 font-medium mt-1">
+                                            Package End Date: <span id="pkgCfgEndDateLabel" class="font-bold text-slate-700">—</span>
+                                        </div>
+                                    </div>
+                                </div>
+                                <input type="hidden" id="pkgCfgEditId" value="0">
+                            </div>
 
                         </div>
 
@@ -7564,6 +7624,16 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
 
                                     customFields.classList.add('hidden');
 
+                                    
+
+                                    // Reset package config fields
+
+                                    var pkgCfgFields = document.getElementById('packageConfigFields');
+
+                                    if (pkgCfgFields) pkgCfgFields.classList.add('hidden');
+
+                                    document.getElementById('pkgCfgEditId').value = '0';
+
 
 
                                     var pkgsHtml = '';
@@ -7626,7 +7696,9 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
 
                                                     <td class="py-2.5 text-center text-xs text-slate-500 font-medium">${start} to ${end}</td>
 
-                                                    <td class="py-2.5 text-right">
+                                                    <td class="py-2.5 text-right space-x-1">
+
+                                                        <button type="button" onclick='editAssignedPackage(${JSON.stringify(pkg)})' class="bg-blue-50 hover:bg-blue-100 text-blue-600 rounded-lg px-2 py-1 text-xs font-bold transition">Edit</button>
 
                                                         <button type="button" onclick="removeAssignedPackage(${pkg.id}, event)" class="bg-red-50 hover:bg-red-100 text-red-600 rounded-lg px-2 py-1 text-xs font-bold transition">Delete</button>
 
@@ -7904,6 +7976,47 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
 
 
 
+                    function editAssignedPackage(pkg) {
+                        // Set the package select to the assigned package
+                        var pkgSelect = document.getElementById('assignPackageSelect');
+                        pkgSelect.value = pkg.package_id;
+                        
+                        // Show config fields
+                        var configFields = document.getElementById('packageConfigFields');
+                        configFields.classList.remove('hidden');
+                        
+                        // Hide custom fields if visible
+                        var customFields = document.getElementById('customPackageFields');
+                        if (customFields) customFields.classList.add('hidden');
+                        
+                        // Set edit ID
+                        document.getElementById('pkgCfgEditId').value = pkg.id;
+                        
+                        // Populate fields with existing data
+                        document.getElementById('pkgCfgStartDate').value = pkg.package_start_date || '';
+                        document.getElementById('pkgCfgMonths').value = pkg.custom_total_months || '1';
+                        document.getElementById('pkgCfgSessions').value = pkg.total_sessions || '';
+                        
+                        // Calculate discount from base vs actual
+                        var selectedOption = pkgSelect.options[pkgSelect.selectedIndex];
+                        var basePrice = selectedOption ? parseFloat(selectedOption.getAttribute('data-price') || 0) : 0;
+                        document.getElementById('pkgCfgBaseAmount').value = basePrice.toFixed(2);
+                        
+                        var actualAmount = parseFloat(pkg.package_amount || 0);
+                        var discount = 0;
+                        if (basePrice > 0 && actualAmount < basePrice) {
+                            discount = ((basePrice - actualAmount) / basePrice * 100);
+                        }
+                        document.getElementById('pkgCfgDiscount').value = discount.toFixed(2);
+                        document.getElementById('pkgCfgFinalAmount').value = actualAmount.toFixed(2);
+                        
+                        // Update end date label
+                        updatePkgCfgEndDate();
+                        
+                        // Scroll config into view
+                        configFields.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                    }
+
                     function assignPackageFromDetails() {
 
                         var pkgSelect = document.getElementById('assignPackageSelect');
@@ -7926,6 +8039,8 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
 
 
 
+                        var editId = parseInt(document.getElementById('pkgCfgEditId').value || '0', 10);
+
                         var payload = {
 
                             action: 'assign',
@@ -7936,9 +8051,13 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
 
                             completed_sessions: 0,
 
-                            remaining_sessions: 0 // Will be calculated by backend
+                            remaining_sessions: 0
 
                         };
+
+                        if (editId > 0) {
+                            payload.user_package_id = editId;
+                        }
 
 
 
@@ -8004,6 +8123,20 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
 
                         }
 
+                        // Apply package config fields for non-custom packages
+                        var configFields = document.getElementById('packageConfigFields');
+                        if (configFields && !configFields.classList.contains('hidden') && !isCustom) {
+                            var cfgStartDate = document.getElementById('pkgCfgStartDate').value;
+                            var cfgMonths = parseInt(document.getElementById('pkgCfgMonths').value, 10) || 1;
+                            var cfgSessions = parseInt(document.getElementById('pkgCfgSessions').value, 10);
+                            var cfgFinalAmount = parseFloat(document.getElementById('pkgCfgFinalAmount').value);
+                            
+                            if (cfgStartDate) payload.package_start_date = cfgStartDate;
+                            payload.custom_total_months = cfgMonths;
+                            if (!isNaN(cfgSessions) && cfgSessions > 0) payload.total_sessions = cfgSessions;
+                            if (!isNaN(cfgFinalAmount) && cfgFinalAmount >= 0) payload.package_amount = cfgFinalAmount;
+                        }
+
 
 
                         fetch('ajax_assign_user_package.php', {
@@ -8044,7 +8177,10 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
 
                                     alert(data.message || 'Package assigned successfully.');
 
-
+                                    // Reset edit state
+                                    document.getElementById('pkgCfgEditId').value = '0';
+                                    var cfgF = document.getElementById('packageConfigFields');
+                                    if (cfgF) cfgF.classList.add('hidden');
 
                                     showRegistrationDetails(currentRegDetailsId);
 
@@ -8312,6 +8448,27 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
 
 
 
+                    function updatePkgCfgEndDate() {
+                        var startDateVal = document.getElementById('pkgCfgStartDate').value;
+                        var monthsVal = parseInt(document.getElementById('pkgCfgMonths').value, 10) || 1;
+                        var label = document.getElementById('pkgCfgEndDateLabel');
+                        if (!startDateVal) { label.textContent = '—'; return; }
+                        var startDate = new Date(startDateVal);
+                        if (isNaN(startDate.getTime())) { label.textContent = '—'; return; }
+                        var endDate = new Date(startDate);
+                        endDate.setMonth(startDate.getMonth() + monthsVal);
+                        var options = { year: 'numeric', month: 'long', day: 'numeric' };
+                        label.textContent = endDate.toLocaleDateString('en-US', options);
+                    }
+
+                    function recalcPkgCfgFinalAmount() {
+                        var baseAmount = parseFloat(document.getElementById('pkgCfgBaseAmount').value) || 0;
+                        var discount = parseFloat(document.getElementById('pkgCfgDiscount').value) || 0;
+                        discount = Math.max(0, Math.min(100, discount));
+                        var finalAmount = baseAmount - (baseAmount * discount / 100);
+                        document.getElementById('pkgCfgFinalAmount').value = finalAmount.toFixed(2);
+                    }
+
                     document.addEventListener('DOMContentLoaded', function () {
 
                         refreshWalkinUrgencyUI();
@@ -8328,6 +8485,8 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
 
                         var monthsSelect = document.getElementById('customPkgMonths');
 
+                        var packageConfigFields = document.getElementById('packageConfigFields');
+
 
 
                         if (assignPkgSelect && customFields) {
@@ -8338,9 +8497,16 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
 
                                 var isCustom = selectedOption && selectedOption.getAttribute('data-name') === 'custom_package';
 
+                                var pkgId = assignPkgSelect.value;
+
+                                // Reset edit ID when changing dropdown manually
+                                document.getElementById('pkgCfgEditId').value = '0';
+
                                 if (isCustom) {
 
                                     customFields.classList.remove('hidden');
+
+                                    if (packageConfigFields) packageConfigFields.classList.add('hidden');
 
                                     if (!startDateInput.value) {
 
@@ -8358,9 +8524,51 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
 
                                     updateCustomPkgEndDate();
 
+                                } else if (pkgId) {
+
+                                    customFields.classList.add('hidden');
+
+                                    if (packageConfigFields) {
+                                        packageConfigFields.classList.remove('hidden');
+                                        
+                                        // Pre-fill with package defaults
+                                        var sessions = parseInt(selectedOption.getAttribute('data-sessions') || '0', 10);
+                                        var price = parseFloat(selectedOption.getAttribute('data-price') || '0');
+                                        
+                                        document.getElementById('pkgCfgSessions').value = sessions;
+                                        document.getElementById('pkgCfgBaseAmount').value = price.toFixed(2);
+                                        document.getElementById('pkgCfgDiscount').value = '0';
+                                        document.getElementById('pkgCfgFinalAmount').value = price.toFixed(2);
+                                        
+                                        // Set today as default start date
+                                        var today2 = new Date();
+                                        var y2 = today2.getFullYear();
+                                        var m2 = String(today2.getMonth() + 1).padStart(2, '0');
+                                        var d2 = String(today2.getDate()).padStart(2, '0');
+                                        document.getElementById('pkgCfgStartDate').value = y2 + '-' + m2 + '-' + d2;
+                                        
+                                        // Guess months from duration_info
+                                        var durInfo = (selectedOption.getAttribute('data-duration') || '').toLowerCase();
+                                        var pkgNameLower = (selectedOption.getAttribute('data-name') || '').toLowerCase();
+                                        var guessMonths = 1;
+                                        var mMatch;
+                                        if ((mMatch = durInfo.match(/(\d+)\s*month/)) || (mMatch = pkgNameLower.match(/(\d+)\s*month/)) || (mMatch = pkgNameLower.match(/(\d+)month/))) {
+                                            guessMonths = parseInt(mMatch[1], 10);
+                                        } else if (pkgNameLower.indexOf('1week') !== -1 || durInfo.indexOf('1 week') !== -1) {
+                                            guessMonths = 1;
+                                        } else if (pkgNameLower.indexOf('15day') !== -1 || durInfo.indexOf('15 day') !== -1) {
+                                            guessMonths = 1;
+                                        }
+                                        document.getElementById('pkgCfgMonths').value = String(guessMonths);
+                                        
+                                        updatePkgCfgEndDate();
+                                    }
+
                                 } else {
 
                                     customFields.classList.add('hidden');
+
+                                    if (packageConfigFields) packageConfigFields.classList.add('hidden');
 
                                 }
 
@@ -8381,6 +8589,16 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                             monthsSelect.addEventListener('change', updateCustomPkgEndDate);
 
                         }
+
+                        // Package config fields event listeners
+                        var pkgCfgStartDate = document.getElementById('pkgCfgStartDate');
+                        var pkgCfgMonths = document.getElementById('pkgCfgMonths');
+                        var pkgCfgDiscount = document.getElementById('pkgCfgDiscount');
+                        var pkgCfgFinalAmount = document.getElementById('pkgCfgFinalAmount');
+
+                        if (pkgCfgStartDate) pkgCfgStartDate.addEventListener('change', updatePkgCfgEndDate);
+                        if (pkgCfgMonths) pkgCfgMonths.addEventListener('change', updatePkgCfgEndDate);
+                        if (pkgCfgDiscount) pkgCfgDiscount.addEventListener('input', recalcPkgCfgFinalAmount);
 
                     });
 

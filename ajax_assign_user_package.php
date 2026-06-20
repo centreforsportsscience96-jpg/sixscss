@@ -114,27 +114,45 @@ if ($action === 'get') {
         $package_start_date = date('Y-m-d');
         $package_amount = (float)($pkg_data['price'] ?? 0.00);
         
+        // Accept frontend overrides for non-custom packages (from package config fields)
+        if (isset($data['package_start_date']) && trim($data['package_start_date']) !== '') {
+            $package_start_date = trim($data['package_start_date']);
+        }
+        if (isset($data['total_sessions']) && (int)$data['total_sessions'] > 0) {
+            $total_packages_sessions = (int)$data['total_sessions'];
+        }
+        if (isset($data['package_amount']) && is_numeric($data['package_amount'])) {
+            $package_amount = (float)$data['package_amount'];
+        }
+        if (isset($data['custom_total_months']) && (int)$data['custom_total_months'] > 0) {
+            $custom_total_months = (int)$data['custom_total_months'];
+        }
+        
         $pkg_name_lower = strtolower($pkg_data['name'] ?? '');
         $dur_info_lower = strtolower($pkg_data['duration_info'] ?? '');
         
-        $months = 1;
+        $months = $custom_total_months;
         $weeks = 0;
         $days = 0;
         
-        if (preg_match('/(\d+)\s*month/', $pkg_name_lower, $m) || preg_match('/(\d+)\s*month/', $dur_info_lower, $m)) {
-            $months = (int)$m[1];
-        } elseif (preg_match('/(\d+)\s*week/', $pkg_name_lower, $m) || preg_match('/(\d+)\s*week/', $dur_info_lower, $m)) {
-            $weeks = (int)$m[1];
-            $months = 0;
-        } elseif (preg_match('/(\d+)\s*day/', $pkg_name_lower, $m) || preg_match('/(\d+)\s*day/', $dur_info_lower, $m)) {
-            $days = (int)$m[1];
-            $months = 0;
-        } else {
-            if (strpos($pkg_name_lower, '1week') !== false) { $weeks = 1; $months = 0; }
-            elseif (strpos($pkg_name_lower, '15day') !== false) { $days = 15; $months = 0; }
-            elseif (strpos($pkg_name_lower, '3month') !== false) { $months = 3; }
-            elseif (strpos($pkg_name_lower, '6month') !== false) { $months = 6; }
-            elseif (strpos($pkg_name_lower, '1month') !== false) { $months = 1; }
+        // Only auto-detect duration if not explicitly set by frontend
+        if (!isset($data['custom_total_months']) || (int)$data['custom_total_months'] <= 0) {
+            $months = 1;
+            if (preg_match('/(\d+)\s*month/', $pkg_name_lower, $m) || preg_match('/(\d+)\s*month/', $dur_info_lower, $m)) {
+                $months = (int)$m[1];
+            } elseif (preg_match('/(\d+)\s*week/', $pkg_name_lower, $m) || preg_match('/(\d+)\s*week/', $dur_info_lower, $m)) {
+                $weeks = (int)$m[1];
+                $months = 0;
+            } elseif (preg_match('/(\d+)\s*day/', $pkg_name_lower, $m) || preg_match('/(\d+)\s*day/', $dur_info_lower, $m)) {
+                $days = (int)$m[1];
+                $months = 0;
+            } else {
+                if (strpos($pkg_name_lower, '1week') !== false) { $weeks = 1; $months = 0; }
+                elseif (strpos($pkg_name_lower, '15day') !== false) { $days = 15; $months = 0; }
+                elseif (strpos($pkg_name_lower, '3month') !== false) { $months = 3; }
+                elseif (strpos($pkg_name_lower, '6month') !== false) { $months = 6; }
+                elseif (strpos($pkg_name_lower, '1month') !== false) { $months = 1; }
+            }
         }
         
         $dateObj = new DateTime($package_start_date);
@@ -149,7 +167,6 @@ if ($action === 'get') {
         }
         $package_end_date = $dateObj->format('Y-m-d');
         $custom_package_name = null;
-        $custom_total_months = 1;
     }
     $stmt->close();
 
