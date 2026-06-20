@@ -56,8 +56,8 @@ $staff_q = $conn->query(
     "SELECT u.id, u.role, COALESCE(up.full_name, u.full_name, u.username) AS staff_name
      FROM users u
      LEFT JOIN user_profiles up ON up.user_id = u.id
-     WHERE TRIM(u.role) IN ('Admin', 'Frontdesk', 'Specialist', 'Department Head', 'IT Support', 'Super Admin', 'IT')
-     ORDER BY FIELD(TRIM(u.role), 'Super Admin', 'IT Support', 'Centre Head', 'Department Head', 'Specialist', 'Admin', 'Frontdesk', 'IT'), staff_name"
+     WHERE TRIM(u.role) IN ('Admin', 'Frontdesk', 'Specialist', 'Department Head', 'IT Support', 'IT')
+     ORDER BY FIELD(TRIM(u.role), 'IT Support', 'Centre Head', 'Department Head', 'Specialist', 'Admin', 'Frontdesk', 'IT'), staff_name"
 );
 
 if ($staff_q) {

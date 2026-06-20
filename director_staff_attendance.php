@@ -75,8 +75,8 @@ $sql = "SELECT u.id AS user_id, u.role, COALESCE(up.full_name, u.full_name, u.us
         FROM users u
         LEFT JOIN user_profiles up ON up.user_id = u.id
         LEFT JOIN staff_attendance sa ON sa.user_id = u.id AND sa.attendance_date = ?
-        WHERE TRIM(u.role) IN ('Admin', 'Frontdesk', 'Specialist', 'Department Head', 'IT Support', 'Super Admin', 'IT')
-        ORDER BY FIELD(TRIM(u.role), 'Admin', 'IT Support', 'Specialist', 'Frontdesk', 'Department Head', 'Super Admin', 'IT'), staff_name";
+        WHERE TRIM(u.role) IN ('Admin', 'Frontdesk', 'Specialist', 'Department Head', 'IT Support', 'IT')
+        ORDER BY FIELD(TRIM(u.role), 'Admin', 'IT Support', 'Specialist', 'Frontdesk', 'Department Head', 'IT'), staff_name";
 
 $stmt = $conn->prepare($sql);
 if ($stmt) {
@@ -274,8 +274,8 @@ $reportList = [];
 $uQuery = "SELECT u.id AS user_id, u.role, COALESCE(up.full_name, u.full_name, u.username) AS staff_name
            FROM users u
            LEFT JOIN user_profiles up ON up.user_id = u.id
-           WHERE TRIM(u.role) IN ('Admin', 'Frontdesk', 'Specialist', 'Department Head', 'Centre Head', 'IT Support', 'Super Admin')
-           ORDER BY FIELD(TRIM(u.role), 'Super Admin', 'IT Support', 'Admin', 'Department Head', 'Centre Head', 'Frontdesk', 'Specialist'), staff_name";
+           WHERE TRIM(u.role) IN ('Admin', 'Frontdesk', 'Specialist', 'Department Head', 'Centre Head', 'IT Support')
+           ORDER BY FIELD(TRIM(u.role), 'IT Support', 'Admin', 'Department Head', 'Centre Head', 'Frontdesk', 'Specialist'), staff_name";
 $uRes = $conn->query($uQuery);
 if ($uRes) {
     while ($row = $uRes->fetch_assoc()) {

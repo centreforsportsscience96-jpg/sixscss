@@ -30,8 +30,8 @@ if ($has_table) {
             sa.attendance_date, sa.start_ts, sa.end_ts, sa.status
             FROM users u
             LEFT JOIN staff_attendance sa ON sa.user_id = u.id AND sa.attendance_date = ?
-            WHERE TRIM(u.role) IN ('Admin', 'Frontdesk', 'Specialist', 'Department Head', 'IT Support', 'Super Admin', 'IT')
-            ORDER BY FIELD(TRIM(u.role), 'Admin', 'IT Support', 'Specialist', 'Frontdesk', 'Department Head', 'Super Admin', 'IT'), staff_name";
+            WHERE TRIM(u.role) IN ('Admin', 'Frontdesk', 'Specialist', 'Department Head', 'IT Support', 'IT')
+            ORDER BY FIELD(TRIM(u.role), 'Admin', 'IT Support', 'Specialist', 'Frontdesk', 'Department Head', 'IT'), staff_name";
     $stmt = $conn->prepare($sql);
     if ($stmt) {
         $stmt->bind_param('s', $date_filter);
