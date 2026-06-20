@@ -115,6 +115,29 @@ $athlete_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE category
 $intern_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE category='intern' AND reg_date >= '$month_start' AND reg_date <= '$month_end'")->fetch_row()[0] ?? 0;
 $visitor_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE category='visitor' AND project_id IS NULL AND reg_date >= '$month_start' AND reg_date <= '$month_end'")->fetch_row()[0] ?? 0;
 
+// Check and run DB migration in case the user has not run it yet (e.g. first load)
+try {
+    $cols_to_add = [
+        'custom_package_name' => "ALTER TABLE user_packages ADD COLUMN custom_package_name VARCHAR(255) NULL AFTER total_sessions",
+        'custom_total_months' => "ALTER TABLE user_packages ADD COLUMN custom_total_months INT NOT NULL DEFAULT 1 AFTER custom_package_name",
+        'package_start_date' => "ALTER TABLE user_packages ADD COLUMN package_start_date DATE NULL AFTER custom_total_months",
+        'package_end_date' => "ALTER TABLE user_packages ADD COLUMN package_end_date DATE NULL AFTER package_start_date",
+        'package_amount' => "ALTER TABLE user_packages ADD COLUMN package_amount DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER package_end_date"
+    ];
+    foreach ($cols_to_add as $col => $sql) {
+        $chk = $conn->query("SHOW COLUMNS FROM user_packages LIKE '" . $col . "'");
+        if (!$chk || $chk->num_rows === 0) {
+            $conn->query($sql);
+        }
+    }
+} catch (Throwable $e) {}
+
+// Clean up historic records where total_sessions was 0
+$conn->query("UPDATE user_packages SET total_sessions = completed_sessions + remaining_sessions WHERE total_sessions = 0");
+
+// Recalculate and synchronize completed and remaining sessions based on booked appointments
+patient_package_sync_all_user_packages($conn);
+
 $package_count = 0;
 $pq = $conn->query("
     SELECT COUNT(DISTINCT up.registration_id) 
@@ -131,9 +154,10 @@ $plq = $conn->query("
         r.full_name, 
         r.phone, 
         p.name as package_name, 
+        up.custom_package_name,
+        IF(up.total_sessions > 0, up.total_sessions, up.completed_sessions + up.remaining_sessions) as total_sessions,
         up.completed_sessions, 
-        up.remaining_sessions,
-        (up.completed_sessions + up.remaining_sessions) as total_sessions
+        up.remaining_sessions
     FROM user_packages up
     JOIN registrations r ON r.id = up.registration_id
     JOIN packages p ON p.id = up.package_id
@@ -765,7 +789,14 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                         <tr class="hover:bg-white/50 transition">
                                             <td class="p-4 font-bold text-[#0a192f]">
                                                 <?php echo htmlspecialchars($pkg['full_name']); ?></td>
-                                            <td class="p-4 text-slate-600"><?php echo htmlspecialchars($pkg['package_name']); ?>
+                                            <td class="p-4 text-slate-600">
+                                                <?php 
+                                                    if ($pkg['package_name'] === 'custom_package' && !empty($pkg['custom_package_name'])) {
+                                                        echo htmlspecialchars($pkg['custom_package_name']);
+                                                    } else {
+                                                        echo htmlspecialchars($pkg['package_name']);
+                                                    }
+                                                ?>
                                             </td>
                                             <td class="p-4 text-center font-bold text-slate-500">
                                                 <?php echo $pkg['total_sessions']; ?></td>
@@ -1660,6 +1691,40 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                         <div class="h-4 bg-slate-200 rounded w-5/6"></div>
                                     </div>
                                 </div>
+                                
+                                <!-- Custom Package Fields Container -->
+                                <div id="customPackageFields" class="hidden mt-4 p-4 bg-slate-100 rounded-xl border border-slate-200 space-y-3">
+                                    <h5 class="text-xs font-black text-slate-500 uppercase tracking-wider">Custom Package Options</h5>
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                                        <div>
+                                            <label class="block text-xs font-bold text-slate-500 mb-1">Package Name</label>
+                                            <input type="text" id="customPkgName" class="w-full rounded-lg border-slate-200 bg-white px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500 text-xs font-semibold" placeholder="e.g. Special Rehab Package">
+                                        </div>
+                                        <div>
+                                            <label class="block text-xs font-bold text-slate-500 mb-1">Total Number of Sessions</label>
+                                            <input type="number" id="customPkgSessions" class="w-full rounded-lg border-slate-200 bg-white px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500 text-xs font-semibold" value="10" min="1">
+                                        </div>
+                                        <div>
+                                            <label class="block text-xs font-bold text-slate-500 mb-1">Total Number of Months</label>
+                                            <select id="customPkgMonths" class="w-full rounded-lg border-slate-200 bg-white px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500 text-xs font-semibold">
+                                                <?php for ($m = 1; $m <= 12; $m++): ?>
+                                                    <option value="<?php echo $m; ?>"><?php echo $m; ?> Month<?php echo $m > 1 ? 's' : ''; ?></option>
+                                                <?php endfor; ?>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label class="block text-xs font-bold text-slate-500 mb-1">Package Start Date</label>
+                                            <input type="date" id="customPkgStartDate" class="w-full rounded-lg border-slate-200 bg-white px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500 text-xs font-semibold">
+                                        </div>
+                                        <div>
+                                            <label class="block text-xs font-bold text-slate-500 mb-1">Package Amount (Rs.)</label>
+                                            <input type="number" id="customPkgAmount" step="0.01" class="w-full rounded-lg border-slate-200 bg-white px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500 text-xs font-semibold" placeholder="e.g. 5000">
+                                        </div>
+                                    </div>
+                                    <div class="text-xs text-slate-500 font-medium">
+                                        Package End Month/Date: <span id="customPkgEndDateLabel" class="font-bold text-slate-700">—</span>
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -1679,7 +1744,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                 class="block w-full rounded-lg border-0 py-1.5 text-slate-900 shadow-sm ring-1 ring-inset ring-slate-300 focus:ring-2 focus:ring-inset focus:ring-blue-600 sm:text-sm sm:leading-6">
                                 <option value="">— Select Package —</option>
                                 <?php foreach ($all_packages as $pkg): ?>
-                                    <option value="<?php echo (int) $pkg['id']; ?>">
+                                    <option value="<?php echo (int) $pkg['id']; ?>" data-name="<?php echo htmlspecialchars($pkg['name']); ?>">
                                         <?php echo htmlspecialchars($pkg['name']); ?></option>
                                 <?php endforeach; ?>
                             </select>
@@ -3717,6 +3782,24 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                         pkgSelect.value = '';
                                     }
 
+                                    // Populate custom package fields
+                                    document.getElementById('customPkgName').value = reg.custom_package_name || '';
+                                    document.getElementById('customPkgSessions').value = reg.custom_total_sessions || '10';
+                                    document.getElementById('customPkgMonths').value = reg.custom_total_months || '1';
+                                    document.getElementById('customPkgStartDate').value = reg.package_start_date || '';
+                                    document.getElementById('customPkgAmount').value = reg.package_amount || '';
+                                    updateCustomPkgEndDate();
+
+                                    // Trigger visibility of custom package fields
+                                    var customFields = document.getElementById('customPackageFields');
+                                    var selectedOption = pkgSelect.options[pkgSelect.selectedIndex];
+                                    var isCustom = selectedOption && selectedOption.getAttribute('data-name') === 'custom_package';
+                                    if (isCustom) {
+                                        customFields.classList.remove('hidden');
+                                    } else {
+                                        customFields.classList.add('hidden');
+                                    }
+
                                     var html = `
                                         <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                                             <div class="space-y-4">
@@ -3824,27 +3907,66 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                     }
 
                     function assignPackageFromDetails() {
-                        var pkgId = document.getElementById('assignPackageSelect').value;
+                        var pkgSelect = document.getElementById('assignPackageSelect');
+                        var pkgId = pkgSelect.value;
                         if (!pkgId) {
                             alert('Please select a package first.');
                             return;
                         }
 
+                        var selectedOption = pkgSelect.options[pkgSelect.selectedIndex];
+                        var isCustom = selectedOption && selectedOption.getAttribute('data-name') === 'custom_package';
+
+                        var payload = {
+                            action: 'assign',
+                            registration_id: currentRegDetailsId,
+                            package_id: pkgId,
+                            completed_sessions: 0,
+                            remaining_sessions: 0 // Will be calculated by backend
+                        };
+
+                        if (isCustom) {
+                            var customPkgName = document.getElementById('customPkgName').value.trim();
+                            var customPkgSessions = parseInt(document.getElementById('customPkgSessions').value, 10);
+                            var customPkgMonths = parseInt(document.getElementById('customPkgMonths').value, 10);
+                            var customPkgStartDate = document.getElementById('customPkgStartDate').value;
+                            var customPkgAmount = parseFloat(document.getElementById('customPkgAmount').value);
+
+                            if (!customPkgName) {
+                                alert('Please enter the Package Name.');
+                                return;
+                            }
+                            if (isNaN(customPkgSessions) || customPkgSessions < 1) {
+                                alert('Please enter a valid number of sessions (at least 1).');
+                                return;
+                            }
+                            if (!customPkgStartDate) {
+                                alert('Please select a Package Start Date.');
+                                return;
+                            }
+                            if (isNaN(customPkgAmount) || customPkgAmount < 0) {
+                                alert('Please enter a valid Package Amount (0 or greater).');
+                                return;
+                            }
+
+                            payload.is_custom = true;
+                            payload.custom_package_name = customPkgName;
+                            payload.total_sessions = customPkgSessions;
+                            payload.custom_total_months = customPkgMonths;
+                            payload.package_start_date = customPkgStartDate;
+                            payload.package_amount = customPkgAmount;
+                        }
+
                         fetch('ajax_assign_user_package.php', {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({
-                                action: 'assign',
-                                registration_id: currentRegDetailsId,
-                                package_id: pkgId,
-                                completed_sessions: 0,
-                                remaining_sessions: 0 // Will be calculated by backend
-                            })
+                            body: JSON.stringify(payload)
                         })
                             .then(r => r.json())
                             .then(data => {
                                 if (data.success) {
                                     alert(data.message || 'Package assigned successfully.');
+                                    location.reload();
                                 } else {
                                     alert(data.message || 'Failed to assign package.');
                                 }
@@ -3905,9 +4027,61 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                         }
                     }
 
+                    function updateCustomPkgEndDate() {
+                        var startDateVal = document.getElementById('customPkgStartDate').value;
+                        var monthsVal = parseInt(document.getElementById('customPkgMonths').value, 10) || 1;
+                        var label = document.getElementById('customPkgEndDateLabel');
+                        if (!startDateVal) {
+                            label.textContent = '—';
+                            return;
+                        }
+                        var startDate = new Date(startDateVal);
+                        if (isNaN(startDate.getTime())) {
+                            label.textContent = '—';
+                            return;
+                        }
+                        var endDate = new Date(startDate);
+                        endDate.setMonth(startDate.getMonth() + monthsVal);
+                        
+                        var options = { year: 'numeric', month: 'long', day: 'numeric' };
+                        label.textContent = endDate.toLocaleDateString('en-US', options);
+                    }
+
                     document.addEventListener('DOMContentLoaded', function () {
                         refreshWalkinUrgencyUI();
                         setInterval(refreshWalkinUrgencyUI, 20000);
+
+                        var assignPkgSelect = document.getElementById('assignPackageSelect');
+                        var customFields = document.getElementById('customPackageFields');
+                        var startDateInput = document.getElementById('customPkgStartDate');
+                        var monthsSelect = document.getElementById('customPkgMonths');
+
+                        if (assignPkgSelect && customFields) {
+                            assignPkgSelect.addEventListener('change', function () {
+                                var selectedOption = assignPkgSelect.options[assignPkgSelect.selectedIndex];
+                                var isCustom = selectedOption && selectedOption.getAttribute('data-name') === 'custom_package';
+                                if (isCustom) {
+                                    customFields.classList.remove('hidden');
+                                    if (!startDateInput.value) {
+                                        var today = new Date();
+                                        var yyyy = today.getFullYear();
+                                        var mm = String(today.getMonth() + 1).padStart(2, '0');
+                                        var dd = String(today.getDate()).padStart(2, '0');
+                                        startDateInput.value = yyyy + '-' + mm + '-' + dd;
+                                    }
+                                    updateCustomPkgEndDate();
+                                } else {
+                                    customFields.classList.add('hidden');
+                                }
+                            });
+                        }
+
+                        if (startDateInput) {
+                            startDateInput.addEventListener('change', updateCustomPkgEndDate);
+                        }
+                        if (monthsSelect) {
+                            monthsSelect.addEventListener('change', updateCustomPkgEndDate);
+                        }
                     });
                 </script>
 

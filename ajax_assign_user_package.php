@@ -14,6 +14,23 @@ if ($conn->connect_error) {
     echo json_encode(['success' => false, 'message' => 'Database error.']);
     exit;
 }
+
+try {
+    $cols_to_add = [
+        'custom_package_name' => "ALTER TABLE user_packages ADD COLUMN custom_package_name VARCHAR(255) NULL AFTER total_sessions",
+        'custom_total_months' => "ALTER TABLE user_packages ADD COLUMN custom_total_months INT NOT NULL DEFAULT 1 AFTER custom_package_name",
+        'package_start_date' => "ALTER TABLE user_packages ADD COLUMN package_start_date DATE NULL AFTER custom_total_months",
+        'package_end_date' => "ALTER TABLE user_packages ADD COLUMN package_end_date DATE NULL AFTER package_start_date",
+        'package_amount' => "ALTER TABLE user_packages ADD COLUMN package_amount DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER package_end_date"
+    ];
+    foreach ($cols_to_add as $col => $sql) {
+        $chk = $conn->query("SHOW COLUMNS FROM user_packages LIKE '" . $col . "'");
+        if (!$chk || $chk->num_rows === 0) {
+            $conn->query($sql);
+        }
+    }
+} catch (Throwable $e) {}
+
 require_once 'includes/patient_package_helpers.php';
 
 $inputData = json_decode(file_get_contents('php://input'), true);
@@ -25,6 +42,9 @@ if ($action === 'get') {
         echo json_encode(['success' => false, 'message' => 'Invalid user ID.']);
         exit;
     }
+
+    // Synchronize package session counts with current booked appointments
+    patient_package_sync_user_package($conn, $registration_id);
 
     $stmt = $conn->prepare("SELECT package_id, completed_sessions, remaining_sessions FROM user_packages WHERE registration_id = ?");
     if($stmt) {
@@ -60,7 +80,7 @@ if ($action === 'get') {
     }
 
     // Verify package exists and get total sessions
-    $stmt = $conn->prepare("SELECT name, duration_info FROM packages WHERE id = ?");
+    $stmt = $conn->prepare("SELECT name, duration_info, price FROM packages WHERE id = ?");
     $stmt->bind_param("i", $package_id);
     $stmt->execute();
     $pkg_res = $stmt->get_result();
@@ -73,22 +93,73 @@ if ($action === 'get') {
     $pkg_data = $pkg_res->fetch_assoc();
     $is_custom = ($pkg_data['name'] ?? '') === 'custom_package';
     
-    if (!$is_custom) {
-        $total_packages_sessions = patient_package_extract_sessions($pkg_data['duration_info'] ?? '');
-    } else {
+    $package_start_date = null;
+    $package_end_date = null;
+    $custom_package_name = null;
+    $custom_total_months = 1;
+    $package_amount = 0.00;
+
+    if ($is_custom) {
         $total_packages_sessions = $total_sessions;
+        $custom_package_name = isset($data['custom_package_name']) ? trim($data['custom_package_name']) : '';
+        $custom_total_months = isset($data['custom_total_months']) ? (int)$data['custom_total_months'] : 1;
+        $package_start_date = isset($data['package_start_date']) ? trim($data['package_start_date']) : date('Y-m-d');
+        $package_amount = isset($data['package_amount']) ? (float)$data['package_amount'] : 0.00;
+        
+        $dateObj = new DateTime($package_start_date);
+        $dateObj->modify("+" . $custom_total_months . " month");
+        $package_end_date = $dateObj->format('Y-m-d');
+    } else {
+        $total_packages_sessions = patient_package_extract_sessions($pkg_data['duration_info'] ?? '');
+        $package_start_date = date('Y-m-d');
+        $package_amount = (float)($pkg_data['price'] ?? 0.00);
+        
+        $pkg_name_lower = strtolower($pkg_data['name'] ?? '');
+        $dur_info_lower = strtolower($pkg_data['duration_info'] ?? '');
+        
+        $months = 1;
+        $weeks = 0;
+        $days = 0;
+        
+        if (preg_match('/(\d+)\s*month/', $pkg_name_lower, $m) || preg_match('/(\d+)\s*month/', $dur_info_lower, $m)) {
+            $months = (int)$m[1];
+        } elseif (preg_match('/(\d+)\s*week/', $pkg_name_lower, $m) || preg_match('/(\d+)\s*week/', $dur_info_lower, $m)) {
+            $weeks = (int)$m[1];
+            $months = 0;
+        } elseif (preg_match('/(\d+)\s*day/', $pkg_name_lower, $m) || preg_match('/(\d+)\s*day/', $dur_info_lower, $m)) {
+            $days = (int)$m[1];
+            $months = 0;
+        } else {
+            if (strpos($pkg_name_lower, '1week') !== false) { $weeks = 1; $months = 0; }
+            elseif (strpos($pkg_name_lower, '15day') !== false) { $days = 15; $months = 0; }
+            elseif (strpos($pkg_name_lower, '3month') !== false) { $months = 3; }
+            elseif (strpos($pkg_name_lower, '6month') !== false) { $months = 6; }
+            elseif (strpos($pkg_name_lower, '1month') !== false) { $months = 1; }
+        }
+        
+        $dateObj = new DateTime($package_start_date);
+        if ($months > 0) {
+            $dateObj->modify("+" . $months . " month");
+        } elseif ($weeks > 0) {
+            $dateObj->modify("+" . $weeks . " week");
+        } elseif ($days > 0) {
+            $dateObj->modify("+" . $days . " day");
+        } else {
+            $dateObj->modify("+1 month");
+        }
+        $package_end_date = $dateObj->format('Y-m-d');
+        $custom_package_name = null;
+        $custom_total_months = 1;
     }
     $stmt->close();
 
-    // Verify logic
+    // Subtract booked (non-cancelled) appointments since package start date
+    $completed_sessions = patient_package_count_booked_appointments($conn, $registration_id, $package_start_date . ' 00:00:00');
+
     if ($completed_sessions > $total_packages_sessions && $total_packages_sessions > 0) {
         $completed_sessions = $total_packages_sessions;
     }
-    $calculated_remaining = max(0, $total_packages_sessions - $completed_sessions);
-
-    if ($remaining_sessions !== $calculated_remaining) {
-        $remaining_sessions = $calculated_remaining;
-    }
+    $remaining_sessions = max(0, $total_packages_sessions - $completed_sessions);
 
     // Upsert the user package mapping
     $check_stmt = $conn->prepare("SELECT id FROM user_packages WHERE registration_id = ? LIMIT 1");
@@ -101,9 +172,9 @@ if ($action === 'get') {
         $upkg_id = $row['id'];
         $check_stmt->close();
         
-        $stmt = $conn->prepare("UPDATE user_packages SET package_id = ?, total_sessions = ?, completed_sessions = ?, remaining_sessions = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?");
+        $stmt = $conn->prepare("UPDATE user_packages SET package_id = ?, total_sessions = ?, completed_sessions = ?, remaining_sessions = ?, custom_package_name = ?, custom_total_months = ?, package_start_date = ?, package_end_date = ?, package_amount = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?");
         if($stmt) {
-            $stmt->bind_param("iiiii", $package_id, $total_packages_sessions, $completed_sessions, $remaining_sessions, $upkg_id);
+            $stmt->bind_param("iiiisissdi", $package_id, $total_packages_sessions, $completed_sessions, $remaining_sessions, $custom_package_name, $custom_total_months, $package_start_date, $package_end_date, $package_amount, $upkg_id);
             if($stmt->execute()) {
                 echo json_encode(['success' => true, 'message' => 'Package mapped successfully.']);
             } else {
@@ -116,9 +187,9 @@ if ($action === 'get') {
     } else {
         $check_stmt->close();
         
-        $stmt = $conn->prepare("INSERT INTO user_packages (registration_id, package_id, total_sessions, completed_sessions, remaining_sessions) VALUES (?, ?, ?, ?, ?)");
+        $stmt = $conn->prepare("INSERT INTO user_packages (registration_id, package_id, total_sessions, completed_sessions, remaining_sessions, custom_package_name, custom_total_months, package_start_date, package_end_date, package_amount) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
         if($stmt) {
-            $stmt->bind_param("iiiii", $registration_id, $package_id, $total_packages_sessions, $completed_sessions, $remaining_sessions);
+            $stmt->bind_param("iiiiisissd", $registration_id, $package_id, $total_packages_sessions, $completed_sessions, $remaining_sessions, $custom_package_name, $custom_total_months, $package_start_date, $package_end_date, $package_amount);
             if($stmt->execute()) {
                 echo json_encode(['success' => true, 'message' => 'Package mapped successfully.']);
             } else {

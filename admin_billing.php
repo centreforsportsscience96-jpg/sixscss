@@ -797,7 +797,7 @@ $conn->close();
     }
 
     function applyPackageModeIfAny() {
-        var hasPkg = !!(currentPackageDetails && Number(currentPackageDetails.amount || 0) > 0);
+        var hasPkg = !!currentPackageDetails;
         packagePanel.classList.toggle('hidden', !hasPkg);
         treatmentsWrap.classList.toggle('hidden', hasPkg);
         if (hasPkg) {
@@ -814,6 +814,15 @@ $conn->close();
             currentCategory = 'Regular';
             billingCategoryHidden.value = 'Regular';
             renderPanels('Regular', 0);
+
+            // If the package amount is 0, it means it is a custom package.
+            // Let's automatically check the manual amount checkbox.
+            if (Number(currentPackageDetails.amount || 0) === 0) {
+                if (manualAmountCheck && !manualAmountCheck.checked) {
+                    manualAmountCheck.checked = true;
+                    syncManualAmountWrap();
+                }
+            }
         }
     }
 
@@ -830,7 +839,7 @@ $conn->close();
             splitPreview.classList.add('hidden');
             return;
         }
-        var hasPkg = !!(currentPackageDetails && Number(currentPackageDetails.amount || 0) > 0);
+        var hasPkg = !!currentPackageDetails;
         var baseItems = byIds(selectedBaseIds);
         var extraItems = extraItemsFromSelections(selectedExtraTokens);
         var base = hasPkg ? Number(currentPackageDetails.amount || 0) : sum(baseItems);

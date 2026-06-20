@@ -155,6 +155,58 @@ function patient_package_custom_totals_from_form_data(?array $formData): ?array
 }
 
 /**
+ * Count calendar appointments that are booked (not cancelled),
+ * not counselling (by service_type), and on/after package start when provided.
+ */
+function patient_package_count_booked_appointments(mysqli $conn, int $registrationId, ?string $packageStartedAtMysql): int
+{
+    $tbl = $conn->query("SHOW TABLES LIKE 'appointments'");
+    if (!$tbl || $tbl->num_rows === 0) {
+        return 0;
+    }
+
+    $excludeCounselling = "(a.service_type IS NULL OR (LOWER(TRIM(a.service_type)) NOT LIKE '%counsel%'))";
+
+    $hasStart = $packageStartedAtMysql !== null && trim($packageStartedAtMysql) !== '';
+    if ($hasStart) {
+        $st = $conn->prepare(
+            "SELECT COUNT(*) AS c FROM appointments a
+            WHERE a.registration_id = ?
+            AND LOWER(TRIM(COALESCE(a.status,''))) != 'cancelled'
+            AND a.start_time >= ?
+            AND " . $excludeCounselling
+        );
+        if (!$st) {
+            return 0;
+        }
+        $st->bind_param('is', $registrationId, $packageStartedAtMysql);
+    } else {
+        $st = $conn->prepare(
+            "SELECT COUNT(*) AS c FROM appointments a
+            WHERE a.registration_id = ?
+            AND LOWER(TRIM(COALESCE(a.status,''))) != 'cancelled'
+            AND " . $excludeCounselling
+        );
+        if (!$st) {
+            return 0;
+        }
+        $st->bind_param('i', $registrationId);
+    }
+
+    if (!$st->execute()) {
+        $st->close();
+        return 0;
+    }
+    $res = $st->get_result();
+    $st->close();
+    if (!$res || !($row = $res->fetch_assoc())) {
+        return 0;
+    }
+
+    return (int) ($row['c'] ?? 0);
+}
+
+/**
  * Count calendar appointments that count toward package progress: status Completed,
  * not counselling (by service_type), and on/after package start when provided.
  *
@@ -952,3 +1004,60 @@ function patient_package_parse_summary_note(?string $summary): array
 
     return $out;
 }
+
+/**
+ * Recalculates and updates completed and remaining sessions for all user packages
+ * based on non-cancelled, non-counselling appointments booked on/after their package start date.
+ */
+function patient_package_sync_all_user_packages(mysqli $conn): void
+{
+    $tbl_appt_chk = $conn->query("SHOW TABLES LIKE 'appointments'");
+    if (!$tbl_appt_chk || $tbl_appt_chk->num_rows === 0) {
+        return;
+    }
+    
+    $conn->query("
+        UPDATE user_packages up
+        JOIN (
+            SELECT up_sub.id, COUNT(a.id) AS booked_count
+            FROM user_packages up_sub
+            LEFT JOIN appointments a ON a.registration_id = up_sub.registration_id
+                AND LOWER(TRIM(COALESCE(a.status,''))) != 'cancelled'
+                AND (a.service_type IS NULL OR LOWER(TRIM(a.service_type)) NOT LIKE '%counsel%')
+                AND (up_sub.package_start_date IS NULL OR a.start_time >= CONCAT(up_sub.package_start_date, ' 00:00:00'))
+            GROUP BY up_sub.id
+        ) AS counts ON up.id = counts.id
+        SET up.completed_sessions = IF(counts.booked_count > up.total_sessions AND up.total_sessions > 0, up.total_sessions, counts.booked_count),
+            up.remaining_sessions = GREATEST(0, up.total_sessions - IF(counts.booked_count > up.total_sessions AND up.total_sessions > 0, up.total_sessions, counts.booked_count))
+    ");
+}
+
+/**
+ * Recalculates and updates completed and remaining sessions for a specific user package
+ * based on non-cancelled, non-counselling appointments booked on/after their package start date.
+ */
+function patient_package_sync_user_package(mysqli $conn, int $registrationId): void
+{
+    $tbl_appt_chk = $conn->query("SHOW TABLES LIKE 'appointments'");
+    if (!$tbl_appt_chk || $tbl_appt_chk->num_rows === 0) {
+        return;
+    }
+    
+    $conn->query("
+        UPDATE user_packages up
+        JOIN (
+            SELECT up_sub.id, COUNT(a.id) AS booked_count
+            FROM user_packages up_sub
+            LEFT JOIN appointments a ON a.registration_id = up_sub.registration_id
+                AND LOWER(TRIM(COALESCE(a.status,''))) != 'cancelled'
+                AND (a.service_type IS NULL OR LOWER(TRIM(a.service_type)) NOT LIKE '%counsel%')
+                AND (up_sub.package_start_date IS NULL OR a.start_time >= CONCAT(up_sub.package_start_date, ' 00:00:00'))
+            WHERE up_sub.registration_id = " . (int)$registrationId . "
+            GROUP BY up_sub.id
+        ) AS counts ON up.id = counts.id
+        SET up.completed_sessions = IF(counts.booked_count > up.total_sessions AND up.total_sessions > 0, up.total_sessions, counts.booked_count),
+            up.remaining_sessions = GREATEST(0, up.total_sessions - IF(counts.booked_count > up.total_sessions AND up.total_sessions > 0, up.total_sessions, counts.booked_count))
+        WHERE up.registration_id = " . (int)$registrationId . "
+    ");
+}
+

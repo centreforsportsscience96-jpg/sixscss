@@ -54,16 +54,52 @@ $registration['vip_referred_by'] = $vip_referred_by;
 
 // Get current package
 $current_package_id = null;
-$stmt = $conn->prepare("SELECT package_id FROM user_packages WHERE registration_id = ?");
+$custom_package_name = '';
+$custom_total_sessions = 0;
+$custom_total_months = 1;
+$package_start_date = '';
+$package_end_date = '';
+$package_amount = '0.00';
+
+// Check and run DB migration in case the user has not run it yet (e.g. first load)
+try {
+    $cols_to_add = [
+        'custom_package_name' => "ALTER TABLE user_packages ADD COLUMN custom_package_name VARCHAR(255) NULL AFTER total_sessions",
+        'custom_total_months' => "ALTER TABLE user_packages ADD COLUMN custom_total_months INT NOT NULL DEFAULT 1 AFTER custom_package_name",
+        'package_start_date' => "ALTER TABLE user_packages ADD COLUMN package_start_date DATE NULL AFTER custom_total_months",
+        'package_end_date' => "ALTER TABLE user_packages ADD COLUMN package_end_date DATE NULL AFTER package_start_date",
+        'package_amount' => "ALTER TABLE user_packages ADD COLUMN package_amount DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER package_end_date"
+    ];
+    foreach ($cols_to_add as $col => $sql) {
+        $chk = $conn->query("SHOW COLUMNS FROM user_packages LIKE '" . $col . "'");
+        if (!$chk || $chk->num_rows === 0) {
+            $conn->query($sql);
+        }
+    }
+} catch (Throwable $e) {}
+
+$stmt = $conn->prepare("SELECT package_id, total_sessions, custom_package_name, custom_total_months, package_start_date, package_end_date, package_amount FROM user_packages WHERE registration_id = ?");
 $stmt->bind_param("i", $registration_id);
 $stmt->execute();
 $res = $stmt->get_result();
 if ($row = $res->fetch_assoc()) {
     $current_package_id = $row['package_id'];
+    $custom_package_name = $row['custom_package_name'] ?? '';
+    $custom_total_sessions = $row['total_sessions'] ?? 0;
+    $custom_total_months = $row['custom_total_months'] ?? 1;
+    $package_start_date = $row['package_start_date'] ?? '';
+    $package_end_date = $row['package_end_date'] ?? '';
+    $package_amount = $row['package_amount'] ?? '0.00';
 }
 $stmt->close();
 
 $registration['current_package_id'] = $current_package_id;
+$registration['custom_package_name'] = $custom_package_name;
+$registration['custom_total_sessions'] = $custom_total_sessions;
+$registration['custom_total_months'] = $custom_total_months;
+$registration['package_start_date'] = $package_start_date;
+$registration['package_end_date'] = $package_end_date;
+$registration['package_amount'] = $package_amount;
 
 echo json_encode(['success' => true, 'registration' => $registration]);
 

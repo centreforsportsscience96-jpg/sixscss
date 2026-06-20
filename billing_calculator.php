@@ -387,7 +387,7 @@ function is_vip_from_counselling(mysqli $conn, int $athlete_id)
 function get_counselling_selected_package(mysqli $conn, int $athlete_id)
 {
     // Priority 1: Check user_packages (IT-assigned or synced packages)
-    $stPkg = $conn->prepare("SELECT up.package_id, p.name, p.display_name, p.price, up.total_sessions 
+    $stPkg = $conn->prepare("SELECT up.package_id, p.name, p.display_name, p.price, up.total_sessions, up.custom_package_name, up.package_amount 
                              FROM user_packages up 
                              INNER JOIN packages p ON p.id = up.package_id 
                              WHERE up.registration_id = ? 
@@ -403,7 +403,10 @@ function get_counselling_selected_package(mysqli $conn, int $athlete_id)
             
             // If it's a custom package, the name is 'custom_package'
             if ($pkg_slug === 'custom_package') {
-                $label = 'Custom Package';
+                $label = !empty($rowPkg['custom_package_name']) ? trim($rowPkg['custom_package_name']) : 'Custom Package';
+                if (isset($rowPkg['package_amount'])) {
+                    $amount = (float)$rowPkg['package_amount'];
+                }
             }
             
             $stPkg->close();
@@ -1108,12 +1111,12 @@ function billing_compute_payment(mysqli $conn, array $input)
 
             $amount = 0.0;
             $lines = [];
-            if ($enter_amount_manually) {
+            if ($package_details) {
+                $amount = $enter_amount_manually ? $manual_amount : $package_amount;
+                $lines[] = ['description' => ($package_label !== '' ? $package_label : 'Selected Package'), 'amount' => $amount];
+            } elseif ($enter_amount_manually) {
                 $amount = $manual_amount;
                 $lines[] = ['description' => 'Manual Adjustment', 'amount' => $amount];
-            } elseif ($package_amount > 0) {
-                $amount = $package_amount;
-                $lines[] = ['description' => ($package_label !== '' ? $package_label : 'Selected Package'), 'amount' => $amount];
             } else {
                 $amount = $regular_total + (($extra_treatment && $extra_total > 0) ? $extra_total : 0);
                 foreach ($treatments as $t)
