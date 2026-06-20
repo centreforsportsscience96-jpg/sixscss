@@ -161,32 +161,23 @@ if ($action === 'get') {
     }
     $remaining_sessions = max(0, $total_packages_sessions - $completed_sessions);
 
-    // Upsert the user package mapping
-    $check_stmt = $conn->prepare("SELECT id FROM user_packages WHERE registration_id = ? LIMIT 1");
-    $check_stmt->bind_param("i", $registration_id);
-    $check_stmt->execute();
-    $check_res = $check_stmt->get_result();
+    // Save or update the package mapping
+    $user_package_id = isset($data['user_package_id']) ? (int)$data['user_package_id'] : 0;
     
-    if($check_res->num_rows > 0) {
-        $row = $check_res->fetch_assoc();
-        $upkg_id = $row['id'];
-        $check_stmt->close();
-        
+    if ($user_package_id > 0) {
         $stmt = $conn->prepare("UPDATE user_packages SET package_id = ?, total_sessions = ?, completed_sessions = ?, remaining_sessions = ?, custom_package_name = ?, custom_total_months = ?, package_start_date = ?, package_end_date = ?, package_amount = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?");
         if($stmt) {
-            $stmt->bind_param("iiiisissdi", $package_id, $total_packages_sessions, $completed_sessions, $remaining_sessions, $custom_package_name, $custom_total_months, $package_start_date, $package_end_date, $package_amount, $upkg_id);
+            $stmt->bind_param("iiiisissdi", $package_id, $total_packages_sessions, $completed_sessions, $remaining_sessions, $custom_package_name, $custom_total_months, $package_start_date, $package_end_date, $package_amount, $user_package_id);
             if($stmt->execute()) {
-                echo json_encode(['success' => true, 'message' => 'Package mapped successfully.']);
+                echo json_encode(['success' => true, 'message' => 'Package updated successfully.']);
             } else {
-                echo json_encode(['success' => false, 'message' => 'Failed to save package mapping.']);
+                echo json_encode(['success' => false, 'message' => 'Failed to save package details.']);
             }
             $stmt->close();
         } else {
             echo json_encode(['success' => false, 'message' => 'Database exception.']);
         }
     } else {
-        $check_stmt->close();
-        
         $stmt = $conn->prepare("INSERT INTO user_packages (registration_id, package_id, total_sessions, completed_sessions, remaining_sessions, custom_package_name, custom_total_months, package_start_date, package_end_date, package_amount) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
         if($stmt) {
             $stmt->bind_param("iiiiisissd", $registration_id, $package_id, $total_packages_sessions, $completed_sessions, $remaining_sessions, $custom_package_name, $custom_total_months, $package_start_date, $package_end_date, $package_amount);
@@ -199,6 +190,25 @@ if ($action === 'get') {
         } else {
             echo json_encode(['success' => false, 'message' => 'Database exception.']);
         }
+    }
+
+} elseif ($action === 'delete') {
+    $user_package_id = isset($inputData['user_package_id']) ? (int)$inputData['user_package_id'] : (isset($_GET['user_package_id']) ? (int)$_GET['user_package_id'] : 0);
+    if (!$user_package_id) {
+        echo json_encode(['success' => false, 'message' => 'Missing package mapping ID.']);
+        exit;
+    }
+    $stmt = $conn->prepare("DELETE FROM user_packages WHERE id = ?");
+    if ($stmt) {
+        $stmt->bind_param("i", $user_package_id);
+        if ($stmt->execute()) {
+            echo json_encode(['success' => true, 'message' => 'Package removed successfully.']);
+        } else {
+            echo json_encode(['success' => false, 'message' => 'Failed to remove package.']);
+        }
+        $stmt->close();
+    } else {
+        echo json_encode(['success' => false, 'message' => 'Database error.']);
     }
 
 } else {

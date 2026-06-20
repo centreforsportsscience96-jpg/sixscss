@@ -78,20 +78,54 @@ try {
     }
 } catch (Throwable $e) {}
 
-$stmt = $conn->prepare("SELECT package_id, total_sessions, custom_package_name, custom_total_months, package_start_date, package_end_date, package_amount FROM user_packages WHERE registration_id = ?");
-$stmt->bind_param("i", $registration_id);
-$stmt->execute();
-$res = $stmt->get_result();
-if ($row = $res->fetch_assoc()) {
-    $current_package_id = $row['package_id'];
-    $custom_package_name = $row['custom_package_name'] ?? '';
-    $custom_total_sessions = $row['total_sessions'] ?? 0;
-    $custom_total_months = $row['custom_total_months'] ?? 1;
-    $package_start_date = $row['package_start_date'] ?? '';
-    $package_end_date = $row['package_end_date'] ?? '';
-    $package_amount = $row['package_amount'] ?? '0.00';
+$assigned_packages = [];
+$stmt = $conn->prepare("
+    SELECT 
+        up.id, 
+        up.package_id, 
+        up.total_sessions, 
+        up.completed_sessions,
+        up.remaining_sessions,
+        up.custom_package_name, 
+        up.custom_total_months, 
+        up.package_start_date, 
+        up.package_end_date, 
+        up.package_amount,
+        p.name AS package_name,
+        p.display_name AS package_display_name
+    FROM user_packages up
+    INNER JOIN packages p ON p.id = up.package_id
+    WHERE up.registration_id = ?
+    ORDER BY up.id DESC
+");
+if ($stmt) {
+    $stmt->bind_param("i", $registration_id);
+    $stmt->execute();
+    $res = $stmt->get_result();
+    while ($row = $res->fetch_assoc()) {
+        $assigned_packages[] = $row;
+    }
+    $stmt->close();
 }
-$stmt->close();
+
+$current_package_id = null;
+$custom_package_name = '';
+$custom_total_sessions = 0;
+$custom_total_months = 1;
+$package_start_date = '';
+$package_end_date = '';
+$package_amount = '0.00';
+
+if (!empty($assigned_packages)) {
+    $latest = $assigned_packages[0];
+    $current_package_id = $latest['package_id'];
+    $custom_package_name = $latest['custom_package_name'] ?? '';
+    $custom_total_sessions = $latest['total_sessions'] ?? 0;
+    $custom_total_months = $latest['custom_total_months'] ?? 1;
+    $package_start_date = $latest['package_start_date'] ?? '';
+    $package_end_date = $latest['package_end_date'] ?? '';
+    $package_amount = $latest['package_amount'] ?? '0.00';
+}
 
 $registration['current_package_id'] = $current_package_id;
 $registration['custom_package_name'] = $custom_package_name;
@@ -100,6 +134,7 @@ $registration['custom_total_months'] = $custom_total_months;
 $registration['package_start_date'] = $package_start_date;
 $registration['package_end_date'] = $package_end_date;
 $registration['package_amount'] = $package_amount;
+$registration['assigned_packages'] = $assigned_packages;
 
 echo json_encode(['success' => true, 'registration' => $registration]);
 
