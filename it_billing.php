@@ -418,8 +418,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif (isset($_POST['delete_completed_record'])) {
         $rid = (int)($_POST['registration_id'] ?? 0);
         if ($rid > 0) {
-            $conn->query("UPDATE registrations SET amount_paid = NULL, payment_mode = NULL WHERE id = $rid");
+            $conn->query("UPDATE registrations SET amount_paid = NULL, payment_mode = NULL, utr_no = NULL WHERE id = $rid");
             $conn->query("DELETE FROM completed_bill_invoice_status WHERE registration_id = $rid");
+            $conn->query("DELETE FROM payment_history WHERE registration_id = $rid");
             $msg = "Record #$rid has been moved back to Pending Bills.";
         }
     } elseif (isset($_POST['add_and_map_treatment'])) {
@@ -518,15 +519,15 @@ $r = $conn->query("SELECT COALESCE(SUM(CAST(NULLIF(NULLIF(TRIM(COALESCE(amount_p
 if ($r && $row = $r->fetch_assoc()) $visitor_revenue = (float)$row['total'];
 
 $completed_bills = [];
-$q_completed = $conn->query("SELECT r.id, r.full_name, r.category, r.amount_paid, r.payment_mode, r.bank, r.reg_date,
+$q_completed = $conn->query("SELECT r.id, r.full_name, r.category, p.amount_paid, p.payment_mode, r.bank, p.payment_date AS reg_date,
                                     COALESCE(r.address, '') AS address, COALESCE(r.city, '') AS city, COALESCE(r.state, '') AS state, COALESCE(r.postal_code, '') AS postal_code,
-                                    COALESCE(c.invoice_id, '') AS generated_invoice_id,
-                                    COALESCE(c.is_invoice_generated, 0) AS is_invoice_generated,
-                                    COALESCE(c.is_mail_sent, 0) AS is_mail_sent
-                             FROM registrations r
-                             LEFT JOIN completed_bill_invoice_status c ON c.registration_id = r.id
-                             WHERE TRIM(COALESCE(r.amount_paid,'')) != ''
-                             ORDER BY r.reg_date DESC");
+                                    COALESCE(p.invoice_id, '') AS generated_invoice_id,
+                                    COALESCE(p.is_invoice_generated, 0) AS is_invoice_generated,
+                                    COALESCE(p.is_mail_sent, 0) AS is_mail_sent,
+                                    p.id AS payment_id
+                             FROM payment_history p
+                             INNER JOIN registrations r ON r.id = p.registration_id
+                             ORDER BY p.payment_date DESC, p.id DESC");
 if ($q_completed) while ($row = $q_completed->fetch_assoc()) $completed_bills[] = $row;
 
 $pending_bills = [];
@@ -1167,7 +1168,7 @@ $conn->close();
                                     <div class="flex items-center justify-end gap-2">
                                         <?php if ($is_generated): ?>
                                             <a href="invoice_print.php?invoice_id=<?php echo urlencode($invoice_id); ?>" target="_blank" class="px-3 py-1.5 bg-slate-50 text-slate-700 border border-slate-200 rounded-lg text-xs font-bold hover:bg-slate-100 transition">View Invoice</a>
-                                            <button type="button" class="it-resend-mail-btn px-3 py-1.5 bg-sky-50 text-sky-700 border border-sky-200 rounded-lg text-xs font-bold hover:bg-sky-100 transition" data-rid="<?php echo $b['id']; ?>">Resend Mail</button>
+                                            <button type="button" class="it-resend-mail-btn px-3 py-1.5 bg-sky-50 text-sky-700 border border-sky-200 rounded-lg text-xs font-bold hover:bg-sky-100 transition" data-rid="<?php echo $b['id']; ?>" data-invoice-id="<?php echo htmlspecialchars($invoice_id, ENT_QUOTES); ?>">Resend Mail</button>
                                         <?php else: ?>
                                             <a href="billing.php" class="px-3 py-1.5 bg-amber-50 text-amber-700 border border-amber-200 rounded-lg text-xs font-bold hover:bg-amber-100 transition">Create Invoice →</a>
                                         <?php endif; ?>
@@ -1294,12 +1295,14 @@ $conn->close();
         document.querySelectorAll('.it-resend-mail-btn').forEach(function(btn){
             btn.addEventListener('click', function(){
                 var rid = this.getAttribute('data-rid');
-                if (!rid) return;
+                var invId = this.getAttribute('data-invoice-id') || '';
+                if (!rid && !invId) return;
                 var b = this;
                 b.disabled = true;
                 b.textContent = 'Resending...';
                 var fd = new FormData();
-                fd.set('registration_id', rid);
+                if (rid) fd.set('registration_id', rid);
+                if (invId) fd.set('invoice_id', invId);
                 fd.set('force', '1');
                 fetch('api_send_invoice_mail.php', { method:'POST', credentials:'same-origin', body: fd })
                     .then(function(r){ return r.json(); })

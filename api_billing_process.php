@@ -81,6 +81,7 @@ try {
     $payment_applicable = !isset($_POST['payment_applicable']) || $_POST['payment_applicable'] !== '0';
     if ($vip_billing_mode === 'vip_not_pays') $payment_applicable = false;
 
+    $payment_date = trim((string)($_POST['payment_date'] ?? ''));
     $module_payment_mode = trim((string)($_POST['payment_mode'] ?? ''));
     $utr_last4 = trim((string)($_POST['utr_last4'] ?? ''));
     $opted_for_installment = !empty($_POST['opted_for_installment']) && $_POST['opted_for_installment'] !== '0';
@@ -194,10 +195,36 @@ try {
         throw new Exception('Failed to mark payment complete.');
     }
     $stUp->close();
+
+    $payment_id = 0;
+    $payment_date_db = null;
+    if ($payment_date !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $payment_date)) {
+        $payment_date_db = $payment_date . ' ' . date('H:i:s');
+    }
+
+    if ($payment_date_db !== null) {
+        $stHist = $conn->prepare("INSERT INTO payment_history (registration_id, amount_paid, payment_mode, utr_no, payment_date) VALUES (?, ?, ?, ?, ?)");
+        if ($stHist) {
+            $stHist->bind_param("issss", $athlete_id, $amount_paid_str, $payment_mode_label, $utr_last4, $payment_date_db);
+            $stHist->execute();
+            $payment_id = (int)$conn->insert_id;
+            $stHist->close();
+        }
+    } else {
+        $stHist = $conn->prepare("INSERT INTO payment_history (registration_id, amount_paid, payment_mode, utr_no, payment_date) VALUES (?, ?, ?, ?, NOW())");
+        if ($stHist) {
+            $stHist->bind_param("isss", $athlete_id, $amount_paid_str, $payment_mode_label, $utr_last4);
+            $stHist->execute();
+            $payment_id = (int)$conn->insert_id;
+            $stHist->close();
+        }
+    }
+
     registration_auto_allocate_to_referred_department_after_payment($conn, $athlete_id);
 
     $invoice_for_tax_modal = [
         'registration_id' => $athlete_id,
+        'payment_id' => $payment_id,
         'full_name' => '',
         'category' => '',
         'address' => '',
@@ -208,6 +235,7 @@ try {
         'payment_mode' => $payment_mode_label,
         'gst_exempt' => empty($computed['preview']['include_gst']),
         'remarks' => $remarks,
+        'payment_date' => $payment_date_db ?: date('Y-m-d H:i:s'),
     ];
     $stMeta = $conn->prepare("SELECT full_name, category, COALESCE(address,'') AS address, COALESCE(city,'') AS city, COALESCE(state,'') AS state, COALESCE(postal_code,'') AS postal_code FROM registrations WHERE id = ? LIMIT 1");
     if ($stMeta) {

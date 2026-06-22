@@ -51,6 +51,15 @@ $stmt->bind_param("si", $amount, $registration_id);
 $done = $stmt->execute() && $conn->affected_rows > 0;
 $stmt->close();
 
+if ($done) {
+    $stmt_hist = $conn->prepare("INSERT INTO payment_history (registration_id, amount_paid, payment_mode, utr_no, payment_date) VALUES (?, ?, 'Dummy (testing)', '', NOW())");
+    if ($stmt_hist) {
+        $stmt_hist->bind_param("is", $registration_id, $amount);
+        $stmt_hist->execute();
+        $stmt_hist->close();
+    }
+}
+
 if (!$done) {
     $conn->close();
     echo json_encode(['ok' => false, 'message' => 'Registration not found or update failed']);

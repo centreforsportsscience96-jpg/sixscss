@@ -298,6 +298,10 @@ $conn->close();
 
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                     <div>
+                        <label for="module_payment_date" class="block text-sm font-semibold mb-2">Payment Date</label>
+                        <input type="date" id="module_payment_date" name="payment_date" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-[#0a192f] focus:border-blue-400 focus:ring-1 focus:ring-blue-400 outline-none transition" value="<?php echo date('Y-m-d'); ?>" required>
+                    </div>
+                    <div>
                         <label for="module_payment_mode" class="block text-sm font-semibold mb-2">Mode of payment</label>
                         <select id="module_payment_mode" name="payment_mode" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2">
                             <option value="Cash">Cash</option>
@@ -428,6 +432,10 @@ $conn->close();
 
                 <!-- Payment Details (Reusing common fields) -->
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label for="custom_payment_date" class="block text-sm font-semibold mb-2">Payment Date</label>
+                        <input type="date" id="custom_payment_date" name="payment_date" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm text-[#0a192f] focus:border-blue-400 focus:ring-1 focus:ring-blue-400 outline-none transition" value="<?php echo date('Y-m-d'); ?>" required>
+                    </div>
                     <div>
                         <label class="block text-sm font-semibold mb-2">Mode of payment</label>
                         <select id="custom_payment_mode" name="payment_mode" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm">

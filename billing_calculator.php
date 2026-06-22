@@ -255,6 +255,33 @@ function ensure_billing_schema(mysqli $conn)
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         INDEX idx_invoice_id (invoice_id)
     )");
+
+    $conn->query("CREATE TABLE IF NOT EXISTS payment_history (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        registration_id INT NOT NULL,
+        amount_paid DECIMAL(10,2) NOT NULL,
+        payment_mode VARCHAR(50) NOT NULL,
+        utr_no VARCHAR(100) NULL,
+        payment_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        invoice_id VARCHAR(40) NULL,
+        is_invoice_generated TINYINT(1) NOT NULL DEFAULT 0,
+        is_mail_sent TINYINT(1) NOT NULL DEFAULT 0,
+        mailed_at DATETIME NULL,
+        INDEX idx_registration (registration_id),
+        INDEX idx_invoice_id (invoice_id)
+    )");
+
+    // Run migration if any legacy registrations with amount_paid exist and are not in payment_history
+    $migration_q = "
+        INSERT INTO payment_history (registration_id, amount_paid, payment_mode, utr_no, payment_date, invoice_id, is_invoice_generated, is_mail_sent, mailed_at)
+        SELECT r.id, COALESCE(CAST(NULLIF(NULLIF(TRIM(COALESCE(r.amount_paid,'')),''),'N/A') AS DECIMAL(10,2)), 0.00), COALESCE(r.payment_mode, 'Cash'), COALESCE(r.utr_no, ''), r.reg_date,
+               c.invoice_id, COALESCE(c.is_invoice_generated, 0), COALESCE(c.is_mail_sent, 0), c.mailed_at
+        FROM registrations r
+        LEFT JOIN completed_bill_invoice_status c ON c.registration_id = r.id
+        LEFT JOIN payment_history p ON p.registration_id = r.id
+        WHERE TRIM(COALESCE(r.amount_paid,'')) != '' AND TRIM(COALESCE(r.amount_paid,'')) != 'N/A' AND p.id IS NULL
+    ";
+    $conn->query($migration_q);
     $tpl_count = $conn->query("SELECT COUNT(*) AS c FROM invoice_templates");
     $tpl_needs_seed = true;
     if ($tpl_count && ($tpl_row = $tpl_count->fetch_assoc())) {
@@ -840,9 +867,15 @@ function insert_invoice(mysqli $conn, array $payload)
     $status = (string) ($payload['status'] ?? 'Generated');
     $notes = (string) ($payload['notes'] ?? '');
 
-    $st = $conn->prepare("INSERT INTO invoices (invoice_id, athlete_id, billed_to, total_amount, gst_rate, cgst_amount, sgst_amount, installment_plan, number_of_installments, status, notes)
-                          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-    $st->bind_param("sisddddiiss", $invoice_id, $athlete_id, $billed_to, $total_amount, $gst_rate, $cgst_amount, $sgst_amount, $installment_plan, $number_of_installments, $status, $notes);
+    if (!empty($payload['created_at'])) {
+        $st = $conn->prepare("INSERT INTO invoices (invoice_id, athlete_id, billed_to, total_amount, gst_rate, cgst_amount, sgst_amount, installment_plan, number_of_installments, status, notes, created_at)
+                              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        $st->bind_param("sisddddiisss", $invoice_id, $athlete_id, $billed_to, $total_amount, $gst_rate, $cgst_amount, $sgst_amount, $installment_plan, $number_of_installments, $status, $notes, $payload['created_at']);
+    } else {
+        $st = $conn->prepare("INSERT INTO invoices (invoice_id, athlete_id, billed_to, total_amount, gst_rate, cgst_amount, sgst_amount, installment_plan, number_of_installments, status, notes)
+                              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        $st->bind_param("sisddddiiss", $invoice_id, $athlete_id, $billed_to, $total_amount, $gst_rate, $cgst_amount, $sgst_amount, $installment_plan, $number_of_installments, $status, $notes);
+    }
     $ok = $st->execute();
     $pk = $ok ? (int) $conn->insert_id : 0;
     $st->close();
@@ -1252,6 +1285,10 @@ function create_invoice_for_completed_bill(
             ['description' => $description !== '' ? $description : 'Physiotherapy / Strength & Conditioning Sessions', 'amount' => $amount],
         ],
     ];
+
+    if (!empty($tax_info['created_at'])) {
+        $payload['created_at'] = $tax_info['created_at'];
+    }
 
     $inv = insert_invoice($conn, $payload);
     return $inv;

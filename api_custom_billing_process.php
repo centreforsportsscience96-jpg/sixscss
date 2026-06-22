@@ -29,6 +29,8 @@ try {
     $athlete_id = (int)($_POST['athlete_id'] ?? 0);
     if ($athlete_id <= 0) throw new Exception("Invalid athlete ID.");
 
+    $payment_date = trim((string)($_POST['payment_date'] ?? ''));
+
     $ath = fetch_athlete_row($conn, $athlete_id);
     if (!$ath) throw new Exception("Athlete not found.");
 
@@ -120,12 +122,38 @@ try {
         $invoice_payload['lines'][] = ['description' => 'Discount Applied', 'amount' => -$discount];
     }
 
+    $payment_date_db = null;
+    if ($payment_date !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $payment_date)) {
+        $payment_date_db = $payment_date . ' ' . date('H:i:s');
+        $invoice_payload['created_at'] = $payment_date_db;
+    }
+
     $inv = insert_invoice($conn, $invoice_payload);
     upsert_completed_invoice_status($conn, $athlete_id, (string)$inv['invoice_id']);
+
+    $payment_id = 0;
+    if ($payment_date_db !== null) {
+        $stHist = $conn->prepare("INSERT INTO payment_history (registration_id, amount_paid, payment_mode, utr_no, payment_date, invoice_id, is_invoice_generated) VALUES (?, ?, ?, ?, ?, ?, 1)");
+        if ($stHist) {
+            $stHist->bind_param("isssss", $athlete_id, $amount_paid_str, $payment_mode_label, $utr_last4, $payment_date_db, $inv['invoice_id']);
+            $stHist->execute();
+            $payment_id = (int)$conn->insert_id;
+            $stHist->close();
+        }
+    } else {
+        $stHist = $conn->prepare("INSERT INTO payment_history (registration_id, amount_paid, payment_mode, utr_no, payment_date, invoice_id, is_invoice_generated) VALUES (?, ?, ?, ?, NOW(), ?, 1)");
+        if ($stHist) {
+            $stHist->bind_param("issss", $athlete_id, $amount_paid_str, $payment_mode_label, $utr_last4, $inv['invoice_id']);
+            $stHist->execute();
+            $payment_id = (int)$conn->insert_id;
+            $stHist->close();
+        }
+    }
 
     // Prepare response for tax modal
     $invoice_for_tax_modal = [
         'registration_id' => $athlete_id,
+        'payment_id' => $payment_id,
         'full_name' => '',
         'category' => '',
         'address' => '',
@@ -136,6 +164,7 @@ try {
         'payment_mode' => $payment_mode_label,
         'gst_exempt' => !$apply_gst,
         'remarks' => $remarks,
+        'payment_date' => $payment_date_db ?: date('Y-m-d H:i:s'),
         'description' => implode(' / ', array_map(function($l) { return $l['description']; }, $lines)),
     ];
 

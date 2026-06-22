@@ -31,16 +31,51 @@ try {
     if ($athlete_id <= 0) throw new Exception('Invalid athlete id.');
     if ($amount < 0) throw new Exception('Amount cannot be negative.');
 
+    $payment_id = (int)($_POST['payment_id'] ?? 0);
+
     $conn = billing_db_connect();
     ensure_billing_schema($conn);
-    $chk = $conn->prepare("SELECT 1 FROM completed_bill_invoice_status WHERE registration_id = ? AND is_invoice_generated = 1 LIMIT 1");
-    if ($chk) {
-        $chk->bind_param("i", $athlete_id);
-        $chk->execute();
-        $cr = $chk->get_result();
-        $already = $cr && $cr->num_rows > 0;
-        $chk->close();
-        if ($already) throw new Exception('Invoice already generated for this completed bill.');
+
+    if ($payment_id > 0) {
+        $chk = $conn->prepare("SELECT is_invoice_generated, registration_id FROM payment_history WHERE id = ? LIMIT 1");
+        if ($chk) {
+            $chk->bind_param("i", $payment_id);
+            $chk->execute();
+            $cr = $chk->get_result()->fetch_assoc();
+            $chk->close();
+            if ($cr) {
+                if ((int)$cr['is_invoice_generated'] === 1) {
+                    throw new Exception('Invoice already generated for this payment.');
+                }
+                $athlete_id = (int)$cr['registration_id'];
+            }
+        }
+    } else {
+        // Fallback: search for the latest payment for this athlete that doesn't have an invoice generated
+        $chk = $conn->prepare("SELECT id FROM payment_history WHERE registration_id = ? AND is_invoice_generated = 0 ORDER BY payment_date DESC, id DESC LIMIT 1");
+        if ($chk) {
+            $chk->bind_param("i", $athlete_id);
+            $chk->execute();
+            $res = $chk->get_result()->fetch_assoc();
+            $chk->close();
+            if ($res) {
+                $payment_id = (int)$res['id'];
+            }
+        }
+    }
+
+    // Secondary fallback for legacy compatibility
+    if ($payment_id <= 0 && $athlete_id > 0) {
+        $chk = $conn->prepare("SELECT 1 FROM payment_history WHERE registration_id = ? AND is_invoice_generated = 1 LIMIT 1");
+        if ($chk) {
+            $chk->bind_param("i", $athlete_id);
+            $chk->execute();
+            $already = $chk->get_result()->num_rows > 0;
+            $chk->close();
+            if ($already) {
+                throw new Exception('Invoice already generated for this completed bill.');
+            }
+        }
     }
     $conn->begin_transaction();
     $effective_amount = round($qty * $rate, 2);
@@ -51,6 +86,9 @@ try {
         'cgst_amount' => (float)($_POST['cgst_amount'] ?? 0.00),
         'sgst_amount' => (float)($_POST['sgst_amount'] ?? 0.00),
     ];
+    if ($invoice_date !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $invoice_date)) {
+        $tax_info['created_at'] = $invoice_date . ' ' . date('H:i:s');
+    }
     $inv = create_invoice_for_completed_bill($conn, $athlete_id, $effective_amount, $payment_mode, $reference, $tax_info, $description);
     $notes_bits = [];
     if ($display_invoice_no !== '') $notes_bits[] = 'Display Invoice No: ' . $display_invoice_no;
@@ -66,6 +104,14 @@ try {
             $stn->bind_param("ss", $n, $inv['invoice_id']);
             $stn->execute();
             $stn->close();
+        }
+    }
+    if ($payment_id > 0) {
+        $upd = $conn->prepare("UPDATE payment_history SET invoice_id = ?, is_invoice_generated = 1 WHERE id = ?");
+        if ($upd) {
+            $upd->bind_param("si", $inv['invoice_id'], $payment_id);
+            $upd->execute();
+            $upd->close();
         }
     }
     upsert_completed_invoice_status($conn, $athlete_id, (string)$inv['invoice_id']);

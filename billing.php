@@ -90,16 +90,16 @@ if ($r && $row = $r->fetch_assoc()) $visitor_revenue = (float)($row['total'] ?? 
 
 // Completed bills: has amount_paid set
 $completed_bills_all = [];
-$q_completed = $conn->query("SELECT r.id, r.full_name, r.category, r.amount_paid, r.payment_mode, r.reg_date, r.phone,
+$q_completed = $conn->query("SELECT r.id, r.full_name, r.category, p.amount_paid, p.payment_mode, p.payment_date AS reg_date, r.phone,
                                     COALESCE(r.address, '') AS address, COALESCE(r.city, '') AS city, COALESCE(r.state, '') AS state, COALESCE(r.postal_code, '') AS postal_code,
-                                    COALESCE(c.invoice_id, '') AS generated_invoice_id,
-                                    COALESCE(c.is_invoice_generated, 0) AS is_invoice_generated,
-                                    COALESCE(c.is_mail_sent, 0) AS is_mail_sent
-                             FROM registrations r
-                             LEFT JOIN completed_bill_invoice_status c ON c.registration_id = r.id
-                             WHERE TRIM(COALESCE(r.amount_paid,'')) != ''
-                               AND (r.project_id IS NULL OR r.project_id = 0)
-                             ORDER BY r.reg_date DESC");
+                                    COALESCE(p.invoice_id, '') AS generated_invoice_id,
+                                    COALESCE(p.is_invoice_generated, 0) AS is_invoice_generated,
+                                    COALESCE(p.is_mail_sent, 0) AS is_mail_sent,
+                                    p.id AS payment_id
+                             FROM payment_history p
+                             INNER JOIN registrations r ON r.id = p.registration_id
+                             WHERE (r.project_id IS NULL OR r.project_id = 0)
+                             ORDER BY p.payment_date DESC, p.id DESC");
 if ($q_completed) {
     while ($row = $q_completed->fetch_assoc()) $completed_bills_all[] = $row;
 }
@@ -501,8 +501,9 @@ function fmtMoney($n) {
                                     $is_generated = (int)($b['is_invoice_generated'] ?? 0) === 1;
                                     $is_mail_sent = (int)($b['is_mail_sent'] ?? 0) === 1;
                                     $invoice_id = (string)($b['generated_invoice_id'] ?? '');
+                                    $pid = (int)($b['payment_id'] ?? 0);
                                     if (!$is_generated) {
-                                        echo "<td class='py-3'><button type='button' class='billing-invoice-btn px-3 py-1.5 bg-amber-600 hover:bg-amber-500 text-white text-sm rounded-lg border border-amber-600 transition' data-reg-id='" . $rid . "' data-name=\"" . htmlspecialchars($b['full_name'] ?? '', ENT_QUOTES) . "\" data-amount=\"" . htmlspecialchars($amount_raw, ENT_QUOTES) . "\" data-payment-mode=\"" . htmlspecialchars($mode, ENT_QUOTES) . "\" data-category=\"" . htmlspecialchars($cat, ENT_QUOTES) . "\" data-address=\"" . htmlspecialchars($b['address'] ?? '', ENT_QUOTES) . "\" data-city=\"" . htmlspecialchars($b['city'] ?? '', ENT_QUOTES) . "\" data-state=\"" . htmlspecialchars($b['state'] ?? '', ENT_QUOTES) . "\" data-postal=\"" . htmlspecialchars($b['postal_code'] ?? '', ENT_QUOTES) . "\">Invoice</button></td>";
+                                        echo "<td class='py-3'><button type='button' class='billing-invoice-btn px-3 py-1.5 bg-amber-600 hover:bg-amber-500 text-white text-sm rounded-lg border border-amber-600 transition' data-reg-id='" . $rid . "' data-payment-id='" . $pid . "' data-name=\"" . htmlspecialchars($b['full_name'] ?? '', ENT_QUOTES) . "\" data-amount=\"" . htmlspecialchars($amount_raw, ENT_QUOTES) . "\" data-payment-mode=\"" . htmlspecialchars($mode, ENT_QUOTES) . "\" data-category=\"" . htmlspecialchars($cat, ENT_QUOTES) . "\" data-address=\"" . htmlspecialchars($b['address'] ?? '', ENT_QUOTES) . "\" data-city=\"" . htmlspecialchars($b['city'] ?? '', ENT_QUOTES) . "\" data-state=\"" . htmlspecialchars($b['state'] ?? '', ENT_QUOTES) . "\" data-postal=\"" . htmlspecialchars($b['postal_code'] ?? '', ENT_QUOTES) . "\" data-payment-date=\"" . htmlspecialchars($b['reg_date'] ?? '', ENT_QUOTES) . "\">Invoice</button></td>";
                                     } elseif ($is_mail_sent) {
                                         echo "<td class='py-3'><div class='flex flex-wrap items-center gap-2'><span class='inline-flex items-center px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-sm font-medium'>Mail Sent</span><a href='invoice_print.php?invoice_id=" . urlencode($invoice_id) . "' target='_blank' class='px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm rounded-lg border border-slate-300 transition font-medium'>View</a></div></td>";
                                     } else {
@@ -663,6 +664,10 @@ function fmtMoney($n) {
                         <div>
                             <label class="block text-sm font-medium text-slate-500 mb-1">Amount (Rs.)</label>
                             <input type="text" id="receiptAmount" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-[#0a192f]" placeholder="e.g. 500" required>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-slate-500 mb-1">Payment Date</label>
+                            <input type="date" id="receiptPaymentDate" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-[#0a192f]" value="<?php echo date('Y-m-d'); ?>" required>
                         </div>
                         <div>
                             <label class="block text-sm font-medium text-slate-500 mb-1">Payment mode</label>
@@ -949,11 +954,11 @@ function fmtMoney($n) {
             document.getElementById('receiptEditBtn').classList.add('hidden');
             receiptModal.classList.remove('hidden');
         }
-        function showReceiptView(amount, mode, refNo, fromName) {
+        function showReceiptView(amount, mode, refNo, fromName, customDate) {
             var receiptNo = 'BILL-APT' + Date.now() + (Math.random().toString(36).slice(2, 6)).toUpperCase();
-            var today = new Date().toISOString().slice(0, 10);
+            var dateVal = customDate || new Date().toISOString().slice(0, 10);
             document.getElementById('receiptNo').textContent = 'Receipt No: ' + receiptNo;
-            document.getElementById('receiptDate').textContent = 'Date: ' + today;
+            document.getElementById('receiptDate').textContent = 'Date: ' + dateVal;
             document.getElementById('receiptFrom').textContent = fromName || '';
             document.getElementById('receiptId').textContent = 'CSS' + (receiptRegId.value ? receiptRegId.value : '') + (today.replace(/-/g, '').slice(2));
             document.getElementById('receiptAmountDisplay').textContent = 'Rs. ' + parseFloat(amount).toFixed(2);
@@ -1158,6 +1163,7 @@ function fmtMoney($n) {
             var amountNum = parseFloat(amountRaw.replace(/,/g, ''));
             var mode = (receiptPaymentMode.value || '').trim() || 'Cash';
             var utr = (receiptUtr.value || '').trim();
+            var payDate = (document.getElementById('receiptPaymentDate').value || '').trim();
             if (!regId || amountRaw === '' || isNaN(amountNum) || amountNum < 0) {
                 alert('Please enter a valid amount (0 or greater).');
                 return;
@@ -1167,6 +1173,7 @@ function fmtMoney($n) {
             fd.append('amount_paid', String(amountNum));
             fd.append('payment_mode', mode);
             fd.append('utr_no', utr);
+            fd.append('payment_date', payDate);
             fetch('process_payment.php', { method: 'POST', body: fd, credentials: 'same-origin' })
                 .then(function(r) { return r.json(); })
                 .then(function(data) {
@@ -1179,7 +1186,7 @@ function fmtMoney($n) {
                                 history.replaceState({}, '', url.pathname + (q ? '?' + q : '') + url.hash);
                             }
                         } catch (e) {}
-                        showReceiptView(amountNum, mode, utr || null, receiptRegName.textContent.replace('Registration: ', ''));
+                        showReceiptView(amountNum, mode, utr || null, receiptRegName.textContent.replace('Registration: ', ''), payDate);
                     } else {
                         alert(data && data.message ? data.message : 'Payment could not be recorded.');
                     }
@@ -1239,6 +1246,7 @@ function fmtMoney($n) {
         var invPreviewContent = document.getElementById('taxInvoiceContent');
         var invGenerateBtn = document.getElementById('taxInvoiceGenerateBtn');
         var currentInvoiceRegId = 0;
+        var currentInvoicePaymentId = 0;
         var currentInvoiceTotal = 0;
         var currentInvoiceCategory = '';
         var currentInvoiceGstExempt = false;
@@ -1437,6 +1445,7 @@ function fmtMoney($n) {
         function populateTaxInvoiceModalFromPayload(p) {
             if (!p) return;
             currentInvoiceRegId = parseInt(String(p.registration_id || '0'), 10);
+            currentInvoicePaymentId = parseInt(String(p.payment_id || '0'), 10);
             currentInvoiceCategory = String(p.category || '').trim().toLowerCase();
             currentInvoiceGstExempt = !!p.gst_exempt;
             var amount = p.amount_paid != null ? String(p.amount_paid) : '';
@@ -1453,7 +1462,12 @@ function fmtMoney($n) {
             if (regPostal) fullAddr += (fullAddr ? ' - ' : '') + regPostal;
             invBilledAddr.value = fullAddr || 'Bangalore';
             invCity.value = regCity || 'Bangalore';
-            invDate.value = new Date().toISOString().slice(0, 10);
+            var pDate = p.payment_date ? String(p.payment_date).slice(0, 10) : '';
+            if (pDate && /^\d{4}-\d{2}-\d{2}$/.test(pDate)) {
+                invDate.value = pDate;
+            } else {
+                invDate.value = new Date().toISOString().slice(0, 10);
+            }
             invNo.value = 'BILL-APT' + Date.now();
             invRef.value = referenceNo;
             var allowedPm = ['Cash', 'Online payment', 'Card', 'UPI', 'Auto-Paid', 'Other'];
@@ -1514,6 +1528,7 @@ function fmtMoney($n) {
             billingReloadAfterTaxClose = false;
             populateTaxInvoiceModalFromPayload({
                 registration_id: btn.getAttribute('data-reg-id'),
+                payment_id: btn.getAttribute('data-payment-id'),
                 full_name: btn.getAttribute('data-name'),
                 category: btn.getAttribute('data-category'),
                 address: btn.getAttribute('data-address'),
@@ -1521,18 +1536,21 @@ function fmtMoney($n) {
                 state: btn.getAttribute('data-state'),
                 postal_code: btn.getAttribute('data-postal'),
                 amount_paid: btn.getAttribute('data-amount'),
-                payment_mode: btn.getAttribute('data-payment-mode') || 'Auto-Paid'
+                payment_mode: btn.getAttribute('data-payment-mode') || 'Auto-Paid',
+                payment_date: btn.getAttribute('data-payment-date')
             });
             invModal.classList.remove('hidden');
         }
 
         function handleSendMailBtnClick(btn) {
             var regId = btn.getAttribute('data-reg-id') || '';
-            if (!regId) return;
+            var invoiceId = btn.getAttribute('data-invoice-id') || '';
+            if (!regId && !invoiceId) return;
             btn.disabled = true;
             btn.textContent = 'Sending...';
             var fd = new FormData();
-            fd.set('registration_id', regId);
+            if (regId) fd.set('registration_id', regId);
+            if (invoiceId) fd.set('invoice_id', invoiceId);
             fetch('api_send_invoice_mail.php', { method: 'POST', credentials: 'same-origin', body: fd })
                 .then(function(r){ return r.json(); })
                 .then(function(data){
@@ -1570,6 +1588,7 @@ function fmtMoney($n) {
                 billingReloadAfterTaxClose = false;
                 var fd = new FormData();
                 fd.set('athlete_id', String(currentInvoiceRegId));
+                fd.set('payment_id', String(currentInvoicePaymentId));
                 fd.set('amount_paid', String((parseFloat(currentInvoiceTotal || 0) || 0).toFixed(2)));
                 fd.set('payment_mode', invPaymentMode.value || 'Auto-Paid');
                 fd.set('reference_no', invRef.value || '');
@@ -1686,6 +1705,7 @@ function fmtMoney($n) {
                 if (!isGenerated) {
                     actionsHtml = '<button type="button" class="billing-invoice-btn px-2 py-1 bg-amber-100 text-amber-700 text-xs rounded border border-amber-200 hover:bg-amber-200 font-bold" ' +
                                   'data-reg-id="' + r.id + '" ' +
+                                  'data-payment-id="' + r.payment_id + '" ' +
                                   'data-name="' + escHtml(r.full_name || '') + '" ' +
                                   'data-amount="' + amountRaw + '" ' +
                                   'data-payment-mode="' + escHtml(r.payment_mode || '') + '" ' +
@@ -1693,7 +1713,8 @@ function fmtMoney($n) {
                                   'data-address="' + escHtml(r.address || '') + '" ' +
                                   'data-city="' + escHtml(r.city || '') + '" ' +
                                   'data-state="' + escHtml(r.state || '') + '" ' +
-                                  'data-postal="' + escHtml(r.postal_code || '') + '"' +
+                                  'data-postal="' + escHtml(r.postal_code || '') + '" ' +
+                                  'data-payment-date="' + escHtml(r.reg_date || '') + '"' +
                                   '>Invoice</button>';
                 } else if (isMailSent) {
                     actionsHtml = '<div class="flex items-center justify-end gap-2"><span class="text-[10px] text-emerald-600 font-bold">SENT</span><a href="invoice_print.php?invoice_id=' + encodeURIComponent(invoiceId) + '" target="_blank" class="px-2 py-1 bg-slate-100 text-slate-700 text-xs rounded border border-slate-200 hover:bg-slate-200">View</a></div>';

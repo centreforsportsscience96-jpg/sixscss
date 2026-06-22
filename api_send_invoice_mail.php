@@ -223,7 +223,10 @@ function make_grid_pdf(string $title, array $info, array $items, array $company)
 
 try {
     $registration_id = (int)($_POST['registration_id'] ?? 0);
-    if ($registration_id <= 0) throw new Exception('Invalid registration id.');
+    $invoice_id_param = trim((string)($_POST['invoice_id'] ?? ''));
+    if ($registration_id <= 0 && $invoice_id_param === '') {
+        throw new Exception('Invalid registration or invoice id.');
+    }
 
     $conn = billing_db_connect();
     ensure_billing_schema($conn);
@@ -232,18 +235,31 @@ try {
     $col = $conn->query("SHOW COLUMNS FROM registrations LIKE 'email'");
     if ($col && $col->num_rows > 0) $has_email_col = true;
 
-    $st = $conn->prepare("SELECT c.invoice_id, c.is_mail_sent, r.full_name, r.category, r.amount_paid, r.payment_mode,
-                                 r.address, r.city, r.state, r.postal_code" . ($has_email_col ? ", r.email" : ", '' AS email") . "
-                          FROM completed_bill_invoice_status c
-                          INNER JOIN registrations r ON r.id = c.registration_id
-                          WHERE c.registration_id = ? LIMIT 1");
-    if (!$st) throw new Exception('No generated invoice found for this person.');
-    $st->bind_param("i", $registration_id);
+    if ($invoice_id_param !== '') {
+        $st = $conn->prepare("SELECT p.invoice_id, p.is_mail_sent, r.full_name, r.category, p.amount_paid, p.payment_mode,
+                                     r.address, r.city, r.state, r.postal_code" . ($has_email_col ? ", r.email" : ", '' AS email") . ", r.id AS registration_id
+                              FROM payment_history p
+                              INNER JOIN registrations r ON r.id = p.registration_id
+                              WHERE p.invoice_id = ? LIMIT 1");
+        $st->bind_param("s", $invoice_id_param);
+    } else {
+        $st = $conn->prepare("SELECT p.invoice_id, p.is_mail_sent, r.full_name, r.category, p.amount_paid, p.payment_mode,
+                                     r.address, r.city, r.state, r.postal_code" . ($has_email_col ? ", r.email" : ", '' AS email") . ", r.id AS registration_id
+                              FROM payment_history p
+                              INNER JOIN registrations r ON r.id = p.registration_id
+                              WHERE r.id = ? ORDER BY p.payment_date DESC LIMIT 1");
+        $st->bind_param("i", $registration_id);
+    }
+
+    if (!$st) throw new Exception('No generated invoice found.');
     $st->execute();
     $r = $st->get_result();
     $row = $r ? $r->fetch_assoc() : null;
     $st->close();
-    if (!$row) throw new Exception('No generated invoice found for this person.');
+    if (!$row) throw new Exception('No generated invoice found.');
+    if ($registration_id <= 0) {
+        $registration_id = (int)$row['registration_id'];
+    }
     $force = !empty($_POST['force']);
     if (!$force && (int)($row['is_mail_sent'] ?? 0) === 1) throw new Exception('Mail already sent.');
     $to = trim((string)($row['email'] ?? ''));
@@ -477,11 +493,26 @@ try {
     if (!$sent) throw new Exception('Could not send email. Please retry.');
 
     $now = date('Y-m-d H:i:s');
-    $us = $conn->prepare("UPDATE completed_bill_invoice_status SET is_mail_sent = 1, mailed_at = ? WHERE registration_id = ?");
-    if ($us) {
-        $us->bind_param("si", $now, $registration_id);
-        $us->execute();
-        $us->close();
+    if ($invoice_id_param !== '') {
+        $us = $conn->prepare("UPDATE payment_history SET is_mail_sent = 1, mailed_at = ? WHERE invoice_id = ?");
+        if ($us) {
+            $us->bind_param("ss", $now, $invoice_id_param);
+            $us->execute();
+            $us->close();
+        }
+    } else {
+        $us = $conn->prepare("UPDATE payment_history SET is_mail_sent = 1, mailed_at = ? WHERE registration_id = ?");
+        if ($us) {
+            $us->bind_param("si", $now, $registration_id);
+            $us->execute();
+            $us->close();
+        }
+    }
+    $us_legacy = $conn->prepare("UPDATE completed_bill_invoice_status SET is_mail_sent = 1, mailed_at = ? WHERE registration_id = ?");
+    if ($us_legacy) {
+        $us_legacy->bind_param("si", $now, $registration_id);
+        $us_legacy->execute();
+        $us_legacy->close();
     }
     $conn->close();
     echo json_encode(['ok' => true, 'message' => 'Invoice mail sent successfully.']);

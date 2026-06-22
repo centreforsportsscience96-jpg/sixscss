@@ -16,6 +16,7 @@ $registration_id = (int) ($_POST['registration_id'] ?? 0);
 $amount_paid = trim($_POST['amount_paid'] ?? '');
 $payment_mode = trim($_POST['payment_mode'] ?? '');
 $utr_no = trim($_POST['utr_no'] ?? '');
+$payment_date = trim($_POST['payment_date'] ?? '');
 
 if ($registration_id <= 0 || $amount_paid === '') {
     echo json_encode(['ok' => false, 'message' => 'Missing registration or amount']);
@@ -62,6 +63,29 @@ if (!$stmt) {
 $stmt->bind_param("sssi", $amount_paid, $payment_mode, $utr_no, $registration_id);
 $done = $stmt->execute() && $stmt->affected_rows >= 0;
 $stmt->close();
+
+if ($done) {
+    $payment_date_db = null;
+    if ($payment_date !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $payment_date)) {
+        $payment_date_db = $payment_date . ' ' . date('H:i:s');
+    }
+
+    if ($payment_date_db !== null) {
+        $stmt_hist = $conn->prepare("INSERT INTO payment_history (registration_id, amount_paid, payment_mode, utr_no, payment_date) VALUES (?, ?, ?, ?, ?)");
+        if ($stmt_hist) {
+            $stmt_hist->bind_param("issss", $registration_id, $amount_paid, $payment_mode, $utr_no, $payment_date_db);
+            $stmt_hist->execute();
+            $stmt_hist->close();
+        }
+    } else {
+        $stmt_hist = $conn->prepare("INSERT INTO payment_history (registration_id, amount_paid, payment_mode, utr_no, payment_date) VALUES (?, ?, ?, ?, NOW())");
+        if ($stmt_hist) {
+            $stmt_hist->bind_param("isss", $registration_id, $amount_paid, $payment_mode, $utr_no);
+            $stmt_hist->execute();
+            $stmt_hist->close();
+        }
+    }
+}
 
 if (!$done) {
     $conn->close();
