@@ -81,14 +81,63 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_hod'])) {
             $role = 'Specialist';
             $check->bind_param("ss", $hod_username, $role);
             $check->execute();
-            if ($check->get_result()->num_rows > 0) {
-                $error_msg = 'This username is already used for a Specialist.';
+            $res = $check->get_result();
+            if ($res->num_rows > 0) {
+                // Username already exists as a Specialist. Promote/assign them as HOD of this department.
+                $user_row = $res->fetch_assoc();
+                $existing_uid = (int)$user_row['id'];
+                
+                $hash = password_hash($hod_password, PASSWORD_DEFAULT);
+                $upd = $conn->prepare("UPDATE users SET password_hash = ?, department_id = ?, is_hod = 1 WHERE id = ?");
+                $upd->bind_param("sii", $hash, $dept_id, $existing_uid);
+                if ($upd->execute()) {
+                    $success_msg = "Specialist \"$hod_username\" has been assigned/promoted as HOD for this department.";
+                    
+                    // Sync user_department_mapping if the table exists
+                    $map_tbl_check = $conn->query("SHOW TABLES LIKE 'user_department_mapping'");
+                    if ($map_tbl_check && $map_tbl_check->num_rows > 0) {
+                        // Mark HOD as 0 for other departments of this user
+                        $conn->query("UPDATE user_department_mapping SET is_hod = 0 WHERE user_id = $existing_uid");
+                        
+                        // Check if mapping for this department already exists
+                        $chk_map = $conn->prepare("SELECT id FROM user_department_mapping WHERE user_id = ? AND department_id = ?");
+                        $chk_map->bind_param("ii", $existing_uid, $dept_id);
+                        $chk_map->execute();
+                        $res_map = $chk_map->get_result();
+                        if ($res_map->num_rows > 0) {
+                            $upd_map = $conn->prepare("UPDATE user_department_mapping SET is_hod = 1, is_primary = 1 WHERE user_id = ? AND department_id = ?");
+                            $upd_map->bind_param("ii", $existing_uid, $dept_id);
+                            $upd_map->execute();
+                            $upd_map->close();
+                        } else {
+                            $ins_map = $conn->prepare("INSERT INTO user_department_mapping (user_id, department_id, is_primary, is_hod) VALUES (?, ?, 1, 1)");
+                            $ins_map->bind_param("ii", $existing_uid, $dept_id);
+                            $ins_map->execute();
+                            $ins_map->close();
+                        }
+                        $chk_map->close();
+                    }
+                } else {
+                    $error_msg = 'Could not update Specialist to HOD.';
+                }
+                $upd->close();
             } else {
+                // New HOD user
                 $hash = password_hash($hod_password, PASSWORD_DEFAULT);
                 $ins = $conn->prepare("INSERT INTO users (username, password_hash, role, department_id, is_hod) VALUES (?, ?, 'Specialist', ?, 1)");
                 $ins->bind_param("ssi", $hod_username, $hash, $dept_id);
                 if ($ins->execute()) {
+                    $new_uid = (int)$conn->insert_id;
                     $success_msg = "HOD \"$hod_username\" created. They can log in as Specialist.";
+                    
+                    // Create user_department_mapping entry if table exists
+                    $map_tbl_check = $conn->query("SHOW TABLES LIKE 'user_department_mapping'");
+                    if ($map_tbl_check && $map_tbl_check->num_rows > 0) {
+                        $ins_map = $conn->prepare("INSERT INTO user_department_mapping (user_id, department_id, is_primary, is_hod) VALUES (?, ?, 1, 1)");
+                        $ins_map->bind_param("ii", $new_uid, $dept_id);
+                        $ins_map->execute();
+                        $ins_map->close();
+                    }
                 } else {
                     $error_msg = 'Could not create HOD.';
                 }
@@ -118,7 +167,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_specialist'])) {
             $ins = $conn->prepare("INSERT INTO users (username, password_hash, role, department_id, is_hod) VALUES (?, ?, 'Specialist', ?, 0)");
             $ins->bind_param("ssi", $spec_username, $hash, $dept_id);
             if ($ins->execute()) {
+                $new_uid = (int)$conn->insert_id;
                 $success_msg = "Specialist \"$spec_username\" created. They can log in as Specialist.";
+                
+                // Create user_department_mapping entry if table exists
+                $map_tbl_check = $conn->query("SHOW TABLES LIKE 'user_department_mapping'");
+                if ($map_tbl_check && $map_tbl_check->num_rows > 0) {
+                    $ins_map = $conn->prepare("INSERT INTO user_department_mapping (user_id, department_id, is_primary, is_hod) VALUES (?, ?, 1, 0)");
+                    $ins_map->bind_param("ii", $new_uid, $dept_id);
+                    $ins_map->execute();
+                    $ins_map->close();
+                }
             } else {
                 $error_msg = 'Could not create Specialist.';
             }
@@ -132,10 +191,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_specialist'])) {
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_dept_user_id'])) {
     $uid = (int)$_POST['delete_dept_user_id'];
     if ($uid > 0) {
+        $get_dept = $conn->prepare("SELECT department_id FROM users WHERE id = ?");
+        $get_dept->bind_param("i", $uid);
+        $get_dept->execute();
+        $res_dept = $get_dept->get_result()->fetch_assoc();
+        $curr_dept_id = $res_dept ? (int)$res_dept['department_id'] : 0;
+        $get_dept->close();
+
         $stmt = $conn->prepare("UPDATE users SET department_id = NULL, is_hod = 0 WHERE id = ?");
         $stmt->bind_param("i", $uid);
         if ($stmt->execute()) {
             $success_msg = 'User removed from department.';
+            // Clean up user_department_mapping
+            if ($curr_dept_id > 0) {
+                $map_tbl_check = $conn->query("SHOW TABLES LIKE 'user_department_mapping'");
+                if ($map_tbl_check && $map_tbl_check->num_rows > 0) {
+                    $conn->query("DELETE FROM user_department_mapping WHERE user_id = $uid AND department_id = $curr_dept_id");
+                }
+            }
         } else {
             $error_msg = 'Failed to remove user.';
         }
@@ -155,6 +228,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_department']))
             } else {
                 $conn->query("UPDATE users SET department_id = NULL, is_hod = 0 WHERE department_id = $dept_id");
                 $conn->query("DELETE FROM departments WHERE id = $dept_id");
+                
+                // Clean up user_department_mapping
+                $map_tbl_check = $conn->query("SHOW TABLES LIKE 'user_department_mapping'");
+                if ($map_tbl_check && $map_tbl_check->num_rows > 0) {
+                    $conn->query("DELETE FROM user_department_mapping WHERE department_id = $dept_id");
+                }
+                
                 $success_msg = 'Department removed.';
             }
         }

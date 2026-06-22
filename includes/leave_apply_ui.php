@@ -521,16 +521,21 @@ $unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without
         <div class="fixed inset-0 bg-black/60" id="unscheduledLeaveModalBackdrop"></div>
         <div class="relative <?php echo $modal_bg; ?> border rounded-2xl shadow-xl max-w-lg w-full max-h-[90vh] overflow-y-auto">
             <div class="p-6">
-                <h2 class="text-xl font-black border-b pb-4 mb-5 <?php echo $modal_title; ?>">Unscheduled Leave</h2>
+                <h2 class="text-xl font-black border-b pb-4 mb-5 <?php echo $modal_title; ?>">Unscheduled Leave (Unpaid Leave)</h2>
                 <p class="text-xs <?php echo $modal_desc; ?> mb-6 leading-relaxed"><?php echo htmlspecialchars($unscheduled_note); ?> Submit a request for record-keeping.</p>
                 <form id="unscheduledLeaveForm">
                     <input type="hidden" name="leave_type" value="UPL">
                     <input type="hidden" name="application_mode" value="unscheduled">
                     <div class="space-y-4">
-                        <div>
-                            <label for="uplDate" class="<?php echo $label_class; ?>">Date <span class="text-red-400">*</span></label>
-                            <input type="date" id="uplDate" name="start_date" required class="<?php echo $input_class; ?>">
-                            <input type="hidden" id="uplEndDate" name="end_date">
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label for="uplDate" class="<?php echo $label_class; ?>">From date <span class="text-red-400">*</span></label>
+                                <input type="date" id="uplDate" name="start_date" required class="<?php echo $input_class; ?>">
+                            </div>
+                            <div>
+                                <label for="uplEndDate" class="<?php echo $label_class; ?>">To date <span class="text-red-400">*</span></label>
+                                <input type="date" id="uplEndDate" name="end_date" required class="<?php echo $input_class; ?>">
+                            </div>
                         </div>
                         <div>
                             <label for="uplRequestLeaveFrom" class="<?php echo $label_class; ?>">Request leave from <span class="text-red-400">*</span></label>
@@ -556,7 +561,7 @@ $unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without
                         </div>
                     </div>
                     <div class="flex flex-wrap gap-3 mt-7 pt-5 <?php echo $border_class; ?> border-t">
-                        <button type="submit" class="px-6 py-3 font-black text-[0.65rem] uppercase tracking-widest rounded-xl transition <?php echo $btn_primary; ?>">Apply for Unscheduled Leave</button>
+                        <button type="submit" class="px-6 py-3 font-black text-[0.65rem] uppercase tracking-widest rounded-xl transition <?php echo $btn_primary; ?>">Apply for Unscheduled Leave (Unpaid Leave)</button>
                         <button type="button" id="unscheduledLeaveModalClose" class="px-6 py-3 font-black text-[0.65rem] uppercase tracking-widest rounded-xl transition <?php echo $btn_cancel; ?>">Cancel</button>
                     </div>
                 </form>
@@ -785,7 +790,16 @@ $unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without
             medicalCertificate.value = '';
         }
     });
-    if (uplDate) uplDate.addEventListener('change', function(){ if (uplEndDate) uplEndDate.value = uplDate.value || ''; });
+    if (uplDate) {
+        uplDate.addEventListener('change', function() {
+            if (uplEndDate) {
+                uplEndDate.min = uplDate.value || '';
+                if (!uplEndDate.value || uplEndDate.value < uplDate.value) {
+                    uplEndDate.value = uplDate.value || '';
+                }
+            }
+        });
+    }
 
     document.getElementById('btnApplyLeave') && document.getElementById('btnApplyLeave').addEventListener('click', openApplyModal);
     document.getElementById('btnUnscheduledLeave') && document.getElementById('btnUnscheduledLeave').addEventListener('click', openUnscheduledModal);
@@ -819,9 +833,8 @@ $unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without
                 fd.set('leave_type', 'UPL');
                 fd.delete('sl_sub_type');
             }
-            var unscheduledDate = document.getElementById('uplDate') ? document.getElementById('uplDate').value : '';
             fd.set('start_date', (formId === 'leaveApplyForm' ? document.getElementById('leaveStartDate') : document.getElementById('uplDate')).value);
-            fd.set('end_date', formId === 'leaveApplyForm' ? document.getElementById('leaveEndDate').value : unscheduledDate);
+            fd.set('end_date', (formId === 'leaveApplyForm' ? document.getElementById('leaveEndDate') : document.getElementById('uplEndDate')).value);
             fd.set('reason', (formId === 'leaveApplyForm' ? document.getElementById('leaveReason') : document.getElementById('uplReason')).value);
             if (formId === 'leaveApplyForm') {
                 var cert = document.getElementById('medicalCertificate');
