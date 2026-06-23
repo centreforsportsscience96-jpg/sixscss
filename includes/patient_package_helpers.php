@@ -112,6 +112,50 @@ function patient_package_catalog_session_totals(string $packageLabel, ?mysqli $c
 }
 
 /**
+ * Proportions/scales catalog totals to match a target total session count.
+ * E.g. if catalog says 1 S&C, and target total is 24, all 24 are assigned to S&C.
+ * If catalog is multi-department (e.g. 4 Physio, 16 S&C, 8 Psych), it scales them.
+ */
+function patient_package_scale_catalog_to_total(array $catalog_totals, int $target_total): array
+{
+    if ($target_total <= 0) {
+        return $catalog_totals;
+    }
+
+    $p = max(0, (int)($catalog_totals['physio'] ?? 0));
+    $s = max(0, (int)($catalog_totals['snc'] ?? 0));
+    $y = max(0, (int)($catalog_totals['psych'] ?? 0));
+
+    $sum = $p + $s + $y;
+    if ($sum <= 0) {
+        // Fallback: assign all sessions to S&C by default
+        return ['physio' => 0, 'snc' => $target_total, 'psych' => 0];
+    }
+
+    $non_zero_count = 0;
+    if ($p > 0) $non_zero_count++;
+    if ($s > 0) $non_zero_count++;
+    if ($y > 0) $non_zero_count++;
+
+    if ($non_zero_count === 1) {
+        if ($p > 0) return ['physio' => $target_total, 'snc' => 0, 'psych' => 0];
+        if ($s > 0) return ['physio' => 0, 'snc' => $target_total, 'psych' => 0];
+        if ($y > 0) return ['physio' => 0, 'snc' => 0, 'psych' => $target_total];
+    }
+
+    // Proportional scaling for multi-department package
+    $p_scaled = (int)round(($p / $sum) * $target_total);
+    $s_scaled = (int)round(($s / $sum) * $target_total);
+    $y_scaled = max(0, $target_total - $p_scaled - $s_scaled);
+
+    return [
+        'physio' => $p_scaled,
+        'snc' => $s_scaled,
+        'psych' => $y_scaled
+    ];
+}
+
+/**
  * Formats a session totals array into a human-readable breakdown string.
  * e.g. "16 S&C, 4 Physio, 8 Psychology"
  */
@@ -354,6 +398,52 @@ function patient_package_count_total_active_allocations(mysqli $conn, int $regis
 }
 
 /**
+ * Counts all non-cancelled, non-counselling session allocations for a registration
+ * belonging to a specific department type ('physio', 'snc', or 'psych').
+ */
+function patient_package_count_dept_active_allocations(mysqli $conn, int $registrationId, string $deptType, ?string $packageStartedAtMysql): int
+{
+    $tbl = $conn->query("SHOW TABLES LIKE 'session_allocations'");
+    if (!$tbl || $tbl->num_rows === 0) return 0;
+    
+    $deptType = strtolower(trim($deptType));
+    
+    $sql = "SELECT sa.id, d.name AS dept_name, s.department AS staff_dept
+            FROM session_allocations sa
+            LEFT JOIN departments d ON d.id = sa.department_id
+            LEFT JOIN staff s ON s.staff_id = sa.staff_id
+            WHERE sa.registration_id = ? 
+            AND LOWER(COALESCE(sa.status,'')) != 'cancelled'
+            AND LOWER(TRIM(COALESCE(sa.session_type,''))) != 'counselling'";
+    
+    $hasStart = $packageStartedAtMysql !== null && trim($packageStartedAtMysql) !== '';
+    if ($hasStart) {
+        $sql .= " AND (sa.scheduled_date >= DATE(?) OR sa.status = 'Completed')";
+        $st = $conn->prepare($sql);
+        $st->bind_param("is", $registrationId, $packageStartedAtMysql);
+    } else {
+        $st = $conn->prepare($sql);
+        $st->bind_param("i", $registrationId);
+    }
+    
+    if (!$st->execute()) { $st->close(); return 0; }
+    $res = $st->get_result();
+    $count = 0;
+    while ($row = $res->fetch_assoc()) {
+        $name = strtolower(trim($row['dept_name'] ?? $row['staff_dept'] ?? ''));
+        if ($deptType === 'physio' && strpos($name, 'physio') !== false) {
+            $count++;
+        } elseif ($deptType === 'snc' && (strpos($name, 'strength') !== false || strpos($name, 'conditioning') !== false || strpos($name, 's and c') !== false || strpos($name, 's&c') !== false)) {
+            $count++;
+        } elseif ($deptType === 'psych' && strpos($name, 'psych') !== false) {
+            $count++;
+        }
+    }
+    $st->close();
+    return $count;
+}
+
+/**
  * Sum *_used columns across all patient_packages rows for a registration (any status).
  *
  * @return array{physio:int,snc:int,psych:int}
@@ -504,19 +594,15 @@ function patient_package_planned_totals_from_registration(mysqli $conn, int $reg
                 $rup = $stUp->get_result();
                 if ($rup && ($wup = $rup->fetch_assoc())) {
                     $up_name = (string)($wup['name'] ?? '');
-                    $pArr = patient_package_catalog_session_totals($up_name, $conn);
-                    if (($pArr['physio'] + $pArr['snc'] + $pArr['psych']) > 0) {
-                        $out['physio'] = $pArr['physio'];
-                        $out['snc'] = $pArr['snc'];
-                        $out['psych'] = $pArr['psych'];
-                    } else {
-                        // Default to extracting total sessions if catalog lookup failed
-                        $total = (int)($wup['total_sessions'] ?? 0);
-                        if ($total <= 0) {
-                            $total = patient_package_extract_sessions((string)($wup['duration_info'] ?? ''));
-                        }
-                        $out['snc'] = $total;
+                    $total = (int)($wup['total_sessions'] ?? 0);
+                    if ($total <= 0) {
+                        $total = patient_package_extract_sessions((string)($wup['duration_info'] ?? ''));
                     }
+                    $pArr = patient_package_catalog_session_totals($up_name, $conn);
+                    $pArrScaled = patient_package_scale_catalog_to_total($pArr, $total);
+                    $out['physio'] = $pArrScaled['physio'];
+                    $out['snc'] = $pArrScaled['snc'];
+                    $out['psych'] = $pArrScaled['psych'];
                 }
                 $stUp->close();
             }
@@ -709,18 +795,12 @@ function patient_package_aggregate_active_buckets(mysqli $conn, int $registratio
                 $up_time = $wup['updated_at'] ?? '0000-00-00 00:00:00';
                 if ($rows === [] || ($earliest_created !== null && $up_time > $earliest_created)) {
                     // Update totals based on the active assignment if they are greater than what we found
-                    // Heuristic fallback for bucket assignments
                     $pArr = patient_package_catalog_session_totals($up_name, $conn);
-                    $sumCat = $pArr['physio'] + $pArr['snc'] + $pArr['psych'];
+                    $pArrScaled = patient_package_scale_catalog_to_total($pArr, $up_total);
                     
-                    if ($sumCat > 0) {
-                        $p_total = max($p_total, $pArr['physio']);
-                        $s_total = max($s_total, $pArr['snc']);
-                        $y_total = max($y_total, $pArr['psych']);
-                    } else {
-                        // All sessions to S&C by default if not specified
-                        $s_total = max($s_total, $up_total);
-                    }
+                    $p_total = max($p_total, $pArrScaled['physio']);
+                    $s_total = max($s_total, $pArrScaled['snc']);
+                    $y_total = max($y_total, $pArrScaled['psych']);
                     
                     // We can't easily know WHICH bucket the COMPLETED sessions belong to from user_packages
                     // So we only update the 'used' if the total 'used' across all buckets is less than up_used
@@ -930,25 +1010,20 @@ function patient_package_get_available_credits(mysqli $conn, int $registrationId
     $y_used = $agg['y_used'];
 
     $started_at = $agg['earliest_created'];
-    $dynamic_used_total = patient_package_count_total_active_allocations($conn, $registrationId, $started_at);
+    $dynamic_used_dept = patient_package_count_dept_active_allocations($conn, $registrationId, $deptType, $started_at);
 
     $res = ['total' => 0, 'used' => 0, 'remaining' => 0];
     if ($deptType === 'physio') {
         $res['total'] = $p_total;
-        $res['used'] = $p_used;
+        $res['used'] = max($p_used, $dynamic_used_dept);
     } elseif ($deptType === 'snc') {
         $res['total'] = $s_total;
-        $res['used'] = $s_used;
+        $res['used'] = max($s_used, $dynamic_used_dept);
     } elseif ($deptType === 'psych') {
         $res['total'] = $y_total;
-        $res['used'] = $y_used;
+        $res['used'] = max($y_used, $dynamic_used_dept);
     } else {
         return ['total' => 0, 'used' => 0, 'remaining' => 0];
-    }
-
-    $column_sum = $p_used + $s_used + $y_used;
-    if ($dynamic_used_total > $column_sum) {
-        $res['used'] += ($dynamic_used_total - $column_sum);
     }
 
     $res['remaining'] = max(0, $res['total'] - $res['used']);
