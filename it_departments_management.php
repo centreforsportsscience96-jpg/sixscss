@@ -7,6 +7,10 @@ if ($conn->connect_error) {
     die("Database connection failed.");
 }
 
+// Load logic for Department Management tab
+$tab_logic_only = true;
+require_once __DIR__ . '/it_departments_mgmt_tab.php';
+
 // Handle Duration Update
 $success_msg = '';
 $error_msg = '';
@@ -40,15 +44,16 @@ if ($dept_res) {
 // Roles included: Specialist, Centre Head, Department Head
 $specialists = [];
 $spec_query = "
-    SELECT u.id, u.full_name, u.role
+    SELECT u.id, COALESCE(NULLIF(TRIM(u.full_name), ''), u.username) AS display_name, u.role
     FROM users u
     WHERE u.role IN ('Specialist', 'Centre Head', 'Department Head')
-      AND u.active = 1
-    ORDER BY u.full_name ASC
+      AND (u.active IS NULL OR u.active = 1)
+    ORDER BY display_name ASC
 ";
 $spec_res = $conn->query($spec_query);
 if ($spec_res) {
     while ($u = $spec_res->fetch_assoc()) {
+        $u['full_name'] = $u['display_name'];
         $uid = (int) $u['id'];
 
         // Get mappings for this user
@@ -162,8 +167,11 @@ if ($spec_res) {
                 <!-- Tab Controls -->
                 <div
                     class="flex gap-4 mb-8 bg-white/50 backdrop-blur-xl p-2 rounded-2xl border border-white/50 w-fit animate-in">
+                    <button onclick="switchTab('dept-mgmt')" id="tab-btn-dept-mgmt"
+                        class="px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all bg-[#005af5] text-white shadow-lg shadow-blue-500/20">Department
+                        Management</button>
                     <button onclick="switchTab('mapping')" id="tab-btn-mapping"
-                        class="px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all bg-[#005af5] text-white shadow-lg shadow-blue-500/20">Specialist
+                        class="px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all text-slate-500 hover:text-blue-600 hover:bg-white/80">Specialist
                         Mapping</button>
                     <button onclick="switchTab('durations')" id="tab-btn-durations"
                         class="px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all text-slate-500 hover:text-blue-600 hover:bg-white/80">Session
@@ -173,8 +181,14 @@ if ($spec_res) {
                         Imports</button>
                 </div>
 
+                <!-- Department Management Panel -->
+                <?php 
+                $tab_logic_only = false;
+                require __DIR__ . '/it_departments_mgmt_tab.php'; 
+                ?>
+
                 <!-- Specialist Mapping Panel -->
-                <div id="mapping-panel" class="animate-in">
+                <div id="mapping-panel" class="hidden animate-in">
                     <!-- Info Section -->
                     <div class="mb-8 p-6 bg-blue-600 rounded-3xl text-white shadow-xl shadow-blue-500/20">
                         <div class="flex items-center gap-4">
@@ -468,9 +482,12 @@ if ($spec_res) {
 
     <script>
         function switchTab(tab) {
+            const deptMgmtPanel = document.getElementById('dept-mgmt-panel');
             const mappingPanel = document.getElementById('mapping-panel');
             const durationsPanel = document.getElementById('durations-panel');
             const oldImportsPanel = document.getElementById('old-imports-panel');
+
+            const deptMgmtBtn = document.getElementById('tab-btn-dept-mgmt');
             const mappingBtn = document.getElementById('tab-btn-mapping');
             const durationsBtn = document.getElementById('tab-btn-durations');
             const oldImportsBtn = document.getElementById('tab-btn-old-imports');
@@ -478,14 +495,20 @@ if ($spec_res) {
             const activeBtnClass = 'px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all bg-[#005af5] text-white shadow-lg shadow-blue-500/20';
             const inactiveBtnClass = 'px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all text-slate-500 hover:text-blue-600 hover:bg-white/80';
 
+            deptMgmtPanel.classList.add('hidden');
             mappingPanel.classList.add('hidden');
             durationsPanel.classList.add('hidden');
             oldImportsPanel.classList.add('hidden');
+
+            deptMgmtBtn.className = inactiveBtnClass;
             mappingBtn.className = inactiveBtnClass;
             durationsBtn.className = inactiveBtnClass;
             oldImportsBtn.className = inactiveBtnClass;
 
-            if (tab === 'mapping') {
+            if (tab === 'dept-mgmt') {
+                deptMgmtPanel.classList.remove('hidden');
+                deptMgmtBtn.className = activeBtnClass;
+            } else if (tab === 'mapping') {
                 mappingPanel.classList.remove('hidden');
                 mappingBtn.className = activeBtnClass;
             } else if (tab === 'old-imports') {
@@ -500,8 +523,10 @@ if ($spec_res) {
 
         window.onload = function () {
             const hash = window.location.hash.replace('#', '');
-            if (hash === 'durations' || hash === 'old-imports') {
+            if (hash === 'mapping' || hash === 'durations' || hash === 'old-imports') {
                 switchTab(hash);
+            } else {
+                switchTab('dept-mgmt');
             }
         };
 

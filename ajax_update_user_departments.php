@@ -56,19 +56,22 @@ try {
         $ins->close();
     }
 
-    // 3. (Optional) Sync users.department_id with the primary mapping for backward compatibility
+    // 3. (Optional) Sync users.department_id and is_hod with the mappings for backward compatibility
     $primary_id = 0;
+    $is_any_hod = 0;
     foreach ($mappings as $m) {
         if (!empty($m['is_primary'])) {
             $primary_id = (int)$m['dept_id'];
-            break;
+        }
+        if (!empty($m['is_hod'])) {
+            $is_any_hod = 1;
         }
     }
     
     // Update users table for redundancy/fallback
-    $upd_user = $conn->prepare("UPDATE users SET department_id = ? WHERE id = ?");
+    $upd_user = $conn->prepare("UPDATE users SET department_id = ?, is_hod = ? WHERE id = ?");
     if ($upd_user) {
-        $upd_user->bind_param("ii", $primary_id, $user_id);
+        $upd_user->bind_param("iii", $primary_id, $is_any_hod, $user_id);
         $upd_user->execute();
         $upd_user->close();
     }

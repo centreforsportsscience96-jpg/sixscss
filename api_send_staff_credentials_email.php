@@ -51,7 +51,7 @@ function joining_form_role_to_db_role($display) {
     $map = [
         'Staff' => 'Admin',
         'Frontdesk' => 'Admin',
-        'Department Head' => 'Admin',
+        'Department Head' => 'Specialist',
         'Admin' => 'Admin',
         'IT Support' => 'IT Support',
         'Specialist' => 'Specialist',
@@ -98,8 +98,16 @@ $su = $conn->query("SHOW COLUMNS FROM users LIKE 'suspended'");
 if (!$su || $su->num_rows === 0) {
     $conn->query("ALTER TABLE users ADD COLUMN suspended TINYINT(1) NOT NULL DEFAULT 0");
 }
+$hd = $conn->query("SHOW COLUMNS FROM users LIKE 'is_hod'");
+if (!$hd || $hd->num_rows === 0) {
+    $conn->query("ALTER TABLE users ADD COLUMN is_hod INT NOT NULL DEFAULT 0");
+}
+$dp = $conn->query("SHOW COLUMNS FROM users LIKE 'department_id'");
+if (!$dp || $dp->num_rows === 0) {
+    $conn->query("ALTER TABLE users ADD COLUMN department_id INT NULL DEFAULT NULL");
+}
 
-$stmt = $conn->prepare("SELECT id, full_name, email FROM joining_form_submissions WHERE id = ?");
+$stmt = $conn->prepare("SELECT id, full_name, email, department FROM joining_form_submissions WHERE id = ?");
 $stmt->bind_param("i", $id);
 $stmt->execute();
 $res = $stmt->get_result();
@@ -120,10 +128,71 @@ if ($to_email === '' || !filter_var($to_email, FILTER_VALIDATE_EMAIL)) {
 }
 
 $db_role = joining_form_role_to_db_role($employee_role);
+$is_hod = ($employee_role === 'Department Head') ? 1 : 0;
 $hash = password_hash($password, PASSWORD_DEFAULT);
 $full_name = trim($row['full_name'] ?? '');
 if (strlen($full_name) > 120) {
     $full_name = substr($full_name, 0, 120);
+}
+$department_str = trim($row['department'] ?? '');
+
+$department_id = null;
+if (($db_role === 'Specialist') && $department_str !== '') {
+    $dept_stmt = $conn->prepare("SELECT id FROM departments WHERE LOWER(TRIM(name)) = LOWER(?) LIMIT 1");
+    if ($dept_stmt) {
+        $dept_stmt->bind_param("s", $department_str);
+        $dept_stmt->execute();
+        $dept_res = $dept_stmt->get_result();
+        if ($dept_res && $dept_res->num_rows > 0) {
+            $department_id = (int)$dept_res->fetch_assoc()['id'];
+        }
+        $dept_stmt->close();
+    }
+
+    if ($department_id === null) {
+        $normalized_dept_name = ucwords(strtolower($department_str));
+        $dept_stmt = $conn->prepare("SELECT id FROM departments WHERE name = ? LIMIT 1");
+        if ($dept_stmt) {
+            $dept_stmt->bind_param("s", $normalized_dept_name);
+            $dept_stmt->execute();
+            $dept_res = $dept_stmt->get_result();
+            if ($dept_res && $dept_res->num_rows > 0) {
+                $department_id = (int)$dept_res->fetch_assoc()['id'];
+            }
+            $dept_stmt->close();
+        }
+
+        if ($department_id === null) {
+            $ins_dept = $conn->prepare("INSERT INTO departments (name) VALUES (?)");
+            if ($ins_dept) {
+                $ins_dept->bind_param("s", $normalized_dept_name);
+                if ($ins_dept->execute()) {
+                    $department_id = (int)$conn->insert_id;
+                }
+                $ins_dept->close();
+            }
+        }
+    }
+}
+
+if ($db_role === 'IT Support') {
+    $dept_stmt = $conn->prepare("SELECT id FROM departments WHERE name = 'IT Support' LIMIT 1");
+    if ($dept_stmt) {
+        $dept_stmt->execute();
+        $dept_res = $dept_stmt->get_result();
+        if ($dept_res && $dept_res->num_rows > 0) {
+            $department_id = (int)$dept_res->fetch_assoc()['id'];
+        }
+        $dept_stmt->close();
+    }
+    if ($department_id === null) {
+        $ins_dept = $conn->prepare("INSERT INTO departments (name) VALUES ('IT Support')");
+        if ($ins_dept) {
+            $ins_dept->execute();
+            $department_id = (int)$conn->insert_id;
+            $ins_dept->close();
+        }
+    }
 }
 
 $sel = $conn->prepare("SELECT id FROM users WHERE username = ? AND role = ? LIMIT 1");
@@ -137,15 +206,16 @@ $sel->execute();
 $existing = $sel->get_result()->fetch_assoc();
 $sel->close();
 
+$uid = null;
 if ($existing) {
     $uid = (int)$existing['id'];
-    $upd = $conn->prepare("UPDATE users SET password_hash = ?, full_name = ?, suspended = 0 WHERE id = ?");
+    $upd = $conn->prepare("UPDATE users SET password_hash = ?, full_name = ?, department_id = ?, is_hod = ?, suspended = 0 WHERE id = ?");
     if (!$upd) {
         $conn->close();
         echo json_encode(['ok' => false, 'error' => 'Could not update user account.']);
         exit;
     }
-    $upd->bind_param("ssi", $hash, $full_name, $uid);
+    $upd->bind_param("ssiii", $hash, $full_name, $department_id, $is_hod, $uid);
     if (!$upd->execute()) {
         $upd->close();
         $conn->close();
@@ -154,20 +224,49 @@ if ($existing) {
     }
     $upd->close();
 } else {
-    $ins = $conn->prepare("INSERT INTO users (username, password_hash, role, full_name) VALUES (?, ?, ?, ?)");
+    $ins = $conn->prepare("INSERT INTO users (username, password_hash, role, full_name, department_id, is_hod) VALUES (?, ?, ?, ?, ?, ?)");
     if (!$ins) {
         $conn->close();
         echo json_encode(['ok' => false, 'error' => 'Could not prepare user account.']);
         exit;
     }
-    $ins->bind_param("ssss", $username, $hash, $db_role, $full_name);
+    $ins->bind_param("ssssii", $username, $hash, $db_role, $full_name, $department_id, $is_hod);
     if (!$ins->execute()) {
         $ins->close();
         $conn->close();
         echo json_encode(['ok' => false, 'error' => 'Could not create user account. The username may already be in use for another role.']);
         exit;
     }
+    $uid = (int)$conn->insert_id;
     $ins->close();
+}
+
+if ($db_role === 'Specialist' && $department_id !== null) {
+    $map_tbl_check = $conn->query("SHOW TABLES LIKE 'user_department_mapping'");
+    if ($map_tbl_check && $map_tbl_check->num_rows > 0) {
+        $chk_map = $conn->prepare("SELECT id FROM user_department_mapping WHERE user_id = ? AND department_id = ?");
+        if ($chk_map) {
+            $chk_map->bind_param("ii", $uid, $department_id);
+            $chk_map->execute();
+            $res_map = $chk_map->get_result();
+            if ($res_map && $res_map->num_rows > 0) {
+                $upd_map = $conn->prepare("UPDATE user_department_mapping SET is_hod = ?, is_primary = 1 WHERE user_id = ? AND department_id = ?");
+                if ($upd_map) {
+                    $upd_map->bind_param("iii", $is_hod, $uid, $department_id);
+                    $upd_map->execute();
+                    $upd_map->close();
+                }
+            } else {
+                $ins_map = $conn->prepare("INSERT INTO user_department_mapping (user_id, department_id, is_primary, is_hod) VALUES (?, ?, 1, ?)");
+                if ($ins_map) {
+                    $ins_map->bind_param("iii", $uid, $department_id, $is_hod);
+                    $ins_map->execute();
+                    $ins_map->close();
+                }
+            }
+            $chk_map->close();
+        }
+    }
 }
 
 $cr = $conn->query("SHOW COLUMNS FROM joining_form_submissions LIKE 'onboarded_at'");
