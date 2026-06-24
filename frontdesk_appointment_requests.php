@@ -44,6 +44,7 @@ if ($tbl && $tbl->num_rows > 0) {
                        SELECT COUNT(*) + 1
                        FROM session_allocations sa
                        WHERE sa.registration_id = ar.registration_id
+                         AND sa.department_id = ar.department_id
                          AND COALESCE(sa.session_type, 'regular') = 'regular'
                          AND LOWER(COALESCE(sa.status, '')) != 'cancelled'
                          AND (
@@ -58,6 +59,7 @@ if ($tbl && $tbl->num_rows > 0) {
                        SELECT COUNT(*)
                        FROM appointment_requests ar2
                        WHERE ar2.registration_id = ar.registration_id
+                         AND ar2.department_id = ar.department_id
                          AND LOWER(COALESCE(ar2.status, '')) != 'cancelled'
                          AND (
                              ar2.requested_date < ar.requested_date
@@ -97,6 +99,7 @@ if ($tbl && $tbl->num_rows > 0) {
                    SELECT COUNT(*)
                    FROM appointment_requests ar2
                    WHERE ar2.registration_id = ar.registration_id
+                     AND ar2.department_id = ar.department_id
                      AND LOWER(COALESCE(ar2.status, '')) != 'cancelled'
                      AND (
                          ar2.requested_date < ar.requested_date
@@ -151,13 +154,8 @@ if ($tbl && $tbl->num_rows > 0) {
         SELECT ar.id, ar.registration_id, ar.department_id, ar.requested_date, ar.slot_start_time, ar.slot_end_time,
                ar.status, ar.assigned_staff_id, ar.assigned_at, ar.created_at,
                r.full_name AS athlete_name, r.phone AS athlete_phone, r.email AS athlete_email,
-               CASE
-                   WHEN COALESCE($exactAppointmentDepartmentName, '') != '' THEN $exactAppointmentDepartmentName
-                   WHEN COALESCE(d1.name, '') != '' THEN d1.name
-                   WHEN COALESCE($exactSessionDepartmentName, '') != '' THEN $exactSessionDepartmentName
-                   ELSE COALESCE(d1.name, d2.name)
-               END AS department_name,
-               s.full_name AS specialist_name,
+               COALESCE(d1.name, '—') AS department_name,
+               COALESCE(NULLIF(TRIM(up.full_name), ''), s.full_name) AS specialist_name,
                $sessionCountExpr
                $cancelledJoin
         FROM appointment_requests ar
@@ -165,6 +163,7 @@ if ($tbl && $tbl->num_rows > 0) {
         LEFT JOIN departments d1 ON d1.id = ar.department_id
         LEFT JOIN departments d2 ON d2.id = r.allotted_department_id
         LEFT JOIN staff s ON s.staff_id = ar.assigned_staff_id
+        LEFT JOIN user_profiles up ON up.user_id = s.user_id
         $exactAppointmentDepartmentJoin
         $exactSessionDepartmentJoin
         ORDER BY ar.created_at DESC
