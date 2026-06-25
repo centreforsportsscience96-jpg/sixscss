@@ -15,12 +15,6 @@ if (!function_exists('user_usage_tick')) {
         if ($uid <= 0) {
             return;
         }
-        $role = trim((string)($_SESSION['role'] ?? ''));
-        $allowed = ['Super Admin', 'IT Support', 'Admin', 'Specialist', 'Admin/Frontdesk'];
-        if (!in_array($role, $allowed, true)) {
-            return;
-        }
-
         $servername = 'localhost';
         $username = 'ilitmysport_admin';
         $password = 'CSSsixs@123';
@@ -30,6 +24,40 @@ if (!function_exists('user_usage_tick')) {
             return;
         }
         $conn->set_charset('utf8mb4');
+
+        // Check if the user is suspended and terminate session if so
+        $chk_susp = $conn->query("SHOW COLUMNS FROM users LIKE 'suspended'");
+        if ($chk_susp && $chk_susp->num_rows > 0) {
+            $st_susp = $conn->prepare("SELECT suspended FROM users WHERE id = ?");
+            if ($st_susp) {
+                $st_susp->bind_param("i", $uid);
+                $st_susp->execute();
+                $res_susp = $st_susp->get_result();
+                $user_susp = $res_susp ? $res_susp->fetch_assoc() : null;
+                $st_susp->close();
+                if ($user_susp && isset($user_susp['suspended']) && (int)$user_susp['suspended'] === 1) {
+                    $conn->close();
+                    $_SESSION = array();
+                    if (ini_get("session.use_cookies")) {
+                        $params = session_get_cookie_params();
+                        setcookie(session_name(), '', time() - 42000,
+                            $params["path"], $params["domain"],
+                            $params["secure"], $params["httponly"]
+                        );
+                    }
+                    session_destroy();
+                    header('Location: login.html');
+                    exit;
+                }
+            }
+        }
+
+        $role = trim((string)($_SESSION['role'] ?? ''));
+        $allowed = ['Super Admin', 'IT Support', 'Admin', 'Specialist', 'Admin/Frontdesk'];
+        if (!in_array($role, $allowed, true)) {
+            $conn->close();
+            return;
+        }
         $conn->query("CREATE TABLE IF NOT EXISTS user_daily_app_usage (
             user_id INT NOT NULL,
             usage_date DATE NOT NULL,

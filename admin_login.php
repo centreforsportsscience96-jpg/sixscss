@@ -46,7 +46,18 @@ if ($role === 'Super Admin' || $role === 'Director') {
             if ($stmt_ins) { $stmt_ins->bind_param("s", $master_hash); $stmt_ins->execute(); $stmt_ins->close(); }
         }
         if ($login_username !== '') {
-            $stmt_sa = $conn_sa->prepare("SELECT id, password_hash FROM users WHERE username = ? AND role = ?");
+            $has_suspended_sa = false;
+            $cs_sa = $conn_sa->query("SHOW COLUMNS FROM users LIKE 'suspended'");
+            if ($cs_sa && $cs_sa->num_rows > 0) {
+                $has_suspended_sa = true;
+            }
+            
+            $sa_cols = array('id', 'password_hash');
+            if ($has_suspended_sa) {
+                $sa_cols[] = 'suspended';
+            }
+            
+            $stmt_sa = $conn_sa->prepare("SELECT " . implode(', ', $sa_cols) . " FROM users WHERE username = ? AND role = ?");
             if ($stmt_sa) {
                 $stmt_sa->bind_param("ss", $login_username, $role);
                 $stmt_sa->execute();
@@ -54,6 +65,10 @@ if ($role === 'Super Admin' || $role === 'Director') {
                 $user_sa = $res_sa ? $res_sa->fetch_assoc() : null;
                 $stmt_sa->close();
                 if ($user_sa && password_verify($password, $user_sa['password_hash'])) {
+                    if ($has_suspended_sa && isset($user_sa['suspended']) && (int)$user_sa['suspended'] === 1) {
+                        $conn_sa->close();
+                        login_fail('Your account has been suspended. Please contact the administrator.', $is_ajax);
+                    }
                     $_SESSION['is_logged_in'] = true;
                     $_SESSION['role'] = $role;
                     $_SESSION['is_admin'] = true;
@@ -64,6 +79,27 @@ if ($role === 'Super Admin' || $role === 'Director') {
             }
         }
         if (!$logged_in && $master_hash && password_verify($password, $master_hash)) {
+            if ($login_username !== '') {
+                $has_suspended_sa = false;
+                $cs_sa = $conn_sa->query("SHOW COLUMNS FROM users LIKE 'suspended'");
+                if ($cs_sa && $cs_sa->num_rows > 0) {
+                    $has_suspended_sa = true;
+                }
+                if ($has_suspended_sa) {
+                    $stmt_sa_chk = $conn_sa->prepare("SELECT suspended FROM users WHERE username = ? AND role = ?");
+                    if ($stmt_sa_chk) {
+                        $stmt_sa_chk->bind_param("ss", $login_username, $role);
+                        $stmt_sa_chk->execute();
+                        $res_sa_chk = $stmt_sa_chk->get_result();
+                        $user_sa_chk = $res_sa_chk ? $res_sa_chk->fetch_assoc() : null;
+                        $stmt_sa_chk->close();
+                        if ($user_sa_chk && isset($user_sa_chk['suspended']) && (int)$user_sa_chk['suspended'] === 1) {
+                            $conn_sa->close();
+                            login_fail('Your account has been suspended. Please contact the administrator.', $is_ajax);
+                        }
+                    }
+                }
+            }
             $_SESSION['is_logged_in'] = true;
             $_SESSION['role'] = $role;
             $_SESSION['is_admin'] = true;
@@ -195,14 +231,18 @@ if ($conn->connect_error) {
 // Check if registration_id and active columns exist (for Interns)
 $has_reg_id = false;
 $has_active = false;
+$has_suspended = false;
 $cr = $conn->query("SHOW COLUMNS FROM users LIKE 'registration_id'");
 if ($cr && $cr->num_rows > 0) $has_reg_id = true;
 $ca = $conn->query("SHOW COLUMNS FROM users LIKE 'active'");
 if ($ca && $ca->num_rows > 0) $has_active = true;
+$cs = $conn->query("SHOW COLUMNS FROM users LIKE 'suspended'");
+if ($cs && $cs->num_rows > 0) $has_suspended = true;
 
 $cols = array('id', 'password_hash');
 if ($has_reg_id) $cols[] = 'registration_id';
 if ($has_active) $cols[] = 'active';
+if ($has_suspended) $cols[] = 'suspended';
 $sql = "SELECT " . implode(', ', $cols) . " FROM users WHERE username = ? AND role = ?";
 $stmt = $conn->prepare($sql);
 if (!$stmt) {
@@ -220,6 +260,10 @@ if ($user && password_verify($password, $user['password_hash'])) {
     if (in_array($role, ['Interns', 'Athlete', 'Visitor', 'Coach'], true) && $has_active && isset($user['active']) && (int)$user['active'] === 0) {
         $conn->close();
         login_fail('Your account has been deactivated. Please contact the administrator.', $is_ajax);
+    }
+    if ($has_suspended && isset($user['suspended']) && (int)$user['suspended'] === 1) {
+        $conn->close();
+        login_fail('Your account has been suspended. Please contact the administrator.', $is_ajax);
     }
     $_SESSION['is_logged_in'] = true;
     $_SESSION['role'] = $role;
