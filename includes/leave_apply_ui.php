@@ -279,7 +279,9 @@ if (!$conn_leave_ui->connect_error) {
         require_once __DIR__ . '/leave_policy_settings.php';
         $leave_policy = leave_policy_get_settings($conn_leave_ui);
         $sick_leave_days = max(8.0, (float)($leave_policy['sick_leave_days'] ?? 8));
-        leave_policy_sync_earned_leave_balance($conn_leave_ui, $current_user_id, (string)($_SESSION['role'] ?? ''), $leave_policy);
+        $earned_sync = leave_policy_sync_earned_leave_balance($conn_leave_ui, $current_user_id, (string)($_SESSION['role'] ?? ''), $leave_policy);
+        $el_balance = (float)($earned_sync['balance'] ?? $el_balance);
+        $rh_balance = (float)($earned_sync['restricted_holidays_balance'] ?? $rh_balance);
 
         // Sync SL/CL remaining balance for the current leave year (global or personal probation cycle)
         $leave_year = leave_policy_user_leave_year_bounds($conn_leave_ui, $current_user_id, date('Y-m-d'), $leave_policy);

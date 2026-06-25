@@ -31,6 +31,7 @@ if ($conn->connect_error) {
     sendJson(['ok' => false, 'message' => 'Database error']);
 }
 $conn->query("SET time_zone = '+05:30'");
+require_once __DIR__ . '/includes/leave_policy_settings.php';
 
 $today = date('Y-m-d');
 $now = date('Y-m-d H:i:s');
@@ -122,8 +123,8 @@ if ($action === 'start') {
         sendJson(['ok' => false, 'message' => 'You failed to mark attendance before ' . $close_display . '. You have been marked Absent for today.']);
     }
 
-    $exists = $conn->prepare("SELECT id FROM staff_attendance WHERE user_id = ? AND attendance_date = ? AND role = ?");
-    $exists->bind_param("iss", $user_id, $today, $role);
+    $exists = $conn->prepare("SELECT id FROM staff_attendance WHERE user_id = ? AND attendance_date = ?");
+    $exists->bind_param("is", $user_id, $today);
     $exists->execute();
     $res = $exists->get_result();
     if ($res && $res->num_rows > 0) {
@@ -170,6 +171,8 @@ if ($action === 'start') {
     $log_ins->bind_param("issssss", $user_id, $role, $today, $now, $log_action, $location, $reason);
     $log_ins->execute();
     $log_ins->close();
+    $policy = leave_policy_get_settings($conn);
+    leave_policy_sync_earned_leave_balance($conn, $user_id, $role, $policy);
     $conn->close();
     sendJson(['ok' => true, 'message' => 'Start of day recorded. You can now mark Out of Office or Mark End of Day.', 'start_ts' => $now]);
 }
@@ -202,11 +205,11 @@ if ($action === 'switch_out_of_office') {
         $lunch_deadline = null;
     }
     if ($lunch_deadline === null) {
-        $upd = $conn->prepare("UPDATE staff_attendance SET start_type = 'out_of_office', start_ts = ?, location = ?, reason = ?, lunch_ooo_deadline = NULL, lunch_ooo_miss_blocked = 0, updated_at = NOW() WHERE user_id = ? AND attendance_date = ? AND role = ? AND end_ts IS NULL AND start_type = 'in_office'");
-        $upd->bind_param("sssiss", $now, $location, $reason, $user_id, $today, $role);
+        $upd = $conn->prepare("UPDATE staff_attendance SET role = ?, start_type = 'out_of_office', start_ts = ?, location = ?, reason = ?, lunch_ooo_deadline = NULL, lunch_ooo_miss_blocked = 0, updated_at = NOW() WHERE user_id = ? AND attendance_date = ? AND end_ts IS NULL AND start_type = 'in_office'");
+        $upd->bind_param("ssssis", $role, $now, $location, $reason, $user_id, $today);
     } else {
-        $upd = $conn->prepare("UPDATE staff_attendance SET start_type = 'out_of_office', start_ts = ?, location = ?, reason = ?, lunch_ooo_deadline = ?, lunch_ooo_miss_blocked = 0, updated_at = NOW() WHERE user_id = ? AND attendance_date = ? AND role = ? AND end_ts IS NULL AND start_type = 'in_office'");
-        $upd->bind_param("ssssiss", $now, $location, $reason, $lunch_deadline, $user_id, $today, $role);
+        $upd = $conn->prepare("UPDATE staff_attendance SET role = ?, start_type = 'out_of_office', start_ts = ?, location = ?, reason = ?, lunch_ooo_deadline = ?, lunch_ooo_miss_blocked = 0, updated_at = NOW() WHERE user_id = ? AND attendance_date = ? AND end_ts IS NULL AND start_type = 'in_office'");
+        $upd->bind_param("sssssis", $role, $now, $location, $reason, $lunch_deadline, $user_id, $today);
     }
     if (!$upd->execute() || $upd->affected_rows === 0) {
         $upd->close();
@@ -230,8 +233,8 @@ if ($action === 'switch_in_office') {
     $location = trim($_POST['location'] ?? '');
     if ($location === '') { $conn->close(); sendJson(['ok' => false, 'message' => 'Please select or enter a location for In Office.']); }
     attendance_lunch_refresh_staff_lock($conn, $user_id, $today, $role);
-    $chk = $conn->prepare("SELECT lunch_ooo_miss_blocked FROM staff_attendance WHERE user_id = ? AND attendance_date = ? AND role = ? AND end_ts IS NULL AND start_type = 'out_of_office' LIMIT 1");
-    $chk->bind_param("iss", $user_id, $today, $role);
+    $chk = $conn->prepare("SELECT lunch_ooo_miss_blocked FROM staff_attendance WHERE user_id = ? AND attendance_date = ? AND end_ts IS NULL AND start_type = 'out_of_office' LIMIT 1");
+    $chk->bind_param("is", $user_id, $today);
     $chk->execute();
     $chkRes = $chk->get_result();
     $blocked = ($chkRes && ($r = $chkRes->fetch_assoc())) ? (int)($r['lunch_ooo_miss_blocked'] ?? 0) : 0;
@@ -241,8 +244,8 @@ if ($action === 'switch_in_office') {
         sendJson(['ok' => false, 'message' => 'You are considered as Absent for the rest of the day.']);
     }
     $reason = '';
-    $upd = $conn->prepare("UPDATE staff_attendance SET start_type = 'in_office', start_ts = ?, location = ?, reason = ?, lunch_ooo_deadline = NULL, lunch_ooo_miss_blocked = 0, updated_at = NOW() WHERE user_id = ? AND attendance_date = ? AND role = ? AND end_ts IS NULL AND start_type = 'out_of_office'");
-    $upd->bind_param("sssiss", $now, $location, $reason, $user_id, $today, $role);
+    $upd = $conn->prepare("UPDATE staff_attendance SET role = ?, start_type = 'in_office', start_ts = ?, location = ?, reason = ?, lunch_ooo_deadline = NULL, lunch_ooo_miss_blocked = 0, updated_at = NOW() WHERE user_id = ? AND attendance_date = ? AND end_ts IS NULL AND start_type = 'out_of_office'");
+    $upd->bind_param("ssssis", $role, $now, $location, $reason, $user_id, $today);
     if (!$upd->execute() || $upd->affected_rows === 0) {
         $upd->close();
         $conn->close();
@@ -258,8 +261,8 @@ if ($action === 'switch_in_office') {
 }
 
 // action === 'end'
-$row = $conn->prepare("SELECT id, end_ts FROM staff_attendance WHERE user_id = ? AND attendance_date = ? AND role = ?");
-$row->bind_param("iss", $user_id, $today, $role);
+$row = $conn->prepare("SELECT id, end_ts FROM staff_attendance WHERE user_id = ? AND attendance_date = ?");
+$row->bind_param("is", $user_id, $today);
 $row->execute();
 $rowRes = $row->get_result();
 $row->close();
@@ -273,8 +276,8 @@ if (!empty($rec['end_ts'])) {
     sendJson(['ok' => false, 'message' => 'You have already marked End of Day for today.']);
 }
 
-$upd = $conn->prepare("UPDATE staff_attendance SET end_ts = ?, updated_at = NOW() WHERE user_id = ? AND attendance_date = ? AND role = ? AND end_ts IS NULL");
-$upd->bind_param("siss", $now, $user_id, $today, $role);
+$upd = $conn->prepare("UPDATE staff_attendance SET role = ?, end_ts = ?, updated_at = NOW() WHERE user_id = ? AND attendance_date = ? AND end_ts IS NULL");
+$upd->bind_param("ssis", $role, $now, $user_id, $today);
 if (!$upd->execute() || $upd->affected_rows === 0) {
     $upd->close();
     $conn->close();

@@ -60,7 +60,7 @@ if (!$conn->connect_error) {
     require_once __DIR__ . '/includes/attendance_lunch_helpers.php';
     attendance_lunch_ensure_staff_columns($conn);
     attendance_lunch_refresh_staff_lock($conn, $user_id, $today, 'IT Support');
-    $stmt = $conn->prepare("SELECT attendance_date, start_type, start_ts, location, reason, end_ts, lunch_ooo_deadline, lunch_ooo_miss_blocked FROM staff_attendance WHERE user_id = ? AND attendance_date = ? AND role = 'IT Support'");
+    $stmt = $conn->prepare("SELECT attendance_date, start_type, start_ts, location, reason, end_ts, lunch_ooo_deadline, lunch_ooo_miss_blocked FROM staff_attendance WHERE user_id = ? AND attendance_date = ?");
     if ($stmt) {
         $stmt->bind_param("is", $user_id, $today);
         $stmt->execute();

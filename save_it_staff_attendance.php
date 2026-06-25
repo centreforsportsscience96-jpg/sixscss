@@ -34,7 +34,7 @@ if ($conn->connect_error) {
 }
 $conn->query("SET time_zone = '+05:30'");
 
-// Get user's role (must be Admin, Frontdesk, Specialist, Department Head, Centre Head, IT Support, or Super Admin)
+// Get user's role — all staff roles visible in the attendance hub are allowed
 $u = $conn->prepare("SELECT id, role FROM users WHERE id = ? AND role IN ('Admin', 'Frontdesk', 'Specialist', 'Department Head', 'Centre Head', 'IT Support', 'Super Admin')");
 $u->bind_param("i", $user_id);
 $u->execute();
@@ -47,9 +47,7 @@ if (!$userRow) {
 }
 
 $userRole = $userRow['role'];
-// Store the actual user role so EL accrual queries (which filter by role) work correctly.
-// Previously this collapsed all non-specialist roles to 'Admin', which broke EL counting for IT Support etc.
-$staff_attendance_role = $userRole;
+$staff_attendance_role = in_array($userRole, ['Specialist', 'Department Head', 'Centre Head'], true) ? 'Specialist' : 'Admin';
 
 // Ensure staff_attendance has required columns
 $tbl = $conn->query("SHOW TABLES LIKE 'staff_attendance'");
@@ -151,6 +149,10 @@ if (in_array($userRole, ['Specialist', 'Department Head', 'Centre Head'], true))
         }
     }
 }
+
+require_once __DIR__ . '/includes/leave_policy_settings.php';
+$leave_policy = leave_policy_get_settings($conn);
+leave_policy_sync_earned_leave_balance($conn, $user_id, $userRole, $leave_policy);
 
 $conn->close();
 sendJson(['ok' => true, 'message' => 'Attendance updated.', 'status' => $status]);

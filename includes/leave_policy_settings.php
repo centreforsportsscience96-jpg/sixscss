@@ -597,9 +597,9 @@ if (!function_exists('leave_policy_sync_earned_leave_balance')) {
         }
 
         $workingDays = 0;
-        $st = $conn->prepare("SELECT COUNT(*) AS c FROM staff_attendance WHERE user_id = ? AND role = ? AND attendance_date BETWEEN ? AND ? AND status = 'Present'");
+        $st = $conn->prepare("SELECT COUNT(*) AS c FROM staff_attendance WHERE user_id = ? AND attendance_date BETWEEN ? AND ? AND status = 'Present'");
         if ($st) {
-            $st->bind_param('isss', $userId, $resolvedRole, $attendanceFrom, $periodEnd);
+            $st->bind_param('iss', $userId, $attendanceFrom, $periodEnd);
             $st->execute();
             $res = $st->get_result();
             if ($res && ($row = $res->fetch_assoc())) {
@@ -614,9 +614,9 @@ if (!function_exists('leave_policy_sync_earned_leave_balance')) {
         }
 
         $prevWorkingDays = 0;
-        $stPrev = $conn->prepare("SELECT COUNT(*) AS c FROM staff_attendance WHERE user_id = ? AND role = ? AND attendance_date BETWEEN ? AND ? AND status = 'Present'");
+        $stPrev = $conn->prepare("SELECT COUNT(*) AS c FROM staff_attendance WHERE user_id = ? AND attendance_date BETWEEN ? AND ? AND status = 'Present'");
         if ($stPrev) {
-            $stPrev->bind_param('isss', $userId, $resolvedRole, $prevYearStart, $prevYearEnd);
+            $stPrev->bind_param('iss', $userId, $prevYearStart, $prevYearEnd);
             $stPrev->execute();
             $resPrev = $stPrev->get_result();
             if ($resPrev && ($rowPrev = $resPrev->fetch_assoc())) {
@@ -631,9 +631,9 @@ if (!function_exists('leave_policy_sync_earned_leave_balance')) {
         }
 
         $prevUsedDays = 0.0;
-        $stPrevUsed = $conn->prepare("SELECT COALESCE(SUM(COALESCE(no_of_days, 1)), 0) AS used_days FROM consultant_leave_applications WHERE user_id = ? AND role = ? AND leave_type = 'EL' AND status IN ('pending', 'approved') AND start_date BETWEEN ? AND ?");
+        $stPrevUsed = $conn->prepare("SELECT COALESCE(SUM(COALESCE(no_of_days, 1)), 0) AS used_days FROM consultant_leave_applications WHERE user_id = ? AND leave_type = 'EL' AND status IN ('pending', 'approved') AND start_date BETWEEN ? AND ?");
         if ($stPrevUsed) {
-            $stPrevUsed->bind_param('isss', $userId, $resolvedRole, $prevYearStart, $prevYearEnd);
+            $stPrevUsed->bind_param('iss', $userId, $prevYearStart, $prevYearEnd);
             $stPrevUsed->execute();
             $resPrevUsed = $stPrevUsed->get_result();
             if ($resPrevUsed && ($rowPrevUsed = $resPrevUsed->fetch_assoc())) {
@@ -651,9 +651,9 @@ if (!function_exists('leave_policy_sync_earned_leave_balance')) {
         }
 
         $usedDays = 0.0;
-        $st2 = $conn->prepare("SELECT COALESCE(SUM(COALESCE(no_of_days, 1)), 0) AS used_days FROM consultant_leave_applications WHERE user_id = ? AND role = ? AND leave_type = 'EL' AND status IN ('pending', 'approved') AND start_date BETWEEN ? AND ?");
+        $st2 = $conn->prepare("SELECT COALESCE(SUM(COALESCE(no_of_days, 1)), 0) AS used_days FROM consultant_leave_applications WHERE user_id = ? AND leave_type = 'EL' AND status IN ('pending', 'approved') AND start_date BETWEEN ? AND ?");
         if ($st2) {
-            $st2->bind_param('isss', $userId, $resolvedRole, $yearStart, $periodEnd);
+            $st2->bind_param('iss', $userId, $yearStart, $periodEnd);
             $st2->execute();
             $res2 = $st2->get_result();
             if ($res2 && ($row2 = $res2->fetch_assoc())) {
@@ -665,9 +665,9 @@ if (!function_exists('leave_policy_sync_earned_leave_balance')) {
         $balance = max(0.0, (float)$carryForward + (float)$earnedTotal - $usedDays);
 
         $rhUsedDays = 0.0;
-        $stRhUsed = $conn->prepare("SELECT COALESCE(SUM(COALESCE(no_of_days, 1)), 0) AS used_days FROM consultant_leave_applications WHERE user_id = ? AND role = ? AND leave_type = 'RH' AND status IN ('pending', 'approved') AND start_date BETWEEN ? AND ?");
+        $stRhUsed = $conn->prepare("SELECT COALESCE(SUM(COALESCE(no_of_days, 1)), 0) AS used_days FROM consultant_leave_applications WHERE user_id = ? AND leave_type = 'RH' AND status IN ('pending', 'approved') AND start_date BETWEEN ? AND ?");
         if ($stRhUsed) {
-            $stRhUsed->bind_param('isss', $userId, $resolvedRole, $yearStart, $periodEnd);
+            $stRhUsed->bind_param('iss', $userId, $yearStart, $periodEnd);
             $stRhUsed->execute();
             $resRhUsed = $stRhUsed->get_result();
             if ($resRhUsed && ($rowRhUsed = $resRhUsed->fetch_assoc())) {
