@@ -171,73 +171,29 @@ if (!$conn_leave_ui->connect_error) {
         if (!empty($department_people_options)) {
             $default_hod_user_id = (int)($department_people_options[0]['id'] ?? 0);
         }
-    } elseif (!empty($dept_ids)) {
-        // Check if the specialist is in only one department and is the only member
-        $show_all_staff_fallback = false;
-        if (count($dept_ids) === 1) {
-            $single_dept_id = $dept_ids[0];
-            $st_count = $conn_leave_ui->prepare("SELECT COUNT(*) as cnt FROM user_department_mapping WHERE department_id = ? AND user_id != ?");
-            if ($st_count) {
-                $st_count->bind_param("ii", $single_dept_id, $current_user_id);
-                $st_count->execute();
-                $res_count = $st_count->get_result();
-                if ($res_count && ($row_count = $res_count->fetch_assoc())) {
-                    if ((int)$row_count['cnt'] === 0) {
-                        $show_all_staff_fallback = true;
-                    }
-                }
-                $st_count->close();
+    } else {
+        // Fetch all active specialists in the organization
+        $sql = "SELECT u.id, COALESCE(up.full_name, u.full_name, u.username) AS display_name, COALESCE(MAX(udm.is_hod), 0) AS is_hod 
+                FROM users u
+                LEFT JOIN user_profiles up ON up.user_id = u.id
+                LEFT JOIN user_department_mapping udm ON u.id = udm.user_id 
+                WHERE u.id != ? AND u.active = 1
+                AND u.role = 'Specialist'
+                GROUP BY u.id 
+                ORDER BY is_hod DESC, display_name ASC";
+        $dp = $conn_leave_ui->prepare($sql);
+        if ($dp) {
+            $dp->bind_param("i", $current_user_id);
+            $dp->execute();
+            $res = $dp->get_result();
+            while ($res && ($row = $res->fetch_assoc())) {
+                $uid = (int)($row['id'] ?? 0);
+                if ($uid <= 0 || $uid === $current_user_id) continue;
+                $is_hod_row = (int)($row['is_hod'] ?? 0) === 1;
+                if ($default_hod_user_id === 0 && $is_hod_row) $default_hod_user_id = $uid;
+                $department_people_options[] = ['id' => $uid, 'name' => (string)($row['display_name'] ?? ''), 'is_hod' => $is_hod_row];
             }
-        }
-
-        if ($show_all_staff_fallback) {
-            // Show all department users except specific excluded roles
-            $sql = "SELECT u.id, COALESCE(up.full_name, u.full_name, u.username) AS display_name, MAX(udm.is_hod) AS is_hod 
-                    FROM users u
-                    LEFT JOIN user_profiles up ON up.user_id = u.id
-                    JOIN user_department_mapping udm ON u.id = udm.user_id
-                    WHERE u.id != ? AND u.active = 1
-                    AND u.role NOT IN ('Frontdesk', 'IT Support', 'Athlete', 'Intern', 'Coach', 'College', 'Company', 'Visitor', 'Special Athlete')
-                    GROUP BY u.id
-                    ORDER BY is_hod DESC, display_name ASC";
-            $dp = $conn_leave_ui->prepare($sql);
-            if ($dp) {
-                $dp->bind_param("i", $current_user_id);
-                $dp->execute();
-                $res = $dp->get_result();
-                while ($res && ($row = $res->fetch_assoc())) {
-                    $uid = (int)$row['id'];
-                    $is_hod_row = (int)$row['is_hod'] === 1;
-                    if ($default_hod_user_id === 0 && $is_hod_row) $default_hod_user_id = $uid;
-                    $department_people_options[] = ['id' => $uid, 'name' => (string)($row['display_name'] ?? ''), 'is_hod' => $is_hod_row];
-                }
-                $dp->close();
-            }
-        } else {
-            $placeholders = implode(',', array_fill(0, count($dept_ids), '?'));
-            // Fetch users who share ANY of these departments.
-            // We use MAX(udm.is_hod) to handle cases where a user might be HOD in one shared dept but not another.
-            $sql = "SELECT u.id, COALESCE(up.full_name, u.full_name, u.username) AS display_name, MAX(udm.is_hod) AS is_hod 
-                    FROM users u
-                    LEFT JOIN user_profiles up ON up.user_id = u.id
-                    JOIN user_department_mapping udm ON u.id = udm.user_id 
-                    WHERE udm.department_id IN ($placeholders)
-                    GROUP BY u.id 
-                    ORDER BY is_hod DESC, display_name ASC";
-            $dp = $conn_leave_ui->prepare($sql);
-            if ($dp) {
-                $dp->bind_param(str_repeat('i', count($dept_ids)), ...$dept_ids);
-                $dp->execute();
-                $res = $dp->get_result();
-                while ($res && ($row = $res->fetch_assoc())) {
-                    $uid = (int)($row['id'] ?? 0);
-                    if ($uid <= 0 || $uid === $current_user_id) continue;
-                    $is_hod_row = (int)($row['is_hod'] ?? 0) === 1;
-                    if ($default_hod_user_id === 0 && $is_hod_row) $default_hod_user_id = $uid;
-                    $department_people_options[] = ['id' => $uid, 'name' => (string)($row['display_name'] ?? ''), 'is_hod' => $is_hod_row];
-                }
-                $dp->close();
-            }
+            $dp->close();
         }
     }
     if (empty($department_people_options)) {

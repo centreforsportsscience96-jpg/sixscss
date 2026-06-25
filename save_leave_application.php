@@ -124,47 +124,34 @@ if (!$sa_ok) {
     sendJson(['ok' => false, 'message' => 'Selected Request leave from user is invalid.']);
 }
 
-// Determine current user's department to validate handover target
-$dept_id = 0;
-$udRes = $conn->query("SELECT department_id FROM users WHERE id = " . (int) $user_id . " LIMIT 1");
-if ($udRes && ($urow = $udRes->fetch_assoc())) {
-    $dept_id = (int) ($urow['department_id'] ?? 0);
-}
+// Validate handover target
 if ($handover_duties_user_id <= 0) {
     sendJson(['ok' => false, 'message' => 'Please select Handover duties.']);
 }
 if ($handover_duties_user_id === $user_id) {
     sendJson(['ok' => false, 'message' => 'Handover duties cannot be yourself.']);
 }
-if ($dept_id <= 0) {
+
+$role_lower = strtolower(trim((string)$role));
+$is_frontdesk = (strpos($role_lower, 'frontdesk') !== false || strpos($role_lower, 'front desk') !== false);
+
+if ($is_frontdesk) {
+    // For Frontdesk: allow any valid user (IT Support / Staff) except themselves
     $hoRes = $conn->query(
-        'SELECT id FROM users WHERE id = ' . (int) $handover_duties_user_id
-        . ' AND id <> ' . (int) $user_id . ' LIMIT 1'
+        "SELECT id FROM users WHERE id = " . (int)$handover_duties_user_id . " AND active = 1 LIMIT 1"
     );
     $ho_ok = $hoRes && $hoRes->num_rows > 0;
     if (!$ho_ok) {
         sendJson(['ok' => false, 'message' => 'Invalid handover user.']);
     }
 } else {
+    // For Specialists/others: must be an active Specialist in the organization (regardless of department)
     $hoRes = $conn->query(
-        'SELECT id, role, department_id FROM users WHERE id = ' . (int) $handover_duties_user_id . ' LIMIT 1'
+        "SELECT id FROM users WHERE id = " . (int)$handover_duties_user_id . " AND role = 'Specialist' AND active = 1 LIMIT 1"
     );
-    $hoRow = ($hoRes) ? $hoRes->fetch_assoc() : null;
-    $ho_ok = false;
-    if ($hoRow) {
-        $ho_dept_id = (int)($hoRow['department_id'] ?? 0);
-        $ho_role = (string)($hoRow['role'] ?? '');
-        if ($ho_dept_id === $dept_id && $dept_id > 0) {
-            $ho_ok = true;
-        } elseif ($ho_role === 'IT Support' && ($role === 'Frontdesk' || strpos($role, 'Front') !== false)) {
-            $ho_ok = true;
-        } elseif ($dept_id <= 0) {
-            // Already handled in the if ($dept_id <= 0) block above, but just in case
-            $ho_ok = true;
-        }
-    }
+    $ho_ok = $hoRes && $hoRes->num_rows > 0;
     if (!$ho_ok) {
-        sendJson(['ok' => false, 'message' => 'Selected Handover duties user must belong to your department or be IT Support.']);
+        sendJson(['ok' => false, 'message' => 'Selected Handover duties user must be an active Specialist.']);
     }
 }
 
