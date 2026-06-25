@@ -57,7 +57,7 @@ if (!$sp_tbl || $sp_tbl->num_rows === 0) {
 }
 
 $date_filter = isset($_GET['date']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GET['date']) ? $_GET['date'] : date('Y-m-d');
-$holidayYear = (int)date('Y', strtotime($date_filter));
+$holidayYear = (int) date('Y', strtotime($date_filter));
 national_holidays_seed_year($conn, $holidayYear);
 
 require_once __DIR__ . '/includes/attendance_lunch_helpers.php';
@@ -113,14 +113,17 @@ if ($stmt) {
     $res = $stmt->get_result();
     while ($row = $res->fetch_assoc()) {
         $row['attendance_date'] = $date_filter;
-        if ($row['status'] === null) $row['status'] = 'Absent';
-        if (($isHoliday || $nationalHoliday) && $row['status'] === 'Absent') $row['status'] = $holidayLabel !== '' ? $holidayLabel : 'Holiday';
-        if (!$isHoliday && $isSunday && $row['status'] === 'Absent') $row['status'] = 'Sunday';
+        if ($row['status'] === null)
+            $row['status'] = 'Absent';
+        if (($isHoliday || $nationalHoliday) && $row['status'] === 'Absent')
+            $row['status'] = $holidayLabel !== '' ? $holidayLabel : 'Holiday';
+        if (!$isHoliday && $isSunday && $row['status'] === 'Absent')
+            $row['status'] = 'Sunday';
         $r = trim($row['role'] ?? '');
         if (in_array($r, ['Specialist', 'Department Head', 'Centre Head'], true)) {
-            $row['lunch_ooo_miss_blocked'] = (int)($row['spec_lunch_blocked'] ?? 0);
+            $row['lunch_ooo_miss_blocked'] = (int) ($row['spec_lunch_blocked'] ?? 0);
         } else {
-            $row['lunch_ooo_miss_blocked'] = (int)($row['staff_lunch_blocked'] ?? 0);
+            $row['lunch_ooo_miss_blocked'] = (int) ($row['staff_lunch_blocked'] ?? 0);
         }
         $override_roles = ['Specialist', 'Department Head', 'Centre Head', 'Admin', 'Frontdesk', 'IT Support'];
         $row['show_lunch_override'] = in_array($r, $override_roles, true) && !empty($row['lunch_ooo_miss_blocked']);
@@ -128,10 +131,60 @@ if ($stmt) {
     }
     $stmt->close();
 }
+// ── Working Days: count Present days in the current month for each user ──
+$workingDays = [];
+$monthStart = date('Y-m-01', strtotime($date_filter));
+$monthEnd = $date_filter; // up to the selected date (inclusive)
+
+$conn2 = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+if (!$conn2->connect_error) {
+    $conn2->query("SET time_zone = '+05:30'");
+
+    // staff_attendance table (non-specialist roles)
+    $wdSql = "SELECT user_id, COUNT(*) AS cnt
+              FROM staff_attendance
+              WHERE attendance_date BETWEEN ? AND ?
+                AND status = 'Present'
+              GROUP BY user_id";
+    $wdStmt = $conn2->prepare($wdSql);
+    if ($wdStmt) {
+        $wdStmt->bind_param("ss", $monthStart, $monthEnd);
+        $wdStmt->execute();
+        $wdRes = $wdStmt->get_result();
+        while ($wdRow = $wdRes->fetch_assoc()) {
+            $workingDays[$wdRow['user_id']] = (int) $wdRow['cnt'];
+        }
+        $wdStmt->close();
+    }
+
+    // specialist_attendance table (Specialist / Dept Head / Centre Head)
+    $spWdSql = "SELECT user_id, COUNT(*) AS cnt
+               FROM specialist_attendance
+               WHERE attendance_date BETWEEN ? AND ?
+                 AND start_type != 'leave'
+               GROUP BY user_id";
+    $spWdStmt = $conn2->prepare($spWdSql);
+    if ($spWdStmt) {
+        $spWdStmt->bind_param("ss", $monthStart, $monthEnd);
+        $spWdStmt->execute();
+        $spWdRes = $spWdStmt->get_result();
+        while ($spWdRow = $spWdRes->fetch_assoc()) {
+            // Use specialist count only if it's higher (or the only source)
+            $uid = $spWdRow['user_id'];
+            if (!isset($workingDays[$uid]) || $spWdRow['cnt'] > $workingDays[$uid]) {
+                $workingDays[$uid] = (int) $spWdRow['cnt'];
+            }
+        }
+        $spWdStmt->close();
+    }
+
+    $conn2->close();
+}
 $conn->close();
 ?>
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
@@ -139,16 +192,39 @@ $conn->close();
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <style>
-        body { font-family: 'Inter', sans-serif; }
-        ::-webkit-scrollbar { height: 6px; width: 6px; }
-        ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
-        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
-        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
-        * { -webkit-tap-highlight-color: transparent; }
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+
+        ::-webkit-scrollbar {
+            height: 6px;
+            width: 6px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 8px;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 8px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+
+        * {
+            -webkit-tap-highlight-color: transparent;
+        }
     </style>
 </head>
-<body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
-    <?php $it_nav_active = 'attendance'; include __DIR__ . '/includes/it_sidebar.php'; ?>
+
+<body
+    class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
+    <?php $it_nav_active = 'attendance';
+    include __DIR__ . '/includes/it_sidebar.php'; ?>
 
     <main class="flex-1 flex flex-col overflow-hidden">
         <?php
@@ -159,15 +235,20 @@ $conn->close();
         ?>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8 custom-scrollbar">
-            <div class="mb-8 bg-white/80 backdrop-blur-xl border border-white/50 p-4 rounded-2xl shadow-sm inline-flex flex-wrap items-center gap-6">
+            <div
+                class="mb-8 bg-white/80 backdrop-blur-xl border border-white/50 p-4 rounded-2xl shadow-sm inline-flex flex-wrap items-center gap-6">
                 <div class="flex items-center gap-3">
-                    <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-2">Cycle Date</label>
-                    <input type="date" id="attendance-date" value="<?php echo htmlspecialchars($date_filter); ?>" onchange="window.location.href='it_staff_attendance.php?date='+this.value" class="bg-transparent border-none text-sm font-bold text-[#0a192f] focus:ring-0 cursor-pointer">
+                    <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-2">Cycle
+                        Date</label>
+                    <input type="date" id="attendance-date" value="<?php echo htmlspecialchars($date_filter); ?>"
+                        onchange="window.location.href='it_staff_attendance.php?date='+this.value"
+                        class="bg-transparent border-none text-sm font-bold text-[#0a192f] focus:ring-0 cursor-pointer">
                 </div>
                 <div class="hidden md:block h-6 w-px bg-slate-200"></div>
                 <div class="flex items-center gap-3">
                     <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Status Filter</label>
-                    <select id="attendance-status-filter" class="bg-transparent border-none text-sm font-bold text-[#0a192f] focus:ring-0 cursor-pointer outline-none">
+                    <select id="attendance-status-filter"
+                        class="bg-transparent border-none text-sm font-bold text-[#0a192f] focus:ring-0 cursor-pointer outline-none">
                         <option value="all">All Staff</option>
                         <option value="present">Present Only</option>
                         <option value="absent">Absent Only</option>
@@ -175,8 +256,10 @@ $conn->close();
                 </div>
                 <div class="hidden md:block h-6 w-px bg-slate-200"></div>
                 <div class="flex items-center gap-3">
-                    <button type="button" id="btn-import-excel" class="px-4 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2">
-                        <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <button type="button" id="btn-import-excel"
+                        class="px-4 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3" fill="none" viewBox="0 0 24 24"
+                            stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
                         </svg>
                         Import Excel
@@ -185,176 +268,225 @@ $conn->close();
                 </div>
             </div>
 
-            <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-3xl shadow-xl shadow-slate-200/50 overflow-hidden animate-in">
+            <div
+                class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-3xl shadow-xl shadow-slate-200/50 overflow-hidden animate-in">
                 <div class="p-8 border-b border-slate-100 flex items-center justify-between">
                     <div>
                         <h2 class="text-lg font-black text-[#0a192f]">Presence Manifest</h2>
-                        <p class="text-slate-400 text-[10px] font-black uppercase tracking-widest mt-1">Diagnostic Log • <?php echo date('M d, Y', strtotime($date_filter)); ?></p>
+                        <p class="text-slate-400 text-[10px] font-black uppercase tracking-widest mt-1">Diagnostic Log •
+                            <?php echo date('M d, Y', strtotime($date_filter)); ?>
+                        </p>
                     </div>
                 </div>
 
                 <div class="overflow-x-auto">
                     <table class="w-full text-left">
                         <thead>
-                            <tr class="bg-slate-50/50 border-b border-slate-100 text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                            <tr
+                                class="bg-slate-50/50 border-b border-slate-100 text-[10px] font-black text-slate-400 uppercase tracking-widest">
                                 <th class="p-5">Staff Identity</th>
                                 <th class="p-5 text-center">Authorization</th>
                                 <th class="p-5 text-center">Current Status</th>
                                 <th class="p-5 text-center">Log Intervals</th>
+                                <th class="p-5 text-center">Working Days</th>
                                 <th class="p-5 text-right">Action</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100">
                             <?php if (empty($list)): ?>
                                 <tr>
-                                    <td colspan="5" class="p-20 text-center">
-                                        <p class="text-sm font-bold text-slate-400">No staff data records found for this cycle.</p>
+                                    <td colspan="6" class="p-20 text-center">
+                                        <p class="text-sm font-bold text-slate-400">No staff data records found for this
+                                            cycle.</p>
                                     </td>
                                 </tr>
                             <?php else: ?>
-                                <?php foreach ($list as $row): 
+                                <?php foreach ($list as $row):
                                     $s = $row['status'];
                                     $stStyle = "bg-slate-50 text-slate-400 border-slate-100";
-                                    if ($s === 'Present') $stStyle = "bg-emerald-50 text-emerald-600 border-emerald-100 font-black";
-                                    if ($s === 'Absent') $stStyle = "bg-red-50 text-red-600 border-red-100 font-black";
-                                ?>
-                                <tr class="js-attendance-row hover:bg-slate-50/50 transition-colors cursor-pointer" data-status="<?php echo strtolower($s); ?>" data-attendance-user="<?php echo (int)$row['user_id']; ?>" data-attendance-date="<?php echo htmlspecialchars($date_filter, ENT_QUOTES, 'UTF-8'); ?>">
-                                    <td class="p-5">
-                                        <div class="flex items-center gap-3">
-                                            <div class="w-10 h-10 bg-slate-100 rounded-xl flex items-center justify-center text-slate-400 font-bold text-xs uppercase">
-                                                <?php echo strtoupper(substr($row['staff_name'], 0, 1)); ?>
+                                    if ($s === 'Present')
+                                        $stStyle = "bg-emerald-50 text-emerald-600 border-emerald-100 font-black";
+                                    if ($s === 'Absent')
+                                        $stStyle = "bg-red-50 text-red-600 border-red-100 font-black";
+                                    ?>
+                                    <tr class="js-attendance-row hover:bg-slate-50/50 transition-colors cursor-pointer"
+                                        data-status="<?php echo strtolower($s); ?>"
+                                        data-attendance-user="<?php echo (int) $row['user_id']; ?>"
+                                        data-attendance-date="<?php echo htmlspecialchars($date_filter, ENT_QUOTES, 'UTF-8'); ?>">
+                                        <td class="p-5">
+                                            <div class="flex items-center gap-3">
+                                                <div
+                                                    class="w-10 h-10 bg-slate-100 rounded-xl flex items-center justify-center text-slate-400 font-bold text-xs uppercase">
+                                                    <?php echo strtoupper(substr($row['staff_name'], 0, 1)); ?>
+                                                </div>
+                                                <div class="flex flex-col">
+                                                    <span
+                                                        class="text-sm font-bold text-[#0a192f] uppercase tracking-tight"><?php echo htmlspecialchars($row['staff_name']); ?></span>
+                                                    <span
+                                                        class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-0.5">UID:
+                                                        #<?php echo str_pad($row['user_id'], 3, '0', STR_PAD_LEFT); ?></span>
+                                                </div>
                                             </div>
-                                            <div class="flex flex-col">
-                                                <span class="text-sm font-bold text-[#0a192f] uppercase tracking-tight"><?php echo htmlspecialchars($row['staff_name']); ?></span>
-                                                <span class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-0.5">UID: #<?php echo str_pad($row['user_id'], 3, '0', STR_PAD_LEFT); ?></span>
+                                        </td>
+                                        <td class="p-5 text-center">
+                                            <span
+                                                class="px-3 py-1 bg-slate-100 text-slate-500 rounded-lg text-[9px] font-black uppercase tracking-widest border border-slate-200">
+                                                <?php echo htmlspecialchars($row['role']); ?>
+                                            </span>
+                                        </td>
+                                        <td class="p-5 text-center">
+                                            <span
+                                                class="px-3 py-1 <?php echo $stStyle; ?> rounded-lg text-[9px] font-black uppercase tracking-widest border">
+                                                <?php echo strtoupper($s); ?>
+                                            </span>
+                                        </td>
+                                        <td class="p-5 text-center">
+                                            <div
+                                                class="text-[10px] font-black text-[#0a192f] tracking-widest uppercase flex items-center justify-center gap-2">
+                                                <span class="text-slate-400">IN</span>
+                                                <?php echo $row['start_ts'] ? date('G:i', strtotime($row['start_ts'])) : '--:--'; ?>
+                                                <span class="text-slate-200">|</span>
+                                                <span class="text-slate-400">OUT</span>
+                                                <?php echo $row['end_ts'] ? date('G:i', strtotime($row['end_ts'])) : '--:--'; ?>
                                             </div>
-                                        </div>
-                                    </td>
-                                    <td class="p-5 text-center">
-                                        <span class="px-3 py-1 bg-slate-100 text-slate-500 rounded-lg text-[9px] font-black uppercase tracking-widest border border-slate-200">
-                                            <?php echo htmlspecialchars($row['role']); ?>
-                                        </span>
-                                    </td>
-                                    <td class="p-5 text-center">
-                                        <span class="px-3 py-1 <?php echo $stStyle; ?> rounded-lg text-[9px] font-black uppercase tracking-widest border">
-                                            <?php echo strtoupper($s); ?>
-                                        </span>
-                                    </td>
-                                    <td class="p-5 text-center">
-                                        <div class="text-[10px] font-black text-[#0a192f] tracking-widest uppercase flex items-center justify-center gap-2">
-                                            <span class="text-slate-400">IN</span> <?php echo $row['start_ts'] ? date('G:i', strtotime($row['start_ts'])) : '--:--'; ?>
-                                            <span class="text-slate-200">|</span>
-                                            <span class="text-slate-400">OUT</span> <?php echo $row['end_ts'] ? date('G:i', strtotime($row['end_ts'])) : '--:--'; ?>
-                                        </div>
-                                    </td>
-                                    <td class="p-5 text-right">
-                                        <div class="flex flex-col items-end gap-2">
-                                            <button type="button" class="js-audit-detail-btn px-4 py-2 bg-white hover:bg-slate-50 text-slate-400 hover:text-blue-600 border border-slate-200 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all">Audit Detail</button>
-                                            <?php if (!empty($row['show_lunch_override'])): ?>
-                                            <button type="button" class="js-clear-lunch-lock px-4 py-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all" data-user-id="<?php echo (int) $row['user_id']; ?>" data-date="<?php echo htmlspecialchars($date_filter, ENT_QUOTES, 'UTF-8'); ?>">Clear lunch lock</button>
-                                            <?php endif; ?>
-                                        </div>
-                                    </td>
-                                </tr>
+                                        </td>
+                                        <td class="p-5 text-center">
+                                            <?php
+                                            $wd = $workingDays[$row['user_id']] ?? 0;
+                                            $wdColor = $wd >= 20 ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                : ($wd >= 10 ? 'bg-blue-50 text-blue-700 border-blue-200'
+                                                    : ($wd > 0 ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                                        : 'bg-slate-50 text-slate-400 border-slate-200'));
+                                            ?>
+                                            <span
+                                                class="inline-flex items-center gap-1 px-3 py-1 <?php echo $wdColor; ?> rounded-lg border text-[10px] font-black uppercase tracking-widest"
+                                                title="Total Present days this month (<?php echo date('M Y', strtotime($date_filter)); ?>)">
+                                                <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3" fill="none"
+                                                    viewBox="0 0 24 24" stroke="currentColor">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                                        d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                                                </svg>
+                                                <?php echo $wd; ?> day<?php echo $wd !== 1 ? 's' : ''; ?>
+                                            </span>
+                                            <div class="text-[9px] text-slate-400 font-bold mt-1 uppercase tracking-widest">
+                                                <?php echo date('M Y', strtotime($date_filter)); ?>
+                                            </div>
+                                        </td>
+                                        <td class="p-5 text-right">
+                                            <div class="flex flex-col items-end gap-2">
+                                                <button type="button"
+                                                    class="js-audit-detail-btn px-4 py-2 bg-white hover:bg-slate-50 text-slate-400 hover:text-blue-600 border border-slate-200 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all">Audit
+                                                    Detail</button>
+                                                <?php if (!empty($row['show_lunch_override'])): ?>
+                                                    <button type="button"
+                                                        class="js-clear-lunch-lock px-4 py-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all"
+                                                        data-user-id="<?php echo (int) $row['user_id']; ?>"
+                                                        data-date="<?php echo htmlspecialchars($date_filter, ENT_QUOTES, 'UTF-8'); ?>">Clear
+                                                        lunch lock</button>
+                                                <?php endif; ?>
+                                            </div>
+                                        </td>
+                                    </tr>
                                 <?php endforeach; ?>
                             <?php endif; ?>
                         </tbody>
                     </table>
                 </div>
             </div>
-            <p class="text-center text-slate-400 text-[10px] font-black uppercase tracking-[0.3em] mt-12 mb-8 italic">End of Cross-Departmental Presence Diagnostic Registry</p>
+            <p class="text-center text-slate-400 text-[10px] font-black uppercase tracking-[0.3em] mt-12 mb-8 italic">
+                End of Cross-Departmental Presence Diagnostic Registry</p>
         </div>
     </main>
     <?php include __DIR__ . '/includes/staff_attendance_detail_modal.php'; ?>
     <script>
-    const btnImport = document.getElementById('btn-import-excel');
-    const fileInput = document.getElementById('excel-import-input');
+        const btnImport = document.getElementById('btn-import-excel');
+        const fileInput = document.getElementById('excel-import-input');
 
-    if (btnImport && fileInput) {
-        btnImport.addEventListener('click', () => fileInput.click());
+        if (btnImport && fileInput) {
+            btnImport.addEventListener('click', () => fileInput.click());
 
-        fileInput.addEventListener('change', function(e) {
-            const file = e.target.files[0];
-            if (!file) return;
+            fileInput.addEventListener('change', function (e) {
+                const file = e.target.files[0];
+                if (!file) return;
 
-            const reader = new FileReader();
-            reader.onload = function(evt) {
-                try {
-                    const data = evt.target.result;
-                    const workbook = XLSX.read(data, { type: 'binary', cellDates: true, dateNF: 'yyyy-mm-dd' });
-                    const firstSheetName = workbook.SheetNames[0];
-                    const worksheet = workbook.Sheets[firstSheetName];
-                    const jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
+                const reader = new FileReader();
+                reader.onload = function (evt) {
+                    try {
+                        const data = evt.target.result;
+                        const workbook = XLSX.read(data, { type: 'binary', cellDates: true, dateNF: 'yyyy-mm-dd' });
+                        const firstSheetName = workbook.SheetNames[0];
+                        const worksheet = workbook.Sheets[firstSheetName];
+                        const jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
 
-                    if (!jsonData || jsonData.length === 0) {
-                        alert("The uploaded Excel file is empty.");
-                        return;
-                    }
-
-                    if (!confirm(`Found ${jsonData.length} rows. Proceed with import?`)) {
-                        fileInput.value = '';
-                        return;
-                    }
-
-                    btnImport.disabled = true;
-                    btnImport.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i> Importing...';
-
-                    fetch('ajax_import_staff_attendance.php', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ rows: jsonData })
-                    })
-                    .then(r => r.json())
-                    .then(res => {
-                        alert(res.message);
-                        if (res.ok) window.location.reload();
-                        else {
-                            btnImport.disabled = false;
-                            btnImport.innerHTML = 'Import Excel';
+                        if (!jsonData || jsonData.length === 0) {
+                            alert("The uploaded Excel file is empty.");
+                            return;
                         }
+
+                        if (!confirm(`Found ${jsonData.length} rows. Proceed with import?`)) {
+                            fileInput.value = '';
+                            return;
+                        }
+
+                        btnImport.disabled = true;
+                        btnImport.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i> Importing...';
+
+                        fetch('ajax_import_staff_attendance.php', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ rows: jsonData })
+                        })
+                            .then(r => r.json())
+                            .then(res => {
+                                alert(res.message);
+                                if (res.ok) window.location.reload();
+                                else {
+                                    btnImport.disabled = false;
+                                    btnImport.innerHTML = 'Import Excel';
+                                }
+                            })
+                            .catch(err => {
+                                console.error(err);
+                                alert("An error occurred during import.");
+                                btnImport.disabled = false;
+                                btnImport.innerHTML = 'Import Excel';
+                            });
+
+                    } catch (err) {
+                        console.error('Excel Parse Error:', err);
+                        alert("Failed to parse the Excel file.");
+                    }
+                    fileInput.value = '';
+                };
+                reader.readAsBinaryString(file);
+            });
+        }
+
+        document.querySelectorAll('.js-clear-lunch-lock').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                if (!confirm('Clear the lunch overtime lock for this staff member? They will be able to Mark In Office again.')) return;
+                var fd = new FormData();
+                fd.append('user_id', btn.getAttribute('data-user-id'));
+                fd.append('attendance_date', btn.getAttribute('data-date'));
+                btn.disabled = true;
+                fetch('save_it_lunch_attendance_override.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                    .then(function (r) { return r.json(); })
+                    .then(function (d) {
+                        alert(d.message || (d.ok ? 'Done.' : 'Failed.'));
+                        if (d.ok) window.location.reload();
+                        else btn.disabled = false;
                     })
-                    .catch(err => {
-                        console.error(err);
-                        alert("An error occurred during import.");
-                        btnImport.disabled = false;
-                        btnImport.innerHTML = 'Import Excel';
+                    .catch(function () {
+                        alert('Request failed.');
+                        btn.disabled = false;
                     });
-
-                } catch (err) {
-                    console.error('Excel Parse Error:', err);
-                    alert("Failed to parse the Excel file.");
-                }
-                fileInput.value = '';
-            };
-            reader.readAsBinaryString(file);
+            });
         });
-    }
-
-    document.querySelectorAll('.js-clear-lunch-lock').forEach(function(btn) {
-        btn.addEventListener('click', function() {
-            if (!confirm('Clear the lunch overtime lock for this staff member? They will be able to Mark In Office again.')) return;
-            var fd = new FormData();
-            fd.append('user_id', btn.getAttribute('data-user-id'));
-            fd.append('attendance_date', btn.getAttribute('data-date'));
-            btn.disabled = true;
-            fetch('save_it_lunch_attendance_override.php', { method: 'POST', body: fd, credentials: 'same-origin' })
-                .then(function(r) { return r.json(); })
-                .then(function(d) {
-                    alert(d.message || (d.ok ? 'Done.' : 'Failed.'));
-                    if (d.ok) window.location.reload();
-                    else btn.disabled = false;
-                })
-                .catch(function() {
-                    alert('Request failed.');
-                    btn.disabled = false;
-                });
-        });
-    });
         var statusFilter = document.getElementById('attendance-status-filter');
         if (statusFilter) {
-            statusFilter.addEventListener('change', function() {
+            statusFilter.addEventListener('change', function () {
                 var filterVal = this.value;
-                document.querySelectorAll('.js-attendance-row').forEach(function(row) {
+                document.querySelectorAll('.js-attendance-row').forEach(function (row) {
                     var rowStatus = row.getAttribute('data-status');
                     if (filterVal === 'all' || rowStatus === filterVal) {
                         row.style.display = '';
@@ -366,4 +498,5 @@ $conn->close();
         }
     </script>
 </body>
+
 </html>

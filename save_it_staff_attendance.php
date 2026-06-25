@@ -3,7 +3,8 @@ require_once __DIR__ . '/includes/session_init.php';
 date_default_timezone_set('Asia/Kolkata');
 header('Content-Type: application/json; charset=utf-8');
 
-function sendJson($data) {
+function sendJson($data)
+{
     echo json_encode($data);
     exit;
 }
@@ -16,7 +17,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     sendJson(['ok' => false, 'message' => 'Invalid method']);
 }
 
-$user_id = (int)($_POST['user_id'] ?? 0);
+$user_id = (int) ($_POST['user_id'] ?? 0);
 $date = trim($_POST['date'] ?? '');
 $status = trim($_POST['status'] ?? '');
 
@@ -46,7 +47,9 @@ if (!$userRow) {
 }
 
 $userRole = $userRow['role'];
-$staff_attendance_role = in_array($userRole, ['Specialist', 'Department Head', 'Centre Head'], true) ? 'Specialist' : 'Admin';
+// Store the actual user role so EL accrual queries (which filter by role) work correctly.
+// Previously this collapsed all non-specialist roles to 'Admin', which broke EL counting for IT Support etc.
+$staff_attendance_role = $userRole;
 
 // Ensure staff_attendance has required columns
 $tbl = $conn->query("SHOW TABLES LIKE 'staff_attendance'");
@@ -72,9 +75,12 @@ if (!$tbl || $tbl->num_rows === 0) {
     foreach (['start_type', 'location', 'reason'] as $col) {
         $cr = $conn->query("SHOW COLUMNS FROM staff_attendance LIKE '$col'");
         if (!$cr || $cr->num_rows === 0) {
-            if ($col === 'start_type') $conn->query("ALTER TABLE staff_attendance ADD COLUMN start_type VARCHAR(32) NULL AFTER status");
-            if ($col === 'location') $conn->query("ALTER TABLE staff_attendance ADD COLUMN location VARCHAR(255) NULL AFTER start_type");
-            if ($col === 'reason') $conn->query("ALTER TABLE staff_attendance ADD COLUMN reason TEXT NULL AFTER location");
+            if ($col === 'start_type')
+                $conn->query("ALTER TABLE staff_attendance ADD COLUMN start_type VARCHAR(32) NULL AFTER status");
+            if ($col === 'location')
+                $conn->query("ALTER TABLE staff_attendance ADD COLUMN location VARCHAR(255) NULL AFTER start_type");
+            if ($col === 'reason')
+                $conn->query("ALTER TABLE staff_attendance ADD COLUMN reason TEXT NULL AFTER location");
         }
     }
 }

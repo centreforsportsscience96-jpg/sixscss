@@ -16,7 +16,7 @@ if ($conn->connect_error) {
 }
 $conn->query("SET time_zone = '+05:30'");
 
-$currentHolidayYear = (int)date('Y');
+$currentHolidayYear = (int) date('Y');
 national_holidays_seed_year($conn, $currentHolidayYear);
 
 // Ensure declared holidays table exists with festival-name support
@@ -55,7 +55,8 @@ if ($col_check && $col_check->num_rows === 0) {
 $colleges = [];
 $cr = $conn->query("SELECT DISTINCT college FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) = 'intern' AND college IS NOT NULL AND TRIM(college) != '' ORDER BY college");
 if ($cr && $cr->num_rows > 0) {
-    while ($row = $cr->fetch_assoc()) $colleges[] = $row['college'];
+    while ($row = $cr->fetch_assoc())
+        $colleges[] = $row['college'];
 }
 
 // Seed system rules (already enforced in attendance pages) if not present
@@ -107,11 +108,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $seen = [];
         $pairs = [];
         foreach ($raw_dates as $idx => $d) {
-            $d = trim((string)$d);
-            if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $d)) continue;
-            if (isset($seen[$d])) continue;
+            $d = trim((string) $d);
+            if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $d))
+                continue;
+            if (isset($seen[$d]))
+                continue;
             $seen[$d] = true;
-            $name = trim((string)($raw_names[$idx] ?? ''));
+            $name = trim((string) ($raw_names[$idx] ?? ''));
             $pairs[] = ['date' => $d, 'name' => $name];
         }
 
@@ -144,9 +147,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
     } elseif (isset($_POST['update_declared_holiday'])) {
-        $originalDate = trim((string)($_POST['original_holiday_date'] ?? ''));
-        $newDate = trim((string)($_POST['edit_holiday_date'] ?? ''));
-        $newName = trim((string)($_POST['edit_holiday_name'] ?? ''));
+        $originalDate = trim((string) ($_POST['original_holiday_date'] ?? ''));
+        $newDate = trim((string) ($_POST['edit_holiday_date'] ?? ''));
+        $newName = trim((string) ($_POST['edit_holiday_name'] ?? ''));
         if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $originalDate) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $newDate)) {
             $error_msg = 'Invalid holiday date provided for update.';
         } else {
@@ -181,7 +184,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
     } elseif (isset($_POST['delete_declared_holiday_date'])) {
-        $deleteDate = trim((string)($_POST['delete_declared_holiday_date'] ?? ''));
+        $deleteDate = trim((string) ($_POST['delete_declared_holiday_date'] ?? ''));
         if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $deleteDate)) {
             $error_msg = 'Invalid holiday date selected for deletion.';
         } else {
@@ -208,7 +211,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             foreach ($defs as $def) {
                 $key = $currentHolidayYear . '_' . $def['key'];
                 $name = $def['name'];
-                $date = trim((string)($submitted[$def['key']] ?? ''));
+                $date = trim((string) ($submitted[$def['key']] ?? ''));
                 if ($date === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
                     $ok = false;
                     break;
@@ -232,16 +235,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif (isset($_POST['save_leave_policy'])) {
         $policy_heading = trim($_POST['policy_heading'] ?? '');
         $policy_description = trim($_POST['policy_description'] ?? '');
-        $annual_entitlement_days = (float)($_POST['annual_entitlement_days'] ?? 12);
-        $working_days_per_leave_day = (int)($_POST['working_days_per_leave_day'] ?? 20);
+        $annual_entitlement_days = (float) ($_POST['annual_entitlement_days'] ?? 12);
+        $working_days_per_leave_day = (int) ($_POST['working_days_per_leave_day'] ?? 20);
         $entitlement_note = trim($_POST['entitlement_note'] ?? '');
-        $max_carryforward_days = (float)($_POST['max_carryforward_days'] ?? 30);
+        $max_carryforward_days = (float) ($_POST['max_carryforward_days'] ?? 30);
         $carryforward_note = trim($_POST['carryforward_note'] ?? '');
-        $earned_leave_days = (float)($_POST['earned_leave_days'] ?? 15);
-        $earned_leave_notice_days = (int)($_POST['earned_leave_notice_days'] ?? 7);
-        $restricted_holidays_days = (float)($_POST['restricted_holidays_days'] ?? 2);
+        $earned_leave_days = (float) ($_POST['earned_leave_days'] ?? 15);
+        $earned_leave_notice_days = (int) ($_POST['earned_leave_notice_days'] ?? 7);
+        $restricted_holidays_days = (float) ($_POST['restricted_holidays_days'] ?? 2);
         $restricted_holidays_note = trim($_POST['restricted_holidays_note'] ?? '');
-        $sick_leave_days = (float)($_POST['sick_leave_days'] ?? 8);
+        $sick_leave_days = (float) ($_POST['sick_leave_days'] ?? 8);
         $sick_leave_requirement = trim($_POST['sick_leave_requirement'] ?? 'medical certificate mandatory');
         $unpaid_leave_text = trim($_POST['unpaid_leave_text'] ?? 'otherwise UPL');
         $unscheduled_note = trim($_POST['unscheduled_note'] ?? '');
@@ -266,17 +269,41 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'sick_leave_requirement' => $sick_leave_requirement,
                 'unpaid_leave_text' => $unpaid_leave_text,
                 'unscheduled_note' => $unscheduled_note,
-                'leave_cycle_start_month' => (int)($cycle_preserve['leave_cycle_start_month'] ?? 4),
-                'leave_cycle_start_day' => (int)($cycle_preserve['leave_cycle_start_day'] ?? 1),
+                'leave_cycle_start_month' => (int) ($cycle_preserve['leave_cycle_start_month'] ?? 4),
+                'leave_cycle_start_day' => (int) ($cycle_preserve['leave_cycle_start_day'] ?? 1),
             ];
-            if (leave_policy_save_settings($conn, $settings, (int)($_SESSION['user_id'] ?? 0))) {
+            if (leave_policy_save_settings($conn, $settings, (int) ($_SESSION['user_id'] ?? 0))) {
                 $success_msg = 'Leave policy updated successfully.';
             } else {
                 $error_msg = 'Could not save leave policy.';
             }
         }
+    } elseif (isset($_POST['bulk_fix_it_support_el'])) {
+        // Bulk repair: correct wrongly-stored role='Admin' rows for IT Support users, then resync EL.
+        $policy_for_bulk = leave_policy_get_settings($conn);
+        $itBulkUsers = [];
+        $itQ = $conn->query("SELECT id, role, COALESCE(full_name, username) AS name FROM users WHERE role = 'IT Support' AND is_active = 1");
+        if ($itQ) {
+            while ($itR = $itQ->fetch_assoc())
+                $itBulkUsers[] = $itR;
+        }
+        $fixedTotal = 0;
+        foreach ($itBulkUsers as $itU) {
+            $itUid = (int) $itU['id'];
+            // Step 1: correct any rows saved with role='Admin' (bug in save_it_staff_attendance.php)
+            $itUpd = $conn->prepare("UPDATE staff_attendance SET role = 'IT Support', updated_at = NOW() WHERE user_id = ? AND role = 'Admin'");
+            if ($itUpd) {
+                $itUpd->bind_param('i', $itUid);
+                $itUpd->execute();
+                $fixedTotal += max(0, (int) $itUpd->affected_rows);
+                $itUpd->close();
+            }
+            // Step 2: resync EL balance
+            leave_policy_sync_earned_leave_balance($conn, $itUid, 'IT Support', $policy_for_bulk);
+        }
+        $success_msg = 'EL accrual fixed and synced for ' . count($itBulkUsers) . ' IT Support user(s). Corrected ' . $fixedTotal . ' attendance record(s) with wrong role. All balances are now up to date.';
     } elseif (isset($_POST['reset_el_accrual_user'])) {
-        $uid = (int)($_POST['reset_el_user_id'] ?? 0);
+        $uid = (int) ($_POST['reset_el_user_id'] ?? 0);
         if ($uid <= 0) {
             $error_msg = 'Select a user to reset earned leave accrual.';
         } else {
@@ -289,7 +316,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $roleRes = $roleStmt->get_result();
                 if ($roleRes && ($rr = $roleRes->fetch_assoc())) {
                     $roleOk = true;
-                    $roleVal = (string)($rr['role'] ?? '');
+                    $roleVal = (string) ($rr['role'] ?? '');
                 }
                 $roleStmt->close();
             }
@@ -330,19 +357,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $error_msg = 'Rule name is required.';
         }
     } elseif (isset($_POST['delete_rule_id'])) {
-        $id = (int)$_POST['delete_rule_id'];
+        $id = (int) $_POST['delete_rule_id'];
         if ($id > 0) {
             $conn->query("DELETE FROM attendance_rules WHERE id = " . $id);
             $success_msg = 'Rule removed.';
         }
     } elseif (isset($_POST['toggle_rule_id'])) {
-        $id = (int)$_POST['toggle_rule_id'];
+        $id = (int) $_POST['toggle_rule_id'];
         if ($id > 0) {
             $conn->query("UPDATE attendance_rules SET is_active = NOT is_active WHERE id = " . $id);
             $success_msg = 'Rule updated.';
         }
     } elseif (isset($_POST['update_rule']) && isset($_POST['edit_rule_id'])) {
-        $id = (int)$_POST['edit_rule_id'];
+        $id = (int) $_POST['edit_rule_id'];
         $rule_name = trim($_POST['rule_name'] ?? '');
         $rule_description = trim($_POST['rule_description'] ?? '');
         $applicable_to = trim($_POST['applicable_to'] ?? 'All');
@@ -370,7 +397,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $rules = [];
 $res = $conn->query("SELECT id, rule_name, rule_description, applicable_to, applicable_college, rule_value, is_active, created_at FROM attendance_rules ORDER BY created_at DESC");
 if ($res && $res->num_rows > 0) {
-    while ($row = $res->fetch_assoc()) $rules[] = $row;
+    while ($row = $res->fetch_assoc())
+        $rules[] = $row;
 }
 
 $leave_policy = leave_policy_get_settings($conn);
@@ -384,36 +412,38 @@ if ($stElStaff) {
         $el_reset_staff_options[] = $er;
     }
 }
-$policy_heading = (string)($leave_policy['policy_heading'] ?? 'CSSB Consultant Leave Policy');
-$policy_description = (string)($leave_policy['policy_description'] ?? 'Annual entitlement is 12 days, earned gradually at 1 day for every 20 working days. SL 8 days/year (medical certificate mandatory); otherwise UPL.');
-$annual_entitlement_days = (float)($leave_policy['annual_entitlement_days'] ?? ($leave_policy['earned_leave_days'] ?? 12));
-$working_days_per_leave_day = max(1, (int)($leave_policy['working_days_per_leave_day'] ?? 20));
-$entitlement_note = (string)($leave_policy['entitlement_note'] ?? 'Earned gradually: 1 day of EL for every 20 working days completed. Example: 100 working days = 5 days of EL.');
-$max_carryforward_days = (float)($leave_policy['max_carryforward_days'] ?? 30);
-$carryforward_note = (string)($leave_policy['carryforward_note'] ?? 'Carry forward: Up to 30 days of unused EL can be carried to the next year. Any unused balance beyond 30 days will be forfeited.');
-$earned_leave_days = (float)($leave_policy['earned_leave_days'] ?? $annual_entitlement_days);
-$earned_leave_notice_days = max(0, (int)($leave_policy['earned_leave_notice_days'] ?? 7));
-$restricted_holidays_days = max(0, (float)($leave_policy['restricted_holidays_days'] ?? 2));
-$restricted_holidays_note = (string)($leave_policy['restricted_holidays_note'] ?? 'Restricted holidays: 2 days per year for any two festivals of choice, excluding declared holidays.');
-$sick_leave_days = max(8.0, (float)($leave_policy['sick_leave_days'] ?? 8));
-$sick_leave_requirement = (string)($leave_policy['sick_leave_requirement'] ?? 'medical certificate mandatory');
-$unpaid_leave_text = (string)($leave_policy['unpaid_leave_text'] ?? 'otherwise UPL');
-$unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without prior notice (EL) or without medical certificate (SL) is treated as Unpaid Leave (UPL) with payout deduction.');
+$policy_heading = (string) ($leave_policy['policy_heading'] ?? 'CSSB Consultant Leave Policy');
+$policy_description = (string) ($leave_policy['policy_description'] ?? 'Annual entitlement is 12 days, earned gradually at 1 day for every 20 working days. SL 8 days/year (medical certificate mandatory); otherwise UPL.');
+$annual_entitlement_days = (float) ($leave_policy['annual_entitlement_days'] ?? ($leave_policy['earned_leave_days'] ?? 12));
+$working_days_per_leave_day = max(1, (int) ($leave_policy['working_days_per_leave_day'] ?? 20));
+$entitlement_note = (string) ($leave_policy['entitlement_note'] ?? 'Earned gradually: 1 day of EL for every 20 working days completed. Example: 100 working days = 5 days of EL.');
+$max_carryforward_days = (float) ($leave_policy['max_carryforward_days'] ?? 30);
+$carryforward_note = (string) ($leave_policy['carryforward_note'] ?? 'Carry forward: Up to 30 days of unused EL can be carried to the next year. Any unused balance beyond 30 days will be forfeited.');
+$earned_leave_days = (float) ($leave_policy['earned_leave_days'] ?? $annual_entitlement_days);
+$earned_leave_notice_days = max(0, (int) ($leave_policy['earned_leave_notice_days'] ?? 7));
+$restricted_holidays_days = max(0, (float) ($leave_policy['restricted_holidays_days'] ?? 2));
+$restricted_holidays_note = (string) ($leave_policy['restricted_holidays_note'] ?? 'Restricted holidays: 2 days per year for any two festivals of choice, excluding declared holidays.');
+$sick_leave_days = max(8.0, (float) ($leave_policy['sick_leave_days'] ?? 8));
+$sick_leave_requirement = (string) ($leave_policy['sick_leave_requirement'] ?? 'medical certificate mandatory');
+$unpaid_leave_text = (string) ($leave_policy['unpaid_leave_text'] ?? 'otherwise UPL');
+$unscheduled_note = (string) ($leave_policy['unscheduled_note'] ?? 'Leave without prior notice (EL) or without medical certificate (SL) is treated as Unpaid Leave (UPL) with payout deduction.');
 $national_holiday_rows = national_holidays_fetch_year($conn, $currentHolidayYear);
 $national_holiday_dates = [];
 foreach ($national_holiday_rows as $holiday_row) {
-    $national_holiday_dates[(string)($holiday_row['holiday_key'] ?? '')] = (string)($holiday_row['holiday_date'] ?? '');
+    $national_holiday_dates[(string) ($holiday_row['holiday_key'] ?? '')] = (string) ($holiday_row['holiday_date'] ?? '');
 }
 $declared_holiday_rows = [];
 $dhr = $conn->query("SELECT holiday_date, holiday_name FROM staff_holidays ORDER BY holiday_date ASC");
 if ($dhr) {
-    while ($row = $dhr->fetch_assoc()) $declared_holiday_rows[] = $row;
+    while ($row = $dhr->fetch_assoc())
+        $declared_holiday_rows[] = $row;
 }
 $office_locations_all = office_locations_get_all($conn);
 $conn->close();
 ?>
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
@@ -423,15 +453,36 @@ $conn->close();
     <title>Attendance – IT Control</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
-        body { font-family: 'Inter', sans-serif; }
-        ::-webkit-scrollbar { height: 6px; width: 6px; }
-        ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
-        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
-        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+
+        ::-webkit-scrollbar {
+            height: 6px;
+            width: 6px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 8px;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 8px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
     </style>
 </head>
-<body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
-    <?php $it_nav_active = 'attendance'; $it_on_dashboard = false; require_once __DIR__ . '/includes/it_sidebar.php'; ?>
+
+<body
+    class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
+    <?php $it_nav_active = 'attendance';
+    $it_on_dashboard = false;
+    require_once __DIR__ . '/includes/it_sidebar.php'; ?>
 
     <main class="flex-1 flex flex-col overflow-hidden min-w-0">
         <?php
@@ -443,51 +494,74 @@ $conn->close();
 
         <div class="flex-1 overflow-y-auto p-6">
             <?php if ($success_msg): ?>
-                <div class="mb-4 p-4 bg-emerald-50 border border-emerald-200 text-emerald-700 rounded-xl"><?php echo htmlspecialchars($success_msg); ?></div>
+                <div class="mb-4 p-4 bg-emerald-50 border border-emerald-200 text-emerald-700 rounded-xl">
+                    <?php echo htmlspecialchars($success_msg); ?></div>
             <?php endif; ?>
             <?php if ($error_msg): ?>
-                <div class="mb-4 p-4 bg-red-50 border border-red-200 text-red-700 rounded-xl"><?php echo htmlspecialchars($error_msg); ?></div>
+                <div class="mb-4 p-4 bg-red-50 border border-red-200 text-red-700 rounded-xl">
+                    <?php echo htmlspecialchars($error_msg); ?></div>
             <?php endif; ?>
 
             <div class="mb-8 bg-white rounded-2xl border border-slate-100 p-6 shadow-sm">
-                <h2 class="text-lg font-black text-slate-800 border-b border-slate-100 pb-2 mb-4">Attendance control</h2>
-                <p class="text-slate-500 text-sm mb-4">View and manage attendance by role. Use the links below to open the relevant attendance pages.</p>
+                <h2 class="text-lg font-black text-slate-800 border-b border-slate-100 pb-2 mb-4">Attendance control
+                </h2>
+                <p class="text-slate-500 text-sm mb-4">View and manage attendance by role. Use the links below to open
+                    the relevant attendance pages.</p>
                 <div class="flex flex-wrap gap-4">
-                    <a href="it_staff_attendance.php" class="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition text-sm font-semibold shadow-sm">Admin / Staff Attendance</a>
-                    <a href="it_interns_attendance.php" class="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition text-sm font-semibold shadow-sm">Interns List &amp; Attendance</a>
+                    <a href="it_staff_attendance.php"
+                        class="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition text-sm font-semibold shadow-sm">Admin
+                        / Staff Attendance</a>
+                    <a href="it_interns_attendance.php"
+                        class="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition text-sm font-semibold shadow-sm">Interns
+                        List &amp; Attendance</a>
                 </div>
                 <div class="mt-5 flex flex-wrap gap-4 items-center">
-                    <button type="button" id="btnDeclareHolidays" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-semibold transition shadow-sm">
+                    <button type="button" id="btnDeclareHolidays"
+                        class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-semibold transition shadow-sm">
                         Declare holidays
                     </button>
-                    <p class="text-slate-400 text-sm">Holiday dates will override Absent in Staff Attendance and Super Admin export.</p>
+                    <p class="text-slate-400 text-sm">Holiday dates will override Absent in Staff Attendance and Super
+                        Admin export.</p>
                 </div>
 
                 <div class="mt-6 border border-slate-200 rounded-xl overflow-hidden">
-                    <div class="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-3">
+                    <div
+                        class="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-3">
                         <h3 class="text-sm font-black text-slate-700">All declared holidays</h3>
-                        <span class="text-xs text-slate-500 font-semibold"><?php echo count($declared_holiday_rows); ?> total</span>
+                        <span class="text-xs text-slate-500 font-semibold"><?php echo count($declared_holiday_rows); ?>
+                            total</span>
                     </div>
                     <?php if (!empty($declared_holiday_rows)): ?>
                         <div class="divide-y divide-slate-100 bg-white">
                             <?php foreach ($declared_holiday_rows as $declared_row):
-                                $declared_date_raw = (string)($declared_row['holiday_date'] ?? '');
-                                $declared_name = trim((string)($declared_row['holiday_name'] ?? ''));
+                                $declared_date_raw = (string) ($declared_row['holiday_date'] ?? '');
+                                $declared_name = trim((string) ($declared_row['holiday_name'] ?? ''));
                                 $declared_date_label = $declared_date_raw !== '' ? date('d M, Y', strtotime($declared_date_raw)) : '';
-                            ?>
-                            <div class="px-4 py-3 flex items-center justify-between gap-3">
-                                <form method="post" class="min-w-0 flex-1 flex flex-wrap items-center gap-2">
-                                    <input type="hidden" name="update_declared_holiday" value="1">
-                                    <input type="hidden" name="original_holiday_date" value="<?php echo htmlspecialchars($declared_date_raw, ENT_QUOTES, 'UTF-8'); ?>">
-                                    <input type="date" name="edit_holiday_date" value="<?php echo htmlspecialchars($declared_date_raw, ENT_QUOTES, 'UTF-8'); ?>" required class="px-3 py-1.5 text-xs border border-slate-200 rounded-lg text-slate-700 bg-white">
-                                    <input type="text" name="edit_holiday_name" value="<?php echo htmlspecialchars($declared_name, ENT_QUOTES, 'UTF-8'); ?>" maxlength="120" placeholder="Festival name" class="min-w-[170px] flex-1 px-3 py-1.5 text-xs border border-slate-200 rounded-lg text-slate-700 bg-white">
-                                    <button type="submit" class="px-3 py-1.5 text-xs rounded-lg border border-blue-200 bg-blue-50 text-blue-600 hover:bg-blue-100 font-semibold transition">Update</button>
-                                </form>
-                                <form method="post" class="shrink-0" onsubmit="return confirm('Delete this declared holiday?');">
-                                    <input type="hidden" name="delete_declared_holiday_date" value="<?php echo htmlspecialchars($declared_date_raw, ENT_QUOTES, 'UTF-8'); ?>">
-                                    <button type="submit" class="px-3 py-1.5 text-xs rounded-lg border border-red-200 bg-red-50 text-red-600 hover:bg-red-100 font-semibold transition">Delete</button>
-                                </form>
-                            </div>
+                                ?>
+                                <div class="px-4 py-3 flex items-center justify-between gap-3">
+                                    <form method="post" class="min-w-0 flex-1 flex flex-wrap items-center gap-2">
+                                        <input type="hidden" name="update_declared_holiday" value="1">
+                                        <input type="hidden" name="original_holiday_date"
+                                            value="<?php echo htmlspecialchars($declared_date_raw, ENT_QUOTES, 'UTF-8'); ?>">
+                                        <input type="date" name="edit_holiday_date"
+                                            value="<?php echo htmlspecialchars($declared_date_raw, ENT_QUOTES, 'UTF-8'); ?>"
+                                            required
+                                            class="px-3 py-1.5 text-xs border border-slate-200 rounded-lg text-slate-700 bg-white">
+                                        <input type="text" name="edit_holiday_name"
+                                            value="<?php echo htmlspecialchars($declared_name, ENT_QUOTES, 'UTF-8'); ?>"
+                                            maxlength="120" placeholder="Festival name"
+                                            class="min-w-[170px] flex-1 px-3 py-1.5 text-xs border border-slate-200 rounded-lg text-slate-700 bg-white">
+                                        <button type="submit"
+                                            class="px-3 py-1.5 text-xs rounded-lg border border-blue-200 bg-blue-50 text-blue-600 hover:bg-blue-100 font-semibold transition">Update</button>
+                                    </form>
+                                    <form method="post" class="shrink-0"
+                                        onsubmit="return confirm('Delete this declared holiday?');">
+                                        <input type="hidden" name="delete_declared_holiday_date"
+                                            value="<?php echo htmlspecialchars($declared_date_raw, ENT_QUOTES, 'UTF-8'); ?>">
+                                        <button type="submit"
+                                            class="px-3 py-1.5 text-xs rounded-lg border border-red-200 bg-red-50 text-red-600 hover:bg-red-100 font-semibold transition">Delete</button>
+                                    </form>
+                                </div>
                             <?php endforeach; ?>
                         </div>
                     <?php else: ?>
@@ -501,9 +575,12 @@ $conn->close();
                 <div class="p-6 border-b border-slate-100 flex flex-wrap justify-between items-center gap-4">
                     <div>
                         <h2 class="text-lg font-black text-slate-800">In Office locations</h2>
-                        <p class="text-slate-500 text-sm">Manage the dropdown values shown when staff mark "In Office" on their attendance page.</p>
+                        <p class="text-slate-500 text-sm">Manage the dropdown values shown when staff mark "In Office"
+                            on their attendance page.</p>
                     </div>
-                    <button type="button" id="btnAddOfficeLocation" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg transition shadow-sm text-sm">+ Add location</button>
+                    <button type="button" id="btnAddOfficeLocation"
+                        class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg transition shadow-sm text-sm">+
+                        Add location</button>
                 </div>
 
                 <!-- Add location inline form -->
@@ -512,10 +589,14 @@ $conn->close();
                     <div class="flex flex-wrap items-end gap-3 max-w-xl">
                         <div class="flex-1 min-w-[200px]">
                             <label class="block text-slate-600 text-xs font-semibold mb-1">Location name</label>
-                            <input type="text" id="newOfficeLocationName" maxlength="255" required class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none" placeholder="e.g. CSS Koramangala">
+                            <input type="text" id="newOfficeLocationName" maxlength="255" required
+                                class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none"
+                                placeholder="e.g. CSS Koramangala">
                         </div>
-                        <button type="button" id="btnSaveNewOfficeLocation" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg transition text-sm">Save</button>
-                        <button type="button" id="btnCancelAddOfficeLocation" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 font-semibold rounded-lg transition text-sm">Cancel</button>
+                        <button type="button" id="btnSaveNewOfficeLocation"
+                            class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg transition text-sm">Save</button>
+                        <button type="button" id="btnCancelAddOfficeLocation"
+                            class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 font-semibold rounded-lg transition text-sm">Cancel</button>
                     </div>
                     <div id="addOfficeLocationMsg" class="mt-2 text-sm hidden"></div>
                 </div>
@@ -523,24 +604,35 @@ $conn->close();
                 <!-- Locations table -->
                 <div class="divide-y divide-slate-100 bg-white" id="officeLocationsListWrap">
                     <?php if (empty($office_locations_all)): ?>
-                        <div class="px-6 py-4 text-sm text-slate-500" id="officeLocationsEmpty">No office locations configured yet. Click "+ Add location" to create one.</div>
+                        <div class="px-6 py-4 text-sm text-slate-500" id="officeLocationsEmpty">No office locations
+                            configured yet. Click "+ Add location" to create one.</div>
                     <?php else: ?>
                         <?php foreach ($office_locations_all as $ol): ?>
-                        <div class="px-6 py-3 flex items-center justify-between gap-3 group office-location-row" data-id="<?php echo (int)$ol['id']; ?>">
-                            <div class="flex items-center gap-3 min-w-0 flex-1">
-                                <span class="office-loc-name font-semibold text-sm text-slate-700"><?php echo htmlspecialchars($ol['location_name']); ?></span>
-                                <span class="px-2 py-0.5 rounded text-[0.65rem] font-bold <?php echo (int)$ol['is_active'] ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'; ?>">
-                                    <?php echo (int)$ol['is_active'] ? 'Active' : 'Inactive'; ?>
-                                </span>
+                            <div class="px-6 py-3 flex items-center justify-between gap-3 group office-location-row"
+                                data-id="<?php echo (int) $ol['id']; ?>">
+                                <div class="flex items-center gap-3 min-w-0 flex-1">
+                                    <span
+                                        class="office-loc-name font-semibold text-sm text-slate-700"><?php echo htmlspecialchars($ol['location_name']); ?></span>
+                                    <span
+                                        class="px-2 py-0.5 rounded text-[0.65rem] font-bold <?php echo (int) $ol['is_active'] ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'; ?>">
+                                        <?php echo (int) $ol['is_active'] ? 'Active' : 'Inactive'; ?>
+                                    </span>
+                                </div>
+                                <div class="flex items-center gap-2 shrink-0">
+                                    <button type="button"
+                                        class="office-loc-edit px-3 py-1.5 text-xs rounded-lg border border-blue-200 bg-blue-50 text-blue-600 hover:bg-blue-100 font-semibold transition"
+                                        data-id="<?php echo (int) $ol['id']; ?>"
+                                        data-name="<?php echo htmlspecialchars($ol['location_name'], ENT_QUOTES, 'UTF-8'); ?>">Edit</button>
+                                    <button type="button"
+                                        class="office-loc-toggle px-3 py-1.5 text-xs rounded-lg border font-semibold transition <?php echo (int) $ol['is_active'] ? 'border-amber-200 bg-amber-50 text-amber-600 hover:bg-amber-100' : 'border-emerald-200 bg-emerald-50 text-emerald-600 hover:bg-emerald-100'; ?>"
+                                        data-id="<?php echo (int) $ol['id']; ?>">
+                                        <?php echo (int) $ol['is_active'] ? 'Deactivate' : 'Activate'; ?>
+                                    </button>
+                                    <button type="button"
+                                        class="office-loc-delete px-3 py-1.5 text-xs rounded-lg border border-red-200 bg-red-50 text-red-600 hover:bg-red-100 font-semibold transition"
+                                        data-id="<?php echo (int) $ol['id']; ?>">Delete</button>
+                                </div>
                             </div>
-                            <div class="flex items-center gap-2 shrink-0">
-                                <button type="button" class="office-loc-edit px-3 py-1.5 text-xs rounded-lg border border-blue-200 bg-blue-50 text-blue-600 hover:bg-blue-100 font-semibold transition" data-id="<?php echo (int)$ol['id']; ?>" data-name="<?php echo htmlspecialchars($ol['location_name'], ENT_QUOTES, 'UTF-8'); ?>">Edit</button>
-                                <button type="button" class="office-loc-toggle px-3 py-1.5 text-xs rounded-lg border font-semibold transition <?php echo (int)$ol['is_active'] ? 'border-amber-200 bg-amber-50 text-amber-600 hover:bg-amber-100' : 'border-emerald-200 bg-emerald-50 text-emerald-600 hover:bg-emerald-100'; ?>" data-id="<?php echo (int)$ol['id']; ?>">
-                                    <?php echo (int)$ol['is_active'] ? 'Deactivate' : 'Activate'; ?>
-                                </button>
-                                <button type="button" class="office-loc-delete px-3 py-1.5 text-xs rounded-lg border border-red-200 bg-red-50 text-red-600 hover:bg-red-100 font-semibold transition" data-id="<?php echo (int)$ol['id']; ?>">Delete</button>
-                            </div>
-                        </div>
                         <?php endforeach; ?>
                     <?php endif; ?>
                 </div>
@@ -549,21 +641,28 @@ $conn->close();
                 <div id="editOfficeLocationModal" class="fixed inset-0 z-50 hidden" aria-modal="true" role="dialog">
                     <div class="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" id="editOfficeLocBackdrop"></div>
                     <div class="relative z-10 min-h-full flex items-center justify-center p-4">
-                        <div class="w-full max-w-sm rounded-2xl border border-slate-100 bg-white shadow-2xl overflow-hidden">
-                            <div class="px-5 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50">
+                        <div
+                            class="w-full max-w-sm rounded-2xl border border-slate-100 bg-white shadow-2xl overflow-hidden">
+                            <div
+                                class="px-5 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50">
                                 <h3 class="text-sm font-bold text-slate-800">Edit location</h3>
-                                <button type="button" id="btnCloseEditOfficeLoc" class="text-slate-400 hover:text-slate-600 transition">✕</button>
+                                <button type="button" id="btnCloseEditOfficeLoc"
+                                    class="text-slate-400 hover:text-slate-600 transition">✕</button>
                             </div>
                             <div class="p-5 space-y-4">
                                 <input type="hidden" id="editOfficeLocId" value="">
                                 <div>
                                     <label class="block text-slate-600 text-xs font-semibold mb-1">Location name</label>
-                                    <input type="text" id="editOfficeLocName" maxlength="255" class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                                    <input type="text" id="editOfficeLocName" maxlength="255"
+                                        class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
                                 </div>
                                 <div id="editOfficeLocMsg" class="text-sm hidden"></div>
                                 <div class="flex justify-end gap-2">
-                                    <button type="button" id="btnCancelEditOfficeLoc" class="px-4 py-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 font-semibold text-sm transition">Cancel</button>
-                                    <button type="button" id="btnSaveEditOfficeLoc" class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm transition shadow-sm">Save changes</button>
+                                    <button type="button" id="btnCancelEditOfficeLoc"
+                                        class="px-4 py-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 font-semibold text-sm transition">Cancel</button>
+                                    <button type="button" id="btnSaveEditOfficeLoc"
+                                        class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm transition shadow-sm">Save
+                                        changes</button>
                                 </div>
                             </div>
                         </div>
@@ -571,7 +670,8 @@ $conn->close();
                 </div>
 
                 <div class="px-6 py-3 bg-slate-50 border-t border-slate-100">
-                    <p class="text-xs text-slate-400">"Other" is always shown as the last option. Active locations appear in the dropdown across all attendance pages.</p>
+                    <p class="text-xs text-slate-400">"Other" is always shown as the last option. Active locations
+                        appear in the dropdown across all attendance pages.</p>
                 </div>
             </div>
 
@@ -579,38 +679,57 @@ $conn->close();
                 <div class="p-6 border-b border-slate-100 flex flex-wrap justify-between items-center gap-4">
                     <div>
                         <h2 class="text-lg font-black text-slate-800">Mandatory national holidays</h2>
-                        <p class="text-slate-500 text-sm">Edit these dates in IT Support. They apply to all employees and recur every year.</p>
+                        <p class="text-slate-500 text-sm">Edit these dates in IT Support. They apply to all employees
+                            and recur every year.</p>
                     </div>
-                    <span class="px-3 py-1 rounded-full bg-amber-100 text-amber-700 text-xs font-bold uppercase tracking-widest">3 days</span>
+                    <span
+                        class="px-3 py-1 rounded-full bg-amber-100 text-amber-700 text-xs font-bold uppercase tracking-widest">3
+                        days</span>
                 </div>
                 <form method="post" class="p-6 space-y-4">
                     <input type="hidden" name="save_national_holidays" value="1">
                     <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                         <div>
                             <label class="block text-slate-600 text-sm font-semibold mb-1">Republic Day</label>
-                            <input type="date" name="national_holiday_dates[republic_day]" value="<?php echo htmlspecialchars($national_holiday_dates['republic_day'] ?? ($currentHolidayYear . '-01-26')); ?>" class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                            <input type="date" name="national_holiday_dates[republic_day]"
+                                value="<?php echo htmlspecialchars($national_holiday_dates['republic_day'] ?? ($currentHolidayYear . '-01-26')); ?>"
+                                class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
                         </div>
                         <div>
                             <label class="block text-slate-600 text-sm font-semibold mb-1">Independence Day</label>
-                            <input type="date" name="national_holiday_dates[independence_day]" value="<?php echo htmlspecialchars($national_holiday_dates['independence_day'] ?? ($currentHolidayYear . '-08-15')); ?>" class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                            <input type="date" name="national_holiday_dates[independence_day]"
+                                value="<?php echo htmlspecialchars($national_holiday_dates['independence_day'] ?? ($currentHolidayYear . '-08-15')); ?>"
+                                class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
                         </div>
                         <div>
                             <label class="block text-slate-600 text-sm font-semibold mb-1">Gandhi Jayanti</label>
-                            <input type="date" name="national_holiday_dates[gandhi_jayanti]" value="<?php echo htmlspecialchars($national_holiday_dates['gandhi_jayanti'] ?? ($currentHolidayYear . '-10-02')); ?>" class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                            <input type="date" name="national_holiday_dates[gandhi_jayanti]"
+                                value="<?php echo htmlspecialchars($national_holiday_dates['gandhi_jayanti'] ?? ($currentHolidayYear . '-10-02')); ?>"
+                                class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
                         </div>
                     </div>
                     <div class="flex flex-wrap items-center gap-3 pt-1">
-                        <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold transition shadow-sm">Save national holidays</button>
-                        <p class="text-slate-400 text-sm">These dates will be shown as holidays on all attendance pages.</p>
+                        <button type="submit"
+                            class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold transition shadow-sm">Save
+                            national holidays</button>
+                        <p class="text-slate-400 text-sm">These dates will be shown as holidays on all attendance pages.
+                        </p>
                     </div>
                 </form>
             </div>
 
-            <div id="leave-policies" class="bg-white rounded-2xl border border-slate-100 overflow-hidden shadow-sm mb-8">
+            <div id="leave-policies"
+                class="bg-white rounded-2xl border border-slate-100 overflow-hidden shadow-sm mb-8">
                 <div class="p-6 border-b border-slate-100 flex flex-wrap justify-between items-center gap-4">
                     <div>
                         <h2 class="text-lg font-black text-slate-800">Leave policies</h2>
-                        <p class="text-slate-500 text-sm">Edit the leave policy text and thresholds used by IT Support and other leave forms. Accrual, carry-forward, EL/RH usage, and sick/casual (SL) quotas use the leave year <strong class="text-slate-700"><?php echo htmlspecialchars($leave_year_label); ?></strong> (cycle starts <?php echo htmlspecialchars($leave_cycle_anchor_phrase); ?> each year). To change the start date, use <a href="it_leave_management.php?tab=calendar" class="text-blue-600 font-semibold hover:underline">Leave calendar cycle</a>.</p>
+                        <p class="text-slate-500 text-sm">Edit the leave policy text and thresholds used by IT Support
+                            and other leave forms. Accrual, carry-forward, EL/RH usage, and sick/casual (SL) quotas use
+                            the leave year <strong
+                                class="text-slate-700"><?php echo htmlspecialchars($leave_year_label); ?></strong>
+                            (cycle starts <?php echo htmlspecialchars($leave_cycle_anchor_phrase); ?> each year). To
+                            change the start date, use <a href="it_leave_management.php?tab=calendar"
+                                class="text-blue-600 font-semibold hover:underline">Leave calendar cycle</a>.</p>
                     </div>
                 </div>
                 <div class="p-6 grid grid-cols-1 lg:grid-cols-2 gap-8">
@@ -618,111 +737,186 @@ $conn->close();
                         <input type="hidden" name="save_leave_policy" value="1">
                         <div>
                             <label class="block text-slate-600 text-sm font-semibold mb-1">Policy heading</label>
-                            <input type="text" name="policy_heading" value="<?php echo htmlspecialchars($policy_heading); ?>" class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                            <input type="text" name="policy_heading"
+                                value="<?php echo htmlspecialchars($policy_heading); ?>"
+                                class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
                         </div>
                         <div>
                             <label class="block text-slate-600 text-sm font-semibold mb-1">Policy description</label>
-                            <textarea name="policy_description" rows="3" class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none resize-none"><?php echo htmlspecialchars($policy_description); ?></textarea>
+                            <textarea name="policy_description" rows="3"
+                                class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none resize-none"><?php echo htmlspecialchars($policy_description); ?></textarea>
                         </div>
                         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                             <div>
-                                <label class="block text-slate-600 text-sm font-semibold mb-1">Annual entitlement days</label>
-                                <input type="number" step="0.5" min="0" name="annual_entitlement_days" value="<?php echo htmlspecialchars((string)$annual_entitlement_days); ?>" class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                                <label class="block text-slate-600 text-sm font-semibold mb-1">Annual entitlement
+                                    days</label>
+                                <input type="number" step="0.5" min="0" name="annual_entitlement_days"
+                                    value="<?php echo htmlspecialchars((string) $annual_entitlement_days); ?>"
+                                    class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
                             </div>
                             <div>
-                                <label class="block text-slate-600 text-sm font-semibold mb-1">Working days per EL day</label>
-                                <input type="number" step="1" min="1" name="working_days_per_leave_day" value="<?php echo (int)$working_days_per_leave_day; ?>" class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                                <label class="block text-slate-600 text-sm font-semibold mb-1">Working days per EL
+                                    day</label>
+                                <input type="number" step="1" min="1" name="working_days_per_leave_day"
+                                    value="<?php echo (int) $working_days_per_leave_day; ?>"
+                                    class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
                             </div>
                             <div>
                                 <label class="block text-slate-600 text-sm font-semibold mb-1">EL notice days</label>
-                                <input type="number" step="1" min="0" name="earned_leave_notice_days" value="<?php echo (int)$earned_leave_notice_days; ?>" class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                                <input type="number" step="1" min="0" name="earned_leave_notice_days"
+                                    value="<?php echo (int) $earned_leave_notice_days; ?>"
+                                    class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
                             </div>
                         </div>
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div>
-                                <label class="block text-slate-600 text-sm font-semibold mb-1">Restricted holidays days</label>
-                                <input type="number" step="0.5" min="0" name="restricted_holidays_days" value="<?php echo htmlspecialchars((string)$restricted_holidays_days); ?>" class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                                <label class="block text-slate-600 text-sm font-semibold mb-1">Restricted holidays
+                                    days</label>
+                                <input type="number" step="0.5" min="0" name="restricted_holidays_days"
+                                    value="<?php echo htmlspecialchars((string) $restricted_holidays_days); ?>"
+                                    class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
                             </div>
                         </div>
                         <div>
                             <label class="block text-slate-600 text-sm font-semibold mb-1">Accrual note</label>
-                            <textarea name="entitlement_note" rows="3" class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none resize-none"><?php echo htmlspecialchars($entitlement_note); ?></textarea>
+                            <textarea name="entitlement_note" rows="3"
+                                class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none resize-none"><?php echo htmlspecialchars($entitlement_note); ?></textarea>
                         </div>
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div>
-                                <label class="block text-slate-600 text-sm font-semibold mb-1">Max carry forward days</label>
-                                <input type="number" step="0.5" min="0" name="max_carryforward_days" value="<?php echo htmlspecialchars((string)$max_carryforward_days); ?>" class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
-                                <p class="text-slate-400 text-xs mt-1">Maximum days that can be carried from previous year (e.g., 30)</p>
+                                <label class="block text-slate-600 text-sm font-semibold mb-1">Max carry forward
+                                    days</label>
+                                <input type="number" step="0.5" min="0" name="max_carryforward_days"
+                                    value="<?php echo htmlspecialchars((string) $max_carryforward_days); ?>"
+                                    class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                                <p class="text-slate-400 text-xs mt-1">Maximum days that can be carried from previous
+                                    year (e.g., 30)</p>
                             </div>
                         </div>
                         <div>
                             <label class="block text-slate-600 text-sm font-semibold mb-1">Carry forward note</label>
-                            <textarea name="carryforward_note" rows="3" class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none resize-none"><?php echo htmlspecialchars($carryforward_note); ?></textarea>
+                            <textarea name="carryforward_note" rows="3"
+                                class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none resize-none"><?php echo htmlspecialchars($carryforward_note); ?></textarea>
                         </div>
                         <div>
-                            <label class="block text-slate-600 text-sm font-semibold mb-1">Restricted holidays note</label>
-                            <textarea name="restricted_holidays_note" rows="3" class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none resize-none"><?php echo htmlspecialchars($restricted_holidays_note); ?></textarea>
+                            <label class="block text-slate-600 text-sm font-semibold mb-1">Restricted holidays
+                                note</label>
+                            <textarea name="restricted_holidays_note" rows="3"
+                                class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none resize-none"><?php echo htmlspecialchars($restricted_holidays_note); ?></textarea>
                         </div>
                         <div>
-                            <label class="block text-slate-600 text-sm font-semibold mb-1">Sick/Casual leave days per year</label>
-                            <input type="number" step="0.5" min="0" name="sick_leave_days" value="<?php echo htmlspecialchars((string)$sick_leave_days); ?>" class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
-                            <p class="text-slate-400 text-xs mt-1">Editable annual quota for Sick/Casual leave used across IT Support leave forms.</p>
+                            <label class="block text-slate-600 text-sm font-semibold mb-1">Sick/Casual leave days per
+                                year</label>
+                            <input type="number" step="0.5" min="0" name="sick_leave_days"
+                                value="<?php echo htmlspecialchars((string) $sick_leave_days); ?>"
+                                class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                            <p class="text-slate-400 text-xs mt-1">Editable annual quota for Sick/Casual leave used
+                                across IT Support leave forms.</p>
                         </div>
                         <div>
                             <label class="block text-slate-600 text-sm font-semibold mb-1">SL requirement text</label>
-                            <input type="text" name="sick_leave_requirement" value="<?php echo htmlspecialchars($sick_leave_requirement); ?>" class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                            <input type="text" name="sick_leave_requirement"
+                                value="<?php echo htmlspecialchars($sick_leave_requirement); ?>"
+                                class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
                         </div>
                         <div>
                             <label class="block text-slate-600 text-sm font-semibold mb-1">UPL label text</label>
-                            <input type="text" name="unpaid_leave_text" value="<?php echo htmlspecialchars($unpaid_leave_text); ?>" class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                            <input type="text" name="unpaid_leave_text"
+                                value="<?php echo htmlspecialchars($unpaid_leave_text); ?>"
+                                class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
                         </div>
                         <div>
                             <label class="block text-slate-600 text-sm font-semibold mb-1">Unscheduled note</label>
-                            <textarea name="unscheduled_note" rows="3" class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none resize-none"><?php echo htmlspecialchars($unscheduled_note); ?></textarea>
+                            <textarea name="unscheduled_note" rows="3"
+                                class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none resize-none"><?php echo htmlspecialchars($unscheduled_note); ?></textarea>
                         </div>
                         <div class="flex flex-wrap gap-3 pt-2">
-                            <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold transition shadow-sm">Save leave policy</button>
+                            <button type="submit"
+                                class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold transition shadow-sm">Save
+                                leave policy</button>
                         </div>
                     </form>
 
                     <div class="rounded-2xl border border-slate-200 bg-slate-50 p-5">
-                        <h3 class="text-sm font-black uppercase tracking-widest text-slate-500 mb-4">Current preview</h3>
+                        <h3 class="text-sm font-black uppercase tracking-widest text-slate-500 mb-4">Current preview
+                        </h3>
                         <div class="space-y-3 text-sm text-slate-600 leading-relaxed">
                             <p class="font-bold text-slate-800"><?php echo htmlspecialchars($policy_heading); ?></p>
                             <p><?php echo htmlspecialchars($policy_description); ?></p>
                             <ul class="list-disc ml-5 space-y-1">
-                                <li>Annual entitlement: <?php echo htmlspecialchars(rtrim(rtrim(number_format($annual_entitlement_days, 2, '.', ''), '0'), '.')); ?> days.</li>
-                                <li>Accrual: 1 EL day for every <?php echo (int)$working_days_per_leave_day; ?> working days.</li>
-                                <li>Earned Leave label: <?php echo htmlspecialchars(rtrim(rtrim(number_format($earned_leave_days, 2, '.', ''), '0'), '.')); ?> days/year.</li>
-                                <li>Earned Leave notice: <?php echo (int)$earned_leave_notice_days; ?> days.</li>
-                                <li>Restricted holidays: <?php echo htmlspecialchars(rtrim(rtrim(number_format($restricted_holidays_days, 2, '.', ''), '0'), '.')); ?> days/year.</li>
-                                <li>Carry forward: Max <?php echo htmlspecialchars(rtrim(rtrim(number_format($max_carryforward_days, 2, '.', ''), '0'), '.')); ?> days can be carried to next year.</li>
-                                <li>Sick/Casual Leave: <?php echo htmlspecialchars(rtrim(rtrim(number_format($sick_leave_days, 2, '.', ''), '0'), '.')); ?> days/year.</li>
+                                <li>Annual entitlement:
+                                    <?php echo htmlspecialchars(rtrim(rtrim(number_format($annual_entitlement_days, 2, '.', ''), '0'), '.')); ?>
+                                    days.</li>
+                                <li>Accrual: 1 EL day for every <?php echo (int) $working_days_per_leave_day; ?> working
+                                    days.</li>
+                                <li>Earned Leave label:
+                                    <?php echo htmlspecialchars(rtrim(rtrim(number_format($earned_leave_days, 2, '.', ''), '0'), '.')); ?>
+                                    days/year.</li>
+                                <li>Earned Leave notice: <?php echo (int) $earned_leave_notice_days; ?> days.</li>
+                                <li>Restricted holidays:
+                                    <?php echo htmlspecialchars(rtrim(rtrim(number_format($restricted_holidays_days, 2, '.', ''), '0'), '.')); ?>
+                                    days/year.</li>
+                                <li>Carry forward: Max
+                                    <?php echo htmlspecialchars(rtrim(rtrim(number_format($max_carryforward_days, 2, '.', ''), '0'), '.')); ?>
+                                    days can be carried to next year.</li>
+                                <li>Sick/Casual Leave:
+                                    <?php echo htmlspecialchars(rtrim(rtrim(number_format($sick_leave_days, 2, '.', ''), '0'), '.')); ?>
+                                    days/year.</li>
                                 <li>SL requirement: <?php echo htmlspecialchars($sick_leave_requirement); ?>.</li>
                                 <li>UPL: <?php echo htmlspecialchars($unpaid_leave_text); ?>.</li>
                             </ul>
-                            <p class="text-slate-500"><strong>Accrual:</strong> <?php echo htmlspecialchars($entitlement_note); ?></p>
-                            <p class="text-slate-500"><strong>Carry Forward:</strong> <?php echo htmlspecialchars($carryforward_note); ?></p>
-                            <p class="text-slate-500"><strong>Restricted Holidays:</strong> <?php echo htmlspecialchars($restricted_holidays_note); ?></p>
+                            <p class="text-slate-500"><strong>Accrual:</strong>
+                                <?php echo htmlspecialchars($entitlement_note); ?></p>
+                            <p class="text-slate-500"><strong>Carry Forward:</strong>
+                                <?php echo htmlspecialchars($carryforward_note); ?></p>
+                            <p class="text-slate-500"><strong>Restricted Holidays:</strong>
+                                <?php echo htmlspecialchars($restricted_holidays_note); ?></p>
                             <p class="text-slate-500"><?php echo htmlspecialchars($unscheduled_note); ?></p>
                         </div>
                     </div>
 
                     <div class="lg:col-span-2 border-t border-slate-100 pt-6 mt-2">
+                        <!-- Bulk Fix: correct wrong role stored in staff_attendance and resync all IT Support EL -->
+                        <div class="mb-6 p-4 rounded-xl border border-amber-200 bg-amber-50">
+                            <h3 class="text-sm font-black text-slate-800 mb-1">Fix &amp; Sync EL for all IT Support
+                                staff</h3>
+                            <p class="text-slate-500 text-sm mb-3">If IT Support staff show 0 EL despite having 20+
+                                working days, click this to correct attendance records and resync leave balances for all
+                                IT Support users at once.</p>
+                            <form method="post"
+                                onsubmit="return confirm('Fix and sync EL accrual for ALL IT Support staff?');">
+                                <input type="hidden" name="bulk_fix_it_support_el" value="1">
+                                <button type="submit"
+                                    class="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-sm font-semibold transition shadow-sm">Fix
+                                    &amp; Sync EL for all IT Support</button>
+                            </form>
+                        </div>
+
                         <h3 class="text-sm font-black text-slate-800 mb-2">Reset earned leave (EL) for a user</h3>
-                        <p class="text-slate-500 text-sm mb-4">Quick reset: attendance from <strong class="text-slate-700">today</strong> only within the current leave year (<?php echo htmlspecialchars($leave_year_label); ?>). For probation with a <strong>specific start date</strong> and a personal anniversary cycle, use <a href="it_leave_management.php?tab=probation" class="text-blue-600 font-semibold hover:underline">Probation cycles</a> instead.</p>
-                        <form method="post" class="flex flex-wrap items-end gap-3" onsubmit="return confirm('Reset EL accrual for this user for the current leave year?');">
+                        <p class="text-slate-500 text-sm mb-4">Quick reset: attendance from <strong
+                                class="text-slate-700">today</strong> only within the current leave year
+                            (<?php echo htmlspecialchars($leave_year_label); ?>). For probation with a <strong>specific
+                                start date</strong> and a personal anniversary cycle, use <a
+                                href="it_leave_management.php?tab=probation"
+                                class="text-blue-600 font-semibold hover:underline">Probation cycles</a> instead.</p>
+                        <form method="post" class="flex flex-wrap items-end gap-3"
+                            onsubmit="return confirm('Reset EL accrual for this user for the current leave year?');">
                             <input type="hidden" name="reset_el_accrual_user" value="1">
                             <div class="min-w-[220px] flex-1">
                                 <label class="block text-slate-600 text-xs font-semibold mb-1">User</label>
-                                <select name="reset_el_user_id" required class="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+                                <select name="reset_el_user_id" required
+                                    class="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 text-sm focus:ring-2 focus:ring-blue-500 outline-none">
                                     <option value="">Select user...</option>
                                     <?php foreach ($el_reset_staff_options as $eso): ?>
-                                        <option value="<?php echo (int)$eso['id']; ?>"><?php echo htmlspecialchars((string)($eso['staff_name'] ?? '') . ' — ' . (string)($eso['role'] ?? '')); ?></option>
+                                        <option value="<?php echo (int) $eso['id']; ?>">
+                                            <?php echo htmlspecialchars((string) ($eso['staff_name'] ?? '') . ' — ' . (string) ($eso['role'] ?? '')); ?>
+                                        </option>
                                     <?php endforeach; ?>
                                 </select>
                             </div>
-                            <button type="submit" class="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-sm font-semibold transition shadow-sm shrink-0">Reset EL accrual</button>
+                            <button type="submit"
+                                class="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-sm font-semibold transition shadow-sm shrink-0">Reset
+                                EL accrual</button>
                         </form>
                     </div>
                 </div>
@@ -731,7 +925,9 @@ $conn->close();
             <div class="bg-white rounded-2xl border border-slate-100 overflow-hidden shadow-sm">
                 <div class="p-6 border-b border-slate-100 flex flex-wrap justify-between items-center gap-4">
                     <h2 class="text-lg font-black text-slate-800">Attendance rules</h2>
-                    <button type="button" id="btnAddRule" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg transition shadow-sm">Add Attendance rules</button>
+                    <button type="button" id="btnAddRule"
+                        class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg transition shadow-sm">Add
+                        Attendance rules</button>
                 </div>
 
                 <div id="addRuleForm" class="hidden p-6 border-b border-slate-100 bg-slate-50">
@@ -740,15 +936,21 @@ $conn->close();
                         <input type="hidden" name="add_rule" value="1">
                         <div>
                             <label class="block text-slate-600 text-sm font-semibold mb-1">Rule name</label>
-                            <input type="text" name="rule_name" required class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none" placeholder="e.g. Mark present window start">
+                            <input type="text" name="rule_name" required
+                                class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none"
+                                placeholder="e.g. Mark present window start">
                         </div>
                         <div>
-                            <label class="block text-slate-600 text-sm font-semibold mb-1">Description (optional)</label>
-                            <textarea name="rule_description" rows="2" class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none resize-none" placeholder="When staff can mark attendance start..."></textarea>
+                            <label class="block text-slate-600 text-sm font-semibold mb-1">Description
+                                (optional)</label>
+                            <textarea name="rule_description" rows="2"
+                                class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none resize-none"
+                                placeholder="When staff can mark attendance start..."></textarea>
                         </div>
                         <div>
                             <label class="block text-slate-600 text-sm font-semibold mb-1">Applies to</label>
-                            <select name="applicable_to" id="add_applicable_to" class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                            <select name="applicable_to" id="add_applicable_to"
+                                class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
                                 <option value="All">All</option>
                                 <option value="Interns">Interns</option>
                                 <option value="Specialist">Specialist</option>
@@ -757,29 +959,46 @@ $conn->close();
                         </div>
                         <div id="add_college_wrap" class="hidden">
                             <label class="block text-slate-600 text-sm font-semibold mb-1">College (optional)</label>
-                            <select name="applicable_college" id="add_applicable_college" class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                            <select name="applicable_college" id="add_applicable_college"
+                                class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
                                 <option value="">All colleges</option>
                                 <?php foreach ($colleges as $c): ?>
-                                <option value="<?php echo htmlspecialchars($c); ?>"><?php echo htmlspecialchars($c); ?></option>
+                                    <option value="<?php echo htmlspecialchars($c); ?>"><?php echo htmlspecialchars($c); ?>
+                                    </option>
                                 <?php endforeach; ?>
                             </select>
-                            <p class="text-slate-400 text-xs mt-1">Leave as "All colleges" to apply to all interns, or pick a college to apply only to interns from that college.</p>
+                            <p class="text-slate-400 text-xs mt-1">Leave as "All colleges" to apply to all interns, or
+                                pick a college to apply only to interns from that college.</p>
                         </div>
                         <div>
                             <label class="block text-slate-600 text-sm font-semibold mb-1">Value (optional)</label>
                             <div class="flex">
-                                <input type="text" name="rule_value" id="add_rule_value" class="flex-1 px-4 py-2 bg-white border border-slate-200 rounded-l-lg rounded-r-none text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none border-r-0" placeholder="e.g. 08:55">
+                                <input type="text" name="rule_value" id="add_rule_value"
+                                    class="flex-1 px-4 py-2 bg-white border border-slate-200 rounded-l-lg rounded-r-none text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none border-r-0"
+                                    placeholder="e.g. 08:55">
                                 <div class="relative flex-shrink-0">
-                                    <input type="time" id="add_value_time_picker" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" style="min-width: 44px; min-height: 42px;" title="Choose time" aria-label="Choose time">
-                                    <span class="value-time-icon flex items-center justify-center px-3 py-2 bg-white border border-slate-200 rounded-r-lg text-slate-400 pointer-events-none" aria-hidden="true">
-                                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                    <input type="time" id="add_value_time_picker"
+                                        class="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                                        style="min-width: 44px; min-height: 42px;" title="Choose time"
+                                        aria-label="Choose time">
+                                    <span
+                                        class="value-time-icon flex items-center justify-center px-3 py-2 bg-white border border-slate-200 rounded-r-lg text-slate-400 pointer-events-none"
+                                        aria-hidden="true">
+                                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none"
+                                            viewBox="0 0 24 24" stroke="currentColor">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                                d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                        </svg>
                                     </span>
                                 </div>
                             </div>
                         </div>
                         <div class="flex gap-3">
-                            <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg transition">Save rule</button>
-                            <button type="button" id="btnCancelRule" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 font-semibold rounded-lg transition">Cancel</button>
+                            <button type="submit"
+                                class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg transition">Save
+                                rule</button>
+                            <button type="button" id="btnCancelRule"
+                                class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 font-semibold rounded-lg transition">Cancel</button>
                         </div>
                     </form>
                 </div>
@@ -791,15 +1010,21 @@ $conn->close();
                         <input type="hidden" name="edit_rule_id" id="edit_rule_id" value="">
                         <div>
                             <label class="block text-slate-600 text-sm font-semibold mb-1">Rule name</label>
-                            <input type="text" name="rule_name" id="edit_rule_name" required class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none" placeholder="e.g. Mark present window start">
+                            <input type="text" name="rule_name" id="edit_rule_name" required
+                                class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none"
+                                placeholder="e.g. Mark present window start">
                         </div>
                         <div>
-                            <label class="block text-slate-600 text-sm font-semibold mb-1">Description (optional)</label>
-                            <textarea name="rule_description" id="edit_rule_description" rows="2" class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none resize-none" placeholder="When staff can mark attendance start..."></textarea>
+                            <label class="block text-slate-600 text-sm font-semibold mb-1">Description
+                                (optional)</label>
+                            <textarea name="rule_description" id="edit_rule_description" rows="2"
+                                class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none resize-none"
+                                placeholder="When staff can mark attendance start..."></textarea>
                         </div>
                         <div>
                             <label class="block text-slate-600 text-sm font-semibold mb-1">Applies to</label>
-                            <select name="applicable_to" id="edit_applicable_to" class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                            <select name="applicable_to" id="edit_applicable_to"
+                                class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
                                 <option value="All">All</option>
                                 <option value="Interns">Interns</option>
                                 <option value="Specialist">Specialist</option>
@@ -808,29 +1033,46 @@ $conn->close();
                         </div>
                         <div id="edit_college_wrap" class="hidden">
                             <label class="block text-slate-600 text-sm font-semibold mb-1">College (optional)</label>
-                            <select name="applicable_college" id="edit_applicable_college" class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                            <select name="applicable_college" id="edit_applicable_college"
+                                class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
                                 <option value="">All colleges</option>
                                 <?php foreach ($colleges as $c): ?>
-                                <option value="<?php echo htmlspecialchars($c); ?>"><?php echo htmlspecialchars($c); ?></option>
+                                    <option value="<?php echo htmlspecialchars($c); ?>"><?php echo htmlspecialchars($c); ?>
+                                    </option>
                                 <?php endforeach; ?>
                             </select>
-                            <p class="text-slate-400 text-xs mt-1">Leave as "All colleges" to apply to all interns, or pick a college to apply only to interns from that college.</p>
+                            <p class="text-slate-400 text-xs mt-1">Leave as "All colleges" to apply to all interns, or
+                                pick a college to apply only to interns from that college.</p>
                         </div>
                         <div>
                             <label class="block text-slate-600 text-sm font-semibold mb-1">Value (optional)</label>
                             <div class="flex">
-                                <input type="text" name="rule_value" id="edit_rule_value" class="flex-1 px-4 py-2 bg-white border border-slate-200 rounded-l-lg rounded-r-none text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none border-r-0" placeholder="e.g. 08:55">
+                                <input type="text" name="rule_value" id="edit_rule_value"
+                                    class="flex-1 px-4 py-2 bg-white border border-slate-200 rounded-l-lg rounded-r-none text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none border-r-0"
+                                    placeholder="e.g. 08:55">
                                 <div class="relative flex-shrink-0">
-                                    <input type="time" id="edit_value_time_picker" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" style="min-width: 44px; min-height: 42px;" title="Choose time" aria-label="Choose time">
-                                    <span class="value-time-icon flex items-center justify-center px-3 py-2 bg-white border border-slate-200 rounded-r-lg text-slate-400 pointer-events-none" aria-hidden="true">
-                                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                    <input type="time" id="edit_value_time_picker"
+                                        class="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                                        style="min-width: 44px; min-height: 42px;" title="Choose time"
+                                        aria-label="Choose time">
+                                    <span
+                                        class="value-time-icon flex items-center justify-center px-3 py-2 bg-white border border-slate-200 rounded-r-lg text-slate-400 pointer-events-none"
+                                        aria-hidden="true">
+                                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none"
+                                            viewBox="0 0 24 24" stroke="currentColor">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                                d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                        </svg>
                                     </span>
                                 </div>
                             </div>
                         </div>
                         <div class="flex gap-3">
-                            <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg transition">Save changes (rule will be active)</button>
-                            <button type="button" id="btnCancelEditRule" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 font-semibold rounded-lg transition">Cancel</button>
+                            <button type="submit"
+                                class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg transition">Save
+                                changes (rule will be active)</button>
+                            <button type="button" id="btnCancelEditRule"
+                                class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 font-semibold rounded-lg transition">Cancel</button>
                         </div>
                     </form>
                 </div>
@@ -838,7 +1080,8 @@ $conn->close();
                 <div class="overflow-x-auto">
                     <table class="w-full text-left border-collapse">
                         <thead>
-                            <tr class="bg-slate-50 text-slate-500 text-xs uppercase tracking-wider border-b border-slate-100">
+                            <tr
+                                class="bg-slate-50 text-slate-500 text-xs uppercase tracking-wider border-b border-slate-100">
                                 <th class="p-4 font-semibold">Rule name</th>
                                 <th class="p-4 font-semibold">Description</th>
                                 <th class="p-4 font-semibold">Applies to</th>
@@ -849,40 +1092,56 @@ $conn->close();
                         </thead>
                         <tbody class="divide-y divide-slate-100 text-sm">
                             <?php if (empty($rules)): ?>
-                            <tr>
-                                <td colspan="6" class="p-8 text-center text-slate-500">No attendance rules yet. Click <strong>Add Attendance rules</strong> to create one.</td>
-                            </tr>
+                                <tr>
+                                    <td colspan="6" class="p-8 text-center text-slate-500">No attendance rules yet. Click
+                                        <strong>Add Attendance rules</strong> to create one.</td>
+                                </tr>
                             <?php else: ?>
-                            <?php foreach ($rules as $r): ?>
-                            <tr class="hover:bg-slate-50">
-                                <td class="p-4 font-semibold text-slate-800"><?php echo htmlspecialchars($r['rule_name']); ?></td>
-                                <td class="p-4 text-slate-500"><?php echo htmlspecialchars($r['rule_description'] ?? '—'); ?></td>
-                                <td class="p-4 text-slate-500"><?php
-                                    $applies_display = $r['applicable_to'];
-                                    if ($r['applicable_to'] === 'Interns' && !empty(trim($r['applicable_college'] ?? ''))) {
-                                        $applies_display .= ' (' . htmlspecialchars($r['applicable_college']) . ')';
-                                    }
-                                    echo $applies_display;
-                                ?></td>
-                                <td class="p-4 text-slate-500"><?php echo htmlspecialchars($r['rule_value'] ?? '—'); ?></td>
-                                <td class="p-4">
-                                    <span class="px-2 py-1 rounded text-xs font-semibold <?php echo (int)$r['is_active'] ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'; ?>">
-                                        <?php echo (int)$r['is_active'] ? 'Active' : 'Inactive'; ?>
-                                    </span>
-                                </td>
-                                <td class="p-4 text-right font-medium">
-                                    <button type="button" class="text-amber-600 hover:text-amber-800 text-sm transition edit-rule-btn" data-id="<?php echo (int)$r['id']; ?>" data-name="<?php echo htmlspecialchars($r['rule_name']); ?>" data-desc="<?php echo htmlspecialchars($r['rule_description'] ?? ''); ?>" data-applies="<?php echo htmlspecialchars($r['applicable_to']); ?>" data-college="<?php echo htmlspecialchars($r['applicable_college'] ?? ''); ?>" data-value="<?php echo htmlspecialchars($r['rule_value'] ?? ''); ?>">Edit</button>
-                                    <form method="post" class="inline-block ml-3" onsubmit="return confirm('Toggle active status?');">
-                                        <input type="hidden" name="toggle_rule_id" value="<?php echo (int)$r['id']; ?>">
-                                        <button type="submit" class="text-blue-600 hover:text-blue-800 text-sm transition"><?php echo (int)$r['is_active'] ? 'Deactivate' : 'Activate'; ?></button>
-                                    </form>
-                                    <form method="post" class="inline-block ml-3" onsubmit="return confirm('Remove this rule?');">
-                                        <input type="hidden" name="delete_rule_id" value="<?php echo (int)$r['id']; ?>">
-                                        <button type="submit" class="text-red-600 hover:text-red-800 text-sm transition">Remove</button>
-                                    </form>
-                                </td>
-                            </tr>
-                            <?php endforeach; ?>
+                                <?php foreach ($rules as $r): ?>
+                                    <tr class="hover:bg-slate-50">
+                                        <td class="p-4 font-semibold text-slate-800">
+                                            <?php echo htmlspecialchars($r['rule_name']); ?></td>
+                                        <td class="p-4 text-slate-500">
+                                            <?php echo htmlspecialchars($r['rule_description'] ?? '—'); ?></td>
+                                        <td class="p-4 text-slate-500"><?php
+                                        $applies_display = $r['applicable_to'];
+                                        if ($r['applicable_to'] === 'Interns' && !empty(trim($r['applicable_college'] ?? ''))) {
+                                            $applies_display .= ' (' . htmlspecialchars($r['applicable_college']) . ')';
+                                        }
+                                        echo $applies_display;
+                                        ?></td>
+                                        <td class="p-4 text-slate-500"><?php echo htmlspecialchars($r['rule_value'] ?? '—'); ?>
+                                        </td>
+                                        <td class="p-4">
+                                            <span
+                                                class="px-2 py-1 rounded text-xs font-semibold <?php echo (int) $r['is_active'] ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'; ?>">
+                                                <?php echo (int) $r['is_active'] ? 'Active' : 'Inactive'; ?>
+                                            </span>
+                                        </td>
+                                        <td class="p-4 text-right font-medium">
+                                            <button type="button"
+                                                class="text-amber-600 hover:text-amber-800 text-sm transition edit-rule-btn"
+                                                data-id="<?php echo (int) $r['id']; ?>"
+                                                data-name="<?php echo htmlspecialchars($r['rule_name']); ?>"
+                                                data-desc="<?php echo htmlspecialchars($r['rule_description'] ?? ''); ?>"
+                                                data-applies="<?php echo htmlspecialchars($r['applicable_to']); ?>"
+                                                data-college="<?php echo htmlspecialchars($r['applicable_college'] ?? ''); ?>"
+                                                data-value="<?php echo htmlspecialchars($r['rule_value'] ?? ''); ?>">Edit</button>
+                                            <form method="post" class="inline-block ml-3"
+                                                onsubmit="return confirm('Toggle active status?');">
+                                                <input type="hidden" name="toggle_rule_id" value="<?php echo (int) $r['id']; ?>">
+                                                <button type="submit"
+                                                    class="text-blue-600 hover:text-blue-800 text-sm transition"><?php echo (int) $r['is_active'] ? 'Deactivate' : 'Activate'; ?></button>
+                                            </form>
+                                            <form method="post" class="inline-block ml-3"
+                                                onsubmit="return confirm('Remove this rule?');">
+                                                <input type="hidden" name="delete_rule_id" value="<?php echo (int) $r['id']; ?>">
+                                                <button type="submit"
+                                                    class="text-red-600 hover:text-red-800 text-sm transition">Remove</button>
+                                            </form>
+                                        </td>
+                                    </tr>
+                                <?php endforeach; ?>
                             <?php endif; ?>
                         </tbody>
                     </table>
@@ -898,21 +1157,26 @@ $conn->close();
             <div class="w-full max-w-md rounded-2xl border border-slate-100 bg-white shadow-2xl overflow-hidden">
                 <div class="px-5 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50">
                     <h3 class="text-lg font-bold text-slate-800">Declare holidays</h3>
-                    <button type="button" id="btnCancelHolidayModal" class="text-slate-400 hover:text-slate-600 transition">✕</button>
+                    <button type="button" id="btnCancelHolidayModal"
+                        class="text-slate-400 hover:text-slate-600 transition">✕</button>
                 </div>
                 <form method="post" class="p-5 space-y-4" id="holidayDeclareForm">
                     <input type="hidden" name="declare_holidays" value="1">
                     <div>
                         <label class="block text-sm font-semibold text-slate-600 mb-2">Select dates</label>
                         <div id="holidayDatesWrap" class="space-y-2"></div>
-                        <button type="button" id="btnAddHolidayDate" class="mt-3 px-3 py-2 bg-slate-50 border border-slate-200 hover:bg-slate-100 text-slate-700 font-medium rounded-lg text-sm transition tracking-tight">
+                        <button type="button" id="btnAddHolidayDate"
+                            class="mt-3 px-3 py-2 bg-slate-50 border border-slate-200 hover:bg-slate-100 text-slate-700 font-medium rounded-lg text-sm transition tracking-tight">
                             + Add date
                         </button>
-                        <p class="text-slate-400 text-xs mt-2">These dates will override Staff Attendance “Absent” as “Holiday”.</p>
+                        <p class="text-slate-400 text-xs mt-2">These dates will override Staff Attendance “Absent” as
+                            “Holiday”.</p>
                     </div>
                     <div class="flex justify-end gap-2 pt-2">
-                        <button type="button" id="btnCancelHoliday" class="px-4 py-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 font-semibold transition">Cancel</button>
-                        <button type="submit" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 shadow-sm text-white font-semibold transition">
+                        <button type="button" id="btnCancelHoliday"
+                            class="px-4 py-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 font-semibold transition">Cancel</button>
+                        <button type="submit"
+                            class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 shadow-sm text-white font-semibold transition">
                             Declare
                         </button>
                     </div>
@@ -922,302 +1186,302 @@ $conn->close();
     </div>
 
     <script>
-    document.addEventListener('DOMContentLoaded', function() {
-        var btnAdd = document.getElementById('btnAddRule');
-        var btnCancel = document.getElementById('btnCancelRule');
-        var formBlock = document.getElementById('addRuleForm');
-        var editFormBlock = document.getElementById('editRuleForm');
-        if (btnAdd && formBlock) {
-            btnAdd.addEventListener('click', function() {
-                editFormBlock.classList.add('hidden');
-                formBlock.classList.remove('hidden');
-            });
-        }
-        if (btnCancel && formBlock) {
-            btnCancel.addEventListener('click', function() {
-                formBlock.classList.add('hidden');
-            });
-        }
-        document.getElementById('btnCancelEditRule').addEventListener('click', function() {
-            if (editFormBlock) editFormBlock.classList.add('hidden');
-        });
-        var addTimePicker = document.getElementById('add_value_time_picker');
-        var addValueInput = document.getElementById('add_rule_value');
-        var editTimePicker = document.getElementById('edit_value_time_picker');
-        var editValueInput = document.getElementById('edit_rule_value');
-
-        function syncTimePickerFromValue(timeInput, valueInput) {
-            if (!timeInput || !valueInput) return;
-            var val = (valueInput.value || '').trim();
-            if (/^\d{1,2}:\d{2}$/.test(val)) timeInput.value = val;
-        }
-
-        function toggleCollegeWrap(appliesToSelect, wrapId, collegeSelectId) {
-            var wrap = document.getElementById(wrapId);
-            var sel = document.getElementById(appliesToSelect);
-            if (wrap && sel) {
-                if (sel.value === 'Interns') wrap.classList.remove('hidden');
-                else wrap.classList.add('hidden');
+        document.addEventListener('DOMContentLoaded', function () {
+            var btnAdd = document.getElementById('btnAddRule');
+            var btnCancel = document.getElementById('btnCancelRule');
+            var formBlock = document.getElementById('addRuleForm');
+            var editFormBlock = document.getElementById('editRuleForm');
+            if (btnAdd && formBlock) {
+                btnAdd.addEventListener('click', function () {
+                    editFormBlock.classList.add('hidden');
+                    formBlock.classList.remove('hidden');
+                });
             }
-        }
-        document.getElementById('add_applicable_to').addEventListener('change', function() {
-            toggleCollegeWrap('add_applicable_to', 'add_college_wrap', 'add_applicable_college');
-        });
-        document.getElementById('edit_applicable_to').addEventListener('change', function() {
-            toggleCollegeWrap('edit_applicable_to', 'edit_college_wrap', 'edit_applicable_college');
-        });
-        if (document.getElementById('add_applicable_to').value === 'Interns') document.getElementById('add_college_wrap').classList.remove('hidden');
+            if (btnCancel && formBlock) {
+                btnCancel.addEventListener('click', function () {
+                    formBlock.classList.add('hidden');
+                });
+            }
+            document.getElementById('btnCancelEditRule').addEventListener('click', function () {
+                if (editFormBlock) editFormBlock.classList.add('hidden');
+            });
+            var addTimePicker = document.getElementById('add_value_time_picker');
+            var addValueInput = document.getElementById('add_rule_value');
+            var editTimePicker = document.getElementById('edit_value_time_picker');
+            var editValueInput = document.getElementById('edit_rule_value');
 
-        document.querySelectorAll('.edit-rule-btn').forEach(function(btn) {
-            btn.addEventListener('click', function() {
-                var id = this.getAttribute('data-id');
-                var name = this.getAttribute('data-name');
-                var desc = this.getAttribute('data-desc');
-                var applies = this.getAttribute('data-applies');
-                var college = this.getAttribute('data-college') || '';
-                var value = this.getAttribute('data-value') || '';
-                document.getElementById('edit_rule_id').value = id;
-                document.getElementById('edit_rule_name').value = name || '';
-                document.getElementById('edit_rule_description').value = desc || '';
-                document.getElementById('edit_applicable_to').value = applies || 'All';
-                document.getElementById('edit_applicable_college').value = college;
-                document.getElementById('edit_rule_value').value = value;
-                formBlock.classList.add('hidden');
-                editFormBlock.classList.remove('hidden');
+            function syncTimePickerFromValue(timeInput, valueInput) {
+                if (!timeInput || !valueInput) return;
+                var val = (valueInput.value || '').trim();
+                if (/^\d{1,2}:\d{2}$/.test(val)) timeInput.value = val;
+            }
+
+            function toggleCollegeWrap(appliesToSelect, wrapId, collegeSelectId) {
+                var wrap = document.getElementById(wrapId);
+                var sel = document.getElementById(appliesToSelect);
+                if (wrap && sel) {
+                    if (sel.value === 'Interns') wrap.classList.remove('hidden');
+                    else wrap.classList.add('hidden');
+                }
+            }
+            document.getElementById('add_applicable_to').addEventListener('change', function () {
+                toggleCollegeWrap('add_applicable_to', 'add_college_wrap', 'add_applicable_college');
+            });
+            document.getElementById('edit_applicable_to').addEventListener('change', function () {
                 toggleCollegeWrap('edit_applicable_to', 'edit_college_wrap', 'edit_applicable_college');
-                syncTimePickerFromValue(editTimePicker, editValueInput);
             });
-        });
+            if (document.getElementById('add_applicable_to').value === 'Interns') document.getElementById('add_college_wrap').classList.remove('hidden');
 
-        // Time picker: input is overlaid on icon so user click opens native picker (programmatic click is blocked by browsers)
-        addTimePicker.addEventListener('change', function() {
-            var v = this.value;
-            if (v) addValueInput.value = v.substring(0, 5);
-        });
-        btnAdd && btnAdd.addEventListener('click', function() {
-            syncTimePickerFromValue(addTimePicker, addValueInput);
-        });
-
-        editTimePicker.addEventListener('change', function() {
-            var v = this.value;
-            if (v) editValueInput.value = v.substring(0, 5);
-        });
-
-        // Holidays modal logic
-        var btnDeclareHolidays = document.getElementById('btnDeclareHolidays');
-        var holidayModal = document.getElementById('holidayModal');
-        var holidayModalBackdrop = document.getElementById('holidayModalBackdrop');
-        var btnCancelHolidayModal = document.getElementById('btnCancelHolidayModal');
-        var btnCancelHoliday = document.getElementById('btnCancelHoliday');
-        var holidayDatesWrap = document.getElementById('holidayDatesWrap');
-        var btnAddHolidayDate = document.getElementById('btnAddHolidayDate');
-
-        function createHolidayDateRow() {
-            var row = document.createElement('div');
-            row.className = 'flex items-center gap-2';
-
-            var dateWrap = document.createElement('div');
-            dateWrap.className = 'flex-1';
-            var input = document.createElement('input');
-            input.type = 'date';
-            input.name = 'holiday_dates[]';
-            input.required = true;
-            input.className = 'w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none transition';
-            dateWrap.appendChild(input);
-
-            var nameWrap = document.createElement('div');
-            nameWrap.className = 'flex-1';
-            var nameInput = document.createElement('input');
-            nameInput.type = 'text';
-            nameInput.name = 'holiday_names[]';
-            nameInput.placeholder = 'Festival name (optional)';
-            nameInput.className = 'w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none transition';
-            nameWrap.appendChild(nameInput);
-
-            var rm = document.createElement('button');
-            rm.type = 'button';
-            rm.className = 'px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 text-red-500 hover:bg-red-50 hover:text-red-600 font-medium transition text-sm';
-            rm.textContent = 'Remove';
-            rm.addEventListener('click', function() {
-                row.remove();
+            document.querySelectorAll('.edit-rule-btn').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    var id = this.getAttribute('data-id');
+                    var name = this.getAttribute('data-name');
+                    var desc = this.getAttribute('data-desc');
+                    var applies = this.getAttribute('data-applies');
+                    var college = this.getAttribute('data-college') || '';
+                    var value = this.getAttribute('data-value') || '';
+                    document.getElementById('edit_rule_id').value = id;
+                    document.getElementById('edit_rule_name').value = name || '';
+                    document.getElementById('edit_rule_description').value = desc || '';
+                    document.getElementById('edit_applicable_to').value = applies || 'All';
+                    document.getElementById('edit_applicable_college').value = college;
+                    document.getElementById('edit_rule_value').value = value;
+                    formBlock.classList.add('hidden');
+                    editFormBlock.classList.remove('hidden');
+                    toggleCollegeWrap('edit_applicable_to', 'edit_college_wrap', 'edit_applicable_college');
+                    syncTimePickerFromValue(editTimePicker, editValueInput);
+                });
             });
 
-            row.appendChild(dateWrap);
-            row.appendChild(nameWrap);
-            row.appendChild(rm);
-            return row;
-        }
+            // Time picker: input is overlaid on icon so user click opens native picker (programmatic click is blocked by browsers)
+            addTimePicker.addEventListener('change', function () {
+                var v = this.value;
+                if (v) addValueInput.value = v.substring(0, 5);
+            });
+            btnAdd && btnAdd.addEventListener('click', function () {
+                syncTimePickerFromValue(addTimePicker, addValueInput);
+            });
 
-        function openHolidayModal() {
-            if (!holidayModal || !holidayDatesWrap) return;
-            holidayModal.classList.remove('hidden');
-            if (holidayDatesWrap.children.length === 0) {
-                holidayDatesWrap.appendChild(createHolidayDateRow());
+            editTimePicker.addEventListener('change', function () {
+                var v = this.value;
+                if (v) editValueInput.value = v.substring(0, 5);
+            });
+
+            // Holidays modal logic
+            var btnDeclareHolidays = document.getElementById('btnDeclareHolidays');
+            var holidayModal = document.getElementById('holidayModal');
+            var holidayModalBackdrop = document.getElementById('holidayModalBackdrop');
+            var btnCancelHolidayModal = document.getElementById('btnCancelHolidayModal');
+            var btnCancelHoliday = document.getElementById('btnCancelHoliday');
+            var holidayDatesWrap = document.getElementById('holidayDatesWrap');
+            var btnAddHolidayDate = document.getElementById('btnAddHolidayDate');
+
+            function createHolidayDateRow() {
+                var row = document.createElement('div');
+                row.className = 'flex items-center gap-2';
+
+                var dateWrap = document.createElement('div');
+                dateWrap.className = 'flex-1';
+                var input = document.createElement('input');
+                input.type = 'date';
+                input.name = 'holiday_dates[]';
+                input.required = true;
+                input.className = 'w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none transition';
+                dateWrap.appendChild(input);
+
+                var nameWrap = document.createElement('div');
+                nameWrap.className = 'flex-1';
+                var nameInput = document.createElement('input');
+                nameInput.type = 'text';
+                nameInput.name = 'holiday_names[]';
+                nameInput.placeholder = 'Festival name (optional)';
+                nameInput.className = 'w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none transition';
+                nameWrap.appendChild(nameInput);
+
+                var rm = document.createElement('button');
+                rm.type = 'button';
+                rm.className = 'px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 text-red-500 hover:bg-red-50 hover:text-red-600 font-medium transition text-sm';
+                rm.textContent = 'Remove';
+                rm.addEventListener('click', function () {
+                    row.remove();
+                });
+
+                row.appendChild(dateWrap);
+                row.appendChild(nameWrap);
+                row.appendChild(rm);
+                return row;
             }
-        }
 
-        function closeHolidayModal() {
-            if (!holidayModal) return;
-            holidayModal.classList.add('hidden');
-        }
+            function openHolidayModal() {
+                if (!holidayModal || !holidayDatesWrap) return;
+                holidayModal.classList.remove('hidden');
+                if (holidayDatesWrap.children.length === 0) {
+                    holidayDatesWrap.appendChild(createHolidayDateRow());
+                }
+            }
 
-        if (btnDeclareHolidays) {
-            btnDeclareHolidays.addEventListener('click', function() {
-                openHolidayModal();
+            function closeHolidayModal() {
+                if (!holidayModal) return;
+                holidayModal.classList.add('hidden');
+            }
+
+            if (btnDeclareHolidays) {
+                btnDeclareHolidays.addEventListener('click', function () {
+                    openHolidayModal();
+                });
+            }
+            if (holidayModalBackdrop) holidayModalBackdrop.addEventListener('click', closeHolidayModal);
+            if (btnCancelHolidayModal) btnCancelHolidayModal.addEventListener('click', closeHolidayModal);
+            if (btnCancelHoliday) btnCancelHoliday.addEventListener('click', closeHolidayModal);
+
+            if (btnAddHolidayDate && holidayDatesWrap) {
+                btnAddHolidayDate.addEventListener('click', function () {
+                    holidayDatesWrap.appendChild(createHolidayDateRow());
+                });
+            }
+            // === Office Locations CRUD ===
+            var btnAddOfficeLoc = document.getElementById('btnAddOfficeLocation');
+            var addOfficeLocForm = document.getElementById('addOfficeLocationForm');
+            var btnCancelAddOfficeLoc = document.getElementById('btnCancelAddOfficeLocation');
+            var btnSaveNewOfficeLoc = document.getElementById('btnSaveNewOfficeLocation');
+            var newOfficeLocName = document.getElementById('newOfficeLocationName');
+            var addOfficeLocMsg = document.getElementById('addOfficeLocationMsg');
+
+            // Add form toggle
+            if (btnAddOfficeLoc && addOfficeLocForm) {
+                btnAddOfficeLoc.addEventListener('click', function () {
+                    addOfficeLocForm.classList.remove('hidden');
+                    if (newOfficeLocName) newOfficeLocName.focus();
+                });
+            }
+            if (btnCancelAddOfficeLoc && addOfficeLocForm) {
+                btnCancelAddOfficeLoc.addEventListener('click', function () {
+                    addOfficeLocForm.classList.add('hidden');
+                    if (newOfficeLocName) newOfficeLocName.value = '';
+                    if (addOfficeLocMsg) addOfficeLocMsg.classList.add('hidden');
+                });
+            }
+
+            // Save new location
+            if (btnSaveNewOfficeLoc) {
+                btnSaveNewOfficeLoc.addEventListener('click', function () {
+                    var name = newOfficeLocName ? newOfficeLocName.value.trim() : '';
+                    if (!name) { showOfficeLocMsg(addOfficeLocMsg, 'Please enter a location name.', true); return; }
+                    btnSaveNewOfficeLoc.disabled = true;
+                    var fd = new FormData();
+                    fd.append('action', 'add');
+                    fd.append('location_name', name);
+                    fetch('ajax_office_locations.php', { method: 'POST', body: fd })
+                        .then(function (r) { return r.json(); })
+                        .then(function (d) {
+                            if (d.ok) {
+                                location.reload();
+                            } else {
+                                showOfficeLocMsg(addOfficeLocMsg, d.error || 'Error', true);
+                            }
+                        })
+                        .catch(function () { showOfficeLocMsg(addOfficeLocMsg, 'Network error.', true); })
+                        .finally(function () { btnSaveNewOfficeLoc.disabled = false; });
+                });
+            }
+
+            // Edit modal
+            var editOfficeLocModal = document.getElementById('editOfficeLocationModal');
+            var editOfficeLocBackdrop = document.getElementById('editOfficeLocBackdrop');
+            var btnCloseEditOfficeLoc = document.getElementById('btnCloseEditOfficeLoc');
+            var btnCancelEditOfficeLoc = document.getElementById('btnCancelEditOfficeLoc');
+            var btnSaveEditOfficeLoc = document.getElementById('btnSaveEditOfficeLoc');
+            var editOfficeLocId = document.getElementById('editOfficeLocId');
+            var editOfficeLocName = document.getElementById('editOfficeLocName');
+            var editOfficeLocMsg = document.getElementById('editOfficeLocMsg');
+
+            function openEditOfficeLocModal(id, name) {
+                if (!editOfficeLocModal) return;
+                editOfficeLocId.value = id;
+                editOfficeLocName.value = name;
+                editOfficeLocMsg.classList.add('hidden');
+                editOfficeLocModal.classList.remove('hidden');
+            }
+            function closeEditOfficeLocModal() {
+                if (editOfficeLocModal) editOfficeLocModal.classList.add('hidden');
+            }
+            if (editOfficeLocBackdrop) editOfficeLocBackdrop.addEventListener('click', closeEditOfficeLocModal);
+            if (btnCloseEditOfficeLoc) btnCloseEditOfficeLoc.addEventListener('click', closeEditOfficeLocModal);
+            if (btnCancelEditOfficeLoc) btnCancelEditOfficeLoc.addEventListener('click', closeEditOfficeLocModal);
+
+            document.querySelectorAll('.office-loc-edit').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    openEditOfficeLocModal(this.getAttribute('data-id'), this.getAttribute('data-name'));
+                });
             });
-        }
-        if (holidayModalBackdrop) holidayModalBackdrop.addEventListener('click', closeHolidayModal);
-        if (btnCancelHolidayModal) btnCancelHolidayModal.addEventListener('click', closeHolidayModal);
-        if (btnCancelHoliday) btnCancelHoliday.addEventListener('click', closeHolidayModal);
 
-        if (btnAddHolidayDate && holidayDatesWrap) {
-            btnAddHolidayDate.addEventListener('click', function() {
-                holidayDatesWrap.appendChild(createHolidayDateRow());
+            if (btnSaveEditOfficeLoc) {
+                btnSaveEditOfficeLoc.addEventListener('click', function () {
+                    var id = editOfficeLocId.value;
+                    var name = editOfficeLocName.value.trim();
+                    if (!name) { showOfficeLocMsg(editOfficeLocMsg, 'Please enter a location name.', true); return; }
+                    btnSaveEditOfficeLoc.disabled = true;
+                    var fd = new FormData();
+                    fd.append('action', 'update');
+                    fd.append('id', id);
+                    fd.append('location_name', name);
+                    fetch('ajax_office_locations.php', { method: 'POST', body: fd })
+                        .then(function (r) { return r.json(); })
+                        .then(function (d) {
+                            if (d.ok) {
+                                location.reload();
+                            } else {
+                                showOfficeLocMsg(editOfficeLocMsg, d.error || 'Error', true);
+                            }
+                        })
+                        .catch(function () { showOfficeLocMsg(editOfficeLocMsg, 'Network error.', true); })
+                        .finally(function () { btnSaveEditOfficeLoc.disabled = false; });
+                });
+            }
+
+            // Toggle active/inactive
+            document.querySelectorAll('.office-loc-toggle').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    var id = this.getAttribute('data-id');
+                    var fd = new FormData();
+                    fd.append('action', 'toggle');
+                    fd.append('id', id);
+                    fetch('ajax_office_locations.php', { method: 'POST', body: fd })
+                        .then(function (r) { return r.json(); })
+                        .then(function (d) { if (d.ok) location.reload(); });
+                });
             });
-        }
-    // === Office Locations CRUD ===
-        var btnAddOfficeLoc = document.getElementById('btnAddOfficeLocation');
-        var addOfficeLocForm = document.getElementById('addOfficeLocationForm');
-        var btnCancelAddOfficeLoc = document.getElementById('btnCancelAddOfficeLocation');
-        var btnSaveNewOfficeLoc = document.getElementById('btnSaveNewOfficeLocation');
-        var newOfficeLocName = document.getElementById('newOfficeLocationName');
-        var addOfficeLocMsg = document.getElementById('addOfficeLocationMsg');
 
-        // Add form toggle
-        if (btnAddOfficeLoc && addOfficeLocForm) {
-            btnAddOfficeLoc.addEventListener('click', function() {
-                addOfficeLocForm.classList.remove('hidden');
-                if (newOfficeLocName) newOfficeLocName.focus();
+            // Delete
+            document.querySelectorAll('.office-loc-delete').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    if (!confirm('Delete this office location? This cannot be undone.')) return;
+                    var id = this.getAttribute('data-id');
+                    var fd = new FormData();
+                    fd.append('action', 'delete');
+                    fd.append('id', id);
+                    fetch('ajax_office_locations.php', { method: 'POST', body: fd })
+                        .then(function (r) { return r.json(); })
+                        .then(function (d) { if (d.ok) location.reload(); });
+                });
             });
-        }
-        if (btnCancelAddOfficeLoc && addOfficeLocForm) {
-            btnCancelAddOfficeLoc.addEventListener('click', function() {
-                addOfficeLocForm.classList.add('hidden');
-                if (newOfficeLocName) newOfficeLocName.value = '';
-                if (addOfficeLocMsg) addOfficeLocMsg.classList.add('hidden');
-            });
-        }
 
-        // Save new location
-        if (btnSaveNewOfficeLoc) {
-            btnSaveNewOfficeLoc.addEventListener('click', function() {
-                var name = newOfficeLocName ? newOfficeLocName.value.trim() : '';
-                if (!name) { showOfficeLocMsg(addOfficeLocMsg, 'Please enter a location name.', true); return; }
-                btnSaveNewOfficeLoc.disabled = true;
-                var fd = new FormData();
-                fd.append('action', 'add');
-                fd.append('location_name', name);
-                fetch('ajax_office_locations.php', { method: 'POST', body: fd })
-                    .then(function(r) { return r.json(); })
-                    .then(function(d) {
-                        if (d.ok) {
-                            location.reload();
-                        } else {
-                            showOfficeLocMsg(addOfficeLocMsg, d.error || 'Error', true);
-                        }
-                    })
-                    .catch(function() { showOfficeLocMsg(addOfficeLocMsg, 'Network error.', true); })
-                    .finally(function() { btnSaveNewOfficeLoc.disabled = false; });
-            });
-        }
-
-        // Edit modal
-        var editOfficeLocModal = document.getElementById('editOfficeLocationModal');
-        var editOfficeLocBackdrop = document.getElementById('editOfficeLocBackdrop');
-        var btnCloseEditOfficeLoc = document.getElementById('btnCloseEditOfficeLoc');
-        var btnCancelEditOfficeLoc = document.getElementById('btnCancelEditOfficeLoc');
-        var btnSaveEditOfficeLoc = document.getElementById('btnSaveEditOfficeLoc');
-        var editOfficeLocId = document.getElementById('editOfficeLocId');
-        var editOfficeLocName = document.getElementById('editOfficeLocName');
-        var editOfficeLocMsg = document.getElementById('editOfficeLocMsg');
-
-        function openEditOfficeLocModal(id, name) {
-            if (!editOfficeLocModal) return;
-            editOfficeLocId.value = id;
-            editOfficeLocName.value = name;
-            editOfficeLocMsg.classList.add('hidden');
-            editOfficeLocModal.classList.remove('hidden');
-        }
-        function closeEditOfficeLocModal() {
-            if (editOfficeLocModal) editOfficeLocModal.classList.add('hidden');
-        }
-        if (editOfficeLocBackdrop) editOfficeLocBackdrop.addEventListener('click', closeEditOfficeLocModal);
-        if (btnCloseEditOfficeLoc) btnCloseEditOfficeLoc.addEventListener('click', closeEditOfficeLocModal);
-        if (btnCancelEditOfficeLoc) btnCancelEditOfficeLoc.addEventListener('click', closeEditOfficeLocModal);
-
-        document.querySelectorAll('.office-loc-edit').forEach(function(btn) {
-            btn.addEventListener('click', function() {
-                openEditOfficeLocModal(this.getAttribute('data-id'), this.getAttribute('data-name'));
-            });
+            function showOfficeLocMsg(el, text, isError) {
+                if (!el) return;
+                el.textContent = text;
+                el.className = 'mt-2 text-sm ' + (isError ? 'text-red-600' : 'text-emerald-600');
+                el.classList.remove('hidden');
+            }
         });
-
-        if (btnSaveEditOfficeLoc) {
-            btnSaveEditOfficeLoc.addEventListener('click', function() {
-                var id = editOfficeLocId.value;
-                var name = editOfficeLocName.value.trim();
-                if (!name) { showOfficeLocMsg(editOfficeLocMsg, 'Please enter a location name.', true); return; }
-                btnSaveEditOfficeLoc.disabled = true;
-                var fd = new FormData();
-                fd.append('action', 'update');
-                fd.append('id', id);
-                fd.append('location_name', name);
-                fetch('ajax_office_locations.php', { method: 'POST', body: fd })
-                    .then(function(r) { return r.json(); })
-                    .then(function(d) {
-                        if (d.ok) {
-                            location.reload();
-                        } else {
-                            showOfficeLocMsg(editOfficeLocMsg, d.error || 'Error', true);
-                        }
-                    })
-                    .catch(function() { showOfficeLocMsg(editOfficeLocMsg, 'Network error.', true); })
-                    .finally(function() { btnSaveEditOfficeLoc.disabled = false; });
-            });
-        }
-
-        // Toggle active/inactive
-        document.querySelectorAll('.office-loc-toggle').forEach(function(btn) {
-            btn.addEventListener('click', function() {
-                var id = this.getAttribute('data-id');
-                var fd = new FormData();
-                fd.append('action', 'toggle');
-                fd.append('id', id);
-                fetch('ajax_office_locations.php', { method: 'POST', body: fd })
-                    .then(function(r) { return r.json(); })
-                    .then(function(d) { if (d.ok) location.reload(); });
-            });
-        });
-
-        // Delete
-        document.querySelectorAll('.office-loc-delete').forEach(function(btn) {
-            btn.addEventListener('click', function() {
-                if (!confirm('Delete this office location? This cannot be undone.')) return;
-                var id = this.getAttribute('data-id');
-                var fd = new FormData();
-                fd.append('action', 'delete');
-                fd.append('id', id);
-                fetch('ajax_office_locations.php', { method: 'POST', body: fd })
-                    .then(function(r) { return r.json(); })
-                    .then(function(d) { if (d.ok) location.reload(); });
-            });
-        });
-
-        function showOfficeLocMsg(el, text, isError) {
-            if (!el) return;
-            el.textContent = text;
-            el.className = 'mt-2 text-sm ' + (isError ? 'text-red-600' : 'text-emerald-600');
-            el.classList.remove('hidden');
-        }
-    });
     </script>
 
     <!-- Mobile Sidebar Toggle Script -->
     <script>
-        document.addEventListener('DOMContentLoaded', function() {
+        document.addEventListener('DOMContentLoaded', function () {
             var mobileMenuBtn = document.getElementById('mobile-menu-btn');
             var mobileSidebar = document.getElementById('mobile-sidebar');
             var sidebarBackdrop = document.getElementById('sidebar-backdrop');
-            
+
             if (mobileMenuBtn && mobileSidebar && sidebarBackdrop && !mobileMenuBtn.hasAttribute('data-sidebar-bound')) {
                 mobileMenuBtn.setAttribute('data-sidebar-bound', 'true');
                 function toggleSidebar() {
@@ -1230,7 +1494,7 @@ $conn->close();
                         sidebarBackdrop.classList.add('hidden');
                     }
                 }
-                
+
                 mobileMenuBtn.addEventListener('click', toggleSidebar);
                 sidebarBackdrop.addEventListener('click', toggleSidebar);
             }
@@ -1238,5 +1502,5 @@ $conn->close();
     </script>
 
 </body>
-</html>
 
+</html>
