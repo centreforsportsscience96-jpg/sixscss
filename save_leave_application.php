@@ -134,6 +134,7 @@ if ($handover_duties_user_id === $user_id) {
 
 $role_lower = strtolower(trim((string)$role));
 $is_frontdesk = (strpos($role_lower, 'frontdesk') !== false || strpos($role_lower, 'front desk') !== false);
+$is_it_support = ($role_lower === 'it support');
 
 if ($is_frontdesk) {
     // For Frontdesk: allow any valid user (IT Support / Staff) except themselves
@@ -143,6 +144,15 @@ if ($is_frontdesk) {
     $ho_ok = $hoRes && $hoRes->num_rows > 0;
     if (!$ho_ok) {
         sendJson(['ok' => false, 'message' => 'Invalid handover user.']);
+    }
+} elseif ($is_it_support) {
+    // For IT Support: must be an active IT Support member
+    $hoRes = $conn->query(
+        "SELECT id FROM users WHERE id = " . (int)$handover_duties_user_id . " AND role = 'IT Support' AND active = 1 LIMIT 1"
+    );
+    $ho_ok = $hoRes && $hoRes->num_rows > 0;
+    if (!$ho_ok) {
+        sendJson(['ok' => false, 'message' => 'Selected Handover duties user must be an active IT Support member.']);
     }
 } else {
     // For Specialists/others: must be an active Specialist in the organization (regardless of department)
