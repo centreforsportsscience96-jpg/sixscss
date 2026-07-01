@@ -4,6 +4,49 @@ date_default_timezone_set('Asia/Kolkata');
 
 rbac_require_it_console_access();
 require_once __DIR__ . '/includes/national_holidays.php';
+require_once __DIR__ . '/includes/attendance_lunch_helpers.php';
+require_once __DIR__ . '/includes/staff_count_helpers.php';
+
+if (!function_exists('it_staff_attendance_role_key')) {
+    function it_staff_attendance_role_key(string $role): string
+    {
+        $normalized = strtolower(trim($role));
+        if ($normalized === '') {
+            return '';
+        }
+
+        $normalized = str_replace([' ', '/'], '', $normalized);
+        if ($normalized === 'superadmin') {
+            return 'superadmin';
+        }
+        if ($normalized === 'admin') {
+            return 'admin';
+        }
+        if ($normalized === 'adminfrontdesk') {
+            return 'adminfrontdesk';
+        }
+        if ($normalized === 'frontdesk') {
+            return 'frontdesk';
+        }
+        if ($normalized === 'itsupport' || $normalized === 'it') {
+            return 'itsupport';
+        }
+        if ($normalized === 'departmenthead') {
+            return 'departmenthead';
+        }
+        if ($normalized === 'specialist') {
+            return 'specialist';
+        }
+        if ($normalized === 'centrehead' || $normalized === 'centerhead') {
+            return 'centrehead';
+        }
+        if ($normalized === 'director') {
+            return 'director';
+        }
+
+        return $normalized;
+    }
+}
 
 $conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
 if ($conn->connect_error) {
@@ -125,55 +168,87 @@ if ($app_res) {
     }
 }
 $list = [];
-$sql = "SELECT u.id AS user_id, u.role, COALESCE(up.full_name, u.full_name, u.username) AS staff_name,
-        COALESCE(sa.attendance_date, spa.attendance_date) AS attendance_date,
-        CASE
-            WHEN u.role IN ('Specialist', 'Department Head', 'Centre Head') AND spa.user_id IS NOT NULL THEN spa.start_ts
-            ELSE sa.start_ts
-        END AS start_ts,
-        CASE
-            WHEN u.role IN ('Specialist', 'Department Head', 'Centre Head') AND spa.user_id IS NOT NULL THEN spa.end_ts
-            ELSE sa.end_ts
-        END AS end_ts,
-        CASE
-            WHEN u.role IN ('Specialist', 'Department Head', 'Centre Head') AND spa.user_id IS NOT NULL THEN IF(spa.start_type = 'leave', 'On Leave', 'Present')
-            ELSE sa.status
-        END AS status,
-        CASE
-            WHEN u.role IN ('Specialist', 'Department Head', 'Centre Head') AND spa.user_id IS NOT NULL THEN spa.start_type
-            ELSE sa.start_type
-        END AS staff_start_type,
-        COALESCE(spa.lunch_ooo_deadline, sa.lunch_ooo_deadline) AS staff_lunch_deadline,
-        sa.lunch_ooo_miss_blocked AS staff_lunch_blocked,
-        spa.lunch_ooo_miss_blocked AS spec_lunch_blocked
+$listDisplay = [];
+$listForHelper = [];
+$staff_roles = dashboard_staff_roles();
+$staff_role_keys = array_values(array_unique(array_map(static function (string $role): string {
+    return it_staff_attendance_role_key($role);
+}, $staff_roles)));
+$staff_role_keys[] = 'director';
+$staff_role_keys[] = 'superadmin';
+$staff_role_keys = array_values(array_unique(array_filter($staff_role_keys, static function (string $role): bool {
+    return $role !== '';
+})));
+$staff_role_key_in = "'" . implode("','", array_map([$conn, 'real_escape_string'], $staff_role_keys)) . "'";
+
+$sql = "SELECT u.id AS user_id,
+    COALESCE((SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1), u.role) AS role,
+    COALESCE((SELECT s.full_name FROM staff s WHERE s.user_id = u.id AND s.full_name != '' LIMIT 1), up.full_name, u.full_name, u.username) AS staff_name,
+    COALESCE(sa.attendance_date, spa.attendance_date) AS attendance_date,
+    CASE
+        WHEN LOWER(TRIM(COALESCE((SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1), u.role))) IN ('specialist', 'department head', 'centre head') AND spa.user_id IS NOT NULL THEN spa.start_ts
+        ELSE sa.start_ts
+    END AS start_ts,
+    CASE
+        WHEN LOWER(TRIM(COALESCE((SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1), u.role))) IN ('specialist', 'department head', 'centre head') AND spa.user_id IS NOT NULL THEN spa.end_ts
+        ELSE sa.end_ts
+    END AS end_ts,
+    CASE
+        WHEN LOWER(TRIM(COALESCE((SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1), u.role))) IN ('specialist', 'department head', 'centre head') AND spa.user_id IS NOT NULL THEN IF(spa.start_type = 'leave', 'On Leave', 'Present')
+        ELSE sa.status
+    END AS status,
+    CASE
+        WHEN LOWER(TRIM(COALESCE((SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1), u.role))) IN ('specialist', 'department head', 'centre head') AND spa.user_id IS NOT NULL THEN spa.start_type
+        ELSE sa.start_type
+    END AS start_type,
+    sa.location, sa.reason, sa.location_name, sa.lat, sa.lng, sa.accuracy, sa.is_verified,
+    spa.lunch_ooo_deadline AS spa_lunch_deadline, spa.lunch_ooo_miss_blocked AS spa_lunch_blocked
         FROM users u
         LEFT JOIN user_profiles up ON up.user_id = u.id
         LEFT JOIN staff_attendance sa ON sa.user_id = u.id AND sa.attendance_date = ?
         LEFT JOIN specialist_attendance spa ON spa.user_id = u.id AND spa.attendance_date = ?
-        WHERE u.role IN ('Admin', 'Frontdesk', 'Specialist', 'Department Head', 'Centre Head', 'IT Support')
-        ORDER BY FIELD(u.role, 'IT Support', 'Admin', 'Department Head', 'Centre Head', 'Frontdesk', 'Specialist'), staff_name";
+        WHERE LOWER(REPLACE(REPLACE(TRIM(COALESCE((SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1), u.role, '')), ' ', ''), '/', '')) IN ($staff_role_key_in)
+        ORDER BY FIELD(LOWER(REPLACE(REPLACE(TRIM(COALESCE((SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1), u.role, '')), ' ', ''), '/', '')), 'superadmin', 'director', 'itsupport', 'admin', 'adminfrontdesk', 'departmenthead', 'centrehead', 'frontdesk', 'specialist'), COALESCE(NULLIF(TRIM((SELECT s.full_name FROM staff s WHERE s.user_id = u.id AND s.full_name != '' LIMIT 1)), ''), NULLIF(TRIM(up.full_name), ''), NULLIF(TRIM(u.full_name), ''), u.username)";
 $stmt = $conn->prepare($sql);
 if ($stmt) {
     $stmt->bind_param("ss", $date_filter, $date_filter);
     $stmt->execute();
     $res = $stmt->get_result();
     while ($row = $res->fetch_assoc()) {
+        $roleVisible = trim((string)($row['role'] ?? ''));
+        $roleKey = it_staff_attendance_role_key($roleVisible);
+        if ($roleKey === 'adminfrontdesk') {
+            $roleVisible = 'Admin / Front Desk';
+        } elseif ($roleKey === 'frontdesk') {
+            $roleVisible = 'Frontdesk';
+        } elseif ($roleKey === 'itsupport') {
+            $roleVisible = 'IT Support';
+        } elseif ($roleKey === 'centrehead') {
+            $roleVisible = 'Centre Head';
+        }
+        $row['role'] = $roleVisible;
         $row['attendance_date'] = $date_filter;
         $row['is_afternoon_shift'] = in_array((int)$row['user_id'], $afternoon_shift_user_ids, true);
-        if ($row['status'] === null)
-            $row['status'] = 'Absent';
-        if (($isHoliday || $nationalHoliday) && $row['status'] === 'Absent')
-            $row['status'] = $holidayLabel !== '' ? $holidayLabel : 'Holiday';
-        if (!$isHoliday && $isSunday && $row['status'] === 'Absent')
-            $row['status'] = 'Sunday';
-        $r = trim($row['role'] ?? '');
-        if (in_array($r, ['Specialist', 'Department Head', 'Centre Head'], true)) {
-            $row['lunch_ooo_miss_blocked'] = (int) ($row['spec_lunch_blocked'] ?? 0);
-        } else {
-            $row['lunch_ooo_miss_blocked'] = (int) ($row['staff_lunch_blocked'] ?? 0);
+
+        $rawStatus = $row['status'] === null ? 'Absent' : (string)$row['status'];
+        if (($isHoliday || $nationalHoliday) && $rawStatus === 'Absent') {
+            $rawStatus = $holidayLabel !== '' ? $holidayLabel : 'Holiday';
         }
-        $override_roles = ['Specialist', 'Department Head', 'Centre Head', 'Admin', 'Frontdesk', 'IT Support'];
-        $row['show_lunch_override'] = in_array($r, $override_roles, true) && !empty($row['lunch_ooo_miss_blocked']);
+        if (!$isHoliday && $isSunday && $rawStatus === 'Absent') {
+            $rawStatus = 'Sunday';
+        }
+        $row['status'] = $rawStatus;
+
+        if (in_array($roleKey, ['specialist', 'departmenthead', 'centrehead'], true)) {
+            $row['lunch_ooo_miss_blocked'] = (int)($row['spa_lunch_blocked'] ?? 0);
+        } else {
+            $row['lunch_ooo_miss_blocked'] = 0;
+        }
+
+        $listDisplay[] = $row;
+        $helperRow = $row;
+        $helperRow['role'] = $roleVisible;
+        $listForHelper[] = $helperRow;
         $list[] = $row;
     }
     $stmt->close();
