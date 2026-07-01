@@ -128,8 +128,8 @@ $sql = "SELECT u.id AS user_id, u.role, COALESCE(up.full_name, u.full_name, u.us
         LEFT JOIN user_profiles up ON up.user_id = u.id
         LEFT JOIN staff_attendance sa ON sa.user_id = u.id AND sa.attendance_date = ?
         LEFT JOIN specialist_attendance spa ON spa.user_id = u.id AND spa.attendance_date = ?
-        WHERE u.role IN ('Specialist', 'Admin', 'IT Support', 'Department Head', 'Frontdesk', 'Super Admin', 'Centre Head')
-        ORDER BY FIELD(u.role, 'Super Admin', 'Admin', 'Department Head', 'Frontdesk', 'Centre Head', 'Specialist', 'IT Support'), staff_name";
+        WHERE u.role IN ('Specialist', 'Admin', 'IT Support', 'Department Head', 'Frontdesk', 'Centre Head')
+        ORDER BY FIELD(u.role, 'Admin', 'Department Head', 'Frontdesk', 'Centre Head', 'Specialist', 'IT Support'), staff_name";
 $stmt = $conn->prepare($sql);
 if ($stmt) {
     $stmt->bind_param("ss", $date_filter, $date_filter);
