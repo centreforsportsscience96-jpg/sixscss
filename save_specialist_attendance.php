@@ -347,7 +347,7 @@ if ($action === 'switch_in_office') {
     }
     $upd->close();
     $log_ins = $conn->prepare("INSERT INTO specialist_attendance_log (user_id, attendance_date, logged_at, action, location, reason, location_name, lat, lng, accuracy, is_verified) VALUES (?, ?, ?, 'switch_in_office', ?, '', ?, ?, ?, ?, ?)");
-    $log_ins->bind_param("isssssdddi", $user_id, $today, $now, $location, $location_name, $geo_eval['lat'], $geo_eval['lng'], $geo_eval['accuracy'], $geo_verified);
+    $log_ins->bind_param("issssdddi", $user_id, $today, $now, $location, $location_name, $geo_eval['lat'], $geo_eval['lng'], $geo_eval['accuracy'], $geo_verified);
     $log_ins->execute();
     $log_ins->close();
     attendance_staff_log_insert($conn, $user_id, 'Specialist', $today, $now, 'switch_in_office', $location, '', $location_name, $geo_eval['lat'], $geo_eval['lng'], $geo_eval['accuracy'], $geo_verified);

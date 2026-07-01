@@ -15,56 +15,73 @@
  */
 function mentor_rotation_init(mysqli $conn): bool
 {
-    // Create app_config table if not exists
-    $result = $conn->query("
-        CREATE TABLE IF NOT EXISTS app_config (
-            config_key VARCHAR(100) NOT NULL PRIMARY KEY,
-            config_value LONGTEXT NOT NULL,
-            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-            description VARCHAR(255) NULL,
-            INDEX idx_key (config_key)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-    ");
-    
-    if (!$result) {
+    try {
+        // Create app_config table if not exists
+        $result = $conn->query("
+            CREATE TABLE IF NOT EXISTS app_config (
+                config_key VARCHAR(100) NOT NULL PRIMARY KEY,
+                config_value LONGTEXT NOT NULL,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                description VARCHAR(255) NULL,
+                INDEX idx_key (config_key)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        ");
+        
+        if (!$result) {
+            return false;
+        }
+        
+        // Create mentor rotation log table for audit trail
+        $result = $conn->query("
+            CREATE TABLE IF NOT EXISTS mentor_rotation_log (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                registration_id INT NOT NULL,
+                assigned_mentor_id INT NOT NULL,
+                batch_month VARCHAR(7) NOT NULL,
+                pointer_position INT NOT NULL,
+                active_mentor_count INT NOT NULL,
+                timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                KEY idx_registration (registration_id),
+                KEY idx_mentor (assigned_mentor_id),
+                KEY idx_batch (batch_month),
+                KEY idx_timestamp (timestamp)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        ");
+        
+        if (!$result) {
+            return false;
+        }
+        
+        // Create intern_mentor_assignments table if not exists
+        $conn->query("
+            CREATE TABLE IF NOT EXISTS intern_mentor_assignments (
+                registration_id INT PRIMARY KEY,
+                week_1_mentor_id INT NULL,
+                week_2_mentor_id INT NULL,
+                week_3_mentor_id INT NULL,
+                week_4_mentor_id INT NULL,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        ");
+        
+        // Initialize rotation pointer if not exists
+        $check = $conn->query("SELECT 1 FROM app_config WHERE config_key = 'mentor_rotation_pointer'");
+        if ($check && $check->num_rows === 0) {
+            $conn->query("INSERT INTO app_config (config_key, config_value, description) VALUES ('mentor_rotation_pointer', '0', 'Current mentor ID for round-robin rotation')");
+        }
+        
+        // Initialize department list if not exists
+        $check = $conn->query("SELECT 1 FROM app_config WHERE config_key = 'mentor_rotation_departments'");
+        if ($check && $check->num_rows === 0) {
+            $departments_json = json_encode(['Physiotherapy', 'Strength & Conditioning'], JSON_UNESCAPED_UNICODE);
+            $conn->query("INSERT INTO app_config (config_key, config_value, description) VALUES ('mentor_rotation_departments', '" . $conn->real_escape_string($departments_json) . "', 'Departments included in mentor rotation')");
+        }
+        
+        return true;
+    } catch (\Throwable $t) {
+        error_log("mentor_rotation_init failed: " . $t->getMessage());
         return false;
     }
-    
-    // Create mentor rotation log table for audit trail
-    $result = $conn->query("
-        CREATE TABLE IF NOT EXISTS mentor_rotation_log (
-            id INT AUTO_INCREMENT PRIMARY KEY,
-            registration_id INT NOT NULL,
-            assigned_mentor_id INT NOT NULL,
-            batch_month VARCHAR(7) NOT NULL,
-            pointer_position INT NOT NULL,
-            active_mentor_count INT NOT NULL,
-            timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            KEY idx_registration (registration_id),
-            KEY idx_mentor (assigned_mentor_id),
-            KEY idx_batch (batch_month),
-            KEY idx_timestamp (timestamp)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-    ");
-    
-    if (!$result) {
-        return false;
-    }
-    
-    // Initialize rotation pointer if not exists
-    $check = $conn->query("SELECT 1 FROM app_config WHERE config_key = 'mentor_rotation_pointer'");
-    if ($check && $check->num_rows === 0) {
-        $conn->query("INSERT INTO app_config (config_key, config_value, description) VALUES ('mentor_rotation_pointer', '0', 'Current mentor ID for round-robin rotation')");
-    }
-    
-    // Initialize department list if not exists
-    $check = $conn->query("SELECT 1 FROM app_config WHERE config_key = 'mentor_rotation_departments'");
-    if ($check && $check->num_rows === 0) {
-        $departments_json = json_encode(['Physiotherapy', 'Strength & Conditioning'], JSON_UNESCAPED_UNICODE);
-        $conn->query("INSERT INTO app_config (config_key, config_value, description) VALUES ('mentor_rotation_departments', '" . $conn->real_escape_string($departments_json) . "', 'Departments included in mentor rotation')");
-    }
-    
-    return true;
 }
 
 /**
@@ -300,86 +317,96 @@ function rebuild_mentor_rotation_state(mysqli $conn, array $active_mentors): arr
  */
 function auto_allocate_mentor_for_intern(mysqli $conn, int $registration_id, string $batch_month, array $active_mentors = []): array
 {
-    if ($registration_id <= 0) {
-        return ['success' => false, 'assigned_mentor_id' => null, 'mentor_name' => null, 'message' => 'Invalid registration ID'];
-    }
-    
-    // Fetch active mentors if not provided
-    if (empty($active_mentors)) {
-        $departments = ['Physiotherapy', 'Strength & Conditioning'];
-        $active_mentors = get_active_mentors_by_departments($conn, $departments);
-    }
-    
-    if (empty($active_mentors)) {
-        return ['success' => false, 'assigned_mentor_id' => null, 'mentor_name' => null, 'message' => 'No active Physio/S&C mentors found for auto-allocation'];
-    }
-    
-    // Check if mentor assignments already exist
-    $check = $conn->query("SELECT registration_id FROM intern_mentor_assignments WHERE registration_id = " . (int)$registration_id);
-    if ($check && $check->num_rows > 0) {
-        return ['success' => false, 'assigned_mentor_id' => null, 'mentor_name' => null, 'message' => 'Mentor assignments already exist for this intern'];
-    }
-    
-    // Get next mentor in rotation
-    $mentor_id = get_next_mentor_in_rotation($conn, $active_mentors);
-    if (!$mentor_id) {
-        return ['success' => false, 'assigned_mentor_id' => null, 'mentor_name' => null, 'message' => 'Failed to get next mentor in rotation'];
-    }
-    
-    $mentor_name = $active_mentors[$mentor_id]['name'] ?? 'Unknown';
-    
-    // Create mentor assignments
-    $stmt = $conn->prepare("
-        INSERT INTO intern_mentor_assignments 
-        (registration_id, week_1_mentor_id, week_2_mentor_id, week_3_mentor_id, week_4_mentor_id, updated_at)
-        VALUES (?, ?, ?, ?, ?, NOW())
-        ON DUPLICATE KEY UPDATE
-        week_1_mentor_id = VALUES(week_1_mentor_id),
-        week_2_mentor_id = VALUES(week_2_mentor_id),
-        week_3_mentor_id = VALUES(week_3_mentor_id),
-        week_4_mentor_id = VALUES(week_4_mentor_id),
-        updated_at = NOW()
-    ");
-    
-    if (!$stmt) {
-        return ['success' => false, 'assigned_mentor_id' => null, 'mentor_name' => null, 'message' => 'Database error: could not prepare statement'];
-    }
-    
-    $stmt->bind_param('iiiii', $registration_id, $mentor_id, $mentor_id, $mentor_id, $mentor_id);
-    
-    if (!$stmt->execute()) {
-        $stmt->close();
-        return ['success' => false, 'assigned_mentor_id' => null, 'mentor_name' => null, 'message' => 'Database error: could not execute assignment'];
-    }
-    
-    $stmt->close();
-    
-    // Log the allocation
-    $log_stmt = $conn->prepare("
-        INSERT INTO mentor_rotation_log
-        (registration_id, assigned_mentor_id, batch_month, pointer_position, active_mentor_count)
-        VALUES (?, ?, ?, ?, ?)
-    ");
-    
-    if ($log_stmt) {
-        $mentor_ids = array_keys($active_mentors);
-        $pointer_position = array_search($mentor_id, $mentor_ids, true);
-        if ($pointer_position === false) {
-            $pointer_position = 0;
+    try {
+        if ($registration_id <= 0) {
+            return ['success' => false, 'assigned_mentor_id' => null, 'mentor_name' => null, 'message' => 'Invalid registration ID'];
         }
         
-        $active_count = count($active_mentors);
-        $log_stmt->bind_param('iisii', $registration_id, $mentor_id, $batch_month, $pointer_position, $active_count);
-        $log_stmt->execute();
-        $log_stmt->close();
+        // Fetch active mentors if not provided
+        if (empty($active_mentors)) {
+            $departments = ['Physiotherapy', 'Strength & Conditioning'];
+            $active_mentors = get_active_mentors_by_departments($conn, $departments);
+        }
+        
+        if (empty($active_mentors)) {
+            return ['success' => false, 'assigned_mentor_id' => null, 'mentor_name' => null, 'message' => 'No active Physio/S&C mentors found for auto-allocation'];
+        }
+        
+        // Check if mentor assignments already exist
+        $check = $conn->query("SELECT registration_id FROM intern_mentor_assignments WHERE registration_id = " . (int)$registration_id);
+        if ($check && $check->num_rows > 0) {
+            return ['success' => false, 'assigned_mentor_id' => null, 'mentor_name' => null, 'message' => 'Mentor assignments already exist for this intern'];
+        }
+        
+        // Get next mentor in rotation
+        $mentor_id = get_next_mentor_in_rotation($conn, $active_mentors);
+        if (!$mentor_id) {
+            return ['success' => false, 'assigned_mentor_id' => null, 'mentor_name' => null, 'message' => 'Failed to get next mentor in rotation'];
+        }
+        
+        $mentor_name = $active_mentors[$mentor_id]['name'] ?? 'Unknown';
+        
+        // Create mentor assignments
+        $stmt = $conn->prepare("
+            INSERT INTO intern_mentor_assignments 
+            (registration_id, week_1_mentor_id, week_2_mentor_id, week_3_mentor_id, week_4_mentor_id, updated_at)
+            VALUES (?, ?, ?, ?, ?, NOW())
+            ON DUPLICATE KEY UPDATE
+            week_1_mentor_id = VALUES(week_1_mentor_id),
+            week_2_mentor_id = VALUES(week_2_mentor_id),
+            week_3_mentor_id = VALUES(week_3_mentor_id),
+            week_4_mentor_id = VALUES(week_4_mentor_id),
+            updated_at = NOW()
+        ");
+        
+        if (!$stmt) {
+            return ['success' => false, 'assigned_mentor_id' => null, 'mentor_name' => null, 'message' => 'Database error: could not prepare statement'];
+        }
+        
+        $stmt->bind_param('iiiii', $registration_id, $mentor_id, $mentor_id, $mentor_id, $mentor_id);
+        
+        if (!$stmt->execute()) {
+            $stmt->close();
+            return ['success' => false, 'assigned_mentor_id' => null, 'mentor_name' => null, 'message' => 'Database error: could not execute assignment'];
+        }
+        
+        $stmt->close();
+        
+        // Log the allocation
+        $log_stmt = $conn->prepare("
+            INSERT INTO mentor_rotation_log
+            (registration_id, assigned_mentor_id, batch_month, pointer_position, active_mentor_count)
+            VALUES (?, ?, ?, ?, ?)
+        ");
+        
+        if ($log_stmt) {
+            $mentor_ids = array_keys($active_mentors);
+            $pointer_position = array_search($mentor_id, $mentor_ids, true);
+            if ($pointer_position === false) {
+                $pointer_position = 0;
+            }
+            
+            $active_count = count($active_mentors);
+            $log_stmt->bind_param('iisii', $registration_id, $mentor_id, $batch_month, $pointer_position, $active_count);
+            $log_stmt->execute();
+            $log_stmt->close();
+        }
+        
+        return [
+            'success' => true,
+            'assigned_mentor_id' => $mentor_id,
+            'mentor_name' => $mentor_name,
+            'message' => 'Mentor auto-allocated successfully',
+        ];
+    } catch (\Throwable $t) {
+        error_log("auto_allocate_mentor_for_intern failed: " . $t->getMessage());
+        return [
+            'success' => false,
+            'assigned_mentor_id' => null,
+            'mentor_name' => null,
+            'message' => 'Auto-allocation error: ' . $t->getMessage()
+        ];
     }
-    
-    return [
-        'success' => true,
-        'assigned_mentor_id' => $mentor_id,
-        'mentor_name' => $mentor_name,
-        'message' => 'Mentor auto-allocated successfully',
-    ];
 }
 
 /**

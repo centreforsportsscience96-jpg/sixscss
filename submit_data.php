@@ -284,6 +284,7 @@ if (in_array($category, ['athlete', 'special_athlete', 'visitor'], true) && $reg
 
 // --- 3. INTERN: save files, batch code, create user ---
 if ($category === 'intern' && $reg_id) {
+    $reg_date = date('d-M-Y');
     $upload_dir = __DIR__ . '/uploads/interns/';
     if (!is_dir($upload_dir)) {
         mkdir($upload_dir, 0755, true);
@@ -431,19 +432,23 @@ if ($category === 'intern' && $reg_id) {
 
     // Auto-allocate mentor to the newly registered intern
     if ($category === 'intern' && $reg_id > 0) {
-        require_once __DIR__ . '/includes/mentor_rotation_helper.php';
-        
-        // Initialize rotation system
-        mentor_rotation_init($conn);
-        
-        // Get batch month for the registration
-        $batch_month = date('Y-m', strtotime($reg_date ?? 'now'));
-        
-        // Auto-allocate mentor (will assign same mentor to all 4 weeks)
-        $allocation_result = auto_allocate_mentor_for_intern($conn, $reg_id, $batch_month);
-        
-        // Store allocation result in session for display on confirmation screen
-        $_SESSION['mentor_auto_allocation'] = $allocation_result;
+        try {
+            require_once __DIR__ . '/includes/mentor_rotation_helper.php';
+            
+            // Initialize rotation system
+            mentor_rotation_init($conn);
+            
+            // Get batch month for the registration
+            $batch_month = date('Y-m', strtotime($reg_date ?? 'now'));
+            
+            // Auto-allocate mentor (will assign same mentor to all 4 weeks)
+            $allocation_result = auto_allocate_mentor_for_intern($conn, $reg_id, $batch_month);
+            
+            // Store allocation result in session for display on confirmation screen
+            $_SESSION['mentor_auto_allocation'] = $allocation_result;
+        } catch (\Throwable $t) {
+            error_log("Mentor auto-allocation block failed in submit_data.php: " . $t->getMessage());
+        }
     }
 
     // --- Registration success email (registrations@) for Intern — with credentials, to user + coach ---
@@ -452,7 +457,6 @@ if ($category === 'intern' && $reg_id) {
     }
     $reg_success_recipients = array_filter(array_unique([trim($email), trim($coach_email)]), function ($e) { return $e !== '' && filter_var($e, FILTER_VALIDATE_EMAIL); });
     $phone_display = preg_match('/^[0-9]{10}$/', preg_replace('/\D/', '', $phone)) ? '+91 ' . substr(preg_replace('/\D/', '', $phone), 0, 5) . ' ' . substr(preg_replace('/\D/', '', $phone), 5) : $phone;
-    $reg_date = date('d-M-Y');
     $reg_success_body = build_registration_success_body($full_name, 'Intern', $phone_display, $reg_date, $unique_id, $plain_password);
     $subject = 'Registration Successful - Sports Science Engine';
     foreach ($reg_success_recipients as $to) {
