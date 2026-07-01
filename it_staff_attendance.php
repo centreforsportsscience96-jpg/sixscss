@@ -170,16 +170,6 @@ if ($app_res) {
 $list = [];
 $listDisplay = [];
 $listForHelper = [];
-$staff_roles = dashboard_staff_roles();
-$staff_role_keys = array_values(array_unique(array_map(static function (string $role): string {
-    return it_staff_attendance_role_key($role);
-}, $staff_roles)));
-$staff_role_keys[] = 'director';
-$staff_role_keys[] = 'superadmin';
-$staff_role_keys = array_values(array_unique(array_filter($staff_role_keys, static function (string $role): bool {
-    return $role !== '';
-})));
-$staff_role_key_in = "'" . implode("','", array_map([$conn, 'real_escape_string'], $staff_role_keys)) . "'";
 
 $sql = "SELECT u.id AS user_id,
     COALESCE((SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1), u.role) AS role,
@@ -207,8 +197,8 @@ $sql = "SELECT u.id AS user_id,
         LEFT JOIN user_profiles up ON up.user_id = u.id
         LEFT JOIN staff_attendance sa ON sa.user_id = u.id AND sa.attendance_date = ?
         LEFT JOIN specialist_attendance spa ON spa.user_id = u.id AND spa.attendance_date = ?
-        WHERE LOWER(REPLACE(REPLACE(TRIM(COALESCE((SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1), u.role, '')), ' ', ''), '/', '')) IN ($staff_role_key_in)
-        ORDER BY FIELD(LOWER(REPLACE(REPLACE(TRIM(COALESCE((SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1), u.role, '')), ' ', ''), '/', '')), 'superadmin', 'director', 'itsupport', 'admin', 'adminfrontdesk', 'departmenthead', 'centrehead', 'frontdesk', 'specialist'), COALESCE(NULLIF(TRIM((SELECT s.full_name FROM staff s WHERE s.user_id = u.id AND s.full_name != '' LIMIT 1)), ''), NULLIF(TRIM(up.full_name), ''), NULLIF(TRIM(u.full_name), ''), u.username)";
+        WHERE LOWER(REPLACE(REPLACE(TRIM(COALESCE((SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1), u.role)), ' ', ''), '/', '')) IN ('specialist', 'itsupport', 'it', 'superadmin', 'admin', 'departmenthead', 'centrehead', 'director')
+        ORDER BY FIELD(LOWER(REPLACE(REPLACE(TRIM(COALESCE((SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1), u.role, '')), ' ', ''), '/', '')), 'superadmin', 'director', 'itsupport', 'it', 'admin', 'accountant', 'adminfrontdesk', 'departmenthead', 'centrehead', 'frontdesk', 'specialist', 'coach', 'athlete', 'visitor'), COALESCE(NULLIF(TRIM((SELECT s.full_name FROM staff s WHERE s.user_id = u.id AND s.full_name != '' LIMIT 1)), ''), NULLIF(TRIM(up.full_name), ''), NULLIF(TRIM(u.full_name), ''), u.username)";
 $stmt = $conn->prepare($sql);
 if ($stmt) {
     $stmt->bind_param("ss", $date_filter, $date_filter);
@@ -302,7 +292,6 @@ if (!$conn2->connect_error) {
 
     $conn2->close();
 }
-$conn->close();
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -693,3 +682,4 @@ $conn->close();
 </body>
 
 </html>
+<?php if (isset($conn)) $conn->close(); ?>
