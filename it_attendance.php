@@ -391,8 +391,61 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             $error_msg = $id <= 0 ? 'Invalid rule.' : 'Rule name is required.';
         }
+    } elseif (isset($_POST['update_attendance_deadline_settings'])) {
+        if (rbac_session_effective_role() === 'IT Support') {
+            $raw_time = $_POST['deadline_time'] ?? '09:30';
+            if (preg_match('/^([01]\d|2[0-3]):([0-5]\d)(:([0-5]\d))?$/', $raw_time, $m)) {
+                $deadline = $m[1] . ':' . $m[2] . ':00';
+            } else {
+                $deadline = '09:30:00';
+            }
+            
+            $raw_afternoon_time = $_POST['afternoon_deadline_time'] ?? '14:00';
+            if (preg_match('/^([01]\d|2[0-3]):([0-5]\d)(:([0-5]\d))?$/', $raw_afternoon_time, $m)) {
+                $afternoon_deadline = $m[1] . ':' . $m[2] . ':00';
+            } else {
+                $afternoon_deadline = '14:00:00';
+            }
+            
+            $enabled = isset($_POST['restriction_enabled']) ? 1 : 0;
+            
+            $stmt = $conn->prepare("UPDATE attendance_deadline_config SET deadline_time = ?, afternoon_deadline_time = ?, restriction_enabled = ? WHERE id = 1");
+            if ($stmt) {
+                $stmt->bind_param("ssi", $deadline, $afternoon_deadline, $enabled);
+                if ($stmt->execute()) {
+                    $success_msg = "Attendance access settings saved successfully.";
+                } else {
+                    $error_msg = "Failed to save settings.";
+                }
+                $stmt->close();
+            } else {
+                $error_msg = "Failed to save settings.";
+            }
+            
+            require_once __DIR__ . '/includes/attendance_deadline_helpers.php';
+            $afternoon_users = isset($_POST['afternoon_users']) && is_array($_POST['afternoon_users']) ? $_POST['afternoon_users'] : [];
+            attendance_set_afternoon_shift_users($conn, $afternoon_users);
+            
+            $weekly_schedule = isset($_POST['weekly_schedule']) && is_array($_POST['weekly_schedule']) ? $_POST['weekly_schedule'] : [];
+            attendance_set_weekly_schedule($conn, $weekly_schedule);
+        } else {
+            $error_msg = "Unauthorized: Only IT Support can update settings.";
+        }
     }
 }
+require_once __DIR__ . '/includes/attendance_deadline_helpers.php';
+$deadline_settings = attendance_get_deadline_settings($conn);
+$afternoon_users_list = attendance_get_afternoon_shift_users($conn);
+$weekly_schedule_settings = attendance_get_weekly_schedule($conn);
+
+$specialist_users = [];
+$sp_res = $conn->query("SELECT u.id, COALESCE(up.full_name, u.full_name, u.username) AS staff_name FROM users u LEFT JOIN user_profiles up ON up.user_id = u.id WHERE u.role = 'Specialist' ORDER BY staff_name ASC");
+if ($sp_res) {
+    while ($sp_row = $sp_res->fetch_assoc()) {
+        $specialist_users[] = $sp_row;
+    }
+}
+
 
 $rules = [];
 $res = $conn->query("SELECT id, rule_name, rule_description, applicable_to, applicable_college, rule_value, is_active, created_at FROM attendance_rules ORDER BY created_at DESC");
@@ -502,75 +555,173 @@ $conn->close();
                     <?php echo htmlspecialchars($error_msg); ?></div>
             <?php endif; ?>
 
-            <div class="mb-8 bg-white rounded-2xl border border-slate-100 p-6 shadow-sm">
-                <h2 class="text-lg font-black text-slate-800 border-b border-slate-100 pb-2 mb-4">Attendance control
-                </h2>
-                <p class="text-slate-500 text-sm mb-4">View and manage attendance by role. Use the links below to open
-                    the relevant attendance pages.</p>
-                <div class="flex flex-wrap gap-4">
-                    <a href="it_staff_attendance.php"
-                        class="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition text-sm font-semibold shadow-sm">Admin
-                        / Staff Attendance</a>
-                    <a href="it_interns_attendance.php"
-                        class="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition text-sm font-semibold shadow-sm">Interns
-                        List &amp; Attendance</a>
-                </div>
-                <div class="mt-5 flex flex-wrap gap-4 items-center">
-                    <button type="button" id="btnDeclareHolidays"
-                        class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-semibold transition shadow-sm">
-                        Declare holidays
-                    </button>
-                    <p class="text-slate-400 text-sm">Holiday dates will override Absent in Staff Attendance and Super
-                        Admin export.</p>
-                </div>
-
-                <div class="mt-6 border border-slate-200 rounded-xl overflow-hidden">
-                    <div
-                        class="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-3">
-                        <h3 class="text-sm font-black text-slate-700">All declared holidays</h3>
-                        <span class="text-xs text-slate-500 font-semibold"><?php echo count($declared_holiday_rows); ?>
-                            total</span>
-                    </div>
-                    <?php if (!empty($declared_holiday_rows)): ?>
-                        <div class="divide-y divide-slate-100 bg-white">
-                            <?php foreach ($declared_holiday_rows as $declared_row):
-                                $declared_date_raw = (string) ($declared_row['holiday_date'] ?? '');
-                                $declared_name = trim((string) ($declared_row['holiday_name'] ?? ''));
-                                $declared_date_label = $declared_date_raw !== '' ? date('d M, Y', strtotime($declared_date_raw)) : '';
-                                ?>
-                                <div class="px-4 py-3 flex items-center justify-between gap-3">
-                                    <form method="post" class="min-w-0 flex-1 flex flex-wrap items-center gap-2">
-                                        <input type="hidden" name="update_declared_holiday" value="1">
-                                        <input type="hidden" name="original_holiday_date"
-                                            value="<?php echo htmlspecialchars($declared_date_raw, ENT_QUOTES, 'UTF-8'); ?>">
-                                        <input type="date" name="edit_holiday_date"
-                                            value="<?php echo htmlspecialchars($declared_date_raw, ENT_QUOTES, 'UTF-8'); ?>"
-                                            required
-                                            class="px-3 py-1.5 text-xs border border-slate-200 rounded-lg text-slate-700 bg-white">
-                                        <input type="text" name="edit_holiday_name"
-                                            value="<?php echo htmlspecialchars($declared_name, ENT_QUOTES, 'UTF-8'); ?>"
-                                            maxlength="120" placeholder="Festival name"
-                                            class="min-w-[170px] flex-1 px-3 py-1.5 text-xs border border-slate-200 rounded-lg text-slate-700 bg-white">
-                                        <button type="submit"
-                                            class="px-3 py-1.5 text-xs rounded-lg border border-blue-200 bg-blue-50 text-blue-600 hover:bg-blue-100 font-semibold transition">Update</button>
-                                    </form>
-                                    <form method="post" class="shrink-0"
-                                        onsubmit="return confirm('Delete this declared holiday?');">
-                                        <input type="hidden" name="delete_declared_holiday_date"
-                                            value="<?php echo htmlspecialchars($declared_date_raw, ENT_QUOTES, 'UTF-8'); ?>">
-                                        <button type="submit"
-                                            class="px-3 py-1.5 text-xs rounded-lg border border-red-200 bg-red-50 text-red-600 hover:bg-red-100 font-semibold transition">Delete</button>
-                                    </form>
-                                </div>
-                            <?php endforeach; ?>
-                        </div>
-                    <?php else: ?>
-                        <div class="px-4 py-4 bg-white text-sm text-slate-500">No declared holidays yet.</div>
-                    <?php endif; ?>
-                </div>
+            <!-- Tabs Navigation -->
+            <div class="mb-6 flex flex-wrap gap-2 bg-slate-100/60 p-1.5 rounded-xl border border-slate-200/50 max-w-fit">
+                <button type="button" class="js-tab-btn px-4 py-2 text-xs font-bold uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap rounded-lg text-slate-500 hover:text-slate-800" data-tab="control">Attendance Control</button>
+                <?php if (rbac_session_effective_role() === 'IT Support'): ?>
+                    <button type="button" class="js-tab-btn px-4 py-2 text-xs font-bold uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap rounded-lg text-slate-500 hover:text-slate-800" data-tab="lockout">Access Deadlines</button>
+                <?php endif; ?>
+                <button type="button" class="js-tab-btn px-4 py-2 text-xs font-bold uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap rounded-lg text-slate-500 hover:text-slate-800" data-tab="locations">Office Locations</button>
+                <button type="button" class="js-tab-btn px-4 py-2 text-xs font-bold uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap rounded-lg text-slate-500 hover:text-slate-800" data-tab="national-holidays">National Holidays</button>
+                <button type="button" class="js-tab-btn px-4 py-2 text-xs font-bold uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap rounded-lg text-slate-500 hover:text-slate-800" data-tab="leave-policies">Leave Policies</button>
+                <button type="button" class="js-tab-btn px-4 py-2 text-xs font-bold uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap rounded-lg text-slate-500 hover:text-slate-800" data-tab="rules">Attendance Rules</button>
             </div>
 
+            <div id="tab-content-control" class="js-tab-content hidden">
+                <div class="mb-8 bg-white rounded-2xl border border-slate-100 p-6 shadow-sm">
+                    <h2 class="text-lg font-black text-slate-800 border-b border-slate-100 pb-2 mb-4">Attendance control</h2>
+                    <p class="text-slate-500 text-sm mb-4">View and manage attendance by role. Use the links below to open the relevant attendance pages.</p>
+                    <div class="flex flex-wrap gap-4">
+                        <a href="it_staff_attendance.php" class="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition text-sm font-semibold shadow-sm">Admin / Staff Attendance</a>
+                        <a href="it_interns_attendance.php" class="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition text-sm font-semibold shadow-sm">Interns List &amp; Attendance</a>
+                    </div>
+                    <div class="mt-5 flex flex-wrap gap-4 items-center">
+                        <button type="button" id="btnDeclareHolidays" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-semibold transition shadow-sm">Declare holidays</button>
+                        <p class="text-slate-400 text-sm">Holiday dates will override Absent in Staff Attendance and Super Admin export.</p>
+                    </div>
+
+                    <div class="mt-6 border border-slate-200 rounded-xl overflow-hidden">
+                        <div class="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-3">
+                            <h3 class="text-sm font-black text-slate-700">All declared holidays</h3>
+                            <span class="text-xs text-slate-500 font-semibold"><?php echo count($declared_holiday_rows); ?> total</span>
+                        </div>
+                        <?php if (!empty($declared_holiday_rows)): ?>
+                            <div class="divide-y divide-slate-100 bg-white">
+                                <?php foreach ($declared_holiday_rows as $declared_row):
+                                    $declared_date_raw = (string) ($declared_row['holiday_date'] ?? '');
+                                    $declared_name = trim((string) ($declared_row['holiday_name'] ?? ''));
+                                    $declared_date_label = $declared_date_raw !== '' ? date('d M, Y', strtotime($declared_date_raw)) : '';
+                                    ?>
+                                    <div class="px-4 py-3 flex items-center justify-between gap-3">
+                                        <form method="post" class="min-w-0 flex-1 flex flex-wrap items-center gap-2">
+                                            <input type="hidden" name="update_declared_holiday" value="1">
+                                            <input type="hidden" name="original_holiday_date" value="<?php echo htmlspecialchars($declared_date_raw, ENT_QUOTES, 'UTF-8'); ?>">
+                                            <input type="date" name="edit_holiday_date" value="<?php echo htmlspecialchars($declared_date_raw, ENT_QUOTES, 'UTF-8'); ?>" required class="px-3 py-1.5 text-xs border border-slate-200 rounded-lg text-slate-700 bg-white">
+                                            <input type="text" name="edit_holiday_name" value="<?php echo htmlspecialchars($declared_name, ENT_QUOTES, 'UTF-8'); ?>" maxlength="120" placeholder="Festival name" class="min-w-[170px] flex-1 px-3 py-1.5 text-xs border border-slate-200 rounded-lg text-slate-700 bg-white">
+                                            <button type="submit" class="px-3 py-1.5 text-xs rounded-lg border border-blue-200 bg-blue-50 text-blue-600 hover:bg-blue-100 font-semibold transition">Update</button>
+                                        </form>
+                                        <form method="post" class="shrink-0" onsubmit="return confirm('Delete this declared holiday?');">
+                                            <input type="hidden" name="delete_declared_holiday_date" value="<?php echo htmlspecialchars($declared_date_raw, ENT_QUOTES, 'UTF-8'); ?>">
+                                            <button type="submit" class="px-3 py-1.5 text-xs rounded-lg border border-red-200 bg-red-50 text-red-600 hover:bg-red-100 font-semibold transition">Delete</button>
+                                        </form>
+                                    </div>
+                                <?php endforeach; ?>
+                            </div>
+                        <?php else: ?>
+                            <div class="px-4 py-4 bg-white text-sm text-slate-500">No declared holidays yet.</div>
+                        <?php endif; ?>
+                    </div>
+                </div>
+            </div> <!-- End tab-content-control -->
+
+            <?php if (rbac_session_effective_role() === 'IT Support'): ?>
+            <div id="tab-content-lockout" class="js-tab-content hidden">
+                <div class="mb-8 bg-white rounded-2xl border border-slate-100 p-6 shadow-sm animate-in">
+                    <h2 class="text-lg font-black text-slate-800 border-b border-slate-100 pb-2 mb-4">Attendance Access Settings</h2>
+                    <p class="text-slate-500 text-sm mb-4">Configure the daily attendance deadline restriction for Specialists.</p>
+                    
+                    <form id="attendance-deadline-form" method="POST" class="space-y-4 max-w-md">
+                        <input type="hidden" name="update_attendance_deadline_settings" value="1">
+                        
+                        <div class="flex flex-col gap-1.5">
+                            <label class="text-xs font-semibold text-slate-600">Morning Shift Deadline (Daily Cutoff Time)</label>
+                            <input type="time" name="deadline_time" required
+                                   value="<?php echo htmlspecialchars(isset($deadline_settings['deadline_time']) ? substr($deadline_settings['deadline_time'], 0, 5) : '09:30'); ?>"
+                                   class="px-4 py-2 border border-slate-200 rounded-lg text-slate-700 bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition text-sm">
+                        </div>
+                    
+                    <div class="flex flex-col gap-1.5">
+                        <label class="text-xs font-semibold text-slate-600">Afternoon Shift Deadline (Daily Cutoff Time)</label>
+                        <input type="time" name="afternoon_deadline_time" required
+                               value="<?php echo htmlspecialchars(isset($deadline_settings['afternoon_deadline_time']) ? substr($deadline_settings['afternoon_deadline_time'], 0, 5) : '14:00'); ?>"
+                               class="px-4 py-2 border border-slate-200 rounded-lg text-slate-700 bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition text-sm">
+                    </div>
+
+                    <div class="flex flex-col gap-2">
+                        <label class="text-xs font-semibold text-slate-600">Assign Specialists to Afternoon Shift</label>
+                        <div class="border border-slate-200 rounded-xl p-4 max-h-48 overflow-y-auto space-y-2.5 bg-slate-50/50">
+                            <?php if (empty($specialist_users)): ?>
+                                <p class="text-xs text-slate-400">No Specialist records found.</p>
+                            <?php else: ?>
+                                <?php foreach ($specialist_users as $sp): 
+                                    $is_checked = in_array((int)$sp['id'], $afternoon_users_list, true);
+                                ?>
+                                    <label class="flex items-center gap-3 text-xs font-medium text-slate-700 cursor-pointer select-none">
+                                        <input type="checkbox" name="afternoon_users[]" value="<?php echo $sp['id']; ?>"
+                                               <?php echo $is_checked ? 'checked' : ''; ?>
+                                               class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                                        <span><?php echo htmlspecialchars($sp['staff_name']); ?> (ID: #<?php echo $sp['id']; ?>)</span>
+                                    </label>
+                                <?php endforeach; ?>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                    
+                    <div class="flex flex-col gap-2">
+                        <label class="text-xs font-semibold text-slate-600">Weekly Cutoff Overrides (Leave blank to use default shift deadlines)</label>
+                        <div class="overflow-x-auto border border-slate-200 rounded-xl bg-white shadow-sm p-4">
+                            <table class="w-full text-left text-xs border-collapse">
+                                <thead>
+                                    <tr class="border-b border-slate-100 text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                                        <th class="pb-2">Day of Week</th>
+                                        <th class="pb-2 text-center">Morning Cutoff</th>
+                                        <th class="pb-2 text-center">Afternoon Cutoff</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-100 font-medium text-slate-700">
+                                    <?php 
+                                    $weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+                                    foreach ($weekdays as $day):
+                                        $m_time = isset($weekly_schedule_settings['morning'][$day]) ? substr($weekly_schedule_settings['morning'][$day], 0, 5) : '';
+                                        $a_time = isset($weekly_schedule_settings['afternoon'][$day]) ? substr($weekly_schedule_settings['afternoon'][$day], 0, 5) : '';
+                                    ?>
+                                        <tr>
+                                            <td class="py-2.5 font-bold"><?php echo $day; ?></td>
+                                            <td class="py-2.5 text-center">
+                                                <input type="time" name="weekly_schedule[morning][<?php echo $day; ?>]" 
+                                                       value="<?php echo htmlspecialchars($m_time); ?>"
+                                                       class="px-2 py-1 text-xs border border-slate-200 rounded bg-white outline-none w-28 text-center focus:ring-1 focus:ring-blue-500">
+                                            </td>
+                                            <td class="py-2.5 text-center">
+                                                <input type="time" name="weekly_schedule[afternoon][<?php echo $day; ?>]" 
+                                                       value="<?php echo htmlspecialchars($a_time); ?>"
+                                                       class="px-2 py-1 text-xs border border-slate-200 rounded bg-white outline-none w-28 text-center focus:ring-1 focus:ring-blue-500">
+                                            </td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                    
+                    <div class="flex items-center justify-between p-4 bg-slate-50 border border-slate-100 rounded-xl">
+                        <div class="flex flex-col gap-0.5">
+                            <span class="text-xs font-semibold text-slate-800">Enable Attendance Restriction</span>
+                            <span class="text-[10px] text-slate-400">Lock Specialist dashboard if checked in late</span>
+                        </div>
+                        <label class="relative inline-flex items-center cursor-pointer">
+                            <input type="checkbox" name="restriction_enabled" value="1" 
+                                   class="sr-only peer" <?php echo !empty($deadline_settings['restriction_enabled']) ? 'checked' : ''; ?>>
+                            <div class="w-9 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-600"></div>
+                        </label>
+                    </div>
+                    
+                    <div class="p-4 bg-blue-50 border border-blue-100 rounded-xl">
+                        <p class="text-xs text-blue-800 leading-relaxed font-semibold">
+                            Employees must mark their attendance before the configured deadline. If they fail to do so, attendance will be locked and dashboard access will be restricted until IT Support grants access. Afternoon shift members will be evaluated against the Afternoon Shift Deadline.
+                        </p>
+                    </div>
+                    
+                    <div class="pt-3">
+                        <button type="submit" class="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-sm hover:shadow transition-all uppercase tracking-wider">Save Settings</button>
+                    </div>
+                </form>
+            </div>
+            </div> <!-- End tab-content-lockout -->
+            <?php endif; ?>
+
             <!-- Office Locations Management -->
+            <div id="tab-content-locations" class="js-tab-content hidden">
             <div class="mb-8 bg-white rounded-2xl border border-slate-100 overflow-hidden shadow-sm">
                 <div class="p-6 border-b border-slate-100 flex flex-wrap justify-between items-center gap-4">
                     <div>
@@ -674,7 +825,9 @@ $conn->close();
                         appear in the dropdown across all attendance pages.</p>
                 </div>
             </div>
+            </div> <!-- End tab-content-locations -->
 
+            <div id="tab-content-national-holidays" class="js-tab-content hidden">
             <div class="mb-8 bg-white rounded-2xl border border-slate-100 overflow-hidden shadow-sm">
                 <div class="p-6 border-b border-slate-100 flex flex-wrap justify-between items-center gap-4">
                     <div>
@@ -717,7 +870,9 @@ $conn->close();
                     </div>
                 </form>
             </div>
-
+            </div> <!-- End tab-content-national-holidays -->
+ 
+            <div id="tab-content-leave-policies" class="js-tab-content hidden">
             <div id="leave-policies"
                 class="bg-white rounded-2xl border border-slate-100 overflow-hidden shadow-sm mb-8">
                 <div class="p-6 border-b border-slate-100 flex flex-wrap justify-between items-center gap-4">
@@ -921,7 +1076,9 @@ $conn->close();
                     </div>
                 </div>
             </div>
+            </div> <!-- End tab-content-leave-policies -->
 
+            <div id="tab-content-rules" class="js-tab-content hidden">
             <div class="bg-white rounded-2xl border border-slate-100 overflow-hidden shadow-sm">
                 <div class="p-6 border-b border-slate-100 flex flex-wrap justify-between items-center gap-4">
                     <h2 class="text-lg font-black text-slate-800">Attendance rules</h2>
@@ -1147,6 +1304,7 @@ $conn->close();
                     </table>
                 </div>
             </div>
+            </div> <!-- End tab-content-rules -->
         </div>
     </main>
 
@@ -1187,6 +1345,43 @@ $conn->close();
 
     <script>
         document.addEventListener('DOMContentLoaded', function () {
+            // Tab switching logic
+            var activeTab = localStorage.getItem('it_attendance_active_tab') || 'control';
+            var urlParams = new URLSearchParams(window.location.search);
+            if (urlParams.has('tab')) {
+                activeTab = urlParams.get('tab');
+            }
+            
+            function switchTab(tabName) {
+                localStorage.setItem('it_attendance_active_tab', tabName);
+                
+                document.querySelectorAll('.js-tab-btn').forEach(function (btn) {
+                    if (btn.getAttribute('data-tab') === tabName) {
+                        btn.className = "js-tab-btn px-4 py-2 text-xs font-bold uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap rounded-lg bg-white text-blue-600 shadow-sm border border-slate-200/50";
+                    } else {
+                        btn.className = "js-tab-btn px-4 py-2 text-xs font-bold uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap rounded-lg text-slate-500 hover:text-slate-800";
+                    }
+                });
+                
+                document.querySelectorAll('.js-tab-content').forEach(function (content) {
+                    if (content.id === 'tab-content-' + tabName) {
+                        content.style.setProperty('display', 'block', 'important');
+                        content.classList.remove('hidden');
+                    } else {
+                        content.style.setProperty('display', 'none', 'important');
+                        content.classList.add('hidden');
+                    }
+                });
+            }
+            
+            document.querySelectorAll('.js-tab-btn').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    switchTab(this.getAttribute('data-tab'));
+                });
+            });
+            
+            switchTab(activeTab);
+
             var btnAdd = document.getElementById('btnAddRule');
             var btnCancel = document.getElementById('btnCancelRule');
             var formBlock = document.getElementById('addRuleForm');

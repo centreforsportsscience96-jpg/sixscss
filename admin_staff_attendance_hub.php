@@ -109,6 +109,17 @@ if ($hStmt) {
     $isHoliday = ($hRes && $hRes->num_rows > 0);
     $hStmt->close();
 }
+require_once __DIR__ . '/includes/attendance_deadline_helpers.php';
+attendance_ensure_tables_exist($conn);
+$deadline_settings = attendance_get_deadline_settings($conn);
+$afternoon_shift_user_ids = attendance_get_afternoon_shift_users($conn);
+$today_approvals = [];
+$app_res = $conn->query("SELECT user_id FROM specialist_attendance_approvals WHERE attendance_date = '" . $conn->real_escape_string($date_filter) . "'");
+if ($app_res) {
+    while ($app_row = $app_res->fetch_assoc()) {
+        $today_approvals[(int)$app_row['user_id']] = true;
+    }
+}
 $list = [];
 $sql = "SELECT u.id AS user_id, u.role, COALESCE(up.full_name, u.full_name, u.username) AS staff_name,
         COALESCE(sa.attendance_date, spa.attendance_date) AS attendance_date,
@@ -137,6 +148,7 @@ if ($stmt) {
     $res = $stmt->get_result();
     while ($row = $res->fetch_assoc()) {
         $row['attendance_date'] = $date_filter;
+        $row['is_afternoon_shift'] = in_array((int)$row['user_id'], $afternoon_shift_user_ids, true);
         $rawStatus = $row['status'] === null ? 'Absent' : (string) $row['status'];
         if (($isHoliday || $nationalHoliday) && $rawStatus === 'Absent')
             $rawStatus = $holidayLabel !== '' ? $holidayLabel : 'Holiday';
@@ -331,13 +343,14 @@ if (!$wdConn->connect_error) {
                                 <th class="p-5 text-center">Status</th>
                                 <th class="p-5 text-center">Log Intervals</th>
                                 <th class="p-5 text-center">Working Days</th>
+                                <th class="p-5 text-center">Attendance Access</th>
                                 <th class="p-5 text-right">Reference</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100">
                             <?php if (empty($list)): ?>
                                 <tr>
-                                    <td colspan="6"
+                                    <td colspan="7"
                                         class="p-20 text-center text-slate-400 font-bold uppercase tracking-widest text-xs">
                                         <?php echo $status_filter !== '' ? 'No staff match the selected status for this date.' : 'No records found for this cycle'; ?>
                                     </td>
@@ -367,9 +380,18 @@ if (!$wdConn->connect_error) {
                                                 <div class="flex flex-col">
                                                     <span
                                                         class="text-sm font-bold text-[#0a192f] uppercase tracking-tight"><?php echo htmlspecialchars($row['staff_name']); ?></span>
-                                                    <span
-                                                        class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-0.5">ID:
-                                                        #<?php echo str_pad($row['user_id'], 3, '0', STR_PAD_LEFT); ?></span>
+                                                    <div class="flex flex-wrap items-center gap-2 mt-0.5">
+                                                        <span
+                                                            class="text-[10px] text-slate-400 font-bold uppercase tracking-widest">ID:
+                                                            #<?php echo str_pad($row['user_id'], 3, '0', STR_PAD_LEFT); ?></span>
+                                                        <?php if (in_array($row['role'], ['Specialist', 'Department Head', 'Centre Head'], true)): ?>
+                                                            <?php if (!empty($row['is_afternoon_shift'])): ?>
+                                                                <span class="px-1.5 py-0.5 rounded text-[8px] font-bold bg-amber-50 text-amber-600 border border-amber-200/50 uppercase tracking-wider">Afternoon Shift</span>
+                                                            <?php else: ?>
+                                                                <span class="px-1.5 py-0.5 rounded text-[8px] font-bold bg-sky-50 text-sky-600 border border-sky-200/50 uppercase tracking-wider">Morning Shift</span>
+                                                            <?php endif; ?>
+                                                        <?php endif; ?>
+                                                    </div>
                                                 </div>
                                             </div>
                                         </td>
@@ -417,6 +439,38 @@ if (!$wdConn->connect_error) {
                                                 <?php echo date('M Y', strtotime($date_filter)); ?>
                                             </div>
                                         </td>
+                                        <td class="p-5 text-center">
+                                            <?php
+                                            $is_specialist = ($row['role'] === 'Specialist');
+                                            if ($is_specialist):
+                                                $uid = (int)$row['user_id'];
+                                                $access_status = attendance_get_specialist_status($conn, $uid, $date_filter);
+                                                
+                                                if ($access_status === 'Approved') {
+                                                    $access_badge_class = 'bg-emerald-50 text-emerald-600 border-emerald-100';
+                                                } elseif ($access_status === 'Blocked') {
+                                                    $access_badge_class = 'bg-red-50 text-red-600 border-red-100';
+                                                } else {
+                                                    $access_badge_class = 'bg-amber-50 text-amber-600 border-amber-100';
+                                                }
+                                                ?>
+                                                <div class="flex items-center justify-center gap-2">
+                                                    <span class="px-2.5 py-1 <?php echo $access_badge_class; ?> rounded-lg text-[9px] font-black uppercase tracking-widest border">
+                                                        <?php echo $access_status; ?>
+                                                    </span>
+                                                    <?php if ($access_status === 'Blocked' && rbac_session_effective_role() === 'IT Support'): ?>
+                                                        <button type="button"
+                                                                class="js-grant-access-btn px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all"
+                                                                data-user-id="<?php echo $uid; ?>"
+                                                                data-date="<?php echo htmlspecialchars($date_filter); ?>">
+                                                            Grant Access
+                                                        </button>
+                                                    <?php endif; ?>
+                                                </div>
+                                            <?php else: ?>
+                                                <span class="text-slate-300 text-xs">—</span>
+                                            <?php endif; ?>
+                                        </td>
                                         <td class="p-5 text-right">
                                             <span
                                                 class="text-[10px] text-slate-300 font-mono">STAFF_REQ_00<?php echo $row['user_id']; ?></span>
@@ -434,7 +488,44 @@ if (!$wdConn->connect_error) {
     </main>
     <?php include __DIR__ . '/includes/staff_attendance_detail_modal.php'; ?>
 
-
+    <script>
+        document.querySelectorAll('.js-grant-access-btn').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                var userId = this.getAttribute('data-user-id');
+                var date = this.getAttribute('data-date');
+                if (confirm("Are you sure you want to restore attendance and dashboard access for this Specialist?")) {
+                    btn.disabled = true;
+                    btn.textContent = 'Granting...';
+                    
+                    var fd = new FormData();
+                    fd.append('action', 'grant_attendance_access');
+                    fd.append('user_id', userId);
+                    fd.append('date', date);
+                    
+                    fetch('it_staff_attendance.php', {
+                        method: 'POST',
+                        body: fd
+                    })
+                    .then(function (r) { return r.json(); })
+                    .then(function (d) {
+                        if (d.ok) {
+                            alert(d.message || "Access granted.");
+                            location.reload();
+                        } else {
+                            alert(d.error || "Failed to grant access.");
+                            btn.disabled = false;
+                            btn.textContent = 'Grant Access';
+                        }
+                    })
+                    .catch(function () {
+                        alert("Network error.");
+                        btn.disabled = false;
+                        btn.textContent = 'Grant Access';
+                    });
+                }
+            });
+        });
+    </script>
 </body>
 
 </html>

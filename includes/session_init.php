@@ -64,4 +64,84 @@ if (session_status() === PHP_SESSION_NONE) {
 if (session_status() === PHP_SESSION_ACTIVE) {
     require_once __DIR__ . '/user_usage_tick.php';
     require_once __DIR__ . '/rbac.php';
+
+    // Check if the current user is a Specialist and is blocked today (excluding login/logout pages)
+    $current_script = basename($_SERVER['SCRIPT_NAME'] ?? '');
+    if ($current_script !== 'admin_login.php' && $current_script !== 'logout.php' && isset($_SESSION['is_logged_in']) && rbac_session_effective_role() === 'Specialist') {
+        require_once __DIR__ . '/attendance_deadline_helpers.php';
+        $lockout_conn = attendance_get_db_connection();
+        if ($lockout_conn) {
+            attendance_ensure_tables_exist($lockout_conn);
+            $lockout_settings = attendance_get_deadline_settings($lockout_conn);
+            
+            if ($lockout_settings['restriction_enabled']) {
+                $user_id = (int)($_SESSION['user_id'] ?? 0);
+                $today = date('Y-m-d');
+                $lockout_status = attendance_get_specialist_status($lockout_conn, $user_id, $today);
+                
+                if ($lockout_status === 'Blocked') {
+                    $lockout_conn->close();
+                    
+                    // Is this an API or AJAX request?
+                    $request_uri = $_SERVER['REQUEST_URI'] ?? '';
+                    $is_api = (strpos($request_uri, 'api_') !== false || strpos($request_uri, 'ajax_') !== false || strpos($request_uri, 'save_') !== false);
+                    
+                    if ($is_api || (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest')) {
+                        header('Content-Type: application/json; charset=utf-8');
+                        echo json_encode([
+                            'ok' => false,
+                            'blocked' => true,
+                            'message' => 'Attendance Access Restricted. Please contact IT Support.'
+                        ]);
+                        exit;
+                    }
+                    
+                    // Otherwise, render full screen layout override
+                    ?>
+                    <!DOCTYPE html>
+                    <html lang="en">
+                    <head>
+                        <meta charset="UTF-8">
+                        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+                        <title>Attendance Access Restricted</title>
+                        <script src="https://cdn.tailwindcss.com"></script>
+                        <style>
+                            body { font-family: 'Inter', sans-serif; }
+                        </style>
+                    </head>
+                    <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] h-screen flex items-center justify-center p-6 antialiased">
+                        <div class="max-w-md w-full bg-white rounded-3xl border border-red-100 p-8 shadow-xl text-center space-y-6 animate-in">
+                            <div class="mx-auto w-16 h-16 bg-red-50 text-red-500 rounded-2xl flex items-center justify-center text-3xl">
+                                🔒
+                            </div>
+                            
+                            <div class="space-y-2">
+                                <h1 class="text-xl font-black text-slate-800">Attendance Access Restricted</h1>
+                                <p class="text-slate-500 text-sm leading-relaxed">
+                                    You did not mark your attendance before today's attendance deadline.
+                                </p>
+                            </div>
+
+                            <div class="p-4 bg-slate-50 border border-slate-100 rounded-2xl text-left text-xs space-y-2 text-slate-600">
+                                <p class="font-bold text-slate-700">Your attendance has been locked.</p>
+                                <p>Please contact the IT Support team to request attendance access.</p>
+                            </div>
+
+                            <div class="flex items-center justify-center gap-2 pt-2 text-xs font-black uppercase tracking-widest text-red-600 bg-red-50/50 py-2.5 rounded-xl border border-red-100/50">
+                                <span>Status: 🔴 Attendance Locked</span>
+                            </div>
+
+                            <div class="pt-4">
+                                <a href="logout.php" class="inline-block px-6 py-2.5 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-bold transition shadow-sm">Logout</a>
+                            </div>
+                        </div>
+                    </body>
+                    </html>
+                    <?php
+                    exit;
+                }
+            }
+            $lockout_conn->close();
+        }
+    }
 }
