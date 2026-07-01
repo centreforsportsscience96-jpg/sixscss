@@ -116,7 +116,33 @@ if (!$conn_leave_ui->connect_error) {
         }
     }
 
-    if ($is_frontdesk_leave) {
+    if ($leave_apply_role === 'IT Support') {
+        $department_people_options = [];
+        $default_hod_user_id = 0;
+
+        $active_clause = $has_users_active_col ? "u.active = 1 AND " : "";
+        $st_it = $conn_leave_ui->prepare("SELECT u.id, COALESCE(up.full_name, u.full_name, u.username) AS display_name
+                                          FROM users u
+                                          LEFT JOIN user_profiles up ON up.user_id = u.id
+                                          WHERE " . $active_clause . " u.role = 'IT Support' AND u.id != ?
+                                          ORDER BY display_name ASC");
+        if ($st_it) {
+            $st_it->bind_param('i', $current_user_id);
+            $st_it->execute();
+            $res_it = $st_it->get_result();
+            while ($res_it && ($row_it = $res_it->fetch_assoc())) {
+                $department_people_options[] = [
+                    'id' => (int)($row_it['id'] ?? 0),
+                    'name' => (string)($row_it['display_name'] ?? ''),
+                    'is_hod' => false,
+                ];
+            }
+            $st_it->close();
+        }
+        if (!empty($department_people_options)) {
+            $default_hod_user_id = (int)($department_people_options[0]['id'] ?? 0);
+        }
+    } elseif ($is_frontdesk_leave) {
         $department_people_options = [];
         $default_hod_user_id = 0;
 
@@ -196,7 +222,7 @@ if (!$conn_leave_ui->connect_error) {
             $dp->close();
         }
     }
-    if (empty($department_people_options)) {
+    if ($leave_apply_role !== 'IT Support' && empty($department_people_options)) {
         // Guaranteed fallback: show ALL staff table members + operational users (including IT Support)
         // Fetch from staff table first (primary source for all operational staff)
         $fb = $conn_leave_ui->prepare("SELECT DISTINCT u.id, COALESCE(up.full_name, u.full_name, u.username) AS display_name

@@ -42,13 +42,27 @@ function send_ilitmysport_mail($to_email, $subject, $body_html, $from_type = 're
     $mail = new PHPMailer(true);
     try {
         // 4. SMTP Settings
-        $mail->isSMTP();
-        $mail->Host       = $config['smtp_host'];
-        $mail->SMTPAuth   = true;
-        $mail->Username   = $smtp_user;
-        $mail->Password   = $smtp_pass;
-        $mail->SMTPSecure = ($config['smtp_secure'] === 'ssl') ? PHPMailer::ENCRYPTION_SMTPS : PHPMailer::ENCRYPTION_STARTTLS;
-        $mail->Port       = (int)$config['smtp_port'];
+        $use_smtp = isset($config['use_smtp']) ? (bool)$config['use_smtp'] : true;
+        if ($use_smtp) {
+            $mail->isSMTP();
+            $mail->Host       = $config['smtp_host'];
+            $mail->SMTPAuth   = true;
+            $mail->Username   = $smtp_user;
+            $mail->Password   = $smtp_pass;
+            $mail->SMTPSecure = ($config['smtp_secure'] === 'ssl') ? PHPMailer::ENCRYPTION_SMTPS : PHPMailer::ENCRYPTION_STARTTLS;
+            $mail->Port       = (int)$config['smtp_port'];
+
+            // Disable strict SSL verification to prevent issues with self-signed / domain mismatch certs
+            $mail->SMTPOptions = [
+                'ssl' => [
+                    'verify_peer' => false,
+                    'verify_peer_name' => false,
+                    'allow_self_signed' => true
+                ]
+            ];
+        } else {
+            $mail->isMail();
+        }
 
         // 5. Recipients
         $mail->setFrom($from_email, $from_name);
@@ -73,8 +87,20 @@ function send_ilitmysport_mail($to_email, $subject, $body_html, $from_type = 're
 
         $mail->send();
         return true;
-    } catch (Exception $e) {
-        error_log("Mail error to $to_email: {$mail->ErrorInfo}");
+    } catch (\Throwable $e) {
+        error_log("Mail error to $to_email via SMTP: " . $e->getMessage() . " (Info: {$mail->ErrorInfo})");
+        // Fallback to local mail() if SMTP fails
+        if (isset($config['use_smtp']) && $config['use_smtp']) {
+            try {
+                error_log("Attempting fallback to local PHP mail() for $to_email");
+                $mail->isMail();
+                $mail->send();
+                return true;
+            } catch (\Throwable $ex) {
+                error_log("Mail error to $to_email via fallback PHP mail(): " . $ex->getMessage() . " (Info: {$mail->ErrorInfo})");
+                return false;
+            }
+        }
         return false;
     }
 }
@@ -107,7 +133,7 @@ function build_registration_success_body($full_name, $category, $phone, $date, $
             .footer { background-color: #1f2937; color: #9ca3af; text-align: center; padding: 20px; font-size: 12px; line-height: 1.5; }
         </style>
     </head>
-    <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased relative"> relative
+    <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased relative">
 
     <!-- Decorative background blobs -->
     <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
@@ -183,7 +209,7 @@ function build_athlete_welcome_email_body($full_name, $username, $password, $log
         .footer { background-color: #1f2937; color: #9ca3af; text-align: center; padding: 20px; font-size: 12px; line-height: 1.5; }
     </style>
 </head>
-<body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased relative"> relative
+<body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased relative">
 
     <!-- Decorative background blobs -->
     <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
@@ -228,7 +254,7 @@ function build_coach_athlete_notification_body($coach_name, $athlete_name, $spor
     $aname = htmlspecialchars($athlete_name);
     $sport = htmlspecialchars($sport);
     $date = htmlspecialchars($reg_date);
-    return '<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="font-family:sans-serif;max-width:600px;margin:0 auto;padding:20px;color:#1f2937;line-height:1.6;"> relative
+    return '<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="font-family:sans-serif;max-width:600px;margin:0 auto;padding:20px;color:#1f2937;line-height:1.6;">
 
     <!-- Decorative background blobs -->
     <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
@@ -257,7 +283,7 @@ function build_coordinator_intern_notification_body($coord_name, $intern_name, $
     $col = htmlspecialchars($college);
     $course = htmlspecialchars($course_type);
     $date = htmlspecialchars($reg_date);
-    return '<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="font-family:sans-serif;max-width:600px;margin:0 auto;padding:20px;color:#1f2937;line-height:1.6;"> relative
+    return '<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="font-family:sans-serif;max-width:600px;margin:0 auto;padding:20px;color:#1f2937;line-height:1.6;">
 
     <!-- Decorative background blobs -->
     <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
@@ -296,7 +322,7 @@ function build_portal_credentials_body($full_name, $role_label, $login_url = 'ht
     $intro = htmlspecialchars($dashboard_intro);
     $pwd_disp = htmlspecialchars((string) $password_plain);
 
-    return '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:20px;color:#1f2937;line-height:1.6;background:#f9fafb;"> relative
+    return '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:20px;color:#1f2937;line-height:1.6;background:#f9fafb;">
 
     <!-- Decorative background blobs -->
     <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
@@ -373,7 +399,7 @@ function build_internship_certificate_email_body($full_name, $college) {
         .signature { margin-top: 28px; font-weight: 600; color: #fcd34d; }
     </style>
 </head>
-<body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased relative"> relative
+<body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased relative">
 
     <!-- Decorative background blobs -->
     <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
