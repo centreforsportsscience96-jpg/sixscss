@@ -3,14 +3,16 @@ require_once __DIR__ . '/includes/session_init.php';
 date_default_timezone_set('Asia/Kolkata');
 
 $role = $_SESSION['role'] ?? '';
-if (!isset($_SESSION['is_logged_in']) || !in_array($role, ['Admin', 'Super Admin', 'Director', 'Frontdesk'], true)) {
+$effective_role = function_exists('rbac_session_effective_role') ? rbac_session_effective_role() : $role;
+if (!isset($_SESSION['is_logged_in']) || !in_array($effective_role, ['Admin', 'Super Admin', 'Director', 'Frontdesk', 'IT Support'], true)) {
     die("Unauthorized access.");
 }
 
 $conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
-if ($conn->connect_error) die("Database connection failed.");
+if ($conn->connect_error)
+    die("Database connection failed.");
 
-$type = $_GET['type'] ?? 'monthly'; 
+$type = $_GET['type'] ?? 'monthly';
 $pivot_date = $_GET['date'] ?? date('Y-m-d');
 
 if ($type === 'monthly') {
@@ -34,12 +36,14 @@ $roles_in = "'" . implode("','", $staff_roles) . "'";
 // 1. Fetch users
 $users = [];
 $uRes = $conn->query("SELECT id, COALESCE(full_name, username) as name, role FROM users WHERE role IN ($roles_in) ORDER BY FIELD(role, 'Director', 'Super Admin', 'Admin', 'Department Head', 'Frontdesk', 'Specialist', 'IT Support'), name");
-while ($row = $uRes->fetch_assoc()) $users[$row['id']] = $row;
+while ($row = $uRes->fetch_assoc())
+    $users[$row['id']] = $row;
 
 // 2. Fetch holidays
 $holidays = [];
 $hRes = $conn->query("SELECT holiday_date FROM staff_holidays WHERE holiday_date BETWEEN '$start_date' AND '$end_date'");
-while ($h = $hRes->fetch_assoc()) $holidays[$h['holiday_date']] = true;
+while ($h = $hRes->fetch_assoc())
+    $holidays[$h['holiday_date']] = true;
 
 // 3. Fetch attendance records
 $attendance = [];
@@ -78,129 +82,205 @@ header("Expires: 0");
 $late_threshold = "09:15:00";
 
 ?>
-<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
-<head>
-<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-<style>
-    table { border-collapse: collapse; }
-    td, th { border: 1px solid #000000; padding: 4px; font-family: 'Calibri', sans-serif; font-size: 10pt; vertical-align: middle; }
-    .header-row { background-color: #335b8e; color: #ffffff; font-weight: bold; text-align: center; font-size: 12pt; }
-    .sub-header { background-color: #fce4d6; font-weight: bold; text-align: center; }
-    .date-header { background-color: #ffcc99; font-weight: bold; text-align: center; }
-    .month-col { background-color: #9bc2e6; font-weight: bold; text-align: center; }
-    .sl-col { background-color: #7f7f7f; color: #ffffff; font-weight: bold; text-align: center; }
-    .in-label { background-color: #92d050; font-weight: bold; text-align: center; }
-    .out-label { background-color: #ff0000; color: #ffffff; font-weight: bold; text-align: center; }
-    .sun-cell { color: #ff0000; text-align: center; font-weight: bold; }
-    .late-time { background-color: #ff0000; color: #ffffff; font-weight: bold; }
-    .status-cell { text-align: center; font-weight: bold; }
-    .name-cell { font-weight: bold; text-align: center; }
-    .role-cell { text-align: center; font-size: 8pt; }
-</style>
-</head>
-<body>
-<table>
-    <tr>
-        <th colspan="<?php echo count($dates) + 4; ?>" class="header-row"><?php echo $title; ?></th>
-    </tr>
-    <tr>
-        <th rowspan="3" class="sl-col">Sl no.</th>
-        <th rowspan="2" class="month-col"><?php echo date('M-y', strtotime($start_date)); ?></th>
-        <th rowspan="3" class="sub-header">Day</th>
-        <?php foreach ($dates as $d): ?>
-            <th class="sun-cell"><?php echo strtoupper(date('D', strtotime($d))); ?></th>
-        <?php endforeach; ?>
-        <th rowspan="3" class="sub-header">TOTAL DAYS</th>
-        <th rowspan="3" class="sub-header">Leaves</th>
-        <th rowspan="3" class="sub-header">No Of Day Worked</th>
-    </tr>
-    <tr>
-        <?php foreach ($dates as $d): ?>
-            <th class="date-header"><?php echo date('j', strtotime($d)); ?></th>
-        <?php endforeach; ?>
-    </tr>
-    <tr>
-        <th class="sub-header">Name / Role</th>
-        <?php foreach ($dates as $d): ?>
-            <th class="sub-header"></th>
-        <?php endforeach; ?>
-        <th class="sub-header"></th>
-        <th class="sub-header"></th>
-        <th class="sub-header"></th>
-    </tr>
+<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"
+    xmlns="http://www.w3.org/TR/REC-html40">
 
-    <?php $sl = 1; foreach ($users as $uid => $u): ?>
-        <!-- IN ROW -->
+<head>
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+    <style>
+        table {
+            border-collapse: collapse;
+        }
+
+        td,
+        th {
+            border: 1px solid #000000;
+            padding: 4px;
+            font-family: 'Calibri', sans-serif;
+            font-size: 10pt;
+            vertical-align: middle;
+        }
+
+        .header-row {
+            background-color: #335b8e;
+            color: #ffffff;
+            font-weight: bold;
+            text-align: center;
+            font-size: 12pt;
+        }
+
+        .sub-header {
+            background-color: #fce4d6;
+            font-weight: bold;
+            text-align: center;
+        }
+
+        .date-header {
+            background-color: #ffcc99;
+            font-weight: bold;
+            text-align: center;
+        }
+
+        .month-col {
+            background-color: #9bc2e6;
+            font-weight: bold;
+            text-align: center;
+        }
+
+        .sl-col {
+            background-color: #7f7f7f;
+            color: #ffffff;
+            font-weight: bold;
+            text-align: center;
+        }
+
+        .in-label {
+            background-color: #92d050;
+            font-weight: bold;
+            text-align: center;
+        }
+
+        .out-label {
+            background-color: #ff0000;
+            color: #ffffff;
+            font-weight: bold;
+            text-align: center;
+        }
+
+        .sun-cell {
+            color: #ff0000;
+            text-align: center;
+            font-weight: bold;
+        }
+
+        .late-time {
+            background-color: #ff0000;
+            color: #ffffff;
+            font-weight: bold;
+        }
+
+        .status-cell {
+            text-align: center;
+            font-weight: bold;
+        }
+
+        .name-cell {
+            font-weight: bold;
+            text-align: center;
+        }
+
+        .role-cell {
+            text-align: center;
+            font-size: 8pt;
+        }
+    </style>
+</head>
+
+<body>
+    <table>
         <tr>
-            <td rowspan="2" class="status-cell"><?php echo $sl++; ?></td>
-            <td class="name-cell"><?php echo strtoupper($u['name']); ?></td>
-            <td class="in-label">IN</td>
-            <?php 
-            $presentCount = 0;
-            $leaveCount = 0;
-            foreach ($dates as $d): 
-                $isSun = date('w', strtotime($d)) === '0';
-                $isHol = isset($holidays[$d]);
-                $leaveType = $leaves[$uid][$d] ?? null;
-                $att = $attendance[$uid][$d] ?? null;
-                
-                $cellText = "";
-                $cellClass = "status-cell";
-                
-                if ($isSun) {
-                    $cellText = "Sun";
-                    $cellClass = "sun-cell";
-                } elseif ($isHol) {
-                    $cellText = "Hol";
+            <th colspan="<?php echo count($dates) + 4; ?>" class="header-row"><?php echo $title; ?></th>
+        </tr>
+        <tr>
+            <th rowspan="3" class="sl-col">Sl no.</th>
+            <th rowspan="2" class="month-col"><?php echo date('M-y', strtotime($start_date)); ?></th>
+            <th rowspan="3" class="sub-header">Day</th>
+            <?php foreach ($dates as $d): ?>
+                <th class="sun-cell"><?php echo strtoupper(date('D', strtotime($d))); ?></th>
+            <?php endforeach; ?>
+            <th rowspan="3" class="sub-header">TOTAL DAYS</th>
+            <th rowspan="3" class="sub-header">Leaves</th>
+            <th rowspan="3" class="sub-header">No Of Day Worked</th>
+        </tr>
+        <tr>
+            <?php foreach ($dates as $d): ?>
+                <th class="date-header"><?php echo date('j', strtotime($d)); ?></th>
+            <?php endforeach; ?>
+        </tr>
+        <tr>
+            <th class="sub-header">Name / Role</th>
+            <?php foreach ($dates as $d): ?>
+                <th class="sub-header"></th>
+            <?php endforeach; ?>
+            <th class="sub-header"></th>
+            <th class="sub-header"></th>
+            <th class="sub-header"></th>
+        </tr>
+
+        <?php $sl = 1;
+        foreach ($users as $uid => $u): ?>
+            <!-- IN ROW -->
+            <tr>
+                <td rowspan="2" class="status-cell"><?php echo $sl++; ?></td>
+                <td class="name-cell"><?php echo strtoupper($u['name']); ?></td>
+                <td class="in-label">IN</td>
+                <?php
+                $presentCount = 0;
+                $leaveCount = 0;
+                foreach ($dates as $d):
+                    $isSun = date('w', strtotime($d)) === '0';
+                    $isHol = isset($holidays[$d]);
+                    $leaveType = $leaves[$uid][$d] ?? null;
+                    $att = $attendance[$uid][$d] ?? null;
+
+                    $cellText = "";
                     $cellClass = "status-cell";
-                } elseif ($leaveType) {
-                    $leaveCount++;
-                    $cellText = ($leaveType === 'SL') ? "S/L" : (($leaveType === 'EL') ? "C/L" : "Leave");
-                    $cellClass = "status-cell";
-                } elseif ($att && $att['status'] === 'Present') {
-                    $presentCount++;
-                    $time = $att['start_ts'] ? date('H:i', strtotime($att['start_ts'])) : "09:00";
-                    $cellText = $time;
-                    if ($att['start_ts'] && date('H:i:s', strtotime($att['start_ts'])) > $late_threshold) {
-                        $cellClass .= " late-time";
+
+                    if ($isSun) {
+                        $cellText = "Sun";
+                        $cellClass = "sun-cell";
+                    } elseif ($isHol) {
+                        $cellText = "Hol";
+                        $cellClass = "status-cell";
+                    } elseif ($leaveType) {
+                        $leaveCount++;
+                        $cellText = ($leaveType === 'SL') ? "S/L" : (($leaveType === 'EL') ? "C/L" : "Leave");
+                        $cellClass = "status-cell";
+                    } elseif ($att && $att['status'] === 'Present') {
+                        $presentCount++;
+                        $time = $att['start_ts'] ? date('H:i', strtotime($att['start_ts'])) : "09:00";
+                        $cellText = $time;
+                        if ($att['start_ts'] && date('H:i:s', strtotime($att['start_ts'])) > $late_threshold) {
+                            $cellClass .= " late-time";
+                        }
+                    } else {
+                        $cellText = "";
                     }
-                } else {
+                    echo "<td class=\"$cellClass\">$cellText</td>";
+                endforeach;
+                ?>
+                <td rowspan="2" class="status-cell"><?php echo count($dates); ?></td>
+                <td rowspan="2" class="status-cell"><?php echo $leaveCount; ?></td>
+                <td rowspan="2" class="status-cell"><?php echo $presentCount; ?></td>
+            </tr>
+            <!-- OUT ROW -->
+            <tr>
+                <td class="role-cell"><?php echo strtoupper($u['role']); ?></td>
+                <td class="out-label">OUT</td>
+                <?php foreach ($dates as $d):
+                    $isSun = date('w', strtotime($d)) === '0';
+                    $isHol = isset($holidays[$d]);
+                    $leaveType = $leaves[$uid][$d] ?? null;
+                    $att = $attendance[$uid][$d] ?? null;
+
                     $cellText = "";
-                }
-                echo "<td class=\"$cellClass\">$cellText</td>";
-            endforeach; 
-            ?>
-            <td rowspan="2" class="status-cell"><?php echo count($dates); ?></td>
-            <td rowspan="2" class="status-cell"><?php echo $leaveCount; ?></td>
-            <td rowspan="2" class="status-cell"><?php echo $presentCount; ?></td>
-        </tr>
-        <!-- OUT ROW -->
-        <tr>
-            <td class="role-cell"><?php echo strtoupper($u['role']); ?></td>
-            <td class="out-label">OUT</td>
-            <?php foreach ($dates as $d): 
-                $isSun = date('w', strtotime($d)) === '0';
-                $isHol = isset($holidays[$d]);
-                $leaveType = $leaves[$uid][$d] ?? null;
-                $att = $attendance[$uid][$d] ?? null;
-                
-                $cellText = "";
-                $cellClass = "status-cell";
-                
-                if ($isSun) {
-                    $cellText = "Sun";
-                    $cellClass = "sun-cell";
-                } elseif ($isHol || $leaveType) {
-                    $cellText = "";
-                } elseif ($att && $att['status'] === 'Present') {
-                    $cellText = $att['end_ts'] ? date('H:i', strtotime($att['end_ts'])) : "18:00";
-                }
-                echo "<td class=\"$cellClass\">$cellText</td>";
-            endforeach; ?>
-        </tr>
-    <?php endforeach; ?>
-</table>
+                    $cellClass = "status-cell";
+
+                    if ($isSun) {
+                        $cellText = "Sun";
+                        $cellClass = "sun-cell";
+                    } elseif ($isHol || $leaveType) {
+                        $cellText = "";
+                    } elseif ($att && $att['status'] === 'Present') {
+                        $cellText = $att['end_ts'] ? date('H:i', strtotime($att['end_ts'])) : "18:00";
+                    }
+                    echo "<td class=\"$cellClass\">$cellText</td>";
+                endforeach; ?>
+            </tr>
+        <?php endforeach; ?>
+    </table>
 </body>
+
 </html>
 <?php
 $conn->close();

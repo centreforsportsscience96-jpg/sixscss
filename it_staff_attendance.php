@@ -377,7 +377,31 @@ if (!$conn2->connect_error) {
                     </button>
                     <input type="file" id="excel-import-input" class="hidden" accept=".xlsx, .xls">
                 </div>
+                <div class="hidden md:block h-6 w-px bg-slate-200"></div>
+                <div class="flex items-center gap-3">
+                    <button type="button" id="btn-download-report"
+                        class="px-4 py-2 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a2 2 0 002 2h12a2 2 0 002-2v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                        </svg>
+                        Download Report
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3 ml-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                        </svg>
+                    </button>
+                </div>
+                <div class="hidden md:block h-6 w-px bg-slate-200"></div>
+                <div class="flex items-center gap-3">
+                    <a href="it_salary_management.php?month=<?php echo date('Y-m', strtotime($date_filter)); ?>"
+                       class="px-4 py-2 bg-violet-50 hover:bg-violet-100 text-violet-700 border border-violet-200 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                        </svg>
+                        Salary Report
+                    </a>
+                </div>
             </div>
+
 
             <div
                 class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-3xl shadow-xl shadow-slate-200/50 overflow-hidden animate-in">
@@ -547,6 +571,58 @@ if (!$conn2->connect_error) {
     <script>
         const btnImport = document.getElementById('btn-import-excel');
         const fileInput = document.getElementById('excel-import-input');
+
+        // Download Report dropdown — appended to <body> so it escapes overflow:hidden ancestors
+        (function() {
+            var btnDownload = document.getElementById('btn-download-report');
+            if (!btnDownload) return;
+
+            var weeklyHref = 'admin_staff_attendance_export.php?type=weekly&date=<?php echo urlencode($date_filter); ?>';
+            var monthlyHref = 'admin_staff_attendance_export.php?type=monthly&date=<?php echo urlencode($date_filter); ?>';
+
+            // Build the menu element and attach it to body
+            var menu = document.createElement('div');
+            menu.id = 'download-report-menu';
+            menu.style.cssText = 'display:none;position:fixed;z-index:9999;width:208px;background:#fff;border-radius:1rem;box-shadow:0 10px 40px rgba(0,0,0,0.13);border:1px solid #f1f5f9;padding:6px 0;';
+            menu.innerHTML =
+                '<a href="' + weeklyHref + '" style="display:flex;align-items:center;gap:10px;padding:12px 16px;font-size:10px;font-weight:900;color:#475569;text-decoration:none;text-transform:uppercase;letter-spacing:.1em;" ' +
+                'onmouseover="this.style.background=\'#eff6ff\';this.style.color=\'#1d4ed8\'" onmouseout="this.style.background=\'\';this.style.color=\'#475569\'">' +
+                '<span style="font-size:16px">📅</span> Weekly Sheet</a>' +
+                '<a href="' + monthlyHref + '" style="display:flex;align-items:center;gap:10px;padding:12px 16px;font-size:10px;font-weight:900;color:#475569;text-decoration:none;text-transform:uppercase;letter-spacing:.1em;border-top:1px solid #f8fafc;" ' +
+                'onmouseover="this.style.background=\'#eff6ff\';this.style.color=\'#1d4ed8\'" onmouseout="this.style.background=\'\';this.style.color=\'#475569\'">' +
+                '<span style="font-size:16px">🗓️</span> Monthly Audit</a>';
+            document.body.appendChild(menu);
+
+            function positionMenu() {
+                var rect = btnDownload.getBoundingClientRect();
+                menu.style.top = (rect.bottom + 6) + 'px';
+                menu.style.left = rect.left + 'px';
+            }
+
+            function openMenu() {
+                positionMenu();
+                menu.style.display = 'block';
+            }
+
+            function closeMenu() {
+                menu.style.display = 'none';
+            }
+
+            btnDownload.addEventListener('click', function(e) {
+                e.stopPropagation();
+                menu.style.display === 'none' ? openMenu() : closeMenu();
+            });
+
+            document.addEventListener('click', function(e) {
+                if (menu.style.display !== 'none' && !btnDownload.contains(e.target) && !menu.contains(e.target)) {
+                    closeMenu();
+                }
+            });
+
+            window.addEventListener('resize', function() {
+                if (menu.style.display !== 'none') positionMenu();
+            });
+        })();
 
         if (btnImport && fileInput) {
             btnImport.addEventListener('click', () => fileInput.click());
