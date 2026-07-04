@@ -15,13 +15,19 @@ function consultant_leave_ensure_schema(mysqli $conn): void
         start_date DATE NOT NULL,
         end_date DATE NOT NULL,
         reason TEXT NULL,
-        status ENUM('pending','approved','rejected') NOT NULL DEFAULT 'pending',
+        status ENUM('pending','approved','rejected','withdrawn') NOT NULL DEFAULT 'pending',
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         KEY idx_user (user_id),
         KEY idx_dates (start_date, end_date),
         KEY idx_status (status)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+    // Ensure database supports 'withdrawn' status
+    $conn->query("ALTER TABLE consultant_leave_applications MODIFY COLUMN status ENUM('pending','approved','rejected','withdrawn') NOT NULL DEFAULT 'pending'");
+    
+    // Migrate any broken empty/null statuses (resulting from ENUM constraints prior to this migration) to 'withdrawn'
+    $conn->query("UPDATE consultant_leave_applications SET status = 'withdrawn' WHERE status = '' OR status IS NULL");
     $chk = $conn->query("SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'consultant_leave_applications' AND COLUMN_NAME = 'reviewed_by'");
     if (!$chk || $chk->num_rows === 0) {
         $conn->query("ALTER TABLE consultant_leave_applications ADD COLUMN reviewed_by INT NULL DEFAULT NULL, ADD COLUMN reviewed_at DATETIME NULL DEFAULT NULL");

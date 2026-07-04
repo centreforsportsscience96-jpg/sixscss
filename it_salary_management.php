@@ -1,0 +1,488 @@
+<?php
+require_once __DIR__ . '/includes/session_init.php';
+date_default_timezone_set('Asia/Kolkata');
+rbac_require_it_console_access();
+require_once __DIR__ . '/includes/national_holidays.php';
+
+$conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+if ($conn->connect_error)
+    die("Database connection failed.");
+$conn->query("SET time_zone = '+05:30'");
+
+// Ensure salary table
+$conn->query("CREATE TABLE IF NOT EXISTS staff_monthly_salary (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    monthly_salary DECIMAL(12,2) NOT NULL DEFAULT 0,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_user (user_id)
+)");
+
+// AJAX: save salary
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_salary') {
+    header('Content-Type: application/json');
+    $uid = (int) ($_POST['user_id'] ?? 0);
+    $sal = (float) ($_POST['salary'] ?? 0);
+    if ($uid <= 0 || $sal < 0) {
+        echo json_encode(['ok' => false, 'error' => 'Invalid']);
+        exit;
+    }
+    $st = $conn->prepare("INSERT INTO staff_monthly_salary (user_id, monthly_salary) VALUES (?,?) ON DUPLICATE KEY UPDATE monthly_salary=?");
+    $st->bind_param('idd', $uid, $sal, $sal);
+    $ok = $st->execute();
+    $st->close();
+    echo json_encode(['ok' => $ok]);
+    exit;
+}
+
+// Month param
+$month_str = (isset($_GET['month']) && preg_match('/^\d{4}-\d{2}$/', $_GET['month'])) ? $_GET['month'] : date('Y-m');
+$month_start = $month_str . '-01';
+$month_end = date('Y-m-t', strtotime($month_start));
+$calc_end = min($month_end, date('Y-m-d')); // don't count future days
+$month_label = date('F Y', strtotime($month_start));
+
+// Holidays for the month
+$holidayYear = (int) date('Y', strtotime($month_start));
+national_holidays_seed_year($conn, $holidayYear);
+$holidays = [];
+$hRes = $conn->query("SELECT holiday_date FROM staff_holidays WHERE holiday_date BETWEEN '$month_start' AND '$month_end'");
+while ($h = $hRes->fetch_assoc())
+    $holidays[$h['holiday_date']] = true;
+$nhRes = $conn->query("SELECT holiday_date FROM national_holidays WHERE holiday_date BETWEEN '$month_start' AND '$month_end' AND is_active=1");
+if ($nhRes)
+    while ($nh = $nhRes->fetch_assoc())
+        $holidays[$nh['holiday_date']] = true;
+
+// Total working days in month up to calc_end (Mon-Sat, excl holidays)
+function count_working_days(string $from, string $to, array $holidays): int
+{
+    $cnt = 0;
+    $d = $from;
+    while ($d <= $to) {
+        if (date('w', strtotime($d)) !== '0' && !isset($holidays[$d]))
+            $cnt++;
+        $d = date('Y-m-d', strtotime($d . ' +1 day'));
+    }
+    return $cnt;
+}
+$totalWorkingDays = count_working_days($month_start, $calc_end, $holidays);
+
+// Fetch staff + salary
+$staff = [];
+$sRes = $conn->query("SELECT u.id, COALESCE(up.full_name, u.full_name, u.username) AS name, u.role,
+    COALESCE(sms.monthly_salary, 0) AS monthly_salary
+    FROM users u
+    LEFT JOIN user_profiles up ON up.user_id = u.id
+    LEFT JOIN staff_monthly_salary sms ON sms.user_id = u.id
+    WHERE u.role IN ('Admin','Frontdesk','Specialist','Department Head','IT Support','Super Admin','Director','Centre Head')
+    ORDER BY FIELD(u.role,'Super Admin','Director','IT Support','Admin','Department Head','Frontdesk','Centre Head','Specialist'), name");
+while ($r = $sRes->fetch_assoc())
+    $staff[] = $r;
+
+// Per-user calculations
+foreach ($staff as &$s) {
+    $uid = (int) $s['id'];
+
+    // Present days (staff_attendance)
+    $pSt = $conn->prepare("SELECT COUNT(*) AS c FROM staff_attendance WHERE user_id=? AND attendance_date BETWEEN ? AND ? AND status='Present'");
+    $pSt->bind_param('iss', $uid, $month_start, $calc_end);
+    $pSt->execute();
+    $presentSA = (int) $pSt->get_result()->fetch_assoc()['c'];
+    $pSt->close();
+
+    // Present days (specialist_attendance)
+    $spSt = $conn->prepare("SELECT COUNT(*) AS c FROM specialist_attendance WHERE user_id=? AND attendance_date BETWEEN ? AND ? AND start_type!='leave'");
+    $spSt->bind_param('iss', $uid, $month_start, $calc_end);
+    $spSt->execute();
+    $presentSP = (int) $spSt->get_result()->fetch_assoc()['c'];
+    $spSt->close();
+
+    $presentDays = max($presentSA, $presentSP);
+
+    // Approved leaves in range
+    $lSt = $conn->prepare("SELECT leave_type, start_date, end_date, no_of_days FROM consultant_leave_applications WHERE user_id=? AND status='approved' AND start_date<=? AND end_date>=?");
+    $lSt->bind_param('iss', $uid, $calc_end, $month_start);
+    $lSt->execute();
+    $leaveRows = $lSt->get_result()->fetch_all(MYSQLI_ASSOC);
+    $lSt->close();
+
+    $paidLeaveDays = 0;
+    $uplDays = 0;
+    foreach ($leaveRows as $lr) {
+        $ls = max($lr['start_date'], $month_start);
+        $le = min($lr['end_date'], $calc_end);
+        $days = count_working_days($ls, $le, $holidays);
+        if ($lr['leave_type'] === 'UPL')
+            $uplDays += $days;
+        else
+            $paidLeaveDays += $days; // EL, SL, RH, CMPL — no deduction
+    }
+
+    $absentDays = max(0, $totalWorkingDays - $presentDays - $paidLeaveDays - $uplDays);
+    $deductionDays = $absentDays + $uplDays;
+    $monthlySalary = (float) $s['monthly_salary'];
+    $dailyRate = $totalWorkingDays > 0 ? $monthlySalary / $totalWorkingDays : 0;
+    $deduction = $dailyRate * $deductionDays;
+    $netSalary = $monthlySalary - $deduction;
+
+    $s['present_days'] = $presentDays;
+    $s['paid_leave_days'] = $paidLeaveDays;
+    $s['upl_days'] = $uplDays;
+    $s['absent_days'] = $absentDays;
+    $s['deduction_days'] = $deductionDays;
+    $s['daily_rate'] = $dailyRate;
+    $s['deduction'] = $deduction;
+    $s['net_salary'] = $netSalary;
+}
+unset($s);
+
+// Navigation months
+$prev_month = date('Y-m', strtotime($month_str . '-01 -1 month'));
+$next_month = date('Y-m', strtotime($month_str . '-01 +1 month'));
+
+$conn->close();
+?>
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Salary Management – IT Control</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+
+        ::-webkit-scrollbar {
+            height: 6px;
+            width: 6px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 8px;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 8px;
+        }
+
+        .salary-input:focus {
+            outline: none;
+            border-color: #3b82f6;
+            box-shadow: 0 0 0 2px rgba(59, 130, 246, .2);
+        }
+
+        .save-btn {
+            transition: all .15s;
+        }
+
+        .save-btn.saved {
+            background: #d1fae5 !important;
+            color: #065f46 !important;
+            border-color: #a7f3d0 !important;
+        }
+    </style>
+</head>
+
+<body
+    class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden">
+
+    <?php $it_nav_active = 'attendance';
+    include __DIR__ . '/includes/it_sidebar.php'; ?>
+
+    <main class="flex-1 flex flex-col overflow-hidden min-w-0">
+        <?php
+        $it_header_title = 'Salary Management';
+        $it_header_subtitle = 'Define monthly salary per staff and view auto-calculated net pay based on attendance.';
+        $it_header_extra = '<a href="it_staff_attendance.php" class="px-5 py-2.5 bg-white/80 hover:bg-white text-slate-600 border border-slate-200 rounded-xl font-bold text-xs shadow-sm transition-all flex items-center gap-2">&larr; Attendance</a>';
+        require __DIR__ . '/includes/it_header.php';
+        ?>
+
+        <div class="flex-1 overflow-y-auto p-6">
+
+            <!-- Month navigator -->
+            <div class="mb-6 flex flex-wrap items-center gap-4">
+                <div
+                    class="flex items-center gap-2 bg-white/80 border border-slate-200 rounded-2xl px-4 py-2.5 shadow-sm">
+                    <a href="?month=<?php echo $prev_month; ?>"
+                        class="p-1 rounded-lg hover:bg-slate-100 text-slate-500 transition">&larr;</a>
+                    <form method="GET" class="flex items-center gap-2">
+                        <input type="month" name="month" value="<?php echo htmlspecialchars($month_str); ?>"
+                            onchange="this.form.submit()"
+                            class="border-none bg-transparent font-black text-sm text-[#0a192f] focus:ring-0 cursor-pointer">
+                    </form>
+                    <a href="?month=<?php echo $next_month; ?>"
+                        class="p-1 rounded-lg hover:bg-slate-100 text-slate-500 transition">&rarr;</a>
+                </div>
+                <div
+                    class="flex items-center gap-3 text-xs font-bold text-slate-500 bg-white/70 border border-slate-200 rounded-2xl px-4 py-2.5 shadow-sm">
+                    <span class="w-2 h-2 rounded-full bg-blue-400"></span>
+                    <?php echo $totalWorkingDays; ?> working days calculated
+                    <span class="text-slate-300">|</span>
+                    <span class="text-slate-400">Up to <?php echo date('d M', strtotime($calc_end)); ?></span>
+                </div>
+                <!-- Legend -->
+                <div class="flex flex-wrap gap-3 text-[10px] font-black uppercase tracking-widest">
+                    <span
+                        class="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full">✓
+                        Present</span>
+                    <span
+                        class="flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 text-blue-700 border border-blue-200 rounded-full">EL/SL/RH/CMPL
+                        — No deduction</span>
+                    <span
+                        class="flex items-center gap-1.5 px-3 py-1.5 bg-red-50 text-red-700 border border-red-200 rounded-full">UPL
+                        + Absent — Deducted</span>
+                </div>
+            </div>
+
+            <!-- Table -->
+            <div class="bg-white/90 backdrop-blur-xl border border-white/50 rounded-3xl shadow-xl overflow-hidden">
+                <div class="p-6 border-b border-slate-100 flex items-center justify-between">
+                    <div>
+                        <h2 class="text-lg font-black text-[#0a192f]">Salary Report</h2>
+                        <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mt-1">
+                            <?php echo strtoupper($month_label); ?></p>
+                    </div>
+                    <div
+                        class="text-xs text-slate-500 font-semibold bg-slate-50 border border-slate-100 rounded-xl px-4 py-2">
+                        <?php echo count($staff); ?> staff members
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-sm">
+                        <thead>
+                            <tr
+                                class="bg-slate-50/70 border-b border-slate-100 text-[9px] font-black text-slate-400 uppercase tracking-widest">
+                                <th class="px-5 py-3">Staff</th>
+                                <th class="px-4 py-3 text-center">Monthly Salary (₹)</th>
+                                <th class="px-4 py-3 text-center">Present</th>
+                                <th class="px-4 py-3 text-center">Paid Leave<br><span
+                                        class="text-[8px] normal-case font-semibold text-slate-300">EL/SL/RH/CMPL</span>
+                                </th>
+                                <th class="px-4 py-3 text-center">UPL</th>
+                                <th class="px-4 py-3 text-center">Absent</th>
+                                <th class="px-4 py-3 text-center">Daily Rate (₹)</th>
+                                <th class="px-4 py-3 text-center">Deduction (₹)</th>
+                                <th class="px-4 py-3 text-center">Net Salary (₹)</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-50">
+                            <?php foreach ($staff as $s): ?>
+                                <tr class="hover:bg-slate-50/50 transition-colors"
+                                    data-user-id="<?php echo (int) $s['id']; ?>">
+                                    <!-- Staff identity -->
+                                    <td class="px-5 py-4">
+                                        <div class="flex items-center gap-3">
+                                            <div
+                                                class="w-9 h-9 rounded-xl bg-gradient-to-br from-slate-100 to-slate-200 flex items-center justify-center text-slate-500 font-black text-xs uppercase">
+                                                <?php echo strtoupper(substr($s['name'], 0, 1)); ?>
+                                            </div>
+                                            <div>
+                                                <div class="font-bold text-[#0a192f] text-xs uppercase tracking-tight">
+                                                    <?php echo htmlspecialchars($s['name']); ?></div>
+                                                <div
+                                                    class="text-[9px] text-slate-400 font-bold uppercase tracking-widest mt-0.5">
+                                                    <?php echo htmlspecialchars($s['role']); ?></div>
+                                            </div>
+                                        </div>
+                                    </td>
+
+                                    <!-- Salary input -->
+                                    <td class="px-4 py-4 text-center">
+                                        <div class="flex items-center justify-center gap-2">
+                                            <div class="relative">
+                                                <span
+                                                    class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-xs">₹</span>
+                                                <input type="number" min="0" step="100"
+                                                    class="salary-input w-32 pl-7 pr-3 py-1.5 text-xs font-bold border border-slate-200 rounded-lg bg-white text-slate-800 text-right"
+                                                    value="<?php echo number_format((float) $s['monthly_salary'], 2, '.', ''); ?>"
+                                                    data-uid="<?php echo (int) $s['id']; ?>">
+                                            </div>
+                                            <button
+                                                class="save-btn px-3 py-1.5 text-[9px] font-black uppercase tracking-widest border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded-lg transition"
+                                                data-uid="<?php echo (int) $s['id']; ?>">Save</button>
+                                        </div>
+                                    </td>
+
+                                    <!-- Present -->
+                                    <td class="px-4 py-4 text-center">
+                                        <span
+                                            class="inline-flex items-center px-2.5 py-1 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-lg text-[10px] font-black">
+                                            <?php echo $s['present_days']; ?> d
+                                        </span>
+                                    </td>
+
+                                    <!-- Paid leave -->
+                                    <td class="px-4 py-4 text-center">
+                                        <?php if ($s['paid_leave_days'] > 0): ?>
+                                            <span
+                                                class="inline-flex items-center px-2.5 py-1 bg-blue-50 text-blue-700 border border-blue-200 rounded-lg text-[10px] font-black">
+                                                <?php echo $s['paid_leave_days']; ?> d
+                                            </span>
+                                        <?php else: ?>
+                                            <span class="text-slate-300 text-xs">—</span>
+                                        <?php endif; ?>
+                                    </td>
+
+                                    <!-- UPL -->
+                                    <td class="px-4 py-4 text-center">
+                                        <?php if ($s['upl_days'] > 0): ?>
+                                            <span
+                                                class="inline-flex items-center px-2.5 py-1 bg-orange-50 text-orange-700 border border-orange-200 rounded-lg text-[10px] font-black">
+                                                <?php echo $s['upl_days']; ?> d
+                                            </span>
+                                        <?php else: ?>
+                                            <span class="text-slate-300 text-xs">—</span>
+                                        <?php endif; ?>
+                                    </td>
+
+                                    <!-- Absent -->
+                                    <td class="px-4 py-4 text-center">
+                                        <?php if ($s['absent_days'] > 0): ?>
+                                            <span
+                                                class="inline-flex items-center px-2.5 py-1 bg-red-50 text-red-700 border border-red-200 rounded-lg text-[10px] font-black">
+                                                <?php echo $s['absent_days']; ?> d
+                                            </span>
+                                        <?php else: ?>
+                                            <span
+                                                class="inline-flex items-center px-2.5 py-1 bg-slate-50 text-slate-400 border border-slate-100 rounded-lg text-[10px] font-black">0
+                                                d</span>
+                                        <?php endif; ?>
+                                    </td>
+
+                                    <!-- Daily rate -->
+                                    <td class="px-4 py-4 text-center text-[11px] font-bold text-slate-500">
+                                        <?php echo $s['monthly_salary'] > 0 ? '₹' . number_format($s['daily_rate'], 2) : '—'; ?>
+                                    </td>
+
+                                    <!-- Deduction -->
+                                    <td class="px-4 py-4 text-center">
+                                        <?php if ($s['deduction'] > 0): ?>
+                                            <span
+                                                class="text-red-600 font-black text-xs">-₹<?php echo number_format($s['deduction'], 2); ?></span>
+                                        <?php else: ?>
+                                            <span class="text-slate-300 text-xs">—</span>
+                                        <?php endif; ?>
+                                    </td>
+
+                                    <!-- Net salary -->
+                                    <td class="px-4 py-4 text-center">
+                                        <?php if ($s['monthly_salary'] > 0): ?>
+                                            <div
+                                                class="inline-flex items-center gap-1 px-3 py-1.5 bg-gradient-to-r from-emerald-50 to-teal-50 border border-emerald-200 rounded-xl">
+                                                <span
+                                                    class="text-emerald-700 font-black text-xs">₹<?php echo number_format($s['net_salary'], 2); ?></span>
+                                            </div>
+                                        <?php else: ?>
+                                            <span class="text-slate-300 text-xs font-bold">Not set</span>
+                                        <?php endif; ?>
+                                    </td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Summary footer -->
+                <?php
+                $totalNet = array_sum(array_column($staff, 'net_salary'));
+                $totalDed = array_sum(array_column($staff, 'deduction'));
+                $totalBase = array_sum(array_column($staff, 'monthly_salary'));
+                ?>
+                <div class="px-6 py-4 bg-slate-50 border-t border-slate-100 flex flex-wrap gap-6 items-center">
+                    <div class="flex flex-col">
+                        <span class="text-[9px] font-black text-slate-400 uppercase tracking-widest">Total Base</span>
+                        <span
+                            class="text-sm font-black text-slate-700">₹<?php echo number_format($totalBase, 2); ?></span>
+                    </div>
+                    <div class="w-px h-8 bg-slate-200"></div>
+                    <div class="flex flex-col">
+                        <span class="text-[9px] font-black text-slate-400 uppercase tracking-widest">Total
+                            Deductions</span>
+                        <span
+                            class="text-sm font-black text-red-600">-₹<?php echo number_format($totalDed, 2); ?></span>
+                    </div>
+                    <div class="w-px h-8 bg-slate-200"></div>
+                    <div class="flex flex-col">
+                        <span class="text-[9px] font-black text-slate-400 uppercase tracking-widest">Total Net
+                            Payable</span>
+                        <span
+                            class="text-sm font-black text-emerald-700">₹<?php echo number_format($totalNet, 2); ?></span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Info card -->
+            <div
+                class="mt-6 p-5 bg-blue-50 border border-blue-100 rounded-2xl text-xs text-blue-800 font-semibold leading-relaxed">
+                <strong>Salary Calculation Rules:</strong>
+                Daily rate = Monthly salary ÷ Working days in month (Mon–Sat, excl. holidays).
+                <strong class="text-emerald-700">EL, SL, RH, CMPL</strong> — no deduction.
+                <strong class="text-red-600">UPL + Absent days</strong> — deducted at daily rate.
+                Calculations are up to today for the current month.
+            </div>
+        </div>
+    </main>
+
+    <!-- Toast -->
+    <div id="toast"
+        class="fixed bottom-6 right-6 z-50 hidden px-5 py-3 rounded-2xl text-xs font-black uppercase tracking-widest shadow-xl border transition-all">
+    </div>
+
+    <script>
+        function showToast(msg, ok) {
+            var t = document.getElementById('toast');
+            t.textContent = msg;
+            t.className = 'fixed bottom-6 right-6 z-50 px-5 py-3 rounded-2xl text-xs font-black uppercase tracking-widest shadow-xl border transition-all ' +
+                (ok ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-red-50 text-red-700 border-red-200');
+            t.classList.remove('hidden');
+            setTimeout(function () { t.classList.add('hidden'); }, 2500);
+        }
+
+        document.querySelectorAll('.save-btn').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                var uid = btn.getAttribute('data-uid');
+                var input = document.querySelector('input.salary-input[data-uid="' + uid + '"]');
+                var salary = parseFloat(input.value) || 0;
+                btn.disabled = true;
+                btn.textContent = '...';
+                var fd = new FormData();
+                fd.append('action', 'save_salary');
+                fd.append('user_id', uid);
+                fd.append('salary', salary);
+                fetch('it_salary_management.php', { method: 'POST', body: fd })
+                    .then(function (r) { return r.json(); })
+                    .then(function (d) {
+                        if (d.ok) {
+                            btn.textContent = 'Saved';
+                            btn.classList.add('saved');
+                            showToast('Salary saved', true);
+                            setTimeout(function () {
+                                btn.textContent = 'Save';
+                                btn.classList.remove('saved');
+                                btn.disabled = false;
+                            }, 2000);
+                        } else {
+                            btn.textContent = 'Save';
+                            btn.disabled = false;
+                            showToast('Failed to save', false);
+                        }
+                    })
+                    .catch(function () {
+                        btn.textContent = 'Save';
+                        btn.disabled = false;
+                        showToast('Network error', false);
+                    });
+            });
+        });
+    </script>
+</body>
+
+</html>
