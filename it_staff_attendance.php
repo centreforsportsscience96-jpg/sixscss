@@ -502,7 +502,7 @@ if (!$conn2->connect_error) {
                                         </td>
                                         <td class="p-5 text-center">
                                             <?php
-                                            $is_specialist = ($row['role'] === 'Specialist');
+                                            $is_specialist = in_array($row['role'], ['Specialist', 'Department Head', 'Centre Head'], true);
                                             if ($is_specialist):
                                                 $uid = (int)$row['user_id'];
                                                 $access_status = attendance_get_specialist_status($conn, $uid, $date_filter);
