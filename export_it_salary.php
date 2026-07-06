@@ -204,7 +204,7 @@ $conn->close();
     }
 
     .number-cell {
-      mso-number-format: "\#\,\#\#0\.00";
+      mso-number-format: "\#\,\#\#0";
     }
 
     .red-text {
@@ -248,7 +248,8 @@ $conn->close();
     </tr>
     <tr>
       <td colspan="11" class="header-subtitle">Month: <?php echo htmlspecialchars($month_label); ?> |
-        <?php echo $totalWorkingDays; ?> days calculated</td>
+        <?php echo $totalWorkingDays; ?> days calculated
+      </td>
     </tr>
     <tr>
       <td colspan="11"></td>
@@ -273,27 +274,27 @@ $conn->close();
         <tr>
           <td class="text-left font-bold"><?php echo htmlspecialchars($s['name']); ?></td>
           <td class="text-left"><?php echo htmlspecialchars($s['role']); ?></td>
-          <td class="text-right number-cell"><?php echo $s['monthly_salary']; ?></td>
+          <td class="text-right number-cell"><?php echo round($s['monthly_salary']); ?></td>
           <td class="text-center"><?php echo $s['present_days']; ?></td>
           <td class="text-center"><?php echo $s['paid_leave_days']; ?></td>
           <td class="text-center"><?php echo $s['upl_days']; ?></td>
           <td class="text-center"><?php echo $s['absent_days']; ?></td>
-          <td class="text-right number-cell"><?php echo $s['daily_rate']; ?></td>
-          <td class="text-right number-cell red-text"><?php echo $s['deduction']; ?></td>
-          <td class="text-right number-cell red-text"><?php echo $s['pt_amount']; ?></td>
+          <td class="text-right number-cell"><?php echo round($s['daily_rate']); ?></td>
+          <td class="text-right number-cell red-text"><?php echo round($s['deduction']); ?></td>
+          <td class="text-right number-cell red-text"><?php echo round($s['pt_amount']); ?></td>
           <td class="text-right number-cell green-text font-bold">
-            <?php echo $s['monthly_salary'] > 0 ? $s['net_salary'] : 0.00; ?>
+            <?php echo $s['monthly_salary'] > 0 ? round($s['net_salary']) : 0; ?>
           </td>
         </tr>
       <?php endforeach; ?>
       <tr class="footer-row">
         <td colspan="2" class="text-left font-bold">TOTAL</td>
-        <td class="text-right number-cell"><?php echo $totalBase; ?></td>
+        <td class="text-right number-cell"><?php echo round($totalBase); ?></td>
         <td colspan="4"></td>
         <td></td>
-        <td class="text-right number-cell red-text"><?php echo $totalDed; ?></td>
-        <td class="text-right number-cell red-text"><?php echo $totalPT; ?></td>
-        <td class="text-right number-cell green-text"><?php echo $totalNet; ?></td>
+        <td class="text-right number-cell red-text"><?php echo round($totalDed); ?></td>
+        <td class="text-right number-cell red-text"><?php echo round($totalPT); ?></td>
+        <td class="text-right number-cell green-text"><?php echo round($totalNet); ?></td>
       </tr>
     </tbody>
   </table>
