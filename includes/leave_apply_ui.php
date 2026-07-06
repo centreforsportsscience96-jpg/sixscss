@@ -285,7 +285,7 @@ if (!$conn_leave_ui->connect_error) {
 
         // Fetch history
         $leave_history = [];
-        $q_hist = $conn_leave_ui->query("SELECT leave_type, leave_sub_type, start_date, end_date, no_of_days, status, created_at FROM consultant_leave_applications WHERE user_id = $current_user_id ORDER BY created_at DESC LIMIT 10");
+        $q_hist = $conn_leave_ui->query("SELECT id, leave_type, leave_sub_type, start_date, end_date, no_of_days, status, created_at FROM consultant_leave_applications WHERE user_id = $current_user_id ORDER BY created_at DESC LIMIT 10");
         if ($q_hist) {
             while ($r_h = $q_hist->fetch_assoc()) $leave_history[] = $r_h;
         }
@@ -394,8 +394,12 @@ $unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without
                                         $s_cls = 'text-amber-500';
                                         if ($s === 'approved') $s_cls = 'text-emerald-500';
                                         elseif ($s === 'rejected') $s_cls = 'text-rose-500';
+                                        elseif ($s === 'withdrawn') $s_cls = 'text-slate-500';
                                         ?>
                                         <span class="font-black uppercase tracking-tighter <?php echo $s_cls; ?>"><?php echo htmlspecialchars($h['status']); ?></span>
+                                        <?php if ($s === 'pending' && $leave_apply_role === 'IT Support'): ?>
+                                            <button type="button" class="ml-2 px-2 py-0.5 bg-rose-600 hover:bg-rose-700 text-white rounded text-[10px] font-bold btn-withdraw-leave" data-id="<?php echo (int)$h['id']; ?>">Withdraw</button>
+                                        <?php endif; ?>
                                     </td>
                                     <td class="py-3 px-2 <?php echo $modal_desc; ?> opacity-60"><?php echo date('M j, g:i A', strtotime($h['created_at'])); ?></td>
                                 </tr>
@@ -960,5 +964,29 @@ $unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without
     }
     submitLeaveForm('leaveApplyForm', closeApplyModal);
     submitLeaveForm('unscheduledLeaveForm', closeUnscheduledModal);
+
+    document.querySelectorAll('.btn-withdraw-leave').forEach(function(btn) {
+        btn.addEventListener('click', function(e) {
+            e.preventDefault();
+            var appId = btn.getAttribute('data-id');
+            if (!appId) return;
+            if (!confirm('Are you sure you want to withdraw this leave request?')) return;
+            
+            var fd = new FormData();
+            fd.append('application_id', appId);
+            
+            fetch('ajax_withdraw_leave.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    alert(data.message || (data.ok ? 'Withdrawn successfully.' : 'Error.'));
+                    if (data.ok) {
+                        location.reload();
+                    }
+                })
+                .catch(function(err) {
+                    alert('Request failed: ' + err.message);
+                });
+        });
+    });
 })();
 </script>

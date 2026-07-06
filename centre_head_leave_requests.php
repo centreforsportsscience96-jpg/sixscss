@@ -23,6 +23,7 @@ $q = $conn->query(
      FROM consultant_leave_applications c
      INNER JOIN users u ON u.id = c.user_id
      LEFT JOIN users rv ON rv.id = c.reviewed_by
+     WHERE c.status != 'withdrawn'
      ORDER BY c.created_at DESC
      LIMIT 200"
 );

@@ -16,7 +16,7 @@ function consultant_leave_ensure_schema(mysqli $conn): void
         end_date DATE NOT NULL,
         no_of_days DECIMAL(5,2) NULL,
         reason TEXT NULL,
-        status ENUM('pending','approved','rejected') NOT NULL DEFAULT 'pending',
+        status ENUM('pending','approved','rejected','withdrawn') NOT NULL DEFAULT 'pending',
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         KEY idx_user (user_id),

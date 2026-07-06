@@ -135,11 +135,10 @@ if (in_array($userRole, ['Specialist', 'Department Head', 'Centre Head'], true))
             $ins_spec->execute();
             $ins_spec->close();
         } elseif ($status === 'Absent') {
-            $upd_spec = $conn->prepare("UPDATE specialist_attendance SET end_ts = COALESCE(start_ts, ?), updated_at = NOW() WHERE user_id = ? AND attendance_date = ? AND (end_ts IS NULL OR end_ts = '0000-00-00 00:00:00')");
-            $now = date('Y-m-d H:i:s');
-            $upd_spec->bind_param("sis", $now, $user_id, $date);
-            $upd_spec->execute();
-            $upd_spec->close();
+            $del_spec = $conn->prepare("DELETE FROM specialist_attendance WHERE user_id = ? AND attendance_date = ?");
+            $del_spec->bind_param("is", $user_id, $date);
+            $del_spec->execute();
+            $del_spec->close();
         } else {
             $spec_start = $date . ' 00:00:00';
             $ins_spec = $conn->prepare("INSERT INTO specialist_attendance (user_id, attendance_date, start_type, start_ts, location, reason) VALUES (?, ?, 'leave', ?, NULL, NULL) ON DUPLICATE KEY UPDATE start_type = 'leave', start_ts = IFNULL(start_ts, ?), end_ts = NULL, updated_at = NOW()");
