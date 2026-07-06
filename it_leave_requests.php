@@ -10,6 +10,7 @@ if ($conn->connect_error) {
 }
 $conn->set_charset('utf8mb4');
 require_once __DIR__ . '/includes/consultant_leave_helper.php';
+require_once __DIR__ . '/includes/leave_policy_settings.php';
 consultant_leave_ensure_schema($conn);
 
 if (!consultant_leave_user_is_it_coordinator($conn, $user_id)) {
@@ -88,7 +89,7 @@ $it_nav_active = 'leave_requests';
                                     'leave_type' => (string)($R['leave_type'] ?? ''),
                                     'start_date' => (string)($R['start_date'] ?? ''),
                                     'end_date' => (string)($R['end_date'] ?? ''),
-                                    'no_of_days' => (int)($R['no_of_days'] ?? 0),
+                                        'no_of_days' => (float)($R['no_of_days'] ?? 0),
                                     'status' => (string)($R['status'] ?? ''),
                                     'reason' => (string)($R['reason'] ?? ''),
                                     'handover_name' => (string)($R['handover_name'] ?? ''),
@@ -104,6 +105,7 @@ $it_nav_active = 'leave_requests';
                                     <td class="px-3 py-2 text-slate-600"><?php echo htmlspecialchars((string)($R['start_date'] ?? '')); ?></td>
                                     <td class="px-3 py-2 text-slate-600"><?php echo htmlspecialchars((string)($R['end_date'] ?? '')); ?></td>
                                     <td class="px-3 py-2"><?php echo (int)($R['no_of_days'] ?? 0); ?></td>
+                                        <td class="px-3 py-2"><?php echo htmlspecialchars(leave_policy_format_days_value($R['no_of_days'] ?? 0)); ?></td>
                                     <td class="px-3 py-2">
                                         <span class="font-bold <?php echo $st === 'approved' ? 'text-emerald-600' : ($st === 'rejected' ? 'text-rose-600' : 'text-amber-600'); ?>"><?php echo htmlspecialchars((string)($R['status'] ?? '')); ?></span>
                                     </td>

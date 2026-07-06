@@ -14,6 +14,7 @@ function consultant_leave_ensure_schema(mysqli $conn): void
         leave_sub_type ENUM('SL','CL') NULL,
         start_date DATE NOT NULL,
         end_date DATE NOT NULL,
+        no_of_days DECIMAL(5,2) NULL,
         reason TEXT NULL,
         status ENUM('pending','approved','rejected') NOT NULL DEFAULT 'pending',
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -22,6 +23,16 @@ function consultant_leave_ensure_schema(mysqli $conn): void
         KEY idx_dates (start_date, end_date),
         KEY idx_status (status)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    $daysCol = $conn->query("SHOW COLUMNS FROM consultant_leave_applications LIKE 'no_of_days'");
+    if (!$daysCol || $daysCol->num_rows === 0) {
+        $conn->query("ALTER TABLE consultant_leave_applications ADD COLUMN no_of_days DECIMAL(5,2) NULL AFTER end_date");
+    } else {
+        $daysRow = $daysCol->fetch_assoc();
+        $typeDef = strtolower((string)($daysRow['Type'] ?? ''));
+        if ($typeDef !== '' && strpos($typeDef, 'decimal') === false) {
+            $conn->query("ALTER TABLE consultant_leave_applications MODIFY no_of_days DECIMAL(5,2) NULL");
+        }
+    }
     $chk = $conn->query("SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'consultant_leave_applications' AND COLUMN_NAME = 'reviewed_by'");
     if (!$chk || $chk->num_rows === 0) {
         $conn->query("ALTER TABLE consultant_leave_applications ADD COLUMN reviewed_by INT NULL DEFAULT NULL, ADD COLUMN reviewed_at DATETIME NULL DEFAULT NULL");

@@ -13,6 +13,7 @@ if ($conn->connect_error) {
 }
 $conn->set_charset('utf8mb4');
 require_once __DIR__ . '/includes/consultant_leave_helper.php';
+require_once __DIR__ . '/includes/leave_policy_settings.php';
 consultant_leave_ensure_schema($conn);
 
 $rows = [];
@@ -179,7 +180,7 @@ $conn->close();
                                 <td class="font-medium text-slate-700"><?php echo htmlspecialchars((string) ($R['leave_type'] ?? '')); ?></td>
                                 <td class="text-slate-500"><?php echo htmlspecialchars((string) ($R['start_date'] ?? '')); ?></td>
                                 <td class="text-slate-500"><?php echo htmlspecialchars((string) ($R['end_date'] ?? '')); ?></td>
-                                <td class="text-slate-700 font-semibold"><?php echo (int) ($R['no_of_days'] ?? 0); ?></td>
+                                <td class="text-slate-700 font-semibold"><?php echo htmlspecialchars(leave_policy_format_days_value($R['no_of_days'] ?? 0)); ?></td>
                                 <td><span class="badge <?php echo $badgeCls; ?>"><?php echo htmlspecialchars((string) ($R['status'] ?? '')); ?></span></td>
                                 <td class="text-slate-400 text-xs"><?php echo htmlspecialchars((string) ($R['created_at'] ?? '')); ?></td>
                             </tr>

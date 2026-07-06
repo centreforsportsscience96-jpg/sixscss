@@ -463,6 +463,26 @@ $unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without
                             <input type="text" id="leaveNoOfDays" readonly class="<?php echo $input_class; ?> opacity-60 cursor-not-allowed bg-slate-100" value="0">
                         </div>
                         <div>
+                            <label for="leaveDurationSelect" class="<?php echo $label_class; ?>">Leave duration</label>
+                            <select id="leaveDurationSelect" name="leave_duration" class="<?php echo $input_class; ?>">
+                                <option value="full" selected>Full day leave</option>
+                                <option value="half">Apply as half day leave</option>
+                            </select>
+                        </div>
+                        <div id="halfDaySessionWrap" class="hidden rounded-2xl border <?php echo $border_class; ?> px-4 py-3 <?php echo $is_slate ? 'bg-slate-700/40' : 'bg-slate-50/70'; ?>">
+                            <label class="<?php echo $label_class; ?>">Half day session</label>
+                            <div class="flex flex-wrap gap-4 text-xs font-semibold <?php echo $is_slate ? 'text-slate-200' : 'text-slate-700'; ?>">
+                                <label class="inline-flex items-center gap-2">
+                                    <input type="radio" id="halfDaySessionFirst" name="half_day_session" value="first" checked>
+                                    First half of the day
+                                </label>
+                                <label class="inline-flex items-center gap-2">
+                                    <input type="radio" id="halfDaySessionLast" name="half_day_session" value="last">
+                                    Last half of the day
+                                </label>
+                            </div>
+                        </div>
+                        <div>
                             <label for="requestLeaveFrom" class="<?php echo $label_class; ?>">Request leave from <span class="text-red-400">*</span></label>
                             <select id="requestLeaveFrom" name="request_leave_from_user_id" required class="<?php echo $input_class; ?>">
                                 <option value="">- Select Super Admin -</option>
@@ -522,6 +542,26 @@ $unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without
                             </div>
                         </div>
                         <div>
+                            <label for="uplLeaveDurationSelect" class="<?php echo $label_class; ?>">Leave duration</label>
+                            <select id="uplLeaveDurationSelect" name="leave_duration" class="<?php echo $input_class; ?>">
+                                <option value="full" selected>Full day leave</option>
+                                <option value="half">Apply as half day leave</option>
+                            </select>
+                        </div>
+                        <div id="uplHalfDaySessionWrap" class="hidden rounded-2xl border <?php echo $border_class; ?> px-4 py-3 <?php echo $is_slate ? 'bg-slate-700/40' : 'bg-slate-50/70'; ?>">
+                            <label class="<?php echo $label_class; ?>">Half day session</label>
+                            <div class="flex flex-wrap gap-4 text-xs font-semibold <?php echo $is_slate ? 'text-slate-200' : 'text-slate-700'; ?>">
+                                <label class="inline-flex items-center gap-2">
+                                    <input type="radio" id="uplHalfDaySessionFirst" name="half_day_session" value="first" checked>
+                                    First half of the day
+                                </label>
+                                <label class="inline-flex items-center gap-2">
+                                    <input type="radio" id="uplHalfDaySessionLast" name="half_day_session" value="last">
+                                    Last half of the day
+                                </label>
+                            </div>
+                        </div>
+                        <div>
                             <label for="uplRequestLeaveFrom" class="<?php echo $label_class; ?>">Request leave from <span class="text-red-400">*</span></label>
                             <select id="uplRequestLeaveFrom" name="request_leave_from_user_id" required class="<?php echo $input_class; ?>">
                                 <option value="">- Select Super Admin -</option>
@@ -571,6 +611,14 @@ $unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without
     var leaveStartDate = document.getElementById('leaveStartDate');
     var leaveEndDate = document.getElementById('leaveEndDate');
     var leaveNoOfDays = document.getElementById('leaveNoOfDays');
+    var leaveDurationSelect = document.getElementById('leaveDurationSelect');
+    var halfDaySessionWrap = document.getElementById('halfDaySessionWrap');
+    var halfDaySessionFirst = document.getElementById('halfDaySessionFirst');
+    var halfDaySessionLast = document.getElementById('halfDaySessionLast');
+    var uplLeaveDurationSelect = document.getElementById('uplLeaveDurationSelect');
+    var uplHalfDaySessionWrap = document.getElementById('uplHalfDaySessionWrap');
+    var uplHalfDaySessionFirst = document.getElementById('uplHalfDaySessionFirst');
+    var uplHalfDaySessionLast = document.getElementById('uplHalfDaySessionLast');
     var uplDate = document.getElementById('uplDate');
     var uplEndDate = document.getElementById('uplEndDate');
 
@@ -684,6 +732,13 @@ $unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without
         var e = new Date(leaveEndDate.value + 'T00:00:00');
         var diff = Math.floor((e - s) / 86400000) + 1;
         var count = diff >= 1 ? diff : 0;
+        var isHalfDay = leaveDurationSelect && leaveDurationSelect.value === 'half';
+        if (isHalfDay) {
+            count = 0.5;
+            if (leaveEndDate.value !== leaveStartDate.value) {
+                leaveEndDate.value = leaveStartDate.value;
+            }
+        }
         leaveNoOfDays.value = String(count);
 
         // Balance warning
@@ -697,6 +752,25 @@ $unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without
             leaveNoOfDays.classList.add('text-slate-700', 'border-slate-200');
         }
         updateMedicalCertVisibility();
+    }
+
+    function updateHalfDayRules() {
+        if (!leaveDurationSelect || !leaveStartDate || !leaveEndDate) return;
+        var isHalfDay = leaveDurationSelect.value === 'half';
+        if (isHalfDay && leaveStartDate.value && leaveEndDate.value !== leaveStartDate.value) {
+            leaveEndDate.value = leaveStartDate.value;
+        }
+        if (halfDaySessionWrap) halfDaySessionWrap.classList.toggle('hidden', !isHalfDay);
+        updateNoOfDays();
+    }
+
+    function updateUplHalfDayRules() {
+        if (!uplLeaveDurationSelect || !uplDate || !uplEndDate) return;
+        var isHalfDay = uplLeaveDurationSelect.value === 'half';
+        if (isHalfDay && uplDate.value && uplEndDate.value !== uplDate.value) {
+            uplEndDate.value = uplDate.value;
+        }
+        if (uplHalfDaySessionWrap) uplHalfDaySessionWrap.classList.toggle('hidden', !isHalfDay);
     }
 
     function updateLeaveTypeAvailability() {
@@ -734,6 +808,7 @@ $unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without
             uplDate.value = today;
             if (uplEndDate) uplEndDate.value = today;
         }
+        updateUplHalfDayRules();
     }
     function closeUnscheduledModal() {
         if (unscheduledModal) unscheduledModal.classList.add('hidden');
@@ -759,14 +834,27 @@ $unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without
         leaveTypeSelect.addEventListener('change', updateLeaveTypeHints);
         updateLeaveTypeHints();
     }
+    if (leaveDurationSelect) {
+        leaveDurationSelect.addEventListener('change', updateHalfDayRules);
+        updateHalfDayRules();
+    }
+    if (halfDaySessionFirst) halfDaySessionFirst.addEventListener('change', updateNoOfDays);
+    if (halfDaySessionLast) halfDaySessionLast.addEventListener('change', updateNoOfDays);
     if (slSubTypeSick) slSubTypeSick.addEventListener('change', updateMedicalCertVisibility);
     if (slSubTypeCasual) slSubTypeCasual.addEventListener('change', updateMedicalCertVisibility);
     if (leaveStartDate) leaveStartDate.addEventListener('change', function() {
         updateEarnedLeaveDateConstraint();
         updateSickRadioAvailability();
         updateNoOfDays();
+        updateHalfDayRules();
     });
     if (leaveEndDate) leaveEndDate.addEventListener('change', updateNoOfDays);
+    if (uplLeaveDurationSelect) {
+        uplLeaveDurationSelect.addEventListener('change', updateUplHalfDayRules);
+        updateUplHalfDayRules();
+    }
+    if (uplHalfDaySessionFirst) uplHalfDaySessionFirst.addEventListener('change', updateUplHalfDayRules);
+    if (uplHalfDaySessionLast) uplHalfDaySessionLast.addEventListener('change', updateUplHalfDayRules);
     if (medicalCertificate) medicalCertificate.addEventListener('change', function() {
         if (!medicalCertificate.files || medicalCertificate.files.length === 0) return;
         if (medicalCertificate.files[0].size > 51200) {
@@ -805,6 +893,13 @@ $unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without
             if (formId === 'leaveApplyForm') {
                 var selectedType = document.getElementById('leaveTypeSelect').value;
                 fd.set('leave_type', selectedType);
+                fd.set('leave_duration', (leaveDurationSelect && leaveDurationSelect.value === 'half') ? 'half' : 'full');
+                fd.set('half_day', (leaveDurationSelect && leaveDurationSelect.value === 'half') ? '1' : '0');
+                if (leaveDurationSelect && leaveDurationSelect.value === 'half') {
+                    fd.set('half_day_session', (halfDaySessionLast && halfDaySessionLast.checked) ? 'last' : 'first');
+                } else {
+                    fd.delete('half_day_session');
+                }
                 if (selectedType === 'SL') {
                     var subType = getSelectedSlSubType();
                     if (subType) {
@@ -815,6 +910,13 @@ $unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without
                 }
             } else {
                 fd.set('leave_type', 'UPL');
+                fd.set('leave_duration', (uplLeaveDurationSelect && uplLeaveDurationSelect.value === 'half') ? 'half' : 'full');
+                fd.set('half_day', (uplLeaveDurationSelect && uplLeaveDurationSelect.value === 'half') ? '1' : '0');
+                if (uplLeaveDurationSelect && uplLeaveDurationSelect.value === 'half') {
+                    fd.set('half_day_session', (uplHalfDaySessionLast && uplHalfDaySessionLast.checked) ? 'last' : 'first');
+                } else {
+                    fd.delete('half_day_session');
+                }
                 fd.delete('sl_sub_type');
             }
             fd.set('start_date', (formId === 'leaveApplyForm' ? document.getElementById('leaveStartDate') : document.getElementById('uplDate')).value);
@@ -841,7 +943,15 @@ $unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without
                 })
                 .then(function(data) {
                     alert(data.message || (data.ok ? 'Submitted.' : 'Error.'));
-                    if (data.ok) { closeFn(); form.reset(); updateNoOfDays(); }
+                    if (data.ok) {
+                        closeFn();
+                        form.reset();
+                        if (leaveDurationSelect) leaveDurationSelect.value = 'full';
+                        if (uplLeaveDurationSelect) uplLeaveDurationSelect.value = 'full';
+                        updateHalfDayRules();
+                        updateUplHalfDayRules();
+                        updateNoOfDays();
+                    }
                 })
                 .catch(function(err) {
                     alert(err.message ? err.message : 'Request failed.');

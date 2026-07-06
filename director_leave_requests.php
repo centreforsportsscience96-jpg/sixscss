@@ -294,7 +294,7 @@ $nav_active = 'leave_requests';
                                         'leave_type' => (string) ($R['leave_type'] ?? ''),
                                         'start_date' => (string) ($R['start_date'] ?? ''),
                                         'end_date' => (string) ($R['end_date'] ?? ''),
-                                        'no_of_days' => (int) ($R['no_of_days'] ?? 0),
+                                        'no_of_days' => (float) ($R['no_of_days'] ?? 0),
                                         'status' => (string) ($R['status'] ?? ''),
                                         'reason' => (string) ($R['reason'] ?? ''),
                                         'created_at' => (string) ($R['created_at'] ?? ''),
@@ -310,7 +310,7 @@ $nav_active = 'leave_requests';
                                         <td class="px-3 py-2"><?php echo htmlspecialchars((string) ($R['leave_type'] ?? '')); ?></td>
                                         <td class="px-3 py-2 text-slate-600"><?php echo htmlspecialchars((string) ($R['start_date'] ?? '')); ?></td>
                                         <td class="px-3 py-2 text-slate-600"><?php echo htmlspecialchars((string) ($R['end_date'] ?? '')); ?></td>
-                                        <td class="px-3 py-2"><?php echo (int) ($R['no_of_days'] ?? 0); ?></td>
+                                        <td class="px-3 py-2"><?php echo htmlspecialchars(leave_policy_format_days_value($R['no_of_days'] ?? 0)); ?></td>
                                         <td class="px-3 py-2">
                                             <span class="font-bold <?php echo $st === 'approved' ? 'text-emerald-600' : ($st === 'rejected' ? 'text-rose-600' : 'text-amber-600'); ?>"><?php echo htmlspecialchars((string) ($R['status'] ?? '')); ?></span>
                                         </td>
