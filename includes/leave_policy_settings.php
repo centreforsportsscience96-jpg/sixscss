@@ -868,3 +868,13 @@ if (!function_exists('leave_policy_ensure_leave_type_cmpl')) {
         }
     }
 }
+
+if (!function_exists('leave_policy_format_days_value')) {
+    function leave_policy_format_days_value($days): string
+    {
+        $value = (float) $days;
+        $formatted = rtrim(rtrim(number_format($value, 2, '.', ''), '0'), '.');
+
+        return $formatted === '' ? '0' : $formatted;
+    }
+}

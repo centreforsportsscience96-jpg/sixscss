@@ -88,11 +88,18 @@ if (!$start_ts || !$end_ts || $start_ts > $end_ts) {
 
 $start_date = date('Y-m-d', $start_ts);
 $end_date = date('Y-m-d', $end_ts);
-$no_of_days = (int)floor(($end_ts - $start_ts) / 86400) + 1;
-if ($no_of_days < 1) $no_of_days = 1;
+$half_day = !empty($_POST['half_day']) && (string)$_POST['half_day'] !== '0';
+$no_of_days = (float)floor(($end_ts - $start_ts) / 86400) + 1.0;
+if ($no_of_days < 1) $no_of_days = 1.0;
+if ($half_day) {
+    if ($start_date !== $end_date) {
+        sendJson(['ok' => false, 'message' => 'Half day leave can only be applied for a single date.']);
+    }
+    $no_of_days = 0.5;
+}
 
 if ($leave_type === 'RH') {
-    if ($start_date !== $end_date || $no_of_days !== 1) {
+    if ($start_date !== $end_date || abs($no_of_days - 1.0) > 0.001) {
         sendJson(['ok' => false, 'message' => 'Restricted Holiday can only be applied for one day at a time.']);
     }
     $declaredName = national_holidays_resolve_label($conn, $start_date);
@@ -261,7 +268,7 @@ if (!$stmt) {
 $role_val = $role;
 $med_path_bind = $medical_certificate_path !== null ? (string) $medical_certificate_path : '';
 $sl_sub_type_val = ($final_leave_type === 'SL') ? $sl_sub_type : null;
-$stmt->bind_param("issssssisiisi", $user_id, $role_val, $final_leave_type, $sl_sub_type_val, $application_mode, $start_date, $end_date, $no_of_days, $reason, $request_leave_from_user_id, $handover_duties_user_id, $med_path_bind, $notice_days);
+$stmt->bind_param("issssssdsiisi", $user_id, $role_val, $final_leave_type, $sl_sub_type_val, $application_mode, $start_date, $end_date, $no_of_days, $reason, $request_leave_from_user_id, $handover_duties_user_id, $med_path_bind, $notice_days);
 if ($stmt->execute()) {
     // Deduct from quota
     if (in_array($final_leave_type, ['EL', 'SL', 'RH', 'CMPL'], true)) {
@@ -297,6 +304,7 @@ function save_leave_application_ensure_schema($conn) {
         leave_sub_type ENUM('SL','CL') NULL,
         start_date DATE NOT NULL,
         end_date DATE NOT NULL,
+        no_of_days DECIMAL(5,2) NULL,
         reason TEXT NULL,
         medical_certificate_path VARCHAR(500) NULL,
         notice_days INT NULL,
@@ -308,7 +316,7 @@ function save_leave_application_ensure_schema($conn) {
         KEY idx_status (status)
     )");
     $cols = [
-        'no_of_days' => "ALTER TABLE consultant_leave_applications ADD COLUMN no_of_days INT NULL AFTER end_date",
+        'no_of_days' => "ALTER TABLE consultant_leave_applications ADD COLUMN no_of_days DECIMAL(5,2) NULL AFTER end_date",
         'request_leave_from_user_id' => "ALTER TABLE consultant_leave_applications ADD COLUMN request_leave_from_user_id INT NULL AFTER reason",
         'handover_duties_user_id' => "ALTER TABLE consultant_leave_applications ADD COLUMN handover_duties_user_id INT NULL AFTER request_leave_from_user_id",
         'application_mode' => "ALTER TABLE consultant_leave_applications ADD COLUMN application_mode ENUM('scheduled','unscheduled') NOT NULL DEFAULT 'scheduled' AFTER leave_type",
@@ -318,7 +326,17 @@ function save_leave_application_ensure_schema($conn) {
     ];
     foreach ($cols as $col => $sql) {
         $c = $conn->query("SHOW COLUMNS FROM consultant_leave_applications LIKE '$col'");
-        if (!$c || $c->num_rows === 0) $conn->query($sql);
+        if (!$c || $c->num_rows === 0) {
+            $conn->query($sql);
+            continue;
+        }
+        if ($col === 'no_of_days') {
+            $row = $c->fetch_assoc();
+            $typeDef = strtolower((string)($row['Type'] ?? ''));
+            if ($typeDef !== '' && strpos($typeDef, 'decimal') === false) {
+                $conn->query("ALTER TABLE consultant_leave_applications MODIFY no_of_days DECIMAL(5,2) NULL");
+            }
+        }
     }
     $ltCol = $conn->query("SHOW COLUMNS FROM consultant_leave_applications LIKE 'leave_type'");
     if ($ltCol && ($ltRow = $ltCol->fetch_assoc())) {
