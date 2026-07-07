@@ -4,7 +4,7 @@ for port in [3306, 3307, 3308, 3309]:
     try:
         print(f"Trying port {port}...")
         conn = mysql.connector.connect(
-            host='127.0.0.1',
+            host='localhost',
             port=port,
             user='ilitmysport_admin',
             password='CSSsixs@123',
