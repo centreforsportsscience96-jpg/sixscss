@@ -24,34 +24,91 @@ $has_table = ($tbl && $tbl->num_rows > 0);
 
 $list = [];
 if ($has_table) {
-    // Match role-handling pattern used in `it_staff_attendance.php`,
-    // then normalize roles to what the super-admin helper expects.
-    $sql = "SELECT u.id AS user_id, u.role, COALESCE(u.full_name, u.username) AS staff_name,
-            sa.attendance_date, sa.start_ts, sa.end_ts, sa.status
+    $has_log_table = false;
+    $log_tbl = $conn->query("SHOW TABLES LIKE 'staff_attendance_log'");
+    if ($log_tbl && $log_tbl->num_rows > 0) {
+        $has_log_table = true;
+    }
+
+    $log_join = "";
+    if ($has_log_table) {
+        $log_join = "LEFT JOIN (
+            SELECT user_id, 
+                   MIN(CASE WHEN action IN ('start_in_office', 'start_out_of_office', 'switch_in_office') THEN logged_at END) as first_in,
+                   MAX(CASE WHEN action IN ('switch_out_of_office', 'end_of_day') THEN logged_at END) as last_out
+            FROM staff_attendance_log
+            WHERE attendance_date = ?
+            GROUP BY user_id
+        ) sal ON sal.user_id = u.id";
+    }
+
+    $sql = "SELECT u.id AS user_id,
+        COALESCE((SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1), u.role) AS role,
+        COALESCE((SELECT s.full_name FROM staff s WHERE s.user_id = u.id AND s.full_name != '' LIMIT 1), u.full_name, u.username) AS staff_name,
+        COALESCE(sa.attendance_date, spa.attendance_date) AS attendance_date,
+        COALESCE(
+            " . ($has_log_table ? "sal.first_in," : "") . "
+            CASE
+                WHEN LOWER(REPLACE(TRIM(COALESCE((SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1), u.role)), ' ', '')) IN ('specialist', 'departmenthead', 'centrehead') AND spa.user_id IS NOT NULL THEN spa.start_ts
+                ELSE sa.start_ts
+            END
+        ) AS start_ts,
+        COALESCE(
+            " . ($has_log_table ? "sal.last_out," : "") . "
+            CASE
+                WHEN LOWER(REPLACE(TRIM(COALESCE((SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1), u.role)), ' ', '')) IN ('specialist', 'departmenthead', 'centrehead') AND spa.user_id IS NOT NULL THEN spa.end_ts
+                ELSE sa.end_ts
+            END
+        ) AS end_ts,
+        CASE
+            WHEN LOWER(REPLACE(TRIM(COALESCE((SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1), u.role)), ' ', '')) IN ('specialist', 'departmenthead', 'centrehead') AND spa.user_id IS NOT NULL THEN IF(spa.start_type = 'leave', 'On Leave', 'Present')
+            ELSE sa.status
+        END AS status,
+        CASE
+            WHEN LOWER(REPLACE(TRIM(COALESCE((SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1), u.role)), ' ', '')) IN ('specialist', 'departmenthead', 'centrehead') AND spa.user_id IS NOT NULL THEN spa.start_type
+            ELSE sa.start_type
+        END AS start_type,
+        sa.location, sa.reason, sa.location_name, sa.lat, sa.lng, sa.accuracy, sa.is_verified
             FROM users u
             LEFT JOIN staff_attendance sa ON sa.user_id = u.id AND sa.attendance_date = ?
-            WHERE TRIM(u.role) IN ('Admin', 'Frontdesk', 'Specialist', 'Department Head', 'IT Support', 'IT')
-            ORDER BY FIELD(TRIM(u.role), 'Admin', 'IT Support', 'Specialist', 'Frontdesk', 'Department Head', 'IT'), staff_name";
+            LEFT JOIN specialist_attendance spa ON spa.user_id = u.id AND spa.attendance_date = ?
+            $log_join
+            WHERE LOWER(REPLACE(REPLACE(TRIM(COALESCE((SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1), u.role)), ' ', ''), '/', '')) IN ('specialist', 'itsupport', 'it', 'admin', 'departmenthead', 'centrehead')
+            ORDER BY FIELD(LOWER(REPLACE(REPLACE(TRIM(COALESCE((SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1), u.role, '')), ' ', ''), '/', '')), 'itsupport', 'it', 'admin', 'accountant', 'adminfrontdesk', 'departmenthead', 'centrehead', 'frontdesk', 'specialist', 'coach', 'athlete', 'visitor'), COALESCE(NULLIF(TRIM((SELECT s.full_name FROM staff s WHERE s.user_id = u.id AND s.full_name != '' LIMIT 1)), ''), NULLIF(TRIM(u.full_name), ''), u.username)";
+
     $stmt = $conn->prepare($sql);
     if ($stmt) {
-        $stmt->bind_param('s', $date_filter);
+        if ($has_log_table) {
+            $stmt->bind_param('sss', $date_filter, $date_filter, $date_filter);
+        } else {
+            $stmt->bind_param('ss', $date_filter, $date_filter);
+        }
         $stmt->execute();
         $res = $stmt->get_result();
         while ($row = $res->fetch_assoc()) {
-            $role = (string)($row['role'] ?? '');
-            if ($role === 'Super Admin') {
+            $roleVisible = trim((string)($row['role'] ?? ''));
+            if ($roleVisible === 'Super Admin') {
                 continue;
             }
-            if ($role === 'Frontdesk' || $role === 'Department Head') {
-                $role = 'Specialist';
-            } elseif ($role === 'IT') {
-                $role = 'IT Support';
+            
+            // Canonical role
+            $roleCanonical = $roleVisible;
+            if ($roleVisible === 'Frontdesk' || $roleVisible === 'Department Head' || $roleVisible === 'Centre Head') {
+                $roleCanonical = 'Specialist';
+            } elseif ($roleVisible === 'IT' || $roleVisible === 'IT Support') {
+                $roleCanonical = 'IT Support';
+            } elseif ($roleVisible === 'Admin') {
+                $roleCanonical = 'Admin';
             }
-            if (!in_array($role, ['Admin', 'Specialist', 'IT Support'], true)) {
+            
+            if (!in_array($roleCanonical, ['Admin', 'Specialist', 'IT Support'], true)) {
                 continue;
             }
-            $row['role'] = $role;
-            if ($row['status'] === null) $row['status'] = 'Absent';
+            
+            $row['role'] = $roleCanonical;
+            if ($row['status'] === null) {
+                $row['status'] = 'Absent';
+            }
             $list[] = $row;
         }
         $stmt->close();
