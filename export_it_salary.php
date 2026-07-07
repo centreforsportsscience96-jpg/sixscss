@@ -4,6 +4,13 @@ require_once __DIR__ . '/includes/session_init.php';
 date_default_timezone_set('Asia/Kolkata');
 rbac_require_it_console_access();
 
+// Restrict access to authorized payroll managers only
+$currentUser = strtolower(trim((string)($_SESSION['login_username'] ?? '')));
+if (!in_array($currentUser, ['bennz@css.com', 'rahul@css.com'], true)) {
+    header('Location: login.html');
+    exit;
+}
+
 require_once __DIR__ . '/includes/national_holidays.php';
 
 $conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
