@@ -487,7 +487,8 @@ if (!$conn2->connect_error) {
                                                     <span
                                                          class="text-sm font-bold text-[#0a192f] uppercase tracking-tight hover:underline cursor-pointer js-open-bank-details"
                                                          data-user-id="<?php echo (int) $row['user_id']; ?>"
-                                                         data-user-name="<?php echo htmlspecialchars($row['staff_name'], ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($row['staff_name']); ?></span>
+                                                         data-user-name="<?php echo htmlspecialchars($row['staff_name'], ENT_QUOTES, 'UTF-8'); ?>"
+                                                         data-user-month="<?php echo htmlspecialchars(substr($date_filter, 0, 7), ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($row['staff_name']); ?></span>
                                                     <div class="flex flex-wrap items-center gap-2 mt-0.5">
                                                         <span
                                                             class="text-[10px] text-slate-400 font-bold uppercase tracking-widest">UID:
@@ -792,7 +793,8 @@ if (!$conn2->connect_error) {
                 e.stopPropagation(); // Prevent opening attendance details modal
                 var uid = el.getAttribute('data-user-id');
                 var uname = el.getAttribute('data-user-name');
-                openBankDetailsModal(uid, uname);
+                var umonth = el.getAttribute('data-user-month');
+                openBankDetailsModal(uid, uname, umonth);
             });
         });
     </script>

@@ -63,6 +63,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_
     $st->bind_param('issd', $uid, $month, $sal, $sal);
     $ok = $st->execute();
     $st->close();
+
+    if ($ok) {
+        // Synchronize with staff_bank_details
+        $st2 = $conn->prepare("INSERT INTO staff_bank_details (user_id, salary_month, monthly_salary) VALUES (?,?,?) ON DUPLICATE KEY UPDATE monthly_salary=VALUES(monthly_salary)");
+        if ($st2) {
+            $st2->bind_param('issd', $uid, $month, $sal, $sal);
+            $st2->execute();
+            $st2->close();
+        }
+    }
+
     echo json_encode(['ok' => $ok]);
     exit;
 }
@@ -362,7 +373,8 @@ $conn->close();
                                             <div>
                                                 <div class="font-bold text-[#0a192f] text-xs uppercase tracking-tight hover:underline cursor-pointer js-open-bank-details"
                                                     data-user-id="<?php echo (int) $s['id']; ?>"
-                                                    data-user-name="<?php echo htmlspecialchars($s['name'], ENT_QUOTES, 'UTF-8'); ?>">
+                                                    data-user-name="<?php echo htmlspecialchars($s['name'], ENT_QUOTES, 'UTF-8'); ?>"
+                                                    data-user-month="<?php echo htmlspecialchars($month_str, ENT_QUOTES, 'UTF-8'); ?>">
                                                     <?php echo htmlspecialchars($s['name']); ?></div>
                                                 <div
                                                     class="text-[9px] text-slate-400 font-bold uppercase tracking-widest mt-0.5">
@@ -589,7 +601,8 @@ $conn->close();
             el.addEventListener('click', function () {
                 var uid = el.getAttribute('data-user-id');
                 var uname = el.getAttribute('data-user-name');
-                openBankDetailsModal(uid, uname);
+                var umonth = el.getAttribute('data-user-month');
+                openBankDetailsModal(uid, uname, umonth);
             });
         });
     </script>

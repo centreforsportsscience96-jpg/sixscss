@@ -11,7 +11,7 @@
             <!-- Header -->
             <div class="px-6 py-5 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-slate-50 to-slate-100/50">
                 <div>
-                    <h3 class="text-sm font-black uppercase tracking-wider text-slate-800">Bank Account Details</h3>
+                    <h3 class="text-sm font-black uppercase tracking-wider text-slate-800">Bank & Salary Details</h3>
                     <p id="bankDetailsModalSubtitle" class="text-[10px] font-black text-slate-400 uppercase tracking-widest mt-1">Staff Name</p>
                 </div>
                 <button type="button" id="bankDetailsCloseBtn" class="w-8 h-8 rounded-xl flex items-center justify-center bg-white border border-slate-200 text-slate-400 hover:text-slate-800 hover:border-slate-300 shadow-sm transition-all">&times;</button>
@@ -29,6 +29,7 @@
             <!-- Form -->
             <form id="bankDetailsForm" class="hidden p-6 space-y-5">
                 <input type="hidden" id="bankDetailsUserId" name="user_id">
+                <input type="hidden" id="bankDetailsSalaryMonth" name="salary_month">
                 
                 <div>
                     <label class="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5" for="bank_name">Bank Name</label>
@@ -49,6 +50,16 @@
                     <input type="text" id="ifsc_code" name="ifsc_code" required
                         class="w-full px-4 py-2.5 text-xs font-mono font-bold border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 bg-white text-slate-800 transition-all"
                         placeholder="e.g. HDFC0000123" pattern="^[A-Za-z]{4}0[A-Za-z0-9]{6}$" title="IFSC must be 11 characters (e.g. HDFC0000123: 4 letters, 0, and 6 alphanumeric digits)">
+                </div>
+
+                <div>
+                    <label class="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5" for="bank_monthly_salary">Monthly Salary (₹)</label>
+                    <div class="relative">
+                        <span class="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-xs">₹</span>
+                        <input type="number" id="bank_monthly_salary" name="monthly_salary" required min="0" step="100"
+                            class="w-full pl-8 pr-4 py-2.5 text-xs font-bold border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 bg-white text-slate-800 transition-all"
+                            placeholder="0.00">
+                    </div>
                 </div>
                 
                 <!-- Footer / Action Buttons -->
@@ -82,9 +93,11 @@
     var subtitle = document.getElementById('bankDetailsModalSubtitle');
     
     var inputUserId = document.getElementById('bankDetailsUserId');
+    var inputSalaryMonth = document.getElementById('bankDetailsSalaryMonth');
     var inputBankName = document.getElementById('bank_name');
     var inputAccNum = document.getElementById('account_number');
     var inputIfsc = document.getElementById('ifsc_code');
+    var inputSalary = document.getElementById('bank_monthly_salary');
     var saveBtn = document.getElementById('bankDetailsSaveBtn');
     var btnText = document.getElementById('bankDetailsBtnText');
     
@@ -100,13 +113,11 @@
         if (!t) return;
         t.textContent = msg;
         
-        // Colors
         t.className = 'fixed bottom-6 right-6 z-[110] px-5 py-3 rounded-2xl text-xs font-black uppercase tracking-widest shadow-2xl border transition-all duration-300 transform ' +
             (ok ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-red-50 text-red-700 border-red-200');
         
         t.classList.remove('hidden');
         
-        // Trigger animation
         requestAnimationFrame(function() {
             t.classList.remove('translate-y-2', 'opacity-0');
             t.classList.add('translate-y-0', 'opacity-100');
@@ -124,23 +135,26 @@
     function closeModal() {
         if (!modal) return;
         
-        // Start out animations
         backdrop.className = 'absolute inset-0 bg-black/0 transition-all duration-300';
         panel.classList.remove('scale-100', 'opacity-100');
         panel.classList.add('scale-95', 'opacity-0');
         
-        // Hide container after transitions finish
         setTimeout(function() {
             modal.classList.add('hidden');
         }, 300);
     }
     
-    window.openBankDetailsModal = function(userId, userName) {
+    window.openBankDetailsModal = function(userId, userName, month) {
         if (!modal) return;
+        if (!month) {
+            console.error('Month parameter is missing for bank details modal.');
+            return;
+        }
         
         // Reset view
-        subtitle.textContent = userName;
+        subtitle.textContent = userName + ' (' + month + ')';
         inputUserId.value = userId;
+        inputSalaryMonth.value = month;
         form.classList.add('hidden');
         loading.classList.remove('hidden');
         
@@ -158,13 +172,14 @@
         });
         
         // Fetch current details
-        fetch('ajax_staff_bank_details.php?action=get&user_id=' + userId)
+        fetch('ajax_staff_bank_details.php?action=get&user_id=' + userId + '&salary_month=' + encodeURIComponent(month))
             .then(function(r) { return r.json(); })
             .then(function(d) {
                 if (d.ok && d.data) {
                     inputBankName.value = d.data.bank_name || '';
                     inputAccNum.value = d.data.account_number || '';
                     inputIfsc.value = d.data.ifsc_code || '';
+                    inputSalary.value = d.data.monthly_salary !== undefined ? parseFloat(d.data.monthly_salary) : '';
                     
                     loading.classList.add('hidden');
                     form.classList.remove('hidden');
@@ -189,11 +204,12 @@
         e.preventDefault();
         
         var userId = inputUserId.value;
+        var month = inputSalaryMonth.value;
         var bankName = inputBankName.value.trim();
         var accNum = inputAccNum.value.trim();
         var ifsc = inputIfsc.value.trim().toUpperCase();
+        var salary = parseFloat(inputSalary.value) || 0;
         
-        // Local Validation
         if (!bankName || !accNum || !ifsc) {
             showBankToast('All fields are required', false);
             return;
@@ -205,15 +221,24 @@
         var fd = new FormData();
         fd.append('action', 'save');
         fd.append('user_id', userId);
+        fd.append('salary_month', month);
         fd.append('bank_name', bankName);
         fd.append('account_number', accNum);
         fd.append('ifsc_code', ifsc);
+        fd.append('monthly_salary', salary);
         
         fetch('ajax_staff_bank_details.php', { method: 'POST', body: fd })
             .then(function(r) { return r.json(); })
             .then(function(d) {
                 if (d.ok) {
-                    showBankToast('Bank details saved', true);
+                    showBankToast('Bank and salary details saved', true);
+                    
+                    // Proactively update salary on UI if we are in it_salary_management.php
+                    var salaryInput = document.querySelector('input.salary-input[data-uid="' + userId + '"]');
+                    if (salaryInput) {
+                        salaryInput.value = salary.toFixed(2);
+                    }
+                    
                     setTimeout(closeModal, 600);
                 } else {
                     saveBtn.disabled = false;
