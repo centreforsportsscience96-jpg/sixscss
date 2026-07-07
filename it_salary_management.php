@@ -9,7 +9,16 @@ if ($conn->connect_error)
     die("Database connection failed.");
 $conn->query("SET time_zone = '+05:30'");
 
-// Ensure salary table
+// Ensure global salary settings table (e.g. for PT toggle)
+$conn->query("CREATE TABLE IF NOT EXISTS staff_salary_settings (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    deduct_pt TINYINT(1) NOT NULL DEFAULT 0,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_user (user_id)
+)");
+
+// Ensure staff_monthly_salary table exists
 $conn->query("CREATE TABLE IF NOT EXISTS staff_monthly_salary (
     id INT AUTO_INCREMENT PRIMARY KEY,
     user_id INT NOT NULL,
@@ -18,17 +27,57 @@ $conn->query("CREATE TABLE IF NOT EXISTS staff_monthly_salary (
     UNIQUE KEY uk_user (user_id)
 )");
 
+// Migrate existing PT settings to the new table if deduct_pt column still exists in staff_monthly_salary
+$checkLegacyPT = $conn->query("SHOW COLUMNS FROM staff_monthly_salary LIKE 'deduct_pt'");
+if ($checkLegacyPT && $checkLegacyPT->num_rows > 0) {
+    $conn->query("INSERT IGNORE INTO staff_salary_settings (user_id, deduct_pt) SELECT user_id, deduct_pt FROM staff_monthly_salary");
+    $conn->query("ALTER TABLE staff_monthly_salary DROP COLUMN deduct_pt");
+}
+
+// Add salary_month column to staff_monthly_salary if missing
+$checkMonthCol = $conn->query("SHOW COLUMNS FROM staff_monthly_salary LIKE 'salary_month'");
+if ($checkMonthCol && $checkMonthCol->num_rows === 0) {
+    $conn->query("ALTER TABLE staff_monthly_salary ADD COLUMN salary_month VARCHAR(7) DEFAULT NULL");
+    $currMonth = date('Y-m');
+    $conn->query("UPDATE staff_monthly_salary SET salary_month = '$currMonth' WHERE salary_month IS NULL");
+
+    // Drop unique key uk_user and add unique key uk_user_month (user_id, salary_month)
+    $indexCheck = $conn->query("SELECT INDEX_NAME FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA='ilitmysport_sportdb' AND TABLE_NAME='staff_monthly_salary' AND INDEX_NAME='uk_user'");
+    if ($indexCheck && $indexCheck->num_rows > 0) {
+        $conn->query("ALTER TABLE staff_monthly_salary DROP INDEX uk_user");
+    }
+    $conn->query("ALTER TABLE staff_monthly_salary ADD UNIQUE KEY uk_user_month (user_id, salary_month)");
+}
+
 // AJAX: save salary
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_salary') {
     header('Content-Type: application/json');
     $uid = (int) ($_POST['user_id'] ?? 0);
     $sal = (float) ($_POST['salary'] ?? 0);
-    if ($uid <= 0 || $sal < 0) {
+    $month = $_POST['month'] ?? '';
+    if ($uid <= 0 || $sal < 0 || !preg_match('/^\d{4}-\d{2}$/', $month)) {
+        echo json_encode(['ok' => false, 'error' => 'Invalid parameters']);
+        exit;
+    }
+    $st = $conn->prepare("INSERT INTO staff_monthly_salary (user_id, salary_month, monthly_salary) VALUES (?,?,?) ON DUPLICATE KEY UPDATE monthly_salary=?");
+    $st->bind_param('issd', $uid, $month, $sal, $sal);
+    $ok = $st->execute();
+    $st->close();
+    echo json_encode(['ok' => $ok]);
+    exit;
+}
+
+// AJAX: save PT preference
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_pt') {
+    header('Content-Type: application/json');
+    $uid = (int) ($_POST['user_id'] ?? 0);
+    $deduct_pt = (int) ($_POST['deduct_pt'] ?? 0);
+    if ($uid <= 0) {
         echo json_encode(['ok' => false, 'error' => 'Invalid']);
         exit;
     }
-    $st = $conn->prepare("INSERT INTO staff_monthly_salary (user_id, monthly_salary) VALUES (?,?) ON DUPLICATE KEY UPDATE monthly_salary=?");
-    $st->bind_param('idd', $uid, $sal, $sal);
+    $st = $conn->prepare("INSERT INTO staff_salary_settings (user_id, deduct_pt) VALUES (?, ?) ON DUPLICATE KEY UPDATE deduct_pt=?");
+    $st->bind_param('iii', $uid, $deduct_pt, $deduct_pt);
     $ok = $st->execute();
     $st->close();
     echo json_encode(['ok' => $ok]);
@@ -54,8 +103,17 @@ if ($nhRes)
     while ($nh = $nhRes->fetch_assoc())
         $holidays[$nh['holiday_date']] = true;
 
-// Total working days in month up to calc_end (Mon-Sat, excl holidays)
-function count_working_days(string $from, string $to, array $holidays): int
+// Total calendar days in range
+function count_calendar_days(string $from, string $to): int
+{
+    $from_time = strtotime($from);
+    $to_time = strtotime($to);
+    $diff = $to_time - $from_time;
+    return (int) round($diff / (60 * 60 * 24)) + 1;
+}
+
+// Scheduled working days in range (Mon-Sat, excl holidays)
+function count_scheduled_working_days(string $from, string $to, array $holidays): int
 {
     $cnt = 0;
     $d = $from;
@@ -66,15 +124,19 @@ function count_working_days(string $from, string $to, array $holidays): int
     }
     return $cnt;
 }
-$totalWorkingDays = count_working_days($month_start, $calc_end, $holidays);
+
+$totalWorkingDays = count_calendar_days($month_start, $calc_end);
+$scheduledWorkingDays = count_scheduled_working_days($month_start, $calc_end, $holidays);
 
 // Fetch staff + salary
 $staff = [];
 $sRes = $conn->query("SELECT u.id, COALESCE(up.full_name, u.full_name, u.username) AS name, u.role,
-    COALESCE(sms.monthly_salary, 0) AS monthly_salary
+    COALESCE(sms.monthly_salary, 0) AS monthly_salary,
+    COALESCE(sss.deduct_pt, 0) AS deduct_pt
     FROM users u
     LEFT JOIN user_profiles up ON up.user_id = u.id
-    LEFT JOIN staff_monthly_salary sms ON sms.user_id = u.id
+    LEFT JOIN staff_monthly_salary sms ON (sms.user_id = u.id AND sms.salary_month = '$month_str')
+    LEFT JOIN staff_salary_settings sss ON sss.user_id = u.id
     WHERE u.role IN ('Admin','Frontdesk','Specialist','Department Head','IT Support','Super Admin','Director','Centre Head')
     ORDER BY FIELD(u.role,'Super Admin','Director','IT Support','Admin','Department Head','Frontdesk','Centre Head','Specialist'), name");
 while ($r = $sRes->fetch_assoc())
@@ -112,19 +174,22 @@ foreach ($staff as &$s) {
     foreach ($leaveRows as $lr) {
         $ls = max($lr['start_date'], $month_start);
         $le = min($lr['end_date'], $calc_end);
-        $days = count_working_days($ls, $le, $holidays);
+        $days = count_scheduled_working_days($ls, $le, $holidays);
         if ($lr['leave_type'] === 'UPL')
             $uplDays += $days;
         else
             $paidLeaveDays += $days; // EL, SL, RH, CMPL — no deduction
     }
 
-    $absentDays = max(0, $totalWorkingDays - $presentDays - $paidLeaveDays - $uplDays);
+    $absentDays = max(0, $scheduledWorkingDays - $presentDays - $paidLeaveDays - $uplDays);
     $deductionDays = $absentDays + $uplDays;
     $monthlySalary = (float) $s['monthly_salary'];
     $dailyRate = $totalWorkingDays > 0 ? $monthlySalary / $totalWorkingDays : 0;
     $deduction = $dailyRate * $deductionDays;
-    $netSalary = $monthlySalary - $deduction;
+    
+    $deductPT = isset($s['deduct_pt']) ? (int) $s['deduct_pt'] : 0;
+    $ptAmount = $deductPT ? 200.00 : 0.00;
+    $netSalary = $monthlySalary > 0 ? ($monthlySalary - $deduction - $ptAmount) : 0;
 
     $s['present_days'] = $presentDays;
     $s['paid_leave_days'] = $paidLeaveDays;
@@ -133,6 +198,7 @@ foreach ($staff as &$s) {
     $s['deduction_days'] = $deductionDays;
     $s['daily_rate'] = $dailyRate;
     $s['deduction'] = $deduction;
+    $s['pt_amount'] = $ptAmount;
     $s['net_salary'] = $netSalary;
 }
 unset($s);
@@ -227,6 +293,13 @@ $conn->close();
                     <span class="text-slate-300">|</span>
                     <span class="text-slate-400">Up to <?php echo date('d M', strtotime($calc_end)); ?></span>
                 </div>
+                <a href="export_it_salary.php?month=<?php echo urlencode($month_str); ?>"
+                    class="flex items-center gap-2 text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-2xl px-4 py-2.5 shadow-sm transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+                    </svg>
+                    Export to Excel
+                </a>
                 <!-- Legend -->
                 <div class="flex flex-wrap gap-3 text-[10px] font-black uppercase tracking-widest">
                     <span
@@ -247,7 +320,8 @@ $conn->close();
                     <div>
                         <h2 class="text-lg font-black text-[#0a192f]">Salary Report</h2>
                         <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mt-1">
-                            <?php echo strtoupper($month_label); ?></p>
+                            <?php echo strtoupper($month_label); ?>
+                        </p>
                     </div>
                     <div
                         class="text-xs text-slate-500 font-semibold bg-slate-50 border border-slate-100 rounded-xl px-4 py-2">
@@ -270,6 +344,7 @@ $conn->close();
                                 <th class="px-4 py-3 text-center">Absent</th>
                                 <th class="px-4 py-3 text-center">Daily Rate (₹)</th>
                                 <th class="px-4 py-3 text-center">Deduction (₹)</th>
+                                <th class="px-4 py-3 text-center">PT (₹)</th>
                                 <th class="px-4 py-3 text-center">Net Salary (₹)</th>
                             </tr>
                         </thead>
@@ -291,7 +366,8 @@ $conn->close();
                                                     <?php echo htmlspecialchars($s['name']); ?></div>
                                                 <div
                                                     class="text-[9px] text-slate-400 font-bold uppercase tracking-widest mt-0.5">
-                                                    <?php echo htmlspecialchars($s['role']); ?></div>
+                                                    <?php echo htmlspecialchars($s['role']); ?>
+                                                </div>
                                             </div>
                                         </div>
                                     </td>
@@ -374,6 +450,19 @@ $conn->close();
                                         <?php endif; ?>
                                     </td>
 
+                                    <!-- PT Checkbox -->
+                                    <td class="px-4 py-4 text-center">
+                                        <div class="flex flex-col items-center justify-center gap-1">
+                                            <input type="checkbox" 
+                                                class="pt-checkbox h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer" 
+                                                data-uid="<?php echo (int) $s['id']; ?>"
+                                                <?php echo (isset($s['deduct_pt']) && $s['deduct_pt']) ? 'checked' : ''; ?>>
+                                            <?php if (isset($s['pt_amount']) && $s['pt_amount'] > 0): ?>
+                                                <span class="text-red-500 text-[10px] font-black">-₹200.00</span>
+                                            <?php endif; ?>
+                                        </div>
+                                    </td>
+
                                     <!-- Net salary -->
                                     <td class="px-4 py-4 text-center">
                                         <?php if ($s['monthly_salary'] > 0): ?>
@@ -397,6 +486,7 @@ $conn->close();
                 $totalNet = array_sum(array_column($staff, 'net_salary'));
                 $totalDed = array_sum(array_column($staff, 'deduction'));
                 $totalBase = array_sum(array_column($staff, 'monthly_salary'));
+                $totalPT = array_sum(array_column($staff, 'pt_amount'));
                 ?>
                 <div class="px-6 py-4 bg-slate-50 border-t border-slate-100 flex flex-wrap gap-6 items-center">
                     <div class="flex flex-col">
@@ -413,6 +503,12 @@ $conn->close();
                     </div>
                     <div class="w-px h-8 bg-slate-200"></div>
                     <div class="flex flex-col">
+                        <span class="text-[9px] font-black text-slate-400 uppercase tracking-widest">Total PT</span>
+                        <span
+                            class="text-sm font-black text-red-600">-₹<?php echo number_format($totalPT, 2); ?></span>
+                    </div>
+                    <div class="w-px h-8 bg-slate-200"></div>
+                    <div class="flex flex-col">
                         <span class="text-[9px] font-black text-slate-400 uppercase tracking-widest">Total Net
                             Payable</span>
                         <span
@@ -425,7 +521,7 @@ $conn->close();
             <div
                 class="mt-6 p-5 bg-blue-50 border border-blue-100 rounded-2xl text-xs text-blue-800 font-semibold leading-relaxed">
                 <strong>Salary Calculation Rules:</strong>
-                Daily rate = Monthly salary ÷ Working days in month (Mon–Sat, excl. holidays).
+                Daily rate = Monthly salary ÷ Total days in month (e.g., 28, 29, 30, or 31 days).
                 <strong class="text-emerald-700">EL, SL, RH, CMPL</strong> — no deduction.
                 <strong class="text-red-600">UPL + Absent days</strong> — deducted at daily rate.
                 Calculations are up to today for the current month.
@@ -439,6 +535,8 @@ $conn->close();
     </div>
 
     <script>
+        var currentMonth = '<?php echo $month_str; ?>';
+
         function showToast(msg, ok) {
             var t = document.getElementById('toast');
             t.textContent = msg;
@@ -459,6 +557,7 @@ $conn->close();
                 fd.append('action', 'save_salary');
                 fd.append('user_id', uid);
                 fd.append('salary', salary);
+                fd.append('month', currentMonth);
                 fetch('it_salary_management.php', { method: 'POST', body: fd })
                     .then(function (r) { return r.json(); })
                     .then(function (d) {
