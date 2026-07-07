@@ -285,7 +285,9 @@ $conn->close();
                                                 <?php echo strtoupper(substr($s['name'], 0, 1)); ?>
                                             </div>
                                             <div>
-                                                <div class="font-bold text-[#0a192f] text-xs uppercase tracking-tight">
+                                                <div class="font-bold text-[#0a192f] text-xs uppercase tracking-tight hover:underline cursor-pointer js-open-bank-details"
+                                                    data-user-id="<?php echo (int) $s['id']; ?>"
+                                                    data-user-name="<?php echo htmlspecialchars($s['name'], ENT_QUOTES, 'UTF-8'); ?>">
                                                     <?php echo htmlspecialchars($s['name']); ?></div>
                                                 <div
                                                     class="text-[9px] text-slate-400 font-bold uppercase tracking-widest mt-0.5">
@@ -482,7 +484,17 @@ $conn->close();
                     });
             });
         });
+
+        // Open Bank Details Modal
+        document.querySelectorAll('.js-open-bank-details').forEach(function (el) {
+            el.addEventListener('click', function () {
+                var uid = el.getAttribute('data-user-id');
+                var uname = el.getAttribute('data-user-name');
+                openBankDetailsModal(uid, uname);
+            });
+        });
     </script>
+    <?php include __DIR__ . '/includes/bank_details_modal.php'; ?>
 </body>
 
 </html>
