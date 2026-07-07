@@ -16,7 +16,7 @@ $q = $conn->query(
     "SELECT c.*, COALESCE(u.full_name, u.username) AS applicant_name, u.role AS applicant_role
      FROM consultant_leave_applications c
      INNER JOIN users u ON u.id = c.user_id
-     WHERE c.status != 'withdrawn'
+     WHERE LOWER(TRIM(c.status)) != 'withdrawn'
      ORDER BY FIELD(c.status, 'pending', 'approved', 'rejected'), c.created_at DESC
      LIMIT 300"
 );

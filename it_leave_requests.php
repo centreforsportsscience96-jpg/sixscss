@@ -28,8 +28,8 @@ $q = $conn->prepare(
      INNER JOIN users u ON u.id = c.user_id
      LEFT JOIN users ho ON ho.id = c.handover_duties_user_id
      LEFT JOIN users rv ON rv.id = c.reviewed_by
-     WHERE (LOWER(TRIM(u.role)) = 'it support' OR LOWER(TRIM(c.role)) = 'it support') AND c.status != 'withdrawn'
-     ORDER BY FIELD(c.status, 'pending', 'approved', 'rejected'), c.created_at DESC
+     WHERE (LOWER(TRIM(u.role)) = 'it support' OR LOWER(TRIM(c.role)) = 'it support')
+     ORDER BY FIELD(c.status, 'pending', 'approved', 'rejected', 'withdrawn'), c.created_at DESC
      LIMIT 300"
 );
 if ($q) {
