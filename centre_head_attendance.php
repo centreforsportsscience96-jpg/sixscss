@@ -67,9 +67,9 @@ if ($conn->connect_error) {
         $today_record = null;
     }
     $today_log = [];
-    $log_table = $conn->query("SHOW TABLES LIKE 'specialist_attendance_log'");
+    $log_table = $conn->query("SHOW TABLES LIKE 'staff_attendance_log'");
     if ($log_table && $log_table->num_rows > 0) {
-        $log_stmt = $conn->prepare("SELECT logged_at, action, location, reason, lat, lng, accuracy, is_verified FROM specialist_attendance_log WHERE user_id = ? AND attendance_date = ? ORDER BY logged_at ASC");
+        $log_stmt = $conn->prepare("SELECT logged_at, action, location, reason, lat, lng, accuracy, is_verified FROM staff_attendance_log WHERE user_id = ? AND role = 'Specialist' AND attendance_date = ? ORDER BY logged_at ASC");
         if ($log_stmt) {
             $log_stmt->bind_param("is", $user_id, $today);
             $log_stmt->execute();
