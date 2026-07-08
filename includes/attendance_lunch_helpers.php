@@ -264,6 +264,9 @@ function attendance_staff_log_insert(
 
 function attendance_lunch_refresh_staff_lock(mysqli $conn, int $user_id, string $attendance_date, string $role): void
 {
+    if ($role === 'IT Support') {
+        return;
+    }
     attendance_lunch_ensure_staff_columns($conn);
     $st = $conn->prepare("UPDATE staff_attendance SET lunch_ooo_miss_blocked = 1, updated_at = NOW()
         WHERE user_id = ? AND attendance_date = ? AND role = ?
