@@ -29,6 +29,49 @@ $sql = "SELECT u.id AS user_id, u.role, COALESCE(u.full_name, u.username) AS sta
         LEFT JOIN staff_attendance sa ON sa.user_id = u.id AND sa.attendance_date = ?
         WHERE u.role IN ('Admin', 'Frontdesk', 'Specialist', 'Department Head')
         ORDER BY FIELD(u.role, 'Admin', 'Frontdesk', 'Department Head', 'Specialist'), staff_name";
+
+$firstInTimes = [];
+$specLogTbl = $conn->query("SHOW TABLES LIKE 'specialist_attendance_log'");
+if ($specLogTbl && $specLogTbl->num_rows > 0) {
+    $specLogQuery = "SELECT user_id, MIN(logged_at) AS first_in 
+                     FROM specialist_attendance_log 
+                     WHERE attendance_date = ?
+                       AND action IN ('start_in_office', 'start_out_of_office', 'switch_in_office')
+                     GROUP BY user_id";
+    $stLog = $conn->prepare($specLogQuery);
+    if ($stLog) {
+        $stLog->bind_param("s", $date_filter);
+        $stLog->execute();
+        $resLog = $stLog->get_result();
+        while ($row = $resLog->fetch_assoc()) {
+            $uid = (int)$row['user_id'];
+            $firstInTimes[$uid] = $row['first_in'];
+        }
+        $stLog->close();
+    }
+}
+$staffLogTbl = $conn->query("SHOW TABLES LIKE 'staff_attendance_log'");
+if ($staffLogTbl && $staffLogTbl->num_rows > 0) {
+    $staffLogQuery = "SELECT user_id, MIN(logged_at) AS first_in 
+                     FROM staff_attendance_log 
+                     WHERE attendance_date = ?
+                       AND action IN ('start_in_office', 'start_out_of_office', 'switch_in_office')
+                     GROUP BY user_id";
+    $stLog = $conn->prepare($staffLogQuery);
+    if ($stLog) {
+        $stLog->bind_param("s", $date_filter);
+        $stLog->execute();
+        $resLog = $stLog->get_result();
+        while ($row = $resLog->fetch_assoc()) {
+            $uid = (int)$row['user_id'];
+            if (!isset($firstInTimes[$uid]) || $row['first_in'] < $firstInTimes[$uid]) {
+                $firstInTimes[$uid] = $row['first_in'];
+            }
+        }
+        $stLog->close();
+    }
+}
+
 $stmt = $conn->prepare($sql);
 if ($stmt) {
     $stmt->bind_param("s", $date_filter);
@@ -58,9 +101,11 @@ fputcsv($out, ['Staff Name', 'Role', 'Date', 'Start Time', 'End Time', 'Status']
 
 foreach ($list as $r) {
     $date_disp = date('M j, Y', strtotime($date_filter));
+    $uid = (int)($r['user_id'] ?? 0);
+    $resolved_start = $firstInTimes[$uid] ?? $r['start_ts'];
     $start = '';
-    if (!empty($r['start_ts'])) {
-        $start = date('g:i A', strtotime($r['start_ts']));
+    if (!empty($resolved_start)) {
+        $start = date('g:i A', strtotime($resolved_start));
     }
     $end = '';
     $end_ts = isset($r['end_ts']) ? trim((string)$r['end_ts']) : '';
