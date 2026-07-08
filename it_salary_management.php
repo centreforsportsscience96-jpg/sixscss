@@ -67,7 +67,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_
         exit;
     }
     $st = $conn->prepare("INSERT INTO staff_monthly_salary (user_id, salary_month, monthly_salary) VALUES (?,?,?) ON DUPLICATE KEY UPDATE monthly_salary=?");
-    $st->bind_param('issd', $uid, $month, $sal, $sal);
+    $st->bind_param('isdd', $uid, $month, $sal, $sal);
     $ok = $st->execute();
     $st->close();
 
@@ -75,7 +75,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_
         // Synchronize with staff_bank_details
         $st2 = $conn->prepare("INSERT INTO staff_bank_details (user_id, salary_month, monthly_salary) VALUES (?,?,?) ON DUPLICATE KEY UPDATE monthly_salary=VALUES(monthly_salary)");
         if ($st2) {
-            $st2->bind_param('issd', $uid, $month, $sal, $sal);
+            $st2->bind_param('isd', $uid, $month, $sal);
             $st2->execute();
             $st2->close();
         }
@@ -683,6 +683,33 @@ $conn->close();
                     .catch(function () {
                         btn.textContent = 'Save';
                         btn.disabled = false;
+                        showToast('Network error', false);
+                    });
+            });
+        });
+
+        // PT Checkbox Toggle
+        document.querySelectorAll('.pt-checkbox').forEach(function (chk) {
+            chk.addEventListener('change', function () {
+                var uid = chk.getAttribute('data-uid');
+                var deduct = chk.checked ? 1 : 0;
+                var fd = new FormData();
+                fd.append('action', 'save_pt');
+                fd.append('user_id', uid);
+                fd.append('deduct_pt', deduct);
+                fetch('it_salary_management.php', { method: 'POST', body: fd })
+                    .then(function (r) { return r.json(); })
+                    .then(function (d) {
+                        if (d.ok) {
+                            showToast('PT setting saved', true);
+                            setTimeout(function() { window.location.reload(); }, 500);
+                        } else {
+                            chk.checked = !chk.checked;
+                            showToast('Failed to save PT setting', false);
+                        }
+                    })
+                    .catch(function () {
+                        chk.checked = !chk.checked;
                         showToast('Network error', false);
                     });
             });
