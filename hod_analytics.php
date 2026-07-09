@@ -159,7 +159,7 @@ if ($date_range === 'today') {
     $end_date = $conn->real_escape_string($_GET['to']);
 }
 
-$where_reg = " WHERE r.reg_date BETWEEN '$start_date 00:00:00' AND '$end_date 23:59:59' AND r.allotted_department_id = $hod_department_id";
+$where_reg = " WHERE r.appointment_date BETWEEN '$start_date' AND '$end_date' AND r.allotted_department_id = $hod_department_id";
 if ($staff_filter > 0) {
     $where_reg .= " AND r.allotted_staff_id = $staff_filter";
 }
@@ -205,10 +205,10 @@ while ($rt_res && $row = $rt_res->fetch_assoc()) {
 // 5. Appointment Trend (Line Chart)
 $appt_trend = [];
 $at_res = $conn->query("
-    SELECT DATE(r.reg_date) as date, COUNT(*) as count 
+    SELECT r.appointment_date as date, COUNT(*) as count 
     FROM registrations r 
     $where_reg
-    GROUP BY DATE(r.reg_date)
+    GROUP BY r.appointment_date
     ORDER BY date ASC
 ");
 while ($at_res && $row = $at_res->fetch_assoc()) {
@@ -238,7 +238,7 @@ $spec_res = $conn->query("
     FROM staff s
     INNER JOIN registrations r ON r.allotted_staff_id = s.staff_id
     LEFT JOIN invoices i ON i.athlete_id = r.id AND DATE(i.created_at) BETWEEN '$start_date' AND '$end_date'
-    WHERE r.reg_date BETWEEN '$start_date 00:00:00' AND '$end_date 23:59:59' 
+    WHERE r.appointment_date BETWEEN '$start_date' AND '$end_date' 
     AND r.allotted_department_id = $hod_department_id
     GROUP BY s.staff_id
     ORDER BY revenue DESC, appts DESC

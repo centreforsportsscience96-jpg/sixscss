@@ -7,6 +7,24 @@ $nav_active = $nav_active ?? '';
 $can_mentor = $can_mentor ?? false;
 $has_internship_coordinator_permission = $has_internship_coordinator_permission ?? false;
 $is_hod = $is_hod ?? false;
+if (!$is_hod && isset($conn) && isset($_SESSION['user_id'])) {
+    try {
+        if (@$conn->ping()) {
+            $uid = (int)$_SESSION['user_id'];
+            $check_hod = $conn->query("SELECT 1 FROM user_department_mapping WHERE user_id = $uid AND is_hod = 1 LIMIT 1");
+            if ($check_hod && $check_hod->num_rows > 0) {
+                $is_hod = true;
+            } else {
+                $legacy_hod = $conn->query("SELECT 1 FROM users WHERE id = $uid AND (is_hod = 1 OR role = 'Department Head') LIMIT 1");
+                if ($legacy_hod && $legacy_hod->num_rows > 0) {
+                    $is_hod = true;
+                }
+            }
+        }
+    } catch (Throwable $e) {
+        // Connection closed or invalid, silently fallback
+    }
+}
 /** IT-granted "Centre Head" permission only (sidebar link); not the same as role Centre Head. */
 $show_centre_head_sidebar = $show_centre_head_sidebar ?? !empty($_SESSION['centre_head_permission']);
 $is_super_user_specialist = false;
