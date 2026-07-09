@@ -419,6 +419,10 @@ if (!$conn2->connect_error) {
                         </svg>
                     </button>
                 </div>
+                <?php
+                $currentUser = strtolower(trim((string)($_SESSION['login_username'] ?? '')));
+                if (in_array($currentUser, ['bennz@css.com', 'rahul@css.com'], true)):
+                ?>
                 <div class="hidden md:block h-6 w-px bg-slate-200"></div>
                 <div class="flex items-center gap-3">
                     <a href="it_salary_management.php?month=<?php echo date('Y-m', strtotime($date_filter)); ?>"
@@ -429,6 +433,7 @@ if (!$conn2->connect_error) {
                         Salary Report
                     </a>
                 </div>
+                <?php endif; ?>
             </div>
 
 
@@ -484,11 +489,19 @@ if (!$conn2->connect_error) {
                                                     <?php echo strtoupper(substr($row['staff_name'], 0, 1)); ?>
                                                 </div>
                                                 <div class="flex flex-col">
-                                                    <span
-                                                         class="text-sm font-bold text-[#0a192f] uppercase tracking-tight hover:underline cursor-pointer js-open-bank-details"
-                                                         data-user-id="<?php echo (int) $row['user_id']; ?>"
-                                                         data-user-name="<?php echo htmlspecialchars($row['staff_name'], ENT_QUOTES, 'UTF-8'); ?>"
-                                                         data-user-month="<?php echo htmlspecialchars(substr($date_filter, 0, 7), ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($row['staff_name']); ?></span>
+                                                    <?php
+                                                    $canManageSalary = in_array($currentUser, ['bennz@css.com', 'rahul@css.com'], true);
+                                                    if ($canManageSalary):
+                                                     ?>
+                                                     <span
+                                                          class="text-sm font-bold text-[#0a192f] uppercase tracking-tight hover:underline cursor-pointer js-open-bank-details"
+                                                          data-user-id="<?php echo (int) $row['user_id']; ?>"
+                                                          data-user-name="<?php echo htmlspecialchars($row['staff_name'], ENT_QUOTES, 'UTF-8'); ?>"
+                                                          data-user-month="<?php echo htmlspecialchars(substr($date_filter, 0, 7), ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($row['staff_name']); ?></span>
+                                                     <?php else: ?>
+                                                     <span
+                                                          class="text-sm font-bold text-[#0a192f] uppercase tracking-tight"><?php echo htmlspecialchars($row['staff_name']); ?></span>
+                                                     <?php endif; ?>
                                                     <div class="flex flex-wrap items-center gap-2 mt-0.5">
                                                         <span
                                                             class="text-[10px] text-slate-400 font-bold uppercase tracking-widest">UID:

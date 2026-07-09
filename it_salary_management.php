@@ -2,6 +2,13 @@
 require_once __DIR__ . '/includes/session_init.php';
 date_default_timezone_set('Asia/Kolkata');
 rbac_require_it_console_access();
+
+// Restrict access to authorized payroll managers only
+$currentUser = strtolower(trim((string)($_SESSION['login_username'] ?? '')));
+if (!in_array($currentUser, ['bennz@css.com', 'rahul@css.com'], true)) {
+    header('Location: login.html');
+    exit;
+}
 require_once __DIR__ . '/includes/national_holidays.php';
 
 $conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
@@ -60,7 +67,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_
         exit;
     }
     $st = $conn->prepare("INSERT INTO staff_monthly_salary (user_id, salary_month, monthly_salary) VALUES (?,?,?) ON DUPLICATE KEY UPDATE monthly_salary=?");
-    $st->bind_param('issd', $uid, $month, $sal, $sal);
+    $st->bind_param('isdd', $uid, $month, $sal, $sal);
     $ok = $st->execute();
     $st->close();
 
@@ -68,7 +75,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_
         // Synchronize with staff_bank_details
         $st2 = $conn->prepare("INSERT INTO staff_bank_details (user_id, salary_month, monthly_salary) VALUES (?,?,?) ON DUPLICATE KEY UPDATE monthly_salary=VALUES(monthly_salary)");
         if ($st2) {
-            $st2->bind_param('issd', $uid, $month, $sal, $sal);
+            $st2->bind_param('isd', $uid, $month, $sal);
             $st2->execute();
             $st2->close();
         }
@@ -157,42 +164,127 @@ while ($r = $sRes->fetch_assoc())
 foreach ($staff as &$s) {
     $uid = (int) $s['id'];
 
-    // Present days (staff_attendance)
-    $pSt = $conn->prepare("SELECT COUNT(*) AS c FROM staff_attendance WHERE user_id=? AND attendance_date BETWEEN ? AND ? AND status='Present'");
-    $pSt->bind_param('iss', $uid, $month_start, $calc_end);
-    $pSt->execute();
-    $presentSA = (int) $pSt->get_result()->fetch_assoc()['c'];
-    $pSt->close();
-
-    // Present days (specialist_attendance)
-    $spSt = $conn->prepare("SELECT COUNT(*) AS c FROM specialist_attendance WHERE user_id=? AND attendance_date BETWEEN ? AND ? AND start_type!='leave'");
-    $spSt->bind_param('iss', $uid, $month_start, $calc_end);
-    $spSt->execute();
-    $presentSP = (int) $spSt->get_result()->fetch_assoc()['c'];
-    $spSt->close();
-
-    $presentDays = max($presentSA, $presentSP);
-
-    // Approved leaves in range
-    $lSt = $conn->prepare("SELECT leave_type, start_date, end_date, no_of_days FROM consultant_leave_applications WHERE user_id=? AND status='approved' AND start_date<=? AND end_date>=?");
-    $lSt->bind_param('iss', $uid, $calc_end, $month_start);
-    $lSt->execute();
-    $leaveRows = $lSt->get_result()->fetch_all(MYSQLI_ASSOC);
-    $lSt->close();
-
-    $paidLeaveDays = 0;
-    $uplDays = 0;
-    foreach ($leaveRows as $lr) {
-        $ls = max($lr['start_date'], $month_start);
-        $le = min($lr['end_date'], $calc_end);
-        $days = count_scheduled_working_days($ls, $le, $holidays);
-        if ($lr['leave_type'] === 'UPL')
-            $uplDays += $days;
-        else
-            $paidLeaveDays += $days; // EL, SL, RH, CMPL — no deduction
+    // 1. Fetch present dates for this user in the target month
+    $presentDates = [];
+    $pSt = $conn->prepare("SELECT attendance_date FROM staff_attendance WHERE user_id=? AND attendance_date BETWEEN ? AND ? AND status='Present'");
+    if ($pSt) {
+        $pSt->bind_param('iss', $uid, $month_start, $calc_end);
+        $pSt->execute();
+        $pRes = $pSt->get_result();
+        while ($pRow = $pRes->fetch_assoc()) {
+            $presentDates[$pRow['attendance_date']] = true;
+        }
+        $pSt->close();
     }
 
-    $absentDays = max(0, $scheduledWorkingDays - $presentDays - $paidLeaveDays - $uplDays);
+    $spSt = $conn->prepare("SELECT attendance_date FROM specialist_attendance WHERE user_id=? AND attendance_date BETWEEN ? AND ? AND start_type!='leave'");
+    if ($spSt) {
+        $spSt->bind_param('iss', $uid, $month_start, $calc_end);
+        $spSt->execute();
+        $spRes = $spSt->get_result();
+        while ($spRow = $spRes->fetch_assoc()) {
+            $presentDates[$spRow['attendance_date']] = true;
+        }
+        $spSt->close();
+    }
+
+    // 2. Fetch approved leaves for this user in the target month
+    $leaves = [];
+    $lSt = $conn->prepare("SELECT leave_type, start_date, end_date, no_of_days FROM consultant_leave_applications WHERE user_id=? AND status='approved' AND start_date<=? AND end_date>=?");
+    if ($lSt) {
+        $lSt->bind_param('iss', $uid, $calc_end, $month_start);
+        $lSt->execute();
+        $lRes = $lSt->get_result();
+        while ($lr = $lRes->fetch_assoc()) {
+            $ls = max($lr['start_date'], $month_start);
+            $le = min($lr['end_date'], $calc_end);
+
+            // Compute leave weight per scheduled working day in application range
+            $app_start = $lr['start_date'];
+            $app_end = $lr['end_date'];
+            
+            $app_holidays = [];
+            $ahRes = $conn->query("SELECT holiday_date FROM staff_holidays WHERE holiday_date BETWEEN '$app_start' AND '$app_end'");
+            if ($ahRes) {
+                while ($ah = $ahRes->fetch_assoc()) {
+                    $app_holidays[$ah['holiday_date']] = true;
+                }
+            }
+            $anhRes = $conn->query("SELECT holiday_date FROM national_holidays WHERE holiday_date BETWEEN '$app_start' AND '$app_end' AND is_active=1");
+            if ($anhRes) {
+                while ($anh = $anhRes->fetch_assoc()) {
+                    $app_holidays[$anh['holiday_date']] = true;
+                }
+            }
+
+            $total_scheduled_leave_days = count_scheduled_working_days($app_start, $app_end, $app_holidays);
+            $no_of_days = $lr['no_of_days'] !== null ? (float)$lr['no_of_days'] : (float)$total_scheduled_leave_days;
+
+            $weight = 1.0;
+            if ($total_scheduled_leave_days > 0) {
+                $weight = min(1.0, $no_of_days / $total_scheduled_leave_days);
+            }
+
+            $d = $ls;
+            while ($d <= $le) {
+                if (date('w', strtotime($d)) !== '0' && !isset($holidays[$d])) {
+                    $leaves[$d] = [
+                        'type' => $lr['leave_type'],
+                        'weight' => $weight
+                    ];
+                }
+                $d = date('Y-m-d', strtotime($d . ' +1 day'));
+            }
+        }
+        $lSt->close();
+    }
+
+    // 3. Loop through scheduled working days of the month to resolve counts
+    $presentDays = 0.0;
+    $paidLeaveDays = 0.0;
+    $uplDays = 0.0;
+    $absentDays = 0.0;
+
+    $d = $month_start;
+    while ($d <= $calc_end) {
+        if (date('w', strtotime($d)) === '0' || isset($holidays[$d])) {
+            $d = date('Y-m-d', strtotime($d . ' +1 day'));
+            continue;
+        }
+
+        $has_leave = isset($leaves[$d]);
+        $is_present = isset($presentDates[$d]);
+
+        if ($has_leave) {
+            $ltype = $leaves[$d]['type'];
+            $weight = $leaves[$d]['weight'];
+
+            if ($ltype === 'UPL') {
+                $uplDays += $weight;
+            } else {
+                $paidLeaveDays += $weight;
+            }
+
+            if ($is_present) {
+                if ($weight < 1.0) {
+                    $presentDays += (1.0 - $weight);
+                }
+            } else {
+                if ($weight < 1.0) {
+                    $absentDays += (1.0 - $weight);
+                }
+            }
+        } else {
+            if ($is_present) {
+                $presentDays += 1.0;
+            } else {
+                $absentDays += 1.0;
+            }
+        }
+
+        $d = date('Y-m-d', strtotime($d . ' +1 day'));
+    }
+
     $deductionDays = $absentDays + $uplDays;
     $monthlySalary = (float) $s['monthly_salary'];
     $dailyRate = $totalWorkingDays > 0 ? $monthlySalary / $totalWorkingDays : 0;
@@ -591,6 +683,33 @@ $conn->close();
                     .catch(function () {
                         btn.textContent = 'Save';
                         btn.disabled = false;
+                        showToast('Network error', false);
+                    });
+            });
+        });
+
+        // PT Checkbox Toggle
+        document.querySelectorAll('.pt-checkbox').forEach(function (chk) {
+            chk.addEventListener('change', function () {
+                var uid = chk.getAttribute('data-uid');
+                var deduct = chk.checked ? 1 : 0;
+                var fd = new FormData();
+                fd.append('action', 'save_pt');
+                fd.append('user_id', uid);
+                fd.append('deduct_pt', deduct);
+                fetch('it_salary_management.php', { method: 'POST', body: fd })
+                    .then(function (r) { return r.json(); })
+                    .then(function (d) {
+                        if (d.ok) {
+                            showToast('PT setting saved', true);
+                            setTimeout(function() { window.location.reload(); }, 500);
+                        } else {
+                            chk.checked = !chk.checked;
+                            showToast('Failed to save PT setting', false);
+                        }
+                    })
+                    .catch(function () {
+                        chk.checked = !chk.checked;
                         showToast('Network error', false);
                     });
             });

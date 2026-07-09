@@ -52,6 +52,43 @@ while ($a = $aRes->fetch_assoc()) {
     $attendance[$a['user_id']][$a['attendance_date']] = $a;
 }
 
+// 3b. Fetch first check-in times from logs to avoid showing 2nd in-time after Out of Office
+$firstInTimes = [];
+$specLogTbl = $conn->query("SHOW TABLES LIKE 'specialist_attendance_log'");
+if ($specLogTbl && $specLogTbl->num_rows > 0) {
+    $specLogQuery = "SELECT user_id, attendance_date, MIN(logged_at) AS first_in 
+                     FROM specialist_attendance_log 
+                     WHERE attendance_date BETWEEN '$start_date' AND '$end_date'
+                       AND action IN ('start_in_office', 'start_out_of_office', 'switch_in_office')
+                     GROUP BY user_id, attendance_date";
+    $specLogRes = $conn->query($specLogQuery);
+    if ($specLogRes) {
+        while ($row = $specLogRes->fetch_assoc()) {
+            $uid = (int)$row['user_id'];
+            $d = $row['attendance_date'];
+            $firstInTimes[$uid][$d] = $row['first_in'];
+        }
+    }
+}
+$staffLogTbl = $conn->query("SHOW TABLES LIKE 'staff_attendance_log'");
+if ($staffLogTbl && $staffLogTbl->num_rows > 0) {
+    $staffLogQuery = "SELECT user_id, attendance_date, MIN(logged_at) AS first_in 
+                     FROM staff_attendance_log 
+                     WHERE attendance_date BETWEEN '$start_date' AND '$end_date'
+                       AND action IN ('start_in_office', 'start_out_of_office', 'switch_in_office')
+                     GROUP BY user_id, attendance_date";
+    $staffLogRes = $conn->query($staffLogQuery);
+    if ($staffLogRes) {
+        while ($row = $staffLogRes->fetch_assoc()) {
+            $uid = (int)$row['user_id'];
+            $d = $row['attendance_date'];
+            if (!isset($firstInTimes[$uid][$d]) || $row['first_in'] < $firstInTimes[$uid][$d]) {
+                $firstInTimes[$uid][$d] = $row['first_in'];
+            }
+        }
+    }
+}
+
 // 4. Fetch approved leaves
 $leaves = [];
 $lRes = $conn->query("SELECT user_id, leave_type, start_date, end_date FROM consultant_leave_applications WHERE status = 'approved' AND (start_date <= '$end_date' AND end_date >= '$start_date')");
@@ -238,9 +275,10 @@ $late_threshold = "09:15:00";
                         $cellClass = "status-cell";
                     } elseif ($att && $att['status'] === 'Present') {
                         $presentCount++;
-                        $time = $att['start_ts'] ? date('H:i', strtotime($att['start_ts'])) : "09:00";
+                        $resolved_start = $firstInTimes[$uid][$d] ?? $att['start_ts'];
+                        $time = $resolved_start ? date('H:i', strtotime($resolved_start)) : "09:00";
                         $cellText = $time;
-                        if ($att['start_ts'] && date('H:i:s', strtotime($att['start_ts'])) > $late_threshold) {
+                        if ($resolved_start && date('H:i:s', strtotime($resolved_start)) > $late_threshold) {
                             $cellClass .= " late-time";
                         }
                     } else {

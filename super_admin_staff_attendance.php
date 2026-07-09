@@ -59,6 +59,16 @@ national_holidays_seed_year($conn, $holidayYear);
 $status_filter = isset($_GET['status']) ? (string)$_GET['status'] : 'All';
 $allow_visible_super_admin_users = rbac_session_effective_role() === 'Director';
 $page_role_label = rbac_session_effective_role() === 'Director' ? 'Director' : 'Super Admin';
+if (!function_exists('super_admin_staff_attendance_role_key')) {
+    function super_admin_staff_attendance_role_key(string $role): string
+    {
+        $key = strtolower(trim($role));
+        if ($key === '') {
+            return '';
+        }
+        return str_replace([' ', '/'], '', $key);
+    }
+}
 $isSunday = date('w', strtotime($date_filter)) === '0';
 $isHoliday = false;
 $holidayLabel = national_holidays_resolve_label($conn, $date_filter);
@@ -98,53 +108,126 @@ $list = [];
 $listDisplay = [];
 $listForHelper = [];
 
-// Match the query pattern used by `it_staff_attendance.php`,
-// but normalize roles in PHP so the helper (`super_admin_fetch_out_in_map`) can map correctly.
-$sql = "SELECT u.id AS user_id, u.role, COALESCE(up.full_name, u.full_name, u.username) AS staff_name,
-    sa.attendance_date, sa.start_ts, sa.end_ts, sa.status, sa.start_type, sa.location, sa.reason, sa.location_name, sa.lat, sa.lng, sa.accuracy, sa.is_verified
+$has_log_table = false;
+$log_tbl = $conn->query("SHOW TABLES LIKE 'staff_attendance_log'");
+if ($log_tbl && $log_tbl->num_rows > 0) {
+    $has_log_table = true;
+}
+
+$log_join = "";
+if ($has_log_table) {
+    $log_join = "LEFT JOIN (
+        SELECT user_id, 
+               MIN(CASE WHEN action IN ('start_in_office', 'start_out_of_office', 'switch_in_office') THEN logged_at END) as first_in,
+               MAX(CASE WHEN action IN ('switch_out_of_office', 'end_of_day') THEN logged_at END) as last_out
+        FROM staff_attendance_log
+        WHERE attendance_date = ?
+        GROUP BY user_id
+    ) sal ON sal.user_id = u.id";
+}
+
+$staff_role_sql = "(SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1)";
+$staff_role_key_sql = "LOWER(REPLACE(REPLACE(TRIM(COALESCE($staff_role_sql, '')), ' ', ''), '/', ''))";
+$user_role_key_sql = "LOWER(REPLACE(REPLACE(TRIM(COALESCE(u.role, '')), ' ', ''), '/', ''))";
+$staff_department_sql = "(SELECT s.department FROM staff s WHERE s.user_id = u.id AND s.department != '' LIMIT 1)";
+$staff_department_key_sql = "LOWER(REPLACE(REPLACE(REPLACE(TRIM(COALESCE($staff_department_sql, '')), ' ', ''), '/', ''), '&', 'and'))";
+$attendance_role_keys_sql = "'specialist', 'specialists', 'specialistuser', 'specialistusers', 'itsupport', 'itsupportuser', 'itsupportusers', 'it', 'admin', 'administrator', 'administrators', 'adminuser', 'adminusers', 'staff', 'adminfrontdesk', 'frontdesk', 'frontdeskadmin', 'departmenthead', 'hod', 'centrehead', 'centerhead', 'superadmin'";
+$non_staff_role_keys_sql = "'intern', 'interns', 'athlete', 'athletes', 'visitor', 'visitors', 'coach', 'coaches'";
+$admin_department_keys_sql = "'', 'general', 'administration', 'admin', 'management', 'frontdesk', 'frontdeskadmin'";
+$effective_role_sql = "CASE
+        WHEN $staff_role_key_sql IN ($attendance_role_keys_sql) THEN $staff_role_sql
+        WHEN $user_role_key_sql IN ($attendance_role_keys_sql) THEN u.role
+        WHEN $staff_role_key_sql != '' AND $staff_role_key_sql NOT IN ($non_staff_role_keys_sql) THEN
+            CASE
+                WHEN $staff_department_key_sql IN ('it', 'itsupport', 'technicalsupport') THEN 'IT Support'
+                WHEN $staff_department_key_sql NOT IN ($admin_department_keys_sql) THEN 'Specialist'
+                ELSE 'Admin'
+            END
+        ELSE u.role
+    END";
+$effective_role_key_sql = "LOWER(REPLACE(REPLACE(TRIM(COALESCE($effective_role_sql, '')), ' ', ''), '/', ''))";
+$specialist_role_keys_sql = "'specialist', 'specialists', 'specialistuser', 'specialistusers', 'departmenthead', 'hod', 'centrehead', 'centerhead', 'frontdesk'";
+
+$sql = "SELECT u.id AS user_id,
+    $effective_role_sql AS role,
+    u.role AS login_role,
+    $staff_role_sql AS profile_role,
+    COALESCE((SELECT s.full_name FROM staff s WHERE s.user_id = u.id AND s.full_name != '' LIMIT 1), up.full_name, u.full_name, u.username) AS staff_name,
+    COALESCE(sa.attendance_date, spa.attendance_date) AS attendance_date,
+    COALESCE(
+        " . ($has_log_table ? "sal.first_in," : "") . "
+        CASE
+            WHEN $effective_role_key_sql IN ($specialist_role_keys_sql) AND spa.user_id IS NOT NULL THEN spa.start_ts
+            ELSE sa.start_ts
+        END
+    ) AS start_ts,
+    COALESCE(
+        " . ($has_log_table ? "sal.last_out," : "") . "
+        CASE
+            WHEN $effective_role_key_sql IN ($specialist_role_keys_sql) AND spa.user_id IS NOT NULL THEN spa.end_ts
+            ELSE sa.end_ts
+        END
+    ) AS end_ts,
+    CASE
+        WHEN $effective_role_key_sql IN ($specialist_role_keys_sql) AND spa.user_id IS NOT NULL THEN IF(spa.start_type = 'leave', 'On Leave', 'Present')
+        ELSE sa.status
+    END AS status,
+    CASE
+        WHEN $effective_role_key_sql IN ($specialist_role_keys_sql) AND spa.user_id IS NOT NULL THEN spa.start_type
+        ELSE sa.start_type
+    END AS start_type,
+    sa.location, sa.reason, sa.location_name, sa.lat, sa.lng, sa.accuracy, sa.is_verified
         FROM users u
         LEFT JOIN user_profiles up ON up.user_id = u.id
         LEFT JOIN staff_attendance sa ON sa.user_id = u.id AND sa.attendance_date = ?
-        WHERE TRIM(u.role) IN ('Admin', 'Frontdesk', 'Specialist', 'Department Head', 'IT Support', 'IT')
-        ORDER BY FIELD(TRIM(u.role), 'Admin', 'IT Support', 'Specialist', 'Frontdesk', 'Department Head', 'IT'), staff_name";
-
+        LEFT JOIN specialist_attendance spa ON spa.user_id = u.id AND spa.attendance_date = ?
+        $log_join
+        WHERE $effective_role_key_sql IN ($attendance_role_keys_sql)
+        ORDER BY FIELD($effective_role_key_sql, 'itsupport', 'itsupportuser', 'itsupportusers', 'it', 'admin', 'administrator', 'administrators', 'adminuser', 'adminusers', 'staff', 'adminfrontdesk', 'frontdeskadmin', 'superadmin', 'departmenthead', 'hod', 'centrehead', 'centerhead', 'frontdesk', 'specialist', 'specialists', 'specialistuser', 'specialistusers'), COALESCE(NULLIF(TRIM((SELECT s.full_name FROM staff s WHERE s.user_id = u.id AND s.full_name != '' LIMIT 1)), ''), NULLIF(TRIM(up.full_name), ''), NULLIF(TRIM(u.full_name), ''), u.username)";
 $stmt = $conn->prepare($sql);
 if ($stmt) {
-    $stmt->bind_param('s', $date_filter);
+    if ($has_log_table) {
+        $stmt->bind_param('sss', $date_filter, $date_filter, $date_filter);
+    } else {
+        $stmt->bind_param('ss', $date_filter, $date_filter);
+    }
     $stmt->execute();
     $res = $stmt->get_result();
     
     while ($row = $res->fetch_assoc()) {
-        $roleVisible = (string)($row['role'] ?? '');
+        $roleVisible = trim((string)($row['role'] ?? ''));
+        $roleKey = super_admin_staff_attendance_role_key($roleVisible);
 
         // Canonical category used for inclusion checks + helper mapping.
-        $roleCanonical = $roleVisible;
-        if ($roleVisible === 'Super Admin') {
+        if ($roleKey === 'superadmin') {
             if (!$allow_visible_super_admin_users) {
                 continue; // Default Super Admin view hides them.
             }
             $roleCanonical = 'Admin';
+        } elseif (in_array($roleKey, ['frontdesk', 'departmenthead', 'hod', 'centrehead', 'centerhead', 'specialist', 'specialists', 'specialistuser', 'specialistusers'], true)) {
+            $roleCanonical = 'Specialist';
+        } elseif (in_array($roleKey, ['adminfrontdesk', 'frontdeskadmin', 'admin', 'administrator', 'administrators', 'adminuser', 'adminusers', 'staff'], true)) {
+            $roleCanonical = 'Admin';
+        } elseif (in_array($roleKey, ['it', 'itsupport', 'itsupportuser', 'itsupportusers'], true)) {
+            $roleCanonical = 'IT Support';
         } else {
-            // Normalize variants to what the helper expects.
-            if ($roleVisible === 'Frontdesk' || $roleVisible === 'Department Head') {
-                $roleCanonical = 'Specialist';
-            } elseif ($roleVisible === 'IT') {
-                $roleCanonical = 'IT Support';
-            }
+            continue;
         }
 
         if (!in_array($roleCanonical, ['Admin', 'Specialist', 'IT Support'], true)) {
             continue;
         }
-        // Keep visible role label as-is (including "Super Admin" when allowed).
         $row['role'] = $roleVisible;
-
         $row['attendance_date'] = $date_filter;
         $row['is_afternoon_shift'] = in_array((int)$row['user_id'], $afternoon_shift_user_ids, true);
         $rawStatus = $row['status'] === null ? 'Absent' : (string)$row['status'];
         
-        if (($isHoliday || $nationalHoliday) && $rawStatus === 'Absent') $rawStatus = $holidayLabel !== '' ? $holidayLabel : 'Holiday';
-        if (!$isHoliday && $isSunday && $rawStatus === 'Absent') $rawStatus = 'Sunday';
+        if (($isHoliday || $nationalHoliday) && $rawStatus === 'Absent') {
+            $rawStatus = $holidayLabel !== '' ? $holidayLabel : 'Holiday';
+        }
+        if (!$isHoliday && $isSunday && $rawStatus === 'Absent') {
+            $rawStatus = 'Sunday';
+        }
         
         $row['status'] = $rawStatus;
 
@@ -160,7 +243,6 @@ if ($stmt) {
             $row['end_ts'] = null;
         }
 
-        // For the visible table we keep the role labels as in `users.role` (same as IT staff attendance page).
         $listDisplay[] = $row;
 
         // Helper needs canonical role categories only.
@@ -173,11 +255,28 @@ if ($stmt) {
     $stmt->close();
 }
 
-// Sort the list by Role (Admin -> Specialist -> IT Support)
-usort($list, function($a, $b) {
+// Sort the listDisplay by Role (Admin -> Specialist -> IT Support)
+usort($listDisplay, function($a, $b) {
     $order = ['Admin' => 1, 'Specialist' => 2, 'IT Support' => 3];
-    $weightA = $order[$a['role']] ?? 4;
-    $weightB = $order[$b['role']] ?? 4;
+    $normalizeForSort = static function ($role) {
+        $key = super_admin_staff_attendance_role_key((string)$role);
+        if (in_array($key, ['frontdesk', 'departmenthead', 'hod', 'centrehead', 'centerhead', 'specialist', 'specialists', 'specialistuser', 'specialistusers'], true)) {
+            return 'Specialist';
+        }
+        if (in_array($key, ['it', 'itsupport', 'itsupportuser', 'itsupportusers'], true)) {
+            return 'IT Support';
+        }
+        if (in_array($key, ['admin', 'administrator', 'administrators', 'adminuser', 'adminusers', 'staff', 'adminfrontdesk', 'frontdeskadmin', 'superadmin'], true)) {
+            return 'Admin';
+        }
+        return (string)$role;
+    };
+
+    $roleA = $normalizeForSort($a['role'] ?? '');
+    $roleB = $normalizeForSort($b['role'] ?? '');
+
+    $weightA = $order[$roleA] ?? 4;
+    $weightB = $order[$roleB] ?? 4;
     if ($weightA === $weightB) {
         return strcmp($a['staff_name'], $b['staff_name']);
     }
