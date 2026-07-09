@@ -111,6 +111,12 @@ $reports_href = 'specialist_reports.php';
             <span class="text-lg">🧾</span> Reports
         </a>
 
+        <?php if ($is_hod): ?>
+        <a href="hod_analytics.php" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'analytics' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
+            <span class="text-lg">📈</span> Analytics
+        </a>
+        <?php endif; ?>
+
         <a href="projects.php" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'projects' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
             <span class="text-lg">🧪</span> Projects
         </a>
