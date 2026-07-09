@@ -387,8 +387,6 @@ $conn->close();
                                 <th class="p-5 text-center">Authorization</th>
                                 <th class="p-5 text-center">Status</th>
                                 <th class="p-5 text-center">Log Intervals</th>
-                                <th class="p-5 text-center">Attendance Access</th>
-                                <th class="p-5 text-right">Reference</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100">
@@ -449,41 +447,6 @@ $conn->close();
                                         <span class="text-slate-200">|</span>
                                         <span class="text-slate-400">OUT</span> <?php echo $row['end_ts'] ? date('H:i', strtotime($row['end_ts'])) : '--:--'; ?>
                                     </div>
-                                </td>
-                                <td class="p-5 text-center">
-                                    <?php
-                                    $is_specialist = ($row['role'] === 'Specialist');
-                                    if ($is_specialist):
-                                        $uid = (int)$row['user_id'];
-                                        $access_status = attendance_get_specialist_status($conn, $uid, $date_filter);
-                                        
-                                        if ($access_status === 'Approved') {
-                                            $access_badge_class = 'bg-emerald-50 text-emerald-600 border-emerald-100';
-                                        } elseif ($access_status === 'Blocked') {
-                                            $access_badge_class = 'bg-red-50 text-red-600 border-red-100';
-                                        } else {
-                                            $access_badge_class = 'bg-amber-50 text-amber-600 border-amber-100';
-                                        }
-                                        ?>
-                                        <div class="flex items-center justify-center gap-2">
-                                            <span class="px-2.5 py-1 <?php echo $access_badge_class; ?> rounded-lg text-[9px] font-black uppercase tracking-widest border">
-                                                <?php echo $access_status; ?>
-                                            </span>
-                                            <?php if ($access_status === 'Blocked' && rbac_session_effective_role() === 'IT Support'): ?>
-                                                <button type="button"
-                                                        class="js-grant-access-btn px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all"
-                                                        data-user-id="<?php echo $uid; ?>"
-                                                        data-date="<?php echo htmlspecialchars($date_filter); ?>">
-                                                    Grant Access
-                                                </button>
-                                            <?php endif; ?>
-                                        </div>
-                                    <?php else: ?>
-                                        <span class="text-slate-300 text-xs">—</span>
-                                    <?php endif; ?>
-                                </td>
-                                <td class="p-5 text-right">
-                                    <span class="text-[10px] text-slate-300 font-mono">STAFF_REQ_00<?php echo (int)$row['user_id']; ?></span>
                                 </td>
                             </tr>
                             <?php endforeach; ?>
