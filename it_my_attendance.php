@@ -132,7 +132,7 @@ $can_mark_start = ($today_record === null && $window_open && !$approved_leave_to
 
 $start_type_labels = ['in_office' => 'In Office', 'out_of_office' => 'Out of Office', 'leave' => 'Leave', 'unscheduled_leave' => 'Unscheduled Leave'];
 
-$lunch_ooo_miss_blocked = $today_record ? (int)($today_record['lunch_ooo_miss_blocked'] ?? 0) : 0;
+$lunch_ooo_miss_blocked = 0; // IT users are exempted from being marked absent
 $lunch_ooo_deadline = $today_record ? ($today_record['lunch_ooo_deadline'] ?? null) : null;
 $lunch_timer_active = false;
 if ($today_record && ($today_record['start_type'] ?? '') === 'out_of_office' && !$lunch_ooo_miss_blocked && !empty($lunch_ooo_deadline)) {

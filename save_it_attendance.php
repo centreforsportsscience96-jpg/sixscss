@@ -239,6 +239,7 @@ if ($action === 'switch_in_office') {
     $chkRes = $chk->get_result();
     $blocked = ($chkRes && ($r = $chkRes->fetch_assoc())) ? (int)($r['lunch_ooo_miss_blocked'] ?? 0) : 0;
     $chk->close();
+    $blocked = 0; // IT support users are never blocked from returning from lunch
     if ($blocked === 1) {
         $conn->close();
         sendJson(['ok' => false, 'message' => 'You are considered as Absent for the rest of the day.']);

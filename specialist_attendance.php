@@ -112,7 +112,7 @@ if ($conn->connect_error) {
         }
         $leave_stmt->close();
     }
-    $conn->close();
+    // $conn->close(); // Kept open for sidebar queries
 }
 if (empty($attendance_config)) {
     $attendance_config = [

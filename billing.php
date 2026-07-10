@@ -26,6 +26,30 @@ $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) { die("Database Connection Failed."); }
 ensure_billing_schema($conn);
 
+// Auto-repair Biomechanics completed appointments dynamically
+$bm_tbl = $conn->query("SHOW TABLES LIKE 'biomech_cases'");
+if ($bm_tbl && $bm_tbl->num_rows > 0) {
+    $biomech_dept_id = 0;
+    $dept_res = $conn->query("SELECT id FROM departments WHERE LOWER(name) LIKE '%biomech%' LIMIT 1");
+    if ($dept_res && $dept_row = $dept_res->fetch_assoc()) {
+        $biomech_dept_id = (int)$dept_row['id'];
+    }
+    if ($biomech_dept_id > 0) {
+        $to_repair = $conn->query("SELECT athlete_id, specialist_id FROM biomech_cases WHERE status = 'Completed'");
+        if ($to_repair) {
+            while ($rep_row = $to_repair->fetch_assoc()) {
+                $ath_id = (int)$rep_row['athlete_id'];
+                $spec_id = (int)$rep_row['specialist_id'];
+                $appt_check = $conn->query("SELECT id FROM appointments WHERE registration_id = $ath_id AND staff_id = $spec_id AND department_id = $biomech_dept_id AND LOWER(status) != 'completed' ORDER BY id DESC LIMIT 1");
+                if ($appt_check && $appt_row = $appt_check->fetch_assoc()) {
+                    $appt_id = (int)$appt_row['id'];
+                    $conn->query("UPDATE appointments SET status = 'Completed', updated_at = NOW() WHERE id = $appt_id");
+                }
+            }
+        }
+    }
+}
+
 $view_month = isset($_GET['m']) ? (int)$_GET['m'] : (int)date('m');
 $view_year = isset($_GET['y']) ? (int)$_GET['y'] : (int)date('Y');
 
@@ -134,7 +158,7 @@ foreach ($completed_bills_all as $b) {
 }
 $completed_bills = array_values($completed_bills);
 
-// Pending bills: unpaid registrations OR people with unbilled appointments
+// Complete a Bill: list of all registered people (each person once)
 $pending_bills = [];
 $has_session_allocations = false;
 $has_billing_category_col = false;
@@ -145,25 +169,6 @@ if ($sa_tbl && $sa_tbl->num_rows > 0) $has_session_allocations = true;
 $bc_col = $conn->query("SHOW COLUMNS FROM registrations LIKE 'billing_category'");
 if ($bc_col && $bc_col->num_rows > 0) $has_billing_category_col = true;
 
-// 1. Fetch any unbilled sessions from appointments (pay-as-you-go) to include in the list
-$pending_unbilled_reg_ids = [];
-$has_patient_packages = $conn->query("SHOW TABLES LIKE 'patient_packages'")->num_rows > 0;
-
-$pending_unbilled_check_sql = "
-    SELECT DISTINCT a.registration_id
-    FROM appointments a
-    INNER JOIN registrations r ON r.id = a.registration_id
-    WHERE LOWER(TRIM(COALESCE(a.status, ''))) = 'completed'
-      AND LOWER(TRIM(COALESCE(a.billing_status, 'unbilled'))) = 'unbilled'
-      AND LOWER(TRIM(COALESCE(r.category, ''))) != 'coach'
-";
-$pq_check = $conn->query($pending_unbilled_check_sql);
-if ($pq_check) {
-    while ($row = $pq_check->fetch_assoc()) $pending_unbilled_reg_ids[] = (int)$row['registration_id'];
-}
-$in_list = !empty($pending_unbilled_reg_ids) ? implode(',', $pending_unbilled_reg_ids) : '0';
-
-// 2. Build the main Pending Bills list
 $comp_pending_sql = "
     SELECT
         r.id,
@@ -180,28 +185,28 @@ $comp_pending_sql = "
     FROM registrations r
     WHERE (r.project_id IS NULL OR r.project_id = 0)
       AND LOWER(TRIM(COALESCE(r.category, ''))) != 'coach'
-      AND NOT (LOWER(TRIM(COALESCE(r.category, ''))) = 'intern' AND UPPER(TRIM(COALESCE(r.amount_paid, ''))) = 'N/A')
-      AND (
-            (
-                r.amount_paid IS NULL
-                OR TRIM(COALESCE(r.amount_paid, '')) = ''
-                OR TRIM(COALESCE(r.amount_paid, '')) = '0'
-                OR TRIM(COALESCE(r.amount_paid, '')) = '0.00'
-                OR UPPER(TRIM(COALESCE(r.amount_paid, ''))) = 'N/A'
-            )
-            OR r.id IN ($in_list)
-            " . ($has_session_allocations ? "OR r.id IN (SELECT registration_id FROM session_allocations WHERE LOWER(TRIM(COALESCE(status, ''))) IN ('completed', 'complete', 'done'))" : "") . "
-          )
     ORDER BY latest_activity_ts DESC, r.reg_date DESC
 ";
 
 $q_pending = $conn->query($comp_pending_sql);
 if ($q_pending) {
-    while ($row = $q_pending->fetch_assoc()) $pending_bills[] = $row;
+    while ($row = $q_pending->fetch_assoc()) {
+        $pending_bills[] = $row;
+    }
 }
 
-// 3. (Optional) Individual session details for pay-as-you-go could be fetched here if needed for a granular list,
-// but for the main Pending Bills table, the unified query above is sufficient.
+// Sort the final pending_bills by latest_activity_ts DESC, reg_date DESC
+usort($pending_bills, function($a, $b) {
+    $ta = $a['latest_activity_ts'] ?? '0000-00-00 00:00:00';
+    $tb = $b['latest_activity_ts'] ?? '0000-00-00 00:00:00';
+    if ($ta === $tb) {
+        $da = $a['reg_date'] ?? '0000-00-00 00:00:00';
+        $db = $b['reg_date'] ?? '0000-00-00 00:00:00';
+        return strcmp($db, $da);
+    }
+    return strcmp($tb, $ta);
+});
+
 $pending_unbilled_sessions = []; // Kept as empty to avoid undefined variable errors elsewhere if any.
 
 // Front Desk deep link: billing.php?pay=REG_ID — server confirms pending so modal can open without relying on DOM queries
@@ -521,7 +526,7 @@ function fmtMoney($n) {
             <!-- Pending Bills -->
             <div id="pending-bills-section" class="order-1 mt-8 bg-white/90 backdrop-blur-2xl border border-white/50 p-6 rounded-2xl" data-auto-pay-reg-id="<?php echo $auto_open_pay_id ? (int) $auto_open_pay_id : ''; ?>" data-auto-pay-name="<?php echo htmlspecialchars($auto_open_pay_name, ENT_QUOTES, 'UTF-8'); ?>">
                 <div class="flex flex-wrap items-center justify-between gap-3 border-b border-white/50 pb-2 mb-3">
-                    <h2 class="text-lg font-bold text-[#0a192f]">Pending Bills</h2>
+                    <h2 class="text-lg font-bold text-[#0a192f]">Complete a Bill</h2>
                     <div class="flex flex-wrap items-center gap-3">
                         <label class="flex items-center gap-2 text-sm text-slate-500">
                             <span>Search:</span>
@@ -553,9 +558,9 @@ function fmtMoney($n) {
                         <tbody>
                             <?php
                             if (count($pending_bills) === 0) {
-                                echo "<tr id=\"pendingEmpty\" data-bill-category=\"\"><td colspan='5' class='py-6 text-center text-slate-500'>No pending bills.</td></tr>";
+                                echo "<tr id=\"pendingEmpty\" data-bill-category=\"\"><td colspan='5' class='py-6 text-center text-slate-500'>No registered people.</td></tr>";
                             } else {
-                                echo "<tr id=\"pendingNoMatch\" class=\"hidden\" data-bill-category=\"\"><td colspan='5' class='py-6 text-center text-slate-500'>No pending bills for this filter.</td></tr>";
+                                echo "<tr id=\"pendingNoMatch\" class=\"hidden\" data-bill-category=\"\"><td colspan='5' class='py-6 text-center text-slate-500'>No match for this filter.</td></tr>";
                                 foreach ($pending_bills as $b) {
                                     $cat = strtolower(trim($b['category'] ?? ''));
                                     $filter_cat = ($cat === 'special_athlete') ? 'athlete' : $cat;
@@ -567,7 +572,7 @@ function fmtMoney($n) {
                                     $is_vip = (strtoupper(trim((string)($b['billing_category'] ?? ''))) === 'VIP') || is_vip_from_counselling($conn, $rid);
                                     $vip_badge = $is_vip ? " <span class='inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-300' title='VIP'>👑 VIP</span>" : '';
                                     echo "<tr class='bill-row pending-row border-b border-white/50 hover:bg-slate-50' data-bill-category=\"" . htmlspecialchars($filter_cat) . "\" data-reg-id=\"" . $rid . "\" data-name=\"" . $pname . "\" data-phone=\"" . $pphone . "\">";
-                                    echo "<td class='py-3 pr-4 font-medium text-[#0a192f]'>" . $pname . $vip_badge . "</td>";
+                                    echo "<td class='py-3 pr-4 font-medium text-[#0a192f]'><button type='button' class='billing-name-btn text-blue-600 hover:underline font-semibold focus:outline-none' data-reg-id='" . $rid . "' data-name=\"" . htmlspecialchars($b['full_name'] ?? '', ENT_QUOTES) . "\" data-category=\"" . htmlspecialchars($cat, ENT_QUOTES) . "\">" . $pname . "</button>" . $vip_badge . "</td>";
                                     echo "<td class='py-3 pr-4 text-[#0a192f]'>" . htmlspecialchars($cat_display) . "</td>";
                                     echo "<td class='py-3 pr-4 text-slate-500'>" . $pphone . "</td>";
                                     echo "<td class='py-3 pr-4 text-slate-500'>" . $date . "</td>";
@@ -1115,7 +1120,7 @@ function fmtMoney($n) {
             });
         }
 
-        document.querySelectorAll('.billing-pay-btn').forEach(function(btn) {
+        document.querySelectorAll('.billing-pay-btn, .billing-name-btn').forEach(function(btn) {
             btn.addEventListener('click', function() {
                 var rid = this.getAttribute('data-reg-id');
                 var rname = this.getAttribute('data-name');
@@ -1147,7 +1152,7 @@ function fmtMoney($n) {
                 }, 100);
                 return;
             }
-            alert('This person is not in Pending Bills (payment may already be completed).');
+            alert('This person is not in the Complete a Bill list.');
         }
         if (document.readyState === 'loading') {
             document.addEventListener('DOMContentLoaded', openPayFromQuery);

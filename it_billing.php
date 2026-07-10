@@ -12,6 +12,30 @@ if (!$allowed) {
 $conn = billing_db_connect();
 ensure_billing_schema($conn);
 
+// Auto-repair Biomechanics completed appointments dynamically
+$bm_tbl = $conn->query("SHOW TABLES LIKE 'biomech_cases'");
+if ($bm_tbl && $bm_tbl->num_rows > 0) {
+    $biomech_dept_id = 0;
+    $dept_res = $conn->query("SELECT id FROM departments WHERE LOWER(name) LIKE '%biomech%' LIMIT 1");
+    if ($dept_res && $dept_row = $dept_res->fetch_assoc()) {
+        $biomech_dept_id = (int)$dept_row['id'];
+    }
+    if ($biomech_dept_id > 0) {
+        $to_repair = $conn->query("SELECT athlete_id, specialist_id FROM biomech_cases WHERE status = 'Completed'");
+        if ($to_repair) {
+            while ($rep_row = $to_repair->fetch_assoc()) {
+                $ath_id = (int)$rep_row['athlete_id'];
+                $spec_id = (int)$rep_row['specialist_id'];
+                $appt_check = $conn->query("SELECT id FROM appointments WHERE registration_id = $ath_id AND staff_id = $spec_id AND department_id = $biomech_dept_id AND LOWER(status) != 'completed' ORDER BY id DESC LIMIT 1");
+                if ($appt_check && $appt_row = $appt_check->fetch_assoc()) {
+                    $appt_id = (int)$appt_row['id'];
+                    $conn->query("UPDATE appointments SET status = 'Completed', updated_at = NOW() WHERE id = $appt_id");
+                }
+            }
+        }
+    }
+}
+
 $view_month = isset($_GET['m']) ? (int)$_GET['m'] : (int)date('m');
 $view_year = isset($_GET['y']) ? (int)$_GET['y'] : (int)date('Y');
 
@@ -531,8 +555,64 @@ $q_completed = $conn->query("SELECT r.id, r.full_name, r.category, p.amount_paid
 if ($q_completed) while ($row = $q_completed->fetch_assoc()) $completed_bills[] = $row;
 
 $pending_bills = [];
-$q_pending = $conn->query("SELECT id, full_name, category, phone, reg_date FROM registrations WHERE (project_id IS NULL OR project_id = 0) AND (amount_paid IS NULL OR TRIM(COALESCE(amount_paid,'')) = '') ORDER BY reg_date DESC");
-if ($q_pending) while ($row = $q_pending->fetch_assoc()) $pending_bills[] = $row;
+$has_session_allocations_it = false;
+$has_billing_category_col_it = false;
+
+$sa_tbl_it = $conn->query("SHOW TABLES LIKE 'session_allocations'");
+if ($sa_tbl_it && $sa_tbl_it->num_rows > 0) $has_session_allocations_it = true;
+
+$bc_col_it = $conn->query("SHOW COLUMNS FROM registrations LIKE 'billing_category'");
+if ($bc_col_it && $bc_col_it->num_rows > 0) $has_billing_category_col_it = true;
+
+$pending_unbilled_reg_ids_it = [];
+$has_patient_packages_it = $conn->query("SHOW TABLES LIKE 'patient_packages'")->num_rows > 0;
+
+// Complete a Bill: list of all registered people (each person once)
+$has_session_allocations_it = false;
+$has_billing_category_col_it = false;
+
+$sa_tbl_it = $conn->query("SHOW TABLES LIKE 'session_allocations'");
+if ($sa_tbl_it && $sa_tbl_it->num_rows > 0) $has_session_allocations_it = true;
+
+$bc_col_it = $conn->query("SHOW COLUMNS FROM registrations LIKE 'billing_category'");
+if ($bc_col_it && $bc_col_it->num_rows > 0) $has_billing_category_col_it = true;
+
+$comp_pending_sql_it = "
+    SELECT
+        r.id,
+        r.full_name,
+        r.category,
+        " . ($has_billing_category_col_it ? "COALESCE(r.billing_category, '') AS billing_category," : "'' AS billing_category,") . "
+        r.phone,
+        r.reg_date,
+        GREATEST(
+            r.reg_date,
+            COALESCE((SELECT MAX(TIMESTAMP(sa.scheduled_date, COALESCE(sa.scheduled_time, '00:00:00'))) FROM session_allocations sa WHERE sa.registration_id = r.id AND LOWER(TRIM(COALESCE(sa.status, ''))) IN ('completed', 'complete', 'done')), '0000-00-00 00:00:00'),
+            COALESCE((SELECT MAX(start_time) FROM appointments a WHERE a.registration_id = r.id AND LOWER(TRIM(COALESCE(a.status, ''))) = 'completed'), '0000-00-00 00:00:00')
+        ) AS latest_activity_ts
+    FROM registrations r
+    WHERE (r.project_id IS NULL OR r.project_id = 0)
+      AND LOWER(TRIM(COALESCE(r.category, ''))) != 'coach'
+    ORDER BY latest_activity_ts DESC, r.reg_date DESC
+";
+
+$q_pending_it = $conn->query($comp_pending_sql_it);
+if ($q_pending_it) {
+    while ($row = $q_pending_it->fetch_assoc()) {
+        $pending_bills[] = $row;
+    }
+}
+
+usort($pending_bills, function($a, $b) {
+    $ta = $a['latest_activity_ts'] ?? '0000-00-00 00:00:00';
+    $tb = $b['latest_activity_ts'] ?? '0000-00-00 00:00:00';
+    if ($ta === $tb) {
+        $da = $a['reg_date'] ?? '0000-00-00 00:00:00';
+        $db = $b['reg_date'] ?? '0000-00-00 00:00:00';
+        return strcmp($db, $da);
+    }
+    return strcmp($tb, $ta);
+});
 
 // Fetch distinct referred_by values from registrations for suggestions
 $referred_by_values = [];
@@ -1188,7 +1268,7 @@ $conn->close();
 
             <!-- Management Pending Bills Section -->
             <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
-                <h2 class="text-lg font-bold mb-4">Pending Bills Tracker</h2>
+                <h2 class="text-lg font-bold mb-4">Complete a Bill Tracker</h2>
                 <div class="overflow-x-auto overflow-y-auto max-h-[400px] border border-slate-100 rounded-lg custom-scrollbar">
                     <table class="w-full text-left text-sm">
                         <thead>
@@ -1202,7 +1282,7 @@ $conn->close();
                         <tbody>
                             <?php foreach ($pending_bills as $pb): ?>
                             <tr class="border-b border-slate-50">
-                                <td class="py-3 px-4 font-medium"><?php echo htmlspecialchars($pb['full_name']); ?></td>
+                                <td class="py-3 px-4 font-medium"><a href="billing.php?pay=<?php echo $pb['id']; ?>" class="text-blue-600 hover:underline font-semibold"><?php echo htmlspecialchars($pb['full_name']); ?></a></td>
                                 <td class="py-3 px-4 capitalize"><?php echo htmlspecialchars($pb['category']); ?></td>
                                 <td class="py-3 px-4 text-slate-500"><?php echo date('M j, Y', strtotime($pb['reg_date'])); ?></td>
                                 <td class="py-3 px-4 text-right">

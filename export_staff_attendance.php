@@ -90,6 +90,51 @@ $attSql = "SELECT sa.user_id, sa.attendance_date, sa.start_ts, sa.status
            INNER JOIN users u ON u.id = sa.user_id
            WHERE sa.attendance_date BETWEEN ? AND ?
              AND u.role IN ('Specialist', 'Admin', 'IT Support')";
+
+$firstInTimes = [];
+$specLogTbl = $conn->query("SHOW TABLES LIKE 'specialist_attendance_log'");
+if ($specLogTbl && $specLogTbl->num_rows > 0) {
+    $specLogQuery = "SELECT user_id, attendance_date, MIN(logged_at) AS first_in 
+                     FROM specialist_attendance_log 
+                     WHERE attendance_date BETWEEN ? AND ?
+                       AND action IN ('start_in_office', 'start_out_of_office', 'switch_in_office')
+                     GROUP BY user_id, attendance_date";
+    $stLog = $conn->prepare($specLogQuery);
+    if ($stLog) {
+        $stLog->bind_param("ss", $startDate, $endDate);
+        $stLog->execute();
+        $resLog = $stLog->get_result();
+        while ($row = $resLog->fetch_assoc()) {
+            $uid = (int)$row['user_id'];
+            $d = $row['attendance_date'];
+            $firstInTimes[$uid][$d] = $row['first_in'];
+        }
+        $stLog->close();
+    }
+}
+$staffLogTbl = $conn->query("SHOW TABLES LIKE 'staff_attendance_log'");
+if ($staffLogTbl && $staffLogTbl->num_rows > 0) {
+    $staffLogQuery = "SELECT user_id, attendance_date, MIN(logged_at) AS first_in 
+                     FROM staff_attendance_log 
+                     WHERE attendance_date BETWEEN ? AND ?
+                       AND action IN ('start_in_office', 'start_out_of_office', 'switch_in_office')
+                     GROUP BY user_id, attendance_date";
+    $stLog = $conn->prepare($staffLogQuery);
+    if ($stLog) {
+        $stLog->bind_param("ss", $startDate, $endDate);
+        $stLog->execute();
+        $resLog = $stLog->get_result();
+        while ($row = $resLog->fetch_assoc()) {
+            $uid = (int)$row['user_id'];
+            $d = $row['attendance_date'];
+            if (!isset($firstInTimes[$uid][$d]) || $row['first_in'] < $firstInTimes[$uid][$d]) {
+                $firstInTimes[$uid][$d] = $row['first_in'];
+            }
+        }
+        $stLog->close();
+    }
+}
+
 $stmt = $conn->prepare($attSql);
 if ($stmt) {
     $stmt->bind_param("ss", $startDate, $endDate);
@@ -99,7 +144,8 @@ if ($stmt) {
         $uid = (int)$row['user_id'];
         $d = (string)$row['attendance_date'];
         $status = trim((string)($row['status'] ?? 'Absent'));
-        $startTime = !empty($row['start_ts']) ? date('g:i A', strtotime((string)$row['start_ts'])) : '';
+        $resolved_start = $firstInTimes[$uid][$d] ?? $row['start_ts'];
+        $startTime = !empty($resolved_start) ? date('g:i A', strtotime((string)$resolved_start)) : '';
         $cellValue = $status;
         if ($startTime !== '') {
             $cellValue .= ' (' . $startTime . ')';
