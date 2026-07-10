@@ -26,6 +26,30 @@ $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) { die("Database Connection Failed."); }
 ensure_billing_schema($conn);
 
+// Auto-repair Biomechanics completed appointments dynamically
+$bm_tbl = $conn->query("SHOW TABLES LIKE 'biomech_cases'");
+if ($bm_tbl && $bm_tbl->num_rows > 0) {
+    $biomech_dept_id = 0;
+    $dept_res = $conn->query("SELECT id FROM departments WHERE LOWER(name) LIKE '%biomech%' LIMIT 1");
+    if ($dept_res && $dept_row = $dept_res->fetch_assoc()) {
+        $biomech_dept_id = (int)$dept_row['id'];
+    }
+    if ($biomech_dept_id > 0) {
+        $to_repair = $conn->query("SELECT athlete_id, specialist_id FROM biomech_cases WHERE status = 'Completed'");
+        if ($to_repair) {
+            while ($rep_row = $to_repair->fetch_assoc()) {
+                $ath_id = (int)$rep_row['athlete_id'];
+                $spec_id = (int)$rep_row['specialist_id'];
+                $appt_check = $conn->query("SELECT id FROM appointments WHERE registration_id = $ath_id AND staff_id = $spec_id AND department_id = $biomech_dept_id AND LOWER(status) != 'completed' ORDER BY id DESC LIMIT 1");
+                if ($appt_check && $appt_row = $appt_check->fetch_assoc()) {
+                    $appt_id = (int)$appt_row['id'];
+                    $conn->query("UPDATE appointments SET status = 'Completed', updated_at = NOW() WHERE id = $appt_id");
+                }
+            }
+        }
+    }
+}
+
 $view_month = isset($_GET['m']) ? (int)$_GET['m'] : (int)date('m');
 $view_year = isset($_GET['y']) ? (int)$_GET['y'] : (int)date('Y');
 
@@ -196,12 +220,141 @@ $comp_pending_sql = "
 ";
 
 $q_pending = $conn->query($comp_pending_sql);
+$pending_bills_raw = [];
 if ($q_pending) {
-    while ($row = $q_pending->fetch_assoc()) $pending_bills[] = $row;
+    while ($row = $q_pending->fetch_assoc()) {
+        $pending_bills_raw[] = $row;
+    }
 }
 
-// 3. (Optional) Individual session details for pay-as-you-go could be fetched here if needed for a granular list,
-// but for the main Pending Bills table, the unified query above is sufficient.
+// Fetch departments map
+$departments_map = [];
+$dept_res = $conn->query("SELECT id, name FROM departments");
+if ($dept_res) {
+    while ($dept_row = $dept_res->fetch_assoc()) {
+        $departments_map[(int)$dept_row['id']] = $dept_row['name'];
+    }
+}
+
+// Fetch completed unbilled appointments grouped by registration_id
+$unbilled_appointments = [];
+$app_res = $conn->query("
+    SELECT a.id, a.registration_id, a.start_time, a.service_type, a.department_id
+    FROM appointments a
+    INNER JOIN registrations r ON r.id = a.registration_id
+    WHERE LOWER(TRIM(COALESCE(a.status, ''))) = 'completed'
+      AND LOWER(TRIM(COALESCE(a.billing_status, 'unbilled'))) = 'unbilled'
+      AND LOWER(TRIM(COALESCE(r.category, ''))) != 'coach'
+    ORDER BY a.start_time DESC
+");
+if ($app_res) {
+    while ($app_row = $app_res->fetch_assoc()) {
+        $unbilled_appointments[(int)$app_row['registration_id']][] = $app_row;
+    }
+}
+
+// Fetch completed session allocations grouped by registration_id
+$unbilled_allocations = [];
+if ($has_session_allocations) {
+    $sa_res = $conn->query("
+        SELECT sa.id, sa.registration_id, sa.scheduled_date, sa.scheduled_time, sa.session_type, sa.department_id
+        FROM session_allocations sa
+        INNER JOIN registrations r ON r.id = sa.registration_id
+        WHERE LOWER(TRIM(COALESCE(sa.status, ''))) IN ('completed', 'complete', 'done')
+          AND LOWER(TRIM(COALESCE(r.category, ''))) != 'coach'
+        ORDER BY sa.scheduled_date DESC
+    ");
+    if ($sa_res) {
+        while ($sa_row = $sa_res->fetch_assoc()) {
+            $unbilled_allocations[(int)$sa_row['registration_id']][] = $sa_row;
+        }
+    }
+}
+
+// Merge and deduplicate sessions by date and department_id per registration
+$merged_sessions = [];
+foreach ($unbilled_appointments as $rid => $appts) {
+    foreach ($appts as $appt) {
+        $date = date('Y-m-d', strtotime($appt['start_time']));
+        $dept_id = (int)$appt['department_id'];
+        $key = $rid . '_' . $date . '_' . $dept_id;
+        
+        $merged_sessions[$rid][$key] = [
+            'time' => $appt['start_time'],
+            'display_type' => $appt['service_type'],
+            'department_id' => $dept_id,
+            'source' => 'appointment',
+            'id' => $appt['id']
+        ];
+    }
+}
+
+foreach ($unbilled_allocations as $rid => $allocs) {
+    foreach ($allocs as $sa) {
+        $date = $sa['scheduled_date'];
+        $dept_id = (int)$sa['department_id'];
+        $key = $rid . '_' . $date . '_' . $dept_id;
+        
+        if (!isset($merged_sessions[$rid][$key])) {
+            $s_time = $sa['scheduled_time'] ?: '00:00:00';
+            $sa_ts = $sa['scheduled_date'] . ' ' . $s_time;
+            
+            $merged_sessions[$rid][$key] = [
+                'time' => $sa_ts,
+                'display_type' => $sa['session_type'],
+                'department_id' => $dept_id,
+                'source' => 'allocation',
+                'id' => $sa['id']
+            ];
+        }
+    }
+}
+
+foreach ($pending_bills_raw as $r) {
+    $rid = (int)$r['id'];
+    
+    // Check if the registration fee itself is unpaid
+    $is_registration_fee_unpaid = (
+        $r['amount_paid'] === null
+        || trim((string)$r['amount_paid']) === ''
+        || trim((string)$r['amount_paid']) === '0'
+        || trim((string)$r['amount_paid']) === '0.00'
+        || strtoupper(trim((string)$r['amount_paid'])) === 'N/A'
+    );
+    
+    // If registration fee is unpaid, add a row for the registration itself
+    if ($is_registration_fee_unpaid) {
+        $pending_bills[] = $r;
+    }
+    
+    // Add a row for EACH unique completed unbilled session they booked
+    if (isset($merged_sessions[$rid])) {
+        foreach ($merged_sessions[$rid] as $session) {
+            $session_row = $r;
+            $session_row['reg_date'] = $session['time'];
+            $session_row['latest_activity_ts'] = $session['time'];
+            
+            $dept_name = $departments_map[(int)$session['department_id']] ?? '';
+            $display_type = $session['display_type'] ?: $dept_name ?: 'Session';
+            $session_row['full_name'] = $r['full_name'] . " (" . $display_type . ")";
+            
+            $pending_bills[] = $session_row;
+        }
+    }
+}
+
+// Sort the final pending_bills by latest_activity_ts DESC, reg_date DESC
+usort($pending_bills, function($a, $b) {
+    $ta = $a['latest_activity_ts'] ?? '0000-00-00 00:00:00';
+    $tb = $b['latest_activity_ts'] ?? '0000-00-00 00:00:00';
+    if ($ta === $tb) {
+        $da = $a['reg_date'] ?? '0000-00-00 00:00:00';
+        $db = $b['reg_date'] ?? '0000-00-00 00:00:00';
+        return strcmp($db, $da);
+    }
+    return strcmp($tb, $ta);
+});
+
 $pending_unbilled_sessions = []; // Kept as empty to avoid undefined variable errors elsewhere if any.
 
 // Front Desk deep link: billing.php?pay=REG_ID — server confirms pending so modal can open without relying on DOM queries
