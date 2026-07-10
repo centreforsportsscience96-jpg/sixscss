@@ -64,6 +64,20 @@ function count_scheduled_working_days(string $from, string $to, array $holidays)
     return $cnt;
 }
 
+// Count Sundays in range
+function count_sundays(string $from, string $to): int
+{
+    $cnt = 0;
+    $d = $from;
+    while ($d <= $to) {
+        if (date('w', strtotime($d)) === '0') {
+            $cnt++;
+        }
+        $d = date('Y-m-d', strtotime($d . ' +1 day'));
+    }
+    return $cnt;
+}
+
 $totalCalendarDays = count_calendar_days($month_start, $calc_end);
 $scheduledWorkingDays = count_scheduled_working_days($month_start, $calc_end, $holidays);
 
@@ -219,6 +233,10 @@ foreach ($staff as &$s) {
     if ($netSalary < 0) {
         $netSalary = 0.00;
     }
+
+    // Add Sundays to present days count
+    $sundaysInMonth = count_sundays($month_start, $calc_end);
+    $presentDays += $sundaysInMonth;
 
     $s['present_days'] = $presentDays;
     $s['paid_leave_days'] = $paidLeaveDays;
