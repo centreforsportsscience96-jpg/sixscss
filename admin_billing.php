@@ -18,6 +18,72 @@ session_write_close();
 $conn = billing_db_connect();
 ensure_billing_schema($conn);
 
+$preselected_athlete_id = isset($_GET['athlete_id']) ? (int)$_GET['athlete_id'] : 0;
+
+$departments_map = [];
+$dept_res = $conn->query("SELECT id, name FROM departments");
+if ($dept_res) {
+    while ($dept_row = $dept_res->fetch_assoc()) {
+        $departments_map[(int)$dept_row['id']] = $dept_row['name'];
+    }
+}
+
+$billing_history = [];
+if ($preselected_athlete_id > 0) {
+    // 1. Fetch completed appointments to assign sequence numbers (Session #1, Session #2, etc.)
+    $appt_seq_res = $conn->query("
+        SELECT a.id, a.start_time, a.service_type, a.department_id, a.invoice_id
+        FROM appointments a
+        WHERE a.registration_id = $preselected_athlete_id
+          AND LOWER(TRIM(COALESCE(a.status, ''))) = 'completed'
+        ORDER BY a.start_time ASC, a.id ASC
+    ");
+    $session_no_map = [];
+    $seq = 1;
+    if ($appt_seq_res) {
+        while ($row = $appt_seq_res->fetch_assoc()) {
+            $appt_id = (int)$row['id'];
+            $dept_name = $departments_map[(int)$row['department_id']] ?? $row['service_type'] ?: 'Session';
+            $session_no_map[$appt_id] = [
+                'session_no' => $seq++,
+                'dept_name' => $dept_name,
+                'invoice_id' => $row['invoice_id']
+            ];
+        }
+    }
+
+    // 2. Fetch completed bills history
+    $pay_res = $conn->query("
+        SELECT p.id, p.amount_paid, p.payment_mode, p.payment_date, p.invoice_id
+        FROM payment_history p
+        WHERE p.registration_id = $preselected_athlete_id
+        ORDER BY p.payment_date DESC, p.id DESC
+    ");
+    if ($pay_res) {
+        while ($pay_row = $pay_res->fetch_assoc()) {
+            $invoice_id_str = trim((string)$pay_row['invoice_id']);
+            $sessions_for_bill = [];
+            
+            if ($invoice_id_str !== '') {
+                $inv_q = $conn->query("SELECT id FROM invoices WHERE invoice_id = '" . $conn->real_escape_string($invoice_id_str) . "' LIMIT 1");
+                if ($inv_q && $inv_row = $inv_q->fetch_assoc()) {
+                    $invoice_pk = (int)$inv_row['id'];
+                    foreach ($session_no_map as $appt_id => $sinfo) {
+                        if ((int)$sinfo['invoice_id'] === $invoice_pk) {
+                            $sessions_for_bill[] = [
+                                'session_no' => $sinfo['session_no'],
+                                'dept_name' => $sinfo['dept_name']
+                            ];
+                        }
+                    }
+                }
+            }
+            $pay_row['sessions'] = $sessions_for_bill;
+            $billing_history[] = $pay_row;
+        }
+    }
+}
+
 $athletes = [];
 $q = $conn->query("SELECT id, full_name, category, reg_date FROM registrations ORDER BY reg_date DESC LIMIT 1000");
 while ($q && ($r = $q->fetch_assoc())) $athletes[] = $r;
@@ -130,7 +196,6 @@ while ($pq && ($row = $pq->fetch_assoc())) {
     $pending_unbilled_sessions[] = $row;
 }
 
-$preselected_athlete_id = isset($_GET['athlete_id']) ? (int)$_GET['athlete_id'] : 0;
 $is_embed = isset($_GET['embed']) && (string)$_GET['embed'] === '1';
 $conn->close();
 ?>
@@ -470,6 +535,57 @@ $conn->close();
                 </div>
             </form>
         </div>
+
+        <!-- Billing History Section -->
+        <?php if ($preselected_athlete_id > 0): ?>
+        <div class="mt-8 bg-white border border-slate-200 rounded-2xl shadow p-6">
+            <h2 class="text-lg font-bold mb-4 text-[#0a192f]">Billing History</h2>
+            <?php if (empty($billing_history)): ?>
+                <p class="text-slate-500 text-sm italic">No previously completed bills found for this person.</p>
+            <?php else: ?>
+                <div class="overflow-x-auto border border-slate-200 rounded-lg">
+                    <table class="w-full text-left border-collapse text-sm">
+                        <thead>
+                            <tr class="bg-slate-50 text-slate-500 font-semibold border-b border-slate-200">
+                                <th class="p-3">Payment Date</th>
+                                <th class="p-3">Invoice Code</th>
+                                <th class="p-3">Amount</th>
+                                <th class="p-3">Payment Mode</th>
+                                <th class="p-3">Associated Sessions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach ($billing_history as $bill): ?>
+                                <tr class="border-b border-slate-100 hover:bg-slate-50 transition-colors">
+                                    <td class="p-3 text-[#0a192f]"><?php echo date('M j, Y H:i', strtotime($bill['payment_date'])); ?></td>
+                                    <td class="p-3 font-semibold text-blue-600">
+                                        <?php echo $bill['invoice_id'] ? htmlspecialchars($bill['invoice_id']) : '<span class="text-slate-500 font-normal">Registration Fee</span>'; ?>
+                                    </td>
+                                    <td class="p-3 font-bold text-emerald-600">Rs. <?php echo number_format((float)$bill['amount_paid'], 2); ?></td>
+                                    <td class="p-3 text-slate-600"><?php echo htmlspecialchars($bill['payment_mode']); ?></td>
+                                    <td class="p-3">
+                                        <?php if (!empty($bill['sessions'])): ?>
+                                            <div class="flex flex-wrap gap-1.5">
+                                                <?php foreach ($bill['sessions'] as $session): ?>
+                                                    <span class="inline-flex items-center px-2 py-1 rounded bg-blue-50 text-blue-700 text-xs font-medium border border-blue-100">
+                                                        Session #<?php echo $session['session_no']; ?> (<?php echo htmlspecialchars($session['dept_name']); ?>)
+                                                    </span>
+                                                <?php endforeach; ?>
+                                            </div>
+                                        <?php else: ?>
+                                            <span class="text-slate-400 text-xs italic">
+                                                <?php echo $bill['invoice_id'] ? 'Package / Other items' : '—'; ?>
+                                            </span>
+                                        <?php endif; ?>
+                                    </td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            <?php endif; ?>
+        </div>
+        <?php endif; ?>
 
     </div>
 

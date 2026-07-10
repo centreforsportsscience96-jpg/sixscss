@@ -567,19 +567,15 @@ if ($bc_col_it && $bc_col_it->num_rows > 0) $has_billing_category_col_it = true;
 $pending_unbilled_reg_ids_it = [];
 $has_patient_packages_it = $conn->query("SHOW TABLES LIKE 'patient_packages'")->num_rows > 0;
 
-$pending_unbilled_check_sql_it = "
-    SELECT DISTINCT a.registration_id
-    FROM appointments a
-    INNER JOIN registrations r ON r.id = a.registration_id
-    WHERE LOWER(TRIM(COALESCE(a.status, ''))) = 'completed'
-      AND LOWER(TRIM(COALESCE(a.billing_status, 'unbilled'))) = 'unbilled'
-      AND LOWER(TRIM(COALESCE(r.category, ''))) != 'coach'
-";
-$pq_check_it = $conn->query($pending_unbilled_check_sql_it);
-if ($pq_check_it) {
-    while ($row = $pq_check_it->fetch_assoc()) $pending_unbilled_reg_ids_it[] = (int)$row['registration_id'];
-}
-$in_list_it = !empty($pending_unbilled_reg_ids_it) ? implode(',', $pending_unbilled_reg_ids_it) : '0';
+// Complete a Bill: list of all registered people (each person once)
+$has_session_allocations_it = false;
+$has_billing_category_col_it = false;
+
+$sa_tbl_it = $conn->query("SHOW TABLES LIKE 'session_allocations'");
+if ($sa_tbl_it && $sa_tbl_it->num_rows > 0) $has_session_allocations_it = true;
+
+$bc_col_it = $conn->query("SHOW COLUMNS FROM registrations LIKE 'billing_category'");
+if ($bc_col_it && $bc_col_it->num_rows > 0) $has_billing_category_col_it = true;
 
 $comp_pending_sql_it = "
     SELECT
@@ -597,136 +593,13 @@ $comp_pending_sql_it = "
     FROM registrations r
     WHERE (r.project_id IS NULL OR r.project_id = 0)
       AND LOWER(TRIM(COALESCE(r.category, ''))) != 'coach'
-      AND NOT (LOWER(TRIM(COALESCE(r.category, ''))) = 'intern' AND UPPER(TRIM(COALESCE(r.amount_paid, ''))) = 'N/A')
-      AND (
-            (
-                r.amount_paid IS NULL
-                OR TRIM(COALESCE(r.amount_paid, '')) = ''
-                OR TRIM(COALESCE(r.amount_paid, '')) = '0'
-                OR TRIM(COALESCE(r.amount_paid, '')) = '0.00'
-                OR UPPER(TRIM(COALESCE(r.amount_paid, ''))) = 'N/A'
-            )
-            OR r.id IN ($in_list_it)
-            " . ($has_session_allocations_it ? "OR r.id IN (SELECT registration_id FROM session_allocations WHERE LOWER(TRIM(COALESCE(status, ''))) IN ('completed', 'complete', 'done'))" : "") . "
-          )
     ORDER BY latest_activity_ts DESC, r.reg_date DESC
 ";
 
 $q_pending_it = $conn->query($comp_pending_sql_it);
-$pending_bills_raw_it = [];
 if ($q_pending_it) {
     while ($row = $q_pending_it->fetch_assoc()) {
-        $pending_bills_raw_it[] = $row;
-    }
-}
-
-$departments_map_it = [];
-$dept_res_it = $conn->query("SELECT id, name FROM departments");
-if ($dept_res_it) {
-    while ($dept_row = $dept_res_it->fetch_assoc()) {
-        $departments_map_it[(int)$dept_row['id']] = $dept_row['name'];
-    }
-}
-
-$unbilled_appointments_it = [];
-$app_res_it = $conn->query("
-    SELECT a.id, a.registration_id, a.start_time, a.service_type, a.department_id
-    FROM appointments a
-    INNER JOIN registrations r ON r.id = a.registration_id
-    WHERE LOWER(TRIM(COALESCE(a.status, ''))) = 'completed'
-      AND LOWER(TRIM(COALESCE(a.billing_status, 'unbilled'))) = 'unbilled'
-      AND LOWER(TRIM(COALESCE(r.category, ''))) != 'coach'
-    ORDER BY a.start_time DESC
-");
-if ($app_res_it) {
-    while ($app_row = $app_res_it->fetch_assoc()) {
-        $unbilled_appointments_it[(int)$app_row['registration_id']][] = $app_row;
-    }
-}
-
-$unbilled_allocations_it = [];
-if ($has_session_allocations_it) {
-    $sa_res_it = $conn->query("
-        SELECT sa.id, sa.registration_id, sa.scheduled_date, sa.scheduled_time, sa.session_type, sa.department_id
-        FROM session_allocations sa
-        INNER JOIN registrations r ON r.id = sa.registration_id
-        WHERE LOWER(TRIM(COALESCE(sa.status, ''))) IN ('completed', 'complete', 'done')
-          AND LOWER(TRIM(COALESCE(r.category, ''))) != 'coach'
-        ORDER BY sa.scheduled_date DESC
-    ");
-    if ($sa_res_it) {
-        while ($sa_row = $sa_res_it->fetch_assoc()) {
-            $unbilled_allocations_it[(int)$sa_row['registration_id']][] = $sa_row;
-        }
-    }
-}
-
-// Merge and deduplicate sessions by date and department_id per registration
-$merged_sessions_it = [];
-foreach ($unbilled_appointments_it as $rid => $appts) {
-    foreach ($appts as $appt) {
-        $date = date('Y-m-d', strtotime($appt['start_time']));
-        $dept_id = (int)$appt['department_id'];
-        $key = $rid . '_' . $date . '_' . $dept_id;
-        
-        $merged_sessions_it[$rid][$key] = [
-            'time' => $appt['start_time'],
-            'display_type' => $appt['service_type'],
-            'department_id' => $dept_id,
-            'source' => 'appointment',
-            'id' => $appt['id']
-        ];
-    }
-}
-
-foreach ($unbilled_allocations_it as $rid => $allocs) {
-    foreach ($allocs as $sa) {
-        $date = $sa['scheduled_date'];
-        $dept_id = (int)$sa['department_id'];
-        $key = $rid . '_' . $date . '_' . $dept_id;
-        
-        if (!isset($merged_sessions_it[$rid][$key])) {
-            $s_time = $sa['scheduled_time'] ?: '00:00:00';
-            $sa_ts = $sa['scheduled_date'] . ' ' . $s_time;
-            
-            $merged_sessions_it[$rid][$key] = [
-                'time' => $sa_ts,
-                'display_type' => $sa['session_type'],
-                'department_id' => $dept_id,
-                'source' => 'allocation',
-                'id' => $sa['id']
-            ];
-        }
-    }
-}
-
-foreach ($pending_bills_raw_it as $r) {
-    $rid = (int)$r['id'];
-    
-    $is_registration_fee_unpaid = (
-        $r['amount_paid'] === null
-        || trim((string)$r['amount_paid']) === ''
-        || trim((string)$r['amount_paid']) === '0'
-        || trim((string)$r['amount_paid']) === '0.00'
-        || strtoupper(trim((string)$r['amount_paid'])) === 'N/A'
-    );
-    
-    if ($is_registration_fee_unpaid) {
-        $pending_bills[] = $r;
-    }
-    
-    if (isset($merged_sessions_it[$rid])) {
-        foreach ($merged_sessions_it[$rid] as $session) {
-            $session_row = $r;
-            $session_row['reg_date'] = $session['time'];
-            $session_row['latest_activity_ts'] = $session['time'];
-            
-            $dept_name = $departments_map_it[(int)$session['department_id']] ?? '';
-            $display_type = $session['display_type'] ?: $dept_name ?: 'Session';
-            $session_row['full_name'] = $r['full_name'] . " (" . $display_type . ")";
-            
-            $pending_bills[] = $session_row;
-        }
+        $pending_bills[] = $row;
     }
 }
 
@@ -1395,7 +1268,7 @@ $conn->close();
 
             <!-- Management Pending Bills Section -->
             <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
-                <h2 class="text-lg font-bold mb-4">Pending Bills Tracker</h2>
+                <h2 class="text-lg font-bold mb-4">Complete a Bill Tracker</h2>
                 <div class="overflow-x-auto overflow-y-auto max-h-[400px] border border-slate-100 rounded-lg custom-scrollbar">
                     <table class="w-full text-left text-sm">
                         <thead>
@@ -1409,7 +1282,7 @@ $conn->close();
                         <tbody>
                             <?php foreach ($pending_bills as $pb): ?>
                             <tr class="border-b border-slate-50">
-                                <td class="py-3 px-4 font-medium"><?php echo htmlspecialchars($pb['full_name']); ?></td>
+                                <td class="py-3 px-4 font-medium"><a href="billing.php?pay=<?php echo $pb['id']; ?>" class="text-blue-600 hover:underline font-semibold"><?php echo htmlspecialchars($pb['full_name']); ?></a></td>
                                 <td class="py-3 px-4 capitalize"><?php echo htmlspecialchars($pb['category']); ?></td>
                                 <td class="py-3 px-4 text-slate-500"><?php echo date('M j, Y', strtotime($pb['reg_date'])); ?></td>
                                 <td class="py-3 px-4 text-right">
