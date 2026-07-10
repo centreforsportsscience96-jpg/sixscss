@@ -24,16 +24,17 @@ if ($action === 'get_department_revenue') {
             COALESCE(d.id, 0) AS department_id,
             COALESCE(d.name, 'Unassigned Department') AS department_name,
             COALESCE(s.staff_id, 0) AS staff_id,
-            COALESCE(s.full_name, 'Unassigned Specialist') AS specialist_name,
+            COALESCE(NULLIF(TRIM(up.full_name), ''), s.full_name, 'Unassigned Specialist') AS specialist_name,
             SUM(" . revenue_paid_amount_expression() . ") AS revenue_amount
         FROM registrations r
         LEFT JOIN departments d ON d.id = COALESCE(r.allotted_department_id, r.referred_to_department_id)
         LEFT JOIN staff s ON s.staff_id = r.allotted_staff_id
+        LEFT JOIN user_profiles up ON up.user_id = s.user_id
         WHERE " . revenue_paid_where_clause();
     if ($start !== '' && $end !== '') {
         $sql .= " AND " . revenue_payment_date_expression($conn) . " BETWEEN ? AND ?";
     }
-    $sql .= " GROUP BY d.id, d.name, s.staff_id, s.full_name ORDER BY department_name ASC, revenue_amount DESC";
+    $sql .= " GROUP BY d.id, d.name, s.staff_id, s.full_name, up.full_name ORDER BY department_name ASC, revenue_amount DESC";
     
     $stmt = $conn->prepare($sql);
     if ($start !== '' && $end !== '') {
