@@ -1282,9 +1282,9 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
 
 
 
-    <?php $is_project_module_page = (($_GET['page'] ?? '') === 'projects');
+    <?php
 
-    $nav_active = $is_project_module_page ? 'projects' : 'dashboard';
+    $nav_active = 'dashboard';
 
     include __DIR__ . '/includes/admin_sidebar.php'; ?>
 
@@ -1400,11 +1400,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8">
 
-            <?php if ($is_project_module_page): ?>
 
-                <?php include __DIR__ . '/project_module/project_router.php'; ?>
-
-            <?php else: ?>
 
 
 
@@ -2862,7 +2858,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
 
 
 
-            <?php endif; ?>
+
 
         </div>
 

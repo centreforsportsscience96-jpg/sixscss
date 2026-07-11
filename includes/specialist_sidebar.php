@@ -31,7 +31,6 @@ $is_super_user_specialist = false;
 $current_hod_department_id = (int)($hod_department_id ?? 0);
 $current_role = $_SESSION['role'] ?? 'Specialist';
 $workspace_href = ($current_role === 'Centre Head') ? 'centre_head_dashboard.php' : 'specialist_dashboard.php';
-$project_module_href = $workspace_href . '?page=projects';
 $scheduler_href = 'specialist_scheduler.php';
 $reports_href = 'specialist_reports.php';
 ?>
@@ -96,15 +95,12 @@ $reports_href = 'specialist_reports.php';
         </a>
         <?php endif; ?>
         
-        <a href="<?php echo htmlspecialchars($workspace_href); ?>" class="flex items-center gap-3 px-4 py-3 <?php echo ($nav_active === 'dashboard' && (($_GET['page'] ?? '') !== 'projects')) ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
+        <a href="<?php echo htmlspecialchars($workspace_href); ?>" class="flex items-center gap-3 px-4 py-3 <?php echo ($nav_active === 'dashboard') ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
             <span class="text-lg">🏠</span>
             <span class="flex-1">Workspace</span>
             <span id="badge-sidebar-workspace" class="glass-badge hidden">🔴 0</span>
         </a>
         
-        <a href="<?php echo htmlspecialchars($project_module_href); ?>" class="flex items-center gap-3 px-4 py-3 <?php echo (($_GET['page'] ?? '') === 'projects') ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
-            <span class="text-lg">PJ</span> Project Module
-        </a>
         <a href="my_profile.php" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'profile' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
             <span class="text-lg">👤</span> My Profile
         </a>

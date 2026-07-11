@@ -6,7 +6,6 @@
 $nav_active = $nav_active ?? 'calendar';
 $centre_head_page = (string)($_GET['page'] ?? '');
 $centre_head_dashboard_href = 'centre_head_dashboard.php';
-$centre_head_project_href = $centre_head_dashboard_href . '?page=projects';
 $is_super_user_centre_head = false;
 
 $pending_leaves_count = 0;
@@ -50,17 +49,10 @@ try {
         <p class="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] px-4 mb-2">Main Menu</p>
 
         <a href="<?php echo htmlspecialchars($centre_head_dashboard_href); ?>" class="flex items-center gap-3 px-4 py-3 rounded-xl transition-all text-sm
-                  <?php echo ($nav_active === 'dashboard' && $centre_head_page !== 'projects')
+                  <?php echo ($nav_active === 'dashboard')
                       ? 'bg-blue-100 text-blue-600 font-bold'
                       : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?>">
             <span class="text-lg">🏛️</span> Dashboard
-        </a>
-
-        <a href="<?php echo htmlspecialchars($centre_head_project_href); ?>" class="flex items-center gap-3 px-4 py-3 rounded-xl transition-all text-sm
-                  <?php echo $centre_head_page === 'projects'
-                      ? 'bg-blue-100 text-blue-600 font-bold'
-                      : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?>">
-            <span class="text-lg">ðŸ§©</span> Project Module
         </a>
 
         <a href="centre_head_attendance.php" class="flex items-center gap-3 px-4 py-3 rounded-xl transition-all text-sm

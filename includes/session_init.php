@@ -91,7 +91,7 @@ if (session_status() === PHP_SESSION_ACTIVE) {
                         echo json_encode([
                             'ok' => false,
                             'blocked' => true,
-                            'message' => 'Attendance Access Restricted. Please contact IT Support at it.support@sixscss.com.'
+                            'message' => 'Attendance Access Restricted. Please contact IT Support.'
                         ]);
                         exit;
                     }
@@ -124,7 +124,7 @@ if (session_status() === PHP_SESSION_ACTIVE) {
 
                             <div class="p-4 bg-slate-50 border border-slate-100 rounded-2xl text-left text-xs space-y-2 text-slate-600">
                                 <p class="font-bold text-slate-700">Your attendance has been locked.</p>
-                                <p>Please contact the IT Support team at <a href="mailto:it.support@sixscss.com" class="text-blue-600 hover:underline font-semibold">it.support@sixscss.com</a> to request attendance access.</p>
+                                <p>Please contact the IT Support team to request attendance access.</p>
                             </div>
 
                             <div class="flex items-center justify-center gap-2 pt-2 text-xs font-black uppercase tracking-widest text-red-600 bg-red-50/50 py-2.5 rounded-xl border border-red-100/50">
