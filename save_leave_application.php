@@ -239,13 +239,6 @@ if ($is_sick_subtype) {
         sendJson(['ok' => false, 'message' => 'Sick Leave for today can be applied before 9:00 AM only.']);
     }
 }
-$is_casual_subtype = ($leave_type === 'SL' && $sl_sub_type === 'CL');
-if ($is_casual_subtype) {
-    $now = new DateTime('now');
-    if ($start_date === $today && (int)$now->format('H') >= 9) {
-        sendJson(['ok' => false, 'message' => 'Casual Leave for today can be applied before 9:00 AM only.']);
-    }
-}
 if ($is_sick_subtype && $no_of_days > 2 && (empty($_FILES['medical_certificate']['name']) || ($_FILES['medical_certificate']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE)) {
     sendJson(['ok' => false, 'message' => 'Medical certificate is required for Sick Leave above 2 days.']);
 }

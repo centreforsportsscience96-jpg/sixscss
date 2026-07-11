@@ -8,7 +8,6 @@ $active_role = function_exists('rbac_session_effective_role') ? rbac_session_eff
 $admin_user_id = (int)($_SESSION['user_id'] ?? 0);
 $admin_page = (string)($_GET['page'] ?? '');
 $admin_dashboard_href = 'admin_dashboard.php';
-$admin_project_href = $admin_dashboard_href . '?page=projects';
 
 // Fetch internship_coordinator flag if parent did not set it (always define before use — avoids undefined var / strict errors).
 if (!isset($admin_has_internship_coordinator)) {
@@ -69,9 +68,6 @@ if (!isset($admin_has_internship_coordinator)) {
         </a>
         <a href="admin_staff_attendance_hub.php" class="block px-4 py-3 <?php echo $nav_active === 'staff_attendance' ? 'bg-blue-100 text-[#005af5] font-bold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?> rounded-lg transition text-sm">
             📋 Staff Presence Hub
-        </a>
-        <a href="<?php echo htmlspecialchars($admin_project_href); ?>" class="block px-4 py-3 <?php echo $admin_page === 'projects' ? 'bg-blue-100 text-[#005af5] font-bold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?> rounded-lg transition text-sm">
-            ðŸ§© Project Module
         </a>
         <a href="internal_messages.php" class="block px-4 py-3 <?php echo $nav_active === 'messages' ? 'bg-blue-100 text-[#005af5] font-bold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?> rounded-lg transition text-sm">
             📨 Messages &amp; Notifications
