@@ -1103,13 +1103,19 @@ function billing_compute_payment(mysqli $conn, array $input)
                     'lines' => [['description' => 'VIP Session (No charge)', 'amount' => 0]],
                 ];
             } else {
-                $amount = $regular_total + (($extra_treatment && $extra_total > 0) ? $extra_total : 0);
+                $amount = 0.0;
                 $lines = [];
-                foreach ($treatments as $t)
-                    $lines[] = ['description' => $t['treatment_name'], 'amount' => (float) ($t['effective_amount'] ?? $t['amount'] ?? 0)];
-                if ($extra_treatment) {
-                    foreach ($extras as $e)
-                        $lines[] = ['description' => 'Extra: ' . $e['treatment_name'], 'amount' => (float) ($e['effective_amount'] ?? $e['amount'] ?? 0)];
+                if ($package_details) {
+                    $amount = $package_amount;
+                    $lines[] = ['description' => ($package_label !== '' ? $package_label : 'Selected Package'), 'amount' => $amount];
+                } else {
+                    $amount = $regular_total + (($extra_treatment && $extra_total > 0) ? $extra_total : 0);
+                    foreach ($treatments as $t)
+                        $lines[] = ['description' => $t['treatment_name'], 'amount' => (float) ($t['effective_amount'] ?? $t['amount'] ?? 0)];
+                    if ($extra_treatment) {
+                        foreach ($extras as $e)
+                            $lines[] = ['description' => 'Extra: ' . $e['treatment_name'], 'amount' => (float) ($e['effective_amount'] ?? $e['amount'] ?? 0)];
+                    }
                 }
                 if (!$lines)
                     $lines[] = ['description' => 'VIP Standard Session', 'amount' => $amount];

@@ -955,10 +955,13 @@ $conn->close();
             renderSelectedExtraTreatments();
             extraCheck.checked = false;
             syncExtraSelectorVisibility();
-            // Package payment should always flow through Regular panel with installments option.
-            currentCategory = 'Regular';
-            billingCategoryHidden.value = 'Regular';
-            renderPanels('Regular', 0);
+            // Package payment should flow through Regular panel with installments option,
+            // unless the athlete is a VIP, in which case we preserve their VIP options.
+            if (currentCategory !== 'VIP') {
+                currentCategory = 'Regular';
+            }
+            billingCategoryHidden.value = currentCategory;
+            renderPanels(currentCategory, 0);
 
             // If the package amount is 0, it means it is a custom package.
             // Let's automatically check the manual amount checkbox.
