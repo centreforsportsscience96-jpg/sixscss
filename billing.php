@@ -158,7 +158,7 @@ foreach ($completed_bills_all as $b) {
 }
 $completed_bills = array_values($completed_bills);
 
-// Pending bills: unpaid registrations OR people with unbilled appointments
+// Complete a Bill: list of all registered people (each person once)
 $pending_bills = [];
 $has_session_allocations = false;
 $has_billing_category_col = false;
@@ -169,25 +169,6 @@ if ($sa_tbl && $sa_tbl->num_rows > 0) $has_session_allocations = true;
 $bc_col = $conn->query("SHOW COLUMNS FROM registrations LIKE 'billing_category'");
 if ($bc_col && $bc_col->num_rows > 0) $has_billing_category_col = true;
 
-// 1. Fetch any unbilled sessions from appointments (pay-as-you-go) to include in the list
-$pending_unbilled_reg_ids = [];
-$has_patient_packages = $conn->query("SHOW TABLES LIKE 'patient_packages'")->num_rows > 0;
-
-$pending_unbilled_check_sql = "
-    SELECT DISTINCT a.registration_id
-    FROM appointments a
-    INNER JOIN registrations r ON r.id = a.registration_id
-    WHERE LOWER(TRIM(COALESCE(a.status, ''))) = 'completed'
-      AND LOWER(TRIM(COALESCE(a.billing_status, 'unbilled'))) = 'unbilled'
-      AND LOWER(TRIM(COALESCE(r.category, ''))) != 'coach'
-";
-$pq_check = $conn->query($pending_unbilled_check_sql);
-if ($pq_check) {
-    while ($row = $pq_check->fetch_assoc()) $pending_unbilled_reg_ids[] = (int)$row['registration_id'];
-}
-$in_list = !empty($pending_unbilled_reg_ids) ? implode(',', $pending_unbilled_reg_ids) : '0';
-
-// 2. Build the main Pending Bills list
 $comp_pending_sql = "
     SELECT
         r.id,
@@ -204,142 +185,13 @@ $comp_pending_sql = "
     FROM registrations r
     WHERE (r.project_id IS NULL OR r.project_id = 0)
       AND LOWER(TRIM(COALESCE(r.category, ''))) != 'coach'
-      AND NOT (LOWER(TRIM(COALESCE(r.category, ''))) = 'intern' AND UPPER(TRIM(COALESCE(r.amount_paid, ''))) = 'N/A')
-      AND (
-            (
-                r.amount_paid IS NULL
-                OR TRIM(COALESCE(r.amount_paid, '')) = ''
-                OR TRIM(COALESCE(r.amount_paid, '')) = '0'
-                OR TRIM(COALESCE(r.amount_paid, '')) = '0.00'
-                OR UPPER(TRIM(COALESCE(r.amount_paid, ''))) = 'N/A'
-            )
-            OR r.id IN ($in_list)
-            " . ($has_session_allocations ? "OR r.id IN (SELECT registration_id FROM session_allocations WHERE LOWER(TRIM(COALESCE(status, ''))) IN ('completed', 'complete', 'done'))" : "") . "
-          )
     ORDER BY latest_activity_ts DESC, r.reg_date DESC
 ";
 
 $q_pending = $conn->query($comp_pending_sql);
-$pending_bills_raw = [];
 if ($q_pending) {
     while ($row = $q_pending->fetch_assoc()) {
-        $pending_bills_raw[] = $row;
-    }
-}
-
-// Fetch departments map
-$departments_map = [];
-$dept_res = $conn->query("SELECT id, name FROM departments");
-if ($dept_res) {
-    while ($dept_row = $dept_res->fetch_assoc()) {
-        $departments_map[(int)$dept_row['id']] = $dept_row['name'];
-    }
-}
-
-// Fetch completed unbilled appointments grouped by registration_id
-$unbilled_appointments = [];
-$app_res = $conn->query("
-    SELECT a.id, a.registration_id, a.start_time, a.service_type, a.department_id
-    FROM appointments a
-    INNER JOIN registrations r ON r.id = a.registration_id
-    WHERE LOWER(TRIM(COALESCE(a.status, ''))) = 'completed'
-      AND LOWER(TRIM(COALESCE(a.billing_status, 'unbilled'))) = 'unbilled'
-      AND LOWER(TRIM(COALESCE(r.category, ''))) != 'coach'
-    ORDER BY a.start_time DESC
-");
-if ($app_res) {
-    while ($app_row = $app_res->fetch_assoc()) {
-        $unbilled_appointments[(int)$app_row['registration_id']][] = $app_row;
-    }
-}
-
-// Fetch completed session allocations grouped by registration_id
-$unbilled_allocations = [];
-if ($has_session_allocations) {
-    $sa_res = $conn->query("
-        SELECT sa.id, sa.registration_id, sa.scheduled_date, sa.scheduled_time, sa.session_type, sa.department_id
-        FROM session_allocations sa
-        INNER JOIN registrations r ON r.id = sa.registration_id
-        WHERE LOWER(TRIM(COALESCE(sa.status, ''))) IN ('completed', 'complete', 'done')
-          AND LOWER(TRIM(COALESCE(r.category, ''))) != 'coach'
-        ORDER BY sa.scheduled_date DESC
-    ");
-    if ($sa_res) {
-        while ($sa_row = $sa_res->fetch_assoc()) {
-            $unbilled_allocations[(int)$sa_row['registration_id']][] = $sa_row;
-        }
-    }
-}
-
-// Merge and deduplicate sessions by date and department_id per registration
-$merged_sessions = [];
-foreach ($unbilled_appointments as $rid => $appts) {
-    foreach ($appts as $appt) {
-        $date = date('Y-m-d', strtotime($appt['start_time']));
-        $dept_id = (int)$appt['department_id'];
-        $key = $rid . '_' . $date . '_' . $dept_id;
-        
-        $merged_sessions[$rid][$key] = [
-            'time' => $appt['start_time'],
-            'display_type' => $appt['service_type'],
-            'department_id' => $dept_id,
-            'source' => 'appointment',
-            'id' => $appt['id']
-        ];
-    }
-}
-
-foreach ($unbilled_allocations as $rid => $allocs) {
-    foreach ($allocs as $sa) {
-        $date = $sa['scheduled_date'];
-        $dept_id = (int)$sa['department_id'];
-        $key = $rid . '_' . $date . '_' . $dept_id;
-        
-        if (!isset($merged_sessions[$rid][$key])) {
-            $s_time = $sa['scheduled_time'] ?: '00:00:00';
-            $sa_ts = $sa['scheduled_date'] . ' ' . $s_time;
-            
-            $merged_sessions[$rid][$key] = [
-                'time' => $sa_ts,
-                'display_type' => $sa['session_type'],
-                'department_id' => $dept_id,
-                'source' => 'allocation',
-                'id' => $sa['id']
-            ];
-        }
-    }
-}
-
-foreach ($pending_bills_raw as $r) {
-    $rid = (int)$r['id'];
-    
-    // Check if the registration fee itself is unpaid
-    $is_registration_fee_unpaid = (
-        $r['amount_paid'] === null
-        || trim((string)$r['amount_paid']) === ''
-        || trim((string)$r['amount_paid']) === '0'
-        || trim((string)$r['amount_paid']) === '0.00'
-        || strtoupper(trim((string)$r['amount_paid'])) === 'N/A'
-    );
-    
-    // If registration fee is unpaid, add a row for the registration itself
-    if ($is_registration_fee_unpaid) {
-        $pending_bills[] = $r;
-    }
-    
-    // Add a row for EACH unique completed unbilled session they booked
-    if (isset($merged_sessions[$rid])) {
-        foreach ($merged_sessions[$rid] as $session) {
-            $session_row = $r;
-            $session_row['reg_date'] = $session['time'];
-            $session_row['latest_activity_ts'] = $session['time'];
-            
-            $dept_name = $departments_map[(int)$session['department_id']] ?? '';
-            $display_type = $session['display_type'] ?: $dept_name ?: 'Session';
-            $session_row['full_name'] = $r['full_name'] . " (" . $display_type . ")";
-            
-            $pending_bills[] = $session_row;
-        }
+        $pending_bills[] = $row;
     }
 }
 
@@ -674,7 +526,7 @@ function fmtMoney($n) {
             <!-- Pending Bills -->
             <div id="pending-bills-section" class="order-1 mt-8 bg-white/90 backdrop-blur-2xl border border-white/50 p-6 rounded-2xl" data-auto-pay-reg-id="<?php echo $auto_open_pay_id ? (int) $auto_open_pay_id : ''; ?>" data-auto-pay-name="<?php echo htmlspecialchars($auto_open_pay_name, ENT_QUOTES, 'UTF-8'); ?>">
                 <div class="flex flex-wrap items-center justify-between gap-3 border-b border-white/50 pb-2 mb-3">
-                    <h2 class="text-lg font-bold text-[#0a192f]">Pending Bills</h2>
+                    <h2 class="text-lg font-bold text-[#0a192f]">Complete a Bill</h2>
                     <div class="flex flex-wrap items-center gap-3">
                         <label class="flex items-center gap-2 text-sm text-slate-500">
                             <span>Search:</span>
@@ -706,9 +558,9 @@ function fmtMoney($n) {
                         <tbody>
                             <?php
                             if (count($pending_bills) === 0) {
-                                echo "<tr id=\"pendingEmpty\" data-bill-category=\"\"><td colspan='5' class='py-6 text-center text-slate-500'>No pending bills.</td></tr>";
+                                echo "<tr id=\"pendingEmpty\" data-bill-category=\"\"><td colspan='5' class='py-6 text-center text-slate-500'>No registered people.</td></tr>";
                             } else {
-                                echo "<tr id=\"pendingNoMatch\" class=\"hidden\" data-bill-category=\"\"><td colspan='5' class='py-6 text-center text-slate-500'>No pending bills for this filter.</td></tr>";
+                                echo "<tr id=\"pendingNoMatch\" class=\"hidden\" data-bill-category=\"\"><td colspan='5' class='py-6 text-center text-slate-500'>No match for this filter.</td></tr>";
                                 foreach ($pending_bills as $b) {
                                     $cat = strtolower(trim($b['category'] ?? ''));
                                     $filter_cat = ($cat === 'special_athlete') ? 'athlete' : $cat;
@@ -720,7 +572,7 @@ function fmtMoney($n) {
                                     $is_vip = (strtoupper(trim((string)($b['billing_category'] ?? ''))) === 'VIP') || is_vip_from_counselling($conn, $rid);
                                     $vip_badge = $is_vip ? " <span class='inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-300' title='VIP'>👑 VIP</span>" : '';
                                     echo "<tr class='bill-row pending-row border-b border-white/50 hover:bg-slate-50' data-bill-category=\"" . htmlspecialchars($filter_cat) . "\" data-reg-id=\"" . $rid . "\" data-name=\"" . $pname . "\" data-phone=\"" . $pphone . "\">";
-                                    echo "<td class='py-3 pr-4 font-medium text-[#0a192f]'>" . $pname . $vip_badge . "</td>";
+                                    echo "<td class='py-3 pr-4 font-medium text-[#0a192f]'><button type='button' class='billing-name-btn text-blue-600 hover:underline font-semibold focus:outline-none' data-reg-id='" . $rid . "' data-name=\"" . htmlspecialchars($b['full_name'] ?? '', ENT_QUOTES) . "\" data-category=\"" . htmlspecialchars($cat, ENT_QUOTES) . "\">" . $pname . "</button>" . $vip_badge . "</td>";
                                     echo "<td class='py-3 pr-4 text-[#0a192f]'>" . htmlspecialchars($cat_display) . "</td>";
                                     echo "<td class='py-3 pr-4 text-slate-500'>" . $pphone . "</td>";
                                     echo "<td class='py-3 pr-4 text-slate-500'>" . $date . "</td>";
@@ -1268,7 +1120,7 @@ function fmtMoney($n) {
             });
         }
 
-        document.querySelectorAll('.billing-pay-btn').forEach(function(btn) {
+        document.querySelectorAll('.billing-pay-btn, .billing-name-btn').forEach(function(btn) {
             btn.addEventListener('click', function() {
                 var rid = this.getAttribute('data-reg-id');
                 var rname = this.getAttribute('data-name');
@@ -1300,7 +1152,7 @@ function fmtMoney($n) {
                 }, 100);
                 return;
             }
-            alert('This person is not in Pending Bills (payment may already be completed).');
+            alert('This person is not in the Complete a Bill list.');
         }
         if (document.readyState === 'loading') {
             document.addEventListener('DOMContentLoaded', openPayFromQuery);
