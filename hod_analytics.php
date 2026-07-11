@@ -188,6 +188,36 @@ $rev_res = $conn->query("
 ");
 $total_revenue = ($rev_res && $row = $rev_res->fetch_assoc()) ? (float)$row['total'] : 0;
 
+// 3b. DYES Patients & Paid Patients (Safe Check)
+$has_billing_category = false;
+$has_amount_paid = false;
+$check_bc = $conn->query("SHOW COLUMNS FROM registrations LIKE 'billing_category'");
+if ($check_bc && $check_bc->num_rows > 0) {
+    $has_billing_category = true;
+}
+$check_ap = $conn->query("SHOW COLUMNS FROM registrations LIKE 'amount_paid'");
+if ($check_ap && $check_ap->num_rows > 0) {
+    $has_amount_paid = true;
+}
+
+$dyes_patients = 0;
+if ($has_billing_category) {
+    $dyes_res = $conn->query("SELECT COUNT(*) as c FROM registrations r $where_reg AND r.billing_category = 'DYES'");
+    $dyes_patients = ($dyes_res && $row = $dyes_res->fetch_assoc()) ? (int)$row['c'] : 0;
+}
+
+$paid_patients = 0;
+if ($has_amount_paid) {
+    $paid_res = $conn->query("
+        SELECT COUNT(*) as c 
+        FROM registrations r 
+        $where_reg 
+        AND NULLIF(NULLIF(TRIM(COALESCE(r.amount_paid,'')),''),'N/A') IS NOT NULL
+        AND CAST(NULLIF(NULLIF(TRIM(COALESCE(r.amount_paid,'')),''),'N/A') AS DECIMAL(12,2)) > 0
+    ");
+    $paid_patients = ($paid_res && $row = $paid_res->fetch_assoc()) ? (int)$row['c'] : 0;
+}
+
 // 4. Revenue Trend (Line Chart)
 $revenue_trend = [];
 $rt_res = $conn->query("
@@ -301,6 +331,8 @@ if ($ds_res) {
         .kpi-gradient-2 { background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%); }
         .kpi-gradient-3 { background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); }
         .kpi-gradient-4 { background: linear-gradient(135deg, #10b981 0%, #059669 100%); }
+        .kpi-gradient-5 { background: linear-gradient(135deg, #f43f5e 0%, #e11d48 100%); }
+        .kpi-gradient-6 { background: linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%); }
     </style>
 </head>
 <body class="flex h-screen overflow-hidden">
@@ -358,7 +390,7 @@ if ($ds_res) {
             <div class="max-w-7xl mx-auto space-y-8">
                 
                 <!-- KPI Cards -->
-                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-6">
                     <div class="mystic-card rounded-3xl p-6 text-white kpi-gradient-1 relative overflow-hidden">
                         <div class="absolute right-0 top-0 opacity-10 transform translate-x-4 -translate-y-4">
                             <i class="fas fa-rupee-sign text-8xl"></i>
@@ -385,15 +417,22 @@ if ($ds_res) {
                         <h3 class="text-4xl font-black tracking-tight"><?php echo number_format($completed_appointments); ?></h3>
                     </div>
 
-                    <div class="mystic-card rounded-3xl p-6 text-white kpi-gradient-3 relative overflow-hidden">
+                    <div class="mystic-card rounded-3xl p-6 text-white kpi-gradient-5 relative overflow-hidden">
                         <div class="absolute right-0 top-0 opacity-10 transform translate-x-4 -translate-y-4">
-                            <i class="fas fa-chart-pie text-8xl"></i>
+                            <i class="fas fa-medal text-8xl"></i>
                         </div>
-                        <p class="text-white/80 text-xs font-bold uppercase tracking-wider mb-2">Avg. Revenue / Appt</p>
-                        <h3 class="text-4xl font-black tracking-tight flex items-baseline gap-2">
-                            <span class="text-xl">₹</span><?php echo $total_appointments > 0 ? number_format($total_revenue / $total_appointments, 2) : '0.00'; ?>
-                        </h3>
+                        <p class="text-white/80 text-xs font-bold uppercase tracking-wider mb-2">DYES Patients</p>
+                        <h3 class="text-4xl font-black tracking-tight"><?php echo number_format($dyes_patients); ?></h3>
                     </div>
+
+                    <div class="mystic-card rounded-3xl p-6 text-white kpi-gradient-6 relative overflow-hidden">
+                        <div class="absolute right-0 top-0 opacity-10 transform translate-x-4 -translate-y-4">
+                            <i class="fas fa-wallet text-8xl"></i>
+                        </div>
+                        <p class="text-white/80 text-xs font-bold uppercase tracking-wider mb-2">Paid Patients</p>
+                        <h3 class="text-4xl font-black tracking-tight"><?php echo number_format($paid_patients); ?></h3>
+                    </div>
+
                 </div>
 
 
