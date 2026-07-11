@@ -784,7 +784,75 @@
                 this.value = filter((e.clipboardData || window.clipboardData).getData('text'));
             });
         }
-        document.addEventListener('DOMContentLoaded', function () {
+        function findLabelForInput(input) {
+            if (!input) return null;
+            if (input.id) {
+                var label = document.querySelector('label[for="' + input.id + '"]');
+                if (label) return label;
+            }
+            var sibling = input.previousElementSibling;
+            while (sibling) {
+                if (sibling.tagName === 'LABEL') return sibling;
+                sibling = sibling.previousElementSibling;
+            }
+            var parent = input.parentElement;
+            if (parent && parent.tagName !== 'FORM') {
+                var parentSibling = parent.previousElementSibling;
+                while (parentSibling) {
+                    if (parentSibling.tagName === 'LABEL') return parentSibling;
+                    parentSibling = parentSibling.previousElementSibling;
+                }
+            }
+            return null;
+        }
+
+        var gRegistrationConfigFields = null;
+
+        document.addEventListener('DOMContentLoaded', async function () {
+            try {
+                var configRes = await fetch('api_get_registration_config.php');
+                var configData = await configRes.json();
+                if (configData && configData.ok && configData.fields) {
+                    gRegistrationConfigFields = configData.fields;
+                    Object.keys(configData.fields).forEach(function (key) {
+                        var config = configData.fields[key];
+                        var input = document.getElementsByName(key)[0] || document.getElementById(key);
+                        if (input) {
+                            var label = findLabelForInput(input);
+                            if (label) {
+                                label.textContent = config.label;
+                            }
+                            if (input.tagName === 'SELECT' && config.type === 'select' && config.options && config.options.length > 0) {
+                                var currVal = input.value;
+                                var firstOpt = input.options[0];
+                                var placeholderText = firstOpt ? firstOpt.textContent : 'Select Option';
+                                var placeholderVal = firstOpt ? firstOpt.value : '';
+
+                                input.innerHTML = '';
+                                var placeholderOption = document.createElement('option');
+                                placeholderOption.value = placeholderVal;
+                                placeholderOption.textContent = placeholderText;
+                                input.appendChild(placeholderOption);
+
+                                config.options.forEach(function (opt) {
+                                    var o = document.createElement('option');
+                                    o.value = opt;
+                                    o.textContent = opt;
+                                    input.appendChild(o);
+                                });
+                                input.value = currVal;
+                            }
+                        }
+                    });
+                }
+            } catch (err) {
+                console.error('Error loading registration form config:', err);
+            }
+
+            if (typeof initSportChoices === 'function') {
+                initSportChoices();
+            }
+
             var params = new URLSearchParams(window.location.search);
             if (params.get('source') === 'frontdesk') {
                 gIsFrontdesk = true;
@@ -2031,6 +2099,12 @@
             if (!sportSelect || !roleSelect) return;
             var sport = (sportSelect.value || '').trim();
             var roles = sport ? (sportToRoles[sport] || []) : [];
+
+            // Fallback to custom options from db config for currentRole if available and roles is empty
+            if (roles.length === 0 && gRegistrationConfigFields && gRegistrationConfigFields.currentRole && gRegistrationConfigFields.currentRole.options && gRegistrationConfigFields.currentRole.options.length > 0) {
+                roles = gRegistrationConfigFields.currentRole.options;
+            }
+
             roleSelect.innerHTML = '';
             var first = document.createElement('option');
             first.value = '';
@@ -2044,7 +2118,9 @@
             });
         }
 
+        var gSportChoicesInitialized = false;
         function initSportChoices() {
+            if (gSportChoicesInitialized) return;
             var el = document.getElementById('sportSelect');
             if (!el || typeof Choices === 'undefined') return;
             new Choices(el, { searchEnabled: true, searchPlaceholderValue: 'Type to search sport...', itemSelectText: '' });
@@ -2053,11 +2129,7 @@
                 toggleOther('sportSelect', 'sportOther');
                 updateCurrentRoleFromSport();
             });
-        }
-        if (document.readyState === 'loading') {
-            document.addEventListener('DOMContentLoaded', initSportChoices);
-        } else {
-            initSportChoices();
+            gSportChoicesInitialized = true;
         }
 
         function toggleUtrField() {
