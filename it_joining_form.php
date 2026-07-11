@@ -25,6 +25,52 @@ $conn->query("CREATE TABLE IF NOT EXISTS coach_form_settings (
   setting_value LONGTEXT NOT NULL,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 )");
+
+// Ensure public registration fields table exists
+$conn->query("CREATE TABLE IF NOT EXISTS public_registration_fields (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  field_key VARCHAR(64) NOT NULL UNIQUE,
+  field_label VARCHAR(255) NOT NULL,
+  field_type VARCHAR(32) NOT NULL DEFAULT 'text',
+  field_options LONGTEXT NULL,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+)");
+
+// Seed if empty
+$fields_count_res = $conn->query("SELECT COUNT(*) AS count FROM public_registration_fields");
+$fields_count = ($fields_count_res) ? (int)$fields_count_res->fetch_assoc()['count'] : 0;
+if ($fields_count === 0) {
+    $default_fields = [
+        ['fullName', 'Full Name', 'text', NULL],
+        ['dob', 'Date of Birth', 'date', NULL],
+        ['gender', 'Gender', 'select', ['Male', 'Female', 'Non-binary', 'Prefer not to say']],
+        ['blood_group', 'Blood Group', 'select', ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']],
+        ['phone', 'Phone Number', 'tel', NULL],
+        ['email', 'Email Address', 'email', NULL],
+        ['aadhaarNumber', 'Aadhaar Number', 'text', NULL],
+        ['address', 'Residential Address', 'textarea', NULL],
+        ['postalCode', 'Postal Code', 'text', NULL],
+        ['state', 'State', 'select', ["Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chhattisgarh", "Goa", "Gujarat", "Haryana", "Himachal Pradesh", "Jharkhand", "Karnataka", "Kerala", "Madhya Pradesh", "Maharashtra", "Manipur", "Meghalaya", "Mizoram", "Nagaland", "Odisha", "Punjab", "Rajasthan", "Sikkim", "Tamil Nadu", "Telangana", "Tripura", "Uttar Pradesh", "Uttarakhand", "West Bengal", "Delhi", "Other"]],
+        ['city', 'City', 'select', ["Bengaluru", "Chennai", "Hyderabad", "Mumbai", "Delhi", "Pune", "Kolkata", "Other"]],
+        ['referredBy', 'Select the type of Organization', 'select', ["DYES", "GETHNAA", "Organization", "College", "Coach", "Government Employee", "Others"]],
+        ['sportType', 'Type of Sport', 'select', ["Football (Soccer)", "Basketball", "Cricket", "Kabbadi", "Rugby (Union and Sevens)", "Field Hockey", "Ice Hockey", "Volleyball", "Baseball", "Softball", "Handball", "Water Polo", "Lacrosse", "Running (Sprints, Middle Distance, Long Distance, Marathon)", "Jumping (High Jump, Long Jump, Triple Jump, Pole Vault)", "Throwing (Shot Put, Discus, Hammer, Javelin)", "Combined (Decathlon, Heptathlon)", "Badminton", "Tennis", "Table Tennis", "Squash", "Pickleball", "Boxing", "Wrestling", "Judo", "Taekwondo", "Karate", "Mixed Martial Arts (MMA)", "Fencing", "Swimming", "Diving", "Artistic Swimming", "Rowing", "Canoeing and Kayaking", "Sailing", "Surfing", "Alpine Skiing", "Cross-Country Skiing", "Snowboarding", "Figure Skating", "Speed Skating", "Bobsleigh", "Skeleton", "Luge", "Curling", "Golf", "Archery", "Shooting", "Gymnastics", "Weightlifting", "Cycling (Road, Track, Mountain, BMX)", "Equestrian", "Other"]],
+        ['currentRole', 'Current Role', 'select', ["Athlete", "Coach", "Support Staff", "Other"]],
+        ['level', 'Level of Play', 'select', ["Beginner", "Intermediate", "Advanced", "Elite"]],
+        ['dominantSide', 'Dominant Side', 'select', ["Right", "Left", "Ambidextrous"]],
+        ['college', 'College / University Name', 'select', ["St. Joseph's College", "Christ University", "Mount Carmel College", "Jyoti Nivas College", "RV College of Engineering", "PES University", "MS Ramaiah Institute of Technology", "BMS College of Engineering", "Other"]],
+        ['courseType', 'Course Type', 'select', ["B.Sc", "M.Sc", "B.P.Ed", "M.P.Ed", "Diploma", "Other"]],
+        ['degreeYear', 'Year of Graduation', 'select', ["2024", "2025", "2026", "Other"]],
+        ['preferred_time_slot', 'Preferred Time Slot', 'select', ["9:00 AM - 10:00 AM", "10:00 AM - 11:00 AM", "11:00 AM - 12:00 PM", "12:00 PM - 1:00 PM", "2:00 PM - 3:00 PM", "3:00 PM - 4:00 PM", "4:00 PM - 5:00 PM"]],
+        ['purpose', 'Purpose of Visit', 'select', ["Physiotherapy", "Nutrition", "Strength and Conditioning", "Psychology", "Biomechanics", "Consultancy Performance", "Consultancy Injury", "Internship", "Other"]]
+    ];
+    $stmt = $conn->prepare("INSERT INTO public_registration_fields (field_key, field_label, field_type, field_options) VALUES (?, ?, ?, ?)");
+    foreach ($default_fields as $df) {
+        $opts_json = ($df[3] !== NULL) ? json_encode($df[3], JSON_UNESCAPED_UNICODE) : NULL;
+        $stmt->bind_param("ssss", $df[0], $df[1], $df[2], $opts_json);
+        $stmt->execute();
+    }
+    $stmt->close();
+}
 $conn->query("CREATE TABLE IF NOT EXISTS joining_form_submissions (
   id INT AUTO_INCREMENT PRIMARY KEY,
   joining_date DATE NULL,
@@ -77,8 +123,46 @@ $active_tab = trim((string)($_GET['tab'] ?? 'joining'));
 if (!in_array($active_tab, ['registrations', 'joining', 'feedback', 'coach'], true)) {
     $active_tab = 'joining';
 }
+$active_sub = trim((string)($_GET['sub'] ?? 'submissions'));
+if (!in_array($active_sub, ['submissions', 'editor'], true)) {
+    $active_sub = 'submissions';
+}
 
 intern_feedback_ensure_tables($conn);
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_registration_fields'])) {
+    $active_tab = 'registrations';
+    $active_sub = 'editor';
+    
+    $field_key = trim((string)($_POST['field_key'] ?? ''));
+    $field_label = trim((string)($_POST['field_label'] ?? ''));
+    $options_raw = $_POST['field_options'] ?? [];
+    
+    if ($field_key !== '' && $field_label !== '') {
+        $options = [];
+        if (is_array($options_raw)) {
+            $options = array_values(array_filter(array_map('trim', $options_raw), function($val) {
+                return $val !== '';
+            }));
+        }
+        $options_json = json_encode($options, JSON_UNESCAPED_UNICODE);
+        
+        $stmt = $conn->prepare("UPDATE public_registration_fields SET field_label = ?, field_options = ? WHERE field_key = ?");
+        if ($stmt) {
+            $stmt->bind_param("sss", $field_label, $options_json, $field_key);
+            if ($stmt->execute()) {
+                $success_msg = 'Field updated successfully.';
+            } else {
+                $error_msg = 'Failed to update field: ' . $stmt->error;
+            }
+            $stmt->close();
+        } else {
+            $error_msg = 'Failed to prepare statement.';
+        }
+    } else {
+        $error_msg = 'Field key and label are required.';
+    }
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['intern_feedback_save'])) {
     $ftitle = trim((string)($_POST['intern_feedback_title'] ?? ''));
@@ -288,6 +372,16 @@ if ($active_tab === 'feedback') {
     }
     $feedback_forms_list = $conn->query('SELECT id, title, is_published, updated_at FROM intern_feedback_forms ORDER BY id DESC');
 }
+
+$registration_fields = [];
+if ($active_tab === 'registrations' && $active_sub === 'editor') {
+    $res = $conn->query("SELECT * FROM public_registration_fields ORDER BY id ASC");
+    if ($res) {
+        while ($row = $res->fetch_assoc()) {
+            $registration_fields[] = $row;
+        }
+    }
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -343,84 +437,148 @@ if ($active_tab === 'feedback') {
 
             <?php if ($active_tab === 'registrations'): ?>
                 <div class="max-w-6xl mx-auto">
-                    <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-3xl shadow-xl shadow-slate-200/50 overflow-hidden animate-in">
-                        <div class="p-8 border-b border-slate-100">
-                            <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-                                <div>
-                                    <h2 class="text-lg font-black text-[#0a192f]">Registration Submissions</h2>
-                                    <p class="text-slate-400 text-[10px] font-black uppercase tracking-widest mt-1">Public registration logs • choose a type to load</p>
+                    <!-- Sub-tabs for Registrations Form -->
+                    <div class="mb-6 flex gap-2">
+                        <a href="it_joining_form.php?tab=registrations&sub=submissions" class="px-4 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all <?php echo $active_sub === 'submissions' ? 'bg-[#0a192f] text-white shadow' : 'bg-white border border-slate-200 text-slate-500 hover:bg-slate-100'; ?>">Submissions</a>
+                        <a href="it_joining_form.php?tab=registrations&sub=editor" class="px-4 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all <?php echo $active_sub === 'editor' ? 'bg-[#0a192f] text-white shadow' : 'text-slate-500 hover:bg-slate-100'; ?>">Edit Form Fields</a>
+                    </div>
+
+                    <?php if ($active_sub === 'submissions'): ?>
+                        <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-3xl shadow-xl shadow-slate-200/50 overflow-hidden animate-in">
+                            <div class="p-8 border-b border-slate-100">
+                                <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+                                    <div>
+                                        <h2 class="text-lg font-black text-[#0a192f]">Registration Submissions</h2>
+                                        <p class="text-slate-400 text-[10px] font-black uppercase tracking-widest mt-1">Public registration logs • choose a type to load</p>
+                                    </div>
+                                    <form method="get" class="w-full sm:max-w-xs shrink-0">
+                                        <input type="hidden" name="tab" value="registrations">
+                                        <label class="block">
+                                            <span class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">Type of registration</span>
+                                            <select name="registration_type" onchange="this.form.submit()" class="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm font-bold text-[#0a192f] focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 outline-none bg-white">
+                                                <option value="" <?php echo !$registration_filter_selected ? 'selected' : ''; ?>>Select a type…</option>
+                                                <?php foreach ($registration_type_options as $opt): ?>
+                                                    <option value="<?php echo htmlspecialchars($opt); ?>" <?php echo $registration_filter_selected && $registration_type_raw === $opt ? 'selected' : ''; ?>>
+                                                        <?php echo htmlspecialchars(ucwords(str_replace('_', ' ', $opt))); ?>
+                                                    </option>
+                                                <?php endforeach; ?>
+                                            </select>
+                                        </label>
+                                    </form>
                                 </div>
-                                <form method="get" class="w-full sm:max-w-xs shrink-0">
-                                    <input type="hidden" name="tab" value="registrations">
-                                    <label class="block">
-                                        <span class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">Type of registration</span>
-                                        <select name="registration_type" onchange="this.form.submit()" class="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm font-bold text-[#0a192f] focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 outline-none bg-white">
-                                            <option value="" <?php echo !$registration_filter_selected ? 'selected' : ''; ?>>Select a type…</option>
-                                            <?php foreach ($registration_type_options as $opt): ?>
-                                                <option value="<?php echo htmlspecialchars($opt); ?>" <?php echo $registration_filter_selected && $registration_type_raw === $opt ? 'selected' : ''; ?>>
-                                                    <?php echo htmlspecialchars(ucwords(str_replace('_', ' ', $opt))); ?>
-                                                </option>
-                                            <?php endforeach; ?>
-                                        </select>
-                                    </label>
-                                </form>
                             </div>
+                            <?php if (!$registration_filter_selected): ?>
+                                <div class="p-20 text-center">
+                                    <p class="text-sm font-bold text-slate-400">Select a registration type above to view submissions.</p>
+                                </div>
+                            <?php else: ?>
+                                <div class="overflow-x-auto">
+                                    <table class="w-full text-left">
+                                        <thead>
+                                            <tr class="bg-slate-50/50 border-b border-slate-100 text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                                                <th class="p-5">Registrant</th>
+                                                <th class="p-5">Type</th>
+                                                <th class="p-5">Profile Context</th>
+                                                <th class="p-5 text-center">Registered</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody class="divide-y divide-slate-100">
+                                            <?php if ($registration_submissions && $registration_submission_count > 0): ?>
+                                                <?php while ($row = $registration_submissions->fetch_assoc()): ?>
+                                                    <tr class="hover:bg-slate-50/50 transition-colors">
+                                                        <td class="p-5">
+                                                            <div class="flex flex-col">
+                                                                <span class="text-sm font-black text-[#0a192f]"><?php echo htmlspecialchars((string)($row['full_name'] ?? '')); ?></span>
+                                                                <span class="text-[10px] text-slate-400 font-bold mt-0.5"><?php echo htmlspecialchars((string)($row['email'] ?? 'No email')); ?></span>
+                                                            </div>
+                                                        </td>
+                                                        <td class="p-5">
+                                                            <span class="px-3 py-1 bg-white border border-slate-100 rounded-lg text-[9px] font-black uppercase tracking-widest text-slate-500">
+                                                                <?php echo htmlspecialchars(ucwords(str_replace('_', ' ', (string)($row['category'] ?? 'unknown')))); ?>
+                                                            </span>
+                                                        </td>
+                                                        <td class="p-5">
+                                                            <div class="text-xs text-slate-500 font-bold">
+                                                                <?php echo htmlspecialchars((string)($row['sport_type'] ?: ($row['visit_purpose'] ?: 'N/A'))); ?>
+                                                            </div>
+                                                        </td>
+                                                        <td class="p-5 text-center text-xs font-bold text-slate-500">
+                                                            <?php echo !empty($row['reg_date']) ? htmlspecialchars(date('M j, Y', strtotime((string)$row['reg_date']))) : 'N/A'; ?>
+                                                        </td>
+                                                    </tr>
+                                                <?php endwhile; ?>
+                                            <?php else: ?>
+                                                <tr>
+                                                    <td colspan="4" class="p-20 text-center">
+                                                        <div class="w-16 h-16 bg-slate-50 rounded-2xl flex items-center justify-center mx-auto mb-4 text-slate-200 border border-slate-100">
+                                                            <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                                                        </div>
+                                                        <p class="text-sm font-bold text-slate-400">No registration submissions found for this type.</p>
+                                                    </td>
+                                                </tr>
+                                            <?php endif; ?>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            <?php endif; ?>
                         </div>
-                        <?php if (!$registration_filter_selected): ?>
-                            <div class="p-20 text-center">
-                                <p class="text-sm font-bold text-slate-400">Select a registration type above to view submissions.</p>
+                    <?php endif; ?>
+
+                    <?php if ($active_sub === 'editor'): ?>
+                        <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-3xl shadow-xl shadow-slate-200/50 overflow-hidden animate-in">
+                            <div class="p-8 border-b border-slate-100">
+                                <div>
+                                    <h2 class="text-lg font-black text-[#0a192f]">Registration Form Customizer</h2>
+                                    <p class="text-slate-400 text-[10px] font-black uppercase tracking-widest mt-1">Configure field labels and dropdown choices for the public registration form</p>
+                                </div>
                             </div>
-                        <?php else: ?>
                             <div class="overflow-x-auto">
                                 <table class="w-full text-left">
                                     <thead>
                                         <tr class="bg-slate-50/50 border-b border-slate-100 text-[10px] font-black text-slate-400 uppercase tracking-widest">
-                                            <th class="p-5">Registrant</th>
+                                            <th class="p-5">Field Display Name (Label)</th>
+                                            <th class="p-5">Database Key</th>
                                             <th class="p-5">Type</th>
-                                            <th class="p-5">Profile Context</th>
-                                            <th class="p-5 text-center">Registered</th>
+                                            <th class="p-5">Options</th>
+                                            <th class="p-5 text-right">Actions</th>
                                         </tr>
                                     </thead>
-                                    <tbody class="divide-y divide-slate-100">
-                                        <?php if ($registration_submissions && $registration_submission_count > 0): ?>
-                                            <?php while ($row = $registration_submissions->fetch_assoc()): ?>
-                                                <tr class="hover:bg-slate-50/50 transition-colors">
-                                                    <td class="p-5">
-                                                        <div class="flex flex-col">
-                                                            <span class="text-sm font-black text-[#0a192f]"><?php echo htmlspecialchars((string)($row['full_name'] ?? '')); ?></span>
-                                                            <span class="text-[10px] text-slate-400 font-bold mt-0.5"><?php echo htmlspecialchars((string)($row['email'] ?? 'No email')); ?></span>
-                                                        </div>
-                                                    </td>
-                                                    <td class="p-5">
-                                                        <span class="px-3 py-1 bg-white border border-slate-100 rounded-lg text-[9px] font-black uppercase tracking-widest text-slate-500">
-                                                            <?php echo htmlspecialchars(ucwords(str_replace('_', ' ', (string)($row['category'] ?? 'unknown')))); ?>
-                                                        </span>
-                                                    </td>
-                                                    <td class="p-5">
-                                                        <div class="text-xs text-slate-500 font-bold">
-                                                            <?php echo htmlspecialchars((string)($row['sport_type'] ?: ($row['visit_purpose'] ?: 'N/A'))); ?>
-                                                        </div>
-                                                    </td>
-                                                    <td class="p-5 text-center text-xs font-bold text-slate-500">
-                                                        <?php echo !empty($row['reg_date']) ? htmlspecialchars(date('M j, Y', strtotime((string)$row['reg_date']))) : 'N/A'; ?>
-                                                    </td>
-                                                </tr>
-                                            <?php endwhile; ?>
-                                        <?php else: ?>
-                                            <tr>
-                                                <td colspan="4" class="p-20 text-center">
-                                                    <div class="w-16 h-16 bg-slate-50 rounded-2xl flex items-center justify-center mx-auto mb-4 text-slate-200 border border-slate-100">
-                                                        <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
-                                                    </div>
-                                                    <p class="text-sm font-bold text-slate-400">No registration submissions found for this type.</p>
+                                    <tbody class="divide-y divide-slate-100 text-sm font-bold text-[#0a192f]">
+                                        <?php foreach ($registration_fields as $field): 
+                                            $opts = json_decode($field['field_options'] ?? '[]');
+                                            $opts_count = is_array($opts) ? count($opts) : 0;
+                                        ?>
+                                            <tr class="hover:bg-slate-50/50 transition-colors">
+                                                <td class="p-5">
+                                                    <span class="font-bold"><?php echo htmlspecialchars($field['field_label']); ?></span>
+                                                </td>
+                                                <td class="p-5">
+                                                    <code class="px-2 py-1 bg-slate-100 text-slate-600 rounded text-xs"><?php echo htmlspecialchars($field['field_key']); ?></code>
+                                                </td>
+                                                <td class="p-5">
+                                                    <span class="capitalize text-xs px-2 py-1 bg-blue-50 text-blue-700 border border-blue-100 rounded-lg"><?php echo htmlspecialchars($field['field_type']); ?></span>
+                                                </td>
+                                                <td class="p-5">
+                                                    <?php if ($field['field_type'] === 'select'): ?>
+                                                        <span class="text-xs text-slate-500"><?php echo $opts_count; ?> options</span>
+                                                    <?php else: ?>
+                                                        <span class="text-xs text-slate-300">—</span>
+                                                    <?php endif; ?>
+                                                </td>
+                                                <td class="p-5 text-right">
+                                                    <button type="button" 
+                                                            onclick='openFieldEditor(<?php echo json_encode($field, JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE); ?>)' 
+                                                            class="px-4 py-2 bg-blue-50 hover:bg-blue-100 text-[#005af5] rounded-xl text-[10px] font-black uppercase tracking-widest transition-all">
+                                                        Edit
+                                                    </button>
                                                 </td>
                                             </tr>
-                                        <?php endif; ?>
+                                        <?php endforeach; ?>
                                     </tbody>
                                 </table>
                             </div>
-                        <?php endif; ?>
-                    </div>
+                        </div>
+                    <?php endif; ?>
                 </div>
             <?php elseif ($active_tab === 'joining'): ?>
                 <div class="space-y-8">
@@ -672,7 +830,107 @@ if ($active_tab === 'feedback') {
         }
         input.addEventListener('input', filterRegistry);
     })();
+    
+    // Form Customizer Drawer Logic
+    (function () {
+        window.openFieldEditor = function (field) {
+            document.getElementById('drawer_field_key').value = field.field_key;
+            document.getElementById('drawer_field_key_display').value = field.field_key;
+            document.getElementById('drawer_field_label').value = field.field_label;
+            
+            const optionsSection = document.getElementById('drawer_options_section');
+            const optionsList = document.getElementById('drawer_options_list');
+            optionsList.innerHTML = '';
+            
+            if (field.field_type === 'select') {
+                optionsSection.classList.remove('hidden');
+                let opts = [];
+                try {
+                    opts = JSON.parse(field.field_options) || [];
+                } catch(e) {
+                    opts = [];
+                }
+                if (opts.length === 0) {
+                    addDrawerOption('');
+                } else {
+                    opts.forEach(opt => addDrawerOption(opt));
+                }
+            } else {
+                optionsSection.classList.add('hidden');
+            }
+            
+            document.getElementById('field-editor-drawer').classList.remove('hidden');
+            document.body.classList.add('overflow-hidden');
+        };
+        
+        window.closeFieldEditor = function () {
+            document.getElementById('field-editor-drawer').classList.add('hidden');
+            document.body.classList.remove('overflow-hidden');
+        };
+        
+        window.addDrawerOption = function (val) {
+            const container = document.getElementById('drawer_options_list');
+            const div = document.createElement('div');
+            div.className = 'flex gap-2 items-center';
+            div.innerHTML = `
+                <input type="text" name="field_options[]" value="${val.replace(/"/g, '&quot;')}" required class="flex-1 px-3 py-2 rounded-lg border border-slate-200 text-xs font-bold text-[#0a192f] focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 outline-none">
+                <button type="button" onclick="this.parentElement.remove()" class="p-2 text-red-500 hover:text-red-700 font-bold text-xs" title="Delete Option">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                    </svg>
+                </button>
+            `;
+            container.appendChild(div);
+        };
+    })();
     </script>
+
+    <!-- Edit Registration Field Side Drawer -->
+    <div id="field-editor-drawer" class="fixed inset-0 z-[60] hidden" aria-hidden="true">
+        <div class="absolute inset-0 bg-slate-900/50 backdrop-blur-sm" onclick="closeFieldEditor()"></div>
+        <div class="absolute inset-y-0 right-0 w-full max-w-lg bg-white shadow-2xl border-l border-slate-100 flex flex-col animate-in">
+            <div class="p-6 border-b border-slate-100 bg-slate-50/80 flex items-center justify-between">
+                <div>
+                    <h3 class="text-lg font-black text-[#0a192f]">Edit Form Field</h3>
+                    <p class="text-xs text-slate-500 mt-1 font-semibold">Change display name and customize select dropdown values</p>
+                </div>
+                <button type="button" onclick="closeFieldEditor()" class="text-slate-400 hover:text-slate-600 font-bold text-lg">&times;</button>
+            </div>
+            
+            <form method="POST" class="flex-1 flex flex-col overflow-hidden">
+                <input type="hidden" name="save_registration_fields" value="1">
+                <input type="hidden" name="field_key" id="drawer_field_key">
+                
+                <div class="flex-1 overflow-y-auto p-6 space-y-6">
+                    <div>
+                        <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">Field Label / Name</label>
+                        <input type="text" name="field_label" id="drawer_field_label" required class="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm font-bold text-[#0a192f] focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 outline-none">
+                    </div>
+                    
+                    <div>
+                        <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">Database Key (Readonly)</label>
+                        <input type="text" id="drawer_field_key_display" readonly disabled class="w-full px-4 py-3 rounded-xl border border-slate-200 bg-slate-50 text-sm font-bold text-slate-400 outline-none">
+                    </div>
+                    
+                    <div id="drawer_options_section" class="hidden">
+                        <div class="flex items-center justify-between mb-2">
+                            <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400">Dropdown Options</label>
+                            <button type="button" onclick="addDrawerOption('')" class="px-3 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-600 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all">+ Add Option</button>
+                        </div>
+                        
+                        <div id="drawer_options_list" class="space-y-2 max-h-80 overflow-y-auto pr-1">
+                            <!-- Dynamic inputs populated via JS -->
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="p-6 border-t border-slate-100 bg-slate-50/80 flex gap-2">
+                    <button type="submit" class="flex-1 px-4 py-3 bg-[#0a192f] hover:bg-slate-800 text-white rounded-xl text-[10px] font-black uppercase tracking-widest transition-all">Save Changes</button>
+                    <button type="button" onclick="closeFieldEditor()" class="px-4 py-3 bg-white border border-slate-200 text-slate-600 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-slate-50">Cancel</button>
+                </div>
+            </form>
+        </div>
+    </div>
 </body>
 </html>
 <?php $conn->close(); ?>

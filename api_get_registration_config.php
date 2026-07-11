@@ -1,0 +1,38 @@
+<?php
+/**
+ * Public API: returns list of public registration form customized fields and options.
+ * No auth required so register.html can load it dynamically.
+ */
+header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-cache, no-store, must-revalidate');
+
+$servername = "localhost";
+$username = "ilitmysport_admin";
+$password = "CSSsixs@123";
+$dbname = "ilitmysport_sportdb";
+
+$conn = new mysqli($servername, $username, $password, $dbname);
+if ($conn->connect_error) {
+    echo json_encode(['ok' => false, 'error' => 'Database connection failed']);
+    exit;
+}
+
+$conn->set_charset('utf8mb4');
+
+$res = $conn->query("SELECT field_key, field_label, field_type, field_options FROM public_registration_fields");
+$fields = [];
+
+if ($res && $res->num_rows > 0) {
+    while ($row = $res->fetch_assoc()) {
+        $opts_decoded = json_decode($row['field_options'] ?? '[]');
+        $fields[$row['field_key']] = [
+            'label' => $row['field_label'],
+            'type' => $row['field_type'],
+            'options' => is_array($opts_decoded) ? $opts_decoded : []
+        ];
+    }
+}
+
+$conn->close();
+
+echo json_encode(['ok' => true, 'fields' => $fields]);
