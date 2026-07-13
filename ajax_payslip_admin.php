@@ -76,17 +76,15 @@ if ($action === 'get_employee_info') {
     $function_dept = trim((string) ($_POST['function_dept'] ?? ''));
     $designation = trim((string) ($_POST['designation'] ?? ''));
     $location = trim((string) ($_POST['location'] ?? ''));
-    $aadhaar_no = trim((string) ($_POST['aadhaar_no'] ?? ''));
-    $pan_no = trim((string) ($_POST['pan_no'] ?? ''));
     $tax_regime = trim((string) ($_POST['tax_regime'] ?? 'Regular Tax Regime'));
-    $date_of_joining = trim((string) ($_POST['date_of_joining'] ?? ''));
-    $doj = preg_match('/^\d{4}-\d{2}-\d{2}$/', $date_of_joining) ? $date_of_joining : null;
 
-    $stmt = $conn->prepare("INSERT INTO staff_employee_info (user_id, employee_number, function_dept, designation, location, aadhaar_no, pan_no, tax_regime, date_of_joining)
-        VALUES (?,?,?,?,?,?,?,?,?)
+    // Aadhaar No, PAN No & Date of Joining are sourced from the staff member's My Profile page,
+    // not edited here, so those columns are intentionally left untouched.
+    $stmt = $conn->prepare("INSERT INTO staff_employee_info (user_id, employee_number, function_dept, designation, location, tax_regime)
+        VALUES (?,?,?,?,?,?)
         ON DUPLICATE KEY UPDATE employee_number=VALUES(employee_number), function_dept=VALUES(function_dept), designation=VALUES(designation), location=VALUES(location),
-        aadhaar_no=VALUES(aadhaar_no), pan_no=VALUES(pan_no), tax_regime=VALUES(tax_regime), date_of_joining=VALUES(date_of_joining)");
-    $stmt->bind_param('issssssss', $user_id, $employee_number, $function_dept, $designation, $location, $aadhaar_no, $pan_no, $tax_regime, $doj);
+        tax_regime=VALUES(tax_regime)");
+    $stmt->bind_param('isssss', $user_id, $employee_number, $function_dept, $designation, $location, $tax_regime);
     $ok = $stmt->execute();
     $stmt->close();
     echo json_encode(['ok' => $ok]);
@@ -136,8 +134,14 @@ if ($action === 'get_employee_info') {
 
 } elseif ($action === 'save_pt') {
     $deduct_pt = (int) ($_POST['deduct_pt'] ?? 0);
-    $stmt = $conn->prepare("INSERT INTO staff_salary_settings (user_id, deduct_pt) VALUES (?, ?) ON DUPLICATE KEY UPDATE deduct_pt=?");
-    $stmt->bind_param('iii', $user_id, $deduct_pt, $deduct_pt);
+    $ptMonth = trim((string) ($_POST['salary_month'] ?? ''));
+    if (!preg_match('/^\d{4}-\d{2}$/', $ptMonth)) {
+        echo json_encode(['ok' => false, 'message' => 'Invalid month']);
+        $conn->close();
+        exit;
+    }
+    $stmt = $conn->prepare("INSERT INTO staff_salary_settings (user_id, salary_month, deduct_pt) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE deduct_pt=?");
+    $stmt->bind_param('isii', $user_id, $ptMonth, $deduct_pt, $deduct_pt);
     $ok = $stmt->execute();
     $stmt->close();
     echo json_encode(['ok' => $ok]);

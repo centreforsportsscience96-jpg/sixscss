@@ -28,10 +28,24 @@ if (!function_exists('payroll_ensure_tables')) {
         $conn->query("CREATE TABLE IF NOT EXISTS staff_salary_settings (
             id INT AUTO_INCREMENT PRIMARY KEY,
             user_id INT NOT NULL,
+            salary_month VARCHAR(7) DEFAULT NULL,
             deduct_pt TINYINT(1) NOT NULL DEFAULT 0,
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-            UNIQUE KEY uk_user (user_id)
+            UNIQUE KEY uk_user_month (user_id, salary_month)
         )");
+        // Migrate staff_salary_settings to be scoped per month (PT used to apply to every month at once).
+        $checkPTMonthCol = $conn->query("SHOW COLUMNS FROM staff_salary_settings LIKE 'salary_month'");
+        if ($checkPTMonthCol && $checkPTMonthCol->num_rows === 0) {
+            $conn->query("ALTER TABLE staff_salary_settings ADD COLUMN salary_month VARCHAR(7) DEFAULT NULL");
+            $currMonth = date('Y-m');
+            $conn->query("UPDATE staff_salary_settings SET salary_month = '$currMonth' WHERE salary_month IS NULL");
+
+            $ptIdxCheck = $conn->query("SELECT INDEX_NAME FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'staff_salary_settings' AND INDEX_NAME = 'uk_user'");
+            if ($ptIdxCheck && $ptIdxCheck->num_rows > 0) {
+                $conn->query("ALTER TABLE staff_salary_settings DROP INDEX uk_user");
+            }
+            $conn->query("ALTER TABLE staff_salary_settings ADD UNIQUE KEY uk_user_month (user_id, salary_month)");
+        }
 
         $conn->query("CREATE TABLE IF NOT EXISTS staff_attendance_adjustment (
             id INT AUTO_INCREMENT PRIMARY KEY,

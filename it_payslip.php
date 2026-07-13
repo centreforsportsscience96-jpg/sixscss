@@ -85,15 +85,23 @@ $employee_number = $empInfo['employee_number'] ?? '';
 $function_dept = $empInfo['function_dept'] ?? '';
 $designation = ($empInfo['designation'] ?? '') !== '' ? $empInfo['designation'] : $staffRow['role'];
 $location = $empInfo['location'] ?? '';
-$aadhaar_no = $empInfo['aadhaar_no'] ?? '';
-$pan_no = $empInfo['pan_no'] ?? '';
 $tax_regime = $empInfo['tax_regime'] ?? 'Regular Tax Regime';
-$date_of_joining = $empInfo['date_of_joining'] ?? '';
 $tds_amount = (float) ($empInfo['tds_amount'] ?? 0);
 
-// PT setting
-$stmt = $conn->prepare("SELECT deduct_pt FROM staff_salary_settings WHERE user_id = ?");
+// Aadhaar No, PAN No & Date of Joining: sourced from the user's My Profile page.
+// Falls back to the IT-entered staff_employee_info value only if the profile hasn't set it.
+$stmt = $conn->prepare("SELECT aadhaar_number, pan_number, date_of_joining FROM user_profiles WHERE user_id = ?");
 $stmt->bind_param('i', $uid);
+$stmt->execute();
+$profileInfo = $stmt->get_result()->fetch_assoc() ?: [];
+$stmt->close();
+$aadhaar_no = ($profileInfo['aadhaar_number'] ?? '') !== '' ? $profileInfo['aadhaar_number'] : ($empInfo['aadhaar_no'] ?? '');
+$pan_no = ($profileInfo['pan_number'] ?? '') !== '' ? $profileInfo['pan_number'] : ($empInfo['pan_no'] ?? '');
+$date_of_joining = ($profileInfo['date_of_joining'] ?? '') !== '' ? $profileInfo['date_of_joining'] : ($empInfo['date_of_joining'] ?? '');
+
+// PT setting (scoped to this payslip's month)
+$stmt = $conn->prepare("SELECT deduct_pt FROM staff_salary_settings WHERE user_id = ? AND salary_month = ?");
+$stmt->bind_param('is', $uid, $month_str);
 $stmt->execute();
 $ptRow = $stmt->get_result()->fetch_assoc();
 $stmt->close();
@@ -568,16 +576,6 @@ function pv($v) { return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8'); }
                     </div>
                     <div class="grid grid-cols-2 gap-4">
                         <div>
-                            <label class="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Aadhaar No</label>
-                            <input type="text" id="fAadhaar" class="w-full px-4 py-2.5 text-xs font-bold border border-slate-200 rounded-xl">
-                        </div>
-                        <div>
-                            <label class="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5">PAN No</label>
-                            <input type="text" id="fPan" class="w-full px-4 py-2.5 text-xs font-bold border border-slate-200 rounded-xl">
-                        </div>
-                    </div>
-                    <div class="grid grid-cols-2 gap-4">
-                        <div>
                             <label class="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Tax Regime</label>
                             <select id="fTaxRegime" class="w-full px-4 py-2.5 text-xs font-bold border border-slate-200 rounded-xl">
                                 <option>Regular Tax Regime</option>
@@ -585,11 +583,8 @@ function pv($v) { return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8'); }
                                 <option>Old Tax Regime</option>
                             </select>
                         </div>
-                        <div>
-                            <label class="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Date of Joining</label>
-                            <input type="date" id="fDoj" class="w-full px-4 py-2.5 text-xs font-bold border border-slate-200 rounded-xl">
-                        </div>
                     </div>
+                    <p class="text-[10px] text-slate-400 font-semibold leading-relaxed">Aadhaar No, PAN No &amp; Date of Joining are pulled automatically from the staff member's My Profile page and can't be edited here.</p>
                     <div class="pt-4 border-t border-slate-100 flex items-center justify-end gap-2.5">
                         <button type="button" id="empInfoCancelBtn" class="px-4 py-2 border border-slate-200 hover:bg-slate-50 text-slate-500 rounded-xl font-bold text-xs">Cancel</button>
                         <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-xs">Save</button>
@@ -668,6 +663,7 @@ function pv($v) { return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8'); }
             fd.append('action', 'save_pt');
             fd.append('user_id', UID);
             fd.append('deduct_pt', e.target.checked ? 1 : 0);
+            fd.append('salary_month', MONTH);
             fetch('ajax_payslip_admin.php', { method: 'POST', body: fd }).then(function (r) { return r.json(); }).then(function (d) {
                 if (d.ok) { showToast('PT setting saved', true); reloadSoon(); }
                 else { e.target.checked = !e.target.checked; showToast('Failed to save', false); }
@@ -696,10 +692,7 @@ function pv($v) { return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8'); }
                 document.getElementById('fFunction').value = v.function_dept || '';
                 document.getElementById('fDesignation').value = v.designation || '';
                 document.getElementById('fLocation').value = v.location || '';
-                document.getElementById('fAadhaar').value = v.aadhaar_no || '';
-                document.getElementById('fPan').value = v.pan_no || '';
                 document.getElementById('fTaxRegime').value = v.tax_regime || 'Regular Tax Regime';
-                document.getElementById('fDoj').value = v.date_of_joining || '';
             });
         }
         document.getElementById('btnEditEmployeeInfo').addEventListener('click', openEmpModal);
@@ -714,10 +707,7 @@ function pv($v) { return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8'); }
             fd.append('function_dept', document.getElementById('fFunction').value.trim());
             fd.append('designation', document.getElementById('fDesignation').value.trim());
             fd.append('location', document.getElementById('fLocation').value.trim());
-            fd.append('aadhaar_no', document.getElementById('fAadhaar').value.trim());
-            fd.append('pan_no', document.getElementById('fPan').value.trim());
             fd.append('tax_regime', document.getElementById('fTaxRegime').value);
-            fd.append('date_of_joining', document.getElementById('fDoj').value);
             fetch('ajax_payslip_admin.php', { method: 'POST', body: fd }).then(function (r) { return r.json(); }).then(function (d) {
                 if (d.ok) { showToast('Employee info saved', true); reloadSoon(); } else { showToast('Failed to save', false); }
             });
