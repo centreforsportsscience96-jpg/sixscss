@@ -58,8 +58,6 @@ $asRes = $conn->query("SELECT u.id, COALESCE(up.full_name, u.full_name, u.userna
     ORDER BY name");
 while ($r = $asRes->fetch_assoc())
     $allStaff[] = $r;
-
-$conn->close();
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -129,14 +127,14 @@ $conn->close();
 
                 <div class="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest px-4 py-2.5 rounded-2xl border shadow-sm <?php echo $isPublished ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-700 border-amber-200'; ?>">
                     <span class="w-2 h-2 rounded-full <?php echo $isPublished ? 'bg-emerald-500' : 'bg-amber-500'; ?>"></span>
-                    <?php echo $isPublished ? 'Published' : 'Not Published'; ?>
+                    <?php echo $isPublished ? 'Published' : 'Payroll yet to be published'; ?>
                 </div>
             </div>
 
             <?php if (!$isPublished): ?>
                 <div class="bg-white/90 backdrop-blur-xl border border-white/50 rounded-3xl shadow-xl overflow-hidden p-12 text-center">
                     <div class="text-4xl mb-3">🔒</div>
-                    <h2 class="text-lg font-black text-[#0a192f] mb-2">Payroll Not Yet Published</h2>
+                    <h2 class="text-lg font-black text-[#0a192f] mb-2">Payroll yet to be published</h2>
                     <p class="text-sm text-slate-500 max-w-md mx-auto">Payslips for <strong><?php echo htmlspecialchars($month_label); ?></strong> haven't been published by IT yet. Check back once the month has ended and IT finalises payroll.</p>
                 </div>
             <?php else: ?>
@@ -198,3 +196,4 @@ $conn->close();
 </body>
 
 </html>
+<?php if (isset($conn)) $conn->close(); ?>

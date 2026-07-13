@@ -180,9 +180,157 @@ function pv($v) { return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8'); }
         }
 
         @media print {
+            @page { size: A4 portrait; margin: 6mm 10mm; }
+            html { font-size: 10px; }
             body { background-color: white; }
-            .payslip-container { margin: 0; box-shadow: none; max-width: 100%; min-height: auto; }
+            .payslip-container { 
+                margin: 0 auto; 
+                box-shadow: none; 
+                max-width: 100%; 
+                height: 135mm; 
+                min-height: auto; 
+                padding: 0 !important; 
+                page-break-inside: avoid;
+                overflow: hidden;
+            }
             .no-print { display: none !important; }
+            .print-filler-row { display: none !important; }
+            
+            /* Header adjustments */
+            .print-header { 
+                display: flex !important; 
+                flex-direction: row !important; 
+                justify-content: space-between !important; 
+                align-items: center !important; 
+                padding-bottom: 0.25rem !important; 
+                margin-bottom: 0.25rem !important; 
+                border-bottom-width: 1px !important;
+            }
+            .print-header img {
+                height: 2.25rem !important;
+            }
+            .print-header div.text-right {
+                text-align: right !important;
+                font-size: 0.75rem !important;
+                line-height: 1.1 !important;
+            }
+            
+            /* Title adjustments */
+            .print-title { 
+                margin-bottom: 0.25rem !important; 
+                text-align: center !important;
+            }
+            .print-title h2 {
+                font-size: 1.1rem !important;
+                letter-spacing: 0.05em !important;
+                margin-bottom: 0 !important;
+                padding-bottom: 0 !important;
+                border-bottom: none !important;
+            }
+            .print-title p {
+                font-size: 0.75rem !important;
+                margin-top: 0 !important;
+            }
+            
+            /* Staff Box adjustments */
+            .print-staffbox { 
+                padding: 0.15rem !important; 
+                margin-bottom: 0.25rem !important; 
+                background-color: #f9fafb !important;
+                border-radius: 0.25rem !important;
+            }
+            .print-staffbox h3 {
+                font-size: 0.95rem !important;
+            }
+            
+            /* Grid layout adjustments (2 columns instead of mobile stack) */
+            .print-grid { 
+                display: grid !important;
+                grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+                gap: 0.15rem 1.5rem !important;
+                margin-bottom: 0.25rem !important;
+                font-size: 0.75rem !important;
+            }
+            .print-grid > div > div {
+                display: grid !important;
+                grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+                line-height: 1.1 !important;
+            }
+            .print-grid .col-span-1 {
+                grid-column: span 1 / span 1 !important;
+            }
+            .print-grid .col-span-2 {
+                grid-column: span 2 / span 2 !important;
+            }
+            
+            /* Words adjustments */
+            .print-words { 
+                margin-bottom: 0.25rem !important; 
+                padding-top: 0.15rem !important;
+                padding-bottom: 0.15rem !important;
+                font-size: 0.75rem !important;
+            }
+            
+            /* Salary Box adjustments (side-by-side flexbox) */
+            .print-salarybox { 
+                margin-bottom: 0.25rem !important; 
+                border-width: 1px !important;
+            }
+            .print-salarybox > div {
+                display: flex !important;
+                flex-direction: row !important;
+                width: 100% !important;
+            }
+            .print-salarybox > div > div {
+                width: 50% !important;
+                display: flex !important;
+                flex-direction: column !important;
+            }
+            .print-salarybox > div > div:first-child {
+                border-right: 1px solid #1f2937 !important;
+                border-bottom: none !important;
+            }
+            .print-salarybox > div > div:last-child {
+                border-top: none !important;
+            }
+            .print-salarybox .px-4 {
+                padding-left: 0.5rem !important;
+                padding-right: 0.5rem !important;
+            }
+            .print-salarybox .py-2, .print-salarybox .py-3 {
+                padding-top: 0.25rem !important;
+                padding-bottom: 0.25rem !important;
+            }
+            .print-salarybox .text-sm {
+                font-size: 0.75rem !important;
+            }
+            .print-salarybox .text-base, .print-salarybox .text-lg, .print-salarybox .text-xl {
+                font-size: 0.85rem !important;
+            }
+            .print-salarybox .py-4 {
+                padding-top: 0.3rem !important;
+                padding-bottom: 0.3rem !important;
+            }
+            
+            /* Signature Block adjustments */
+            .print-signature-block { 
+                margin-top: 0.25rem !important; 
+                padding-top: 0.25rem !important; 
+                font-size: 0.7rem !important;
+            }
+            .print-signature-block p {
+                margin-top: 0.1rem !important;
+                margin-bottom: 0.1rem !important;
+            }
+            .print-signature-block .text-center {
+                width: 14rem !important;
+            }
+            .print-signature-block .text-center p:first-child {
+                margin-bottom: 1.25rem !important;
+            }
+            .print-signature-block p.mt-8 {
+                margin-top: 0.25rem !important;
+            }
         }
 
         .editable-trigger {
@@ -211,7 +359,7 @@ function pv($v) { return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8'); }
     <div class="payslip-container p-8 md:p-12 relative bg-white">
 
         <!-- Header -->
-        <header class="flex flex-col md:flex-row justify-between items-start border-b-2 border-gray-800 pb-6 mb-6">
+        <header class="print-header flex flex-col md:flex-row justify-between items-start border-b-2 border-gray-800 pb-6 mb-6">
             <div class="mb-4 md:mb-0 flex items-center">
                 <div class="flex items-center gap-3">
                     <img src="assets/images/sixs_logo.jpeg" alt="SIXS Sports & Business Solutions Inc" class="h-14 w-auto object-contain">
@@ -229,19 +377,19 @@ function pv($v) { return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8'); }
             </div>
         </header>
 
-        <div class="text-center mb-8">
+        <div class="print-title text-center mb-8">
             <h2 class="text-2xl font-bold text-gray-900 uppercase tracking-widest border-b border-gray-300 inline-block pb-1">Pay Slip</h2>
             <p class="text-gray-600 font-medium mt-2">For the Month of
                 <span class="text-gray-900 font-bold"><?php echo pv(strtoupper($month_label)); ?></span>
             </p>
         </div>
 
-        <div class="bg-gray-50 rounded-lg p-4 mb-6 border border-gray-200">
+        <div class="print-staffbox bg-gray-50 rounded-lg p-4 mb-6 border border-gray-200">
             <h3 class="text-xl font-bold text-gray-800 text-center uppercase tracking-wide"><?php echo pv($staffRow['name']); ?></h3>
         </div>
 
         <!-- Employee Details Grid -->
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-4 text-sm mb-4">
+        <div class="print-grid grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-4 text-sm mb-4">
             <div class="space-y-2">
                 <div class="grid grid-cols-3">
                     <span class="font-semibold text-gray-600 col-span-1">Employee Number:</span>
@@ -312,7 +460,7 @@ function pv($v) { return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8'); }
         <?php endif; ?>
 
         <!-- Salary Details -->
-        <div class="border border-gray-800 rounded overflow-hidden mb-6">
+        <div class="print-salarybox border border-gray-800 rounded overflow-hidden mb-6">
             <div class="flex flex-col md:flex-row w-full">
                 <!-- Earnings -->
                 <div class="w-full md:w-1/2 flex flex-col md:border-r border-gray-800">
@@ -325,8 +473,8 @@ function pv($v) { return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8'); }
                             <span class="text-gray-700">Basic Pay</span>
                             <span class="text-gray-900 font-medium"><?php echo number_format($monthly_salary, 2); ?></span>
                         </div>
-                        <div class="flex justify-between px-4 py-3 border-b border-gray-200 text-sm min-h-[45px]"><span></span><span></span></div>
-                        <div class="flex justify-between px-4 py-3 border-b border-gray-200 text-sm min-h-[45px]"><span></span><span></span></div>
+                        <div class="print-filler-row flex justify-between px-4 py-3 border-b border-gray-200 text-sm min-h-[45px]"><span></span><span></span></div>
+                        <div class="print-filler-row flex justify-between px-4 py-3 border-b border-gray-200 text-sm min-h-[45px]"><span></span><span></span></div>
                     </div>
                     <div class="bg-gray-50 flex justify-between px-4 py-3 border-t border-gray-800 font-bold text-gray-900">
                         <span>Total Earnings</span>
@@ -369,12 +517,12 @@ function pv($v) { return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8'); }
             </div>
         </div>
 
-        <div class="mb-12 border-l-4 border-blue-600 pl-4 py-1 bg-gray-50">
+        <div class="print-words mb-12 border-l-4 border-blue-600 pl-4 py-1 bg-gray-50">
             <span class="font-semibold text-gray-700 mr-2 text-sm uppercase">Amount (in words):</span>
             <span class="text-gray-900 italic font-medium">INR <?php echo pv(ucwords(strtolower($amountInWords))); ?></span>
         </div>
 
-        <div class="flex flex-col items-end mt-16 pt-8 text-sm">
+        <div class="print-signature-block flex flex-col items-end mt-16 pt-8 text-sm">
             <div class="text-center w-64">
                 <p class="font-bold text-gray-800 mb-12">for SIXS SPORTS AND BUSINESS SOLUTION INC</p>
                 <div class="border-t border-gray-400 pt-2 w-full">
