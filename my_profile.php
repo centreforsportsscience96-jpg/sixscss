@@ -48,8 +48,20 @@ $conn->query("CREATE TABLE IF NOT EXISTS user_profiles (
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 )");
 
+// Check and add aadhaar_number and pan_number columns if they do not exist
+if (!$conn->connect_error) {
+    $check_aadhaar = $conn->query("SHOW COLUMNS FROM user_profiles LIKE 'aadhaar_number'");
+    if ($check_aadhaar && $check_aadhaar->num_rows == 0) {
+        $conn->query("ALTER TABLE user_profiles ADD COLUMN aadhaar_number VARCHAR(50) NULL");
+    }
+    $check_pan = $conn->query("SHOW COLUMNS FROM user_profiles LIKE 'pan_number'");
+    if ($check_pan && $check_pan->num_rows == 0) {
+        $conn->query("ALTER TABLE user_profiles ADD COLUMN pan_number VARCHAR(50) NULL");
+    }
+}
+
 if (!$conn->connect_error && $user_id > 0) {
-    $pr = $conn->prepare("SELECT full_name, email, phone, dob, date_of_joining, gender, blood_group, address, emergency_contact_name, emergency_contact_phone, qualifications, specialization, years_experience, professional_aim, photo_path FROM user_profiles WHERE user_id = ?");
+    $pr = $conn->prepare("SELECT full_name, email, phone, dob, date_of_joining, gender, blood_group, address, emergency_contact_name, emergency_contact_phone, qualifications, specialization, years_experience, professional_aim, photo_path, aadhaar_number, pan_number FROM user_profiles WHERE user_id = ?");
     if ($pr) {
         $pr->bind_param("i", $user_id);
         $pr->execute();
@@ -408,6 +420,16 @@ if (!empty($profile['date_of_joining'])) {
                                 <option value="Other" <?php echo (isset($profile['gender']) && $profile['gender'] === 'Other') ? 'selected' : ''; ?>>Other</option>
                             </select>
                         </div>
+                        <?php if (in_array($role, ['Super Admin', 'IT Support', 'Admin'], true) || rbac_user_is_specialist_equivalent($role)): ?>
+                        <div>
+                            <label for="aadhaar_number" class="block text-sm font-medium text-slate-500 mb-1">Aadhaar Number</label>
+                            <input type="text" id="aadhaar_number" name="aadhaar_number" value="<?php echo htmlspecialchars($profile['aadhaar_number'] ?? ''); ?>" class="w-full px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] placeholder-slate-400 focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5]" placeholder="XXXX XXXX XXXX" maxlength="14">
+                        </div>
+                        <div>
+                            <label for="pan_number" class="block text-sm font-medium text-slate-500 mb-1">PAN Number</label>
+                            <input type="text" id="pan_number" name="pan_number" value="<?php echo htmlspecialchars($profile['pan_number'] ?? ''); ?>" class="w-full px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] placeholder-slate-400 focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5]" placeholder="ABCDE1234F" maxlength="10">
+                        </div>
+                        <?php endif; ?>
                     </div>
                     <div class="mt-4">
                         <label for="blood_group" class="block text-sm font-medium text-slate-500 mb-2">Blood Group</label>
@@ -502,6 +524,38 @@ if (!empty($profile['date_of_joining'])) {
     (function() {
         var form = document.getElementById('profileForm');
         if (!form) return;
+
+        // Aadhaar format handler (12 digits with space after every 4 digits)
+        var aadhaarInput = document.getElementById('aadhaar_number');
+        if (aadhaarInput) {
+            aadhaarInput.addEventListener('input', function(e) {
+                var value = e.target.value.replace(/\D/g, '');
+                if (value.length > 12) {
+                    value = value.substr(0, 12);
+                }
+                var formatted = '';
+                for (var i = 0; i < value.length; i++) {
+                    if (i > 0 && i % 4 === 0) {
+                        formatted += ' ';
+                    }
+                    formatted += value[i];
+                }
+                e.target.value = formatted;
+            });
+        }
+
+        // PAN format handler (alphanumeric, auto-uppercase, max 10 characters)
+        var panInput = document.getElementById('pan_number');
+        if (panInput) {
+            panInput.addEventListener('input', function(e) {
+                var value = e.target.value.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+                if (value.length > 10) {
+                    value = value.substr(0, 10);
+                }
+                e.target.value = value;
+            });
+        }
+
         var bloodBtns = document.querySelectorAll('.blood-btn');
         var bloodInput = document.getElementById('blood_group');
         bloodBtns.forEach(function(btn) {

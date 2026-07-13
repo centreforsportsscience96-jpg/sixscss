@@ -8,6 +8,71 @@
  */
 $header_title = $it_header_title ?? 'System Analytics & Overview';
 $header_subtitle = $it_header_subtitle ?? 'IT Support Console';
+
+$current_user_name = trim($_SESSION['login_username'] ?? $_SESSION['username'] ?? 'User');
+$current_user_photo = '';
+if (!empty($_SESSION['user_id'])) {
+    $uid = (int)$_SESSION['user_id'];
+    global $conn;
+    $local_conn = null;
+    $active_conn = null;
+    
+    try {
+        if (isset($conn) && $conn instanceof mysqli) {
+            try {
+                if (@$conn->ping()) {
+                    $active_conn = $conn;
+                }
+            } catch (\Throwable $e) {}
+        }
+        
+        if (!$active_conn) {
+            $local_conn = @new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+            if ($local_conn && !$local_conn->connect_error) {
+                $active_conn = $local_conn;
+            }
+        }
+        
+        if ($active_conn) {
+            $prof = @$active_conn->query("SHOW TABLES LIKE 'user_profiles'");
+            if ($prof && $prof->num_rows > 0) {
+                $st = @$active_conn->prepare("SELECT full_name, photo_path FROM user_profiles WHERE user_id = ? LIMIT 1");
+                if ($st) {
+                    $st->bind_param("i", $uid);
+                    $st->execute();
+                    $r = $st->get_result();
+                    if ($r && $row = $r->fetch_assoc()) {
+                        if (!empty(trim($row['full_name'] ?? '')))
+                            $current_user_name = trim($row['full_name']);
+                        if (!empty(trim($row['photo_path'] ?? '')))
+                            $current_user_photo = trim($row['photo_path']);
+                    }
+                    $st->close();
+                }
+            }
+            if ($current_user_name === '' || strpos($current_user_name, '@') !== false || $current_user_name === 'User') {
+                $st = @$active_conn->prepare("SELECT full_name, username FROM users WHERE id = ? LIMIT 1");
+                if ($st) {
+                    $st->bind_param("i", $uid);
+                    $st->execute();
+                    $r = $st->get_result();
+                    if ($r && $row = $r->fetch_assoc()) {
+                        $nm = trim($row['full_name'] ?? '');
+                        if ($nm === '') $nm = trim($row['username'] ?? '');
+                        if ($nm !== '') $current_user_name = $nm;
+                    }
+                    $st->close();
+                }
+            }
+        }
+    } catch (\Throwable $e) {
+        // Fallback silently
+    } finally {
+        if ($local_conn) {
+            @$local_conn->close();
+        }
+    }
+}
 ?>
 <header class="bg-white/90 backdrop-blur-md border-b border-slate-200 z-30 px-6 md:px-8 py-4 md:py-6 flex flex-wrap justify-between items-center sticky top-0 gap-4">
     <div class="flex items-center gap-4">
@@ -29,13 +94,25 @@ $header_subtitle = $it_header_subtitle ?? 'IT Support Console';
         <?php endif; ?>
         
         <!-- Display Logged in User -->
-        <div class="hidden sm:block text-right">
-            <p class="text-sm font-bold text-slate-800"><?php echo htmlspecialchars($_SESSION['login_username'] ?? $_SESSION['username'] ?? 'User'); ?></p>
-            <p class="text-[10px] uppercase font-bold text-slate-500 tracking-widest"><?php
-                $hdr_role = function_exists('rbac_session_effective_role') ? rbac_session_effective_role() : (string)($_SESSION['role'] ?? 'IT Support');
-                echo htmlspecialchars($hdr_role !== '' ? $hdr_role : 'IT Support');
+        <div class="flex items-center gap-3">
+            <div class="hidden sm:block text-right">
+                <p class="text-sm font-bold text-slate-800"><?php echo htmlspecialchars($current_user_name); ?></p>
+                <p class="text-[10px] uppercase font-bold text-slate-500 tracking-widest"><?php
+                    $hdr_role = function_exists('rbac_session_effective_role') ? rbac_session_effective_role() : (string)($_SESSION['role'] ?? 'IT Support');
+                    echo htmlspecialchars($hdr_role !== '' ? $hdr_role : 'IT Support');
 
-            ?></p>
+                ?></p>
+            </div>
+            
+            <?php if ($current_user_photo !== ''): ?>
+                <div class="w-10 h-10 rounded-full bg-white border-2 border-white shadow-sm overflow-hidden flex-shrink-0">
+                    <img src="<?php echo htmlspecialchars($current_user_photo, ENT_QUOTES, 'UTF-8'); ?>" alt="" class="w-full h-full object-cover">
+                </div>
+            <?php else: ?>
+                <div class="w-10 h-10 rounded-full bg-blue-600 border-2 border-white shadow-sm flex items-center justify-center text-sm font-black text-white flex-shrink-0">
+                    <?php echo htmlspecialchars(strtoupper(substr($current_user_name, 0, 1))); ?>
+                </div>
+            <?php endif; ?>
         </div>
         
         <!-- Notification Bell -->
