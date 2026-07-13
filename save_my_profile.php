@@ -51,6 +51,16 @@ $conn->query("CREATE TABLE IF NOT EXISTS user_profiles (
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 )");
 
+// Check and add aadhaar_number and pan_number columns if they do not exist
+$check_aadhaar = $conn->query("SHOW COLUMNS FROM user_profiles LIKE 'aadhaar_number'");
+if ($check_aadhaar && $check_aadhaar->num_rows == 0) {
+    $conn->query("ALTER TABLE user_profiles ADD COLUMN aadhaar_number VARCHAR(50) NULL");
+}
+$check_pan = $conn->query("SHOW COLUMNS FROM user_profiles LIKE 'pan_number'");
+if ($check_pan && $check_pan->num_rows == 0) {
+    $conn->query("ALTER TABLE user_profiles ADD COLUMN pan_number VARCHAR(50) NULL");
+}
+
 $full_name = trim($_POST['full_name'] ?? '');
 $email = trim($_POST['email'] ?? '');
 $phone = trim($_POST['phone'] ?? '');
@@ -100,22 +110,45 @@ if (!empty($_FILES['profile_photo']['tmp_name']) && is_uploaded_file($_FILES['pr
     }
 }
 
-$stmt = $conn->prepare("SELECT user_id FROM user_profiles WHERE user_id = ?");
+$stmt = $conn->prepare("SELECT user_id, aadhaar_number, pan_number FROM user_profiles WHERE user_id = ?");
 $stmt->bind_param("i", $user_id);
 $stmt->execute();
-$exists = ($stmt->get_result()->num_rows > 0);
+$res = $stmt->get_result();
+$existing_profile = $res ? $res->fetch_assoc() : null;
+$exists = !empty($existing_profile);
 $stmt->close();
 
-if ($photo_path) {
-    $sql = "INSERT INTO user_profiles (user_id, full_name, email, phone, dob, date_of_joining, gender, blood_group, address, emergency_contact_name, emergency_contact_phone, qualifications, specialization, years_experience, professional_aim, photo_path) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ON DUPLICATE KEY UPDATE full_name=VALUES(full_name), email=VALUES(email), phone=VALUES(phone), dob=VALUES(dob), date_of_joining=VALUES(date_of_joining), gender=VALUES(gender), blood_group=VALUES(blood_group), address=VALUES(address), emergency_contact_name=VALUES(emergency_contact_name), emergency_contact_phone=VALUES(emergency_contact_phone), qualifications=VALUES(qualifications), specialization=VALUES(specialization), years_experience=VALUES(years_experience), professional_aim=VALUES(professional_aim), photo_path=VALUES(photo_path)";
-    $st = $conn->prepare($sql);
-    $st->bind_param("isssssssssssssss", $user_id, $full_name, $email, $phone, $dob, $date_of_joining, $gender, $blood_group, $address, $emergency_contact_name, $emergency_contact_phone, $qualifications, $specialization, $years_experience, $professional_aim, $photo_path);
+$is_eligible_role = in_array($role, ['Super Admin', 'IT Support', 'Admin'], true) || rbac_user_is_specialist_equivalent($role);
+$aadhaar_number = null;
+$pan_number = null;
+if ($is_eligible_role) {
+    $aadhaar_number = isset($_POST['aadhaar_number']) ? trim($_POST['aadhaar_number']) : null;
+    $pan_number = isset($_POST['pan_number']) ? trim($_POST['pan_number']) : null;
+    
+    // Server-side validation
+    if (!empty($aadhaar_number) && !preg_match('/^\d{4} \d{4} \d{4}$/', $aadhaar_number)) {
+        $conn->close();
+        sendJson(['ok' => false, 'message' => 'Invalid Aadhaar Number format. Must be 12 digits (XXXX XXXX XXXX).']);
+    }
+    if (!empty($pan_number) && !preg_match('/^[a-zA-Z0-9]{1,10}$/', $pan_number)) {
+        $conn->close();
+        sendJson(['ok' => false, 'message' => 'Invalid PAN Number format. Must be alphanumeric (up to 10 characters).']);
+    }
 } else {
-    $sql = "INSERT INTO user_profiles (user_id, full_name, email, phone, dob, date_of_joining, gender, blood_group, address, emergency_contact_name, emergency_contact_phone, qualifications, specialization, years_experience, professional_aim) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ON DUPLICATE KEY UPDATE full_name=VALUES(full_name), email=VALUES(email), phone=VALUES(phone), dob=VALUES(dob), date_of_joining=VALUES(date_of_joining), gender=VALUES(gender), blood_group=VALUES(blood_group), address=VALUES(address), emergency_contact_name=VALUES(emergency_contact_name), emergency_contact_phone=VALUES(emergency_contact_phone), qualifications=VALUES(qualifications), specialization=VALUES(specialization), years_experience=VALUES(years_experience), professional_aim=VALUES(professional_aim)";
+    $aadhaar_number = $existing_profile['aadhaar_number'] ?? null;
+    $pan_number = $existing_profile['pan_number'] ?? null;
+}
+
+if ($photo_path) {
+    $sql = "INSERT INTO user_profiles (user_id, full_name, email, phone, dob, date_of_joining, gender, blood_group, address, emergency_contact_name, emergency_contact_phone, qualifications, specialization, years_experience, professional_aim, photo_path, aadhaar_number, pan_number) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON DUPLICATE KEY UPDATE full_name=VALUES(full_name), email=VALUES(email), phone=VALUES(phone), dob=VALUES(dob), date_of_joining=VALUES(date_of_joining), gender=VALUES(gender), blood_group=VALUES(blood_group), address=VALUES(address), emergency_contact_name=VALUES(emergency_contact_name), emergency_contact_phone=VALUES(emergency_contact_phone), qualifications=VALUES(qualifications), specialization=VALUES(specialization), years_experience=VALUES(years_experience), professional_aim=VALUES(professional_aim), photo_path=VALUES(photo_path), aadhaar_number=VALUES(aadhaar_number), pan_number=VALUES(pan_number)";
     $st = $conn->prepare($sql);
-    $st->bind_param("issssssssssssss", $user_id, $full_name, $email, $phone, $dob, $date_of_joining, $gender, $blood_group, $address, $emergency_contact_name, $emergency_contact_phone, $qualifications, $specialization, $years_experience, $professional_aim);
+    $st->bind_param("isssssssssssssssss", $user_id, $full_name, $email, $phone, $dob, $date_of_joining, $gender, $blood_group, $address, $emergency_contact_name, $emergency_contact_phone, $qualifications, $specialization, $years_experience, $professional_aim, $photo_path, $aadhaar_number, $pan_number);
+} else {
+    $sql = "INSERT INTO user_profiles (user_id, full_name, email, phone, dob, date_of_joining, gender, blood_group, address, emergency_contact_name, emergency_contact_phone, qualifications, specialization, years_experience, professional_aim, aadhaar_number, pan_number) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON DUPLICATE KEY UPDATE full_name=VALUES(full_name), email=VALUES(email), phone=VALUES(phone), dob=VALUES(dob), date_of_joining=VALUES(date_of_joining), gender=VALUES(gender), blood_group=VALUES(blood_group), address=VALUES(address), emergency_contact_name=VALUES(emergency_contact_name), emergency_contact_phone=VALUES(emergency_contact_phone), qualifications=VALUES(qualifications), specialization=VALUES(specialization), years_experience=VALUES(years_experience), professional_aim=VALUES(professional_aim), aadhaar_number=VALUES(aadhaar_number), pan_number=VALUES(pan_number)";
+    $st = $conn->prepare($sql);
+    $st->bind_param("issssssssssssssss", $user_id, $full_name, $email, $phone, $dob, $date_of_joining, $gender, $blood_group, $address, $emergency_contact_name, $emergency_contact_phone, $qualifications, $specialization, $years_experience, $professional_aim, $aadhaar_number, $pan_number);
 }
 if (!$st->execute()) {
     $st->close();
