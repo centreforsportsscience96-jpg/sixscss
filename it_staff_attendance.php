@@ -421,7 +421,7 @@ if (!$conn2->connect_error) {
                 </div>
                 <?php
                 $currentUser = strtolower(trim((string)($_SESSION['login_username'] ?? '')));
-                if (in_array($currentUser, ['bennz@css.com', 'rahul@css.com'], true)):
+                if (in_array($currentUser, ['bennz@css.com', 'rahul@css.com', 'imaya@css.com', 'chanthani@css.com'], true)):
                 ?>
                 <div class="hidden md:block h-6 w-px bg-slate-200"></div>
                 <div class="flex items-center gap-3">
@@ -490,7 +490,7 @@ if (!$conn2->connect_error) {
                                                 </div>
                                                 <div class="flex flex-col">
                                                     <?php
-                                                    $canManageSalary = in_array($currentUser, ['bennz@css.com', 'rahul@css.com'], true);
+                                                    $canManageSalary = in_array($currentUser, ['bennz@css.com', 'rahul@css.com', 'imaya@css.com', 'chanthani@css.com'], true);
                                                     if ($canManageSalary):
                                                      ?>
                                                      <span

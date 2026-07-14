@@ -11,7 +11,7 @@ $currentUser = strtolower(trim((string) ($_SESSION['login_username'] ?? '')));
 $sessionRole = rbac_session_effective_role();
 
 // Payroll managers: full edit access, no publish gate.
-$canEdit = in_array($currentUser, ['bennz@css.com', 'rahul@css.com'], true);
+$canEdit = in_array($currentUser, ['bennz@css.com', 'rahul@css.com', 'imaya@css.com', 'chanthani@css.com'], true);
 // Admin-dashboard viewers: read-only, only for months IT has published.
 $isAdminViewer = rbac_user_is_admin_equivalent($sessionRole) || in_array($sessionRole, ['Super Admin', 'Director'], true);
 
