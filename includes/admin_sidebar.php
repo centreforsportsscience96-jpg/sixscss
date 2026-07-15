@@ -87,6 +87,11 @@ if (!isset($admin_has_internship_coordinator)) {
         <a href="billing.php" class="block px-4 py-3 <?php echo $nav_active === 'billing' ? 'bg-blue-100 text-[#005af5] font-bold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?> rounded-lg transition text-sm">
             💰 Billing
         </a>
+        <?php if (in_array($active_role, ['Admin', 'Front Desk', 'Frontdesk', 'Admin/Frontdesk', 'Super Admin', 'Director'], true)): ?>
+        <a href="admin_payroll.php" class="block px-4 py-3 <?php echo $nav_active === 'payroll' ? 'bg-blue-100 text-[#005af5] font-bold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?> rounded-lg transition text-sm">
+            💵 Payroll
+        </a>
+        <?php endif; ?>
         <?php 
             $inventory_url = 'frontdesk_inventory.php';
             if (in_array($active_role, ['Super Admin', 'IT Support', 'Director'], true)) {

@@ -5,7 +5,7 @@ rbac_require_it_console_access();
 
 // Restrict access to authorized payroll managers only
 $currentUser = strtolower(trim((string)($_SESSION['login_username'] ?? '')));
-if (!in_array($currentUser, ['bennz@css.com', 'rahul@css.com'], true)) {
+if (!in_array($currentUser, ['bennz@css.com', 'rahul@css.com', 'imaya@css.com', 'chanthani@css.com'], true)) {
     header('Location: login.html');
     exit;
 }
@@ -16,14 +16,30 @@ if ($conn->connect_error)
     die("Database connection failed.");
 $conn->query("SET time_zone = '+05:30'");
 
-// Ensure global salary settings table (e.g. for PT toggle)
+// Ensure per-month salary settings table (e.g. for PT toggle)
 $conn->query("CREATE TABLE IF NOT EXISTS staff_salary_settings (
     id INT AUTO_INCREMENT PRIMARY KEY,
     user_id INT NOT NULL,
+    salary_month VARCHAR(7) DEFAULT NULL,
     deduct_pt TINYINT(1) NOT NULL DEFAULT 0,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    UNIQUE KEY uk_user (user_id)
+    UNIQUE KEY uk_user_month (user_id, salary_month)
 )");
+
+// Migrate staff_salary_settings to be scoped per month if it still has the old user-only unique key
+// (previously the PT toggle applied to a staff member for every month at once).
+$checkPTMonthCol = $conn->query("SHOW COLUMNS FROM staff_salary_settings LIKE 'salary_month'");
+if ($checkPTMonthCol && $checkPTMonthCol->num_rows === 0) {
+    $conn->query("ALTER TABLE staff_salary_settings ADD COLUMN salary_month VARCHAR(7) DEFAULT NULL");
+    $currMonthPT = date('Y-m');
+    $conn->query("UPDATE staff_salary_settings SET salary_month = '$currMonthPT' WHERE salary_month IS NULL");
+
+    $ptIndexCheck = $conn->query("SELECT INDEX_NAME FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'staff_salary_settings' AND INDEX_NAME = 'uk_user'");
+    if ($ptIndexCheck && $ptIndexCheck->num_rows > 0) {
+        $conn->query("ALTER TABLE staff_salary_settings DROP INDEX uk_user");
+    }
+    $conn->query("ALTER TABLE staff_salary_settings ADD UNIQUE KEY uk_user_month (user_id, salary_month)");
+}
 
 // Ensure staff_monthly_salary table exists
 $conn->query("CREATE TABLE IF NOT EXISTS staff_monthly_salary (
@@ -90,12 +106,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_
     header('Content-Type: application/json');
     $uid = (int) ($_POST['user_id'] ?? 0);
     $deduct_pt = (int) ($_POST['deduct_pt'] ?? 0);
-    if ($uid <= 0) {
+    $ptMonth = $_POST['month'] ?? '';
+    if ($uid <= 0 || !preg_match('/^\d{4}-\d{2}$/', $ptMonth)) {
         echo json_encode(['ok' => false, 'error' => 'Invalid']);
         exit;
     }
-    $st = $conn->prepare("INSERT INTO staff_salary_settings (user_id, deduct_pt) VALUES (?, ?) ON DUPLICATE KEY UPDATE deduct_pt=?");
-    $st->bind_param('iii', $uid, $deduct_pt, $deduct_pt);
+    $st = $conn->prepare("INSERT INTO staff_salary_settings (user_id, salary_month, deduct_pt) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE deduct_pt=?");
+    $st->bind_param('isii', $uid, $ptMonth, $deduct_pt, $deduct_pt);
     $ok = $st->execute();
     $st->close();
     echo json_encode(['ok' => $ok]);
@@ -168,7 +185,7 @@ $sRes = $conn->query("SELECT u.id, COALESCE(up.full_name, u.full_name, u.usernam
     FROM users u
     LEFT JOIN user_profiles up ON up.user_id = u.id
     LEFT JOIN staff_monthly_salary sms ON (sms.user_id = u.id AND sms.salary_month = '$month_str')
-    LEFT JOIN staff_salary_settings sss ON sss.user_id = u.id
+    LEFT JOIN staff_salary_settings sss ON (sss.user_id = u.id AND sss.salary_month = '$month_str')
     WHERE u.role IN ('Admin','Frontdesk','Specialist','Department Head','IT Support','Super Admin','Director','Centre Head')
     ORDER BY FIELD(u.role,'Super Admin','Director','IT Support','Admin','Department Head','Frontdesk','Centre Head','Specialist'), name");
 while ($r = $sRes->fetch_assoc())
@@ -715,6 +732,7 @@ $conn->close();
                 fd.append('action', 'save_pt');
                 fd.append('user_id', uid);
                 fd.append('deduct_pt', deduct);
+                fd.append('month', currentMonth);
                 fetch('it_salary_management.php', { method: 'POST', body: fd })
                     .then(function (r) { return r.json(); })
                     .then(function (d) {

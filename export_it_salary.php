@@ -6,7 +6,7 @@ rbac_require_it_console_access();
 
 // Restrict access to authorized payroll managers only
 $currentUser = strtolower(trim((string) ($_SESSION['login_username'] ?? '')));
-if (!in_array($currentUser, ['bennz@css.com', 'rahul@css.com'], true)) {
+if (!in_array($currentUser, ['bennz@css.com', 'rahul@css.com', 'imaya@css.com', 'chanthani@css.com'], true)) {
     header('Location: login.html');
     exit;
 }
@@ -89,7 +89,7 @@ $sRes = $conn->query("SELECT u.id, COALESCE(up.full_name, u.full_name, u.usernam
     FROM users u
     LEFT JOIN user_profiles up ON up.user_id = u.id
     LEFT JOIN staff_monthly_salary sms ON (sms.user_id = u.id AND sms.salary_month = '$month_str')
-    LEFT JOIN staff_salary_settings sss ON sss.user_id = u.id
+    LEFT JOIN staff_salary_settings sss ON (sss.user_id = u.id AND sss.salary_month = '$month_str')
     WHERE u.role IN ('Admin','Frontdesk','Specialist','Department Head','IT Support','Super Admin','Director','Centre Head')
     ORDER BY FIELD(u.role,'Super Admin','Director','IT Support','Admin','Department Head','Frontdesk','Centre Head','Specialist'), name");
 

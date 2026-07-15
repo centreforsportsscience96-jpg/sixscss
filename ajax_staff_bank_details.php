@@ -12,7 +12,7 @@ if (!isset($_SESSION['is_logged_in']) || !rbac_session_has_it_console_access()) 
 
 // Restrict access to authorized payroll managers only
 $currentUser = strtolower(trim((string)($_SESSION['login_username'] ?? '')));
-if (!in_array($currentUser, ['bennz@css.com', 'rahul@css.com'], true)) {
+if (!in_array($currentUser, ['bennz@css.com', 'rahul@css.com', 'imaya@css.com', 'chanthani@css.com'], true)) {
     echo json_encode(['ok' => false, 'message' => 'Unauthorized access for this account']);
     exit;
 }
