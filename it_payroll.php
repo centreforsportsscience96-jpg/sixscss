@@ -4,7 +4,7 @@ date_default_timezone_set('Asia/Kolkata');
 rbac_require_it_console_access();
 
 $currentUser = strtolower(trim((string) ($_SESSION['login_username'] ?? '')));
-if (!in_array($currentUser, ['bennz@css.com', 'rahul@css.com'], true)) {
+if (!in_array($currentUser, ['bennz@css.com', 'rahul@css.com', 'imaya@css.com', 'chanthani@css.com'], true)) {
     header('Location: login.html');
     exit;
 }
