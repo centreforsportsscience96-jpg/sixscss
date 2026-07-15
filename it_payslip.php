@@ -75,8 +75,9 @@ if (!$staffRow) {
     die('Staff member not found.');
 }
 
-// Employee master info
-$stmt = $conn->prepare("SELECT employee_number, function_dept, designation, location, aadhaar_no, pan_no, tax_regime, date_of_joining, tds_amount FROM staff_employee_info WHERE user_id = ?");
+// Employee master info (Function, Designation, Location, Bank Name, Account Number & IFSC Code are
+// sticky per staff member and automatically carry over to every month).
+$stmt = $conn->prepare("SELECT employee_number, function_dept, designation, location, aadhaar_no, pan_no, tax_regime, date_of_joining, tds_amount, bank_name, account_number, ifsc_code FROM staff_employee_info WHERE user_id = ?");
 $stmt->bind_param('i', $uid);
 $stmt->execute();
 $empInfo = $stmt->get_result()->fetch_assoc() ?: [];
@@ -87,6 +88,9 @@ $designation = ($empInfo['designation'] ?? '') !== '' ? $empInfo['designation'] 
 $location = $empInfo['location'] ?? '';
 $tax_regime = $empInfo['tax_regime'] ?? 'Regular Tax Regime';
 $tds_amount = (float) ($empInfo['tds_amount'] ?? 0);
+$bank_name = $empInfo['bank_name'] ?? '';
+$account_number = $empInfo['account_number'] ?? '';
+$ifsc_code = $empInfo['ifsc_code'] ?? '';
 
 // Aadhaar No, PAN No & Date of Joining: sourced from the user's My Profile page.
 // Falls back to the IT-entered staff_employee_info value only if the profile hasn't set it.
@@ -107,23 +111,7 @@ $ptRow = $stmt->get_result()->fetch_assoc();
 $stmt->close();
 $deductPT = $ptRow ? (int) $ptRow['deduct_pt'] : 0;
 
-// Bank & basic pay for this month (with fallback to latest known record)
-$stmt = $conn->prepare("SELECT bank_name, account_number, ifsc_code, monthly_salary FROM staff_bank_details WHERE user_id = ? AND salary_month = ?");
-$stmt->bind_param('is', $uid, $month_str);
-$stmt->execute();
-$bankRow = $stmt->get_result()->fetch_assoc();
-$stmt->close();
-if (!$bankRow) {
-    $stmt = $conn->prepare("SELECT bank_name, account_number, ifsc_code FROM staff_bank_details WHERE user_id = ? ORDER BY salary_month DESC LIMIT 1");
-    $stmt->bind_param('i', $uid);
-    $stmt->execute();
-    $bankRow = $stmt->get_result()->fetch_assoc() ?: ['bank_name' => '', 'account_number' => '', 'ifsc_code' => ''];
-    $stmt->close();
-}
-$bank_name = $bankRow['bank_name'] ?? '';
-$account_number = $bankRow['account_number'] ?? '';
-$ifsc_code = $bankRow['ifsc_code'] ?? '';
-
+// Monthly Salary stays scoped to this payslip's month.
 $stmt = $conn->prepare("SELECT monthly_salary FROM staff_monthly_salary WHERE user_id = ? AND salary_month = ?");
 $stmt->bind_param('is', $uid, $month_str);
 $stmt->execute();
@@ -584,7 +572,7 @@ function pv($v) { return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8'); }
                             </select>
                         </div>
                     </div>
-                    <p class="text-[10px] text-slate-400 font-semibold leading-relaxed">Aadhaar No, PAN No &amp; Date of Joining are pulled automatically from the staff member's My Profile page and can't be edited here.</p>
+                    <p class="text-[10px] text-slate-400 font-semibold leading-relaxed">Aadhaar No, PAN No &amp; Date of Joining are pulled automatically from the staff member's My Profile page and can't be edited here. Function, Designation &amp; Location are saved once and apply to every month automatically.</p>
                     <div class="pt-4 border-t border-slate-100 flex items-center justify-end gap-2.5">
                         <button type="button" id="empInfoCancelBtn" class="px-4 py-2 border border-slate-200 hover:bg-slate-50 text-slate-500 rounded-xl font-bold text-xs">Cancel</button>
                         <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-xs">Save</button>
