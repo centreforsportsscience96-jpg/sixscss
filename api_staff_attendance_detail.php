@@ -255,21 +255,87 @@ if ($open_in !== null && $date === date('Y-m-d')) {
 
 $month_start = date('Y-m-01', strtotime($date));
 $month_end = date('Y-m-t', strtotime($date));
-$month_summary = ['present' => 0, 'absent' => 0, 'on_leave' => 0];
+$calc_end = min($month_end, date('Y-m-d'));
+
+require_once __DIR__ . '/includes/national_holidays.php';
+$holidayYear = (int)date('Y', strtotime($date));
+national_holidays_seed_year($conn, $holidayYear);
+
+$passed_working_days = 0;
+$d = $month_start;
+
+$holidays = [];
+$holiday_tbl = $conn->query("SHOW TABLES LIKE 'staff_holidays'");
+if ($holiday_tbl && $holiday_tbl->num_rows > 0) {
+    $h = $conn->prepare("SELECT holiday_date FROM staff_holidays WHERE holiday_date BETWEEN ? AND ?");
+    if ($h) {
+        $h->bind_param('ss', $month_start, $calc_end);
+        $h->execute();
+        $res = $h->get_result();
+        while ($row = $res->fetch_assoc()) {
+            $holidays[$row['holiday_date']] = true;
+        }
+        $h->close();
+    }
+}
+
+while ($d <= $calc_end) {
+    if (date('w', strtotime($d)) !== '0') {
+        if (!isset($holidays[$d]) && national_holidays_resolve_label($conn, $d) === '') {
+            $passed_working_days++;
+        }
+    }
+    $d = date('Y-m-d', strtotime($d . ' +1 day'));
+}
+
+$sa_present = 0;
+$sa_leave = 0;
+$sa_absent = 0;
 $m = $conn->prepare("SELECT status, COUNT(*) AS c FROM staff_attendance WHERE user_id = ? AND attendance_date BETWEEN ? AND ? GROUP BY status");
 if ($m) {
-    $m->bind_param('iss', $user_id, $month_start, $month_end);
+    $m->bind_param('iss', $user_id, $month_start, $calc_end);
     $m->execute();
     $res = $m->get_result();
     while ($res && ($row = $res->fetch_assoc())) {
         $st = strtolower(trim((string)($row['status'] ?? '')));
         $c = (int)($row['c'] ?? 0);
-        if ($st === 'present') $month_summary['present'] += $c;
-        elseif ($st === 'absent') $month_summary['absent'] += $c;
-        elseif ($st === 'on leave') $month_summary['on_leave'] += $c;
+        if ($st === 'present') $sa_present += $c;
+        elseif ($st === 'absent') $sa_absent += $c;
+        elseif ($st === 'on leave') $sa_leave += $c;
     }
     $m->close();
 }
+
+$sp_present = 0;
+$sp_leave = 0;
+if (isset($role_name) && in_array($role_name, ['Specialist', 'Department Head', 'Centre Head'], true)) {
+    $m_sp = $conn->prepare("SELECT start_type, COUNT(*) AS c FROM specialist_attendance WHERE user_id = ? AND attendance_date BETWEEN ? AND ? GROUP BY start_type");
+    if ($m_sp) {
+        $m_sp->bind_param('iss', $user_id, $month_start, $calc_end);
+        $m_sp->execute();
+        $res = $m_sp->get_result();
+        while ($res && ($row = $res->fetch_assoc())) {
+            $st = strtolower(trim((string)($row['start_type'] ?? '')));
+            $c = (int)($row['c'] ?? 0);
+            if (in_array($st, ['in_office', 'out_of_office'], true)) {
+                $sp_present += $c;
+            } elseif ($st === 'leave') {
+                $sp_leave += $c;
+            }
+        }
+        $m_sp->close();
+    }
+}
+
+$month_summary = [
+    'present' => max($sa_present, $sp_present),
+    'on_leave' => max($sa_leave, $sp_leave),
+];
+
+$inferred_absent = $passed_working_days - $month_summary['present'] - $month_summary['on_leave'];
+if ($inferred_absent < 0) $inferred_absent = 0;
+
+$month_summary['absent'] = max($sa_absent, $inferred_absent);
 
 $leave_status = 'Unexcused Absence / No-Show';
 $day_status = '';
