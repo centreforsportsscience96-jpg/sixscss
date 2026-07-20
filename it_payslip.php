@@ -177,7 +177,7 @@ function pv($v) { return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8'); }
 
         @media print {
             @page { size: A4 portrait; margin: 6mm 10mm; }
-            html { font-size: 10px; }
+            html { font-size: 12px; }
             body { background-color: white; }
             .payslip-container { 
                 margin: 0 auto; 
@@ -203,12 +203,18 @@ function pv($v) { return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8'); }
                 border-bottom-width: 1px !important;
             }
             .print-header img {
-                height: 2.25rem !important;
+                height: 4.25rem !important;
+            }
+            .print-header h1 {
+                font-size: 1.15rem !important;
+            }
+            .print-header p.text-\[10px\] {
+                font-size: 0.7rem !important;
             }
             .print-header div.text-right {
                 text-align: right !important;
-                font-size: 0.75rem !important;
-                line-height: 1.1 !important;
+                font-size: 0.85rem !important;
+                line-height: 1.25 !important;
             }
             
             /* Title adjustments */
@@ -217,35 +223,35 @@ function pv($v) { return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8'); }
                 text-align: center !important;
             }
             .print-title h2 {
-                font-size: 1.1rem !important;
+                font-size: 1.4rem !important;
                 letter-spacing: 0.05em !important;
                 margin-bottom: 0 !important;
                 padding-bottom: 0 !important;
                 border-bottom: none !important;
             }
             .print-title p {
-                font-size: 0.75rem !important;
+                font-size: 0.9rem !important;
                 margin-top: 0 !important;
             }
-            
+
             /* Staff Box adjustments */
-            .print-staffbox { 
-                padding: 0.15rem !important; 
-                margin-bottom: 0.25rem !important; 
+            .print-staffbox {
+                padding: 0.25rem !important;
+                margin-bottom: 0.25rem !important;
                 background-color: #f9fafb !important;
                 border-radius: 0.25rem !important;
             }
             .print-staffbox h3 {
-                font-size: 0.95rem !important;
+                font-size: 1.2rem !important;
             }
             
             /* Grid layout adjustments (2 columns instead of mobile stack) */
-            .print-grid { 
+            .print-grid {
                 display: grid !important;
                 grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
                 gap: 0.15rem 1.5rem !important;
                 margin-bottom: 0.25rem !important;
-                font-size: 0.75rem !important;
+                font-size: 0.85rem !important;
             }
             .print-grid > div > div {
                 display: grid !important;
@@ -260,11 +266,11 @@ function pv($v) { return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8'); }
             }
             
             /* Words adjustments */
-            .print-words { 
-                margin-bottom: 0.25rem !important; 
+            .print-words {
+                margin-bottom: 0.25rem !important;
                 padding-top: 0.15rem !important;
                 padding-bottom: 0.15rem !important;
-                font-size: 0.75rem !important;
+                font-size: 0.85rem !important;
             }
             
             /* Salary Box adjustments (side-by-side flexbox) */
@@ -298,10 +304,10 @@ function pv($v) { return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8'); }
                 padding-bottom: 0.25rem !important;
             }
             .print-salarybox .text-sm {
-                font-size: 0.75rem !important;
+                font-size: 0.85rem !important;
             }
             .print-salarybox .text-base, .print-salarybox .text-lg, .print-salarybox .text-xl {
-                font-size: 0.85rem !important;
+                font-size: 1rem !important;
             }
             .print-salarybox .py-4 {
                 padding-top: 0.3rem !important;
@@ -309,10 +315,10 @@ function pv($v) { return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8'); }
             }
             
             /* Signature Block adjustments */
-            .print-signature-block { 
-                margin-top: 0.25rem !important; 
-                padding-top: 0.25rem !important; 
-                font-size: 0.7rem !important;
+            .print-signature-block {
+                margin-top: 0.25rem !important;
+                padding-top: 0.25rem !important;
+                font-size: 0.8rem !important;
             }
             .print-signature-block p {
                 margin-top: 0.1rem !important;
@@ -434,7 +440,7 @@ function pv($v) { return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8'); }
                         Present <?php echo rtrim(rtrim(number_format($calc['present_days'], 2), '0'), '.'); ?> days
                         <?php if ($calc['paid_leave_days'] > 0): ?> · Paid Leave <?php echo rtrim(rtrim(number_format($calc['paid_leave_days'], 2), '0'), '.'); ?> d<?php endif; ?>
                         <?php if ($calc['absent_days'] > 0 || $calc['upl_days'] > 0): ?> · Absent/UPL <?php echo rtrim(rtrim(number_format($calc['deduction_days'], 2), '0'), '.'); ?> d<?php endif; ?>
-                        <?php if ($isAdjusted): ?><span class="text-amber-600 text-[10px] font-black uppercase ml-1">(Manually Adjusted)</span><?php endif; ?>
+                        <?php if ($isAdjusted): ?><span class="no-print text-amber-600 text-[10px] font-black uppercase ml-1">(Manually Adjusted)</span><?php endif; ?>
                     </span>
                 </div>
             </div>
