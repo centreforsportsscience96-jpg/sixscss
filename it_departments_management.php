@@ -83,6 +83,19 @@ if ($spec_res) {
         $specialists[] = $u;
     }
 }
+
+// Group specialists by department for the Patient Management tab's drill-down list.
+$specialists_by_dept = [];
+foreach ($specialists as $s) {
+    foreach ($s['mappings'] as $m) {
+        $specialists_by_dept[$m['dept_id']][] = [
+            'user_id' => (int) $s['id'],
+            'name' => $s['full_name'],
+            'role' => $s['role'],
+            'is_hod' => $m['is_hod'],
+        ];
+    }
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -92,6 +105,7 @@ if ($spec_res) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Departments Management — IT Control</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <style>
         @keyframes slide-up {
             from {
@@ -179,6 +193,9 @@ if ($spec_res) {
                     <button onclick="switchTab('old-imports')" id="tab-btn-old-imports"
                         class="px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all text-slate-500 hover:text-blue-600 hover:bg-white/80">Old
                         Imports</button>
+                    <button onclick="switchTab('patient-mgmt')" id="tab-btn-patient-mgmt"
+                        class="px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all text-slate-500 hover:text-blue-600 hover:bg-white/80">Patient
+                        Management</button>
                 </div>
 
                 <!-- Department Management Panel -->
@@ -404,6 +421,115 @@ if ($spec_res) {
                     </div>
                 </div>
 
+                <!-- Patient Management Panel -->
+                <div id="patient-mgmt-panel" class="hidden animate-in">
+                    <!-- Info Section -->
+                    <div class="mb-8 p-6 bg-purple-600 rounded-3xl text-white shadow-xl shadow-purple-500/20">
+                        <div class="flex items-center gap-4">
+                            <div class="w-12 h-12 bg-white/20 rounded-2xl flex items-center justify-center text-2xl">🧑‍⚕️
+                            </div>
+                            <div>
+                                <h2 class="text-xl font-black">Department → Specialist → Patients</h2>
+                                <p class="text-purple-100 text-sm font-medium mt-1">Drill down to see every patient
+                                    assigned to a specialist, along with completed sessions, client type, billing
+                                    status, and package details.</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                        <!-- Departments column -->
+                        <div
+                            class="lg:col-span-3 bg-white/80 backdrop-blur-2xl border border-white/50 rounded-3xl shadow-xl shadow-slate-200/50 overflow-hidden">
+                            <div class="p-5 border-b border-white/50 bg-slate-50/30">
+                                <h3 class="font-black text-[#0a192f] uppercase tracking-widest text-xs">Departments</h3>
+                            </div>
+                            <div class="p-3 space-y-1 max-h-[560px] overflow-y-auto custom-scrollbar" id="pmDeptList">
+                                <?php foreach ($departments as $d): ?>
+                                    <button type="button"
+                                        class="pm-dept-btn w-full text-left px-4 py-3 rounded-xl text-sm font-bold text-slate-600 hover:bg-slate-50 transition-all"
+                                        data-dept-id="<?php echo $d['id']; ?>"
+                                        data-dept-name="<?php echo htmlspecialchars($d['name'], ENT_QUOTES); ?>">
+                                        <?php echo htmlspecialchars($d['name']); ?>
+                                    </button>
+                                <?php endforeach; ?>
+                            </div>
+                        </div>
+
+                        <!-- Specialists column -->
+                        <div
+                            class="lg:col-span-3 bg-white/80 backdrop-blur-2xl border border-white/50 rounded-3xl shadow-xl shadow-slate-200/50 overflow-hidden">
+                            <div class="p-5 border-b border-white/50 bg-slate-50/30 flex items-center justify-between">
+                                <h3 class="font-black text-[#0a192f] uppercase tracking-widest text-xs">Specialists</h3>
+                                <span id="pmSpecCount"
+                                    class="text-[10px] font-bold text-slate-400 uppercase bg-slate-100 px-2.5 py-1 rounded-full">–</span>
+                            </div>
+                            <div class="p-3 space-y-1 max-h-[560px] overflow-y-auto custom-scrollbar" id="pmSpecList">
+                                <div class="p-6 text-center text-xs font-bold text-slate-400">Select a department
+                                    first</div>
+                            </div>
+                        </div>
+
+                        <!-- Patients column -->
+                        <div
+                            class="lg:col-span-6 bg-white/80 backdrop-blur-2xl border border-white/50 rounded-3xl shadow-xl shadow-slate-200/50 overflow-hidden">
+                            <div class="p-5 border-b border-white/50 bg-slate-50/30">
+                                <div class="flex items-center justify-between gap-3 flex-wrap">
+                                    <div>
+                                        <h3 class="font-black text-[#0a192f] uppercase tracking-widest text-xs">Assigned
+                                            Patients</h3>
+                                        <p id="pmSelectedSpecName" class="text-[10px] font-bold text-slate-400 mt-0.5">No
+                                            specialist selected</p>
+                                    </div>
+                                    <span id="pmPatientCount"
+                                        class="text-[10px] font-bold text-slate-400 uppercase bg-slate-100 px-2.5 py-1 rounded-full hidden"></span>
+                                </div>
+                                <div class="flex items-center gap-2 mt-4 flex-wrap">
+                                    <label class="text-[9px] font-black text-slate-400 uppercase tracking-widest">From</label>
+                                    <input type="date" id="pmDateFrom"
+                                        class="px-3 py-1.5 text-xs font-bold border border-slate-200 rounded-lg bg-white text-slate-700 focus:outline-none focus:border-blue-500">
+                                    <label class="text-[9px] font-black text-slate-400 uppercase tracking-widest">To</label>
+                                    <input type="date" id="pmDateTo"
+                                        class="px-3 py-1.5 text-xs font-bold border border-slate-200 rounded-lg bg-white text-slate-700 focus:outline-none focus:border-blue-500">
+                                    <button type="button" id="pmDateClearBtn"
+                                        class="px-3 py-1.5 text-[10px] font-black uppercase tracking-widest text-slate-400 hover:text-rose-500 transition-colors">Clear</button>
+                                    <span class="text-[9px] text-slate-300 font-bold">Filters completed sessions &amp; billing counts to this date range</span>
+                                </div>
+                            </div>
+                            <div id="pmChartWrap" class="hidden p-5 border-b border-white/50 flex items-center gap-6 flex-wrap">
+                                <div class="w-32 h-32 shrink-0">
+                                    <canvas id="pmClientTypeChart"></canvas>
+                                </div>
+                                <div>
+                                    <p class="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-2">Client
+                                        Type Breakdown</p>
+                                    <div class="flex flex-col gap-1.5" id="pmChartLegend"></div>
+                                </div>
+                            </div>
+                            <div class="overflow-x-auto max-h-[560px] overflow-y-auto custom-scrollbar">
+                                <table class="w-full text-left text-sm">
+                                    <thead class="sticky top-0 z-10">
+                                        <tr
+                                            class="bg-slate-50 border-b border-slate-100 text-[9px] font-black text-slate-400 uppercase tracking-widest">
+                                            <th class="p-4">Patient</th>
+                                            <th class="p-4 text-center">Completed</th>
+                                            <th class="p-4 text-center">Client Type</th>
+                                            <th class="p-4 text-center">Billing</th>
+                                            <th class="p-4">Package</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="pmPatientTbody" class="divide-y divide-slate-100">
+                                        <tr>
+                                            <td colspan="5" class="p-10 text-center text-xs font-bold text-slate-400">
+                                                Select a department, then a specialist, to view their patients.</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
             </div>
         </div>
     </main>
@@ -486,11 +612,13 @@ if ($spec_res) {
             const mappingPanel = document.getElementById('mapping-panel');
             const durationsPanel = document.getElementById('durations-panel');
             const oldImportsPanel = document.getElementById('old-imports-panel');
+            const patientMgmtPanel = document.getElementById('patient-mgmt-panel');
 
             const deptMgmtBtn = document.getElementById('tab-btn-dept-mgmt');
             const mappingBtn = document.getElementById('tab-btn-mapping');
             const durationsBtn = document.getElementById('tab-btn-durations');
             const oldImportsBtn = document.getElementById('tab-btn-old-imports');
+            const patientMgmtBtn = document.getElementById('tab-btn-patient-mgmt');
 
             const activeBtnClass = 'px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all bg-[#005af5] text-white shadow-lg shadow-blue-500/20';
             const inactiveBtnClass = 'px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all text-slate-500 hover:text-blue-600 hover:bg-white/80';
@@ -499,11 +627,13 @@ if ($spec_res) {
             mappingPanel.classList.add('hidden');
             durationsPanel.classList.add('hidden');
             oldImportsPanel.classList.add('hidden');
+            patientMgmtPanel.classList.add('hidden');
 
             deptMgmtBtn.className = inactiveBtnClass;
             mappingBtn.className = inactiveBtnClass;
             durationsBtn.className = inactiveBtnClass;
             oldImportsBtn.className = inactiveBtnClass;
+            patientMgmtBtn.className = inactiveBtnClass;
 
             if (tab === 'dept-mgmt') {
                 deptMgmtPanel.classList.remove('hidden');
@@ -514,6 +644,9 @@ if ($spec_res) {
             } else if (tab === 'old-imports') {
                 oldImportsPanel.classList.remove('hidden');
                 oldImportsBtn.className = activeBtnClass;
+            } else if (tab === 'patient-mgmt') {
+                patientMgmtPanel.classList.remove('hidden');
+                patientMgmtBtn.className = activeBtnClass;
             } else {
                 durationsPanel.classList.remove('hidden');
                 durationsBtn.className = activeBtnClass;
@@ -523,7 +656,7 @@ if ($spec_res) {
 
         window.onload = function () {
             const hash = window.location.hash.replace('#', '');
-            if (hash === 'mapping' || hash === 'durations' || hash === 'old-imports') {
+            if (hash === 'mapping' || hash === 'durations' || hash === 'old-imports' || hash === 'patient-mgmt') {
                 switchTab(hash);
             } else {
                 switchTab('dept-mgmt');
@@ -706,6 +839,189 @@ if ($spec_res) {
                         saveBtn.textContent = 'Save Changes';
                     });
             });
+        });
+
+        // ---- Patient Management: Department -> Specialist -> Patients drill-down ----
+        var PM_SPECIALISTS_BY_DEPT = <?php echo json_encode($specialists_by_dept, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>;
+        var pmCurrentSelection = null; // { userId, deptId, name }
+
+        function pmEscapeHtml(str) {
+            var div = document.createElement('div');
+            div.textContent = str === null || str === undefined ? '' : String(str);
+            return div.innerHTML;
+        }
+
+        function pmClientTypeBadge(type) {
+            var cls = 'bg-emerald-50 text-emerald-700 border-emerald-200';
+            if (type === 'DYES') cls = 'bg-blue-50 text-blue-700 border-blue-200';
+            else if (type === 'VIP') cls = 'bg-violet-50 text-violet-700 border-violet-200';
+            return '<span class="px-2.5 py-1 rounded-lg text-[9px] font-black uppercase tracking-widest border ' + cls + '">' + pmEscapeHtml(type) + '</span>';
+        }
+
+        function pmRenderPatientRow(p) {
+            var pkg = p.package;
+            var pkgHtml = '<span class="text-slate-300 text-xs">— No active package —</span>';
+            if (pkg) {
+                pkgHtml = '<div class="text-xs font-bold text-[#0a192f]">' + pmEscapeHtml(pkg.package_name || 'Package') + '</div>' +
+                    '<div class="text-[10px] text-slate-400 font-bold mt-0.5">' + pkg.used_sessions + ' / ' + pkg.total_sessions + ' used · ' + pkg.remaining_sessions + ' left' +
+                    (pkg.validity_end_date ? ' · valid till ' + pmEscapeHtml(pkg.validity_end_date) : '') + '</div>';
+            }
+            return '<tr class="hover:bg-slate-50/50 transition-colors">' +
+                '<td class="p-4 text-sm font-bold text-[#0a192f]">' + pmEscapeHtml(p.name) + '</td>' +
+                '<td class="p-4 text-center text-xs font-black text-slate-600">' + p.completed_sessions + '</td>' +
+                '<td class="p-4 text-center">' + pmClientTypeBadge(p.client_type) + '</td>' +
+                '<td class="p-4 text-center text-[10px] font-bold leading-relaxed">' +
+                '<span class="text-emerald-600">' + p.billing.billed + ' billed</span><br>' +
+                '<span class="text-amber-600">' + p.billing.remaining + ' pending</span>' +
+                '</td>' +
+                '<td class="p-4">' + pkgHtml + '</td>' +
+                '</tr>';
+        }
+
+        function pmResetPatientTable(msg) {
+            document.getElementById('pmSelectedSpecName').textContent = 'No specialist selected';
+            document.getElementById('pmPatientCount').classList.add('hidden');
+            document.getElementById('pmPatientTbody').innerHTML =
+                '<tr><td colspan="5" class="p-10 text-center text-xs font-bold text-slate-400">' + pmEscapeHtml(msg) + '</td></tr>';
+            pmHideChart();
+        }
+
+        var pmClientTypeChartInstance = null;
+
+        function pmHideChart() {
+            document.getElementById('pmChartWrap').classList.add('hidden');
+        }
+
+        function pmRenderClientTypeChart(patients) {
+            var counts = { DYES: 0, Paid: 0, VIP: 0 };
+            patients.forEach(function (p) {
+                if (counts.hasOwnProperty(p.client_type)) counts[p.client_type]++;
+                else counts.Paid++;
+            });
+
+            var wrap = document.getElementById('pmChartWrap');
+            wrap.classList.remove('hidden');
+
+            var legend = document.getElementById('pmChartLegend');
+            var swatches = { DYES: '#3b82f6', Paid: '#10b981', VIP: '#8b5cf6' };
+            legend.innerHTML = Object.keys(counts).map(function (k) {
+                return '<div class="flex items-center gap-2 text-xs font-bold text-slate-600">' +
+                    '<span class="w-2.5 h-2.5 rounded-full" style="background:' + swatches[k] + '"></span>' +
+                    k + ': ' + counts[k] + '</div>';
+            }).join('');
+
+            var ctx = document.getElementById('pmClientTypeChart').getContext('2d');
+            if (pmClientTypeChartInstance) {
+                pmClientTypeChartInstance.destroy();
+            }
+            pmClientTypeChartInstance = new Chart(ctx, {
+                type: 'pie',
+                data: {
+                    labels: Object.keys(counts),
+                    datasets: [{
+                        data: Object.values(counts),
+                        backgroundColor: [swatches.DYES, swatches.Paid, swatches.VIP],
+                        borderWidth: 2,
+                        borderColor: '#ffffff'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } }
+                }
+            });
+        }
+
+        function pmLoadSpecialistPatients(userId, deptId, name) {
+            pmCurrentSelection = { userId: userId, deptId: deptId, name: name };
+            document.getElementById('pmSelectedSpecName').textContent = name;
+            var tbody = document.getElementById('pmPatientTbody');
+            tbody.innerHTML = '<tr><td colspan="5" class="p-10 text-center text-xs font-bold text-slate-400">Loading…</td></tr>';
+            var countEl = document.getElementById('pmPatientCount');
+            countEl.classList.add('hidden');
+            pmHideChart();
+
+            var url = 'ajax_patient_management.php?action=get_specialist_patients&user_id=' + encodeURIComponent(userId) + '&department_id=' + encodeURIComponent(deptId);
+            var dateFrom = document.getElementById('pmDateFrom').value;
+            var dateTo = document.getElementById('pmDateTo').value;
+            if (dateFrom) url += '&date_from=' + encodeURIComponent(dateFrom);
+            if (dateTo) url += '&date_to=' + encodeURIComponent(dateTo);
+
+            fetch(url)
+                .then(function (r) { return r.json(); })
+                .then(function (data) {
+                    if (!data.ok) {
+                        tbody.innerHTML = '<tr><td colspan="5" class="p-10 text-center text-xs font-bold text-rose-500">' + pmEscapeHtml(data.message || 'Failed to load patients') + '</td></tr>';
+                        return;
+                    }
+                    var patients = data.patients || [];
+                    countEl.textContent = patients.length + ' patient' + (patients.length === 1 ? '' : 's');
+                    countEl.classList.remove('hidden');
+                    if (patients.length === 0) {
+                        tbody.innerHTML = '<tr><td colspan="5" class="p-10 text-center text-xs font-bold text-slate-400">' + pmEscapeHtml(data.message || 'No patients found for this specialist in this department.') + '</td></tr>';
+                        return;
+                    }
+                    tbody.innerHTML = patients.map(pmRenderPatientRow).join('');
+                    pmRenderClientTypeChart(patients);
+                })
+                .catch(function () {
+                    tbody.innerHTML = '<tr><td colspan="5" class="p-10 text-center text-xs font-bold text-rose-500">Network error loading patients.</td></tr>';
+                });
+        }
+
+        function pmRenderSpecialistList(deptId, deptName) {
+            var list = document.getElementById('pmSpecList');
+            var specs = PM_SPECIALISTS_BY_DEPT[deptId] || [];
+            document.getElementById('pmSpecCount').textContent = specs.length;
+
+            if (specs.length === 0) {
+                list.innerHTML = '<div class="p-6 text-center text-xs font-bold text-slate-400">No specialists mapped to ' + pmEscapeHtml(deptName) + '</div>';
+                return;
+            }
+
+            list.innerHTML = '';
+            specs.forEach(function (s) {
+                var btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'pm-spec-btn w-full text-left px-4 py-3 rounded-xl text-sm font-bold text-slate-600 hover:bg-slate-50 transition-all flex items-center gap-2';
+                btn.innerHTML = '<span>' + pmEscapeHtml(s.name) + '</span>' +
+                    (s.is_hod ? '<span class="text-[8px] font-black text-amber-600 uppercase bg-amber-50 border border-amber-200 rounded px-1.5 py-0.5">HOD</span>' : '');
+                btn.addEventListener('click', function () {
+                    document.querySelectorAll('.pm-spec-btn').forEach(function (b) { b.classList.remove('bg-blue-50', 'text-blue-700'); });
+                    btn.classList.add('bg-blue-50', 'text-blue-700');
+                    pmLoadSpecialistPatients(s.user_id, deptId, s.name);
+                });
+                list.appendChild(btn);
+            });
+        }
+
+        document.querySelectorAll('.pm-dept-btn').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                document.querySelectorAll('.pm-dept-btn').forEach(function (b) { b.classList.remove('bg-blue-50', 'text-blue-700'); });
+                btn.classList.add('bg-blue-50', 'text-blue-700');
+                var deptId = btn.getAttribute('data-dept-id');
+                var deptName = btn.getAttribute('data-dept-name');
+                pmCurrentSelection = null;
+                pmRenderSpecialistList(deptId, deptName);
+                pmResetPatientTable('Select a specialist to view their patients.');
+            });
+        });
+
+        // Date filter: re-runs the currently selected specialist's query with the new range.
+        ['pmDateFrom', 'pmDateTo'].forEach(function (id) {
+            document.getElementById(id).addEventListener('change', function () {
+                if (pmCurrentSelection) {
+                    pmLoadSpecialistPatients(pmCurrentSelection.userId, pmCurrentSelection.deptId, pmCurrentSelection.name);
+                }
+            });
+        });
+        document.getElementById('pmDateClearBtn').addEventListener('click', function () {
+            document.getElementById('pmDateFrom').value = '';
+            document.getElementById('pmDateTo').value = '';
+            if (pmCurrentSelection) {
+                pmLoadSpecialistPatients(pmCurrentSelection.userId, pmCurrentSelection.deptId, pmCurrentSelection.name);
+            }
         });
     </script>
 
