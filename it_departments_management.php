@@ -437,54 +437,51 @@ foreach ($specialists as $s) {
                         </div>
                     </div>
 
-                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                        <!-- Departments column -->
-                        <div
-                            class="lg:col-span-3 bg-white/80 backdrop-blur-2xl border border-white/50 rounded-3xl shadow-xl shadow-slate-200/50 overflow-hidden">
-                            <div class="p-5 border-b border-white/50 bg-slate-50/30">
-                                <h3 class="font-black text-[#0a192f] uppercase tracking-widest text-xs">Departments</h3>
-                            </div>
-                            <div class="p-3 space-y-1 max-h-[560px] overflow-y-auto custom-scrollbar" id="pmDeptList">
+                    <!-- Department / Specialist selectors -->
+                    <div
+                        class="bg-white/80 backdrop-blur-2xl border border-white/50 rounded-3xl shadow-xl shadow-slate-200/50 p-5 mb-6 flex flex-wrap items-end gap-4">
+                        <div class="flex-1 min-w-[220px]">
+                            <label class="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Department</label>
+                            <select id="pmDeptSelect"
+                                class="w-full px-4 py-2.5 text-sm font-bold border border-slate-200 rounded-xl bg-white text-slate-700 focus:outline-none focus:border-blue-500">
+                                <option value="">Select a department…</option>
                                 <?php foreach ($departments as $d): ?>
-                                    <button type="button"
-                                        class="pm-dept-btn w-full text-left px-4 py-3 rounded-xl text-sm font-bold text-slate-600 hover:bg-slate-50 transition-all"
-                                        data-dept-id="<?php echo $d['id']; ?>"
-                                        data-dept-name="<?php echo htmlspecialchars($d['name'], ENT_QUOTES); ?>">
-                                        <?php echo htmlspecialchars($d['name']); ?>
-                                    </button>
+                                    <?php if (strcasecmp(trim($d['name']), 'IT Support') === 0) continue; ?>
+                                    <option value="<?php echo $d['id']; ?>">
+                                        <?php echo htmlspecialchars($d['name']); ?></option>
                                 <?php endforeach; ?>
-                            </div>
+                            </select>
                         </div>
-
-                        <!-- Specialists column -->
-                        <div
-                            class="lg:col-span-3 bg-white/80 backdrop-blur-2xl border border-white/50 rounded-3xl shadow-xl shadow-slate-200/50 overflow-hidden">
-                            <div class="p-5 border-b border-white/50 bg-slate-50/30 flex items-center justify-between">
-                                <h3 class="font-black text-[#0a192f] uppercase tracking-widest text-xs">Specialists</h3>
-                                <span id="pmSpecCount"
-                                    class="text-[10px] font-bold text-slate-400 uppercase bg-slate-100 px-2.5 py-1 rounded-full">–</span>
-                            </div>
-                            <div class="p-3 space-y-1 max-h-[560px] overflow-y-auto custom-scrollbar" id="pmSpecList">
-                                <div class="p-6 text-center text-xs font-bold text-slate-400">Select a department
-                                    first</div>
-                            </div>
+                        <div class="flex-1 min-w-[220px]">
+                            <label class="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Specialist
+                                <span id="pmSpecCount" class="normal-case font-semibold text-slate-300"></span></label>
+                            <select id="pmSpecSelect" disabled
+                                class="w-full px-4 py-2.5 text-sm font-bold border border-slate-200 rounded-xl bg-white text-slate-700 focus:outline-none focus:border-blue-500 disabled:bg-slate-50 disabled:text-slate-400">
+                                <option value="">Select a department first…</option>
+                            </select>
                         </div>
+                    </div>
 
-                        <!-- Patients column -->
+                    <div class="grid grid-cols-1 gap-6">
+                        <!-- Patients section -->
                         <div
-                            class="lg:col-span-6 bg-white/80 backdrop-blur-2xl border border-white/50 rounded-3xl shadow-xl shadow-slate-200/50 overflow-hidden">
+                            class="bg-white/80 backdrop-blur-2xl border border-white/50 rounded-3xl shadow-xl shadow-slate-200/50 overflow-hidden">
                             <div class="p-5 border-b border-white/50 bg-slate-50/30">
-                                <div class="flex items-center justify-between gap-3 flex-wrap">
-                                    <div>
-                                        <h3 class="font-black text-[#0a192f] uppercase tracking-widest text-xs">Assigned
-                                            Patients</h3>
-                                        <p id="pmSelectedSpecName" class="text-[10px] font-bold text-slate-400 mt-0.5">No
-                                            specialist selected</p>
+                                <div class="flex items-center justify-between gap-3 flex-wrap mb-3">
+                                    <div class="inline-flex bg-white border border-slate-200 rounded-xl p-1">
+                                        <button type="button" id="pmTabAssignedBtn"
+                                            class="pm-list-tab-btn px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all bg-[#005af5] text-white shadow-sm">Assigned
+                                            Patients</button>
+                                        <button type="button" id="pmTabRegisteredBtn"
+                                            class="pm-list-tab-btn px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all text-slate-500 hover:text-blue-600">Patients
+                                            Registered</button>
                                     </div>
                                     <span id="pmPatientCount"
                                         class="text-[10px] font-bold text-slate-400 uppercase bg-slate-100 px-2.5 py-1 rounded-full hidden"></span>
                                 </div>
-                                <div class="flex items-center gap-2 mt-4 flex-wrap">
+                                <p id="pmSelectedSpecName" class="text-[10px] font-bold text-slate-400 mb-3">No
+                                    specialist selected</p>
+                                <div class="flex items-center gap-2 flex-wrap">
                                     <label class="text-[9px] font-black text-slate-400 uppercase tracking-widest">From</label>
                                     <input type="date" id="pmDateFrom"
                                         class="px-3 py-1.5 text-xs font-bold border border-slate-200 rounded-lg bg-white text-slate-700 focus:outline-none focus:border-blue-500">
@@ -493,7 +490,7 @@ foreach ($specialists as $s) {
                                         class="px-3 py-1.5 text-xs font-bold border border-slate-200 rounded-lg bg-white text-slate-700 focus:outline-none focus:border-blue-500">
                                     <button type="button" id="pmDateClearBtn"
                                         class="px-3 py-1.5 text-[10px] font-black uppercase tracking-widest text-slate-400 hover:text-rose-500 transition-colors">Clear</button>
-                                    <span class="text-[9px] text-slate-300 font-bold">Filters completed sessions &amp; billing counts to this date range</span>
+                                    <span id="pmDateHint" class="text-[9px] text-slate-300 font-bold">Filters completed sessions &amp; billing counts to this date range</span>
                                 </div>
                             </div>
                             <div id="pmChartWrap" class="hidden p-5 border-b border-white/50 flex items-center gap-6 flex-wrap">
@@ -844,6 +841,11 @@ foreach ($specialists as $s) {
         // ---- Patient Management: Department -> Specialist -> Patients drill-down ----
         var PM_SPECIALISTS_BY_DEPT = <?php echo json_encode($specialists_by_dept, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>;
         var pmCurrentSelection = null; // { userId, deptId, name }
+        var pmCurrentListType = 'assigned'; // 'assigned' | 'registered'
+        var PM_DATE_HINTS = {
+            assigned: 'Filters completed sessions &amp; billing counts to this date range',
+            registered: 'Shows patients whose registration date falls in this range (and who this specialist has seen)'
+        };
 
         function pmEscapeHtml(str) {
             var div = document.createElement('div');
@@ -942,7 +944,8 @@ foreach ($specialists as $s) {
             countEl.classList.add('hidden');
             pmHideChart();
 
-            var url = 'ajax_patient_management.php?action=get_specialist_patients&user_id=' + encodeURIComponent(userId) + '&department_id=' + encodeURIComponent(deptId);
+            var url = 'ajax_patient_management.php?action=get_specialist_patients&list_type=' + encodeURIComponent(pmCurrentListType) +
+                '&user_id=' + encodeURIComponent(userId) + '&department_id=' + encodeURIComponent(deptId);
             var dateFrom = document.getElementById('pmDateFrom').value;
             var dateTo = document.getElementById('pmDateTo').value;
             if (dateFrom) url += '&date_from=' + encodeURIComponent(dateFrom);
@@ -959,7 +962,10 @@ foreach ($specialists as $s) {
                     countEl.textContent = patients.length + ' patient' + (patients.length === 1 ? '' : 's');
                     countEl.classList.remove('hidden');
                     if (patients.length === 0) {
-                        tbody.innerHTML = '<tr><td colspan="5" class="p-10 text-center text-xs font-bold text-slate-400">' + pmEscapeHtml(data.message || 'No patients found for this specialist in this department.') + '</td></tr>';
+                        var emptyMsg = data.message || (pmCurrentListType === 'registered'
+                            ? 'No patients registered in this date range for this specialist.'
+                            : 'No patients found for this specialist in this department.');
+                        tbody.innerHTML = '<tr><td colspan="5" class="p-10 text-center text-xs font-bold text-slate-400">' + pmEscapeHtml(emptyMsg) + '</td></tr>';
                         return;
                     }
                     tbody.innerHTML = patients.map(pmRenderPatientRow).join('');
@@ -970,42 +976,47 @@ foreach ($specialists as $s) {
                 });
         }
 
-        function pmRenderSpecialistList(deptId, deptName) {
-            var list = document.getElementById('pmSpecList');
+        function pmRenderSpecialistList(deptId) {
+            var select = document.getElementById('pmSpecSelect');
             var specs = PM_SPECIALISTS_BY_DEPT[deptId] || [];
-            document.getElementById('pmSpecCount').textContent = specs.length;
+            var countEl = document.getElementById('pmSpecCount');
+            countEl.textContent = specs.length ? ('(' + specs.length + ')') : '';
 
-            if (specs.length === 0) {
-                list.innerHTML = '<div class="p-6 text-center text-xs font-bold text-slate-400">No specialists mapped to ' + pmEscapeHtml(deptName) + '</div>';
+            if (!deptId) {
+                select.disabled = true;
+                select.innerHTML = '<option value="">Select a department first…</option>';
                 return;
             }
 
-            list.innerHTML = '';
-            specs.forEach(function (s) {
-                var btn = document.createElement('button');
-                btn.type = 'button';
-                btn.className = 'pm-spec-btn w-full text-left px-4 py-3 rounded-xl text-sm font-bold text-slate-600 hover:bg-slate-50 transition-all flex items-center gap-2';
-                btn.innerHTML = '<span>' + pmEscapeHtml(s.name) + '</span>' +
-                    (s.is_hod ? '<span class="text-[8px] font-black text-amber-600 uppercase bg-amber-50 border border-amber-200 rounded px-1.5 py-0.5">HOD</span>' : '');
-                btn.addEventListener('click', function () {
-                    document.querySelectorAll('.pm-spec-btn').forEach(function (b) { b.classList.remove('bg-blue-50', 'text-blue-700'); });
-                    btn.classList.add('bg-blue-50', 'text-blue-700');
-                    pmLoadSpecialistPatients(s.user_id, deptId, s.name);
-                });
-                list.appendChild(btn);
-            });
+            if (specs.length === 0) {
+                select.disabled = true;
+                select.innerHTML = '<option value="">No specialists mapped to this department</option>';
+                return;
+            }
+
+            select.disabled = false;
+            select.innerHTML = '<option value="">Select a specialist…</option>' + specs.map(function (s) {
+                return '<option value="' + s.user_id + '">' + pmEscapeHtml(s.name) + (s.is_hod ? ' (HOD)' : '') + '</option>';
+            }).join('');
         }
 
-        document.querySelectorAll('.pm-dept-btn').forEach(function (btn) {
-            btn.addEventListener('click', function () {
-                document.querySelectorAll('.pm-dept-btn').forEach(function (b) { b.classList.remove('bg-blue-50', 'text-blue-700'); });
-                btn.classList.add('bg-blue-50', 'text-blue-700');
-                var deptId = btn.getAttribute('data-dept-id');
-                var deptName = btn.getAttribute('data-dept-name');
+        document.getElementById('pmDeptSelect').addEventListener('change', function () {
+            var deptId = this.value;
+            pmCurrentSelection = null;
+            pmRenderSpecialistList(deptId);
+            pmResetPatientTable(deptId ? 'Select a specialist to view their patients.' : 'Select a department, then a specialist, to view their patients.');
+        });
+
+        document.getElementById('pmSpecSelect').addEventListener('change', function () {
+            var deptId = document.getElementById('pmDeptSelect').value;
+            var userId = this.value;
+            if (!userId) {
                 pmCurrentSelection = null;
-                pmRenderSpecialistList(deptId, deptName);
                 pmResetPatientTable('Select a specialist to view their patients.');
-            });
+                return;
+            }
+            var name = this.options[this.selectedIndex].text;
+            pmLoadSpecialistPatients(userId, deptId, name);
         });
 
         // Date filter: re-runs the currently selected specialist's query with the new range.
@@ -1023,6 +1034,26 @@ foreach ($specialists as $s) {
                 pmLoadSpecialistPatients(pmCurrentSelection.userId, pmCurrentSelection.deptId, pmCurrentSelection.name);
             }
         });
+
+        // Assigned Patients / Patients Registered sub-tabs.
+        var pmActiveTabClass = 'pm-list-tab-btn px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all bg-[#005af5] text-white shadow-sm';
+        var pmInactiveTabClass = 'pm-list-tab-btn px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all text-slate-500 hover:text-blue-600';
+
+        function pmSwitchListType(listType) {
+            if (pmCurrentListType === listType) return;
+            pmCurrentListType = listType;
+            document.getElementById('pmTabAssignedBtn').className = listType === 'assigned' ? pmActiveTabClass : pmInactiveTabClass;
+            document.getElementById('pmTabRegisteredBtn').className = listType === 'registered' ? pmActiveTabClass : pmInactiveTabClass;
+            document.getElementById('pmDateHint').innerHTML = PM_DATE_HINTS[listType];
+            if (pmCurrentSelection) {
+                pmLoadSpecialistPatients(pmCurrentSelection.userId, pmCurrentSelection.deptId, pmCurrentSelection.name);
+            } else {
+                pmResetPatientTable('Select a department, then a specialist, to view their patients.');
+            }
+        }
+
+        document.getElementById('pmTabAssignedBtn').addEventListener('click', function () { pmSwitchListType('assigned'); });
+        document.getElementById('pmTabRegisteredBtn').addEventListener('click', function () { pmSwitchListType('registered'); });
     </script>
 
 </body>

@@ -96,13 +96,18 @@ if ($action === 'get_specialist_patients') {
         exit;
     }
 
-    // Optional date range: scopes the roster + completed/billing counts to sessions within [date_from, date_to].
-    // Package info is a live snapshot and intentionally not date-filtered.
+    // list_type=assigned (default): roster + completed/billing counts are scoped to sessions within [date_from, date_to].
+    // list_type=registered: roster is all-time ("ever seen by this specialist"), but the patient list is then
+    // narrowed to only those whose registrations.reg_date falls within [date_from, date_to]; completed/billing
+    // counts stay all-time since the date range here describes registration date, not session date.
+    $list_type = (($_GET['list_type'] ?? 'assigned') === 'registered') ? 'registered' : 'assigned';
+    $scopeSessionsByDate = ($list_type === 'assigned');
+
     $date_from = pm_valid_date($_GET['date_from'] ?? null);
     $date_to = pm_valid_date($_GET['date_to'] ?? null);
-    $apptDateClause = pm_date_clause('DATE(start_time)', $date_from, $date_to);
-    $allocDateClause = pm_date_clause('scheduled_date', $date_from, $date_to);
-    $regDateClause = pm_date_clause('appointment_date', $date_from, $date_to);
+    $apptDateClause = $scopeSessionsByDate ? pm_date_clause('DATE(start_time)', $date_from, $date_to) : '';
+    $allocDateClause = $scopeSessionsByDate ? pm_date_clause('scheduled_date', $date_from, $date_to) : '';
+    $regDateClause = $scopeSessionsByDate ? pm_date_clause('appointment_date', $date_from, $date_to) : '';
 
     $hasSessionAllocations = pm_table_exists($conn, 'session_allocations');
     // session_allocations was created by several different code paths over time; not all of them
@@ -127,6 +132,20 @@ if ($action === 'get_specialist_patients') {
             $rid = (int) $r['rid'];
             if ($rid > 0) {
                 $regIds[] = $rid;
+            }
+        }
+    }
+
+    // For the "Patients Registered" list, narrow the all-time roster down to whoever's registration
+    // date actually falls inside the selected range.
+    if ($list_type === 'registered' && !empty($regIds) && ($date_from !== null || $date_to !== null)) {
+        $rosterIdList = implode(',', array_map('intval', $regIds));
+        $regDateFilterClause = pm_date_clause('reg_date', $date_from, $date_to);
+        $filteredRes = $conn->query("SELECT id FROM registrations WHERE id IN ($rosterIdList)" . $regDateFilterClause);
+        $regIds = [];
+        if ($filteredRes) {
+            while ($r = $filteredRes->fetch_assoc()) {
+                $regIds[] = (int) $r['id'];
             }
         }
     }
