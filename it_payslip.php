@@ -183,7 +183,7 @@ function pv($v) { return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8'); }
                 margin: 0 auto; 
                 box-shadow: none; 
                 max-width: 100%; 
-                height: 135mm; 
+                height: 150mm;
                 min-height: auto; 
                 padding: 0 !important; 
                 page-break-inside: avoid;
