@@ -690,7 +690,13 @@ $it_on_dashboard = true;
                 <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
                     <div class="p-4 border-b border-white/50 flex flex-wrap items-center justify-between gap-4">
                         <h2 class="text-lg font-bold text-[#0a192f]">Packages & Pricing</h2>
-                        <button type="button" onclick="openPackageModal(0)" class="px-4 py-2 bg-[#005af5] hover:bg-blue-700 text-white rounded-lg font-medium transition">+ Add package</button>
+                        <div class="flex items-center gap-2">
+                            <a href="export_packages.php" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-medium transition inline-flex items-center gap-2">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                                Export to Excel
+                            </a>
+                            <button type="button" onclick="openPackageModal(0)" class="px-4 py-2 bg-[#005af5] hover:bg-blue-700 text-white rounded-lg font-medium transition">+ Add package</button>
+                        </div>
                     </div>
                     <div class="overflow-x-auto">
                         <table class="w-full text-left text-sm">

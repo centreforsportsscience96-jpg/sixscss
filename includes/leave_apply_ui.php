@@ -154,7 +154,7 @@ if (!$conn_leave_ui->connect_error) {
                                               LEFT JOIN staff s ON u.id = s.user_id
                                               LEFT JOIN user_profiles up ON up.user_id = u.id
                                               WHERE " . $active_clause . " u.id != ?
-                                              AND (s.user_id IS NOT NULL OR u.role = 'IT Support')
+                                              AND (s.user_id IS NOT NULL OR u.role IN ('IT Support', 'Admin', 'Frontdesk', 'Front Desk', 'Admin/Frontdesk', 'Admin / Front Desk'))
                                               ORDER BY display_name ASC");
             if ($st_all) {
                 $st_all->bind_param('i', $current_user_id);

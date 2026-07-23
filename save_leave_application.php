@@ -140,7 +140,11 @@ if ($handover_duties_user_id === $user_id) {
 }
 
 $role_lower = strtolower(trim((string)$role));
-$is_frontdesk = (strpos($role_lower, 'frontdesk') !== false || strpos($role_lower, 'front desk') !== false);
+// Admin and Frontdesk share the same UI/role family in this app (see rbac_user_is_admin_equivalent),
+// so "Admin" alone must be treated the same as "Frontdesk" here — a plain substring check on
+// 'frontdesk'/'front desk' misses the bare "Admin" role and wrongly falls through to the
+// Specialist-only branch below.
+$is_frontdesk = rbac_user_is_admin_equivalent($role) || strpos($role_lower, 'frontdesk') !== false || strpos($role_lower, 'front desk') !== false;
 $is_it_support = ($role_lower === 'it support');
 
 if ($is_frontdesk) {
