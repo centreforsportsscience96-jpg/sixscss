@@ -31,6 +31,9 @@ function dept_session_kind_matches_name(string $kind, string $departmentName): b
     if ($kind === 'biomech') {
         return strpos($name, 'biomech') !== false;
     }
+    if ($kind === 'nutrition') {
+        return strpos($name, 'nutrition') !== false || strpos($name, 'nutri') !== false;
+    }
     return false;
 }
 
@@ -486,6 +489,9 @@ function dept_session_default_duration_minutes(string $departmentName): int
         return 60;
     }
     if (dept_session_kind_matches_name('psych', $departmentName)) {
+        return 45;
+    }
+    if (dept_session_kind_matches_name('nutrition', $departmentName)) {
         return 45;
     }
     return 30;
@@ -1376,6 +1382,9 @@ function dept_session_report_url_for_department(?mysqli $conn, int $registration
     }
     if (strpos($deptKind, 'psych') !== false) {
         return 'psychology_session_report.php?' . http_build_query($params);
+    }
+    if (strpos($deptKind, 'nutrition') !== false || strpos($deptKind, 'nutri') !== false) {
+        return 'nutrition_session_report.php?' . http_build_query($params);
     }
 
     return 'view_profile.php?id=' . $registrationId;

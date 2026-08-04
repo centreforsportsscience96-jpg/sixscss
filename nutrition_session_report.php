@@ -1,0 +1,551 @@
+<?php
+require_once __DIR__ . '/includes/session_init.php';
+require_once __DIR__ . '/includes/report_edit_access.php';
+require_once __DIR__ . '/includes/department_session_helpers.php';
+
+if (function_exists('mysqli_report')) {
+    mysqli_report(defined('MYSQLI_REPORT_OFF') ? MYSQLI_REPORT_OFF : 0);
+}
+
+if (!isset($_SESSION['is_logged_in']) || !rbac_user_is_specialist_equivalent()) {
+    header("Location: login.html");
+    exit;
+}
+
+$user_id = (int)($_SESSION['user_id'] ?? 0);
+$registration_id = (int)($_GET['registration_id'] ?? 0);
+$appointment_id = (int)($_GET['appointment_id'] ?? 0);
+$requested_department_id = (int)($_GET['department_id'] ?? 0);
+$view_report_id = (int)($_GET['view_report_id'] ?? 0);
+$source = trim((string)($_GET['source'] ?? 'dashboard'));
+if ($registration_id <= 0) {
+    header("Location: specialist_dashboard.php#specialist");
+    exit;
+}
+
+$conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+if ($conn->connect_error) {
+    die("Database connection failed.");
+}
+$conn->set_charset('utf8mb4');
+dept_session_backfill_existing_departments($conn);
+
+$st = $conn->prepare("
+    SELECT s.staff_id, s.full_name, COALESCE(d.name, s.department, '') AS dept_name
+    FROM staff s
+    INNER JOIN users u ON u.id = s.user_id
+    LEFT JOIN departments d ON d.id = u.department_id
+    WHERE u.id = ? AND u.role IN ('Specialist','Centre Head')
+    LIMIT 1
+");
+if (!$st) {
+    $conn->close();
+    header("Location: specialist_dashboard.php#specialist");
+    exit;
+}
+$st->bind_param("i", $user_id);
+$st->execute();
+$res = $st->get_result();
+$spec = $res ? $res->fetch_assoc() : null;
+$st->close();
+if (!$spec) {
+    $conn->close();
+    header("Location: specialist_dashboard.php#specialist");
+    exit;
+}
+$staff_id = (int)$spec['staff_id'];
+$spec_name = (string)$spec['full_name'];
+$dept = strtolower(trim((string)$spec['dept_name']));
+$is_nutrition = false;
+foreach (dept_session_get_staff_mapped_departments($conn, $staff_id) as $mapped_department) {
+    if (dept_session_kind_matches_name('nutrition', (string) ($mapped_department['name'] ?? ''))) {
+        $is_nutrition = true;
+        break;
+    }
+}
+$is_nutrition = $is_nutrition || dept_session_kind_matches_name('nutrition', $dept);
+if (!$is_nutrition) {
+    $conn->close();
+    http_response_code(403);
+    echo "Access denied: This module is only for Nutrition specialists.";
+    exit;
+}
+
+// Allow department HOD or allotted specialist.
+$is_hod_of_dept = false;
+$u_hod_q = $conn->prepare("SELECT is_hod, department_id FROM users WHERE id = ? LIMIT 1");
+$u_hod = [];
+if ($u_hod_q) {
+    $u_hod_q->bind_param("i", $user_id);
+    $u_hod_q->execute();
+    $res = $u_hod_q->get_result();
+    $u_hod = $res ? $res->fetch_assoc() : [];
+    $u_hod_q->close();
+}
+$hod_dept_id = (int)($_SESSION['active_hod_dept_id'] ?? 0);
+if ($hod_dept_id <= 0) {
+    $hod_dept_id = (int)($u_hod['department_id'] ?? 0);
+}
+$is_hod_of_dept = dept_session_user_is_hod_of_department($conn, $user_id, $hod_dept_id);
+
+$ath = null;
+$a = $conn->prepare("SELECT * FROM registrations WHERE id = ? LIMIT 1");
+if ($a) {
+    $a->bind_param("i", $registration_id);
+    $a->execute();
+    $ath = $a->get_result()->fetch_assoc() ?: null;
+    $a->close();
+}
+if (!$ath) {
+    $conn->close();
+    header("Location: specialist_dashboard.php#specialist");
+    exit;
+}
+
+if ($requested_department_id <= 0) {
+    [$staff_nutrition_dept_id] = dept_session_staff_department_by_kind($conn, $staff_id, 'nutrition');
+    if ((int)$staff_nutrition_dept_id > 0) {
+        $requested_department_id = (int)$staff_nutrition_dept_id;
+    } else {
+        [$nutrition_dept_id] = dept_session_department_by_kind($conn, 'nutrition');
+        $requested_department_id = (int)$nutrition_dept_id;
+    }
+}
+if ($appointment_id <= 0) {
+    $appointment_id = dept_session_find_appointment_id($conn, $registration_id, $staff_id, '', '', $requested_department_id);
+}
+
+$conn->query("CREATE TABLE IF NOT EXISTS nutrition_session_reports (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    appointment_id INT NULL,
+    department_id INT NULL,
+    athlete_id INT NOT NULL,
+    specialist_id INT NOT NULL,
+    report_payload LONGTEXT NULL,
+    specialist_free_edit_used TINYINT(1) NOT NULL DEFAULT 0,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_nutrition_appointment (appointment_id),
+    INDEX idx_nutrition_department (department_id),
+    INDEX idx_nutrition_athlete (athlete_id),
+    INDEX idx_nutrition_specialist (specialist_id),
+    INDEX idx_nutrition_created (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+dept_session_ensure_report_department_column($conn, 'nutrition_session_reports');
+report_edit_ensure_specialist_free_edit_column($conn, 'nutrition_session_reports');
+
+// Dietary recall tables (client-filled pre-visit form, sent via QR/link).
+$conn->query("CREATE TABLE IF NOT EXISTS nutrition_dietary_recalls (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    registration_id INT NOT NULL,
+    specialist_id INT NULL,
+    token VARCHAR(80) NOT NULL,
+    status ENUM('Sent','Submitted','Invalidated') NOT NULL DEFAULT 'Sent',
+    recall_date DATE NULL,
+    client_name VARCHAR(255) NULL,
+    height_cm VARCHAR(50) NULL,
+    weight_kg VARCHAR(50) NULL,
+    sport_reason VARCHAR(255) NULL,
+    age_gender VARCHAR(100) NULL,
+    meal_time_early_morning VARCHAR(20) NULL,
+    meal_early_morning TEXT NULL,
+    meal_time_breakfast VARCHAR(20) NULL,
+    meal_breakfast TEXT NULL,
+    meal_time_mid_morning_snack VARCHAR(20) NULL,
+    meal_mid_morning_snack TEXT NULL,
+    meal_time_lunch VARCHAR(20) NULL,
+    meal_lunch TEXT NULL,
+    meal_time_evening_snack VARCHAR(20) NULL,
+    meal_evening_snack TEXT NULL,
+    meal_time_dinner VARCHAR(20) NULL,
+    meal_dinner TEXT NULL,
+    sent_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    submitted_at DATETIME NULL,
+    invalidated_at DATETIME NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_nutrition_recall_token (token),
+    INDEX idx_nutrition_recall_registration (registration_id),
+    INDEX idx_nutrition_recall_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+if ($appointment_id <= 0) {
+    $appointment_id = dept_session_find_appointment_id($conn, $registration_id, $staff_id, '', '', $requested_department_id);
+}
+
+// Session-based authorization (mirrors Psychology's authorization chain, 'nutrition' kind).
+$session_department_id = 0;
+$session_department_name = '';
+$ok_session = false;
+
+if ($appointment_id > 0) {
+    [$ok_session, $session_department_id, $session_department_name] = dept_session_authorize_appointment_kind($conn, $appointment_id, $staff_id, 'nutrition');
+    if (!$ok_session && $is_hod_of_dept) {
+        [$appt_dept_id, $appt_dept_name] = dept_session_appointment_department($conn, $appointment_id);
+        if ($appt_dept_id > 0 && $hod_dept_id > 0 && $appt_dept_id === $hod_dept_id && ($appt_dept_name === '' || dept_session_kind_matches_name('nutrition', $appt_dept_name))) {
+            $ok_session = true;
+            $session_department_id = $appt_dept_id;
+            $session_department_name = $appt_dept_name;
+        }
+    }
+}
+if (!$ok_session) {
+    [$ok_session, $session_department_id, $session_department_name] = dept_session_authorize_allocation_history_kind($conn, $registration_id, $staff_id, 'nutrition', $requested_department_id);
+}
+if (!$ok_session) {
+    [$ok_history, $history_dept_id, $history_dept_name] = dept_session_authorize_history_kind($conn, $registration_id, $staff_id, 'nutrition', $requested_department_id);
+    if ($ok_history) {
+        $ok_session = true;
+        $session_department_id = (int)$history_dept_id;
+        $session_department_name = (string)$history_dept_name;
+    }
+}
+if (!$ok_session) {
+    $conn->close();
+    http_response_code(403);
+    echo "Access denied: this session is not assigned under Nutrition.";
+    exit;
+}
+
+// Report history for this athlete (own reports, or all reports in-department if HOD).
+$history = [];
+$selected_report = null;
+if ($is_hod_of_dept) {
+    $hq = $conn->prepare("SELECT id, specialist_id, department_id, appointment_id, report_payload, created_at, specialist_free_edit_used FROM nutrition_session_reports WHERE athlete_id = ? ORDER BY created_at DESC");
+    if ($hq) $hq->bind_param("i", $registration_id);
+} else {
+    $hq = $conn->prepare("SELECT id, specialist_id, department_id, appointment_id, report_payload, created_at, specialist_free_edit_used FROM nutrition_session_reports WHERE athlete_id = ? AND specialist_id = ? ORDER BY created_at DESC");
+    if ($hq) $hq->bind_param("ii", $registration_id, $staff_id);
+}
+if ($hq) {
+    $hq->execute();
+    $hr = $hq->get_result();
+    while ($hr && ($row = $hr->fetch_assoc())) {
+        if ($is_hod_of_dept) {
+            $report_dept_id = (int)($row['department_id'] ?? 0);
+            if ($report_dept_id <= 0) {
+                $appt_id = (int)($row['appointment_id'] ?? 0);
+                if ($appt_id > 0) {
+                    [$report_dept_id] = dept_session_appointment_department($conn, $appt_id);
+                }
+            }
+            if (!dept_session_user_is_hod_of_department($conn, $user_id, $report_dept_id)) {
+                continue;
+            }
+        }
+        $p = null;
+        if (!empty($row['report_payload']) && is_string($row['report_payload'])) {
+            $d = json_decode((string)$row['report_payload'], true);
+            if (is_array($d)) $p = $d;
+        }
+        if ($view_report_id > 0 && (int)$row['id'] === $view_report_id) {
+            $selected_report = [
+                'id' => (int)$row['id'],
+                'specialist_id' => (int)($row['specialist_id'] ?? 0),
+                'created_at' => (string)$row['created_at'],
+                'payload' => $p ?: [],
+                'specialist_free_edit_used' => (int)($row['specialist_free_edit_used'] ?? 0),
+            ];
+        }
+        $history[] = [
+            'id' => (int)$row['id'],
+            'created_at' => (string)$row['created_at'],
+            'date_of_assessment' => (string)($p['date_of_assessment'] ?? ''),
+        ];
+    }
+    $hq->close();
+}
+
+$is_edit_mode = $view_report_id > 0 && $selected_report !== null;
+$can_edit = true;
+if ($is_edit_mode) {
+    $has_grant = report_edit_has_active_grant($conn, $user_id, 'nutrition_report', $view_report_id);
+    $free_used = (int)($selected_report['specialist_free_edit_used'] ?? 0);
+    $can_edit = $has_grant || $free_used === 0;
+}
+$existing_payload = $is_edit_mode ? ($selected_report['payload'] ?? []) : [];
+
+// Dietary recall(s) for this patient (most recent first).
+$recalls = [];
+$rrq = $conn->prepare("SELECT * FROM nutrition_dietary_recalls WHERE registration_id = ? ORDER BY created_at DESC");
+if ($rrq) {
+    $rrq->bind_param("i", $registration_id);
+    $rrq->execute();
+    $rres = $rrq->get_result();
+    while ($rres && ($rrow = $rres->fetch_assoc())) {
+        $recalls[] = $rrow;
+    }
+    $rrq->close();
+}
+
+$conn->close();
+
+function nv(array $arr, string $key, string $default = ''): string
+{
+    return htmlspecialchars((string)($arr[$key] ?? $default), ENT_QUOTES, 'UTF-8');
+}
+
+// ---- Field schema for the fixed-structure Youth Athlete Nutritional Assessment Form ----
+require_once __DIR__ . '/includes/nutrition_report_fields.php';
+$FORM_SECTIONS = nutrition_report_form_sections();
+$ANTHRO_ROWS = nutrition_report_anthro_rows();
+
+$athlete_name = (string)($ath['full_name'] ?? '');
+$readonly = $is_edit_mode && !$can_edit;
+?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nutrition Report — <?php echo htmlspecialchars($athlete_name); ?></title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .field-label { display:block; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:#64748b; margin-bottom:4px; }
+        .field-input { width:100%; padding:.55rem .75rem; border:1px solid #e2e8f0; border-radius:.6rem; font-size:.875rem; background:#fff; }
+        .field-input:focus { outline:none; border-color:#3b82f6; box-shadow:0 0 0 2px rgba(59,130,246,.15); }
+        .section-card { background:rgba(255,255,255,.9); border:1px solid #e2e8f0; border-radius:1.25rem; padding:1.5rem; margin-bottom:1.5rem; }
+        .section-title { font-size:.95rem; font-weight:900; color:#0a192f; margin-bottom:1rem; padding-bottom:.5rem; border-bottom:2px solid #0a192f; }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased">
+    <div class="max-w-5xl mx-auto p-4 md:p-8">
+        <div class="flex items-center justify-between mb-6">
+            <div>
+                <h1 class="text-2xl font-black">Nutrition Report</h1>
+                <p class="text-sm text-slate-500"><?php echo htmlspecialchars($athlete_name); ?> · Specialist: <?php echo htmlspecialchars($spec_name); ?></p>
+            </div>
+            <a href="specialist_dashboard.php#specialist" class="px-4 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-50">&larr; Back to Dashboard</a>
+        </div>
+
+        <?php if (!empty($history)): ?>
+        <div class="section-card">
+            <p class="section-title">Previous Nutrition Reports</p>
+            <div class="flex flex-wrap gap-2">
+                <?php foreach ($history as $h): ?>
+                    <a href="nutrition_session_report.php?registration_id=<?php echo $registration_id; ?>&view_report_id=<?php echo $h['id']; ?>&source=<?php echo htmlspecialchars($source); ?>"
+                        class="px-3 py-1.5 rounded-lg text-xs font-bold border <?php echo $view_report_id === $h['id'] ? 'bg-blue-600 text-white border-blue-600' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'; ?>">
+                        <?php echo htmlspecialchars($h['created_at']); ?><?php echo $h['date_of_assessment'] !== '' ? ' · ' . htmlspecialchars($h['date_of_assessment']) : ''; ?>
+                    </a>
+                <?php endforeach; ?>
+                <a href="nutrition_session_report.php?registration_id=<?php echo $registration_id; ?>&source=<?php echo htmlspecialchars($source); ?>"
+                    class="px-3 py-1.5 rounded-lg text-xs font-bold border <?php echo !$is_edit_mode ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'; ?>">+ New Report</a>
+            </div>
+        </div>
+        <?php endif; ?>
+
+        <!-- ===================== 24-Hour Dietary Recall (client pre-visit form) ===================== -->
+        <div class="section-card">
+            <p class="section-title">24-Hour Dietary Recall — Client Pre-Visit Form</p>
+            <p class="text-xs text-slate-500 mb-4">Generate a unique QR code / link for this patient to fill in their 24-hour dietary recall themselves before the session. Once submitted, review it and add comments per field below.</p>
+
+            <div id="recallGenerateBox" class="<?php echo empty($recalls) ? '' : 'hidden'; ?>">
+                <button type="button" id="btnGenerateRecall" class="px-4 py-2.5 bg-[#005af5] hover:bg-blue-700 text-white rounded-xl text-xs font-black uppercase tracking-widest">Generate Dietary Recall QR</button>
+            </div>
+            <div id="recallQrBox" class="hidden mt-4 flex items-start gap-6 flex-wrap">
+                <div id="recallQrCanvas" class="bg-white p-3 rounded-xl border border-slate-200"></div>
+                <div class="flex-1 min-w-[240px]">
+                    <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Shareable Link</p>
+                    <input type="text" id="recallLinkInput" readonly class="field-input text-xs mb-2">
+                    <button type="button" id="btnCopyRecallLink" class="text-xs font-bold text-blue-600 hover:text-blue-800">Copy link</button>
+                    <p class="text-xs text-amber-600 font-bold mt-2">Awaiting client submission…</p>
+                </div>
+            </div>
+
+            <?php if (!empty($recalls)): ?>
+            <div class="mt-4 space-y-2">
+                <?php foreach ($recalls as $rc): ?>
+                    <div class="flex items-center justify-between p-3 bg-slate-50 border border-slate-200 rounded-xl">
+                        <div>
+                            <span class="text-xs font-black text-[#0a192f]"><?php echo htmlspecialchars((string)($rc['recall_date'] ?? $rc['created_at'])); ?></span>
+                            <span class="ml-2 text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded <?php echo $rc['status'] === 'Submitted' ? 'bg-emerald-100 text-emerald-700' : ($rc['status'] === 'Invalidated' ? 'bg-slate-200 text-slate-500' : 'bg-amber-100 text-amber-700'); ?>"><?php echo htmlspecialchars((string)$rc['status']); ?></span>
+                        </div>
+                        <?php if ($rc['status'] === 'Submitted'): ?>
+                            <a href="nutrition_dietary_recall_review.php?recall_id=<?php echo (int)$rc['id']; ?>" class="px-3 py-1.5 bg-[#0a192f] hover:bg-slate-800 text-white rounded-lg text-[10px] font-black uppercase tracking-widest">View &amp; Comment</a>
+                        <?php else: ?>
+                            <span class="text-[10px] font-bold text-slate-400">Not yet submitted</span>
+                        <?php endif; ?>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+            <?php endif; ?>
+        </div>
+
+        <!-- ===================== Youth Athlete Nutritional Assessment Form ===================== -->
+        <form id="nutritionForm">
+            <input type="hidden" name="registration_id" value="<?php echo $registration_id; ?>">
+            <input type="hidden" name="appointment_id" value="<?php echo $appointment_id; ?>">
+            <input type="hidden" name="department_id" value="<?php echo (int)$requested_department_id; ?>">
+            <input type="hidden" name="edit_report_id" value="<?php echo $is_edit_mode ? (int)$selected_report['id'] : 0; ?>">
+
+            <?php foreach ($FORM_SECTIONS as $section): ?>
+                <div class="section-card">
+                    <p class="section-title"><?php echo htmlspecialchars($section['title']); ?></p>
+                    <?php if (!empty($section['note'])): ?>
+                        <p class="text-xs italic text-slate-500 mb-4"><?php echo htmlspecialchars($section['note']); ?></p>
+                    <?php endif; ?>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <?php foreach ($section['fields'] as $f): ?>
+                            <?php
+                            $key = $f[0]; $label = $f[1]; $type = $f[2]; $options = $f[3] ?? [];
+                            $val = nv($existing_payload, $key);
+                            $wide = ($type === 'textarea');
+                            ?>
+                            <div class="<?php echo $wide ? 'md:col-span-2' : ''; ?>">
+                                <label class="field-label"><?php echo htmlspecialchars($label); ?></label>
+                                <?php if ($type === 'textarea'): ?>
+                                    <textarea name="f_<?php echo $key; ?>" rows="2" class="field-input" <?php echo $readonly ? 'readonly' : ''; ?>><?php echo $val; ?></textarea>
+                                <?php elseif ($type === 'select'): ?>
+                                    <select name="f_<?php echo $key; ?>" class="field-input" <?php echo $readonly ? 'disabled' : ''; ?>>
+                                        <?php foreach ($options as $opt): ?>
+                                            <option value="<?php echo htmlspecialchars($opt); ?>" <?php echo ($val === htmlspecialchars($opt)) ? 'selected' : ''; ?>><?php echo $opt === '' ? '— Select —' : htmlspecialchars($opt); ?></option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                <?php else: ?>
+                                    <input type="<?php echo $type; ?>" name="f_<?php echo $key; ?>" value="<?php echo $val; ?>" class="field-input" <?php echo $readonly ? 'readonly' : ''; ?>>
+                                <?php endif; ?>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+
+                    <?php if ($section['title'] === 'Section C — Medical & Training History'): ?>
+                        </div>
+                        <div class="section-card">
+                            <p class="section-title">Section D — Anthropometry (ISAK Protocol, Percentile-Referenced)</p>
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left text-sm">
+                                    <thead>
+                                        <tr class="bg-slate-50 text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                                            <th class="p-2">Measurement</th>
+                                            <th class="p-2">Value</th>
+                                            <th class="p-2">Units</th>
+                                            <th class="p-2">Percentile / Z-score (WHO/IAP)</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-slate-100">
+                                        <?php foreach ($ANTHRO_ROWS as $row): ?>
+                                            <?php [$rkey, $rlabel, $unit] = $row; ?>
+                                            <tr>
+                                                <td class="p-2 font-bold text-[#0a192f]"><?php echo htmlspecialchars($rlabel); ?></td>
+                                                <td class="p-2"><input type="text" name="f_anthro_<?php echo $rkey; ?>_value" value="<?php echo nv($existing_payload, 'anthro_' . $rkey . '_value'); ?>" class="field-input" <?php echo $readonly ? 'readonly' : ''; ?>></td>
+                                                <td class="p-2 text-slate-500 font-semibold"><?php echo htmlspecialchars($unit); ?></td>
+                                                <td class="p-2"><input type="text" name="f_anthro_<?php echo $rkey; ?>_percentile" value="<?php echo nv($existing_payload, 'anthro_' . $rkey . '_percentile'); ?>" class="field-input" <?php echo $readonly ? 'readonly' : ''; ?>></td>
+                                            </tr>
+                                        <?php endforeach; ?>
+                                    </tbody>
+                                </table>
+                            </div>
+                            <p class="text-xs italic text-slate-500 mt-3">DXA or other advanced methods used only where clinically indicated and available.</p>
+                    <?php endif; ?>
+                </div>
+            <?php endforeach; ?>
+
+            <?php if (!$readonly): ?>
+            <div class="flex items-center gap-3">
+                <button type="submit" id="btnSaveReport" class="px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-black uppercase tracking-widest">
+                    <?php echo $is_edit_mode ? 'Update Report' : 'Save Report'; ?>
+                </button>
+                <span id="saveMsg" class="hidden text-sm font-bold"></span>
+            </div>
+            <?php else: ?>
+            <div class="p-4 bg-amber-50 border border-amber-200 rounded-xl text-xs font-bold text-amber-700">This report is locked for editing. Request edit access from IT to make further changes.</div>
+            <?php endif; ?>
+        </form>
+    </div>
+
+    <script>
+        var REGISTRATION_ID = <?php echo (int)$registration_id; ?>;
+        var SPECIALIST_ID = <?php echo (int)$staff_id; ?>;
+
+        // ---- Dietary recall QR generation ----
+        var btnGenerateRecall = document.getElementById('btnGenerateRecall');
+        if (btnGenerateRecall) {
+            btnGenerateRecall.addEventListener('click', function () {
+                btnGenerateRecall.disabled = true;
+                btnGenerateRecall.textContent = 'Generating…';
+                var fd = new FormData();
+                fd.append('action', 'generate_token');
+                fd.append('registration_id', REGISTRATION_ID);
+                fd.append('specialist_id', SPECIALIST_ID);
+                fetch('ajax_nutrition_recall.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                    .then(function (r) { return r.json(); })
+                    .then(function (d) {
+                        if (!d.ok) {
+                            alert(d.message || 'Failed to generate link.');
+                            btnGenerateRecall.disabled = false;
+                            btnGenerateRecall.textContent = 'Generate Dietary Recall QR';
+                            return;
+                        }
+                        document.getElementById('recallGenerateBox').classList.add('hidden');
+                        var qrBox = document.getElementById('recallQrBox');
+                        qrBox.classList.remove('hidden');
+                        document.getElementById('recallLinkInput').value = d.url;
+                        new QRCode(document.getElementById('recallQrCanvas'), { text: d.url, width: 160, height: 160 });
+                    })
+                    .catch(function () {
+                        alert('Network error.');
+                        btnGenerateRecall.disabled = false;
+                        btnGenerateRecall.textContent = 'Generate Dietary Recall QR';
+                    });
+            });
+        }
+        var btnCopyRecallLink = document.getElementById('btnCopyRecallLink');
+        if (btnCopyRecallLink) {
+            btnCopyRecallLink.addEventListener('click', function () {
+                var input = document.getElementById('recallLinkInput');
+                input.select();
+                document.execCommand('copy');
+                btnCopyRecallLink.textContent = 'Copied!';
+                setTimeout(function () { btnCopyRecallLink.textContent = 'Copy link'; }, 1500);
+            });
+        }
+
+        // ---- Assessment form submit ----
+        var form = document.getElementById('nutritionForm');
+        if (form) {
+            form.addEventListener('submit', function (e) {
+                e.preventDefault();
+                var payload = {};
+                new FormData(form).forEach(function (value, key) {
+                    if (key.indexOf('f_') === 0) {
+                        payload[key.substring(2)] = value;
+                    }
+                });
+                var fd = new FormData();
+                fd.append('registration_id', form.registration_id.value);
+                fd.append('appointment_id', form.appointment_id.value);
+                fd.append('department_id', form.department_id.value);
+                fd.append('edit_report_id', form.edit_report_id.value);
+                fd.append('report_payload', JSON.stringify(payload));
+
+                var btn = document.getElementById('btnSaveReport');
+                var msg = document.getElementById('saveMsg');
+                btn.disabled = true;
+                btn.textContent = 'Saving…';
+                fetch('save_nutrition_report.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                    .then(function (r) { return r.json(); })
+                    .then(function (d) {
+                        msg.classList.remove('hidden');
+                        msg.textContent = d.message || (d.ok ? 'Saved.' : 'Error.');
+                        msg.className = 'text-sm font-bold ' + (d.ok ? 'text-emerald-600' : 'text-rose-600');
+                        if (d.ok) {
+                            setTimeout(function () { window.location.href = d.redirect || 'specialist_dashboard.php#specialist'; }, 900);
+                        } else {
+                            btn.disabled = false;
+                            btn.textContent = 'Save Report';
+                        }
+                    })
+                    .catch(function () {
+                        msg.classList.remove('hidden');
+                        msg.textContent = 'Network error.';
+                        msg.className = 'text-sm font-bold text-rose-600';
+                        btn.disabled = false;
+                        btn.textContent = 'Save Report';
+                    });
+            });
+        }
+    </script>
+</body>
+</html>

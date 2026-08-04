@@ -72,7 +72,26 @@ if ($user_id > 0) {
 $conn->close();
 
 if ($staff_id <= 0) {
-    die('Your account is not linked to a specialist profile. Contact IT Support.');
+    ?>
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Account Not Linked — Book Appointment</title>
+        <script src="https://cdn.tailwindcss.com"></script>
+    </head>
+    <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] min-h-screen flex items-center justify-center p-6 antialiased">
+        <div class="max-w-md w-full bg-white rounded-3xl shadow-xl border border-slate-200 p-8 text-center">
+            <div class="text-4xl mb-3">🔒</div>
+            <h1 class="text-lg font-black text-slate-800 mb-2">Account Not Linked to a Staff Profile</h1>
+            <p class="text-sm text-slate-500 mb-6">Your login isn't linked to a specialist profile yet, so appointments can't be booked under your name. Ask an admin to link your account in <strong>Manage Staff</strong> (Link to login), then try again.</p>
+            <a href="specialist_dashboard.php#specialist" class="inline-block px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-xs">&larr; Back to Dashboard</a>
+        </div>
+    </body>
+    </html>
+    <?php
+    exit;
 }
 
 $nav_active = 'book_appointment';

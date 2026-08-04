@@ -4,6 +4,39 @@
 
 // We will use the existing $conn from it_departments_management.php.
 
+/**
+ * Ensures a `staff` row exists for a user created/promoted here. Booking, appointment,
+ * and clinical-report workflows across the app all resolve "specialist" via staff.user_id,
+ * not via users.department_id / user_department_mapping alone — without this, a user can
+ * appear fully "mapped" in Departments Management while still being unable to be booked,
+ * receive appointments, or fill reports anywhere else in the system.
+ */
+if (!function_exists('it_dept_mgmt_ensure_staff_row')) {
+    function it_dept_mgmt_ensure_staff_row(mysqli $conn, int $userId, string $displayName, int $departmentId): void
+    {
+        if ($userId <= 0) {
+            return;
+        }
+        $chk = $conn->query("SELECT staff_id FROM staff WHERE user_id = " . $userId . " LIMIT 1");
+        if ($chk && $chk->num_rows > 0) {
+            return; // already linked
+        }
+        $deptName = '';
+        if ($departmentId > 0) {
+            $dRes = $conn->query("SELECT name FROM departments WHERE id = " . $departmentId . " LIMIT 1");
+            if ($dRes && ($dRow = $dRes->fetch_assoc())) {
+                $deptName = (string) $dRow['name'];
+            }
+        }
+        $ins = $conn->prepare("INSERT INTO staff (full_name, role, department, user_id) VALUES (?, 'Specialist', ?, ?)");
+        if ($ins) {
+            $ins->bind_param("ssi", $displayName, $deptName, $userId);
+            $ins->execute();
+            $ins->close();
+        }
+    }
+}
+
 $tab_success_msg = '';
 $tab_error_msg = '';
 
@@ -184,6 +217,30 @@ if ($unmapped_res && $unmapped_res->num_rows > 0) {
 }
 // ----------------------------------------------------------------------------------
 
+// ----------------- BACKFILL: link already-existing Specialist/HOD accounts to a staff row -----------------
+// Accounts created via "Create HOD" / "Add Specialist" before this fix only got a users +
+// user_department_mapping row, never a staff row — leaving them visibly "mapped" here while unable
+// to be booked, assigned appointments, or fill reports anywhere else (those all key off staff.user_id).
+$staff_tbl_check = $conn->query("SHOW TABLES LIKE 'staff'");
+if ($staff_tbl_check && $staff_tbl_check->num_rows > 0) {
+    $unlinked_res = $conn->query("
+        SELECT u.id, COALESCE(NULLIF(TRIM(u.full_name), ''), u.username) AS display_name,
+               COALESCE(udm.department_id, u.department_id) AS department_id
+        FROM users u
+        LEFT JOIN staff s ON s.user_id = u.id
+        LEFT JOIN user_department_mapping udm ON udm.user_id = u.id AND udm.is_primary = 1
+        WHERE u.role IN ('Specialist', 'Centre Head', 'Department Head')
+          AND (u.active IS NULL OR u.active = 1)
+          AND s.staff_id IS NULL
+    ");
+    if ($unlinked_res && $unlinked_res->num_rows > 0) {
+        while ($u = $unlinked_res->fetch_assoc()) {
+            it_dept_mgmt_ensure_staff_row($conn, (int)$u['id'], (string)$u['display_name'], (int)($u['department_id'] ?? 0));
+        }
+    }
+}
+// ----------------------------------------------------------------------------------
+
 // Handle Create department
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['tab_add_department'])) {
     $name = trim($_POST['department_name'] ?? '');
@@ -266,6 +323,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['tab_add_hod'])) {
                         }
                         $chk_map->close();
                     }
+                    it_dept_mgmt_ensure_staff_row($conn, $existing_uid, $hod_username, $dept_id);
                 } else {
                     $tab_error_msg = 'Could not update Specialist to HOD.';
                 }
@@ -278,7 +336,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['tab_add_hod'])) {
                 if ($ins->execute()) {
                     $new_uid = (int)$conn->insert_id;
                     $tab_success_msg = "HOD \"$hod_username\" created. They can log in as Specialist.";
-                    
+
                     // Create user_department_mapping entry if table exists
                     if ($map_tbl_check && $map_tbl_check->num_rows > 0) {
                         $ins_map = $conn->prepare("INSERT INTO user_department_mapping (user_id, department_id, is_primary, is_hod) VALUES (?, ?, 1, 1)");
@@ -286,6 +344,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['tab_add_hod'])) {
                         $ins_map->execute();
                         $ins_map->close();
                     }
+                    it_dept_mgmt_ensure_staff_row($conn, $new_uid, $hod_username, $dept_id);
                 } else {
                     $tab_error_msg = 'Could not create HOD.';
                 }
@@ -326,6 +385,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['tab_add_specialist'])
                     $ins_map->execute();
                     $ins_map->close();
                 }
+                it_dept_mgmt_ensure_staff_row($conn, $new_uid, $spec_username, $dept_id);
             } else {
                 $tab_error_msg = 'Could not create Specialist.';
             }
