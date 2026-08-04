@@ -33,6 +33,84 @@ $current_role = $_SESSION['role'] ?? 'Specialist';
 $workspace_href = ($current_role === 'Centre Head') ? 'centre_head_dashboard.php' : 'specialist_dashboard.php';
 $scheduler_href = 'specialist_scheduler.php';
 $reports_href = 'specialist_reports.php';
+// Resolve Specialist Department Name if not already set
+if (empty($specialist_display_dept_name) && isset($_SESSION['user_id']) && (int)$_SESSION['user_id'] > 0) {
+    $specialist_display_dept_name = '';
+    $uid = (int)$_SESSION['user_id'];
+    $db_conn = (isset($conn) && $conn instanceof mysqli) ? $conn : null;
+    $should_close_tmp = false;
+
+    if (!$db_conn || @!$db_conn->ping()) {
+        try {
+            $db_conn = @new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+            if ($db_conn && !$db_conn->connect_error) {
+                $should_close_tmp = true;
+            } else {
+                $db_conn = null;
+            }
+        } catch (Throwable $e) {
+            $db_conn = null;
+        }
+    }
+
+    if ($db_conn) {
+        try {
+            $dept_names = [];
+            $map_q = $db_conn->query("
+                SELECT d.name, udm.is_primary, udm.is_hod 
+                FROM user_department_mapping udm 
+                INNER JOIN departments d ON d.id = udm.department_id 
+                WHERE udm.user_id = $uid 
+                ORDER BY udm.is_primary DESC, udm.is_hod DESC, d.name ASC
+            ");
+            if ($map_q && $map_q->num_rows > 0) {
+                while ($m_row = $map_q->fetch_assoc()) {
+                    $dname = trim((string)$m_row['name']);
+                    if ($dname !== '') {
+                        $dept_names[] = $dname;
+                    }
+                }
+            }
+            if (empty($dept_names)) {
+                $user_dept_q = $db_conn->query("
+                    SELECT d.name 
+                    FROM users u 
+                    INNER JOIN departments d ON d.id = u.department_id 
+                    WHERE u.id = $uid LIMIT 1
+                ");
+                if ($user_dept_q && ($u_row = $user_dept_q->fetch_assoc())) {
+                    $dname = trim((string)$u_row['name']);
+                    if ($dname !== '') {
+                        $dept_names[] = $dname;
+                    }
+                }
+            }
+            if (empty($dept_names)) {
+                $staff_dept_q = $db_conn->query("SELECT department FROM staff WHERE user_id = $uid LIMIT 1");
+                if ($staff_dept_q && ($s_row = $staff_dept_q->fetch_assoc())) {
+                    $dname = trim((string)($s_row['department'] ?? ''));
+                    if ($dname !== '') {
+                        $dept_names[] = $dname;
+                    }
+                }
+            }
+            if (!empty($dept_names)) {
+                $specialist_display_dept_name = implode(' • ', array_values(array_unique($dept_names)));
+            }
+        } catch (Throwable $e) {}
+
+        if ($should_close_tmp && $db_conn) {
+            @$db_conn->close();
+        }
+    }
+
+    if (!empty($specialist_display_dept_name)) {
+        $_SESSION['specialist_dept_name'] = $specialist_display_dept_name;
+    }
+}
+if (empty($specialist_display_dept_name) && !empty($_SESSION['specialist_dept_name'])) {
+    $specialist_display_dept_name = $_SESSION['specialist_dept_name'];
+}
 ?>
 
 <!-- Glass-badge inline style (sidebar-scoped, idempotent) -->
@@ -74,6 +152,11 @@ $reports_href = 'specialist_reports.php';
             <div>
                 <p class="font-black text-slate-800 tracking-tight leading-tight text-sm">Sports Science Engine</p>
                 <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-0.5">Specialist Workspace</p>
+                <?php if (!empty($specialist_display_dept_name)): ?>
+                    <p class="text-[10px] font-black text-blue-600 uppercase tracking-wider mt-1 truncate max-w-[140px]" title="<?php echo htmlspecialchars($specialist_display_dept_name); ?>">
+                        🏢 <?php echo htmlspecialchars($specialist_display_dept_name); ?>
+                    </p>
+                <?php endif; ?>
             </div>
         </div>
     </div>

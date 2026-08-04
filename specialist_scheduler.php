@@ -359,8 +359,10 @@ if ($user_id > 0) {
                         </svg>
                     </button>
                     <h2 class="text-base md:text-lg font-bold text-[#0a192f] tracking-tight">Scheduler</h2>
-                    <?php if ($is_hod && $hod_department_name !== ''): ?>
-                    <span class="hidden sm:inline-flex items-center gap-1 ml-1 px-2 py-0.5 rounded-full bg-blue-50 text-[10px] font-semibold text-[#005af5] uppercase tracking-wide"><?php echo htmlspecialchars($hod_department_name); ?> HOD</span>
+                    <?php 
+                    $sched_dept_text = ($is_hod && $hod_department_name !== '') ? ($hod_department_name . ' HOD') : ($specialist_display_dept_name ?? '');
+                    if ($sched_dept_text !== ''): ?>
+                    <span class="inline-flex items-center gap-1 ml-1 px-2.5 py-0.5 rounded-full bg-blue-50 text-[10px] font-black text-[#005af5] uppercase tracking-wide border border-blue-100">🏢 <?php echo htmlspecialchars($sched_dept_text); ?></span>
                     <?php endif; ?>
                 </div>
                 <div class="flex items-center gap-2 shrink-0">

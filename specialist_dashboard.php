@@ -1792,12 +1792,13 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                     <p class="text-xs font-black text-slate-800 tracking-tight leading-tight">
                         <?php echo htmlspecialchars($current_user_name); ?>
                     </p>
-                    <?php if ($hod_department_name !== ''): ?>
-                        <p class="text-[0.65rem] font-bold text-slate-400 uppercase tracking-widest mt-1">
-                            <?php echo htmlspecialchars($hod_department_name); ?>
+                    <?php 
+                    $header_dept_display = !empty($hod_department_name) ? $hod_department_name : ($specialist_display_dept_name ?? '');
+                    if ($header_dept_display !== ''): ?>
+                        <p class="text-[0.65rem] font-bold text-blue-600 uppercase tracking-widest mt-0.5">
+                            🏢 <?php echo htmlspecialchars($header_dept_display); ?>
                         </p>
-                        <?php
-                    endif; ?>
+                    <?php endif; ?>
                 </div>
                 <?php if ($current_user_photo !== ''): ?>
                     <div

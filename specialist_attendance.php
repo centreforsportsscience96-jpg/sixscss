@@ -202,7 +202,14 @@ if ($user_id > 0) {
                     <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
                 </button>
                 <div>
-                    <h1 class="text-2xl font-black text-slate-800 tracking-tight leading-tight">My Attendance</h1>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <h1 class="text-2xl font-black text-slate-800 tracking-tight leading-tight">My Attendance</h1>
+                        <?php if (!empty($specialist_display_dept_name)): ?>
+                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-blue-50 text-blue-600 border border-blue-100">
+                                🏢 <?php echo htmlspecialchars($specialist_display_dept_name); ?>
+                            </span>
+                        <?php endif; ?>
+                    </div>
                     <p class="text-[0.65rem] font-bold text-slate-400 uppercase tracking-widest mt-1">Daily logging &amp; official records</p>
                 </div>
             </div>

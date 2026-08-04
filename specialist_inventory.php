@@ -75,7 +75,14 @@ $nav_active = 'inventory';
                 <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
             </button>
             <div>
-                <h1 class="text-2xl font-bold text-[#0a192f]">Inventory assigned to you</h1>
+                <div class="flex items-center gap-2 flex-wrap">
+                    <h1 class="text-2xl font-bold text-[#0a192f]">Inventory assigned to you</h1>
+                    <?php if (!empty($specialist_display_dept_name)): ?>
+                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-blue-50 text-blue-600 border border-blue-100">
+                            🏢 <?php echo htmlspecialchars($specialist_display_dept_name); ?>
+                        </span>
+                    <?php endif; ?>
+                </div>
                 <p class="text-slate-500 text-sm mt-1">Items issued from front desk. Return unused stock to the front desk when finished so it can be checked back in.</p>
             </div>
         </header>

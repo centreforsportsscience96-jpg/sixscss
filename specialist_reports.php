@@ -270,12 +270,23 @@ if ($staff_id !== null && $staff_id > 0) {
                 </button>
                 <div>
                     <h1 class="text-2xl font-black text-slate-800 tracking-tight leading-tight">Reports</h1>
-                    <p class="text-[0.65rem] font-bold text-slate-400 uppercase tracking-widest mt-1">Specialist</p>
+                    <div class="flex items-center gap-2 mt-1">
+                        <p class="text-[0.65rem] font-bold text-slate-400 uppercase tracking-widest">Specialist</p>
+                        <?php if (!empty($specialist_display_dept_name)): ?>
+                            <span class="text-slate-300">•</span>
+                            <span class="px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-blue-50 text-blue-600 border border-blue-100">
+                                🏢 <?php echo htmlspecialchars($specialist_display_dept_name); ?>
+                            </span>
+                        <?php endif; ?>
+                    </div>
                 </div>
             </div>
             <div class="flex items-center gap-3">
                 <div class="text-right hidden sm:block">
                     <p class="text-xs font-black text-slate-800 tracking-tight leading-tight"><?php echo htmlspecialchars($current_user_name); ?></p>
+                    <?php if (!empty($specialist_display_dept_name)): ?>
+                        <p class="text-[0.65rem] font-bold text-blue-600 uppercase tracking-widest mt-0.5">🏢 <?php echo htmlspecialchars($specialist_display_dept_name); ?></p>
+                    <?php endif; ?>
                 </div>
                 <?php if ($current_user_photo !== ''): ?>
                     <div class="w-10 h-10 rounded-full bg-white border-2 border-white shadow-sm overflow-hidden flex-shrink-0">
