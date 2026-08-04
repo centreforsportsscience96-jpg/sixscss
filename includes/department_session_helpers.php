@@ -211,7 +211,7 @@ function dept_session_staff_is_mapped_to_department(mysqli $conn, int $staffId, 
 
 function dept_session_department_kind(string $departmentName): string
 {
-    foreach (['physio', 'snc', 'biomech', 'psych'] as $kind) {
+    foreach (['physio', 'snc', 'biomech', 'psych', 'nutrition'] as $kind) {
         if (dept_session_kind_matches_name($kind, $departmentName)) {
             return $kind;
         }
@@ -290,7 +290,7 @@ function dept_session_staff_report_department_for_session(mysqli $conn, int $sta
         }
     }
 
-    foreach (['physio', 'snc', 'biomech', 'psych'] as $kind) {
+    foreach (['physio', 'snc', 'biomech', 'psych', 'nutrition'] as $kind) {
         if (!empty($allowed) && !isset($allowed[$kind])) {
             continue;
         }
@@ -945,7 +945,7 @@ function dept_session_resolve_report_context_from_history(
 
     // 4) Kind-by-kind history fallback.
     $kinds = empty($allowed)
-        ? ['physio', 'snc', 'biomech', 'psych']
+        ? ['physio', 'snc', 'biomech', 'psych', 'nutrition']
         : array_keys($allowed);
     foreach ($kinds as $kind) {
         [$ok, $deptId, $deptName] = dept_session_authorize_history_kind($conn, $registrationId, $staffId, $kind, 0);

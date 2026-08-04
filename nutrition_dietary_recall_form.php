@@ -110,7 +110,7 @@ function drv(?string $v): string
             <?php elseif ($recall['status'] === 'Submitted'): ?>
                 <div class="p-8 text-center">
                     <div class="text-4xl mb-3">✅</div>
-                    <p class="text-sm font-bold text-slate-600">Thank you — this dietary recall has already been submitted.</p>
+                    <p class="text-sm font-bold text-slate-600">You have already filled this form.</p>
                     <p class="text-xs text-slate-400 mt-1">Submitted on <?php echo drv((string)$recall['submitted_at']); ?></p>
                 </div>
             <?php else: ?>
@@ -183,6 +183,9 @@ function drv(?string $v): string
                         msg.className = 'text-sm font-bold rounded-xl px-4 py-3 bg-emerald-50 text-emerald-700 border border-emerald-200';
                         msg.textContent = d.message || 'Submitted successfully.';
                         form.querySelectorAll('input, textarea, button').forEach(function (el) { el.disabled = true; });
+                        btn.textContent = 'Submitted ✓';
+                        btn.classList.remove('bg-[#005af5]', 'hover:bg-blue-700');
+                        btn.classList.add('bg-emerald-600');
                     } else {
                         msg.className = 'text-sm font-bold rounded-xl px-4 py-3 bg-red-50 text-red-700 border border-red-200';
                         msg.textContent = d.message || 'Could not submit.';

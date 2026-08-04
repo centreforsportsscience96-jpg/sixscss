@@ -29,6 +29,7 @@ $is_physio_specialist = false;
 $is_snc_specialist = false;
 $is_biomech_specialist = false;
 $is_psych_specialist = false;
+$is_nutrition_specialist = false;
 $viewer_report_department_id = 0;
 $viewer_report_department_name = '';
 
@@ -73,6 +74,7 @@ if ($user_id > 0) {
                 if (dept_session_kind_matches_name('physio', $dn_raw)) $available_dept_kinds['physio'] = 'Physiotherapy';
                 if (dept_session_kind_matches_name('snc', $dn_raw)) $available_dept_kinds['snc'] = 'S&C';
                 if (dept_session_kind_matches_name('psych', $dn_raw)) $available_dept_kinds['psych'] = 'Psychology';
+                if (dept_session_kind_matches_name('nutrition', $dn_raw)) $available_dept_kinds['nutrition'] = 'Nutrition';
             }
             $dept_name = strtolower(trim((string) ($mapped_department['name'] ?? '')));
             if ($viewer_report_department_id <= 0 && $dept_name !== '') {
@@ -89,12 +91,14 @@ if ($user_id > 0) {
             );
             $is_biomech_specialist = $is_biomech_specialist || (strpos($dept_name, 'biomech') !== false);
             $is_psych_specialist = $is_psych_specialist || (strpos($dept_name, 'psych') !== false);
+            $is_nutrition_specialist = $is_nutrition_specialist || (strpos($dept_name, 'nutrition') !== false || strpos($dept_name, 'nutri') !== false);
             if (
                 $viewer_report_department_id <= 0
                 || (!empty($mapped_department['is_primary']) && $dept_name !== '')
                 || ($is_psych_specialist && strpos($dept_name, 'psych') !== false)
                 || ($is_biomech_specialist && strpos($dept_name, 'biomech') !== false)
                 || ($is_physio_specialist && strpos($dept_name, 'physio') !== false)
+                || ($is_nutrition_specialist && (strpos($dept_name, 'nutrition') !== false || strpos($dept_name, 'nutri') !== false))
                 || ($is_snc_specialist && (
                     strpos($dept_name, 'strength') !== false
                     || strpos($dept_name, 'conditioning') !== false
@@ -120,7 +124,8 @@ if ($user_id > 0) {
                 if (!$is_snc_specialist && (strpos($dept_name, 'strength') !== false || strpos($dept_name, 'conditioning') !== false || strpos($dept_name, 's&c') !== false || strpos($dept_name, 'snc') !== false || $dept_name === 's and c')) $is_snc_specialist = true;
                 if (!$is_biomech_specialist && strpos($dept_name, 'biomech') !== false) $is_biomech_specialist = true;
                 if (!$is_psych_specialist && strpos($dept_name, 'psych') !== false) $is_psych_specialist = true;
-                
+                if (!$is_nutrition_specialist && (strpos($dept_name, 'nutrition') !== false || strpos($dept_name, 'nutri') !== false)) $is_nutrition_specialist = true;
+
                 if ($viewer_report_department_id <= 0 && $raw_dept_name !== '') {
                     $sd_res = $conn->query("SELECT id, name FROM departments");
                     while ($sd_res && ($sd_row = $sd_res->fetch_assoc())) {
@@ -143,6 +148,7 @@ $available_dept_kinds = array_filter([
     'physio' => $available_dept_kinds['physio'] ?? null,
     'snc' => $available_dept_kinds['snc'] ?? null,
     'psych' => $available_dept_kinds['psych'] ?? null,
+    'nutrition' => $available_dept_kinds['nutrition'] ?? null,
 ]);
 if ($active_dept_kind !== 'all' && !array_key_exists($active_dept_kind, $available_dept_kinds)) {
     $active_dept_kind = 'all';
@@ -376,6 +382,7 @@ if ($staff_id !== null && $staff_id > 0) {
                                     if ($is_snc_specialist) $viewer_kinds[] = 'snc';
                                     if ($is_biomech_specialist) $viewer_kinds[] = 'biomech';
                                     if ($is_psych_specialist) $viewer_kinds[] = 'psych';
+                                    if ($is_nutrition_specialist) $viewer_kinds[] = 'nutrition';
 
                                     [$history_appointment_id, $history_department_id, $history_department_name] = dept_session_resolve_report_context_from_history(
                                         $conn,
