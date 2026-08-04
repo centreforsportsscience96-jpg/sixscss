@@ -69,9 +69,9 @@ if ($user_id > 0) {
         $map_stmt->close();
     }
 }
-$conn->close();
 
 if ($staff_id <= 0) {
+    $conn->close();
     ?>
     <!DOCTYPE html>
     <html lang="en">
@@ -659,3 +659,4 @@ $has_internship_coordinator_permission = false;
     </script>
 </body>
 </html>
+<?php $conn->close(); ?>

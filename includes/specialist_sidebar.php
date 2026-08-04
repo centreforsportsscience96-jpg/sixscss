@@ -40,7 +40,16 @@ if (empty($specialist_display_dept_name) && isset($_SESSION['user_id']) && (int)
     $db_conn = (isset($conn) && $conn instanceof mysqli) ? $conn : null;
     $should_close_tmp = false;
 
-    if (!$db_conn || @!$db_conn->ping()) {
+    $db_conn_alive = false;
+    if ($db_conn) {
+        try {
+            $db_conn_alive = (bool) @$db_conn->ping();
+        } catch (Throwable $e) {
+            $db_conn_alive = false;
+        }
+    }
+
+    if (!$db_conn_alive) {
         try {
             $db_conn = @new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
             if ($db_conn && !$db_conn->connect_error) {
