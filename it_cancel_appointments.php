@@ -53,15 +53,27 @@ if ($tbl && $tbl->num_rows > 0) {
         $where[] = "DATE(a.start_time) <= '" . $conn->real_escape_string($filter_to) . "'";
     }
     $sql = "
-        SELECT a.id, a.registration_id, a.staff_id, a.start_time, a.end_time, a.status,
+        SELECT a.id, a.registration_id, a.start_time, a.end_time, a.status,
+               COALESCE(NULLIF(ar.assigned_staff_id, 0), NULLIF(a.staff_id, 0), NULLIF(r.allotted_staff_id, 0), 0) AS staff_id,
+               COALESCE(NULLIF(a.department_id, 0), u.department_id, r.allotted_department_id, 0) AS department_id,
                r.full_name AS client_name, COALESCE(r.category, '') AS client_category,
-               COALESCE(u.full_name, u.username, CONCAT('Staff #', a.staff_id)) AS specialist_name,
-               d.name AS department_name
+               COALESCE(
+                   NULLIF(TRIM(CASE WHEN INSTR(COALESCE(up.full_name, ''), '@') > 0 THEN '' ELSE COALESCE(up.full_name, '') END), ''),
+                   NULLIF(TRIM(CASE WHEN INSTR(COALESCE(s.full_name, ''), '@') > 0 THEN '' ELSE COALESCE(s.full_name, '') END), ''),
+                   NULLIF(TRIM(CASE WHEN INSTR(COALESCE(u.full_name, ''), '@') > 0 THEN '' ELSE COALESCE(u.full_name, '') END), ''),
+                   NULLIF(TRIM(u.username), ''),
+                   CONCAT('Staff #', COALESCE(NULLIF(ar.assigned_staff_id, 0), NULLIF(a.staff_id, 0), NULLIF(r.allotted_staff_id, 0)))
+               ) AS specialist_name,
+               COALESCE(d.name, s.department, '') AS department_name
         FROM appointments a
         LEFT JOIN registrations r ON r.id = a.registration_id
-        LEFT JOIN staff s ON s.staff_id = a.staff_id
+        LEFT JOIN appointment_requests ar ON ar.registration_id = a.registration_id
+            AND ar.requested_date = DATE(a.start_time)
+            AND LOWER(COALESCE(ar.status, '')) NOT IN ('cancelled', 'rejected')
+        LEFT JOIN staff s ON s.staff_id = COALESCE(NULLIF(ar.assigned_staff_id, 0), NULLIF(a.staff_id, 0), NULLIF(r.allotted_staff_id, 0))
         LEFT JOIN users u ON u.id = s.user_id
-        LEFT JOIN departments d ON d.id = a.department_id
+        LEFT JOIN user_profiles up ON up.user_id = u.id
+        LEFT JOIN departments d ON d.id = COALESCE(NULLIF(a.department_id, 0), u.department_id, r.allotted_department_id)
         WHERE " . implode(' AND ', $where) . "
         ORDER BY a.start_time DESC
         LIMIT 500
@@ -172,7 +184,14 @@ $page_title = 'Appointments';
                                     $can_cancel = ($st === 'scheduled');
                                     $start_fmt = $ap['start_time'] ? date('d M Y, g:i A', strtotime((string)$ap['start_time'])) : '—';
                                     ?>
-                                    <tr class="hover:bg-slate-50/80" data-appt-id="<?php echo (int)$ap['id']; ?>">
+                                    <tr class="hover:bg-slate-50/80"
+                                        data-appt-id="<?php echo (int)$ap['id']; ?>"
+                                        data-dept-id="<?php echo (int)($ap['department_id'] ?? 0); ?>"
+                                        data-staff-id="<?php echo (int)($ap['staff_id'] ?? 0); ?>"
+                                        data-client-name="<?php echo htmlspecialchars((string)($ap['client_name'] ?? '—'), ENT_QUOTES, 'UTF-8'); ?>"
+                                        data-dept-name="<?php echo htmlspecialchars((string)($ap['department_name'] ?? '—'), ENT_QUOTES, 'UTF-8'); ?>"
+                                        data-spec-name="<?php echo htmlspecialchars((string)($ap['specialist_name'] ?? '—'), ENT_QUOTES, 'UTF-8'); ?>"
+                                        data-start-fmt="<?php echo htmlspecialchars($start_fmt, ENT_QUOTES, 'UTF-8'); ?>">
                                         <td class="p-4 font-mono text-xs">#<?php echo (int)$ap['id']; ?></td>
                                         <td class="p-4">
                                             <span class="font-semibold text-[#0a192f]"><?php echo htmlspecialchars((string)($ap['client_name'] ?? '—')); ?></span>
@@ -190,9 +209,14 @@ $page_title = 'Appointments';
                                         </td>
                                         <td class="p-4 text-right">
                                             <?php if ($can_cancel): ?>
-                                                <button type="button" class="js-cancel-appt px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-bold" data-id="<?php echo (int)$ap['id']; ?>">
-                                                    Cancel
-                                                </button>
+                                                <div class="inline-flex items-center justify-end gap-2">
+                                                    <button type="button" class="js-change-specialist px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-colors" data-id="<?php echo (int)$ap['id']; ?>">
+                                                        Change Specialist
+                                                    </button>
+                                                    <button type="button" class="js-cancel-appt px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-bold transition-colors" data-id="<?php echo (int)$ap['id']; ?>">
+                                                        Cancel
+                                                    </button>
+                                                </div>
                                             <?php else: ?>
                                                 <span class="text-slate-400 text-xs">—</span>
                                             <?php endif; ?>
@@ -284,6 +308,46 @@ $page_title = 'Appointments';
         </div>
     </main>
 </div>
+
+<!-- Change Specialist Modal -->
+<div id="changeSpecialistModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 z-50 hidden">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-100 max-w-md w-full p-6 transition-all transform scale-100">
+        <div class="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
+            <h3 class="text-base font-extrabold text-[#0a192f]">Change Assigned Specialist</h3>
+            <button type="button" id="closeChangeSpecModalBtn" class="text-slate-400 hover:text-slate-600 text-lg font-bold">✕</button>
+        </div>
+        
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 mb-4 space-y-1.5 text-xs text-slate-600">
+            <p><span class="font-bold text-slate-800">Appointment ID:</span> <span id="csModalApptId" class="font-mono"></span></p>
+            <p><span class="font-bold text-slate-800">Client:</span> <span id="csModalClient"></span></p>
+            <p><span class="font-bold text-slate-800">Department:</span> <span id="csModalDept"></span></p>
+            <p><span class="font-bold text-slate-800">Date & Time:</span> <span id="csModalStart"></span></p>
+            <p><span class="font-bold text-slate-800">Current Specialist:</span> <span id="csModalCurrentSpec" class="font-bold text-blue-600"></span></p>
+        </div>
+
+        <form id="changeSpecialistForm">
+            <input type="hidden" id="csModalApptIdInput" name="appointment_id" value="">
+            <div class="mb-5">
+                <label class="block text-xs font-bold text-slate-600 uppercase mb-1.5">Select New Specialist</label>
+                <select id="csModalSelect" name="new_staff_id" class="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-blue-500 bg-white">
+                    <option value="">Loading specialists…</option>
+                </select>
+            </div>
+
+            <div id="csModalMsg" class="hidden mb-4 rounded-xl px-4 py-2.5 text-xs font-medium"></div>
+
+            <div class="flex items-center justify-end gap-3 pt-2">
+                <button type="button" id="cancelChangeSpecModalBtn" class="px-4 py-2 rounded-lg border border-slate-200 text-slate-600 text-xs font-bold hover:bg-slate-50 transition-colors">
+                    Cancel
+                </button>
+                <button type="submit" id="saveChangeSpecBtn" class="px-5 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-colors">
+                    Save Changes
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <script>
 (function () {
     // ---------- Sub-tab switching ----------
@@ -626,6 +690,145 @@ $page_title = 'Appointments';
                 showBookMsg('Network error.', false);
             });
     });
+
+    // ---------- Change Specialist logic ----------
+    function showCSMsg(text, ok) {
+        var csModalMsg = document.getElementById('csModalMsg');
+        if (!csModalMsg) return;
+        csModalMsg.textContent = text;
+        csModalMsg.className = 'mb-4 rounded-xl px-4 py-2.5 text-xs font-medium ' + (ok ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-red-50 text-red-800 border border-red-200');
+        csModalMsg.classList.remove('hidden');
+    }
+
+    function closeCSModal() {
+        var csModal = document.getElementById('changeSpecialistModal');
+        var csModalMsg = document.getElementById('csModalMsg');
+        var csForm = document.getElementById('changeSpecialistForm');
+        if (csModal) csModal.classList.add('hidden');
+        if (csModalMsg) csModalMsg.classList.add('hidden');
+        if (csForm) csForm.reset();
+    }
+
+    document.addEventListener('click', function (e) {
+        if (e.target.closest('#closeChangeSpecModalBtn') || e.target.closest('#cancelChangeSpecModalBtn')) {
+            closeCSModal();
+            return;
+        }
+
+        var btn = e.target.closest('.js-change-specialist');
+        if (!btn) return;
+
+        var apptId = btn.getAttribute('data-id');
+        var row = btn.closest('tr') || document.querySelector('tr[data-appt-id="' + apptId + '"]');
+        if (!row) return;
+
+        var deptId = row.getAttribute('data-dept-id');
+        var deptName = row.getAttribute('data-dept-name') || '—';
+        var clientName = row.getAttribute('data-client-name') || '—';
+        var currentSpecName = row.getAttribute('data-spec-name') || '—';
+        var currentStaffId = row.getAttribute('data-staff-id');
+        var startFmt = row.getAttribute('data-start-fmt') || '—';
+
+        var csModal = document.getElementById('changeSpecialistModal');
+        var csSelectEl = document.getElementById('csModalSelect');
+        var csModalMsg = document.getElementById('csModalMsg');
+        var csSaveBtn = document.getElementById('saveChangeSpecBtn');
+
+        document.getElementById('csModalApptId').textContent = '#' + apptId;
+        document.getElementById('csModalApptIdInput').value = apptId;
+        document.getElementById('csModalClient').textContent = clientName;
+        document.getElementById('csModalDept').textContent = deptName;
+        document.getElementById('csModalStart').textContent = startFmt;
+        document.getElementById('csModalCurrentSpec').textContent = currentSpecName;
+
+        if (csModalMsg) csModalMsg.classList.add('hidden');
+        if (csSelectEl) csSelectEl.innerHTML = '<option value="">Loading specialists…</option>';
+        if (csSaveBtn) csSaveBtn.disabled = true;
+
+        if (csModal) csModal.classList.remove('hidden');
+
+        fetch('api_it_get_department_specialists.php?department_id=' + encodeURIComponent(deptId) + '&appointment_id=' + encodeURIComponent(apptId))
+            .then(function (r) { return r.json(); })
+            .then(function (data) {
+                if (!csSelectEl) return;
+                if (!data.ok) {
+                    csSelectEl.innerHTML = '<option value="">' + escapeHtml(data.message || 'No specialists found') + '</option>';
+                    return;
+                }
+                if (!data.specialists || data.specialists.length === 0) {
+                    csSelectEl.innerHTML = '<option value="">No specialists found for this department</option>';
+                    return;
+                }
+                csSelectEl.innerHTML = '<option value="">Select a specialist…</option>' +
+                    data.specialists.map(function (s) {
+                        var isCurrent = String(s.staff_id) === String(currentStaffId);
+                        return '<option value="' + s.staff_id + '"' + (isCurrent ? ' selected' : '') + '>' +
+                            escapeHtml(s.full_name) + (isCurrent ? ' (Current)' : '') +
+                            '</option>';
+                    }).join('');
+                if (csSaveBtn) csSaveBtn.disabled = false;
+            })
+            .catch(function (err) {
+                if (csSelectEl) csSelectEl.innerHTML = '<option value="">Error loading specialists</option>';
+            });
+    });
+
+    var csForm = document.getElementById('changeSpecialistForm');
+    if (csForm) {
+        csForm.addEventListener('submit', function (e) {
+            e.preventDefault();
+            var csSelectEl = document.getElementById('csModalSelect');
+            var csSaveBtn = document.getElementById('saveChangeSpecBtn');
+            var apptId = document.getElementById('csModalApptIdInput').value;
+            var newStaffId = csSelectEl ? csSelectEl.value : '';
+            if (!apptId || !newStaffId) {
+                showCSMsg('Please select a specialist.', false);
+                return;
+            }
+
+            if (csSaveBtn) {
+                csSaveBtn.disabled = true;
+                csSaveBtn.textContent = 'Saving…';
+            }
+            var csModalMsg = document.getElementById('csModalMsg');
+            if (csModalMsg) csModalMsg.classList.add('hidden');
+
+            var fd = new FormData();
+            fd.append('appointment_id', apptId);
+            fd.append('new_staff_id', newStaffId);
+
+            fetch('api_it_change_appointment_specialist.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                .then(function (r) { return r.json(); })
+                .then(function (data) {
+                    if (csSaveBtn) {
+                        csSaveBtn.disabled = false;
+                        csSaveBtn.textContent = 'Save Changes';
+                    }
+                    if (data.ok) {
+                        showMsg(data.message || 'Specialist updated successfully.', true);
+                        var row = document.querySelector('tr[data-appt-id="' + apptId + '"]');
+                        if (row) {
+                            row.setAttribute('data-staff-id', data.new_specialist_id);
+                            row.setAttribute('data-spec-name', data.new_specialist_name);
+                            var specCell = row.querySelector('td:nth-child(3)');
+                            if (specCell) {
+                                specCell.textContent = data.new_specialist_name;
+                            }
+                        }
+                        closeCSModal();
+                    } else {
+                        showCSMsg(data.message || 'Failed to change specialist.', false);
+                    }
+                })
+                .catch(function () {
+                    if (csSaveBtn) {
+                        csSaveBtn.disabled = false;
+                        csSaveBtn.textContent = 'Save Changes';
+                    }
+                    showCSMsg('Network error occurred.', false);
+                });
+        });
+    }
 })();
 </script>
 </body>
