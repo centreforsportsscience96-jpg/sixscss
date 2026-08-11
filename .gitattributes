@@ -1,0 +1,19 @@
+# Force these as binary so Git never applies line-ending (CRLF/LF) conversion to them.
+# Without this, core.autocrlf can silently corrupt the compressed internal streams of
+# these formats on commit/checkout (this is what happened to assets/policies/leave_policy.pdf).
+*.pdf   -text -diff binary
+*.doc   -text -diff binary
+*.docx  -text -diff binary
+*.xls   -text -diff binary
+*.xlsx  -text -diff binary
+*.zip   -text -diff binary
+*.png   -text -diff binary
+*.jpg   -text -diff binary
+*.jpeg  -text -diff binary
+*.gif   -text -diff binary
+*.webp  -text -diff binary
+*.ico   -text -diff binary
+*.woff  -text -diff binary
+*.woff2 -text -diff binary
+*.ttf   -text -diff binary
+*.eot   -text -diff binary
