@@ -4574,7 +4574,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
 
                                 if (data.ok) {
 
-                                    alert('Appointment booked successfully.');
+                                    alert(data.message || 'Appointment booked successfully.');
 
                                     closeScheduleModal();
 
