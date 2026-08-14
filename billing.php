@@ -185,6 +185,10 @@ $comp_pending_sql = "
     FROM registrations r
     WHERE (r.project_id IS NULL OR r.project_id = 0)
       AND LOWER(TRIM(COALESCE(r.category, ''))) != 'coach'
+      AND NOT (
+        LOWER(TRIM(COALESCE(r.category, ''))) = 'intern'
+        AND EXISTS (SELECT 1 FROM payment_history ph WHERE ph.registration_id = r.id)
+      )
     ORDER BY latest_activity_ts DESC, r.reg_date DESC
 ";
 

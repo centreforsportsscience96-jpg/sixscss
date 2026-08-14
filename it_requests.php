@@ -84,7 +84,7 @@ $page_title = 'Report edit requests';
     <title><?php echo htmlspecialchars($page_title); ?> — IT</title>
     <script src="https://cdn.tailwindcss.com"></script>
 </head>
-<body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] min-h-screen">
+<body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
 <div class="flex h-screen overflow-hidden">
     <?php include __DIR__ . '/includes/it_sidebar.php'; ?>
 

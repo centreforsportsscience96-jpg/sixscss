@@ -172,7 +172,7 @@ $page_title = 'Projects & Workflow';
     </style>
 </head>
 
-<body class="flex h-screen overflow-hidden">
+<body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
     <?php
     $nav_active = 'projects';
     if ($is_it_support) {

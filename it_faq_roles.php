@@ -174,7 +174,7 @@ $it_nav_active = 'faq_roles';
         .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
     </style>
 </head>
-<body class="bg-[#f8fafc] text-slate-800 antialiased flex h-screen overflow-hidden">
+<body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
 
     <?php include __DIR__ . '/includes/it_sidebar.php'; ?>
 

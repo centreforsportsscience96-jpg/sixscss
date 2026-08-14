@@ -37,7 +37,7 @@ $page_title = "Athlete Management System (AMS)";
         .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #cbd5e1; }
     </style>
 </head>
-<body class="bg-[#f8fafc] text-[#0a192f] antialiased flex h-screen overflow-hidden">
+<body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
 
     <?php 
     // Determine which sidebar to include based on role

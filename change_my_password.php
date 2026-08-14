@@ -99,7 +99,7 @@ $it_nav_active = 'profile';
         body { font-family: 'Inter', sans-serif; background: #f8fafc; }
     </style>
 </head>
-<body class="text-[#0a192f] antialiased flex min-h-screen overflow-hidden">
+<body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
     <?php
     if ($effective_role === 'IT Support') {
         include __DIR__ . '/includes/it_sidebar.php';

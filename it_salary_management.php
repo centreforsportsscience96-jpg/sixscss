@@ -395,7 +395,7 @@ $conn->close();
 </head>
 
 <body
-    class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden">
+    class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
 
     <?php $it_nav_active = 'attendance';
     include __DIR__ . '/includes/it_sidebar.php'; ?>
