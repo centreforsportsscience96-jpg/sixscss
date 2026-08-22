@@ -1150,10 +1150,38 @@ function dept_session_backfill_existing_departments(mysqli $conn): void
     }
 
     // NEW: Backfill registrations.allotted_department_id for existing records
-    // If a patient is allotted to a specialist but lacks a department ID, try to derive it from the specialist's department.
+    // If a patient is allotted to a specialist but lacks a department ID, try to derive it from history.
     $regTable = $conn->query("SHOW COLUMNS FROM registrations LIKE 'allotted_department_id'");
     if ($regTable && $regTable->num_rows > 0) {
-        // First: Derive from specialist's department name
+        // First: derive from the most recent session_allocations row for THIS registration+staff pair.
+        // Joining on staff_id (not just registration_id) and picking the latest row (MAX id) avoids
+        // picking an arbitrary/wrong department when the same patient has session_allocations rows
+        // for more than one department (e.g. a specialist mapped to both Physiotherapy and Biomechanics).
+        if ($saTable && $saTable->num_rows > 0) {
+            @$conn->query("
+                UPDATE registrations r
+                INNER JOIN (
+                    SELECT sa1.registration_id, sa1.staff_id, sa1.department_id
+                    FROM session_allocations sa1
+                    INNER JOIN (
+                        SELECT registration_id, staff_id, MAX(id) AS max_id
+                        FROM session_allocations
+                        WHERE department_id > 0
+                        GROUP BY registration_id, staff_id
+                    ) latest
+                        ON latest.registration_id = sa1.registration_id
+                       AND latest.staff_id = sa1.staff_id
+                       AND latest.max_id = sa1.id
+                ) sa ON sa.registration_id = r.id AND sa.staff_id = r.allotted_staff_id
+                SET r.allotted_department_id = sa.department_id
+                WHERE (r.allotted_department_id IS NULL OR r.allotted_department_id = 0)
+            ");
+        }
+
+        // Second: if still missing, fall back to the specialist's department name — but only when
+        // that specialist is mapped to exactly one department. A specialist mapped to multiple
+        // departments (e.g. Biomechanics + Physiotherapy) has no single correct legacy value, so
+        // guessing one would silently misfile the appointment under the wrong department.
         @$conn->query("
             UPDATE registrations r
             INNER JOIN staff s ON r.allotted_staff_id = s.staff_id
@@ -1161,22 +1189,8 @@ function dept_session_backfill_existing_departments(mysqli $conn): void
             SET r.allotted_department_id = d.id
             WHERE (r.allotted_department_id IS NULL OR r.allotted_department_id = 0)
               AND r.allotted_staff_id > 0
+              AND (SELECT COUNT(*) FROM user_department_mapping udm2 WHERE udm2.user_id = s.user_id) <= 1
         ");
-        
-        // Second: If still missing, derive from existing session_allocations
-        if ($saTable && $saTable->num_rows > 0) {
-            @$conn->query("
-                UPDATE registrations r
-                INNER JOIN (
-                    SELECT registration_id, department_id
-                    FROM session_allocations
-                    WHERE department_id > 0
-                    GROUP BY registration_id
-                ) sa ON sa.registration_id = r.id
-                SET r.allotted_department_id = sa.department_id
-                WHERE (r.allotted_department_id IS NULL OR r.allotted_department_id = 0)
-            ");
-        }
     }
 
     $reportTables = [

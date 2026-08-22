@@ -213,6 +213,9 @@ $page_title = 'Appointments';
                                                     <button type="button" class="js-change-specialist px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-colors" data-id="<?php echo (int)$ap['id']; ?>">
                                                         Change Specialist
                                                     </button>
+                                                    <button type="button" class="js-change-department px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-white text-xs font-bold transition-colors" data-id="<?php echo (int)$ap['id']; ?>">
+                                                        Change Department
+                                                    </button>
                                                     <button type="button" class="js-cancel-appt px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-bold transition-colors" data-id="<?php echo (int)$ap['id']; ?>">
                                                         Cancel
                                                     </button>
@@ -341,6 +344,49 @@ $page_title = 'Appointments';
                     Cancel
                 </button>
                 <button type="submit" id="saveChangeSpecBtn" class="px-5 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-colors">
+                    Save Changes
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Change Department Modal -->
+<div id="changeDeptModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 z-50 hidden">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-100 max-w-md w-full p-6 transition-all transform scale-100">
+        <div class="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
+            <h3 class="text-base font-extrabold text-[#0a192f]">Change Department</h3>
+            <button type="button" id="closeChangeDeptModalBtn" class="text-slate-400 hover:text-slate-600 text-lg font-bold">✕</button>
+        </div>
+
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 mb-4 space-y-1.5 text-xs text-slate-600">
+            <p><span class="font-bold text-slate-800">Appointment ID:</span> <span id="cdModalApptId" class="font-mono"></span></p>
+            <p><span class="font-bold text-slate-800">Client:</span> <span id="cdModalClient"></span></p>
+            <p><span class="font-bold text-slate-800">Specialist:</span> <span id="cdModalSpec"></span></p>
+            <p><span class="font-bold text-slate-800">Date & Time:</span> <span id="cdModalStart"></span></p>
+            <p><span class="font-bold text-slate-800">Current Department:</span> <span id="cdModalCurrentDept" class="font-bold text-amber-600"></span></p>
+        </div>
+
+        <form id="changeDeptForm">
+            <input type="hidden" id="cdModalApptIdInput" name="appointment_id" value="">
+            <div class="mb-5">
+                <label class="block text-xs font-bold text-slate-600 uppercase mb-1.5">Select Correct Department</label>
+                <select id="cdModalSelect" name="new_department_id" class="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-blue-500 bg-white">
+                    <option value="">Select department…</option>
+                    <?php foreach ($booking_departments as $d): ?>
+                        <option value="<?php echo (int)$d['id']; ?>"><?php echo htmlspecialchars($d['name']); ?></option>
+                    <?php endforeach; ?>
+                </select>
+                <p class="text-[10px] text-slate-400 font-semibold mt-1.5">The assigned specialist must already be mapped to the department you pick.</p>
+            </div>
+
+            <div id="cdModalMsg" class="hidden mb-4 rounded-xl px-4 py-2.5 text-xs font-medium"></div>
+
+            <div class="flex items-center justify-end gap-3 pt-2">
+                <button type="button" id="cancelChangeDeptModalBtn" class="px-4 py-2 rounded-lg border border-slate-200 text-slate-600 text-xs font-bold hover:bg-slate-50 transition-colors">
+                    Cancel
+                </button>
+                <button type="submit" id="saveChangeDeptBtn" class="px-5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-white text-xs font-bold transition-colors">
                     Save Changes
                 </button>
             </div>
@@ -826,6 +872,121 @@ $page_title = 'Appointments';
                         csSaveBtn.textContent = 'Save Changes';
                     }
                     showCSMsg('Network error occurred.', false);
+                });
+        });
+    }
+
+    // ---------- Change Department logic ----------
+    function showCDMsg(text, ok) {
+        var cdModalMsg = document.getElementById('cdModalMsg');
+        if (!cdModalMsg) return;
+        cdModalMsg.textContent = text;
+        cdModalMsg.className = 'mb-4 rounded-xl px-4 py-2.5 text-xs font-medium ' + (ok ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-red-50 text-red-800 border border-red-200');
+        cdModalMsg.classList.remove('hidden');
+    }
+
+    function closeCDModal() {
+        var cdModal = document.getElementById('changeDeptModal');
+        var cdModalMsg = document.getElementById('cdModalMsg');
+        var cdForm = document.getElementById('changeDeptForm');
+        if (cdModal) cdModal.classList.add('hidden');
+        if (cdModalMsg) cdModalMsg.classList.add('hidden');
+        if (cdForm) cdForm.reset();
+    }
+
+    document.addEventListener('click', function (e) {
+        if (e.target.closest('#closeChangeDeptModalBtn') || e.target.closest('#cancelChangeDeptModalBtn')) {
+            closeCDModal();
+            return;
+        }
+
+        var btn = e.target.closest('.js-change-department');
+        if (!btn) return;
+
+        var apptId = btn.getAttribute('data-id');
+        var row = btn.closest('tr') || document.querySelector('tr[data-appt-id="' + apptId + '"]');
+        if (!row) return;
+
+        var deptId = row.getAttribute('data-dept-id');
+        var deptName = row.getAttribute('data-dept-name') || '—';
+        var clientName = row.getAttribute('data-client-name') || '—';
+        var specName = row.getAttribute('data-spec-name') || '—';
+        var startFmt = row.getAttribute('data-start-fmt') || '—';
+
+        var cdModal = document.getElementById('changeDeptModal');
+        var cdSelectEl = document.getElementById('cdModalSelect');
+        var cdModalMsg = document.getElementById('cdModalMsg');
+
+        document.getElementById('cdModalApptId').textContent = '#' + apptId;
+        document.getElementById('cdModalApptIdInput').value = apptId;
+        document.getElementById('cdModalClient').textContent = clientName;
+        document.getElementById('cdModalSpec').textContent = specName;
+        document.getElementById('cdModalStart').textContent = startFmt;
+        document.getElementById('cdModalCurrentDept').textContent = deptName;
+
+        if (cdModalMsg) cdModalMsg.classList.add('hidden');
+        if (cdSelectEl) {
+            Array.prototype.forEach.call(cdSelectEl.options, function (opt) {
+                opt.selected = (opt.value !== '' && opt.value === String(deptId));
+            });
+        }
+
+        if (cdModal) cdModal.classList.remove('hidden');
+    });
+
+    var cdForm = document.getElementById('changeDeptForm');
+    if (cdForm) {
+        cdForm.addEventListener('submit', function (e) {
+            e.preventDefault();
+            var cdSelectEl = document.getElementById('cdModalSelect');
+            var cdSaveBtn = document.getElementById('saveChangeDeptBtn');
+            var apptId = document.getElementById('cdModalApptIdInput').value;
+            var newDeptId = cdSelectEl ? cdSelectEl.value : '';
+            if (!apptId || !newDeptId) {
+                showCDMsg('Please select a department.', false);
+                return;
+            }
+
+            if (cdSaveBtn) {
+                cdSaveBtn.disabled = true;
+                cdSaveBtn.textContent = 'Saving…';
+            }
+            var cdModalMsg = document.getElementById('cdModalMsg');
+            if (cdModalMsg) cdModalMsg.classList.add('hidden');
+
+            var fd = new FormData();
+            fd.append('appointment_id', apptId);
+            fd.append('new_department_id', newDeptId);
+
+            fetch('api_it_change_appointment_department.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                .then(function (r) { return r.json(); })
+                .then(function (data) {
+                    if (cdSaveBtn) {
+                        cdSaveBtn.disabled = false;
+                        cdSaveBtn.textContent = 'Save Changes';
+                    }
+                    if (data.ok) {
+                        showMsg(data.message || 'Department updated successfully.', true);
+                        var row = document.querySelector('tr[data-appt-id="' + apptId + '"]');
+                        if (row) {
+                            row.setAttribute('data-dept-id', data.new_department_id);
+                            row.setAttribute('data-dept-name', data.new_department_name);
+                            var deptCell = row.querySelector('td:nth-child(4)');
+                            if (deptCell) {
+                                deptCell.textContent = data.new_department_name;
+                            }
+                        }
+                        closeCDModal();
+                    } else {
+                        showCDMsg(data.message || 'Failed to change department.', false);
+                    }
+                })
+                .catch(function () {
+                    if (cdSaveBtn) {
+                        cdSaveBtn.disabled = false;
+                        cdSaveBtn.textContent = 'Save Changes';
+                    }
+                    showCDMsg('Network error occurred.', false);
                 });
         });
     }
