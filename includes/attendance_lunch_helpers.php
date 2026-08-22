@@ -254,12 +254,21 @@ function attendance_staff_log_insert(
     $rea = $reason ?? '';
     $lname = $location_name ?? '';
     $ins = $conn->prepare("INSERT INTO staff_attendance_log (user_id, role, attendance_date, logged_at, action, location, reason, location_name, lat, lng, accuracy, is_verified) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-    if (!$ins) {
+    if ($ins) {
+        $ins->bind_param("isssssssdddi", $user_id, $role, $attendance_date, $logged_at, $action, $loc, $rea, $lname, $lat, $lng, $accuracy, $is_verified);
+        $ins->execute();
+        $ins->close();
         return;
     }
-    $ins->bind_param("isssssssdddi", $user_id, $role, $attendance_date, $logged_at, $action, $loc, $rea, $lname, $lat, $lng, $accuracy, $is_verified);
-    $ins->execute();
-    $ins->close();
+    // Fallback: the full-column insert can fail to prepare if a geo column hasn't been added yet on
+    // this connection (e.g. a race with the ALTER above). Never let that silently drop the log entry
+    // entirely — retry with only the base columns that have existed since the table was first created.
+    $ins2 = $conn->prepare("INSERT INTO staff_attendance_log (user_id, role, attendance_date, logged_at, action, location, reason) VALUES (?, ?, ?, ?, ?, ?, ?)");
+    if ($ins2) {
+        $ins2->bind_param("issssss", $user_id, $role, $attendance_date, $logged_at, $action, $loc, $rea);
+        $ins2->execute();
+        $ins2->close();
+    }
 }
 
 function attendance_lunch_refresh_staff_lock(mysqli $conn, int $user_id, string $attendance_date, string $role): void

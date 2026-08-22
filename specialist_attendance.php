@@ -67,6 +67,27 @@ if ($conn->connect_error) {
     } else {
         $today_record = null;
     }
+    // Data-integrity self-heal: if end_ts is set (drives the "Workday Finalized" banner) but the
+    // audit-trail row in staff_attendance_log is missing (e.g. from a past silent insert failure),
+    // backfill it so the log matches what the UI is already showing, instead of the two drifting apart.
+    if ($today_record !== null && !empty($today_record['end_ts'])) {
+        $end_ts_val = (string) $today_record['end_ts'];
+        $log_chk_tbl = $conn->query("SHOW TABLES LIKE 'staff_attendance_log'");
+        if ($log_chk_tbl && $log_chk_tbl->num_rows > 0) {
+            $log_chk = $conn->prepare("SELECT id FROM staff_attendance_log WHERE user_id = ? AND role = 'Specialist' AND attendance_date = ? AND action = 'end_of_day' LIMIT 1");
+            if ($log_chk) {
+                $log_chk->bind_param("is", $user_id, $today);
+                $log_chk->execute();
+                $log_chk_res = $log_chk->get_result();
+                $log_chk_found = $log_chk_res && $log_chk_res->num_rows > 0;
+                $log_chk->close();
+                if (!$log_chk_found) {
+                    attendance_staff_log_insert($conn, $user_id, 'Specialist', $today, $end_ts_val, 'end_of_day', null, null, null, null, null, null, 0);
+                }
+            }
+        }
+    }
+
     $today_log = [];
     $log_table = $conn->query("SHOW TABLES LIKE 'staff_attendance_log'");
     if ($log_table && $log_table->num_rows > 0) {
