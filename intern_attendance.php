@@ -9,12 +9,12 @@ $is_national_holiday_today = false;
 $national_holiday_rows = [];
 $declared_holiday_rows = [];
 
-// Enable error output only for debugging (avoid exposing errors for normal users).
-if (isset($_GET['debug']) && $_GET['debug'] == '1') {
-    ini_set('display_errors', 1);
-    ini_set('display_startup_errors', 1);
-    error_reporting(E_ALL);
-}
+// Errors are logged server-side only — never echoed to the browser. The previous ?debug=1 query-param
+// toggle was reachable by anyone (no auth check on the flag itself) and has been removed.
+ini_set('display_errors', '0');
+ini_set('display_startup_errors', '0');
+ini_set('log_errors', '1');
+error_reporting(E_ALL);
 
 if (!rbac_session_is_intern()) {
     header("Location: login.html");

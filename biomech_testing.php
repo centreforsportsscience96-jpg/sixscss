@@ -3,9 +3,14 @@ require_once __DIR__ . '/includes/session_init.php';
 require_once __DIR__ . '/includes/biomech_module.php';
 require_once __DIR__ . '/includes/department_session_helpers.php';
 
-$debug_mode = ((string)($_GET['__debug'] ?? '') === '1');
+// __debug=1 only enables on-page error output for logged-in IT Support / Super Admin — previously this
+// query flag alone was enough for ANY visitor (even unauthenticated) to get full exception details.
+$debug_mode = ((string)($_GET['__debug'] ?? '') === '1')
+    && !empty($_SESSION['is_logged_in'])
+    && function_exists('rbac_session_has_it_console_access')
+    && rbac_session_has_it_console_access();
 // Always capture fatal errors to a log file (many servers hide PHP errors, resulting in opaque HTTP 500).
-// If __debug=1 is provided, also print the fatal details to the browser.
+// If __debug=1 is provided (and the caller is IT Support/Super Admin), also print the fatal details to the browser.
 ini_set('log_errors', '1');
 error_reporting(E_ALL);
 register_shutdown_function(function () use ($debug_mode) {
