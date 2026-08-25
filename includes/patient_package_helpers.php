@@ -1,6 +1,7 @@
 <?php
 /**
- * Known package session totals (must stay aligned with complete_payment.php).
+ * Known package session totals (must stay aligned with the package wallet creation logic
+ * in ajax_assign_user_package.php, the IT/Admin console's package-assignment flow).
  *
  * @return array{physio:int,snc:int,psych:int}
  */

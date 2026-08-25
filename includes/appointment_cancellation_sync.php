@@ -198,6 +198,10 @@ function appointment_cancellation_sync_related_records(mysqli $conn, array $appo
         return;
     }
 
+    // Refund into a row that actually has usage on this credit type — refunding the newest package
+    // row unconditionally (regardless of type) was a no-op via GREATEST(0, 0-1) whenever the newest
+    // row happened to be a different package type than the one the cancelled session consumed,
+    // silently losing the credit instead of returning it to the row it was really taken from.
     $today_date = date('Y-m-d');
     $updPP = $conn->prepare("
         UPDATE patient_packages
@@ -206,6 +210,7 @@ function appointment_cancellation_sync_related_records(mysqli $conn, array $appo
         WHERE registration_id = ?
           AND status IN ('Active','Completed')
           AND validity_end_date >= ?
+          AND {$cType}_used > 0
         ORDER BY id DESC
         LIMIT 1
     ");

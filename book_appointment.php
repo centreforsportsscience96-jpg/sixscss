@@ -155,6 +155,28 @@ if (preg_match('/^(\d{1,2}):(\d{2})/', $appointment_time, $m)) {
     $appointment_time = sprintf('%02d:%02d:00', (int)$m[1], (int)$m[2]);
 }
 
+// Serialize concurrent booking attempts for the same specialist+slot. The overlap checks below
+// (against appointments/appointment_requests/session_allocations/session_extensions) are plain
+// SELECTs, not protected by a DB constraint — without this lock, two near-simultaneous requests
+// for the same staff_id+date+time could both pass the checks and both insert a real double-booking.
+// A MySQL named lock is connection-scoped, so it's released automatically by every $conn->close()
+// call below (success or any early-exit failure) — no explicit RELEASE_LOCK needed at each exit.
+$booking_lock_key = 'book_appt:' . $staff_id . ':' . $appointment_date . ':' . $appointment_time;
+$booking_lock_acquired = false;
+$booking_lock_stmt = $conn->prepare('SELECT GET_LOCK(?, 5) AS got');
+if ($booking_lock_stmt) {
+    $booking_lock_stmt->bind_param('s', $booking_lock_key);
+    $booking_lock_stmt->execute();
+    $booking_lock_row = $booking_lock_stmt->get_result()->fetch_assoc();
+    $booking_lock_stmt->close();
+    $booking_lock_acquired = $booking_lock_row && (int) ($booking_lock_row['got'] ?? 0) === 1;
+}
+if (!$booking_lock_acquired) {
+    $conn->close();
+    echo json_encode(['ok' => false, 'message' => 'This slot is being booked by someone else right now. Please try again in a moment.']);
+    exit;
+}
+
 // Front-desk booking rule: booking must happen at least 20 minutes before session start.
 // Department HOD may POST override_booking_lead_time=1 to bypass (same account must have users.is_hod).
 $scheduled_ts = strtotime($appointment_date . ' ' . $appointment_time);
