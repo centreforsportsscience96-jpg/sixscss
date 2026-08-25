@@ -787,6 +787,16 @@ require_once __DIR__ . '/includes/workspace_notifications.php';
 workspace_clear_dept_allocation_notifications($conn, $registration_id);
 workspace_notify_allotted_to_specialist($conn, $registration_id, $staff_id, $appointment_date, $appointment_time);
 send_appointment_booked_mail($conn, $registration_id, $staff_id, $appointment_date, $appointment_time);
+
+// DYES Session Counter: tracks sessions actually booked for DYES clients (not bills completed —
+// one DYES package bill can cover many sessions, so the counter increments per booking here, and
+// cancel_appointment.php decrements it symmetrically when a booked session is cancelled).
+if ($registration_billing_category === 'DYES') {
+    require_once __DIR__ . '/billing_calculator.php';
+    ensure_billing_schema($conn);
+    set_dyes_session_count($conn, get_dyes_session_count($conn) + 1);
+}
+
 $conn->close();
 $final_message = 'Appointment booked successfully';
 if ($package_expired_notice !== '') {

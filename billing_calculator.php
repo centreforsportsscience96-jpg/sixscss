@@ -991,11 +991,13 @@ function billing_compute_payment(mysqli $conn, array $input)
 
     switch ($category) {
         case 'DYES':
-            $before = get_dyes_session_count($conn);
-            $next = $before + 1;
-            $preview['dyes_session_count_before'] = $before;
+            // The counter itself is owned by booking (book_appointment.php increments it when a
+            // DYES session is actually booked; cancel_appointment.php decrements it on cancellation).
+            // Billing only reads the current count to decide whether this session falls within the
+            // free 500-session quota — it no longer increments it, to avoid double-counting against
+            // "sessions booked" when one DYES package bill can cover many sessions.
+            $next = get_dyes_session_count($conn);
             $preview['dyes_session_count_after'] = $next;
-            set_dyes_session_count($conn, $next);
 
             if ($next <= 500) {
                 $invoice_payloads[] = [

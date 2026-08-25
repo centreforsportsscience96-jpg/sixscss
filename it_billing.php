@@ -220,6 +220,39 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif (isset($_POST['reset_dyes_counter'])) {
         set_dyes_session_count($conn, 0);
         $msg = 'DYES counter reset (delete action).';
+    } elseif (isset($_POST['recalculate_dyes_counter'])) {
+        // One-time correction for sessions booked before the counter switched from
+        // "bills completed" to "sessions booked": count actual non-cancelled appointments
+        // belonging to DYES-category registrations, and set the counter to that real total.
+        $before_recalc = get_dyes_session_count($conn);
+        $dyes_recount = 0;
+        $checked_regs = 0;
+        $ap_tbl = $conn->query("SHOW TABLES LIKE 'appointments'");
+        if ($ap_tbl && $ap_tbl->num_rows > 0) {
+            $per_reg = $conn->query("
+                SELECT registration_id, COUNT(*) AS cnt
+                FROM appointments
+                WHERE LOWER(TRIM(COALESCE(status,''))) != 'cancelled'
+                GROUP BY registration_id
+            ");
+            if ($per_reg) {
+                while ($row = $per_reg->fetch_assoc()) {
+                    $rid = (int)($row['registration_id'] ?? 0);
+                    $cnt = (int)($row['cnt'] ?? 0);
+                    if ($rid <= 0 || $cnt <= 0) continue;
+                    $checked_regs++;
+                    try {
+                        if (detect_billing_category($conn, $rid) === 'DYES') {
+                            $dyes_recount += $cnt;
+                        }
+                    } catch (Throwable $e) {
+                        // Registration no longer exists — skip.
+                    }
+                }
+            }
+        }
+        set_dyes_session_count($conn, $dyes_recount);
+        $msg = "DYES counter recalculated from actual booking history: {$dyes_recount} non-cancelled DYES sessions found across {$checked_regs} registrations (was {$before_recalc}).";
     } elseif (isset($_POST['create_treatment'])) {
         $code = trim((string)($_POST['treatment_code'] ?? ''));
         $name = trim((string)($_POST['treatment_name'] ?? ''));
@@ -663,8 +696,7 @@ $conn->close();
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
     <?php $it_nav_active = 'it_billing'; include __DIR__ . '/includes/it_sidebar.php'; ?>
-    <main class="flex-1 overflow-y-auto p-6 md:p-10">
-        <div class="max-w-7xl mx-auto">
+    <main class="flex-1 flex flex-col overflow-hidden min-w-0">
         <?php
         $it_header_title = 'IT Billing & Management';
         $it_header_subtitle = 'Control billing configurations, invoices, and payment tracking.';
@@ -674,13 +706,15 @@ $conn->close();
         </div>';
         require __DIR__ . '/includes/it_header.php';
         ?>
+        <div class="flex-1 overflow-y-auto p-6 md:p-10">
+        <div class="max-w-7xl mx-auto">
 
         <?php if ($msg): ?><div class="mb-4 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700"><?php echo htmlspecialchars($msg); ?></div><?php endif; ?>
         <?php if ($err): ?><div class="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-red-700"><?php echo htmlspecialchars($err); ?></div><?php endif; ?>
 
         <?php if ($current_tab === 'control'): ?>
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
-            <div class="lg:col-span-4 space-y-6">
+        <div class="space-y-8">
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-6">
                     <h2 class="font-bold text-base mb-1 flex items-center gap-2"><span class="text-blue-500">🔢</span> DYES Session Counter</h2>
                     <p class="text-sm text-slate-500 mb-4">Current: <span class="font-bold text-[#0a192f]"><?php echo (int)$dyesCount; ?></span> / 500</p>
@@ -693,169 +727,12 @@ $conn->close();
                         <input type="hidden" name="reset_dyes_counter" value="1">
                         <button class="w-full px-3 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-lg font-medium transition" onclick="return confirm('Reset counter to 0?')">Reset / Delete Counter</button>
                     </form>
+                    <form method="post" action="it_billing.php" class="mt-3">
+                        <input type="hidden" name="recalculate_dyes_counter" value="1">
+                        <button class="w-full px-3 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-lg font-medium transition" onclick="return confirm('Recalculate the counter from actual booking history? This counts every non-cancelled appointment belonging to a DYES-category registration and sets the counter to that total, overwriting the current value.')">Recalculate from Booking History</button>
+                        <p class="text-[10px] text-slate-400 mt-1.5">One-time correction: this counter used to increment per bill completed, not per session booked. Use this once to re-baseline it from real booking history, then leave it to update automatically going forward.</p>
+                    </form>
                 </div>
-
-                <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-6">
-                    <h2 class="font-bold text-base mb-4 flex items-center gap-2"><span class="text-orange-500">📊</span> Referral Session Counters</h2>
-                    <p class="text-xs text-slate-500 mb-4">Track session counts for each referral source (from the "Referred By" field in registrations). Similar to DYES but for any source.</p>
-
-                    <?php if (empty($referral_counters)): ?>
-                        <p class="text-sm text-slate-400 italic mb-4">No referral counters created yet.</p>
-                    <?php else: ?>
-                        <div class="space-y-3 mb-5">
-                            <?php foreach ($referral_counters as $src => $cnt):
-                                $limit = $referral_limits[$src] ?? 500;
-                                $pct = $limit > 0 ? min(100, round(($cnt / $limit) * 100)) : 0;
-                                $bar_color = $pct >= 100 ? 'bg-rose-500' : ($pct >= 75 ? 'bg-amber-500' : 'bg-blue-500');
-                            ?>
-                                <div class="border border-slate-100 rounded-xl p-4 bg-slate-50/50">
-                                    <div class="flex items-center justify-between mb-2">
-                                        <div>
-                                            <span class="font-semibold text-sm capitalize"><?php echo htmlspecialchars($src); ?></span>
-                                            <span class="text-xs text-slate-500 ml-2"><?php echo $cnt; ?> / <?php echo $limit; ?></span>
-                                        </div>
-                                        <span class="text-xs font-medium px-2 py-0.5 rounded-full <?php echo $pct >= 100 ? 'bg-rose-100 text-rose-700' : 'bg-blue-50 text-blue-700'; ?>"><?php echo $pct; ?>%</span>
-                                    </div>
-                                    <div class="w-full bg-slate-200 rounded-full h-1.5 mb-3">
-                                        <div class="<?php echo $bar_color; ?> h-1.5 rounded-full transition-all" style="width:<?php echo $pct; ?>%"></div>
-                                    </div>
-                                    <div class="flex items-center gap-2 flex-wrap">
-                                        <form method="post" action="it_billing.php" class="flex items-center gap-2">
-                                            <input type="hidden" name="set_referral_counter" value="1">
-                                            <input type="hidden" name="referral_source" value="<?php echo htmlspecialchars($src); ?>">
-                                            <input type="number" min="0" name="referral_count" value="<?php echo $cnt; ?>" class="w-20 px-2 py-1 border border-slate-200 rounded-lg text-sm focus:border-blue-400 outline-none">
-                                            <button class="px-2 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-medium transition">Save</button>
-                                        </form>
-                                        <form method="post" action="it_billing.php">
-                                            <input type="hidden" name="reset_referral_counter" value="1">
-                                            <input type="hidden" name="referral_source" value="<?php echo htmlspecialchars($src); ?>">
-                                            <button class="px-2 py-1 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-lg text-xs font-medium transition" onclick="return confirm('Reset counter for <?php echo htmlspecialchars($src); ?> to 0?')">Reset</button>
-                                        </form>
-                                        <form method="post" action="it_billing.php">
-                                            <input type="hidden" name="delete_referral_counter" value="1">
-                                            <input type="hidden" name="referral_source" value="<?php echo htmlspecialchars($src); ?>">
-                                            <button class="px-2 py-1 bg-rose-100 hover:bg-rose-200 text-rose-700 rounded-lg text-xs font-medium transition" onclick="return confirm('Delete counter for <?php echo htmlspecialchars($src); ?>? This cannot be undone.')">Delete</button>
-                                        </form>
-                                    </div>
-                                </div>
-                            <?php endforeach; ?>
-                        </div>
-                    <?php endif; ?>
-
-                    <details class="border border-slate-200 rounded-xl">
-                        <summary class="cursor-pointer px-4 py-3 bg-slate-50 rounded-xl font-medium text-sm hover:bg-slate-100 transition">+ Create New Session Counter</summary>
-                        <div class="p-4">
-                            <form method="post" action="it_billing.php" class="space-y-3">
-                                <input type="hidden" name="create_referral_counter" value="1">
-                                <div>
-                                    <label class="block text-xs text-slate-600 font-medium mb-1">Referral Source Name</label>
-                                    <input name="new_referral_source" list="referred_by_suggestions" placeholder="e.g. DYES, GETHNA, VIP..." required class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:border-blue-400 outline-none transition text-sm">
-                                    <datalist id="referred_by_suggestions">
-                                        <?php foreach ($referred_by_values as $rbv): ?>
-                                            <option value="<?php echo htmlspecialchars($rbv); ?>">
-                                        <?php endforeach; ?>
-                                    </datalist>
-                                    <p class="text-[10px] text-slate-400 mt-1">Select from existing "Referred By" values or type a new one.</p>
-                                </div>
-                                <div>
-                                    <label class="block text-xs text-slate-600 font-medium mb-1">Session Limit (Free Quota)</label>
-                                    <input type="number" min="1" name="new_referral_limit" value="500" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:border-blue-400 outline-none transition text-sm">
-                                </div>
-                                <button class="w-full px-3 py-2 bg-orange-600 hover:bg-orange-700 text-white rounded-lg font-medium transition text-sm">Create Counter</button>
-                            </form>
-                        </div>
-                    </details>
-                </div>
-
-                <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-6">
-                    <h2 class="font-bold text-base mb-4 flex items-center gap-2"><span class="text-indigo-500">🏷️</span> Category-Specific Base Treatments</h2>
-                    <p class="text-xs text-slate-500 mb-4">Define which treatments appear/suggest by default when a specific billing category (like DYES or GETHNA) is detected.</p>
-                    
-                    <div class="space-y-4">
-                        <?php 
-                        $default_cats = ['DYES', 'GETHNA', 'VIP', 'Regular', 'Athlete', 'Visitor', 'Special Athlete'];
-                        $mapped_cats = array_keys($category_mappings);
-                        $all_cats = array_unique(array_merge($default_cats, $mapped_cats));
-                        
-                        foreach ($all_cats as $cat): 
-                            $is_removable = !in_array($cat, $default_cats, true);
-                        ?>
-                            <details class="border border-slate-100 rounded-xl bg-slate-50/30 overflow-hidden">
-                                <summary class="cursor-pointer px-4 py-3 font-semibold text-sm hover:bg-slate-100 transition flex items-center justify-between">
-                                    <span><?php echo htmlspecialchars($cat); ?> Treatments</span>
-                                    <div class="flex items-center gap-2">
-                                        <span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-200 text-slate-600"><?php echo count($category_mappings[$cat] ?? []); ?> mapped</span>
-                                        <?php if ($is_removable): ?>
-                                            <form method="post" action="it_billing.php" onsubmit="return confirm('Delete this company box and all its mappings?')" class="inline">
-                                                <input type="hidden" name="delete_category_box" value="1">
-                                                <input type="hidden" name="billing_category" value="<?php echo htmlspecialchars($cat); ?>">
-                                                <button class="text-rose-500 hover:text-rose-700 p-1">🗑️</button>
-                                            </form>
-                                        <?php endif; ?>
-                                    </div>
-                                </summary>
-                                <div class="p-4 bg-white">
-                                    <form method="post" action="it_billing.php" class="space-y-3">
-                                        <input type="hidden" name="update_category_mapping" value="1">
-                                        <input type="hidden" name="billing_category" value="<?php echo htmlspecialchars($cat); ?>">
-                                        
-                                        <div class="space-y-2 max-h-[200px] overflow-y-auto border border-slate-100 rounded-lg p-2">
-                                            <div class="text-[10px] font-bold text-slate-400 uppercase flex justify-between px-2 mb-1">
-                                                <span>Treatment</span>
-                                                <span>Custom Amount (Optional)</span>
-                                            </div>
-                                            <?php foreach ($treatments as $t): if (!empty($t['is_extra_treatment'])) continue; 
-                                                $is_mapped = isset($category_mappings[$cat][$t['id']]);
-                                                $ovr_amt = $is_mapped ? $category_mappings[$cat][$t['id']] : null;
-                                            ?>
-                                                <div class="flex items-center justify-between gap-4 py-1 px-2 hover:bg-slate-50 rounded transition">
-                                                    <label class="flex items-center gap-2 text-xs cursor-pointer flex-1">
-                                                        <input type="checkbox" name="treatment_ids[]" value="<?php echo $t['id']; ?>" <?php echo $is_mapped ? 'checked' : ''; ?> class="rounded text-indigo-600">
-                                                        <span><?php echo htmlspecialchars($t['treatment_name']); ?></span>
-                                                    </label>
-                                                    <div class="flex items-center gap-1">
-                                                        <span class="text-[10px] text-slate-400">₹</span>
-                                                        <input type="number" step="0.01" min="0" name="override_amounts[<?php echo $t['id']; ?>]" value="<?php echo $ovr_amt !== null ? $ovr_amt : ''; ?>" placeholder="<?php echo number_format($t['amount'], 2); ?>" class="w-20 px-1 py-0.5 border border-slate-200 rounded text-right text-xs focus:border-indigo-400 outline-none">
-                                                    </div>
-                                                </div>
-                                            <?php endforeach; ?>
-                                        </div>
-                                        <button class="w-full px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-medium transition">Update <?php echo htmlspecialchars($cat); ?> List & Amounts</button>
-                                    </form>
-
-                                    <!-- Quick Add & Map New Treatment -->
-                                    <div class="mt-4 pt-4 border-t border-slate-100">
-                                        <h4 class="text-[10px] font-bold text-slate-400 uppercase mb-2">Add & Map New Treatment to <?php echo htmlspecialchars($cat); ?></h4>
-                                        <form method="post" action="it_billing.php" class="flex flex-wrap gap-2">
-                                            <input type="hidden" name="add_and_map_treatment" value="1">
-                                            <input type="hidden" name="billing_category" value="<?php echo htmlspecialchars($cat); ?>">
-                                            <input type="text" name="treatment_name" placeholder="Treatment Name (e.g. Special Physio)" required class="flex-1 min-w-[140px] px-3 py-1.5 border border-slate-200 rounded-lg text-xs focus:border-indigo-400 outline-none">
-                                            <input type="number" step="0.01" min="0" name="amount" placeholder="Amount (₹)" required class="w-24 px-3 py-1.5 border border-slate-200 rounded-lg text-xs focus:border-indigo-400 outline-none">
-                                            <button class="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-xs font-medium transition shadow-sm">+ Add & Map</button>
-                                        </form>
-                                        <p class="text-[9px] text-slate-400 mt-1">This will create a new system-wide treatment and immediately assign it to the <?php echo htmlspecialchars($cat); ?> category list.</p>
-                                    </div>
-                                </div>
-                            </details>
-                        <?php endforeach; ?>
-                    </div>
-
-                    <div class="mt-4 pt-4 border-t border-slate-100">
-                        <details class="text-xs">
-                            <summary class="cursor-pointer text-indigo-600 hover:text-indigo-800 font-medium">+ Add New Company / Category Mapping</summary>
-                            <div class="mt-3 p-3 bg-slate-50 rounded-xl border border-slate-200">
-                                <form method="post" action="it_billing.php" class="space-y-2">
-                                    <input type="hidden" name="update_category_mapping" value="1">
-                                    <label class="block text-[10px] font-bold text-slate-500 uppercase">Company Name</label>
-                                    <input name="billing_category" list="referred_by_suggestions" placeholder="e.g. SAI, JSW, etc." required class="w-full px-3 py-1.5 border border-slate-200 rounded-lg focus:border-indigo-400 outline-none transition">
-                                    <p class="text-[10px] text-slate-400">After creating, you can expand its box above to select treatments and set amounts.</p>
-                                    <button class="w-full px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded-lg font-medium transition">Create Box</button>
-                                </form>
-                            </div>
-                        </details>
-                    </div>
-                </div>
-
                 <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-6">
                     <h2 class="font-bold text-base mb-4 flex items-center gap-2"><span class="text-emerald-500">💊</span> Create Treatment</h2>
                     <form method="post" action="it_billing.php" class="space-y-3">
@@ -871,48 +748,8 @@ $conn->close();
                         <button class="w-full px-3 py-2 bg-[#0a192f] hover:bg-[#112240] text-white rounded-lg font-medium transition">+ Add Treatment</button>
                     </form>
                 </div>
-
-                <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-6">
-                    <h2 class="font-bold text-base mb-4 flex items-center gap-2"><span class="text-blue-500">🏦</span> Manage Banks</h2>
-                    <p class="text-xs text-slate-500 mb-4">Add or manage bank options for the billing module dropdown.</p>
-                    
-                    <div class="space-y-4 mb-6">
-                        <?php if (empty($banks)): ?>
-                            <p class="text-sm text-slate-400 italic">No banks added yet.</p>
-                        <?php else: ?>
-                            <div class="space-y-2 max-h-[200px] overflow-y-auto border border-slate-100 rounded-lg p-2">
-                                <?php foreach ($banks as $bank): ?>
-                                    <div class="flex items-center justify-between gap-2 py-2 px-2 hover:bg-slate-50 rounded border-b border-slate-50 last:border-0 transition">
-                                        <form method="post" action="it_billing.php" class="flex items-center gap-2 flex-1">
-                                            <input type="hidden" name="bank_id" value="<?php echo $bank['id']; ?>">
-                                            <input type="text" name="bank_name" value="<?php echo htmlspecialchars($bank['bank_name']); ?>" required class="flex-1 px-2 py-1 border border-slate-200 rounded text-xs focus:border-blue-400 outline-none">
-                                            <label class="flex items-center gap-1 text-[10px] text-slate-500">
-                                                <input type="checkbox" name="is_active" value="1" <?php echo $bank['is_active'] ? 'checked' : ''; ?> class="rounded"> Active
-                                            </label>
-                                            <button name="update_bank" value="1" class="px-2 py-1 bg-blue-600 text-white rounded text-[10px] font-medium">Save</button>
-                                        </form>
-                                        <form method="post" action="it_billing.php" onsubmit="return confirm('Delete this bank option?')">
-                                            <input type="hidden" name="bank_id" value="<?php echo $bank['id']; ?>">
-                                            <button name="delete_bank" value="1" class="text-rose-500 hover:text-rose-700 text-xs">🗑️</button>
-                                        </form>
-                                    </div>
-                                <?php endforeach; ?>
-                            </div>
-                        <?php endif; ?>
-                    </div>
-
-                    <div class="pt-4 border-t border-slate-100">
-                        <h4 class="text-xs font-bold text-slate-600 mb-2">Add New Bank</h4>
-                        <form method="post" action="it_billing.php" class="flex gap-2">
-                            <input type="hidden" name="create_bank" value="1">
-                            <input type="text" name="bank_name" placeholder="Bank Name (e.g. ICICI Bank)" required class="flex-1 px-3 py-2 border border-slate-200 rounded-lg text-sm focus:border-blue-400 outline-none">
-                            <button class="px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-sm font-medium transition shadow-sm">Add</button>
-                        </form>
-                    </div>
-                </div>
             </div>
 
-            <div class="lg:col-span-8 space-y-8">
                 <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-6">
                     <h2 class="font-bold text-base mb-4 flex items-center gap-2"><span class="text-amber-500">💰</span> Treatment Price Master</h2>
                     <div class="overflow-auto max-h-[340px] border border-slate-100 rounded-lg">
@@ -1000,6 +837,207 @@ $conn->close();
                             <?php endforeach; ?>
                             </tbody>
                         </table>
+                    </div>
+                </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-6">
+                    <h2 class="font-bold text-base mb-4 flex items-center gap-2"><span class="text-orange-500">📊</span> Referral Session Counters</h2>
+                    <p class="text-xs text-slate-500 mb-4">Track session counts for each referral source (from the "Referred By" field in registrations). Similar to DYES but for any source.</p>
+
+                    <?php if (empty($referral_counters)): ?>
+                        <p class="text-sm text-slate-400 italic mb-4">No referral counters created yet.</p>
+                    <?php else: ?>
+                        <div class="space-y-3 mb-5">
+                            <?php foreach ($referral_counters as $src => $cnt):
+                                $limit = $referral_limits[$src] ?? 500;
+                                $pct = $limit > 0 ? min(100, round(($cnt / $limit) * 100)) : 0;
+                                $bar_color = $pct >= 100 ? 'bg-rose-500' : ($pct >= 75 ? 'bg-amber-500' : 'bg-blue-500');
+                            ?>
+                                <div class="border border-slate-100 rounded-xl p-4 bg-slate-50/50">
+                                    <div class="flex items-center justify-between mb-2">
+                                        <div>
+                                            <span class="font-semibold text-sm capitalize"><?php echo htmlspecialchars($src); ?></span>
+                                            <span class="text-xs text-slate-500 ml-2"><?php echo $cnt; ?> / <?php echo $limit; ?></span>
+                                        </div>
+                                        <span class="text-xs font-medium px-2 py-0.5 rounded-full <?php echo $pct >= 100 ? 'bg-rose-100 text-rose-700' : 'bg-blue-50 text-blue-700'; ?>"><?php echo $pct; ?>%</span>
+                                    </div>
+                                    <div class="w-full bg-slate-200 rounded-full h-1.5 mb-3">
+                                        <div class="<?php echo $bar_color; ?> h-1.5 rounded-full transition-all" style="width:<?php echo $pct; ?>%"></div>
+                                    </div>
+                                    <div class="flex items-center gap-2 flex-wrap">
+                                        <form method="post" action="it_billing.php" class="flex items-center gap-2">
+                                            <input type="hidden" name="set_referral_counter" value="1">
+                                            <input type="hidden" name="referral_source" value="<?php echo htmlspecialchars($src); ?>">
+                                            <input type="number" min="0" name="referral_count" value="<?php echo $cnt; ?>" class="w-20 px-2 py-1 border border-slate-200 rounded-lg text-sm focus:border-blue-400 outline-none">
+                                            <button class="px-2 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-medium transition">Save</button>
+                                        </form>
+                                        <form method="post" action="it_billing.php">
+                                            <input type="hidden" name="reset_referral_counter" value="1">
+                                            <input type="hidden" name="referral_source" value="<?php echo htmlspecialchars($src); ?>">
+                                            <button class="px-2 py-1 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-lg text-xs font-medium transition" onclick="return confirm('Reset counter for <?php echo htmlspecialchars($src); ?> to 0?')">Reset</button>
+                                        </form>
+                                        <form method="post" action="it_billing.php">
+                                            <input type="hidden" name="delete_referral_counter" value="1">
+                                            <input type="hidden" name="referral_source" value="<?php echo htmlspecialchars($src); ?>">
+                                            <button class="px-2 py-1 bg-rose-100 hover:bg-rose-200 text-rose-700 rounded-lg text-xs font-medium transition" onclick="return confirm('Delete counter for <?php echo htmlspecialchars($src); ?>? This cannot be undone.')">Delete</button>
+                                        </form>
+                                    </div>
+                                </div>
+                            <?php endforeach; ?>
+                        </div>
+                    <?php endif; ?>
+
+                    <details class="border border-slate-200 rounded-xl">
+                        <summary class="cursor-pointer px-4 py-3 bg-slate-50 rounded-xl font-medium text-sm hover:bg-slate-100 transition">+ Create New Session Counter</summary>
+                        <div class="p-4">
+                            <form method="post" action="it_billing.php" class="space-y-3">
+                                <input type="hidden" name="create_referral_counter" value="1">
+                                <div>
+                                    <label class="block text-xs text-slate-600 font-medium mb-1">Referral Source Name</label>
+                                    <input name="new_referral_source" list="referred_by_suggestions" placeholder="e.g. DYES, GETHNA, VIP..." required class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:border-blue-400 outline-none transition text-sm">
+                                    <datalist id="referred_by_suggestions">
+                                        <?php foreach ($referred_by_values as $rbv): ?>
+                                            <option value="<?php echo htmlspecialchars($rbv); ?>">
+                                        <?php endforeach; ?>
+                                    </datalist>
+                                    <p class="text-[10px] text-slate-400 mt-1">Select from existing "Referred By" values or type a new one.</p>
+                                </div>
+                                <div>
+                                    <label class="block text-xs text-slate-600 font-medium mb-1">Session Limit (Free Quota)</label>
+                                    <input type="number" min="1" name="new_referral_limit" value="500" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:border-blue-400 outline-none transition text-sm">
+                                </div>
+                                <button class="w-full px-3 py-2 bg-orange-600 hover:bg-orange-700 text-white rounded-lg font-medium transition text-sm">Create Counter</button>
+                            </form>
+                        </div>
+                    </details>
+                </div>
+                <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-6">
+                    <h2 class="font-bold text-base mb-4 flex items-center gap-2"><span class="text-blue-500">🏦</span> Manage Banks</h2>
+                    <p class="text-xs text-slate-500 mb-4">Add or manage bank options for the billing module dropdown.</p>
+                    
+                    <div class="space-y-4 mb-6">
+                        <?php if (empty($banks)): ?>
+                            <p class="text-sm text-slate-400 italic">No banks added yet.</p>
+                        <?php else: ?>
+                            <div class="space-y-2 max-h-[200px] overflow-y-auto border border-slate-100 rounded-lg p-2">
+                                <?php foreach ($banks as $bank): ?>
+                                    <div class="flex items-center justify-between gap-2 py-2 px-2 hover:bg-slate-50 rounded border-b border-slate-50 last:border-0 transition">
+                                        <form method="post" action="it_billing.php" class="flex items-center gap-2 flex-1">
+                                            <input type="hidden" name="bank_id" value="<?php echo $bank['id']; ?>">
+                                            <input type="text" name="bank_name" value="<?php echo htmlspecialchars($bank['bank_name']); ?>" required class="flex-1 px-2 py-1 border border-slate-200 rounded text-xs focus:border-blue-400 outline-none">
+                                            <label class="flex items-center gap-1 text-[10px] text-slate-500">
+                                                <input type="checkbox" name="is_active" value="1" <?php echo $bank['is_active'] ? 'checked' : ''; ?> class="rounded"> Active
+                                            </label>
+                                            <button name="update_bank" value="1" class="px-2 py-1 bg-blue-600 text-white rounded text-[10px] font-medium">Save</button>
+                                        </form>
+                                        <form method="post" action="it_billing.php" onsubmit="return confirm('Delete this bank option?')">
+                                            <input type="hidden" name="bank_id" value="<?php echo $bank['id']; ?>">
+                                            <button name="delete_bank" value="1" class="text-rose-500 hover:text-rose-700 text-xs">🗑️</button>
+                                        </form>
+                                    </div>
+                                <?php endforeach; ?>
+                            </div>
+                        <?php endif; ?>
+                    </div>
+
+                    <div class="pt-4 border-t border-slate-100">
+                        <h4 class="text-xs font-bold text-slate-600 mb-2">Add New Bank</h4>
+                        <form method="post" action="it_billing.php" class="flex gap-2">
+                            <input type="hidden" name="create_bank" value="1">
+                            <input type="text" name="bank_name" placeholder="Bank Name (e.g. ICICI Bank)" required class="flex-1 px-3 py-2 border border-slate-200 rounded-lg text-sm focus:border-blue-400 outline-none">
+                            <button class="px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-sm font-medium transition shadow-sm">Add</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+                <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-6">
+                    <h2 class="font-bold text-base mb-4 flex items-center gap-2"><span class="text-indigo-500">🏷️</span> Category-Specific Base Treatments</h2>
+                    <p class="text-xs text-slate-500 mb-4">Define which treatments appear/suggest by default when a specific billing category (like DYES or GETHNA) is detected.</p>
+                    
+                    <div class="space-y-4">
+                        <?php 
+                        $default_cats = ['DYES', 'GETHNA', 'VIP', 'Regular', 'Athlete', 'Visitor', 'Special Athlete'];
+                        $mapped_cats = array_keys($category_mappings);
+                        $all_cats = array_unique(array_merge($default_cats, $mapped_cats));
+                        
+                        foreach ($all_cats as $cat): 
+                            $is_removable = !in_array($cat, $default_cats, true);
+                        ?>
+                            <details class="border border-slate-100 rounded-xl bg-slate-50/30 overflow-hidden">
+                                <summary class="cursor-pointer px-4 py-3 font-semibold text-sm hover:bg-slate-100 transition flex items-center justify-between">
+                                    <span><?php echo htmlspecialchars($cat); ?> Treatments</span>
+                                    <div class="flex items-center gap-2">
+                                        <span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-200 text-slate-600"><?php echo count($category_mappings[$cat] ?? []); ?> mapped</span>
+                                        <?php if ($is_removable): ?>
+                                            <form method="post" action="it_billing.php" onsubmit="return confirm('Delete this company box and all its mappings?')" class="inline">
+                                                <input type="hidden" name="delete_category_box" value="1">
+                                                <input type="hidden" name="billing_category" value="<?php echo htmlspecialchars($cat); ?>">
+                                                <button class="text-rose-500 hover:text-rose-700 p-1">🗑️</button>
+                                            </form>
+                                        <?php endif; ?>
+                                    </div>
+                                </summary>
+                                <div class="p-4 bg-white">
+                                    <form method="post" action="it_billing.php" class="space-y-3">
+                                        <input type="hidden" name="update_category_mapping" value="1">
+                                        <input type="hidden" name="billing_category" value="<?php echo htmlspecialchars($cat); ?>">
+                                        
+                                        <div class="space-y-2 max-h-[200px] overflow-y-auto border border-slate-100 rounded-lg p-2">
+                                            <div class="text-[10px] font-bold text-slate-400 uppercase flex justify-between px-2 mb-1">
+                                                <span>Treatment</span>
+                                                <span>Custom Amount (Optional)</span>
+                                            </div>
+                                            <?php foreach ($treatments as $t): if (!empty($t['is_extra_treatment'])) continue; 
+                                                $is_mapped = isset($category_mappings[$cat][$t['id']]);
+                                                $ovr_amt = $is_mapped ? $category_mappings[$cat][$t['id']] : null;
+                                            ?>
+                                                <div class="flex items-center justify-between gap-4 py-1 px-2 hover:bg-slate-50 rounded transition">
+                                                    <label class="flex items-center gap-2 text-xs cursor-pointer flex-1">
+                                                        <input type="checkbox" name="treatment_ids[]" value="<?php echo $t['id']; ?>" <?php echo $is_mapped ? 'checked' : ''; ?> class="rounded text-indigo-600">
+                                                        <span><?php echo htmlspecialchars($t['treatment_name']); ?></span>
+                                                    </label>
+                                                    <div class="flex items-center gap-1">
+                                                        <span class="text-[10px] text-slate-400">₹</span>
+                                                        <input type="number" step="0.01" min="0" name="override_amounts[<?php echo $t['id']; ?>]" value="<?php echo $ovr_amt !== null ? $ovr_amt : ''; ?>" placeholder="<?php echo number_format($t['amount'], 2); ?>" class="w-20 px-1 py-0.5 border border-slate-200 rounded text-right text-xs focus:border-indigo-400 outline-none">
+                                                    </div>
+                                                </div>
+                                            <?php endforeach; ?>
+                                        </div>
+                                        <button class="w-full px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-medium transition">Update <?php echo htmlspecialchars($cat); ?> List & Amounts</button>
+                                    </form>
+
+                                    <!-- Quick Add & Map New Treatment -->
+                                    <div class="mt-4 pt-4 border-t border-slate-100">
+                                        <h4 class="text-[10px] font-bold text-slate-400 uppercase mb-2">Add & Map New Treatment to <?php echo htmlspecialchars($cat); ?></h4>
+                                        <form method="post" action="it_billing.php" class="flex flex-wrap gap-2">
+                                            <input type="hidden" name="add_and_map_treatment" value="1">
+                                            <input type="hidden" name="billing_category" value="<?php echo htmlspecialchars($cat); ?>">
+                                            <input type="text" name="treatment_name" placeholder="Treatment Name (e.g. Special Physio)" required class="flex-1 min-w-[140px] px-3 py-1.5 border border-slate-200 rounded-lg text-xs focus:border-indigo-400 outline-none">
+                                            <input type="number" step="0.01" min="0" name="amount" placeholder="Amount (₹)" required class="w-24 px-3 py-1.5 border border-slate-200 rounded-lg text-xs focus:border-indigo-400 outline-none">
+                                            <button class="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-xs font-medium transition shadow-sm">+ Add & Map</button>
+                                        </form>
+                                        <p class="text-[9px] text-slate-400 mt-1">This will create a new system-wide treatment and immediately assign it to the <?php echo htmlspecialchars($cat); ?> category list.</p>
+                                    </div>
+                                </div>
+                            </details>
+                        <?php endforeach; ?>
+                    </div>
+
+                    <div class="mt-4 pt-4 border-t border-slate-100">
+                        <details class="text-xs">
+                            <summary class="cursor-pointer text-indigo-600 hover:text-indigo-800 font-medium">+ Add New Company / Category Mapping</summary>
+                            <div class="mt-3 p-3 bg-slate-50 rounded-xl border border-slate-200">
+                                <form method="post" action="it_billing.php" class="space-y-2">
+                                    <input type="hidden" name="update_category_mapping" value="1">
+                                    <label class="block text-[10px] font-bold text-slate-500 uppercase">Company Name</label>
+                                    <input name="billing_category" list="referred_by_suggestions" placeholder="e.g. SAI, JSW, etc." required class="w-full px-3 py-1.5 border border-slate-200 rounded-lg focus:border-indigo-400 outline-none transition">
+                                    <p class="text-[10px] text-slate-400">After creating, you can expand its box above to select treatments and set amounts.</p>
+                                    <button class="w-full px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded-lg font-medium transition">Create Box</button>
+                                </form>
+                            </div>
+                        </details>
                     </div>
                 </div>
 
@@ -1153,7 +1191,6 @@ $conn->close();
                         <?php endforeach; ?>
                     </div>
                 </div>
-            </div>
         </div>
         <?php else: ?>
         <!-- Billing Management Tab Content -->
@@ -1297,6 +1334,7 @@ $conn->close();
         </div>
         <?php endif; ?>
         </div><!-- end max-w-7xl -->
+        </div><!-- end scroll area -->
     </main>
     <script>
     (function(){

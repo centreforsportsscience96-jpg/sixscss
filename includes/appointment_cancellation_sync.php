@@ -161,7 +161,22 @@ function appointment_cancellation_sync_related_records(mysqli $conn, array $appo
         }
     }
 
-    // 4. Refund one package credit when applicable
+    // 4. DYES Session Counter: decrement when a booked DYES session is cancelled, symmetric with the
+    // increment in book_appointment.php (the counter tracks sessions actually booked, not bills).
+    require_once __DIR__ . '/../billing_calculator.php';
+    try {
+        if (detect_billing_category($conn, $reg_id) === 'DYES') {
+            ensure_billing_schema($conn);
+            $current_dyes_count = get_dyes_session_count($conn);
+            if ($current_dyes_count > 0) {
+                set_dyes_session_count($conn, $current_dyes_count - 1);
+            }
+        }
+    } catch (Throwable $e) {
+        // Registration lookup failed (e.g. already deleted) — nothing to decrement.
+    }
+
+    // 5. Refund one package credit when applicable
     $tbl_pp = $conn->query("SHOW TABLES LIKE 'patient_packages'");
     if (!$tbl_pp || $tbl_pp->num_rows === 0) {
         return;
