@@ -399,54 +399,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $err = 'Could not activate template (prepare failed: ' . $conn->error . ').';
             }
         }
-    } elseif (isset($_POST['set_referral_counter'])) {
-        $source = trim((string)($_POST['referral_source'] ?? ''));
-        $count = max(0, (int)($_POST['referral_count'] ?? 0));
-        if ($source === '') {
-            $err = 'Referral source name is required.';
-        } else {
-            set_referral_session_count($conn, $source, $count);
-            $msg = 'Session counter for "' . htmlspecialchars($source) . '" updated to ' . $count . '.';
-        }
-    } elseif (isset($_POST['create_referral_counter'])) {
-        $source = trim((string)($_POST['new_referral_source'] ?? ''));
-        $limit = max(0, (int)($_POST['new_referral_limit'] ?? 500));
-        if ($source === '') {
-            $err = 'Referral source name is required.';
-        } else {
-            set_referral_session_count($conn, $source, 0);
-            // Store the limit as a separate key
-            $limit_key = 'session_limit_' . strtolower(trim($source));
-            $limit_val = (string)$limit;
-            $st = $conn->prepare("INSERT INTO billing_controls (control_key, control_value) VALUES (?, ?)
-                                  ON DUPLICATE KEY UPDATE control_value = VALUES(control_value)");
-            if ($st) {
-                $st->bind_param("ss", $limit_key, $limit_val);
-                $st->execute();
-                $st->close();
-            }
-            $msg = 'Session counter for "' . htmlspecialchars($source) . '" created with limit ' . $limit . '.';
-        }
-    } elseif (isset($_POST['delete_referral_counter'])) {
-        $source = trim((string)($_POST['referral_source'] ?? ''));
-        if ($source !== '') {
-            delete_referral_session_counter($conn, $source);
-            // Also delete the limit
-            $limit_key = 'session_limit_' . strtolower(trim($source));
-            $st = $conn->prepare("DELETE FROM billing_controls WHERE control_key = ?");
-            if ($st) {
-                $st->bind_param("s", $limit_key);
-                $st->execute();
-                $st->close();
-            }
-            $msg = 'Session counter for "' . htmlspecialchars($source) . '" deleted.';
-        }
-    } elseif (isset($_POST['reset_referral_counter'])) {
-        $source = trim((string)($_POST['referral_source'] ?? ''));
-        if ($source !== '') {
-            set_referral_session_count($conn, $source, 0);
-            $msg = 'Session counter for "' . htmlspecialchars($source) . '" reset to 0.';
-        }
     } elseif (isset($_POST['update_category_mapping'])) {
         $cat = trim((string)($_POST['billing_category'] ?? ''));
         $selected_ids = is_array($_POST['treatment_ids'] ?? null) ? $_POST['treatment_ids'] : [];
@@ -558,13 +510,6 @@ $current_tab = $_GET['tab'] ?? 'control';
 
 // Data fetching for both tabs
 $dyesCount = get_dyes_session_count($conn);
-$referral_counters = get_all_referral_session_counters($conn);
-$referral_limits = [];
-$rl_q = $conn->query("SELECT control_key, control_value FROM billing_controls WHERE control_key LIKE 'session_limit_%'");
-while ($rl_q && ($rl_row = $rl_q->fetch_assoc())) {
-    $src = substr($rl_row['control_key'], strlen('session_limit_'));
-    $referral_limits[$src] = max(0, (int)($rl_row['control_value'] ?? 500));
-}
 
 // Data fetching for Management Tab
 $intern_revenue = 0; $athlete_revenue = 0; $visitor_revenue = 0;
@@ -840,79 +785,7 @@ $conn->close();
                     </div>
                 </div>
 
-            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-6">
-                    <h2 class="font-bold text-base mb-4 flex items-center gap-2"><span class="text-orange-500">📊</span> Referral Session Counters</h2>
-                    <p class="text-xs text-slate-500 mb-4">Track session counts for each referral source (from the "Referred By" field in registrations). Similar to DYES but for any source.</p>
-
-                    <?php if (empty($referral_counters)): ?>
-                        <p class="text-sm text-slate-400 italic mb-4">No referral counters created yet.</p>
-                    <?php else: ?>
-                        <div class="space-y-3 mb-5">
-                            <?php foreach ($referral_counters as $src => $cnt):
-                                $limit = $referral_limits[$src] ?? 500;
-                                $pct = $limit > 0 ? min(100, round(($cnt / $limit) * 100)) : 0;
-                                $bar_color = $pct >= 100 ? 'bg-rose-500' : ($pct >= 75 ? 'bg-amber-500' : 'bg-blue-500');
-                            ?>
-                                <div class="border border-slate-100 rounded-xl p-4 bg-slate-50/50">
-                                    <div class="flex items-center justify-between mb-2">
-                                        <div>
-                                            <span class="font-semibold text-sm capitalize"><?php echo htmlspecialchars($src); ?></span>
-                                            <span class="text-xs text-slate-500 ml-2"><?php echo $cnt; ?> / <?php echo $limit; ?></span>
-                                        </div>
-                                        <span class="text-xs font-medium px-2 py-0.5 rounded-full <?php echo $pct >= 100 ? 'bg-rose-100 text-rose-700' : 'bg-blue-50 text-blue-700'; ?>"><?php echo $pct; ?>%</span>
-                                    </div>
-                                    <div class="w-full bg-slate-200 rounded-full h-1.5 mb-3">
-                                        <div class="<?php echo $bar_color; ?> h-1.5 rounded-full transition-all" style="width:<?php echo $pct; ?>%"></div>
-                                    </div>
-                                    <div class="flex items-center gap-2 flex-wrap">
-                                        <form method="post" action="it_billing.php" class="flex items-center gap-2">
-                                            <input type="hidden" name="set_referral_counter" value="1">
-                                            <input type="hidden" name="referral_source" value="<?php echo htmlspecialchars($src); ?>">
-                                            <input type="number" min="0" name="referral_count" value="<?php echo $cnt; ?>" class="w-20 px-2 py-1 border border-slate-200 rounded-lg text-sm focus:border-blue-400 outline-none">
-                                            <button class="px-2 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-medium transition">Save</button>
-                                        </form>
-                                        <form method="post" action="it_billing.php">
-                                            <input type="hidden" name="reset_referral_counter" value="1">
-                                            <input type="hidden" name="referral_source" value="<?php echo htmlspecialchars($src); ?>">
-                                            <button class="px-2 py-1 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-lg text-xs font-medium transition" onclick="return confirm('Reset counter for <?php echo htmlspecialchars($src); ?> to 0?')">Reset</button>
-                                        </form>
-                                        <form method="post" action="it_billing.php">
-                                            <input type="hidden" name="delete_referral_counter" value="1">
-                                            <input type="hidden" name="referral_source" value="<?php echo htmlspecialchars($src); ?>">
-                                            <button class="px-2 py-1 bg-rose-100 hover:bg-rose-200 text-rose-700 rounded-lg text-xs font-medium transition" onclick="return confirm('Delete counter for <?php echo htmlspecialchars($src); ?>? This cannot be undone.')">Delete</button>
-                                        </form>
-                                    </div>
-                                </div>
-                            <?php endforeach; ?>
-                        </div>
-                    <?php endif; ?>
-
-                    <details class="border border-slate-200 rounded-xl">
-                        <summary class="cursor-pointer px-4 py-3 bg-slate-50 rounded-xl font-medium text-sm hover:bg-slate-100 transition">+ Create New Session Counter</summary>
-                        <div class="p-4">
-                            <form method="post" action="it_billing.php" class="space-y-3">
-                                <input type="hidden" name="create_referral_counter" value="1">
-                                <div>
-                                    <label class="block text-xs text-slate-600 font-medium mb-1">Referral Source Name</label>
-                                    <input name="new_referral_source" list="referred_by_suggestions" placeholder="e.g. DYES, GETHNA, VIP..." required class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:border-blue-400 outline-none transition text-sm">
-                                    <datalist id="referred_by_suggestions">
-                                        <?php foreach ($referred_by_values as $rbv): ?>
-                                            <option value="<?php echo htmlspecialchars($rbv); ?>">
-                                        <?php endforeach; ?>
-                                    </datalist>
-                                    <p class="text-[10px] text-slate-400 mt-1">Select from existing "Referred By" values or type a new one.</p>
-                                </div>
-                                <div>
-                                    <label class="block text-xs text-slate-600 font-medium mb-1">Session Limit (Free Quota)</label>
-                                    <input type="number" min="1" name="new_referral_limit" value="500" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:border-blue-400 outline-none transition text-sm">
-                                </div>
-                                <button class="w-full px-3 py-2 bg-orange-600 hover:bg-orange-700 text-white rounded-lg font-medium transition text-sm">Create Counter</button>
-                            </form>
-                        </div>
-                    </details>
-                </div>
-                <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-6">
+            <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-6">
                     <h2 class="font-bold text-base mb-4 flex items-center gap-2"><span class="text-blue-500">🏦</span> Manage Banks</h2>
                     <p class="text-xs text-slate-500 mb-4">Add or manage bank options for the billing module dropdown.</p>
                     
@@ -950,7 +823,6 @@ $conn->close();
                         </form>
                     </div>
                 </div>
-            </div>
 
                 <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-6">
                     <h2 class="font-bold text-base mb-4 flex items-center gap-2"><span class="text-indigo-500">🏷️</span> Category-Specific Base Treatments</h2>
@@ -1033,6 +905,11 @@ $conn->close();
                                     <input type="hidden" name="update_category_mapping" value="1">
                                     <label class="block text-[10px] font-bold text-slate-500 uppercase">Company Name</label>
                                     <input name="billing_category" list="referred_by_suggestions" placeholder="e.g. SAI, JSW, etc." required class="w-full px-3 py-1.5 border border-slate-200 rounded-lg focus:border-indigo-400 outline-none transition">
+                                    <datalist id="referred_by_suggestions">
+                                        <?php foreach ($referred_by_values as $rbv): ?>
+                                            <option value="<?php echo htmlspecialchars($rbv); ?>">
+                                        <?php endforeach; ?>
+                                    </datalist>
                                     <p class="text-[10px] text-slate-400">After creating, you can expand its box above to select treatments and set amounts.</p>
                                     <button class="w-full px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded-lg font-medium transition">Create Box</button>
                                 </form>

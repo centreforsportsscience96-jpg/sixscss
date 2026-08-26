@@ -279,29 +279,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
     } elseif (isset($_POST['bulk_fix_it_support_el'])) {
-        // Bulk repair: correct wrongly-stored role='Admin' rows for IT Support users, then resync EL.
+        // Bulk repair: correct wrongly-stored role='Admin' rows for IT Support/Frontdesk/Super Admin
+        // users (bug in save_it_staff_attendance.php / ajax_import_staff_attendance.php — all three
+        // roles were collapsed into 'Admin' at write time, now fixed at the source), then resync EL.
         $policy_for_bulk = leave_policy_get_settings($conn);
-        $itBulkUsers = [];
-        $itQ = $conn->query("SELECT id, role, COALESCE(full_name, username) AS name FROM users WHERE role = 'IT Support' AND is_active = 1");
-        if ($itQ) {
-            while ($itR = $itQ->fetch_assoc())
-                $itBulkUsers[] = $itR;
+        $fixRoles = ['IT Support', 'Frontdesk', 'Super Admin'];
+        $bulkUsers = [];
+        $roleQ = $conn->prepare("SELECT id, role, COALESCE(full_name, username) AS name FROM users WHERE role = ? AND is_active = 1");
+        if ($roleQ) {
+            foreach ($fixRoles as $fixRole) {
+                $roleQ->bind_param('s', $fixRole);
+                $roleQ->execute();
+                $rRes = $roleQ->get_result();
+                while ($rRow = $rRes->fetch_assoc()) {
+                    $bulkUsers[] = $rRow;
+                }
+            }
+            $roleQ->close();
         }
         $fixedTotal = 0;
-        foreach ($itBulkUsers as $itU) {
-            $itUid = (int) $itU['id'];
-            // Step 1: correct any rows saved with role='Admin' (bug in save_it_staff_attendance.php)
-            $itUpd = $conn->prepare("UPDATE staff_attendance SET role = 'IT Support', updated_at = NOW() WHERE user_id = ? AND role = 'Admin'");
-            if ($itUpd) {
-                $itUpd->bind_param('i', $itUid);
-                $itUpd->execute();
-                $fixedTotal += max(0, (int) $itUpd->affected_rows);
-                $itUpd->close();
+        foreach ($bulkUsers as $bUser) {
+            $bUid = (int) $bUser['id'];
+            $bRole = (string) $bUser['role'];
+            // Step 1: correct any rows saved with role='Admin' that should be this user's real role.
+            $bUpd = $conn->prepare("UPDATE staff_attendance SET role = ?, updated_at = NOW() WHERE user_id = ? AND role = 'Admin'");
+            if ($bUpd) {
+                $bUpd->bind_param('si', $bRole, $bUid);
+                $bUpd->execute();
+                $fixedTotal += max(0, (int) $bUpd->affected_rows);
+                $bUpd->close();
             }
             // Step 2: resync EL balance
-            leave_policy_sync_earned_leave_balance($conn, $itUid, 'IT Support', $policy_for_bulk);
+            leave_policy_sync_earned_leave_balance($conn, $bUid, $bRole, $policy_for_bulk);
         }
-        $success_msg = 'EL accrual fixed and synced for ' . count($itBulkUsers) . ' IT Support user(s). Corrected ' . $fixedTotal . ' attendance record(s) with wrong role. All balances are now up to date.';
+        $success_msg = 'EL accrual fixed and synced for ' . count($bulkUsers) . ' IT Support/Frontdesk/Super Admin user(s). Corrected ' . $fixedTotal . ' attendance record(s) with wrong role. All balances are now up to date.';
     } elseif (isset($_POST['reset_el_accrual_user'])) {
         $uid = (int) ($_POST['reset_el_user_id'] ?? 0);
         if ($uid <= 0) {
@@ -1033,17 +1044,17 @@ $conn->close();
                     <div class="lg:col-span-2 border-t border-slate-100 pt-6 mt-2">
                         <!-- Bulk Fix: correct wrong role stored in staff_attendance and resync all IT Support EL -->
                         <div class="mb-6 p-4 rounded-xl border border-amber-200 bg-amber-50">
-                            <h3 class="text-sm font-black text-slate-800 mb-1">Fix &amp; Sync EL for all IT Support
-                                staff</h3>
-                            <p class="text-slate-500 text-sm mb-3">If IT Support staff show 0 EL despite having 20+
-                                working days, click this to correct attendance records and resync leave balances for all
-                                IT Support users at once.</p>
+                            <h3 class="text-sm font-black text-slate-800 mb-1">Fix &amp; Sync EL for IT Support,
+                                Frontdesk &amp; Super Admin staff</h3>
+                            <p class="text-slate-500 text-sm mb-3">If IT Support, Frontdesk, or Super Admin staff show 0
+                                EL despite having 20+ working days, click this to correct attendance records
+                                (mis-stored as role='Admin') and resync leave balances for all of them at once.</p>
                             <form method="post"
-                                onsubmit="return confirm('Fix and sync EL accrual for ALL IT Support staff?');">
+                                onsubmit="return confirm('Fix and sync EL accrual for ALL IT Support, Frontdesk, and Super Admin staff?');">
                                 <input type="hidden" name="bulk_fix_it_support_el" value="1">
                                 <button type="submit"
                                     class="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-sm font-semibold transition shadow-sm">Fix
-                                    &amp; Sync EL for all IT Support</button>
+                                    &amp; Sync EL for IT Support, Frontdesk &amp; Super Admin</button>
                             </form>
                         </div>
 

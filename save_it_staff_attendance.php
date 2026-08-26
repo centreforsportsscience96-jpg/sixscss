@@ -47,7 +47,12 @@ if (!$userRow) {
 }
 
 $userRole = $userRow['role'];
-$staff_attendance_role = in_array($userRole, ['Specialist', 'Department Head', 'Centre Head'], true) ? 'Specialist' : 'Admin';
+// Bug fix: this used to collapse every non-Specialist role (Frontdesk, IT Support, Super Admin,
+// Admin) into a single stored role='Admin', which broke anything that queries staff_attendance by
+// the real role — e.g. director_leave_requests.php's EL working-days count and admin_attendance.php's
+// "did I mark today" check both silently failed for IT Support/Frontdesk/Super Admin. Store the real
+// role instead; only the Specialist-equivalent roles are still normalized to a single 'Specialist' bucket.
+$staff_attendance_role = in_array($userRole, ['Specialist', 'Department Head', 'Centre Head'], true) ? 'Specialist' : $userRole;
 
 // Ensure staff_attendance has required columns
 $tbl = $conn->query("SHOW TABLES LIKE 'staff_attendance'");

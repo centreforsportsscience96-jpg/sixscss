@@ -142,7 +142,10 @@ try {
         }
         
         $userRole = $userRow['role'];
-        $staff_attendance_role = in_array($userRole, ['Specialist', 'Department Head'], true) ? 'Specialist' : 'Admin';
+        // Same fix as save_it_staff_attendance.php: don't collapse Frontdesk/IT Support/Super Admin
+        // into 'Admin' — store the real role so role-filtered queries elsewhere (EL accrual, daily
+        // attendance checks) can actually find these rows.
+        $staff_attendance_role = in_array($userRole, ['Specialist', 'Department Head'], true) ? 'Specialist' : $userRole;
 
         foreach ($dates as $formattedDate => $times) {
             $inTime = $times['in'];
