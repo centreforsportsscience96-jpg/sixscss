@@ -89,8 +89,20 @@ if (!$start_ts || !$end_ts || $start_ts > $end_ts) {
 $start_date = date('Y-m-d', $start_ts);
 $end_date = date('Y-m-d', $end_ts);
 $half_day = !empty($_POST['half_day']) && (string)$_POST['half_day'] !== '0';
-$no_of_days = (float)floor(($end_ts - $start_ts) / 86400) + 1.0;
-if ($no_of_days < 1) $no_of_days = 1.0;
+
+// Count only non-Sunday calendar days in the range (inclusive) — Sunday isn't a working day, so
+// e.g. Saturday through Tuesday is 3 days (Sat, Mon, Tue), not 4.
+$no_of_days = 0.0;
+$walk_ts = $start_ts;
+while ($walk_ts <= $end_ts) {
+    if ((int)date('w', $walk_ts) !== 0) { // 0 = Sunday
+        $no_of_days += 1.0;
+    }
+    $walk_ts = strtotime('+1 day', $walk_ts);
+}
+if ($no_of_days < 1) {
+    sendJson(['ok' => false, 'message' => 'Selected date range contains no working days (Sundays are not counted as leave).']);
+}
 if ($half_day) {
     if ($start_date !== $end_date) {
         sendJson(['ok' => false, 'message' => 'Half day leave can only be applied for a single date.']);
