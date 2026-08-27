@@ -426,11 +426,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     } elseif (isset($_POST['delete_completed_record'])) {
         $rid = (int)($_POST['registration_id'] ?? 0);
-        if ($rid > 0) {
-            $conn->query("UPDATE registrations SET amount_paid = NULL, payment_mode = NULL, utr_no = NULL WHERE id = $rid");
-            $conn->query("DELETE FROM completed_bill_invoice_status WHERE registration_id = $rid");
-            $conn->query("DELETE FROM payment_history WHERE registration_id = $rid");
-            $msg = "Record #$rid has been moved back to Pending Bills.";
+        $rollback_payment_id = (int)($_POST['payment_id'] ?? 0);
+        if ($rid > 0 && $rollback_payment_id > 0) {
+            // Roll back only the ONE payment being targeted — this used to delete every payment_history
+            // row for the whole registration_id, silently wiping a person's entire payment history when
+            // only one bill was meant to be reverted.
+            $del = $conn->prepare("DELETE FROM payment_history WHERE id = ? AND registration_id = ?");
+            $deleted = false;
+            if ($del) {
+                $del->bind_param('ii', $rollback_payment_id, $rid);
+                $del->execute();
+                $deleted = $conn->affected_rows > 0;
+                $del->close();
+            }
+            if ($deleted) {
+                // Only clear the registration's billing snapshot (and legacy invoice-status row, which
+                // is one-per-registration) if no other completed payment remains for this person —
+                // otherwise those still-real payments would be left with a wiped/inconsistent snapshot.
+                $remaining = 0;
+                $rc = $conn->query("SELECT COUNT(*) AS c FROM payment_history WHERE registration_id = $rid");
+                if ($rc && ($rrow = $rc->fetch_assoc())) {
+                    $remaining = (int)($rrow['c'] ?? 0);
+                }
+                if ($remaining === 0) {
+                    $conn->query("UPDATE registrations SET amount_paid = NULL, payment_mode = NULL, utr_no = NULL WHERE id = $rid");
+                    $conn->query("DELETE FROM completed_bill_invoice_status WHERE registration_id = $rid");
+                    $msg = "Payment rolled back. No other completed payments remain for record #$rid — it has moved back to Pending Bills.";
+                } else {
+                    $msg = "Payment rolled back. $remaining other completed payment(s) for record #$rid are untouched.";
+                }
+            } else {
+                $err = 'Could not find that payment to roll back (it may have already been removed).';
+            }
+        } else {
+            $err = 'Missing payment reference for rollback.';
         }
     } elseif (isset($_POST['add_and_map_treatment'])) {
         $cat = trim((string)($_POST['billing_category'] ?? ''));
@@ -1166,9 +1195,10 @@ $conn->close();
                                         <?php else: ?>
                                             <a href="billing.php" class="px-3 py-1.5 bg-amber-50 text-amber-700 border border-amber-200 rounded-lg text-xs font-bold hover:bg-amber-100 transition">Create Invoice →</a>
                                         <?php endif; ?>
-                                        <form method="post" action="it_billing.php?tab=management" class="inline" onsubmit="return confirm('WARNING: This will clear the payment status and move the record back to Pending. Continue?')">
+                                        <form method="post" action="it_billing.php?tab=management" class="inline" onsubmit="return confirm('WARNING: This will roll back this one payment (' + <?php echo json_encode(fmtMoney($amt)); ?> + ') and move it back to Pending. Any other completed payments for this person are not affected. Continue?')">
                                             <input type="hidden" name="delete_completed_record" value="1">
                                             <input type="hidden" name="registration_id" value="<?php echo $b['id']; ?>">
+                                            <input type="hidden" name="payment_id" value="<?php echo (int)($b['payment_id'] ?? 0); ?>">
                                             <button type="submit" class="px-3 py-1.5 bg-rose-50 text-rose-700 border border-rose-200 rounded-lg text-xs font-bold hover:bg-rose-100 transition">Rollback</button>
                                         </form>
                                     </div>
