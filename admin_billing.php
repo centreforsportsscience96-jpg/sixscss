@@ -274,9 +274,25 @@ $conn->close();
                 </div>
 
                 <div id="dyesPanel" class="hidden p-4 rounded-xl border border-blue-200 bg-blue-50">
-                    <p class="font-semibold">DYES Quota Status</p>
-                    <p class="text-sm text-slate-600">Current session count: <span id="dyesCount" class="font-bold">0</span> / 500</p>
-                    <p class="text-sm mt-1">Base session billed to <span class="font-bold">DYES</span>.</p>
+                    <label class="block text-sm font-bold mb-3 text-blue-900 border-b border-blue-200 pb-2">DYES BILLING OPTIONS</label>
+                    <div class="flex flex-wrap gap-6">
+                        <label class="inline-flex items-center gap-2 cursor-pointer group">
+                            <input type="radio" name="dyes_billing_mode" value="dyes_pays" checked class="w-4 h-4 text-blue-600 focus:ring-blue-500">
+                            <span class="text-sm font-semibold group-hover:text-blue-800 transition">DYES Pays</span>
+                        </label>
+                        <label class="inline-flex items-center gap-2 cursor-pointer group">
+                            <input type="radio" name="dyes_billing_mode" value="athlete_pays" class="w-4 h-4 text-blue-600 focus:ring-blue-500">
+                            <span class="text-sm font-semibold group-hover:text-blue-800 transition">Athlete Pays</span>
+                        </label>
+                    </div>
+                    <div id="dyesQuotaInfoWrap" class="mt-3 pt-3 border-t border-blue-200">
+                        <p class="font-semibold">DYES Quota Status</p>
+                        <p class="text-sm text-slate-600">Current session count: <span id="dyesCount" class="font-bold">0</span> / 500</p>
+                        <p class="text-sm mt-1">Base session billed to <span class="font-bold">DYES</span> (free within quota, Rs. 500 to DYES once the quota is exceeded).</p>
+                    </div>
+                    <div id="dyesAthletePaysInfoWrap" class="hidden mt-3 pt-3 border-t border-blue-200">
+                        <p class="text-sm">Base session amount is billed directly to the <span class="font-bold">Athlete</span> at the normal treatment price — this session will not count against, or be billed to, the DYES quota.</p>
+                    </div>
                 </div>
 
                 <div id="gethnaPanel" class="hidden p-4 rounded-xl border border-purple-200 bg-purple-50">
@@ -320,15 +336,10 @@ $conn->close();
                 </div>
 
                 <div id="manualAmountPanel" class="p-4 rounded-xl border border-slate-200 bg-slate-50">
-                    <label class="inline-flex items-center gap-2 font-semibold cursor-pointer">
-                        <input type="checkbox" id="enter_amount_manually" name="enter_amount_manually" value="1" class="w-4 h-4">
-                        Enter amount manually?
-                    </label>
-                    <div id="manualAmountWrap" class="hidden mt-3 pt-3 border-t border-slate-200">
-                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">Manual Total (Taxable Value)</label>
-                        <input type="number" step="0.01" id="manual_amount" name="manual_amount" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-[#0a192f] outline-none transition" placeholder="0.00">
-                        <p class="text-[10px] text-slate-500 mt-1 italic">Enter the taxable amount.</p>
-                    </div>
+                    <input type="hidden" name="enter_amount_manually" value="1">
+                    <label for="manual_amount" class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">Amount (Rs.)</label>
+                    <input type="number" step="0.01" id="manual_amount" name="manual_amount" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-[#0a192f] outline-none transition" placeholder="0.00">
+                    <p class="text-[10px] text-slate-500 mt-1 italic">Auto-filled from the selected treatments (taxable value) — edit to override.</p>
                 </div>
 
                 <div id="gstTogglePanel" class="p-4 rounded-xl border border-indigo-200 bg-indigo-50">
@@ -625,8 +636,6 @@ $conn->close();
     var installmentWrap = document.getElementById('installmentWrap');
     var installmentCheck = document.getElementById('opted_for_installment');
     var manualAmountPanel = document.getElementById('manualAmountPanel');
-    var manualAmountWrap = document.getElementById('manualAmountWrap');
-    var manualAmountCheck = document.getElementById('enter_amount_manually');
     var manualAmountInput = document.getElementById('manual_amount');
     var billingCategoryHidden = document.getElementById('billing_category');
     var discountInput = document.getElementById('discount_amount');
@@ -742,6 +751,16 @@ $conn->close();
         
         syncExtraSelectorVisibility();
         syncVipCustomAmountWrap();
+        syncDyesBillingModeWrap();
+    }
+
+    function syncDyesBillingModeWrap() {
+        var dyesQuotaInfoWrap = document.getElementById('dyesQuotaInfoWrap');
+        var dyesAthletePaysInfoWrap = document.getElementById('dyesAthletePaysInfoWrap');
+        if (!dyesQuotaInfoWrap || !dyesAthletePaysInfoWrap) return;
+        var mode = (document.querySelector('input[name="dyes_billing_mode"]:checked') || {}).value || 'dyes_pays';
+        dyesQuotaInfoWrap.classList.toggle('hidden', mode !== 'dyes_pays');
+        dyesAthletePaysInfoWrap.classList.toggle('hidden', mode !== 'athlete_pays');
     }
 
     function syncVipCustomAmountWrap() {
@@ -757,17 +776,16 @@ $conn->close();
         }
     }
 
+    // Keeps the always-visible Amount field synced to the live computed total from the selected
+    // treatments/package. Called from renderSplitPreview() on every relevant change, but skipped
+    // while the operator has the field focused so it never fights a manual edit in progress.
     function syncManualAmountWrap() {
-        if (!manualAmountWrap || !manualAmountCheck) return;
-        var checked = !!manualAmountCheck.checked;
-        manualAmountWrap.classList.toggle('hidden', !checked);
-        if (checked && manualAmountInput && manualAmountInput.value === '') {
-            var baseItems = byIds(selectedBaseIds);
-            var extraItems = extraItemsFromSelections(selectedExtraTokens);
-            var pkgAmt = currentPackageDetails ? Number(currentPackageDetails.amount || 0) : 0;
-            var currentTotal = pkgAmt > 0 ? pkgAmt : (sum(baseItems) + (extraCheck.checked ? sum(extraItems) : 0));
-            manualAmountInput.value = currentTotal.toFixed(2);
-        }
+        if (!manualAmountInput) return;
+        var baseItems = byIds(selectedBaseIds);
+        var extraItems = extraItemsFromSelections(selectedExtraTokens);
+        var pkgAmt = currentPackageDetails ? Number(currentPackageDetails.amount || 0) : 0;
+        var currentTotal = pkgAmt > 0 ? pkgAmt : (sum(baseItems) + (extraCheck.checked ? sum(extraItems) : 0));
+        manualAmountInput.value = currentTotal.toFixed(2);
     }
 
     function syncExtraSelectorVisibility() {
@@ -928,10 +946,7 @@ $conn->close();
         extraCheck.checked = false;
         installmentCheck.checked = false;
         installmentWrap.classList.add('hidden');
-        if (manualAmountCheck) {
-            manualAmountCheck.checked = false;
-            manualAmountWrap.classList.add('hidden');
-        }
+        if (manualAmountInput) manualAmountInput.value = '';
         document.getElementById('number_of_installments').value = '2';
         var vipYes = document.querySelector('input[name="payment_applicable"][value="1"]');
         if (vipYes) vipYes.checked = true;
@@ -963,14 +978,9 @@ $conn->close();
             billingCategoryHidden.value = currentCategory;
             renderPanels(currentCategory, 0);
 
-            // If the package amount is 0, it means it is a custom package.
-            // Let's automatically check the manual amount checkbox.
-            if (Number(currentPackageDetails.amount || 0) === 0) {
-                if (manualAmountCheck && !manualAmountCheck.checked) {
-                    manualAmountCheck.checked = true;
-                    syncManualAmountWrap();
-                }
-            }
+            // Refresh the Amount field for the newly-applied package (e.g. a custom package with
+            // amount 0 needs the operator to fill it in themselves).
+            syncManualAmountWrap();
         }
     }
 
@@ -983,6 +993,12 @@ $conn->close();
     }
 
     function renderSplitPreview() {
+        // Keep the Amount field synced to the live computed total unless the operator is actively
+        // typing into it right now (otherwise every recalculation would fight their edit).
+        if (manualAmountInput && document.activeElement !== manualAmountInput) {
+            syncManualAmountWrap();
+        }
+
         if (!currentCategory) {
             splitPreview.classList.add('hidden');
             return;
@@ -992,13 +1008,13 @@ $conn->close();
         var extraItems = extraItemsFromSelections(selectedExtraTokens);
         var base = hasPkg ? Number(currentPackageDetails.amount || 0) : sum(baseItems);
         var extra = extraCheck.checked ? sum(extraItems) : 0;
-        
+
         var subtotal = base + extra;
 
-        if (manualAmountCheck && manualAmountCheck.checked) {
+        if (manualAmountInput) {
             subtotal = parseFloat(manualAmountInput.value || '0');
         }
-        
+
         var discount = discountInput ? parseFloat(discountInput.value || '0') : 0;
         var taxable = Math.max(0, subtotal - discount);
 
@@ -1029,9 +1045,24 @@ $conn->close();
             }
         }
 
-        // Generic calculation for DYES, GETHNA, and Regular
+        if (currentCategory === 'DYES') {
+            var dyesMode = (document.querySelector('input[name="dyes_billing_mode"]:checked') || {}).value || 'dyes_pays';
+            if (dyesMode === 'dyes_pays') {
+                var dyesCountNow = parseInt((document.getElementById('dyesCount') || {}).textContent || '0', 10) || 0;
+                var withinQuota = dyesCountNow < 500;
+                splitPreview.classList.remove('hidden');
+                splitPreview.innerHTML = '<b>DYES Status:</b> Billed to DYES | <b>Amount to charge (Athlete):</b> Rs. 0.00'
+                    + '<div class="text-xs text-slate-500 mt-1">' + (withinQuota
+                        ? 'Within the free 500-session quota — base session is free.'
+                        : 'DYES quota exceeded — Rs. 500 is billed to DYES, not the athlete.') + '</div>';
+                return;
+            }
+            // athlete_pays: fall through to the generic calculation below, billed to the Athlete.
+        }
+
+        // Generic calculation for DYES (Athlete Pays), GETHNA, and Regular
         var label = 'Athlete';
-        if (currentCategory === 'DYES') label = 'DYES/Athlete';
+        if (currentCategory === 'DYES') label = 'Athlete (DYES quota bypassed)';
         else if (currentCategory === 'GETHNA') label = 'GETHNA/Athlete';
 
         html = '<div class="space-y-1">';
@@ -1143,11 +1174,17 @@ $conn->close();
             renderSplitPreview();
         });
     }
-    document.querySelectorAll('input[name="vip_billing_mode"]').forEach(function (el) { 
+    document.querySelectorAll('input[name="vip_billing_mode"]').forEach(function (el) {
         el.addEventListener('change', function() {
             syncVipCustomAmountWrap();
             renderSplitPreview();
-        }); 
+        });
+    });
+    document.querySelectorAll('input[name="dyes_billing_mode"]').forEach(function (el) {
+        el.addEventListener('change', function () {
+            syncDyesBillingModeWrap();
+            renderSplitPreview();
+        });
     });
     document.getElementById('vip_custom_amount').addEventListener('input', renderSplitPreview);
     if (includeGstCheck) {
@@ -1156,12 +1193,6 @@ $conn->close();
     if (installmentCheck) {
         installmentCheck.addEventListener('change', function () {
             installmentWrap.classList.toggle('hidden', !installmentCheck.checked);
-            renderSplitPreview();
-        });
-    }
-    if (manualAmountCheck) {
-        manualAmountCheck.addEventListener('change', function() {
-            syncManualAmountWrap();
             renderSplitPreview();
         });
     }

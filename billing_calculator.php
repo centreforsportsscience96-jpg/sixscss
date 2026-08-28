@@ -893,6 +893,7 @@ function billing_compute_payment(mysqli $conn, array $input)
     $extra_treatment = !empty($input['extra_treatment']);
     $vip_billing_mode = trim((string) ($input['vip_billing_mode'] ?? 'regular'));
     $vip_custom_amount = (float) ($input['vip_custom_amount'] ?? 0);
+    $dyes_billing_mode = trim((string) ($input['dyes_billing_mode'] ?? 'dyes_pays'));
 
     $enter_amount_manually = !empty($input['enter_amount_manually']);
     $manual_amount = (float) ($input['manual_amount'] ?? 0);
@@ -945,7 +946,13 @@ function billing_compute_payment(mysqli $conn, array $input)
         'include_gst' => $include_gst,
     ];
 
-    switch ($category) {
+    // When DYES + "Athlete Pays" is selected, this session is billed exactly like a normal Athlete
+    // charge (real treatment amount, not Rs. 0 / Rs. 500) and bypasses the DYES quota entirely — it
+    // falls through to the same default billing path as a Regular/Athlete transaction. $category
+    // itself is left untouched so $preview['billing_category'] still correctly records 'DYES'.
+    $switch_category = ($category === 'DYES' && $dyes_billing_mode === 'athlete_pays') ? 'Athlete' : $category;
+
+    switch ($switch_category) {
         case 'DYES':
             // The counter itself is owned by booking (book_appointment.php increments it when a
             // DYES session is actually booked; cancel_appointment.php decrements it on cancellation).
@@ -1148,6 +1155,10 @@ function billing_compute_payment(mysqli $conn, array $input)
                 $lines[] = ['description' => 'Discount Applied', 'amount' => -$discount];
             }
 
+            $default_notes = $opted_for_installment ? ('Installment plan: ' . $number_of_installments . ' parts') : 'Standard invoice';
+            if ($category === 'DYES' && $dyes_billing_mode === 'athlete_pays') {
+                $default_notes = 'DYES client — "Athlete Pays" selected, billed at normal rate instead of the DYES quota.';
+            }
             $invoice_payloads[] = [
                 'athlete_id' => $athlete_id,
                 'billed_to' => $billed_to_label,
@@ -1155,7 +1166,7 @@ function billing_compute_payment(mysqli $conn, array $input)
                 'installment_plan' => $opted_for_installment ? 1 : 0,
                 'number_of_installments' => $opted_for_installment ? $number_of_installments : 1,
                 'status' => 'Generated',
-                'notes' => $opted_for_installment ? ('Installment plan: ' . $number_of_installments . ' parts') : 'Standard invoice',
+                'notes' => $default_notes,
                 'lines' => $lines,
             ];
             break;
