@@ -1721,8 +1721,11 @@ $snc_assessment_readonly = false;
                             return;
                         }
                         showAlert('ok', data.message || 'SnC report saved.');
+                        // Stay on this page after saving (previously navigated back to the specialist
+                        // workspace, which broke the "keep filling in reports for this athlete" flow).
+                        // Reload the same URL so the Reports history sidebar picks up the new report.
                         setTimeout(function () {
-                            window.location.href = data.redirect || 'specialist_dashboard.php#specialist';
+                            window.location.reload();
                         }, 700);
                     })
                     .catch(function () {
