@@ -206,32 +206,16 @@ if (!$ok_session) {
     exit;
 }
 
-// Report history for this athlete (own reports, or all reports in-department if HOD).
+// Report history for this athlete: FULL history across every Nutrition specialist, not just
+// own/HOD-only, so any specialist picking up this athlete knows what treatment was already given.
 $history = [];
 $selected_report = null;
-if ($is_hod_of_dept) {
-    $hq = $conn->prepare("SELECT id, specialist_id, department_id, appointment_id, report_payload, created_at, specialist_free_edit_used FROM nutrition_session_reports WHERE athlete_id = ? ORDER BY created_at DESC");
-    if ($hq) $hq->bind_param("i", $registration_id);
-} else {
-    $hq = $conn->prepare("SELECT id, specialist_id, department_id, appointment_id, report_payload, created_at, specialist_free_edit_used FROM nutrition_session_reports WHERE athlete_id = ? AND specialist_id = ? ORDER BY created_at DESC");
-    if ($hq) $hq->bind_param("ii", $registration_id, $staff_id);
-}
+$hq = $conn->prepare("SELECT id, specialist_id, department_id, appointment_id, report_payload, created_at, specialist_free_edit_used FROM nutrition_session_reports WHERE athlete_id = ? ORDER BY created_at DESC");
+if ($hq) $hq->bind_param("i", $registration_id);
 if ($hq) {
     $hq->execute();
     $hr = $hq->get_result();
     while ($hr && ($row = $hr->fetch_assoc())) {
-        if ($is_hod_of_dept) {
-            $report_dept_id = (int)($row['department_id'] ?? 0);
-            if ($report_dept_id <= 0) {
-                $appt_id = (int)($row['appointment_id'] ?? 0);
-                if ($appt_id > 0) {
-                    [$report_dept_id] = dept_session_appointment_department($conn, $appt_id);
-                }
-            }
-            if (!dept_session_user_is_hod_of_department($conn, $user_id, $report_dept_id)) {
-                continue;
-            }
-        }
         $p = null;
         if (!empty($row['report_payload']) && is_string($row['report_payload'])) {
             $d = json_decode((string)$row['report_payload'], true);

@@ -364,17 +364,21 @@ if ($snc_tbl_for_repair && $snc_tbl_for_repair->num_rows > 0) {
 $snc_history = [];
 $snc_tbl = $conn->query("SHOW TABLES LIKE 'snc_session_reports'");
 if ($snc_tbl && $snc_tbl->num_rows > 0) {
-    $hr = $conn->prepare("
+    // Every specialist authorized to view this athlete's S&C session sees the athlete's FULL S&C
+    // report history across every specialist, not just their own — so whoever picks up this athlete
+    // next knows what training/treatment has already been done (treatment-continuity, not per-owner scoping).
+    $snc_history_sql = "
         SELECT id, report_date, training_type, session_rpe,
                COALESCE(duration_mins, ROUND(total_duration_hours * 60)) AS duration_mins,
                session_load, sleep_quality, stress_level AS fatigue_level, muscle_soreness,
                created_at, skill_training_data, sc_training_data, exercise_log, performance_metrics
         FROM snc_session_reports
-        WHERE athlete_id = ? AND specialist_id = ?
+        WHERE athlete_id = ?
         ORDER BY created_at DESC
-    ");
+    ";
+    $hr = $conn->prepare($snc_history_sql);
     if ($hr) {
-        $hr->bind_param('ii', $registration_id, $staff_id);
+        $hr->bind_param('i', $registration_id);
         $hr->execute();
         $hres = $hr->get_result();
         while ($hres && ($hrow = $hres->fetch_assoc())) {
@@ -405,6 +409,11 @@ if ($snc_tbl && $snc_tbl->num_rows > 0) {
     }
 }
 
+// Read-only awareness view: what has this athlete had done in OTHER departments too,
+// so any specialist (not just S&C, not just the HOD) can see the bigger treatment picture.
+$snc_other_dept_history = dept_session_cross_department_report_history($conn, $registration_id);
+unset($snc_other_dept_history['snc']); // S&C already has its own full-detail tab above
+
 $conn->close();
 
 $back_url = ($source === 'scheduler') ? 'specialist_scheduler.php' : 'specialist_dashboard.php#specialist';
@@ -424,6 +433,18 @@ $snc_assessment_readonly = false;
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <style>
+        .dept-history-tab {
+            background-color: #f1f5f9;
+            color: #64748b;
+            border: 1px solid transparent;
+        }
+
+        .dept-history-tab.active-dept-tab {
+            background-color: #e0f2fe;
+            color: #0369a1;
+            border-color: #bae6fd;
+        }
+
         .card-base {
             border-radius: 0.75rem;
             border: 1px solid #e2e8f0;
@@ -762,14 +783,30 @@ $snc_assessment_readonly = false;
                     <div class="p-4 border-b border-slate-100 flex justify-between items-center">
                         <div>
                             <h2 class="text-base font-bold text-slate-900">Reports history</h2>
-                            <p class="text-xs text-slate-500 mt-1">View pastized reports below.</p>
+                            <p class="text-xs text-slate-500 mt-1">View past reports below.</p>
                         </div>
                         <span id="snc-session-count"
                             class="bg-sky-100 text-sky-800 text-[10px] font-bold px-2 py-1 rounded-full whitespace-nowrap">
                             <?php echo count($snc_history); ?> Sessions
                         </span>
                     </div>
+                    <?php if (!empty($snc_other_dept_history)): ?>
+                        <div class="px-3 pt-3 flex flex-wrap gap-1.5 border-b border-slate-100 pb-3">
+                            <button type="button" class="dept-history-tab active-dept-tab text-[10px] font-bold px-2.5 py-1 rounded-full transition-all"
+                                data-dept-tab="snc">🏋️ S&amp;C</button>
+                            <?php foreach ($snc_other_dept_history as $dept_key => $dept_bucket): ?>
+                                <button type="button" class="dept-history-tab text-[10px] font-bold px-2.5 py-1 rounded-full transition-all"
+                                    data-dept-tab="<?php echo htmlspecialchars($dept_key); ?>">
+                                    <?php echo htmlspecialchars((string) ($dept_bucket['icon'] ?? '📄')); ?>
+                                    <?php echo htmlspecialchars((string) ($dept_bucket['label'] ?? ucfirst($dept_key))); ?>
+                                    <span class="opacity-70">(<?php echo count($dept_bucket['reports'] ?? []); ?>)</span>
+                                </button>
+                            <?php endforeach; ?>
+                        </div>
+                        <p class="px-4 pt-2 text-[10px] text-slate-500">This athlete has also had sessions in other departments — shown here for treatment-continuity awareness only.</p>
+                    <?php endif; ?>
                     <div class="p-4 space-y-3 max-h-[50vh] lg:max-h-[72vh] overflow-y-auto custom-scrollbar">
+                        <div data-dept-panel="snc" class="dept-history-panel space-y-3">
                         <?php if (empty($snc_history)): ?>
                             <p class="text-xs text-slate-500">No previous reports.</p>
                         <?php else: ?>
@@ -810,6 +847,33 @@ $snc_assessment_readonly = false;
                                 </article>
                             <?php endforeach; ?>
                         <?php endif; ?>
+                        </div>
+                        <?php foreach ($snc_other_dept_history as $dept_key => $dept_bucket): ?>
+                            <div data-dept-panel="<?php echo htmlspecialchars($dept_key); ?>" class="dept-history-panel space-y-3 hidden">
+                                <?php if (empty($dept_bucket['reports'])): ?>
+                                    <p class="text-xs text-slate-500">No previous reports.</p>
+                                <?php else: ?>
+                                    <?php foreach ($dept_bucket['reports'] as $dr): ?>
+                                        <article class="rounded-xl border border-slate-100 bg-slate-50 p-3">
+                                            <div class="flex items-center justify-between gap-2">
+                                                <p class="text-[10px] font-bold text-slate-700 uppercase">
+                                                    <?php echo htmlspecialchars((string) ($dept_bucket['label'] ?? ucfirst($dept_key))); ?>
+                                                </p>
+                                                <p class="text-[10px] text-slate-500">
+                                                    <?php echo htmlspecialchars((string) ($dr['date'] ?? '')); ?>
+                                                </p>
+                                            </div>
+                                            <p class="text-[10px] text-slate-600 mt-1">
+                                                By <?php echo htmlspecialchars((string) ($dr['specialist_name'] ?: 'Specialist')); ?>
+                                            </p>
+                                            <p class="text-[10px] text-slate-600 mt-1">
+                                                <?php echo htmlspecialchars((string) ($dr['summary'] ?? '')); ?>
+                                            </p>
+                                        </article>
+                                    <?php endforeach; ?>
+                                <?php endif; ?>
+                            </div>
+                        <?php endforeach; ?>
                     </div>
                 </section>
 
@@ -1201,6 +1265,19 @@ $snc_assessment_readonly = false;
             if (btnApplyFilters) {
                 btnApplyFilters.addEventListener('click', fetchAndRenderAnalytics);
             }
+
+            // Cross-department "Reports history" sub-tabs (S&C + any other department this athlete has reports in)
+            const deptHistoryTabs = document.querySelectorAll('.dept-history-tab');
+            deptHistoryTabs.forEach(function (tabBtn) {
+                tabBtn.addEventListener('click', function () {
+                    const deptKey = tabBtn.getAttribute('data-dept-tab');
+                    deptHistoryTabs.forEach(function (b) { b.classList.remove('active-dept-tab'); });
+                    tabBtn.classList.add('active-dept-tab');
+                    document.querySelectorAll('.dept-history-panel').forEach(function (panel) {
+                        panel.classList.toggle('hidden', panel.getAttribute('data-dept-panel') !== deptKey);
+                    });
+                });
+            });
 
             // Chart Rendering Logic
             let charts = {};
