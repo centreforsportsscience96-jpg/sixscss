@@ -21,6 +21,20 @@ $conn->query("SET time_zone = '+05:30'");
 $tbl = $conn->query("SHOW TABLES LIKE 'staff_attendance'");
 $has_table = ($tbl && $tbl->num_rows > 0);
 
+// Exclude users suspended on or before the reported date (active only until suspension).
+$colChk = $conn->query("SHOW COLUMNS FROM users LIKE 'suspended'");
+$has_suspended_col = ($colChk && $colChk->num_rows > 0);
+$colChk = $conn->query("SHOW COLUMNS FROM users LIKE 'suspended_at'");
+$has_suspended_at_col = ($colChk && $colChk->num_rows > 0);
+$suspend_clause = '';
+if ($has_suspended_col) {
+    if ($has_suspended_at_col) {
+        $suspend_clause = " AND NOT (COALESCE(u.suspended, 0) = 1 AND (u.suspended_at IS NULL OR DATE(u.suspended_at) <= '" . $conn->real_escape_string($date_filter) . "'))";
+    } else {
+        $suspend_clause = " AND COALESCE(u.suspended, 0) = 0";
+    }
+}
+
 $list = [];
 if ($has_table) {
 $sql = "SELECT u.id AS user_id, u.role, COALESCE(u.full_name, u.username) AS staff_name,
@@ -28,6 +42,7 @@ $sql = "SELECT u.id AS user_id, u.role, COALESCE(u.full_name, u.username) AS sta
         FROM users u
         LEFT JOIN staff_attendance sa ON sa.user_id = u.id AND sa.attendance_date = ?
         WHERE u.role IN ('Admin', 'Frontdesk', 'Specialist', 'Department Head')
+        $suspend_clause
         ORDER BY FIELD(u.role, 'Admin', 'Frontdesk', 'Department Head', 'Specialist'), staff_name";
 
 $firstInTimes = [];

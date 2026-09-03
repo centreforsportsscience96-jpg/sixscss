@@ -70,15 +70,35 @@ foreach ($dateColumns as $d) {
     if ($isSunday) $sundaySet[$d] = true;
 }
 
+// Optional suspension columns (added by it_dashboard.php).
+$colChk = $conn->query("SHOW COLUMNS FROM users LIKE 'suspended'");
+$hasSuspendedCol = ($colChk && $colChk->num_rows > 0);
+$colChk = $conn->query("SHOW COLUMNS FROM users LIKE 'suspended_at'");
+$hasSuspendedAtCol = ($colChk && $colChk->num_rows > 0);
+$suspendSelect = ($hasSuspendedCol ? ", COALESCE(u.suspended, 0) AS suspended" : ", 0 AS suspended")
+    . ($hasSuspendedAtCol ? ", u.suspended_at" : ", NULL AS suspended_at");
+
 // Fetch all staff that should appear as rows.
 $users = [];
-$usersSql = "SELECT u.id AS user_id, COALESCE(u.full_name, u.username) AS staff_name, u.role
+$usersSql = "SELECT u.id AS user_id, COALESCE(u.full_name, u.username) AS staff_name, u.role$suspendSelect
              FROM users u
              WHERE u.role IN ('Specialist', 'Admin', 'IT Support')
              ORDER BY FIELD(u.role, 'Admin', 'Specialist', 'IT Support'), staff_name";
 $usersRes = $conn->query($usersSql);
 if ($usersRes) {
     while ($u = $usersRes->fetch_assoc()) {
+        // Suspended users are reported only for the days they were still active.
+        // suspend_cutoff = first date (inclusive) to exclude; null = never suspended.
+        $cutoff = null;
+        if (!empty($u['suspended'])) {
+            $cutoff = !empty($u['suspended_at'])
+                ? date('Y-m-d', strtotime((string)$u['suspended_at']))
+                : $startDate;
+        }
+        if ($cutoff !== null && $cutoff <= $startDate) {
+            continue; // no active days in this window
+        }
+        $u['suspend_cutoff'] = $cutoff;
         $users[] = $u;
     }
 }
@@ -191,7 +211,12 @@ foreach ($users as $u) {
     $uid = (int)$u['user_id'];
     $roleLabel = ((string)$u['role'] === 'IT Support') ? 'IT Control' : (string)$u['role'];
     $row = [(string)$u['staff_name'] . ' (' . $roleLabel . ')'];
+    $suspendCutoff = $u['suspend_cutoff'] ?? null;
     foreach ($dateColumns as $d) {
+        if ($suspendCutoff !== null && $d >= $suspendCutoff) {
+            $row[] = '';
+            continue;
+        }
         $cell = $attendanceMap[$uid][$d] ?? 'Absent';
         if ($cell === 'Absent') {
             if (!empty($holidaySet[$d])) $row[] = 'Holiday';

@@ -22,6 +22,20 @@ $conn->query("SET time_zone = '+05:30'");
 $tbl = $conn->query("SHOW TABLES LIKE 'staff_attendance'");
 $has_table = ($tbl && $tbl->num_rows > 0);
 
+// Exclude users suspended on or before the reported date (active only until suspension).
+$colChk = $conn->query("SHOW COLUMNS FROM users LIKE 'suspended'");
+$has_suspended_col = ($colChk && $colChk->num_rows > 0);
+$colChk = $conn->query("SHOW COLUMNS FROM users LIKE 'suspended_at'");
+$has_suspended_at_col = ($colChk && $colChk->num_rows > 0);
+$suspend_clause = '';
+if ($has_suspended_col) {
+    if ($has_suspended_at_col) {
+        $suspend_clause = " AND NOT (COALESCE(u.suspended, 0) = 1 AND (u.suspended_at IS NULL OR DATE(u.suspended_at) <= '" . $conn->real_escape_string($date_filter) . "'))";
+    } else {
+        $suspend_clause = " AND COALESCE(u.suspended, 0) = 0";
+    }
+}
+
 $list = [];
 if ($has_table) {
     $has_log_table = false;
@@ -74,6 +88,7 @@ if ($has_table) {
             LEFT JOIN specialist_attendance spa ON spa.user_id = u.id AND spa.attendance_date = ?
             $log_join
             WHERE LOWER(REPLACE(REPLACE(TRIM(COALESCE((SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1), u.role)), ' ', ''), '/', '')) IN ('specialist', 'itsupport', 'it', 'admin', 'departmenthead', 'centrehead')
+            $suspend_clause
             ORDER BY FIELD(LOWER(REPLACE(REPLACE(TRIM(COALESCE((SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1), u.role, '')), ' ', ''), '/', '')), 'itsupport', 'it', 'admin', 'accountant', 'adminfrontdesk', 'departmenthead', 'centrehead', 'frontdesk', 'specialist', 'coach', 'athlete', 'visitor'), COALESCE(NULLIF(TRIM((SELECT s.full_name FROM staff s WHERE s.user_id = u.id AND s.full_name != '' LIMIT 1)), ''), NULLIF(TRIM(u.full_name), ''), u.username)";
 
     $stmt = $conn->prepare($sql);

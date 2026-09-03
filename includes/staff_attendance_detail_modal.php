@@ -34,15 +34,25 @@
                         <p class="text-[10px] uppercase tracking-wider text-slate-500 font-bold">Update Attendance Status</p>
                         <p class="text-[11px] text-slate-400 mt-0.5">Change presence status for this day</p>
                     </div>
-                    <div class="flex items-center gap-2">
-                        <select id="attendanceStatusSelect" class="rounded-lg border border-slate-200 text-xs font-bold text-slate-700 bg-white px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all">
-                            <option value="Present">Present</option>
-                            <option value="Absent">Absent</option>
-                            <option value="On Leave">On Leave</option>
-                        </select>
-                        <button type="button" id="btnUpdateAttendanceStatus" class="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold shadow-sm hover:shadow transition-all flex items-center gap-2">
-                            Update
-                        </button>
+                    <div class="flex flex-col gap-2">
+                        <div class="flex items-center gap-2">
+                            <select id="attendanceStatusSelect" class="rounded-lg border border-slate-200 text-xs font-bold text-slate-700 bg-white px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all">
+                                <option value="Present">Present</option>
+                                <option value="Absent">Absent</option>
+                                <option value="On Leave">On Leave</option>
+                            </select>
+                            <button type="button" id="btnUpdateAttendanceStatus" class="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold shadow-sm hover:shadow transition-all flex items-center gap-2">
+                                Update
+                            </button>
+                        </div>
+                        <div id="attendanceTimeInputs" class="flex items-center gap-2 hidden">
+                            <label class="text-[11px] font-bold text-slate-500 flex items-center">In
+                                <input type="time" id="attendanceStartTime" class="ml-1 rounded-lg border border-slate-200 text-xs font-bold text-slate-700 bg-white px-2 py-1 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500">
+                            </label>
+                            <label class="text-[11px] font-bold text-slate-500 flex items-center">Out
+                                <input type="time" id="attendanceEndTime" class="ml-1 rounded-lg border border-slate-200 text-xs font-bold text-slate-700 bg-white px-2 py-1 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500">
+                            </label>
+                        </div>
                     </div>
                 </div>
                 <div class="rounded-xl border border-slate-200 p-3">
@@ -74,7 +84,20 @@
     var sessionsWrap = document.getElementById('attendanceSessionsWrap');
     var statusSelectEl = document.getElementById('attendanceStatusSelect');
     var updateBtnEl = document.getElementById('btnUpdateAttendanceStatus');
+    var timeInputsEl = document.getElementById('attendanceTimeInputs');
+    var startTimeEl = document.getElementById('attendanceStartTime');
+    var endTimeEl = document.getElementById('attendanceEndTime');
     var state = { userId: 0, date: '' };
+
+    function hhmm(ts) {
+        if (!ts) return '';
+        var m = String(ts).replace('T', ' ').match(/(\d{2}):(\d{2})/);
+        return m ? (m[1] + ':' + m[2]) : '';
+    }
+    function syncTimeVisibility() {
+        if (!timeInputsEl) return;
+        timeInputsEl.classList.toggle('hidden', statusSelectEl.value !== 'Present');
+    }
 
     function shiftDate(ymd, delta) {
         var d = new Date(ymd + 'T00:00:00');
@@ -115,6 +138,9 @@
         if (statusSelectEl && d.current_status) {
             statusSelectEl.value = d.current_status;
         }
+        if (startTimeEl) startTimeEl.value = hhmm(d.current_start_ts) || '09:00';
+        if (endTimeEl) endTimeEl.value = hhmm(d.current_end_ts);
+        syncTimeVisibility();
 
         var tl = Array.isArray(d.timeline) ? d.timeline : [];
         if (!tl.length) {
@@ -170,6 +196,7 @@
     });
     if (backdrop) backdrop.addEventListener('click', closeModal);
     if (closeX) closeX.addEventListener('click', closeModal);
+    if (statusSelectEl) statusSelectEl.addEventListener('change', syncTimeVisibility);
     if (prevBtn) prevBtn.addEventListener('click', function() { state.date = shiftDate(state.date, -1); loadDetail(); });
     if (nextBtn) nextBtn.addEventListener('click', function() { state.date = shiftDate(state.date, 1); loadDetail(); });
 
@@ -177,7 +204,16 @@
         updateBtnEl.addEventListener('click', function() {
             if (!state.userId || !state.date) return;
             var selectedStatus = statusSelectEl.value;
-            if (!confirm('Are you sure you want to change this staff member\'s attendance to ' + selectedStatus + ' for ' + state.date + '?')) {
+            var startVal = startTimeEl ? startTimeEl.value : '';
+            var endVal = endTimeEl ? endTimeEl.value : '';
+            if (selectedStatus === 'Present' && startVal && endVal && endVal <= startVal) {
+                alert('Check-out time must be after check-in time.');
+                return;
+            }
+            var confirmMsg = 'Are you sure you want to change this staff member\'s attendance to ' + selectedStatus +
+                (selectedStatus === 'Present' && startVal ? ' (in ' + startVal + (endVal ? ', out ' + endVal : '') + ')' : '') +
+                ' for ' + state.date + '?';
+            if (!confirm(confirmMsg)) {
                 return;
             }
             updateBtnEl.disabled = true;
@@ -187,6 +223,10 @@
             fd.append('user_id', state.userId);
             fd.append('date', state.date);
             fd.append('status', selectedStatus);
+            if (selectedStatus === 'Present') {
+                fd.append('start_time', startVal);
+                fd.append('end_time', endVal);
+            }
 
             fetch('save_it_staff_attendance.php', {
                 method: 'POST',
