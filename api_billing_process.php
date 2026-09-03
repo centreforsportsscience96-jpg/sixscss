@@ -69,6 +69,13 @@ try {
     // New VIP override fields
     $vip_billing_mode = trim((string)($_POST['vip_billing_mode'] ?? 'regular'));
     $vip_custom_amount = (float)($_POST['vip_custom_amount'] ?? 0);
+
+    // DYES override: 'dyes_pays' (default — free/quota logic billed to DYES) or 'athlete_pays'
+    // (base session billed directly to the athlete at the normal treatment price instead).
+    $dyes_billing_mode = trim((string)($_POST['dyes_billing_mode'] ?? 'dyes_pays'));
+    if (!in_array($dyes_billing_mode, ['dyes_pays', 'athlete_pays'], true)) {
+        $dyes_billing_mode = 'dyes_pays';
+    }
     
     // New Manual Amount fields
     $enter_amount_manually = !empty($_POST['enter_amount_manually']) && $_POST['enter_amount_manually'] !== '0';
@@ -114,6 +121,7 @@ try {
         'billing_category' => $billing_category,
         'vip_billing_mode' => $vip_billing_mode,
         'vip_custom_amount' => $vip_custom_amount,
+        'dyes_billing_mode' => $dyes_billing_mode,
         'enter_amount_manually' => $enter_amount_manually,
         'manual_amount' => $manual_amount,
         'extra_treatment' => $extra_treatment,

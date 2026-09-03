@@ -177,6 +177,13 @@ if ($log_tbl && $log_tbl->num_rows > 0) {
     $has_log_table = true;
 }
 
+$has_suspended_col = false;
+$suspended_col_chk = $conn->query("SHOW COLUMNS FROM users LIKE 'suspended'");
+if ($suspended_col_chk && $suspended_col_chk->num_rows > 0) {
+    $has_suspended_col = true;
+}
+$not_suspended_clause = $has_suspended_col ? " AND (u.suspended IS NULL OR u.suspended = 0)" : "";
+
 $log_join = "";
 if ($has_log_table) {
     $log_join = "LEFT JOIN (
@@ -223,6 +230,7 @@ $sql = "SELECT u.id AS user_id,
         LEFT JOIN specialist_attendance spa ON spa.user_id = u.id AND spa.attendance_date = ?
         $log_join
         WHERE LOWER(REPLACE(REPLACE(TRIM(COALESCE((SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1), u.role)), ' ', ''), '/', '')) IN ('specialist', 'itsupport', 'it', 'admin', 'departmenthead', 'centrehead')
+        $not_suspended_clause
         ORDER BY FIELD(LOWER(REPLACE(REPLACE(TRIM(COALESCE((SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1), u.role, '')), ' ', ''), '/', '')), 'itsupport', 'it', 'admin', 'accountant', 'adminfrontdesk', 'departmenthead', 'centrehead', 'frontdesk', 'specialist', 'coach', 'athlete', 'visitor'), COALESCE(NULLIF(TRIM((SELECT s.full_name FROM staff s WHERE s.user_id = u.id AND s.full_name != '' LIMIT 1)), ''), NULLIF(TRIM(up.full_name), ''), NULLIF(TRIM(u.full_name), ''), u.username)";
 $stmt = $conn->prepare($sql);
 if ($stmt) {

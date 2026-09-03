@@ -1,6 +1,7 @@
 <?php
 
-ini_set('display_errors', 1);
+ini_set('display_errors', '0');
+ini_set('log_errors', '1');
 
 error_reporting(E_ALL);
 
@@ -37,6 +38,16 @@ if (!isset($_SESSION['is_logged_in'])) {
 
 
 $active_role = rbac_session_effective_role();
+
+// 2. ROLE KICK-OUT: this is the Frontdesk/Admin console (patient roster, revenue, billing controls,
+// booking/reschedule tools) — being logged in was the only check here before, so any Athlete, Visitor,
+// Intern, Coach, or Specialist account could load it directly by URL. Restrict to the roles this page
+// is actually built for: Admin/Frontdesk (its primary users) plus the elevated roles the page's own
+// code already assumes can visit (IT Support, Super Admin, Director).
+if (!rbac_user_is_admin_equivalent($active_role) && !in_array($active_role, ['IT Support', 'Super Admin', 'Director'], true)) {
+    header("Location: login.html");
+    exit;
+}
 
 $admin_user_id = (int) ($_SESSION['user_id'] ?? 0);
 
