@@ -547,6 +547,21 @@ if ($effective_status === null || $effective_status === '') {
     $effective_status = 'Absent';
 }
 
+// Current stored check-in / check-out timestamps, so the IT edit modal can pre-fill them.
+$current_start_ts = null;
+$current_end_ts = null;
+$cur_stmt = $conn->prepare("SELECT start_ts, end_ts FROM staff_attendance WHERE user_id = ? AND attendance_date = ? LIMIT 1");
+if ($cur_stmt) {
+    $cur_stmt->bind_param('is', $user_id, $date);
+    $cur_stmt->execute();
+    $cur_res = $cur_stmt->get_result()->fetch_assoc();
+    $cur_stmt->close();
+    if ($cur_res) {
+        $current_start_ts = $cur_res['start_ts'] ?: null;
+        $current_end_ts = $cur_res['end_ts'] ?: null;
+    }
+}
+
 $hours = intdiv($presence_minutes, 60);
 $mins = $presence_minutes % 60;
 $conn->close();
@@ -568,6 +583,8 @@ echo json_encode([
     'leave_status' => $leave_status,
     'sessions' => $sessions,
     'current_status' => $effective_status,
+    'current_start_ts' => $current_start_ts,
+    'current_end_ts' => $current_end_ts,
     'show_update_controls' => $show_update_controls,
 ]);
 
