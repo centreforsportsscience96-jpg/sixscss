@@ -17,9 +17,15 @@ if (!isset($admin_has_internship_coordinator)) {
         $sidebar_db = null;
         $should_close = false;
         if (isset($conn) && $conn instanceof mysqli && !$conn->connect_error) {
-            // Avoid reusing a handle that was already closed by the parent script.
-            if (@$conn->thread_id) {
-                $sidebar_db = $conn;
+            // Avoid reusing a handle that was already closed by the parent script. On PHP 8.1+,
+            // mysqli throws an Error (not a warning) for property access on a closed connection,
+            // so "@" alone doesn't suppress it — a real try/catch is needed here.
+            try {
+                if ($conn->thread_id) {
+                    $sidebar_db = $conn;
+                }
+            } catch (\Throwable $e) {
+                $sidebar_db = null;
             }
         }
         if (!$sidebar_db) {
@@ -74,6 +80,9 @@ if (!isset($admin_has_internship_coordinator)) {
         </a>
         <a href="admin_attendance.php" class="block px-4 py-3 <?php echo $nav_active === 'my_attendance' ? 'bg-blue-100 text-[#005af5] font-bold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?> rounded-lg transition text-sm">
             📋 My Attendance
+        </a>
+        <a href="frontdesk_leave_requests.php" class="block px-4 py-3 <?php echo $nav_active === 'leave_requests' ? 'bg-blue-100 text-[#005af5] font-bold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?> rounded-lg transition text-sm">
+            🗓️ Leave Requests
         </a>
         <a href="my_profile.php" class="block px-4 py-3 <?php echo $nav_active === 'profile' ? 'bg-blue-100 text-[#005af5] font-bold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?> rounded-lg transition text-sm">
             👤 My Profile
