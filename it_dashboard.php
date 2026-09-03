@@ -89,6 +89,8 @@ $cr = $conn->query("SHOW COLUMNS FROM users LIKE 'full_name'");
 if (!$cr || $cr->num_rows === 0) $conn->query("ALTER TABLE users ADD COLUMN full_name VARCHAR(120) NULL DEFAULT NULL");
 $cr2 = $conn->query("SHOW COLUMNS FROM users LIKE 'suspended'");
 if (!$cr2 || $cr2->num_rows === 0) $conn->query("ALTER TABLE users ADD COLUMN suspended TINYINT(1) NOT NULL DEFAULT 0");
+$cr2b = $conn->query("SHOW COLUMNS FROM users LIKE 'suspended_at'");
+if (!$cr2b || $cr2b->num_rows === 0) $conn->query("ALTER TABLE users ADD COLUMN suspended_at DATETIME NULL DEFAULT NULL");
 
 $success_msg = '';
 $error_msg = '';
@@ -163,9 +165,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $uid = (int)$_POST['suspend_user_id'];
         $suspend = (int)($_POST['suspend_value'] ?? 1);
         if ($uid > 0) {
-            $stmt = $conn->prepare("UPDATE users SET suspended = ? WHERE id = ?");
+            // Stamp the moment of suspension so attendance reports can cut a user's
+            // records off from that date onward; clear it when the user is reactivated.
+            if ($suspend) {
+                $stmt = $conn->prepare("UPDATE users SET suspended = 1, suspended_at = COALESCE(suspended_at, NOW()) WHERE id = ?");
+            } else {
+                $stmt = $conn->prepare("UPDATE users SET suspended = 0, suspended_at = NULL WHERE id = ?");
+            }
             if ($stmt) {
-                $stmt->bind_param("ii", $suspend, $uid);
+                $stmt->bind_param("i", $uid);
                 $stmt->execute();
                 $stmt->close();
                 $success_msg = $suspend ? "User suspended." : "User activated.";

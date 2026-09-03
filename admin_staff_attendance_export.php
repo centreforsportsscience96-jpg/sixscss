@@ -33,9 +33,17 @@ if ($type === 'monthly') {
 $staff_roles = ['Super Admin', 'Admin', 'IT Support', 'Department Head', 'Frontdesk', 'Specialist', 'Director'];
 $roles_in = "'" . implode("','", $staff_roles) . "'";
 
+// Optional suspension columns (added by it_dashboard.php).
+$colChk = $conn->query("SHOW COLUMNS FROM users LIKE 'suspended'");
+$has_suspended_col = ($colChk && $colChk->num_rows > 0);
+$colChk = $conn->query("SHOW COLUMNS FROM users LIKE 'suspended_at'");
+$has_suspended_at_col = ($colChk && $colChk->num_rows > 0);
+$suspend_select = ($has_suspended_col ? ", COALESCE(suspended, 0) AS suspended" : ", 0 AS suspended")
+    . ($has_suspended_at_col ? ", suspended_at" : ", NULL AS suspended_at");
+
 // 1. Fetch users
 $users = [];
-$uRes = $conn->query("SELECT id, COALESCE(full_name, username) as name, role FROM users WHERE role IN ($roles_in) ORDER BY FIELD(role, 'Director', 'Super Admin', 'Admin', 'Department Head', 'Frontdesk', 'Specialist', 'IT Support'), name");
+$uRes = $conn->query("SELECT id, COALESCE(full_name, username) as name, role$suspend_select FROM users WHERE role IN ($roles_in) ORDER BY FIELD(role, 'Director', 'Super Admin', 'Admin', 'Department Head', 'Frontdesk', 'Specialist', 'IT Support'), name");
 while ($row = $uRes->fetch_assoc())
     $users[$row['id']] = $row;
 
@@ -108,6 +116,23 @@ $curr = $start_date;
 while ($curr <= $end_date) {
     $dates[] = $curr;
     $curr = date('Y-m-d', strtotime($curr . " + 1 day"));
+}
+
+// Suspension handling: a suspended user is only reported for the days they were still
+// active. `suspend_cutoff` is the first date (inclusive) from which they must be excluded.
+// A user suspended on/before the period start has no active days and is dropped entirely.
+foreach ($users as $uid => $u) {
+    $cutoff = null;
+    if (!empty($u['suspended'])) {
+        $cutoff = !empty($u['suspended_at'])
+            ? date('Y-m-d', strtotime($u['suspended_at']))
+            : $start_date; // suspended, but no recorded date -> treat as before this period
+    }
+    if ($cutoff !== null && $cutoff <= $start_date) {
+        unset($users[$uid]);
+        continue;
+    }
+    $users[$uid]['suspend_cutoff'] = $cutoff;
 }
 
 header("Content-Type: application/vnd.ms-excel");
@@ -245,7 +270,13 @@ $late_threshold = "09:15:00";
         </tr>
 
         <?php $sl = 1;
-        foreach ($users as $uid => $u): ?>
+        foreach ($users as $uid => $u):
+            $suspendCutoff = $u['suspend_cutoff'] ?? null;
+            $activeDays = 0;
+            foreach ($dates as $d) {
+                if ($suspendCutoff === null || $d < $suspendCutoff) $activeDays++;
+            }
+            ?>
             <!-- IN ROW -->
             <tr>
                 <td rowspan="2" class="status-cell"><?php echo $sl++; ?></td>
@@ -255,6 +286,10 @@ $late_threshold = "09:15:00";
                 $presentCount = 0;
                 $leaveCount = 0;
                 foreach ($dates as $d):
+                    if ($suspendCutoff !== null && $d >= $suspendCutoff) {
+                        echo "<td class=\"status-cell\">&mdash;</td>";
+                        continue;
+                    }
                     $isSun = date('w', strtotime($d)) === '0';
                     $isHol = isset($holidays[$d]);
                     $leaveType = $leaves[$uid][$d] ?? null;
@@ -287,7 +322,7 @@ $late_threshold = "09:15:00";
                     echo "<td class=\"$cellClass\">$cellText</td>";
                 endforeach;
                 ?>
-                <td rowspan="2" class="status-cell"><?php echo count($dates); ?></td>
+                <td rowspan="2" class="status-cell"><?php echo $activeDays; ?></td>
                 <td rowspan="2" class="status-cell"><?php echo $leaveCount; ?></td>
                 <td rowspan="2" class="status-cell"><?php echo $presentCount; ?></td>
             </tr>
@@ -296,6 +331,10 @@ $late_threshold = "09:15:00";
                 <td class="role-cell"><?php echo strtoupper($u['role']); ?></td>
                 <td class="out-label">OUT</td>
                 <?php foreach ($dates as $d):
+                    if ($suspendCutoff !== null && $d >= $suspendCutoff) {
+                        echo "<td class=\"status-cell\">&mdash;</td>";
+                        continue;
+                    }
                     $isSun = date('w', strtotime($d)) === '0';
                     $isHol = isset($holidays[$d]);
                     $leaveType = $leaves[$uid][$d] ?? null;
