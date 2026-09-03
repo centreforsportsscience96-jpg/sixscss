@@ -1621,15 +1621,18 @@ function fmtMoney($n) {
                     .then(function(data){
                         if (!data.ok) throw new Error(data.message || 'Failed to generate invoice.');
                         var u = data.print_url || ('invoice_print.php?invoice_id=' + encodeURIComponent(data.invoice_id || ''));
+                        invModal.classList.add('hidden');
                         var win = null;
                         try {
                             win = window.open(u, '_blank', 'noopener,noreferrer');
                         } catch (e) {}
                         if (!win) {
-                            window.location.href = u;
-                            return;
+                            // Pop-up blocked — don't abandon this billing page (that left it in a
+                            // stale state where retrying the same payment hit a dead-end "already
+                            // generated" error). Reload below refreshes the row to "Invoice
+                            // Generated" with a View link the user can open directly instead.
+                            alert('Invoice generated. Your browser blocked the automatic preview — use the "View" link next to this payment to open it.');
                         }
-                        invModal.classList.add('hidden');
                         window.location.reload();
                     })
                     .catch(function(e){
