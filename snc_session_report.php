@@ -734,7 +734,7 @@ $snc_assessment_readonly = false;
 
 <body class="bg-slate-50 antialiased text-slate-900 min-h-screen">
     <div class="min-h-svh px-4 md:px-6 py-8">
-        <div class="mx-auto max-w-6xl space-y-6">
+        <div class="mx-auto max-w-none space-y-6">
             <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
                 <div class="w-full sm:w-auto">
                     <h1 class="text-xl md:text-2xl font-bold text-slate-900 tracking-tight">S&C Session Report</h1>
@@ -777,9 +777,9 @@ $snc_assessment_readonly = false;
                     ANALYTICS</button>
             </div>
 
-            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div class="flex flex-col lg:flex-row gap-6">
                 <section id="snc-history-sidebar"
-                    class="order-2 lg:order-1 lg:col-span-4 rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden transition-all duration-300">
+                    class="order-2 lg:order-1 w-full lg:w-80 lg:flex-shrink-0 rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden transition-all duration-300">
                     <div class="p-4 border-b border-slate-100 flex justify-between items-center">
                         <div>
                             <h2 class="text-base font-bold text-slate-900">Reports history</h2>
@@ -877,7 +877,7 @@ $snc_assessment_readonly = false;
                     </div>
                 </section>
 
-                <section id="snc-workspace-main" class="order-1 lg:order-2 lg:col-span-8 transition-all duration-300">
+                <section id="snc-workspace-main" class="order-1 lg:order-2 flex-1 min-w-0 transition-all duration-300">
                     <div id="data-entry-view" class="space-y-6">
                         <div class="flex items-center justify-between">
                             <h2 class="text-base font-bold text-slate-900">Current Session Details</h2>
@@ -1237,16 +1237,13 @@ $snc_assessment_readonly = false;
                 otherView.classList.add('hidden');
 
                 const sidebar = document.getElementById('snc-history-sidebar');
-                const mainMain = document.getElementById('snc-workspace-main');
 
+                // Sidebar is a flex sibling of the (flex-1) workspace now, not a grid column, so
+                // hiding it is enough — the workspace naturally expands to fill the freed width.
                 if (activeView.id === 'analytics-view') {
                     sidebar.classList.add('hidden');
-                    mainMain.classList.remove('lg:col-span-7');
-                    mainMain.classList.add('lg:col-span-12');
                 } else {
                     sidebar.classList.remove('hidden');
-                    mainMain.classList.remove('lg:col-span-12');
-                    mainMain.classList.add('lg:col-span-7');
                 }
             }
 
@@ -1622,7 +1619,13 @@ $snc_assessment_readonly = false;
                     registration_id: document.querySelector('input[name="registration_id"]')?.value || '',
                     appointment_id: document.querySelector('input[name="appointment_id"]')?.value || '',
                     department_id: document.querySelector('input[name="department_id"]')?.value || '',
-                    athlete_id: document.querySelector('input[name="basic_athlete_id"]')?.value || '',
+                    // athlete_id is intentionally NOT read from the "Athlete ID" box — that field is
+                    // reference-only display of the registration id, never the write target. The
+                    // server always derives athlete_id from the trusted registration_id above.
+                    // Basic Information (name, DOB, gender, phone, email, sport, training age,
+                    // competition level, dominant side) mirrors the Registration form and is
+                    // disabled in the UI — a specialist filing a session report can't edit an
+                    // athlete's registration details here, so none of it is sent on save.
                     report_date: document.getElementById('snc-report-date')?.value || '',
                     training_type: document.getElementById('snc-training-type')?.value || '',
                     intensity: document.querySelector('input[name="intensity"]')?.value || '',

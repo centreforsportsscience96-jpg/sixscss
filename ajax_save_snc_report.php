@@ -27,13 +27,18 @@ $user_id = (int)($_SESSION['user_id'] ?? 0);
 $registration_id = (int)($payload['registration_id'] ?? 0);
 $appointment_id = (int)($payload['appointment_id'] ?? 0);
 $requested_department_id = (int)($payload['department_id'] ?? 0);
-$athlete_id = (int)($payload['athlete_id'] ?? 0);
 
-// Use registration_id as athlete_id if athlete_id is 0 but registration_id is available
-if ($athlete_id <= 0 && $registration_id > 0) {
+// athlete_id must always be the same trusted registration_id (from the hidden field the page sets
+// server-side and every dept_session_authorize_* check below validates) — never the client-editable
+// "Athlete ID" text box in the Basic Information section. That field used to be read straight into
+// athlete_id, so typing a different number there would silently file the session report against a
+// completely different athlete's registration than the one this specialist is actually authorized for.
+$athlete_id_raw = (int)($payload['athlete_id'] ?? 0);
+if ($registration_id > 0) {
     $athlete_id = $registration_id;
-} else if ($registration_id <= 0 && $athlete_id > 0) {
-    $registration_id = $athlete_id;
+} else {
+    $athlete_id = $athlete_id_raw;
+    $registration_id = $athlete_id_raw;
 }
 
 $report_date = trim((string)($payload['report_date'] ?? date('Y-m-d')));
@@ -216,6 +221,11 @@ if (!$ok_session || ($session_department_id > 0 && !$is_snc_session)) {
     $conn->close();
     snc_json(['ok' => false, 'message' => 'This active session is not assigned under Strength & Conditioning.']);
 }
+
+// Note: "Basic Information" (name, DOB, gender, phone, email, sport, training age, competition
+// level, dominant side) mirrors the athlete's Registration form. It's intentionally disabled in the
+// UI and never synced back from here — a specialist filing an S&C session report should not be able
+// to alter an athlete's registration details through this form.
 
 $apt_id_nullable = $appointment_id > 0 ? $appointment_id : null;
 
