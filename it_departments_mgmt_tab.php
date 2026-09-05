@@ -270,7 +270,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['tab_add_hod'])) {
         $has_hod = false;
         $map_tbl_check = $conn->query("SHOW TABLES LIKE 'user_department_mapping'");
         if ($map_tbl_check && $map_tbl_check->num_rows > 0) {
-            $existing = $conn->query("SELECT id FROM users u INNER JOIN user_department_mapping udm ON udm.user_id = u.id WHERE u.role = 'Specialist' AND udm.department_id = $dept_id AND udm.is_hod = 1 AND (u.active IS NULL OR u.active = 1)");
+            $existing = $conn->query("SELECT u.id FROM users u INNER JOIN user_department_mapping udm ON udm.user_id = u.id WHERE u.role = 'Specialist' AND udm.department_id = $dept_id AND udm.is_hod = 1 AND (u.active IS NULL OR u.active = 1)");
             if ($existing && $existing->num_rows > 0) {
                 $has_hod = true;
             }
