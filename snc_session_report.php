@@ -416,6 +416,20 @@ unset($snc_other_dept_history['snc']); // S&C already has its own full-detail ta
 
 $conn->close();
 
+// Progress Analytics' default "From Date" is normally "1 month ago" — but if this athlete's most
+// recent session predates that entirely (e.g. they haven't trained in 6+ weeks), that default window
+// contains zero of their real history and the charts render blank on first load even though data
+// exists. Anchor the default window to their actual most recent session instead, so there's always
+// something to see without the specialist having to already know to widen the date filter.
+$analytics_default_from = date('Y-m-d', strtotime('-1 month'));
+if (!empty($snc_history)) {
+    $latest_snc_entry = $snc_history[0];
+    $latest_snc_date = !empty($latest_snc_entry['report_date']) ? (string) $latest_snc_entry['report_date'] : substr((string) ($latest_snc_entry['created_at'] ?? ''), 0, 10);
+    if ($latest_snc_date !== '' && $latest_snc_date < $analytics_default_from) {
+        $analytics_default_from = date('Y-m-d', strtotime($latest_snc_date . ' -1 month'));
+    }
+}
+
 $back_url = ($source === 'scheduler') ? 'specialist_scheduler.php' : 'specialist_dashboard.php#specialist';
 $snc_athlete_prefill = $athlete;
 $snc_specialist_name = $specialist_name;
@@ -917,7 +931,7 @@ $snc_assessment_readonly = false;
                                     <label class="form-label text-[10px] uppercase tracking-wider text-slate-500">From
                                         Date</label>
                                     <input type="date" id="analytics-from-date" class="input-base"
-                                        value="<?php echo date('Y-m-d', strtotime('-1 month')); ?>">
+                                        value="<?php echo htmlspecialchars($analytics_default_from, ENT_QUOTES, 'UTF-8'); ?>">
                                 </div>
                                 <div class="text-left">
                                     <label class="form-label text-[10px] uppercase tracking-wider text-slate-500">To

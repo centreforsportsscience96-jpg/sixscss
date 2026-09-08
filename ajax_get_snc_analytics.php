@@ -73,7 +73,6 @@ if (!isset($_SESSION['is_logged_in'])) {
 }
 
 $athlete_id = (int)($_GET['athlete_id'] ?? 0);
-$specialist_id = (int)($_GET['specialist_id'] ?? 0);
 if ($athlete_id <= 0) {
     echo json_encode(['ok' => false, 'message' => 'Invalid Athlete ID']);
     exit;
@@ -85,7 +84,11 @@ if ($conn->connect_error) {
     exit;
 }
 
-// Fetch all historical S&C sessions for this athlete
+// Fetch ALL historical S&C sessions for this athlete, across every specialist who has ever seen
+// them — not just the current viewer's own reports. Matches the same "full history" scoping used
+// by the Reports history sidebar on this page: any specialist authorized to view this athlete sees
+// the complete workload/progress picture, since a different specialist's earlier sessions are just
+// as relevant to ACWR/strength-progression trends as the current viewer's own.
 $query = "
     SELECT id, report_date, created_at, session_load, session_rpe, performance_metrics, exercise_log, report_payload,
            COALESCE(training_type, 'S&C Session') AS training_type,
@@ -93,20 +96,11 @@ $query = "
            sleep_quality, stress_level, muscle_soreness, coach_notes
     FROM snc_session_reports
     WHERE athlete_id = ?
+    ORDER BY COALESCE(report_date, DATE(created_at)) ASC, created_at ASC, id ASC
 ";
 
-if ($specialist_id > 0) {
-    $query .= " AND specialist_id = ?";
-}
-
-$query .= " ORDER BY COALESCE(report_date, DATE(created_at)) ASC, created_at ASC, id ASC";
-
 $stmt = $conn->prepare($query);
-if ($specialist_id > 0) {
-    $stmt->bind_param('ii', $athlete_id, $specialist_id);
-} else {
-    $stmt->bind_param('i', $athlete_id);
-}
+$stmt->bind_param('i', $athlete_id);
 $stmt->execute();
 $result = $stmt->get_result();
 
