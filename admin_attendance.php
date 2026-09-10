@@ -228,7 +228,7 @@ $end_ts = null;
         </header>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8 custom-scrollbar">
-            <div class="max-w-5xl mx-auto">
+            <div id="att-scroll-inner" class="max-w-5xl mx-auto">
 
                 <!-- Date / Status Card -->
                 <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-[2rem] p-6 shadow-sm mb-8 animate-in">
@@ -290,7 +290,7 @@ $end_ts = null;
                 </div>
                 <?php endif; ?>
 
-                <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+                <div id="att-marking-grid" class="grid grid-cols-1 lg:grid-cols-12 gap-8">
 
                     <!-- Left: Action Area -->
                     <div class="lg:col-span-7 space-y-6">

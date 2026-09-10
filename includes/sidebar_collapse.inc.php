@@ -185,4 +185,6 @@ if (!defined('ILMS_SIDEBAR_COLLAPSE_RENDERED')) {
         })();
     </script>
     <?php
+    // Mobile bottom-bar nav (phones only) — shares the same "once per page" lifecycle.
+    include __DIR__ . '/sidebar_mobile_nav.inc.php';
 }

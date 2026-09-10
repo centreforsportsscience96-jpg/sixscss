@@ -205,6 +205,14 @@ if ($user_id > 0) {
         * { -webkit-tap-highlight-color: transparent; }
         @keyframes slide-up { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
         .animate-in { animation: slide-up 0.4s ease-out forwards; }
+
+        /* Mobile: put the mark-attendance controls first; push the date badge, leave panel,
+           declared holidays and history below them. Desktop keeps its two-column layout. */
+        @media (max-width: 767px) {
+            #att-scroll-inner { display: flex; flex-direction: column; }
+            #att-scroll-inner > #message { order: -2; }
+            #att-scroll-inner > #att-marking-grid { order: -1; }
+        }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
@@ -240,7 +248,7 @@ if ($user_id > 0) {
         </header>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8 custom-scrollbar">
-            <div class="max-w-5xl mx-auto">
+            <div id="att-scroll-inner" class="max-w-5xl mx-auto">
 
                 <!-- Date / Status Badge -->
                 <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-[2rem] p-6 shadow-sm mb-8 animate-in">
@@ -296,7 +304,7 @@ if ($user_id > 0) {
                 </div>
                 <?php endif; ?>
 
-                <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+                <div id="att-marking-grid" class="grid grid-cols-1 lg:grid-cols-12 gap-8">
 
                     <!-- Left: Action Area -->
                     <div class="lg:col-span-7 space-y-6">
