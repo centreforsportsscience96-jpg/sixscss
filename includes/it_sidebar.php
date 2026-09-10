@@ -244,3 +244,5 @@ function it_nav_tab(string $label, string $tab_id, bool $is_active, string $icon
 $hide_floating_faq = true;
 include __DIR__ . '/floating_faq_roles.php'; 
 ?>
+
+<?php include __DIR__ . '/sidebar_collapse.inc.php'; ?>

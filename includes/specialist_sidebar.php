@@ -391,3 +391,5 @@ if (empty($specialist_display_dept_name) && !empty($_SESSION['specialist_dept_na
 </script>
 
 <?php include __DIR__ . '/floating_faq_roles.php'; ?>
+
+<?php include __DIR__ . '/sidebar_collapse.inc.php'; ?>
