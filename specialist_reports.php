@@ -260,6 +260,76 @@ if ($staff_id !== null && $staff_id > 0) {
     <meta name="apple-mobile-web-app-title" content="CSS Platform">
     <title>Specialist Reports - SPORTS SCIENCE ENGINE</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @media (max-width: 767px) {
+            .test-edit table, 
+            .test-edit tbody {
+                display: block !important;
+                width: 100% !important;
+            }
+            .test-edit thead {
+                display: none !important;
+            }
+            .test-edit tbody tr {
+                display: flex !important;
+                flex-direction: column !important;
+                background: #ffffff !important;
+                border: 1px solid #e2e8f0 !important;
+                border-radius: 0.875rem !important;
+                padding: 1rem !important;
+                margin: 0.75rem 0.5rem !important;
+                box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04) !important;
+                gap: 0.5rem !important;
+            }
+            .test-edit tbody tr td {
+                display: block !important;
+                padding: 0 !important;
+                border: none !important;
+            }
+            .test-edit tbody tr td:nth-child(1) {
+                font-size: 1rem !important;
+                font-weight: 800 !important;
+                color: #0a192f !important;
+            }
+            .test-edit tbody tr td:nth-child(2) {
+                font-size: 0.8125rem !important;
+                color: #475569 !important;
+            }
+            .test-edit tbody tr td:nth-child(2)::before {
+                content: "Purpose: ";
+                font-weight: 700;
+                color: #94a3b8;
+            }
+            .test-edit tbody tr td:nth-child(3) {
+                font-size: 0.8125rem !important;
+                color: #475569 !important;
+            }
+            .test-edit tbody tr td:nth-child(3)::before {
+                content: "Session: ";
+                font-weight: 700;
+                color: #94a3b8;
+            }
+            .test-edit tbody tr td:nth-child(4) {
+                margin-top: 0.375rem !important;
+                text-align: left !important;
+            }
+            .test-edit tbody tr td:nth-child(4) a {
+                display: block !important;
+                width: 100% !important;
+                text-align: center !important;
+                padding: 0.625rem 1rem !important;
+                font-size: 0.8125rem !important;
+                font-weight: 700 !important;
+                border-radius: 0.625rem !important;
+            }
+            .dept-kind-scroll {
+                overflow-x: auto !important;
+                white-space: nowrap !important;
+                -webkit-overflow-scrolling: touch !important;
+                padding-bottom: 4px !important;
+            }
+        }
+    </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
     <?php
@@ -270,7 +340,7 @@ if ($staff_id !== null && $staff_id > 0) {
     ?>
 
     <main class="flex-1 flex flex-col overflow-hidden min-w-0 bg-white/40">
-        <header class="bg-transparent z-10 relative p-6 flex justify-between items-center">
+        <header class="bg-transparent z-10 relative p-4 sm:p-6 flex justify-between items-center">
             <div class="flex items-center">
                 <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-blue-600 transition-colors focus:outline-none">
                     <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
@@ -288,7 +358,7 @@ if ($staff_id !== null && $staff_id > 0) {
                     </div>
                 </div>
             </div>
-            <div class="flex items-center gap-3">
+            <div class="hidden sm:flex items-center gap-3">
                 <div class="text-right hidden sm:block">
                     <p class="text-xs font-black text-slate-800 tracking-tight leading-tight"><?php echo htmlspecialchars($current_user_name); ?></p>
                     <?php if (!empty($specialist_display_dept_name)): ?>
@@ -307,13 +377,13 @@ if ($staff_id !== null && $staff_id > 0) {
             </div>
         </header>
 
-        <div class="flex-1 overflow-y-auto p-6 md:p-8">
+        <div class="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8">
             <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
-                <div class="p-6 border-b border-white/50">
+                <div class="p-4 sm:p-6 border-b border-white/50">
                     <h2 class="text-lg font-bold text-[#0a192f]">Clients Assigned to You</h2>
                     <p class="text-slate-500 text-sm mt-1">Open a record and click Fill Report to add session notes.</p>
                     <?php if (!empty($available_dept_kinds)): ?>
-                        <div class="mt-4 flex flex-wrap gap-2">
+                        <div class="mt-4 flex flex-nowrap gap-2 dept-kind-scroll">
                             <a href="specialist_reports.php?dept_kind=all"
                                 class="px-4 py-2 rounded-xl font-bold border transition <?php echo $active_dept_kind === 'all' ? 'bg-[#005af5] text-white border-[#005af5]' : 'bg-white/80 text-slate-700 border-white/50 hover:bg-white'; ?>">
                                 All

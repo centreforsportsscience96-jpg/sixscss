@@ -398,8 +398,8 @@ $readonly = $is_edit_mode && !$can_edit;
                         </div>
                         <div class="section-card">
                             <p class="section-title">Section D — Anthropometry (ISAK Protocol, Percentile-Referenced)</p>
-                            <div class="overflow-x-auto">
-                                <table class="w-full text-left text-sm">
+                            <div class="overflow-x-auto custom-scrollbar">
+                                <table class="w-full text-left text-sm min-w-[500px]">
                                     <thead>
                                         <tr class="bg-slate-50 text-[10px] font-black text-slate-400 uppercase tracking-widest">
                                             <th class="p-2">Measurement</th>
@@ -413,9 +413,9 @@ $readonly = $is_edit_mode && !$can_edit;
                                             <?php [$rkey, $rlabel, $unit] = $row; ?>
                                             <tr>
                                                 <td class="p-2 font-bold text-[#0a192f]"><?php echo htmlspecialchars($rlabel); ?></td>
-                                                <td class="p-2"><input type="text" name="f_anthro_<?php echo $rkey; ?>_value" value="<?php echo nv($existing_payload, 'anthro_' . $rkey . '_value'); ?>" class="field-input" <?php echo $readonly ? 'readonly' : ''; ?>></td>
+                                                <td class="p-2"><input type="text" name="f_anthro_<?php echo $rkey; ?>_value" value="<?php echo nv($existing_payload, 'anthro_' . $rkey . '_value'); ?>" class="field-input min-w-[70px]" <?php echo $readonly ? 'readonly' : ''; ?>></td>
                                                 <td class="p-2 text-slate-500 font-semibold"><?php echo htmlspecialchars($unit); ?></td>
-                                                <td class="p-2"><input type="text" name="f_anthro_<?php echo $rkey; ?>_percentile" value="<?php echo nv($existing_payload, 'anthro_' . $rkey . '_percentile'); ?>" class="field-input" <?php echo $readonly ? 'readonly' : ''; ?>></td>
+                                                <td class="p-2"><input type="text" name="f_anthro_<?php echo $rkey; ?>_percentile" value="<?php echo nv($existing_payload, 'anthro_' . $rkey . '_percentile'); ?>" class="field-input min-w-[100px]" <?php echo $readonly ? 'readonly' : ''; ?>></td>
                                             </tr>
                                         <?php endforeach; ?>
                                     </tbody>
@@ -427,11 +427,11 @@ $readonly = $is_edit_mode && !$can_edit;
             <?php endforeach; ?>
 
             <?php if (!$readonly): ?>
-            <div class="flex items-center gap-3">
-                <button type="submit" id="btnSaveReport" class="px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-black uppercase tracking-widest">
+            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full sm:w-auto">
+                <button type="submit" id="btnSaveReport" class="w-full sm:w-auto px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-black uppercase tracking-widest text-center justify-center">
                     <?php echo $is_edit_mode ? 'Update Report' : 'Save Report'; ?>
                 </button>
-                <span id="saveMsg" class="hidden text-sm font-bold"></span>
+                <span id="saveMsg" class="hidden text-sm font-bold text-center sm:text-left"></span>
             </div>
             <?php else: ?>
             <div class="p-4 bg-amber-50 border border-amber-200 rounded-xl text-xs font-bold text-amber-700">This report is locked for editing. Request edit access from IT to make further changes.</div>

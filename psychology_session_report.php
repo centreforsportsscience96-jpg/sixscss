@@ -278,30 +278,123 @@ if (!empty($ath['dob'])) {
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <style type="text/tailwindcss">
-        @layer components {
-            .card-base { @apply rounded-xl border border-slate-200 bg-white p-6 shadow-sm transition-all duration-300; }
-            .card-title { @apply mb-4 text-lg font-semibold text-indigo-900 border-b-2 border-slate-100 pb-2 flex justify-between items-center; }
-            .sub-section-header { @apply mb-3 flex items-center justify-between bg-slate-100 p-2 rounded-md; }
-            .input-base { @apply mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 shadow-sm placeholder:text-slate-400 disabled:bg-slate-50 disabled:text-slate-500; }
-            .select-base { @apply input-base bg-white cursor-pointer; }
-            .textarea-base { @apply input-base; }
-            .btn-primary { @apply inline-flex items-center gap-2 rounded-md bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:opacity-50 transition-colors; }
-            .btn-danger { @apply text-slate-400 hover:text-red-500 transition-colors p-1 rounded-md hover:bg-red-50; }
-            .form-label { @apply block text-sm font-medium text-slate-700 mb-1; }
-            .calc-result { @apply text-xs font-bold text-indigo-600; }
+    <style>
+        .card-base {
+            border-radius: 0.75rem;
+            border: 1px solid #e2e8f0;
+            background-color: #ffffff;
+            padding: 1.5rem;
+            box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+            transition: all 0.3s;
+        }
+        .card-title {
+            margin-bottom: 1rem;
+            font-size: 1.125rem;
+            font-weight: 600;
+            color: #312e81;
+            border-bottom: 2px solid #f1f5f9;
+            padding-bottom: 0.5rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .sub-section-header {
+            margin-bottom: 0.75rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background-color: #f1f5f9;
+            padding: 0.5rem;
+            border-radius: 0.375rem;
+        }
+        .input-base {
+            margin-top: 0.25rem;
+            display: block;
+            width: 100%;
+            border-radius: 0.375rem;
+            border: 1px solid #cbd5e1;
+            padding: 0.5rem 0.75rem;
+            font-size: 0.875rem;
+            color: #0f172a;
+            box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+            outline: none;
+            transition: all 0.2s;
+        }
+        .input-base:focus {
+            border-color: #6366f1;
+            box-shadow: 0 0 0 1px #6366f1;
+        }
+        .input-base:disabled {
+            background-color: #f8fafc;
+            color: #64748b;
+        }
+        .select-base {
+            background-color: #ffffff;
+            cursor: pointer;
+        }
+        .textarea-base {
+            resize: vertical;
+        }
+        .btn-primary {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            border-radius: 0.375rem;
+            background-color: #4f46e5;
+            padding: 0.5rem 1rem;
+            font-size: 0.875rem;
+            font-weight: 600;
+            color: #ffffff;
+            box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+            transition: background-color 0.2s;
+            border: none;
+            cursor: pointer;
+        }
+        .btn-primary:hover {
+            background-color: #4338ca;
+        }
+        .btn-primary:focus {
+            outline: none;
+            box-shadow: 0 0 0 2px #6366f1, 0 0 0 4px #ffffff;
+        }
+        .btn-primary:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        .btn-danger {
+            color: #94a3b8;
+            padding: 0.25rem;
+            border-radius: 0.375rem;
+            transition: all 0.2s;
+            border: none;
+            background: transparent;
+            cursor: pointer;
+        }
+        .btn-danger:hover {
+            color: #ef4444;
+            background-color: #fef2f2;
+        }
+        .form-label {
+            display: block;
+            font-size: 0.875rem;
+            font-weight: 500;
+            color: #334155;
+            margin-bottom: 0.25rem;
+        }
+        .calc-result {
+            font-size: 0.75rem;
+            font-weight: 700;
+            color: #4f46e5;
         }
         @keyframes fade-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
         .animate-fade-in { animation: fade-in 0.3s ease-out forwards; }
-    </style>
-    <style>
+
         @media print {
             @page { size: A4 portrait; margin: 10mm; }
             body { background: #fff !important; }
             * {
                 -webkit-print-color-adjust: exact !important;
                 print-color-adjust: exact !important;
-                color-adjust: exact !important;
             }
             .no-print, .sidebar, .header, #saveWrap, .btn-danger, .remove-trigger, .psych-section-toggle { display: none !important; }
             
@@ -776,8 +869,8 @@ if (!empty($ath['dob'])) {
                             <div class="max-w-md"><label class="block text-sm font-semibold text-slate-700 mb-2">Psychologist Name</label><input type="text" class="input-base font-medium" placeholder="Enter Psychologist Name" value="<?php echo htmlspecialchars($spec_name, ENT_QUOTES, 'UTF-8'); ?>"></div>
                         </div>
                 </div>
-                <div id="saveWrap" class="flex items-center justify-end pt-4 pb-10 no-print">
-                    <button id="saveReportBtn" type="button" class="btn-primary bg-emerald-600 hover:bg-emerald-700"><i class="fas fa-save text-xs"></i> Save Report</button>
+                <div id="saveWrap" class="flex flex-col sm:flex-row items-stretch sm:items-center justify-end pt-4 pb-10 no-print w-full">
+                    <button id="saveReportBtn" type="button" class="btn-primary bg-emerald-600 hover:bg-emerald-700 w-full sm:w-auto justify-center py-3 sm:py-2 px-4 text-sm font-bold rounded-xl min-h-[44px]"><i class="fas fa-save text-xs"></i> Save Report</button>
                 </div>
             </section>
         </div>

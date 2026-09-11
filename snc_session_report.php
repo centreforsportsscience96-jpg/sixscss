@@ -910,12 +910,12 @@ $snc_assessment_readonly = false;
                             <input type="hidden" name="appointment_id" value="<?php echo (int) $appointment_id; ?>">
                             <input type="hidden" name="department_id" value="<?php echo (int) $session_department_id; ?>">
                             <?php include __DIR__ . '/includes/snc_assessment_form.inc.php'; ?>
-                            <div class="flex justify-end items-center gap-3 no-print pb-8">
-                                <button id="saveBtn" type="submit" class="btn-primary bg-sky-600 hover:bg-sky-700">
+                            <div class="flex flex-col sm:flex-row justify-end items-stretch sm:items-center gap-3 no-print pb-8 w-full">
+                                <button id="saveBtn" type="submit" class="btn-primary bg-sky-600 hover:bg-sky-700 w-full sm:w-auto justify-center py-3 sm:py-2 px-4 text-sm font-semibold rounded-xl min-h-[44px]">
                                     <i class="fas fa-save text-xs"></i> Save Session Report
                                 </button>
                                 <button id="btnCompleteGenerate" type="button"
-                                    class="btn-primary bg-emerald-600 hover:bg-emerald-700">
+                                    class="btn-primary bg-emerald-600 hover:bg-emerald-700 w-full sm:w-auto justify-center py-3 sm:py-2 px-4 text-sm font-semibold rounded-xl min-h-[44px]">
                                     <i class="fas fa-file-contract text-xs"></i> Complete Treatment and Generate Report
                                 </button>
                             </div>
@@ -925,7 +925,7 @@ $snc_assessment_readonly = false;
                     <div id="analytics-view" class="hidden space-y-6 animate-fade-in">
                         <!-- Date Range Selection Header -->
                         <div
-                            class="card-base bg-slate-50/50 border-sky-100 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 py-4">
+                            class="card-base bg-slate-50/50 border-sky-100 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 py-4 px-4 sm:px-6">
                             <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 flex-1">
                                 <div class="text-left">
                                     <label class="form-label text-[10px] uppercase tracking-wider text-slate-500">From
@@ -940,7 +940,7 @@ $snc_assessment_readonly = false;
                                         value="<?php echo date('Y-m-d'); ?>">
                                 </div>
                                 <button id="btn-apply-filters"
-                                    class="btn-primary self-end py-[10px] h-[40px] flex justify-center">
+                                    class="btn-primary self-stretch sm:self-end py-[10px] h-[40px] flex justify-center w-full sm:w-auto">
                                     <i class="fas fa-filter"></i> Apply Filter
                                 </button>
                             </div>
@@ -949,45 +949,45 @@ $snc_assessment_readonly = false;
                         <!-- Pure JS Powered Analytics -->
                         <div class="grid grid-cols-1 gap-6">
                             <div
-                                class="bg-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-800 transition-all hover:scale-[1.005]">
+                                class="bg-slate-900 rounded-2xl sm:rounded-3xl p-3.5 sm:p-6 shadow-2xl border border-slate-800 transition-all hover:scale-[1.005]">
                                 <h2
-                                    class="text-xs font-black text-slate-400 uppercase tracking-widest mb-6 flex items-center gap-2">
+                                    class="text-xs font-black text-slate-400 uppercase tracking-widest mb-4 sm:mb-6 flex items-center gap-2">
                                     <span class="w-2 h-2 rounded-full bg-sky-500 animate-pulse"></span>
                                     Longitudinal Workload Analysis (ACWR)
                                 </h2>
-                                <div class="h-[400px]">
+                                <div class="h-[250px] sm:h-[350px] md:h-[400px]">
                                     <canvas id="chart-acwr"></canvas>
                                 </div>
                             </div>
 
                             <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                                 <div
-                                    class="bg-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-800 transition-all hover:scale-[1.005]">
+                                    class="bg-slate-900 rounded-2xl sm:rounded-3xl p-3.5 sm:p-6 shadow-2xl border border-slate-800 transition-all hover:scale-[1.005]">
                                     <h2
-                                        class="text-xs font-black text-slate-400 uppercase tracking-widest mb-6 flex items-center gap-2">
+                                        class="text-xs font-black text-slate-400 uppercase tracking-widest mb-4 sm:mb-6 flex items-center gap-2">
                                         <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
                                         Strength Progression (1RM Trend)
                                     </h2>
-                                    <div class="h-[300px]">
+                                    <div class="h-[220px] sm:h-[280px] md:h-[300px]">
                                         <canvas id="chart-performance"></canvas>
                                     </div>
                                 </div>
                                 <div
-                                    class="bg-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-800 transition-all hover:scale-[1.005]">
+                                    class="bg-slate-900 rounded-2xl sm:rounded-3xl p-3.5 sm:p-6 shadow-2xl border border-slate-800 transition-all hover:scale-[1.005]">
                                     <h2
-                                        class="text-xs font-black text-slate-400 uppercase tracking-widest mb-6 flex items-center gap-2">
+                                        class="text-xs font-black text-slate-400 uppercase tracking-widest mb-4 sm:mb-6 flex items-center gap-2">
                                         <span class="w-2 h-2 rounded-full bg-rose-500"></span>
                                         Session Intensity (RPE Distribution)
                                     </h2>
-                                    <div class="h-[300px]">
+                                    <div class="h-[220px] sm:h-[280px] md:h-[300px]">
                                         <canvas id="chart-rpe"></canvas>
                                     </div>
                                 </div>
                             </div>
 
                             <div
-                                class="bg-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-800 transition-all hover:scale-[1.005]">
-                                <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6">
+                                class="bg-slate-900 rounded-2xl sm:rounded-3xl p-3.5 sm:p-6 shadow-2xl border border-slate-800 transition-all hover:scale-[1.005]">
+                                <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-4 sm:mb-6">
                                     <h2
                                         class="text-xs font-black text-slate-400 uppercase tracking-widest flex items-center gap-2">
                                         <span class="w-2 h-2 rounded-full bg-blue-500"></span>
@@ -998,7 +998,7 @@ $snc_assessment_readonly = false;
                                         <button id="load-filter-monthly" class="px-3 py-1 text-[10px] font-bold rounded-md transition-all text-slate-400 hover:text-slate-200">Monthly</button>
                                     </div>
                                 </div>
-                                <div class="h-[400px]">
+                                <div class="h-[250px] sm:h-[350px] md:h-[400px]">
                                     <canvas id="chart-load-progression"></canvas>
                                 </div>
                             </div>

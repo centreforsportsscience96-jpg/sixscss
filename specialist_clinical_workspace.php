@@ -849,18 +849,18 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                         </div>
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                             <!-- Pain Trend -->
-                            <div class="bg-slate-50 border border-slate-200 rounded-2xl p-6">
+                            <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 sm:p-6">
                                 <h3
-                                    class="text-xs font-black text-slate-400 uppercase tracking-widest mb-6 border-b border-slate-200 pb-3">
+                                    class="text-xs font-black text-slate-400 uppercase tracking-widest mb-4 sm:mb-6 border-b border-slate-200 pb-3">
                                     Pain Trend (VAS)</h3>
-                                <div class="h-[280px]">
+                                <div class="h-[220px] sm:h-[280px]">
                                     <canvas id="chart-pain-trend"></canvas>
                                 </div>
                             </div>
                             <!-- Strength Progress -->
-                            <div class="bg-slate-50 border border-slate-200 rounded-2xl p-6">
+                            <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 sm:p-6">
                                 <div
-                                    class="flex flex-wrap items-center justify-between gap-3 mb-6 border-b border-slate-200 pb-3">
+                                    class="flex flex-wrap items-center justify-between gap-3 mb-4 sm:mb-6 border-b border-slate-200 pb-3">
                                     <h3 class="text-xs font-black text-slate-400 uppercase tracking-widest">Strength
                                         Progress (MMT)</h3>
                                     <div class="flex items-center gap-3">
@@ -878,18 +878,18 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                                         </label>
                                     </div>
                                 </div>
-                                <div class="h-[280px]">
+                                <div class="h-[220px] sm:h-[280px]">
                                     <canvas id="chart-strength-progress"></canvas>
                                 </div>
                             </div>
                         </div>
                         <!-- Mobility Comparison -->
-                        <div class="bg-slate-50 border border-slate-200 rounded-2xl p-6">
+                        <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 sm:p-6">
                             <div
-                                class="flex flex-wrap items-center justify-between gap-4 mb-6 border-b border-slate-200 pb-3">
+                                class="flex flex-wrap items-center justify-between gap-4 mb-4 sm:mb-6 border-b border-slate-200 pb-3">
                                 <h3 class="text-xs font-black text-slate-400 uppercase tracking-widest">Mobility
                                     Comparison (ROM)</h3>
-                                <div class="flex items-center gap-2">
+                                <div class="flex flex-wrap items-center gap-2">
                                     <label
                                         class="inline-flex items-center gap-1 text-[10px] font-black text-slate-500 uppercase tracking-widest mr-2">
                                         <input type="checkbox" id="analytics-rom-show-left" class="h-3.5 w-3.5" checked>
@@ -913,7 +913,7 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                                     </select>
                                 </div>
                             </div>
-                            <div class="h-[400px]">
+                            <div class="h-[250px] sm:h-[350px] md:h-[400px]">
                                 <canvas id="chart-mobility-comparison"></canvas>
                             </div>
                         </div>

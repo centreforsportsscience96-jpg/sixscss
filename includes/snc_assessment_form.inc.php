@@ -66,6 +66,109 @@ $ro_btn = $snc_ro ? ' hidden' : '';
 $snc_reg_ro_class = 'bg-slate-50 text-slate-500 cursor-not-allowed';
 $snc_reg_ro_input = ' disabled title="From the registration form — not editable here"';
 ?>
+<style>
+@media (max-width: 767px) {
+    /* Exercise Log Table Mobile Card Transformation */
+    #section-log .overflow-x-auto {
+        border: none !important;
+        overflow: visible !important;
+    }
+    #section-log table.responsive-table,
+    #section-log table.responsive-table tbody {
+        display: block !important;
+        width: 100% !important;
+    }
+    #section-log table.responsive-table thead {
+        display: none !important;
+    }
+    #section-log table.responsive-table tbody tr {
+        display: grid !important;
+        grid-template-columns: 1fr 1fr !important;
+        gap: 0.5rem 0.75rem !important;
+        padding: 0.875rem !important;
+        margin-bottom: 0.875rem !important;
+        background: #f8fafc !important;
+        border: 1px solid #e2e8f0 !important;
+        border-radius: 0.75rem !important;
+        position: relative !important;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03) !important;
+    }
+    #section-log table.responsive-table tbody tr td {
+        display: block !important;
+        padding: 0 !important;
+        border: none !important;
+    }
+    /* Exercise Name (Full width top) */
+    #section-log table.responsive-table tbody tr td:nth-child(1) {
+        grid-column: span 2 !important;
+        padding-right: 2rem !important;
+    }
+    #section-log table.responsive-table tbody tr td:nth-child(1)::before {
+        content: "EXERCISE NAME";
+        display: block;
+        font-size: 10px;
+        font-weight: 700;
+        color: #64748b;
+        margin-bottom: 2px;
+        letter-spacing: 0.03em;
+    }
+    /* Sets */
+    #section-log table.responsive-table tbody tr td:nth-child(2)::before {
+        content: "SETS";
+        display: block;
+        font-size: 10px;
+        font-weight: 700;
+        color: #64748b;
+        margin-bottom: 2px;
+        letter-spacing: 0.03em;
+    }
+    /* Reps */
+    #section-log table.responsive-table tbody tr td:nth-child(3)::before {
+        content: "REPS";
+        display: block;
+        font-size: 10px;
+        font-weight: 700;
+        color: #64748b;
+        margin-bottom: 2px;
+        letter-spacing: 0.03em;
+    }
+    /* Load */
+    #section-log table.responsive-table tbody tr td:nth-child(4)::before {
+        content: "LOAD";
+        display: block;
+        font-size: 10px;
+        font-weight: 700;
+        color: #64748b;
+        margin-bottom: 2px;
+        letter-spacing: 0.03em;
+    }
+    /* Rest */
+    #section-log table.responsive-table tbody tr td:nth-child(5)::before {
+        content: "REST";
+        display: block;
+        font-size: 10px;
+        font-weight: 700;
+        color: #64748b;
+        margin-bottom: 2px;
+        letter-spacing: 0.03em;
+    }
+    /* Action / Trash */
+    #section-log table.responsive-table tbody tr td:nth-child(6) {
+        position: absolute !important;
+        top: 0.75rem !important;
+        right: 0.75rem !important;
+        grid-column: span 1 !important;
+    }
+
+    /* Screening & Assessment Tables: Enable smooth scroll and minimum width */
+    #section-screening .overflow-x-auto table {
+        min-width: 480px !important;
+    }
+    #section-screening input {
+        min-width: 60px !important;
+    }
+}
+</style>
 <div id="snc-assessment-root" class="space-y-6">
     <div id="section-basic" class="card-base">
         <h2 class="card-title">Basic Information</h2>
@@ -333,7 +436,7 @@ $snc_reg_ro_input = ' disabled title="From the registration form — not editabl
                         </div>
                     </div>
                 </div>
-                <div class="rounded-xl border border-slate-200 bg-slate-50 p-6 flex items-center justify-center min-h-[250px]">
+                <div class="rounded-xl border border-slate-200 bg-slate-50 p-3 sm:p-6 flex items-center justify-center h-[220px] sm:h-[260px] min-h-[200px]">
                     <canvas id="wellnessChart"></canvas>
                 </div>
             </div>
