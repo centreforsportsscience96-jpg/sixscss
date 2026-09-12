@@ -303,11 +303,13 @@ if ($pq)
 
 
 
-$package_list = [];
+$user_packages_by_reg = [];
 
 $plq = $conn->query("
 
     SELECT 
+
+        up.id as user_package_id,
 
         up.registration_id, 
 
@@ -323,7 +325,15 @@ $plq = $conn->query("
 
         up.completed_sessions, 
 
-        up.remaining_sessions
+        up.remaining_sessions,
+
+        up.package_start_date,
+
+        up.package_end_date,
+
+        up.assigned_at,
+
+        up.updated_at
 
     FROM user_packages up
 
@@ -331,7 +341,7 @@ $plq = $conn->query("
 
     JOIN packages p ON p.id = up.package_id
 
-    ORDER BY up.updated_at DESC
+    ORDER BY COALESCE(up.package_start_date, DATE(up.assigned_at)) DESC, up.id DESC
 
 ");
 
@@ -339,11 +349,64 @@ if ($plq) {
 
     while ($row = $plq->fetch_assoc()) {
 
-        $package_list[] = $row;
+        $reg_id = (int)$row['registration_id'];
+
+        if (!isset($user_packages_by_reg[$reg_id])) {
+
+            $user_packages_by_reg[$reg_id] = [
+
+                'registration_id' => $reg_id,
+
+                'full_name'       => $row['full_name'],
+
+                'phone'           => $row['phone'],
+
+                'packages'        => [],
+
+                'primary_package' => null
+
+            ];
+
+        }
+
+        $user_packages_by_reg[$reg_id]['packages'][] = $row;
 
     }
 
 }
+
+$today_date_str = date('Y-m-d');
+foreach ($user_packages_by_reg as $reg_id => &$user_entry) {
+
+    $primary = null;
+
+    foreach ($user_entry['packages'] as $pkg) {
+
+        $rem = (int)$pkg['remaining_sessions'];
+        $end_d = !empty($pkg['package_end_date']) ? $pkg['package_end_date'] : null;
+        $is_pkg_expired = ($rem <= 0) || ($end_d !== null && $end_d < $today_date_str);
+
+        if (!$is_pkg_expired) {
+
+            $primary = $pkg;
+
+            break;
+
+        }
+
+    }
+
+    if (!$primary && !empty($user_entry['packages'])) {
+
+        $primary = $user_entry['packages'][0];
+
+    }
+
+    $user_entry['primary_package'] = $primary;
+
+}
+
+unset($user_entry);
 
 
 
@@ -1460,7 +1523,7 @@ if ($dept_list && $dept_list->num_rows > 0) {
 
                     class="hidden bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl mb-8 fade-in">
 
-                    <div class="flex items-center justify-between border-b border-white/50 pb-4 mb-4">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between border-b border-slate-200/60 pb-4 mb-4 gap-3">
 
                         <div class="flex items-center gap-3">
 
@@ -1470,103 +1533,145 @@ if ($dept_list && $dept_list->num_rows > 0) {
 
                                 📦</div>
 
-                            <h2 class="text-sm font-black uppercase tracking-widest text-[#0a192f]">User Packages</h2>
+                            <div>
+                                <h2 class="text-sm font-black uppercase tracking-widest text-[#0a192f]">User Packages</h2>
+                                <p class="text-[11px] text-slate-500 font-medium">Click a user's name to view package history</p>
+                            </div>
 
                         </div>
 
-                        <button onclick="document.getElementById('packagesPanel').classList.add('hidden')"
+                        <div class="flex items-center gap-3">
+                            <div class="relative">
+                                <input type="text" id="userPackageSearchInput" onkeyup="filterUserPackagesTable()" placeholder="Search user name..."
+                                    class="w-48 sm:w-64 pl-8 pr-3 py-1.5 text-xs bg-white/80 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 transition">
+                                <svg class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+                                </svg>
+                            </div>
 
-                            class="text-slate-400 hover:text-slate-600">✕</button>
+                            <button onclick="document.getElementById('packagesPanel').classList.add('hidden')"
+
+                                class="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100 transition">✕</button>
+                        </div>
 
                     </div>
 
-                    <div class="overflow-x-auto">
+                    <!-- Scrollable Container -->
+
+                    <div class="overflow-x-auto max-h-[480px] overflow-y-auto rounded-xl border border-slate-200/70 shadow-inner bg-white/30">
 
                         <table class="w-full text-left border-collapse">
 
-                            <thead>
+                            <thead class="sticky top-0 bg-slate-50/95 backdrop-blur-md z-10 shadow-xs border-b border-slate-200">
 
-                                <tr class="text-slate-500 text-xs uppercase tracking-wider border-b border-white/50">
+                                <tr class="text-slate-500 text-xs uppercase tracking-wider">
 
-                                    <th class="p-4 font-medium">Name</th>
+                                    <th class="p-4 font-bold">Name</th>
 
-                                    <th class="p-4 font-medium">Package</th>
+                                    <th class="p-4 font-bold">Package</th>
 
-                                    <th class="p-4 font-medium text-center">Total</th>
+                                    <th class="p-4 font-bold text-center">Total</th>
 
-                                    <th class="p-4 font-medium text-center">Completed</th>
+                                    <th class="p-4 font-bold text-center">Completed</th>
 
-                                    <th class="p-4 font-medium text-center">Remaining</th>
+                                    <th class="p-4 font-bold text-center">Remaining</th>
 
-                                    <th class="p-4 font-medium text-right">Action</th>
+                                    <th class="p-4 font-bold text-right">Action</th>
 
                                 </tr>
 
                             </thead>
 
-                            <tbody class="divide-y divide-white/50 text-sm">
+                            <tbody class="divide-y divide-slate-100 text-sm">
 
-                                <?php if (empty($package_list)): ?>
+                                <?php if (empty($user_packages_by_reg)): ?>
 
                                     <tr>
 
-                                        <td colspan="6" class="p-8 text-center text-slate-400 italic">No packages found for this
-
-                                            period.</td>
+                                        <td colspan="6" class="p-8 text-center text-slate-400 italic">No packages found for this period.</td>
 
                                     </tr>
 
                                 <?php else: ?>
 
-                                    <?php foreach ($package_list as $pkg):
+                                    <?php foreach ($user_packages_by_reg as $reg_id => $u_data):
 
-                                        $is_done = ((int) $pkg['remaining_sessions'] <= 0);
+                                        $primary = $u_data['primary_package'];
+
+                                        if (!$primary) continue;
+
+                                        $is_done = ((int) $primary['remaining_sessions'] <= 0) || (!empty($primary['package_end_date']) && $primary['package_end_date'] < date('Y-m-d'));
+
+                                        $pkg_count = count($u_data['packages']);
+
+                                        $primary_pkg_name = ($primary['package_name'] === 'custom_package' && !empty($primary['custom_package_name']))
+
+                                            ? $primary['custom_package_name']
+
+                                            : $primary['package_name'];
 
                                         ?>
 
-                                        <tr class="hover:bg-white/50 transition">
+                                        <tr class="user-pkg-main-row hover:bg-purple-50/40 transition cursor-pointer group" 
+                                            data-reg-id="<?php echo $reg_id; ?>"
+                                            data-search-text="<?php echo htmlspecialchars(strtolower($u_data['full_name'] . ' ' . $primary_pkg_name)); ?>"
+                                            onclick="toggleUserPackageHistory(<?php echo $reg_id; ?>)">
 
                                             <td class="p-4 font-bold text-[#0a192f]">
 
-                                                <?php echo htmlspecialchars($pkg['full_name']); ?></td>
+                                                <div class="flex items-center gap-2">
 
-                                            <td class="p-4 text-slate-600">
+                                                    <span class="group-hover:text-purple-600 transition flex items-center gap-1.5">
 
-                                                <?php 
+                                                        <?php echo htmlspecialchars($u_data['full_name']); ?>
 
-                                                    if ($pkg['package_name'] === 'custom_package' && !empty($pkg['custom_package_name'])) {
+                                                        <svg id="pkg-chevron-<?php echo $reg_id; ?>" class="w-4 h-4 text-slate-400 group-hover:text-purple-600 transition-transform duration-200 inline-block" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 
-                                                        echo htmlspecialchars($pkg['custom_package_name']);
+                                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
 
-                                                    } else {
+                                                        </svg>
 
-                                                        echo htmlspecialchars($pkg['package_name']);
+                                                    </span>
 
-                                                    }
+                                                    <?php if ($pkg_count > 1): ?>
 
-                                                ?>
+                                                        <span class="px-2 py-0.5 text-[10px] font-extrabold bg-purple-100 text-purple-700 rounded-full border border-purple-200/80 shadow-2xs">
+
+                                                            <?php echo $pkg_count; ?> pkgs
+
+                                                        </span>
+
+                                                    <?php endif; ?>
+
+                                                </div>
+
+                                            </td>
+
+                                            <td class="p-4 text-slate-600 font-medium">
+
+                                                <?php echo htmlspecialchars($primary_pkg_name); ?>
 
                                             </td>
 
                                             <td class="p-4 text-center font-bold text-slate-500">
 
-                                                <?php echo $pkg['total_sessions']; ?></td>
+                                                <?php echo $primary['total_sessions']; ?></td>
 
                                             <td class="p-4 text-center font-bold text-blue-600">
 
-                                                <?php echo $pkg['completed_sessions']; ?></td>
+                                                <?php echo $primary['completed_sessions']; ?></td>
 
                                             <td
 
                                                 class="p-4 text-center font-bold <?php echo $is_done ? 'text-red-500' : 'text-green-600'; ?>">
 
-                                                <?php echo $pkg['remaining_sessions']; ?></td>
+                                                <?php echo $primary['remaining_sessions']; ?></td>
 
-                                            <td class="p-4 text-right">
+                                            <td class="p-4 text-right" onclick="event.stopPropagation();">
 
                                                 <?php if ($is_done): ?>
 
-                                                    <button onclick="renewPackage(<?php echo $pkg['registration_id']; ?>)"
+                                                    <button onclick="renewPackage(<?php echo $reg_id; ?>)"
 
                                                         class="bg-blue-600 hover:bg-blue-700 text-white text-xs px-3 py-1.5 rounded-lg font-bold shadow-sm transition">Renew</button>
 
@@ -1577,6 +1682,148 @@ if ($dept_list && $dept_list->num_rows > 0) {
                                                         class="text-[10px] uppercase font-black text-slate-400 tracking-wider">Active</span>
 
                                                 <?php endif; ?>
+
+                                            </td>
+
+                                        </tr>
+
+                                        <!-- Expandable Package History Row -->
+
+                                        <tr id="pkg-history-<?php echo $reg_id; ?>" class="hidden bg-slate-50/90 border-b border-slate-200/80">
+
+                                            <td colspan="6" class="p-3 sm:p-4 pl-4 sm:pl-8">
+
+                                                <div class="bg-white p-4 rounded-xl border border-slate-200/80 shadow-sm space-y-3">
+
+                                                    <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+
+                                                        <div class="flex items-center gap-2">
+
+                                                            <span class="text-xs font-bold uppercase tracking-wider text-slate-500">📜 Package History for</span>
+
+                                                            <span class="text-xs font-black text-[#0a192f]"><?php echo htmlspecialchars($u_data['full_name']); ?></span>
+
+                                                        </div>
+
+                                                        <span class="text-[11px] font-semibold text-purple-700 bg-purple-50 px-2.5 py-0.5 rounded-full border border-purple-100">
+
+                                                            Total Assigned: <?php echo $pkg_count; ?> package(s)
+
+                                                        </span>
+
+                                                    </div>
+
+                                                    <div class="overflow-x-auto">
+
+                                                        <table class="w-full text-xs text-left border-collapse">
+
+                                                            <thead>
+
+                                                                <tr class="text-slate-400 uppercase tracking-wider border-b border-slate-100 font-semibold bg-slate-50/70">
+
+                                                                    <th class="py-2.5 px-3">Package Name</th>
+
+                                                                    <th class="py-2.5 px-3">Validity / Dates</th>
+
+                                                                    <th class="py-2.5 px-3 text-center">Total</th>
+
+                                                                    <th class="py-2.5 px-3 text-center">Completed</th>
+
+                                                                    <th class="py-2.5 px-3 text-center">Remaining</th>
+
+                                                                    <th class="py-2.5 px-3 text-right">Status</th>
+
+                                                                </tr>
+
+                                                            </thead>
+
+                                                            <tbody class="divide-y divide-slate-100">
+
+                                                                <?php foreach ($u_data['packages'] as $h_pkg): 
+
+                                                                    $h_is_done = ((int)$h_pkg['remaining_sessions'] <= 0) || (!empty($h_pkg['package_end_date']) && $h_pkg['package_end_date'] < date('Y-m-d'));
+
+                                                                    $h_name = ($h_pkg['package_name'] === 'custom_package' && !empty($h_pkg['custom_package_name'])) 
+
+                                                                        ? $h_pkg['custom_package_name'] 
+
+                                                                        : $h_pkg['package_name'];
+
+                                                                    $is_current_display = ($h_pkg['user_package_id'] == $primary['user_package_id']);
+
+                                                                    
+
+                                                                    $date_range = '';
+
+                                                                    if (!empty($h_pkg['package_start_date'])) {
+
+                                                                        $date_range = date('d M Y', strtotime($h_pkg['package_start_date']));
+
+                                                                        if (!empty($h_pkg['package_end_date'])) {
+
+                                                                            $date_range .= ' to ' . date('d M Y', strtotime($h_pkg['package_end_date']));
+
+                                                                        }
+
+                                                                    } elseif (!empty($h_pkg['assigned_at'])) {
+
+                                                                        $date_range = date('d M Y', strtotime($h_pkg['assigned_at']));
+
+                                                                    }
+
+                                                                ?>
+
+                                                                    <tr class="<?php echo $is_current_display ? 'bg-purple-50/60 font-medium' : 'hover:bg-slate-50'; ?>">
+
+                                                                        <td class="py-2.5 px-3 font-bold text-slate-700">
+
+                                                                            <?php echo htmlspecialchars($h_name); ?>
+
+                                                                            <?php if ($is_current_display): ?>
+
+                                                                                <span class="ml-1.5 text-[9px] font-black uppercase text-purple-600 bg-purple-100 border border-purple-200 px-1.5 py-0.5 rounded tracking-wide">Current</span>
+
+                                                                            <?php endif; ?>
+
+                                                                        </td>
+
+                                                                        <td class="py-2.5 px-3 text-slate-500 font-medium">
+
+                                                                            <?php echo $date_range ? htmlspecialchars($date_range) : '-'; ?>
+
+                                                                        </td>
+
+                                                                        <td class="py-2.5 px-3 text-center font-bold text-slate-600"><?php echo $h_pkg['total_sessions']; ?></td>
+
+                                                                        <td class="py-2.5 px-3 text-center font-bold text-blue-600"><?php echo $h_pkg['completed_sessions']; ?></td>
+
+                                                                        <td class="py-2.5 px-3 text-center font-bold <?php echo $h_is_done ? 'text-red-500' : 'text-green-600'; ?>"><?php echo $h_pkg['remaining_sessions']; ?></td>
+
+                                                                        <td class="py-2.5 px-3 text-right">
+
+                                                                            <?php if ($h_is_done): ?>
+
+                                                                                <span class="inline-block px-2 py-0.5 text-[10px] font-extrabold text-slate-500 bg-slate-100 rounded uppercase tracking-wider">Expired</span>
+
+                                                                            <?php else: ?>
+
+                                                                                <span class="inline-block px-2 py-0.5 text-[10px] font-extrabold text-green-700 bg-green-100 rounded uppercase tracking-wider">Active</span>
+
+                                                                            <?php endif; ?>
+
+                                                                        </td>
+
+                                                                    </tr>
+
+                                                                <?php endforeach; ?>
+
+                                                            </tbody>
+
+                                                        </table>
+
+                                                    </div>
+
+                                                </div>
 
                                             </td>
 
@@ -8517,6 +8764,41 @@ if ($dept_list && $dept_list->num_rows > 0) {
 
                             });
 
+                    }
+
+                    function toggleUserPackageHistory(regId) {
+                        var historyRow = document.getElementById('pkg-history-' + regId);
+                        var chevron = document.getElementById('pkg-chevron-' + regId);
+                        if (historyRow) {
+                            historyRow.classList.toggle('hidden');
+                            if (chevron) {
+                                chevron.classList.toggle('rotate-180');
+                            }
+                        }
+                    }
+
+                    function filterUserPackagesTable() {
+                        var input = document.getElementById('userPackageSearchInput');
+                        if (!input) return;
+                        var filter = input.value.toLowerCase().trim();
+                        var userRows = document.querySelectorAll('.user-pkg-main-row');
+                        
+                        userRows.forEach(function(row) {
+                            var regId = row.getAttribute('data-reg-id');
+                            var historyRow = document.getElementById('pkg-history-' + regId);
+                            var searchStr = row.getAttribute('data-search-text') || row.innerText.toLowerCase();
+                            
+                            if (searchStr.indexOf(filter) > -1) {
+                                row.style.display = '';
+                            } else {
+                                row.style.display = 'none';
+                                if (historyRow) {
+                                    historyRow.classList.add('hidden');
+                                    var chevron = document.getElementById('pkg-chevron-' + regId);
+                                    if (chevron) chevron.classList.remove('rotate-180');
+                                }
+                            }
+                        });
                     }
 
 
