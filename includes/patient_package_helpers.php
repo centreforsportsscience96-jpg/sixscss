@@ -7,7 +7,7 @@
  */
 declare(strict_types=1);
 
-function patient_package_extract_sessions($str): int
+function patient_package_extract_sessions(?string $str): int
 {
     $str = strtolower(trim((string) $str));
     if ($str === '') {
