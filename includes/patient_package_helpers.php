@@ -203,7 +203,7 @@ function patient_package_custom_totals_from_form_data(?array $formData): ?array
  * Count calendar appointments that are booked (not cancelled),
  * not counselling (by service_type), and on/after package start when provided.
  */
-function patient_package_count_booked_appointments(mysqli $conn, int $registrationId, ?string $packageStartedAtMysql): int
+function patient_package_count_booked_appointments(mysqli $conn, int $registrationId, ?string $packageStartedAtMysql, ?string $packageEndedAtMysql = null): int
 {
     $tbl = $conn->query("SHOW TABLES LIKE 'appointments'");
     if (!$tbl || $tbl->num_rows === 0) {
@@ -211,32 +211,31 @@ function patient_package_count_booked_appointments(mysqli $conn, int $registrati
     }
 
     $excludeCounselling = "(a.service_type IS NULL OR (LOWER(TRIM(a.service_type)) NOT LIKE '%counsel%'))";
+    $statusFilter = "LOWER(TRIM(COALESCE(a.status,''))) NOT IN ('cancelled', 'no-show') AND (LOWER(TRIM(COALESCE(a.status,''))) = 'completed' OR a.start_time <= NOW())";
 
     $hasStart = $packageStartedAtMysql !== null && trim($packageStartedAtMysql) !== '';
+    $hasEnd = $packageEndedAtMysql !== null && trim($packageEndedAtMysql) !== '';
+
+    $sql = "SELECT COUNT(*) AS c FROM appointments a WHERE a.registration_id = ? AND " . $statusFilter . " AND " . $excludeCounselling;
+    $params = [$registrationId];
+    $types = "i";
+
     if ($hasStart) {
-        $st = $conn->prepare(
-            "SELECT COUNT(*) AS c FROM appointments a
-            WHERE a.registration_id = ?
-            AND LOWER(TRIM(COALESCE(a.status,''))) != 'cancelled'
-            AND a.start_time >= ?
-            AND " . $excludeCounselling
-        );
-        if (!$st) {
-            return 0;
-        }
-        $st->bind_param('is', $registrationId, $packageStartedAtMysql);
-    } else {
-        $st = $conn->prepare(
-            "SELECT COUNT(*) AS c FROM appointments a
-            WHERE a.registration_id = ?
-            AND LOWER(TRIM(COALESCE(a.status,''))) != 'cancelled'
-            AND " . $excludeCounselling
-        );
-        if (!$st) {
-            return 0;
-        }
-        $st->bind_param('i', $registrationId);
+        $sql .= " AND a.start_time >= ?";
+        $params[] = $packageStartedAtMysql;
+        $types .= "s";
     }
+    if ($hasEnd) {
+        $sql .= " AND a.start_time <= ?";
+        $params[] = $packageEndedAtMysql;
+        $types .= "s";
+    }
+
+    $st = $conn->prepare($sql);
+    if (!$st) {
+        return 0;
+    }
+    $st->bind_param($types, ...$params);
 
     if (!$st->execute()) {
         $st->close();
@@ -1098,9 +1097,11 @@ function patient_package_sync_all_user_packages(mysqli $conn): void
             SELECT up_sub.id, COUNT(a.id) AS booked_count
             FROM user_packages up_sub
             LEFT JOIN appointments a ON a.registration_id = up_sub.registration_id
-                AND LOWER(TRIM(COALESCE(a.status,''))) != 'cancelled'
+                AND LOWER(TRIM(COALESCE(a.status,''))) NOT IN ('cancelled', 'no-show')
+                AND (LOWER(TRIM(COALESCE(a.status,''))) = 'completed' OR a.start_time <= NOW())
                 AND (a.service_type IS NULL OR LOWER(TRIM(a.service_type)) NOT LIKE '%counsel%')
                 AND (up_sub.package_start_date IS NULL OR a.start_time >= CONCAT(up_sub.package_start_date, ' 00:00:00'))
+                AND (up_sub.package_end_date IS NULL OR a.start_time <= CONCAT(up_sub.package_end_date, ' 23:59:59'))
             GROUP BY up_sub.id
         ) AS counts ON up.id = counts.id
         SET up.completed_sessions = IF(counts.booked_count > up.total_sessions AND up.total_sessions > 0, up.total_sessions, counts.booked_count),
@@ -1125,9 +1126,11 @@ function patient_package_sync_user_package(mysqli $conn, int $registrationId): v
             SELECT up_sub.id, COUNT(a.id) AS booked_count
             FROM user_packages up_sub
             LEFT JOIN appointments a ON a.registration_id = up_sub.registration_id
-                AND LOWER(TRIM(COALESCE(a.status,''))) != 'cancelled'
+                AND LOWER(TRIM(COALESCE(a.status,''))) NOT IN ('cancelled', 'no-show')
+                AND (LOWER(TRIM(COALESCE(a.status,''))) = 'completed' OR a.start_time <= NOW())
                 AND (a.service_type IS NULL OR LOWER(TRIM(a.service_type)) NOT LIKE '%counsel%')
                 AND (up_sub.package_start_date IS NULL OR a.start_time >= CONCAT(up_sub.package_start_date, ' 00:00:00'))
+                AND (up_sub.package_end_date IS NULL OR a.start_time <= CONCAT(up_sub.package_end_date, ' 23:59:59'))
             WHERE up_sub.registration_id = " . (int)$registrationId . "
             GROUP BY up_sub.id
         ) AS counts ON up.id = counts.id
