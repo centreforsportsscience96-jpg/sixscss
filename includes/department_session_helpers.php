@@ -1284,7 +1284,7 @@ function dept_session_backfill_existing_departments(mysqli $conn): void
 
 function dept_session_department_by_kind(mysqli $conn, string $kind): array
 {
-    $departments = $conn->query("SELECT id, name FROM departments ORDER BY id ASC");
+    $departments = $conn->query("SELECT id, name FROM departments WHERE (is_bookable = 1 OR is_bookable IS NULL) ORDER BY id ASC");
     while ($departments && ($row = $departments->fetch_assoc())) {
         $name = trim((string)($row['name'] ?? ''));
         if (dept_session_kind_matches_name($kind, $name)) {

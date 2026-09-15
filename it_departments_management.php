@@ -31,9 +31,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_durations'])) 
     }
 }
 
-// Fetch all available departments with durations
+// Fetch all available departments with durations and type
 $departments = [];
-$dept_res = $conn->query("SELECT id, name, session_duration, break_duration FROM departments ORDER BY name ASC");
+$dept_res = $conn->query("SELECT id, name, session_duration, break_duration, COALESCE(dept_type, 'clinical') AS dept_type, COALESCE(is_bookable, 1) AS is_bookable FROM departments ORDER BY name ASC");
 if ($dept_res) {
     while ($row = $dept_res->fetch_assoc()) {
         $departments[] = $row;
@@ -46,7 +46,7 @@ $specialists = [];
 $spec_query = "
     SELECT u.id, COALESCE(NULLIF(TRIM(u.full_name), ''), u.username) AS display_name, u.role
     FROM users u
-    WHERE u.role IN ('Specialist', 'Centre Head', 'Department Head')
+    WHERE u.role NOT IN ('Athlete', 'Visitor')
       AND (u.active IS NULL OR u.active = 1)
     ORDER BY display_name ASC
 ";

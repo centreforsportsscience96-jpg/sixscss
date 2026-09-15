@@ -125,7 +125,7 @@ if ($appointment_id > 0) {
 }
 
 $departments = [];
-$dq = $conn->query("SELECT id, name FROM departments ORDER BY name");
+$dq = $conn->query("SELECT id, name FROM departments WHERE (is_bookable = 1 OR is_bookable IS NULL) ORDER BY name");
 if ($dq) {
     while ($d = $dq->fetch_assoc()) {
         $departments[] = $d;

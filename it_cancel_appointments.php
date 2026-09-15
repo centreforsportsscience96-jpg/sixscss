@@ -86,10 +86,9 @@ if ($tbl && $tbl->num_rows > 0) {
     }
 }
 
-// Departments for the "Book an Appointment" sub-tab (excludes the internal IT Support department,
-// which isn't a patient-facing clinical department).
+// Departments for the "Book an Appointment" sub-tab (excludes non-bookable management departments and IT Support).
 $booking_departments = [];
-$dept_res = $conn->query("SELECT id, name FROM departments WHERE name != 'IT Support' ORDER BY name ASC");
+$dept_res = $conn->query("SELECT id, name FROM departments WHERE (is_bookable = 1 OR is_bookable IS NULL) AND name != 'IT Support' ORDER BY name ASC");
 if ($dept_res) {
     while ($row = $dept_res->fetch_assoc()) {
         $booking_departments[] = $row;
