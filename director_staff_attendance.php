@@ -79,6 +79,19 @@ $list = [];
 $listDisplay = [];
 $listForHelper = [];
 
+$colChk = $conn->query("SHOW COLUMNS FROM users LIKE 'suspended'");
+$has_suspended_col = ($colChk && $colChk->num_rows > 0);
+$colChk = $conn->query("SHOW COLUMNS FROM users LIKE 'suspended_at'");
+$has_suspended_at_col = ($colChk && $colChk->num_rows > 0);
+$suspend_clause = '';
+if ($has_suspended_col) {
+    if ($has_suspended_at_col) {
+        $suspend_clause = " AND NOT (COALESCE(u.suspended, 0) = 1 AND (u.suspended_at IS NULL OR DATE(u.suspended_at) <= '" . $conn->real_escape_string($date_filter) . "'))";
+    } else {
+        $suspend_clause = " AND COALESCE(u.suspended, 0) = 0";
+    }
+}
+
 // Match the query pattern used by `it_staff_attendance.php`,
 // but normalize roles in PHP so the helper (`super_admin_fetch_out_in_map`) can map correctly.
 $sql = "SELECT u.id AS user_id, u.role, COALESCE(up.full_name, u.full_name, u.username) AS staff_name,
@@ -86,7 +99,7 @@ $sql = "SELECT u.id AS user_id, u.role, COALESCE(up.full_name, u.full_name, u.us
         FROM users u
         LEFT JOIN user_profiles up ON up.user_id = u.id
         LEFT JOIN staff_attendance sa ON sa.user_id = u.id AND sa.attendance_date = ?
-        WHERE TRIM(u.role) IN ('Admin', 'Frontdesk', 'Specialist', 'Department Head', 'IT Support', 'IT')
+        WHERE TRIM(u.role) IN ('Admin', 'Frontdesk', 'Specialist', 'Department Head', 'IT Support', 'IT') {$suspend_clause}
         ORDER BY FIELD(TRIM(u.role), 'Admin', 'IT Support', 'Specialist', 'Frontdesk', 'Department Head', 'IT'), staff_name";
 
 $stmt = $conn->prepare($sql);
@@ -233,7 +246,7 @@ if ($hStmt) {
 }
 
 if (!function_exists('calculateStats')) {
-    function calculateStats($userId, $userRole, $daysCount, $saMap, $spaMap, $leaveMap, $holidayMap) {
+    function calculateStats(int $userId, string $userRole, int $daysCount, array $saMap, array $spaMap, array $leaveMap, array $holidayMap): array {
         $present = 0;
         $absent = 0;
         $onLeave = 0;

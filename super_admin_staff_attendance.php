@@ -107,6 +107,18 @@ if ($app_res) {
 $list = [];
 $listDisplay = [];
 $listForHelper = [];
+$colChk = $conn->query("SHOW COLUMNS FROM users LIKE 'suspended'");
+$has_suspended_col = ($colChk && $colChk->num_rows > 0);
+$colChk = $conn->query("SHOW COLUMNS FROM users LIKE 'suspended_at'");
+$has_suspended_at_col = ($colChk && $colChk->num_rows > 0);
+$suspend_clause = '';
+if ($has_suspended_col) {
+    if ($has_suspended_at_col) {
+        $suspend_clause = " AND NOT (COALESCE(u.suspended, 0) = 1 AND (u.suspended_at IS NULL OR DATE(u.suspended_at) <= '" . $conn->real_escape_string($date_filter) . "'))";
+    } else {
+        $suspend_clause = " AND COALESCE(u.suspended, 0) = 0";
+    }
+}
 
 $has_log_table = false;
 $log_tbl = $conn->query("SHOW TABLES LIKE 'staff_attendance_log'");
@@ -182,7 +194,7 @@ $sql = "SELECT u.id AS user_id,
         LEFT JOIN staff_attendance sa ON sa.user_id = u.id AND sa.attendance_date = ?
         LEFT JOIN specialist_attendance spa ON spa.user_id = u.id AND spa.attendance_date = ?
         $log_join
-        WHERE $effective_role_key_sql IN ($attendance_role_keys_sql)
+        WHERE $effective_role_key_sql IN ($attendance_role_keys_sql) {$suspend_clause}
         ORDER BY FIELD($effective_role_key_sql, 'itsupport', 'itsupportuser', 'itsupportusers', 'it', 'admin', 'administrator', 'administrators', 'adminuser', 'adminusers', 'staff', 'adminfrontdesk', 'frontdeskadmin', 'superadmin', 'departmenthead', 'hod', 'centrehead', 'centerhead', 'frontdesk', 'specialist', 'specialists', 'specialistuser', 'specialistusers'), COALESCE(NULLIF(TRIM((SELECT s.full_name FROM staff s WHERE s.user_id = u.id AND s.full_name != '' LIMIT 1)), ''), NULLIF(TRIM(up.full_name), ''), NULLIF(TRIM(u.full_name), ''), u.username)";
 $stmt = $conn->prepare($sql);
 if ($stmt) {
