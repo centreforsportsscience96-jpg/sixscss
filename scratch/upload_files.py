@@ -3,14 +3,16 @@ import ssl
 from ftplib import FTP, FTP_TLS
 
 files_to_upload = [
-    "ajax_staff_bank_details.php",
-    "includes/bank_details_modal.php",
-    "it_salary_management.php",
     "it_staff_attendance.php",
-    "export_it_salary.php",
+    "admin_staff_attendance_hub.php",
     "super_admin_staff_attendance.php",
+    "director_staff_attendance.php",
+    "export_it_staff_attendance.php",
     "export_super_admin_staff_attendance.php",
-    "test_query.php"
+    "admin_staff_attendance_export.php",
+    "export_staff_attendance.php",
+    "ajax_import_staff_attendance.php",
+    "includes/staff_count_helpers.php",
 ]
 
 host = "ilitmysport.com"

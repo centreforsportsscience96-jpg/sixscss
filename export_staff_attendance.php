@@ -78,15 +78,48 @@ $hasSuspendedAtCol = ($colChk && $colChk->num_rows > 0);
 $suspendSelect = ($hasSuspendedCol ? ", COALESCE(u.suspended, 0) AS suspended" : ", 0 AS suspended")
     . ($hasSuspendedAtCol ? ", u.suspended_at" : ", NULL AS suspended_at");
 
+if (!function_exists('clean_staff_display_name')) {
+    function clean_staff_display_name(?string $name, ?string $username = ''): string
+    {
+        $n = trim((string)$name);
+        if ($n === '' || strpos($n, '@') !== false) {
+            $raw = ($n !== '' && strpos($n, '@') !== false) ? $n : (string)$username;
+            $c = preg_replace('/@(css\.com|gmail\.com|ilitmysport\.com|[\w\.-]+)$/i', '', $raw);
+            $c = preg_replace('/[._]+/', ' ', $c);
+            $c = preg_replace('/[0-9]+/', '', $c);
+            $c = trim($c);
+            return $c !== '' ? ucwords($c) : 'Staff Member';
+        }
+        return $n;
+    }
+}
+
 // Fetch all staff that should appear as rows.
 $users = [];
-$usersSql = "SELECT u.id AS user_id, COALESCE(u.full_name, u.username) AS staff_name, u.role$suspendSelect
+$usersSql = "SELECT u.id AS user_id, u.username,
+             COALESCE(
+                 NULLIF(TRIM(up.full_name), ''),
+                 NULLIF(TRIM((SELECT s.full_name FROM staff s WHERE s.user_id = u.id AND s.full_name != '' AND s.full_name NOT LIKE '%@%' LIMIT 1)), ''),
+                 NULLIF(TRIM(u.full_name), ''),
+                 NULLIF(TRIM((SELECT r.full_name FROM registrations r WHERE (r.id = u.registration_id OR r.email = u.username) AND r.full_name != '' AND r.full_name NOT LIKE '%@%' LIMIT 1)), '')
+             ) AS staff_name,
+             u.role $suspendSelect
              FROM users u
+             LEFT JOIN user_profiles up ON up.user_id = u.id
              WHERE u.role IN ('Specialist', 'Admin', 'IT Support')
+               AND u.username NOT LIKE 'INT%'
+               AND LOWER(TRIM(COALESCE(u.role, ''))) NOT IN ('intern', 'interns')
+               AND (u.registration_id IS NULL OR u.registration_id = 0 OR u.registration_id NOT IN (SELECT r.id FROM registrations r WHERE LOWER(TRIM(COALESCE(r.category, ''))) = 'intern'))
              ORDER BY FIELD(u.role, 'Admin', 'Specialist', 'IT Support'), staff_name";
 $usersRes = $conn->query($usersSql);
 if ($usersRes) {
     while ($u = $usersRes->fetch_assoc()) {
+        $u['staff_name'] = clean_staff_display_name($u['staff_name'] ?? '', $u['username'] ?? '');
+        $sname = strtoupper(trim((string)($u['staff_name'] ?? '')));
+        $uname = strtoupper(trim((string)($u['username'] ?? '')));
+        if (strpos($sname, 'INT') === 0 || strpos($uname, 'INT') === 0) {
+            continue;
+        }
         // Suspended users are reported only for the days they were still active.
         // suspend_cutoff = first date (inclusive) to exclude; null = never suspended.
         $cutoff = null;
