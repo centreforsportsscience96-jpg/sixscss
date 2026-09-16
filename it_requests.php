@@ -85,7 +85,6 @@ $page_title = 'Report edit requests';
     <script src="https://cdn.tailwindcss.com"></script>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
-<div class="flex h-screen overflow-hidden">
     <?php include __DIR__ . '/includes/it_sidebar.php'; ?>
 
     <main class="flex-1 flex flex-col overflow-hidden min-w-0">
@@ -96,40 +95,56 @@ $page_title = 'Report edit requests';
         require __DIR__ . '/includes/it_header.php';
         ?>
 
-        <div class="flex-1 overflow-y-auto p-4 md:p-6">
+        <div class="flex-1 overflow-y-auto p-4 md:p-8 custom-scrollbar">
             <?php if ($detail): ?>
-                <div class="max-w-2xl mx-auto">
-                    <a href="it_requests.php" class="text-sm text-blue-600 hover:underline mb-4 inline-block">← All requests</a>
-                    <div class="bg-white/90 border border-white/50 rounded-2xl shadow-sm p-6 space-y-4">
-                        <div class="flex flex-wrap justify-between gap-2">
-                            <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Request #<?php echo (int)$detail['id']; ?></span>
+                <div class="max-w-4xl mx-auto">
+                    <a href="it_requests.php" class="text-sm font-bold text-blue-600 hover:underline mb-4 inline-flex items-center gap-1">← Back to all requests</a>
+                    <div class="bg-white/90 backdrop-blur-2xl border border-slate-200/80 rounded-2xl shadow-sm p-6 lg:p-8 space-y-6">
+                        <div class="flex flex-wrap justify-between items-center gap-2 border-b border-slate-100 pb-4">
+                            <div>
+                                <span class="text-xs font-black uppercase tracking-wider text-slate-400">Request #<?php echo (int)$detail['id']; ?></span>
+                                <h3 class="text-xl font-bold text-slate-800 mt-1"><?php echo htmlspecialchars((string)$detail['subject']); ?></h3>
+                            </div>
                             <?php
                             $st = (string)$detail['status'];
-                            $stc = $st === 'pending' ? 'bg-amber-100 text-amber-800 border-amber-300' : ($st === 'approved' ? 'bg-emerald-100 text-emerald-800 border-emerald-300' : 'bg-slate-100 text-slate-700 border-slate-300');
+                            $stc = $st === 'pending' ? 'bg-amber-50 text-amber-700 border-amber-200' : ($st === 'approved' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-600 border-slate-200');
                             ?>
-                            <span class="text-xs font-bold px-2 py-0.5 rounded border <?php echo $stc; ?>"><?php echo htmlspecialchars($st); ?></span>
+                            <span class="text-xs font-bold px-3 py-1 rounded-full border uppercase tracking-wider <?php echo $stc; ?>"><?php echo htmlspecialchars($st); ?></span>
                         </div>
-                        <p class="text-sm text-slate-500">From <strong><?php echo htmlspecialchars((string)$detail['requester_name']); ?></strong> · <?php echo htmlspecialchars((string)$detail['created_at']); ?></p>
-                        <p class="text-sm"><span class="text-slate-500">Report:</span> <?php echo htmlspecialchars(report_edit_context_label((string)$detail['context_type'], (int)$detail['context_id'])); ?></p>
-                        <?php if (!empty(trim((string)($detail['athlete_name'] ?? '')))): ?>
-                        <p class="text-sm"><span class="text-slate-500">Athlete:</span> <?php echo htmlspecialchars(trim((string)$detail['athlete_name'])); ?></p>
-                        <?php endif; ?>
-                        <div>
-                            <p class="text-xs font-bold text-slate-500 uppercase mb-1">Subject</p>
-                            <p class="text-[#0a192f] font-semibold"><?php echo nl2br(htmlspecialchars((string)$detail['subject'])); ?></p>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm bg-slate-50/80 p-4 rounded-xl border border-slate-100">
+                            <div>
+                                <p class="text-xs font-bold text-slate-400 uppercase tracking-wider">Requested By</p>
+                                <p class="font-bold text-slate-800 mt-0.5"><?php echo htmlspecialchars((string)$detail['requester_name']); ?></p>
+                            </div>
+                            <div>
+                                <p class="text-xs font-bold text-slate-400 uppercase tracking-wider">Date</p>
+                                <p class="font-semibold text-slate-700 mt-0.5"><?php echo date('M j, Y g:i A', strtotime((string)$detail['created_at'])); ?></p>
+                            </div>
+                            <div>
+                                <p class="text-xs font-bold text-slate-400 uppercase tracking-wider">Report Context</p>
+                                <p class="font-semibold text-slate-700 mt-0.5"><?php echo htmlspecialchars(report_edit_context_label((string)$detail['context_type'], (int)$detail['context_id'])); ?></p>
+                            </div>
+                            <?php if (!empty(trim((string)($detail['athlete_name'] ?? '')))): ?>
+                            <div>
+                                <p class="text-xs font-bold text-slate-400 uppercase tracking-wider">Athlete</p>
+                                <p class="font-bold text-slate-800 mt-0.5"><?php echo htmlspecialchars(trim((string)$detail['athlete_name'])); ?></p>
+                            </div>
+                            <?php endif; ?>
                         </div>
                         <div>
-                            <p class="text-xs font-bold text-slate-500 uppercase mb-1">Description</p>
-                            <div class="text-sm text-slate-700 whitespace-pre-wrap"><?php echo htmlspecialchars((string)$detail['description']); ?></div>
+                            <p class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Reason for Request</p>
+                            <div class="text-sm text-slate-700 bg-white border border-slate-200/80 rounded-xl p-4 whitespace-pre-wrap leading-relaxed"><?php echo htmlspecialchars((string)$detail['description']); ?></div>
                         </div>
                         <?php if ($detail['status'] === 'pending'): ?>
-                        <div class="flex flex-wrap gap-3 pt-4 border-t border-slate-200">
-                            <button type="button" id="btnApprove" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold">Provide Access</button>
-                            <button type="button" id="btnDecline" class="px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-sm font-bold">Decline Access</button>
+                        <div class="flex flex-wrap gap-3 pt-4 border-t border-slate-100">
+                            <button type="button" id="btnApprove" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-lg shadow-emerald-500/20 transition-all">Provide Access</button>
+                            <button type="button" id="btnDecline" class="px-5 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-sm font-bold transition-all">Decline Access</button>
                         </div>
-                        <p id="resolveMsg" class="text-sm text-red-600 hidden"></p>
+                        <p id="resolveMsg" class="text-sm text-red-600 hidden font-bold"></p>
                         <?php else: ?>
-                        <p class="text-xs text-slate-500">Resolved: <?php echo htmlspecialchars((string)($detail['resolved_at'] ?? '')); ?></p>
+                        <div class="pt-4 border-t border-slate-100 text-xs text-slate-500">
+                            <span>Resolved on <?php echo htmlspecialchars(date('M j, Y g:i A', strtotime((string)($detail['resolved_at'] ?? '')))); ?></span>
+                        </div>
                         <?php endif; ?>
                     </div>
                 </div>
@@ -162,27 +177,30 @@ $page_title = 'Report edit requests';
                 <?php endif; ?>
 
             <?php else: ?>
-                <div class="max-w-6xl mx-auto">
-                    <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
-                        <div class="p-4 md:p-6 border-b border-white/50">
-                            <h2 class="text-lg font-bold text-[#0a192f]">Report edit requests</h2>
-                            <p class="text-slate-500 text-sm mt-1 mb-0">Specialists requesting access to edit finalized reports. Approving grants one-time edit access until they save.</p>
+                <div class="max-w-7xl mx-auto w-full">
+                    <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-slate-200/80 rounded-2xl overflow-hidden">
+                        <div class="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
+                            <div>
+                                <h2 class="text-lg font-bold text-[#0a192f]">Report Edit Requests</h2>
+                                <p class="text-slate-500 text-xs font-medium mt-0.5 mb-0">Specialists requesting access to edit finalized reports. Approving grants one-time edit access until saved.</p>
+                            </div>
+                            <span class="px-3 py-1 bg-blue-50 text-blue-600 rounded-full text-xs font-bold"><?php echo count($list); ?> Total</span>
                         </div>
                         <div class="overflow-x-auto">
                             <table class="w-full text-left text-sm">
-                                <thead class="bg-slate-50/50 backdrop-blur-sm shadow-inner text-slate-500 uppercase tracking-wider text-xs">
+                                <thead class="bg-slate-50 text-slate-500 uppercase tracking-wider text-[10px] font-bold border-b border-slate-100">
                                     <tr>
-                                        <th class="p-3 md:p-4 font-medium">Requested</th>
-                                        <th class="p-3 md:p-4 font-medium">Athlete</th>
-                                        <th class="p-3 md:p-4 font-medium">Specialist</th>
-                                        <th class="p-3 md:p-4 font-medium min-w-[200px]">Reason</th>
-                                        <th class="p-3 md:p-4 font-medium text-right">Action</th>
+                                        <th class="px-6 py-4">Requested</th>
+                                        <th class="px-6 py-4">Athlete</th>
+                                        <th class="px-6 py-4">Specialist</th>
+                                        <th class="px-6 py-4 min-w-[240px]">Reason</th>
+                                        <th class="px-6 py-4 text-right">Action</th>
                                     </tr>
                                 </thead>
-                                <tbody class="divide-y divide-white/50">
+                                <tbody class="divide-y divide-slate-100">
                                     <?php if (empty($list)): ?>
                                     <tr>
-                                        <td colspan="5" class="p-10 text-center text-slate-500">No requests yet.</td>
+                                        <td colspan="5" class="px-6 py-12 text-center text-slate-400">No report edit requests found.</td>
                                     </tr>
                                     <?php else: ?>
                                         <?php foreach ($list as $row):
@@ -196,18 +214,20 @@ $page_title = 'Report edit requests';
                                             }
                                             $rs = (string)$row['status'];
                                         ?>
-                                        <tr class="hover:bg-white/80">
-                                            <td class="p-3 md:p-4 text-slate-600 whitespace-nowrap"><?php echo htmlspecialchars((string)$row['created_at']); ?></td>
-                                            <td class="p-3 md:p-4 font-medium text-[#0a192f]"><?php echo htmlspecialchars($athlete_disp); ?></td>
-                                            <td class="p-3 md:p-4 text-slate-700"><?php echo htmlspecialchars((string)$row['requester_name']); ?></td>
-                                            <td class="p-3 md:p-4 text-slate-600 max-w-md">
+                                        <tr class="hover:bg-slate-50/50 transition-colors">
+                                            <td class="px-6 py-5 text-slate-500 whitespace-nowrap text-xs font-medium"><?php echo date('Y-m-d H:i:s', strtotime((string)$row['created_at'])); ?></td>
+                                            <td class="px-6 py-5 font-bold text-slate-800"><?php echo htmlspecialchars($athlete_disp); ?></td>
+                                            <td class="px-6 py-5 text-slate-700 font-medium"><?php echo htmlspecialchars((string)$row['requester_name']); ?></td>
+                                            <td class="px-6 py-5 text-slate-600 max-w-md">
                                                 <span class="line-clamp-2" title="<?php echo htmlspecialchars($reason); ?>"><?php echo htmlspecialchars($reason); ?></span>
                                             </td>
-                                            <td class="p-3 md:p-4 text-right whitespace-nowrap">
+                                            <td class="px-6 py-5 text-right whitespace-nowrap">
                                                 <?php if ($rs === 'pending'): ?>
-                                                    <a href="it_requests.php?id=<?php echo (int)$row['id']; ?>" class="inline-flex items-center px-3 py-1.5 rounded-lg bg-[#005af5] hover:bg-blue-700 text-white text-xs font-semibold">Review</a>
+                                                    <a href="it_requests.php?id=<?php echo (int)$row['id']; ?>" class="inline-flex items-center px-4 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-md shadow-blue-500/20 transition-all">Review</a>
+                                                <?php elseif ($rs === 'approved'): ?>
+                                                    <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">Approved</span>
                                                 <?php else: ?>
-                                                    <span class="text-xs text-slate-400"><?php echo $rs === 'approved' ? 'Approved' : 'Declined'; ?></span>
+                                                    <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-600 border border-slate-200"><?php echo htmlspecialchars(ucfirst($rs)); ?></span>
                                                 <?php endif; ?>
                                             </td>
                                         </tr>
@@ -221,6 +241,5 @@ $page_title = 'Report edit requests';
             <?php endif; ?>
         </div>
     </main>
-</div>
 </body>
 </html>

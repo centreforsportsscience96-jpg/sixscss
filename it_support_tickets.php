@@ -233,20 +233,19 @@ if ($res) {
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
     
-    <?php require 'includes/it_sidebar.php'; ?>
+    <?php require __DIR__ . '/includes/it_sidebar.php'; ?>
 
-    <main class="flex-1 overflow-y-auto custom-scrollbar p-6 lg:p-10">
-        <div class="max-w-7xl mx-auto">
-            <!-- Header -->
-            <div class="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-10">
-                <div>
-                    <h1 class="text-3xl font-black text-slate-800 tracking-tight">IT Support Tickets</h1>
-                    <p class="text-sm font-bold text-slate-400 uppercase tracking-widest mt-1">Manage and resolve user technical issues</p>
-                </div>
-            </div>
+    <main class="flex-1 flex flex-col overflow-hidden min-w-0">
+        <?php
+        $it_header_title = 'IT Support Tickets';
+        $it_header_subtitle = 'Manage and resolve user technical issues';
+        require __DIR__ . '/includes/it_header.php';
+        ?>
 
-            <!-- Tickets Table -->
-            <div class="card overflow-hidden">
+        <div class="flex-1 overflow-y-auto custom-scrollbar p-6 lg:p-10">
+            <div class="max-w-7xl mx-auto">
+                <!-- Tickets Table -->
+                <div class="card overflow-hidden">
                 <div class="p-6 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
                     <h2 class="font-bold text-slate-700">All Raised Tickets</h2>
                     <div class="flex gap-2">

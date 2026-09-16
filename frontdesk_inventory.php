@@ -187,7 +187,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($aid > 0) {
             $conn->begin_transaction();
             try {
-                $sel = $conn->prepare('SELECT item_id, quantity FROM frontdesk_inventory_assignments WHERE id = ? AND returned_at IS NULL LIMIT 1');
+                $sel = $conn->prepare('
+                    SELECT a.item_id, a.quantity, i.category, i.type 
+                    FROM frontdesk_inventory_assignments a 
+                    INNER JOIN frontdesk_inventory_items i ON i.id = a.item_id 
+                    WHERE a.id = ? AND a.returned_at IS NULL LIMIT 1');
                 $sel->bind_param('i', $aid);
                 $sel->execute();
                 $rsel = $sel->get_result();
@@ -196,6 +200,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (!$row_a) {
                     throw new RuntimeException('gone');
                 }
+
+                $is_consumable = (
+                    strcasecmp(trim($row_a['category'] ?? ''), 'Consumable') === 0 ||
+                    strcasecmp(trim($row_a['type'] ?? ''), 'Consumable') === 0 ||
+                    stripos($row_a['category'] ?? '', 'consumable') !== false ||
+                    stripos($row_a['type'] ?? '', 'consumable') !== false
+                );
+                if ($is_consumable) {
+                    throw new RuntimeException('consumable');
+                }
+
                 $iid = (int)$row_a['item_id'];
                 $qback = (int)$row_a['quantity'];
                 $up_ret = $conn->prepare('UPDATE frontdesk_inventory_assignments SET returned_at = NOW() WHERE id = ? AND returned_at IS NULL');
@@ -214,7 +229,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $flash = 'returned';
             } catch (Throwable $e) {
                 $conn->rollback();
-                $flash = 'return_error';
+                $flash = ($e->getMessage() === 'consumable') ? 'return_error_consumable' : 'return_error';
             }
         }
     } elseif ($action === 'import') {
@@ -369,7 +384,7 @@ if ($sp_res) {
 $open_assignments = [];
 $oa_res = $conn->query("
     SELECT a.id AS assignment_id, a.quantity, a.assigned_at, a.notes,
-           i.id AS item_id, i.name AS item_name,
+           i.id AS item_id, i.name AS item_name, i.category, i.type,
            u.id AS specialist_user_id,
            COALESCE(NULLIF(TRIM(u.full_name),''), u.username) AS specialist_name
     FROM frontdesk_inventory_assignments a
@@ -451,6 +466,21 @@ $nav_active = 'inventory';
                     <div class="bg-blue-50 border border-blue-200 text-blue-700 px-6 py-4 rounded-2xl flex items-center gap-3 shadow-sm">
                         <svg class="w-5 h-5 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
                         <span class="font-bold">Changes saved successfully.</span>
+                    </div>
+                <?php elseif ($msg === 'returned'): ?>
+                    <div class="bg-emerald-50 border border-emerald-200 text-emerald-700 px-6 py-4 rounded-2xl flex items-center gap-3 shadow-sm">
+                        <svg class="w-5 h-5 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                        <span class="font-bold">Item has been returned to stock.</span>
+                    </div>
+                <?php elseif ($msg === 'return_error_consumable'): ?>
+                    <div class="bg-red-50 border border-red-200 text-red-700 px-6 py-4 rounded-2xl flex items-center gap-3 shadow-sm">
+                        <svg class="w-5 h-5 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        <span class="font-bold">Error: Consumable items cannot be returned once issued.</span>
+                    </div>
+                <?php elseif ($msg === 'return_error'): ?>
+                    <div class="bg-red-50 border border-red-200 text-red-700 px-6 py-4 rounded-2xl flex items-center gap-3 shadow-sm">
+                        <svg class="w-5 h-5 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        <span class="font-bold">Error: Failed to process item return.</span>
                     </div>
                 <?php elseif ($msg === 'archived'): ?>
                     <div class="bg-amber-50 border border-amber-200 text-amber-700 px-6 py-4 rounded-2xl flex items-center gap-3 shadow-sm">
@@ -666,14 +696,29 @@ $nav_active = 'inventory';
                                 </td>
                                 <td class="px-6 py-5">
                                     <div class="flex justify-end">
-                                        <form method="post" onsubmit="return confirm('Confirm return of this item?');">
-                                            <input type="hidden" name="action" value="return_assignment">
-                                            <input type="hidden" name="assignment_id" value="<?php echo (int)$oa['assignment_id']; ?>">
-                                            <button type="submit" class="btn-purple px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 shadow-lg shadow-purple-500/20 transition-all hover:-translate-y-0.5">
-                                                <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
-                                                Return Item
-                                            </button>
-                                        </form>
+                                        <?php 
+                                        $is_consumable = (
+                                            strcasecmp(trim($oa['category'] ?? ''), 'Consumable') === 0 ||
+                                            strcasecmp(trim($oa['type'] ?? ''), 'Consumable') === 0 ||
+                                            stripos($oa['category'] ?? '', 'consumable') !== false ||
+                                            stripos($oa['type'] ?? '', 'consumable') !== false
+                                        );
+                                        ?>
+                                        <?php if ($is_consumable): ?>
+                                            <span class="px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200/70 inline-flex items-center gap-1.5">
+                                                <svg class="w-3.5 h-3.5 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"/></svg>
+                                                Not Returnable
+                                            </span>
+                                        <?php else: ?>
+                                            <form method="post" onsubmit="return confirm('Confirm return of this item?');">
+                                                <input type="hidden" name="action" value="return_assignment">
+                                                <input type="hidden" name="assignment_id" value="<?php echo (int)$oa['assignment_id']; ?>">
+                                                <button type="submit" class="btn-purple px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 shadow-lg shadow-purple-500/20 transition-all hover:-translate-y-0.5">
+                                                    <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
+                                                    Return Item
+                                                </button>
+                                            </form>
+                                        <?php endif; ?>
                                     </div>
                                 </td>
                             </tr>

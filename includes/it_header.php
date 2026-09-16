@@ -74,66 +74,68 @@ if (!empty($_SESSION['user_id'])) {
     }
 }
 ?>
-<header class="bg-white/90 backdrop-blur-md border-b border-slate-200 z-30 px-6 md:px-8 py-4 md:py-6 flex flex-wrap justify-between items-center sticky top-0 gap-4">
-    <div class="flex items-center gap-4">
-        <button id="mobile-menu-btn" class="md:hidden text-slate-500 hover:text-blue-600 focus:outline-none flex-shrink-0">
-            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
-        </button>
-        <div>
-            <h1 class="text-xl md:text-2xl font-black text-slate-900 tracking-tight"><?php echo htmlspecialchars($header_title); ?></h1>
-            <?php if (!empty($header_subtitle)): ?>
-            <p class="text-xs md:text-sm font-medium text-slate-500 mt-1"><?php echo htmlspecialchars($header_subtitle); ?></p>
-            <?php endif; ?>
-        </div>
-    </div>
-    <div class="flex items-center gap-3 md:gap-4 ml-auto">
-        <?php if (!empty($it_header_extra)): ?>
-            <div class="flex flex-wrap gap-2 items-center border-r border-slate-200 pr-4 mr-1">
-                <?php echo $it_header_extra; ?>
+<header class="bg-white/90 backdrop-blur-md border-b border-slate-200 z-30 px-6 md:px-8 py-4 md:py-6 sticky top-0">
+    <div class="max-w-7xl mx-auto flex flex-wrap justify-between items-center gap-4 w-full">
+        <div class="flex items-center gap-4">
+            <button id="mobile-menu-btn" class="md:hidden text-slate-500 hover:text-blue-600 focus:outline-none flex-shrink-0">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
+            </button>
+            <div>
+                <h1 class="text-xl md:text-2xl font-black text-slate-900 tracking-tight"><?php echo htmlspecialchars($header_title); ?></h1>
+                <?php if (!empty($header_subtitle)): ?>
+                <p class="text-xs md:text-sm font-medium text-slate-500 mt-1"><?php echo htmlspecialchars($header_subtitle); ?></p>
+                <?php endif; ?>
             </div>
-        <?php endif; ?>
-        
-        <!-- Display Logged in User -->
-        <div class="flex items-center gap-3">
-            <div class="hidden sm:block text-right">
-                <p class="text-sm font-bold text-slate-800"><?php echo htmlspecialchars($current_user_name); ?></p>
-                <p class="text-[10px] uppercase font-bold text-slate-500 tracking-widest"><?php
-                    $hdr_role = function_exists('rbac_session_effective_role') ? rbac_session_effective_role() : (string)($_SESSION['role'] ?? 'IT Support');
-                    echo htmlspecialchars($hdr_role !== '' ? $hdr_role : 'IT Support');
+        </div>
+        <div class="flex items-center gap-3 md:gap-4 ml-auto">
+            <?php if (!empty($it_header_extra)): ?>
+                <div class="flex flex-wrap gap-2 items-center border-r border-slate-200 pr-4 mr-1">
+                    <?php echo $it_header_extra; ?>
+                </div>
+            <?php endif; ?>
+            
+            <!-- Display Logged in User -->
+            <div class="flex items-center gap-3">
+                <div class="hidden sm:block text-right">
+                    <p class="text-sm font-bold text-slate-800"><?php echo htmlspecialchars($current_user_name); ?></p>
+                    <p class="text-[10px] uppercase font-bold text-slate-500 tracking-widest"><?php
+                        $hdr_role = function_exists('rbac_session_effective_role') ? rbac_session_effective_role() : (string)($_SESSION['role'] ?? 'IT Support');
+                        echo htmlspecialchars($hdr_role !== '' ? $hdr_role : 'IT Support');
 
-                ?></p>
+                    ?></p>
+                </div>
+                
+                <?php if ($current_user_photo !== ''): ?>
+                    <div class="w-10 h-10 rounded-full bg-white border-2 border-white shadow-sm overflow-hidden flex-shrink-0">
+                        <img src="<?php echo htmlspecialchars($current_user_photo, ENT_QUOTES, 'UTF-8'); ?>" alt="" class="w-full h-full object-cover">
+                    </div>
+                <?php else: ?>
+                    <div class="w-10 h-10 rounded-full bg-blue-600 border-2 border-white shadow-sm flex items-center justify-center text-sm font-black text-white flex-shrink-0">
+                        <?php echo htmlspecialchars(strtoupper(substr($current_user_name, 0, 1))); ?>
+                    </div>
+                <?php endif; ?>
             </div>
             
-            <?php if ($current_user_photo !== ''): ?>
-                <div class="w-10 h-10 rounded-full bg-white border-2 border-white shadow-sm overflow-hidden flex-shrink-0">
-                    <img src="<?php echo htmlspecialchars($current_user_photo, ENT_QUOTES, 'UTF-8'); ?>" alt="" class="w-full h-full object-cover">
-                </div>
-            <?php else: ?>
-                <div class="w-10 h-10 rounded-full bg-blue-600 border-2 border-white shadow-sm flex items-center justify-center text-sm font-black text-white flex-shrink-0">
-                    <?php echo htmlspecialchars(strtoupper(substr($current_user_name, 0, 1))); ?>
-                </div>
-            <?php endif; ?>
-        </div>
-        
-        <!-- Notification Bell -->
-        <div class="relative ml-2 text-left">
-            <button type="button" id="notificationBell" class="p-2.5 bg-slate-100 rounded-xl text-slate-500 hover:text-[#005af5] hover:bg-blue-50 transition relative" aria-label="Notifications">
-                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9"/>
-                    <path d="M13.73 21a2 2 0 01-3.46 0"/>
-                </svg>
-                <span id="notificationBadge" class="absolute -top-1 -right-1 min-w-[20px] h-[20px] px-1 flex items-center justify-center text-[10px] font-bold text-white bg-red-500 rounded-full hidden">0</span>
-            </button>
+            <!-- Notification Bell -->
+            <div class="relative ml-2 text-left">
+                <button type="button" id="notificationBell" class="p-2.5 bg-slate-100 rounded-xl text-slate-500 hover:text-[#005af5] hover:bg-blue-50 transition relative" aria-label="Notifications">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9"/>
+                        <path d="M13.73 21a2 2 0 01-3.46 0"/>
+                    </svg>
+                    <span id="notificationBadge" class="absolute -top-1 -right-1 min-w-[20px] h-[20px] px-1 flex items-center justify-center text-[10px] font-bold text-white bg-red-500 rounded-full hidden">0</span>
+                </button>
 
-            <!-- Notification Dropdown UI -->
-            <div id="notificationPanel" class="hidden absolute right-0 top-full mt-2 w-[320px] sm:w-[360px] max-h-[420px] bg-white/95 backdrop-blur-2xl border border-slate-200 rounded-xl shadow-xl z-50 flex flex-col overflow-hidden text-left">
-                <div class="p-4 border-b border-slate-200 flex items-center justify-between">
-                    <p class="text-sm font-bold text-[#0a192f]">Notifications</p>
-                    <button type="button" id="notificationPanelClose" class="p-1 text-slate-500 hover:text-[#0a192f]">✕</button>
-                </div>
-                <div id="notificationList" class="flex-1 overflow-y-auto p-2 space-y-2 min-h-[120px]">
-                    <p id="notificationLoading" class="text-slate-500 text-sm py-4 text-center">Loading…</p>
-                    <p id="notificationEmpty" class="text-slate-500 text-sm py-4 text-center hidden">No notifications</p>
+                <!-- Notification Dropdown UI -->
+                <div id="notificationPanel" class="hidden absolute right-0 top-full mt-2 w-[320px] sm:w-[360px] max-h-[420px] bg-white/95 backdrop-blur-2xl border border-slate-200 rounded-xl shadow-xl z-50 flex flex-col overflow-hidden text-left">
+                    <div class="p-4 border-b border-slate-200 flex items-center justify-between">
+                        <p class="text-sm font-bold text-[#0a192f]">Notifications</p>
+                        <button type="button" id="notificationPanelClose" class="p-1 text-slate-500 hover:text-[#0a192f]">✕</button>
+                    </div>
+                    <div id="notificationList" class="flex-1 overflow-y-auto p-2 space-y-2 min-h-[120px]">
+                        <p id="notificationLoading" class="text-slate-500 text-sm py-4 text-center">Loading…</p>
+                        <p id="notificationEmpty" class="text-slate-500 text-sm py-4 text-center hidden">No notifications</p>
+                    </div>
                 </div>
             </div>
         </div>

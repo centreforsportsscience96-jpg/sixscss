@@ -81,7 +81,7 @@ $nav_active = 'inventory';
                         </span>
                     <?php endif; ?>
                 </div>
-                <p class="text-slate-500 text-sm mt-1">Items issued from front desk. Return unused stock to the front desk when finished so it can be checked back in.</p>
+                <p class="text-slate-500 text-sm mt-1">Items issued from front desk. Return unused non-consumable stock to the front desk when finished so it can be checked back in.</p>
             </div>
         </header>
 
