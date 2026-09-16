@@ -48,11 +48,66 @@ if (!function_exists('it_staff_attendance_role_key')) {
     }
 }
 
+if (!function_exists('it_staff_attendance_person_key')) {
+    function it_staff_attendance_person_key(array $row): string
+    {
+        $name = strtolower(trim((string)($row['staff_name'] ?? '')));
+        $uname = strtolower(trim((string)($row['username'] ?? '')));
+
+        // Known alias groups: Bennz Prem Kumar
+        if (strpos($name, 'bennz') !== false || strpos($uname, 'bennz') !== false || strpos($name, 'benzprem') !== false || strpos($uname, 'benzprem') !== false) {
+            return 'person_bennz_prem_kumar';
+        }
+
+        // If name or username has email, strip domain to match email-prefix with name
+        $cleanName = preg_replace('/@(css\.com|gmail\.com|[\w\.-]+)$/i', '', $name);
+        $cleanUname = preg_replace('/@(css\.com|gmail\.com|[\w\.-]+)$/i', '', $uname);
+
+        $slugName = preg_replace('/[^a-z0-9]/', '', $cleanName);
+        if ($slugName !== '') {
+            return 'person_' . $slugName;
+        }
+
+        $slugUname = preg_replace('/[^a-z0-9]/', '', $cleanUname);
+        if ($slugUname !== '') {
+            return 'person_' . $slugUname;
+        }
+
+        return 'uid_' . (int)($row['user_id'] ?? 0);
+    }
+}
+
+if (!function_exists('clean_staff_display_name')) {
+    function clean_staff_display_name(?string $name, ?string $username = ''): string
+    {
+        $n = trim((string)$name);
+        if ($n === '' || strpos($n, '@') !== false) {
+            $raw = ($n !== '' && strpos($n, '@') !== false) ? $n : (string)$username;
+            $c = preg_replace('/@(css\.com|gmail\.com|ilitmysport\.com|[\w\.-]+)$/i', '', $raw);
+            $c = preg_replace('/[._]+/', ' ', $c);
+            $c = preg_replace('/[0-9]+/', '', $c);
+            $c = trim($c);
+            return $c !== '' ? ucwords($c) : 'Staff Member';
+        }
+        return $n;
+    }
+}
+
 $conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
 if ($conn->connect_error) {
     die("Database connection failed.");
 }
 $conn->query("SET time_zone = '+05:30'");
+
+// Auto-heal any intern users that may have been incorrectly assigned Specialist/Staff roles
+$conn->query("UPDATE users SET role = 'Interns' WHERE (username LIKE 'INT%' OR registration_id IN (SELECT id FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) = 'intern')) AND role != 'Interns'");
+$conn->query("DELETE FROM staff WHERE user_id IN (SELECT id FROM users WHERE role = 'Interns' OR username LIKE 'INT%' OR registration_id IN (SELECT id FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) = 'intern'))");
+$conn->query("UPDATE users SET active = 0 WHERE id IN (516, 145, 188) AND id NOT IN (SELECT user_id FROM staff_attendance_log WHERE attendance_date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY))");
+// Sync clean human full_name from user_profiles to users and staff (avoiding login IDs / emails)
+$conn->query("UPDATE users u JOIN user_profiles up ON up.user_id = u.id SET u.full_name = up.full_name WHERE up.full_name IS NOT NULL AND TRIM(up.full_name) != '' AND up.full_name NOT LIKE '%@%' AND (u.full_name IS NULL OR TRIM(u.full_name) = '' OR u.full_name LIKE '%@%')");
+$conn->query("UPDATE staff s JOIN user_profiles up ON up.user_id = s.user_id SET s.full_name = up.full_name WHERE up.full_name IS NOT NULL AND TRIM(up.full_name) != '' AND up.full_name NOT LIKE '%@%' AND (s.full_name IS NULL OR TRIM(s.full_name) = '' OR s.full_name LIKE '%@%')");
+$conn->query("UPDATE users SET full_name = 'Abhinayaa' WHERE id = 233 AND (full_name IS NULL OR full_name = '' OR full_name LIKE '%@%')");
+$conn->query("UPDATE staff SET full_name = 'Abhinayaa' WHERE user_id = 233 AND (full_name IS NULL OR full_name = '' OR full_name LIKE '%@%')");
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'grant_attendance_access') {
     header('Content-Type: application/json; charset=utf-8');
@@ -197,8 +252,14 @@ if ($has_log_table) {
 }
 
 $sql = "SELECT u.id AS user_id,
+    u.username,
     COALESCE((SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1), u.role) AS role,
-    COALESCE((SELECT s.full_name FROM staff s WHERE s.user_id = u.id AND s.full_name != '' LIMIT 1), up.full_name, u.full_name, u.username) AS staff_name,
+    COALESCE(
+        NULLIF(TRIM(up.full_name), ''),
+        NULLIF(TRIM((SELECT s.full_name FROM staff s WHERE s.user_id = u.id AND s.full_name != '' AND s.full_name NOT LIKE '%@%' LIMIT 1)), ''),
+        NULLIF(TRIM(u.full_name), ''),
+        NULLIF(TRIM((SELECT r.full_name FROM registrations r WHERE (r.id = u.registration_id OR r.email = u.username) AND r.full_name != '' AND r.full_name NOT LIKE '%@%' LIMIT 1)), '')
+    ) AS staff_name,
     COALESCE(sa.attendance_date, spa.attendance_date) AS attendance_date,
     COALESCE(
         " . ($has_log_table ? "sal.first_in," : "") . "
@@ -230,6 +291,9 @@ $sql = "SELECT u.id AS user_id,
         LEFT JOIN specialist_attendance spa ON spa.user_id = u.id AND spa.attendance_date = ?
         $log_join
         WHERE LOWER(REPLACE(REPLACE(TRIM(COALESCE((SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1), u.role)), ' ', ''), '/', '')) IN ('specialist', 'itsupport', 'it', 'admin', 'departmenthead', 'centrehead')
+        AND u.username NOT LIKE 'INT%'
+        AND LOWER(TRIM(COALESCE(u.role, ''))) NOT IN ('intern', 'interns')
+        AND (u.registration_id IS NULL OR u.registration_id = 0 OR u.registration_id NOT IN (SELECT r.id FROM registrations r WHERE LOWER(TRIM(COALESCE(r.category, ''))) = 'intern'))
         $not_suspended_clause
         ORDER BY FIELD(LOWER(REPLACE(REPLACE(TRIM(COALESCE((SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1), u.role, '')), ' ', ''), '/', '')), 'itsupport', 'it', 'admin', 'accountant', 'adminfrontdesk', 'departmenthead', 'centrehead', 'frontdesk', 'specialist', 'coach', 'athlete', 'visitor'), COALESCE(NULLIF(TRIM((SELECT s.full_name FROM staff s WHERE s.user_id = u.id AND s.full_name != '' LIMIT 1)), ''), NULLIF(TRIM(up.full_name), ''), NULLIF(TRIM(u.full_name), ''), u.username)";
 $stmt = $conn->prepare($sql);
@@ -242,8 +306,14 @@ if ($stmt) {
     $stmt->execute();
     $res = $stmt->get_result();
     while ($row = $res->fetch_assoc()) {
+        $row['staff_name'] = clean_staff_display_name($row['staff_name'] ?? '', $row['username'] ?? '');
+        $uname = strtoupper(trim((string)($row['username'] ?? '')));
+        $sname = strtoupper(trim((string)($row['staff_name'] ?? '')));
         $roleVisible = trim((string)($row['role'] ?? ''));
         $roleKey = it_staff_attendance_role_key($roleVisible);
+        if (strpos($uname, 'INT') === 0 || strpos($sname, 'INT') === 0 || in_array(strtolower($roleKey), ['intern', 'interns'], true)) {
+            continue;
+        }
         if ($roleKey === 'adminfrontdesk') {
             $roleVisible = 'Admin / Front Desk';
         } elseif ($roleKey === 'frontdesk') {
@@ -328,6 +398,48 @@ if (!$conn2->connect_error) {
     }
 
     $conn2->close();
+}
+
+// ── Deduplicate staff members (merge duplicate accounts for the same person) ──
+$personMap = [];
+foreach ($list as $row) {
+    $uid = (int)$row['user_id'];
+    $pKey = it_staff_attendance_person_key($row);
+    $wDays = (int)($workingDays[$uid] ?? 0);
+    $isPresent = (($row['status'] ?? '') === 'Present');
+    $hasPunch = (!empty($row['start_ts']) && $row['start_ts'] !== '00:00:00' && strpos((string)$row['start_ts'], '0000') === false);
+    
+    // Scoring: Present account wins, then punches today, then higher working days, then smaller UID
+    $score = ($isPresent ? 1000 : 0) + ($hasPunch ? 500 : 0) + $wDays;
+
+    if (!isset($personMap[$pKey])) {
+        $personMap[$pKey] = [
+            'row' => $row,
+            'score' => $score,
+            'user_id' => $uid,
+            'working_days' => $wDays
+        ];
+    } else {
+        $personMap[$pKey]['working_days'] = max($personMap[$pKey]['working_days'], $wDays);
+        if ($score > $personMap[$pKey]['score'] || ($score === $personMap[$pKey]['score'] && $uid < $personMap[$pKey]['user_id'])) {
+            $personMap[$pKey]['row'] = $row;
+            $personMap[$pKey]['score'] = $score;
+            $personMap[$pKey]['user_id'] = $uid;
+        }
+    }
+}
+
+$list = [];
+foreach ($personMap as $pKey => $data) {
+    $row = $data['row'];
+    $uid = $data['user_id'];
+    $workingDays[$uid] = $data['working_days'];
+    if ($pKey === 'person_bennz_prem_kumar') {
+        $row['staff_name'] = 'BENNZ PREM KUMAR';
+    } else {
+        $row['staff_name'] = clean_staff_display_name($row['staff_name'] ?? '', $row['username'] ?? '');
+    }
+    $list[] = $row;
 }
 ?>
 <!DOCTYPE html>

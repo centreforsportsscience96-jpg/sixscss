@@ -26,7 +26,7 @@ function dashboard_fetch_total_staff(mysqli $conn): int
 
     $escaped = array_map([$conn, 'real_escape_string'], $roles);
     $in = "'" . implode("','", $escaped) . "'";
-    $sql = "SELECT COUNT(*) AS total FROM users WHERE role IN ($in)";
+    $sql = "SELECT COUNT(*) AS total FROM users WHERE role IN ($in) AND username NOT LIKE 'INT%' AND LOWER(TRIM(role)) NOT IN ('intern', 'interns')";
     $result = $conn->query($sql);
     if (!$result) {
         return 0;

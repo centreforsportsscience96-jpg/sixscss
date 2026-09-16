@@ -35,13 +35,39 @@ if ($has_suspended_col) {
     }
 }
 
+if (!function_exists('clean_staff_display_name')) {
+    function clean_staff_display_name(?string $name, ?string $username = ''): string
+    {
+        $n = trim((string)$name);
+        if ($n === '' || strpos($n, '@') !== false) {
+            $raw = ($n !== '' && strpos($n, '@') !== false) ? $n : (string)$username;
+            $c = preg_replace('/@(css\.com|gmail\.com|ilitmysport\.com|[\w\.-]+)$/i', '', $raw);
+            $c = preg_replace('/[._]+/', ' ', $c);
+            $c = preg_replace('/[0-9]+/', '', $c);
+            $c = trim($c);
+            return $c !== '' ? ucwords($c) : 'Staff Member';
+        }
+        return $n;
+    }
+}
+
 $list = [];
 if ($has_table) {
-$sql = "SELECT u.id AS user_id, u.role, COALESCE(u.full_name, u.username) AS staff_name,
+$sql = "SELECT u.id AS user_id, u.username, u.role,
+        COALESCE(
+            NULLIF(TRIM(up.full_name), ''),
+            NULLIF(TRIM((SELECT s.full_name FROM staff s WHERE s.user_id = u.id AND s.full_name != '' AND s.full_name NOT LIKE '%@%' LIMIT 1)), ''),
+            NULLIF(TRIM(u.full_name), ''),
+            NULLIF(TRIM((SELECT r.full_name FROM registrations r WHERE (r.id = u.registration_id OR r.email = u.username) AND r.full_name != '' AND r.full_name NOT LIKE '%@%' LIMIT 1)), '')
+        ) AS staff_name,
         sa.attendance_date, sa.start_ts, sa.end_ts, sa.status
         FROM users u
+        LEFT JOIN user_profiles up ON up.user_id = u.id
         LEFT JOIN staff_attendance sa ON sa.user_id = u.id AND sa.attendance_date = ?
         WHERE u.role IN ('Admin', 'Frontdesk', 'Specialist', 'Department Head')
+        AND u.username NOT LIKE 'INT%'
+        AND LOWER(TRIM(COALESCE(u.role, ''))) NOT IN ('intern', 'interns')
+        AND (u.registration_id IS NULL OR u.registration_id = 0 OR u.registration_id NOT IN (SELECT r.id FROM registrations r WHERE LOWER(TRIM(COALESCE(r.category, ''))) = 'intern'))
         $suspend_clause
         ORDER BY FIELD(u.role, 'Admin', 'Frontdesk', 'Department Head', 'Specialist'), staff_name";
 
@@ -93,6 +119,12 @@ if ($stmt) {
     $stmt->execute();
     $res = $stmt->get_result();
     while ($row = $res->fetch_assoc()) {
+        $row['staff_name'] = clean_staff_display_name($row['staff_name'] ?? '', $row['username'] ?? '');
+        $uname = strtoupper(trim((string)($row['username'] ?? '')));
+        $sname = strtoupper(trim((string)($row['staff_name'] ?? '')));
+        if (strpos($uname, 'INT') === 0 || strpos($sname, 'INT') === 0) {
+            continue;
+        }
         if ($row['status'] === null) {
             $row['status'] = 'Absent';
         }
