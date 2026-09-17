@@ -1,17 +1,43 @@
 <?php
+ob_start();
 require_once __DIR__ . '/includes/session_init.php';
 header('Content-Type: application/json; charset=utf-8');
 
 if (!isset($_SESSION['is_logged_in'])) {
+    if (ob_get_length()) ob_end_clean();
     echo json_encode(['ok' => false, 'message' => 'Unauthorized']);
     exit;
 }
 
-$conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+$conn = @new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
 if ($conn->connect_error) {
+    if (ob_get_length()) ob_end_clean();
     echo json_encode(['ok' => false]);
     exit;
 }
+
+// Detect columns on users table safely
+$user_cols = [];
+$uc_res = $conn->query("SHOW COLUMNS FROM users");
+if ($uc_res) {
+    while ($c = $uc_res->fetch_assoc()) {
+        $field = strtolower((string)($c['Field'] ?? ''));
+        if ($field !== '') $user_cols[$field] = true;
+    }
+}
+
+$join_cond = "LOWER(TRIM(u.username)) = LOWER(TRIM(r.email))";
+if (isset($user_cols['registration_id'])) {
+    $join_cond = "(u.registration_id = r.id OR (r.email IS NOT NULL AND r.email != '' AND LOWER(TRIM(u.username)) = LOWER(TRIM(r.email))))";
+}
+
+$susp_conds = [];
+if (isset($user_cols['suspended'])) $susp_conds[] = "COALESCE(u.suspended, 0) = 0";
+if (isset($user_cols['active'])) $susp_conds[] = "(u.active IS NULL OR u.active = 1)";
+if (isset($user_cols['status'])) $susp_conds[] = "LOWER(TRIM(COALESCE(u.status, ''))) NOT IN ('suspended', 'inactive', 'deactivated')";
+
+$susp_where = !empty($susp_conds) ? ("WHERE " . implode(" AND ", $susp_conds)) : "";
+$susp_and = !empty($susp_conds) ? (" AND " . implode(" AND ", $susp_conds)) : "";
 
 $department_id = isset($_GET['department_id']) ? (int)$_GET['department_id'] : null;
 
@@ -22,11 +48,14 @@ if ($dr && $dr->num_rows > 0) {
 }
 
 $specialists = [];
-$sql = "SELECT s.staff_id, s.full_name, s.department FROM staff s WHERE 1=1";
+$sql = "SELECT s.staff_id, s.full_name, s.department
+        FROM staff s
+        LEFT JOIN users u ON u.id = s.user_id
+        $susp_where";
 if ($department_id > 0) {
     $dept_row = $conn->query("SELECT name FROM departments WHERE id = " . $department_id . " LIMIT 1");
     $dept_name = ($dept_row && $dept_row->num_rows > 0) ? $dept_row->fetch_assoc()['name'] : '';
-    $sql .= " AND (
+    $sql .= ($susp_where !== '' ? " AND " : " WHERE ") . "(
         s.department = '" . $conn->real_escape_string($dept_name) . "' 
         OR s.user_id IN (SELECT user_id FROM user_department_mapping WHERE department_id = " . (int)$department_id . ")
         OR s.user_id IN (SELECT id FROM users WHERE department_id = " . (int)$department_id . ")
@@ -48,9 +77,13 @@ if ($staff_by_dept && $staff_by_dept->num_rows > 0) {
         $st = $conn->query("
             SELECT s.staff_id, s.full_name 
             FROM staff s 
-            WHERE s.department = '" . $conn->real_escape_string($dn) . "' 
-            OR s.user_id IN (SELECT user_id FROM user_department_mapping WHERE department_id = $did)
-            OR s.user_id IN (SELECT id FROM users WHERE department_id = $did)
+            LEFT JOIN users u ON u.id = s.user_id
+            $susp_where
+            " . ($susp_where !== '' ? "AND" : "WHERE") . " (
+                s.department = '" . $conn->real_escape_string($dn) . "' 
+                OR s.user_id IN (SELECT user_id FROM user_department_mapping WHERE department_id = $did)
+                OR s.user_id IN (SELECT id FROM users WHERE department_id = $did)
+            )
             ORDER BY s.full_name
         ");
         $list = [];
@@ -91,7 +124,16 @@ if ($rv && $rv->num_rows > 0) {
 }
 
 $athletes = [];
-$ar = $conn->query("SELECT id, full_name, email, phone FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) IN ('athlete', 'special_athlete', 'visitor') ORDER BY full_name LIMIT 500");
+$ar = $conn->query("
+    SELECT r.id, r.full_name, r.email, r.phone
+    FROM registrations r
+    LEFT JOIN users u ON $join_cond
+    WHERE LOWER(TRIM(COALESCE(r.category,''))) IN ('athlete', 'special_athlete', 'visitor')
+      $susp_and
+    GROUP BY r.id, r.full_name, r.email, r.phone
+    ORDER BY r.full_name
+    LIMIT 500
+");
 if ($ar && $ar->num_rows > 0) {
     while ($r = $ar->fetch_assoc()) {
         $athletes[] = ['id' => (int)$r['id'], 'full_name' => $r['full_name'], 'email' => $r['email'] ?? '', 'phone' => $r['phone'] ?? ''];
@@ -99,6 +141,7 @@ if ($ar && $ar->num_rows > 0) {
 }
 
 $conn->close();
+if (ob_get_length()) ob_end_clean();
 echo json_encode([
     'ok' => true,
     'departments' => $departments,

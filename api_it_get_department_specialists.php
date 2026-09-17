@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+ob_start();
 require_once __DIR__ . '/includes/session_init.php';
 require_once __DIR__ . '/includes/department_session_helpers.php';
 header('Content-Type: application/json; charset=utf-8');
@@ -7,6 +8,7 @@ header('Content-Type: application/json; charset=utf-8');
 date_default_timezone_set('Asia/Kolkata');
 
 if (!isset($_SESSION['is_logged_in'])) {
+    if (ob_get_length()) ob_end_clean();
     echo json_encode(['ok' => false, 'message' => 'Unauthorized']);
     exit;
 }
@@ -15,6 +17,7 @@ $role = strtolower(trim((string)($_SESSION['role'] ?? '')));
 $effective = function_exists('rbac_session_effective_role') ? strtolower(trim(rbac_session_effective_role())) : $role;
 $allowed = ['it support', 'it', 'admin', 'super admin', 'director', 'centre head', 'department head', 'specialist', 'counsellor', 'staff'];
 if (!in_array($role, $allowed, true) && !in_array($effective, $allowed, true)) {
+    if (ob_get_length()) ob_end_clean();
     echo json_encode(['ok' => false, 'message' => 'Access denied']);
     exit;
 }
@@ -22,12 +25,29 @@ if (!in_array($role, $allowed, true) && !in_array($effective, $allowed, true)) {
 $department_id = (int)($_GET['department_id'] ?? $_POST['department_id'] ?? 0);
 $appointment_id = (int)($_GET['appointment_id'] ?? $_POST['appointment_id'] ?? 0);
 
-$conn = new mysqli('localhost', 'ilitmysport_admin', 'CSSsixs@123', 'ilitmysport_sportdb');
+$conn = @new mysqli('localhost', 'ilitmysport_admin', 'CSSsixs@123', 'ilitmysport_sportdb');
 if ($conn->connect_error) {
+    if (ob_get_length()) ob_end_clean();
     echo json_encode(['ok' => false, 'message' => 'Database connection failed']);
     exit;
 }
 $conn->set_charset('utf8mb4');
+
+// Detect columns on users table safely
+$user_cols = [];
+$uc_res = $conn->query("SHOW COLUMNS FROM users");
+if ($uc_res) {
+    while ($c = $uc_res->fetch_assoc()) {
+        $field = strtolower((string)($c['Field'] ?? ''));
+        if ($field !== '') $user_cols[$field] = true;
+    }
+}
+$susp_conds = [];
+if (isset($user_cols['suspended'])) $susp_conds[] = "COALESCE(u.suspended, 0) = 0";
+if (isset($user_cols['active'])) $susp_conds[] = "(u.active IS NULL OR u.active = 1)";
+if (isset($user_cols['status'])) $susp_conds[] = "LOWER(TRIM(COALESCE(u.status, ''))) NOT IN ('suspended', 'inactive', 'deactivated')";
+$susp_clause = !empty($susp_conds) ? (" AND " . implode(" AND ", $susp_conds)) : "";
+$susp_where = !empty($susp_conds) ? (" WHERE " . implode(" AND ", $susp_conds)) : "";
 
 $dept_name = '';
 
@@ -123,6 +143,7 @@ if ($department_id > 0 || $dept_name !== '') {
             (? > 0 AND (u.department_id = ? OR udm.department_id = ? OR d.id = ?))
             OR (? != '' AND (LOWER(TRIM(s.department)) = LOWER(TRIM(?)) OR LOWER(TRIM(d.name)) = LOWER(TRIM(?))))
         )
+        $susp_clause
         ORDER BY full_name ASC
     ";
     $stmt = $conn->prepare($sql);
@@ -144,7 +165,7 @@ if ($department_id > 0 || $dept_name !== '') {
     }
 }
 
-// Fallback: If no specialists found for specific department ID, load all staff records
+// Fallback: If no specialists found for specific department ID, load all active staff records
 if (empty($specialists)) {
     $sql = "
         SELECT DISTINCT
@@ -162,6 +183,7 @@ if (empty($specialists)) {
         LEFT JOIN users u ON u.id = s.user_id
         LEFT JOIN user_profiles up ON up.user_id = u.id
         LEFT JOIN departments d ON d.id = u.department_id
+        $susp_where
         ORDER BY full_name ASC
     ";
     $res = $conn->query($sql);
@@ -185,7 +207,7 @@ if (empty($specialists)) {
 }
 
 $conn->close();
-
+if (ob_get_length()) ob_end_clean();
 echo json_encode([
     'ok' => true,
     'department_id' => $department_id,

@@ -508,18 +508,30 @@ $page_title = 'Appointments';
     function loadPatientList(q) {
         var list = document.getElementById('bookPatientList');
         list.innerHTML = '<p class="p-6 text-center text-xs font-bold text-slate-400">Loading…</p>';
-        fetch('api_it_bookable_clients.php?q=' + encodeURIComponent(q))
-            .then(function (r) { return r.json(); })
+        fetch('api_it_bookable_clients.php?q=' + encodeURIComponent(q), { credentials: 'same-origin' })
+            .then(function (r) {
+                if (!r.ok) {
+                    return r.text().then(function (t) {
+                        try {
+                            var parsed = JSON.parse(t);
+                            if (parsed && parsed.message) throw new Error(parsed.message);
+                        } catch (e) {}
+                        throw new Error('HTTP ' + r.status + ' ' + r.statusText);
+                    });
+                }
+                return r.json();
+            })
             .then(function (data) {
                 bookPatientsLoaded = true;
-                if (!data.ok) {
-                    list.innerHTML = '<p class="p-6 text-center text-xs font-bold text-rose-500">' + escapeHtml(data.message || 'Failed to load patients') + '</p>';
+                if (!data || !data.ok) {
+                    list.innerHTML = '<p class="p-6 text-center text-xs font-bold text-rose-500">' + escapeHtml((data && data.message) || 'Failed to load patients') + '</p>';
                     return;
                 }
                 renderPatientList(data.clients || []);
             })
-            .catch(function () {
-                list.innerHTML = '<p class="p-6 text-center text-xs font-bold text-rose-500">Network error.</p>';
+            .catch(function (err) {
+                console.error('loadPatientList error:', err);
+                list.innerHTML = '<p class="p-6 text-center text-xs font-bold text-rose-500">' + escapeHtml(err.message || 'Network error.') + '</p>';
             });
     }
     document.getElementById('bookPatientSearch').addEventListener('input', function () {

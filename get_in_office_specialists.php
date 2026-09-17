@@ -1,4 +1,5 @@
 <?php
+ob_start();
 require_once __DIR__ . '/includes/session_init.php';
 require_once __DIR__ . '/includes/department_session_helpers.php';
 header('Content-Type: application/json; charset=utf-8');
@@ -136,6 +137,20 @@ if ($allow_override) {
     $attendance_join = "LEFT JOIN specialist_attendance a ON a.user_id = u.id AND a.attendance_date = CURDATE() AND a.start_type = 'in_office' AND a.end_ts IS NULL";
 }
 
+$user_cols = [];
+$uc_res = $conn->query("SHOW COLUMNS FROM users");
+if ($uc_res) {
+    while ($c = $uc_res->fetch_assoc()) {
+        $field = strtolower((string)($c['Field'] ?? ''));
+        if ($field !== '') $user_cols[$field] = true;
+    }
+}
+$susp_conds = [];
+if (isset($user_cols['suspended'])) $susp_conds[] = "COALESCE(u.suspended, 0) = 0";
+if (isset($user_cols['active'])) $susp_conds[] = "(u.active IS NULL OR u.active = 1)";
+if (isset($user_cols['status'])) $susp_conds[] = "LOWER(TRIM(COALESCE(u.status, ''))) NOT IN ('suspended', 'inactive', 'deactivated')";
+$spec_where = !empty($susp_conds) ? ("WHERE " . implode(" AND ", $susp_conds)) : "";
+
 $sql = "SELECT
             s.staff_id,
             COALESCE(
@@ -156,10 +171,12 @@ $sql = "SELECT
         LEFT JOIN departments d ON d.id = u.department_id
         LEFT JOIN user_department_mapping udm ON udm.user_id = u.id" . ($department_id > 0 ? " AND udm.department_id = " . (int)$department_id : "") . "
         LEFT JOIN departments md ON md.id = udm.department_id
+        $spec_where
         ORDER BY full_name";
 $res = $conn->query($sql);
 if (!$res) {
     $conn->close();
+    if (ob_get_length()) ob_end_clean();
     echo json_encode(['ok' => false, 'specialists' => []]);
     exit;
 }
@@ -209,5 +226,6 @@ while ($row = $res->fetch_assoc()) {
 $specialists = array_values($specialists);
 
 $conn->close();
+if (ob_get_length()) ob_end_clean();
 echo json_encode(['ok' => true, 'specialists' => $specialists]);
 ?>
