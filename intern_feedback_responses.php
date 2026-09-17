@@ -229,17 +229,20 @@ $use_coordinator_sidebar = $has_internship_coordinator_permission && (in_array($
 
     <?php if ($use_coordinator_sidebar): ?>
     <main class="flex-1 flex flex-col overflow-hidden min-w-0 bg-white/40">
-        <header class="bg-transparent z-10 relative p-6 flex flex-wrap items-center justify-between gap-3">
-            <div class="flex items-center">
-                <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-blue-600 transition-colors focus:outline-none">
+        <header class="h-[100px] min-h-[100px] bg-white/90 backdrop-blur-2xl shadow-sm border-b border-white/50 z-10 relative px-6 flex justify-between items-center shrink-0">
+            <div class="flex items-center gap-4">
+                <button id="mobile-menu-btn" class="md:hidden mr-2 text-slate-500 hover:text-blue-600 transition-colors focus:outline-none">
                     <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
                 </button>
                 <div>
                     <h1 class="text-2xl font-black text-slate-800 tracking-tight leading-tight">Intern Feedback</h1>
-                    <p class="text-[0.65rem] font-bold text-slate-400 uppercase tracking-widest mt-1">Submissions from the internship program</p>
+                    <p class="text-xs md:text-sm text-slate-500 font-medium mt-1">Submissions from the internship program</p>
                 </div>
             </div>
-            <a href="internship_coordinator.php" class="bg-white/80 hover:bg-white text-blue-600 border border-blue-100 px-6 py-2.5 rounded-xl font-black text-[0.65rem] uppercase tracking-widest shadow-sm transition-all flex items-center gap-2">&#8592; Coordinator</a>
+            <div class="flex items-center gap-4 ml-auto shrink-0">
+                <a href="internship_coordinator.php" class="bg-white/80 hover:bg-white text-blue-600 border border-blue-100 px-4 py-2 rounded-xl font-black text-[0.65rem] uppercase tracking-widest shadow-sm transition-all flex items-center gap-2">&#8592; Coordinator</a>
+                <?php require __DIR__ . '/includes/specialist_header_profile.php'; ?>
+            </div>
         </header>
         <div class="flex-1 overflow-y-auto p-6 md:p-8">
             <div class="max-w-5xl mx-auto">
@@ -249,17 +252,20 @@ $use_coordinator_sidebar = $has_internship_coordinator_permission && (in_array($
     </main>
     <?php elseif ($role === 'Specialist'): ?>
     <main class="flex-1 flex flex-col overflow-hidden min-w-0 bg-white/40">
-        <header class="bg-transparent z-10 relative p-6 flex flex-wrap items-center justify-between gap-3">
-            <div class="flex items-center">
-                <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-blue-600 transition-colors focus:outline-none">
+        <header class="h-[100px] min-h-[100px] bg-white/90 backdrop-blur-2xl shadow-sm border-b border-white/50 z-10 relative px-6 flex justify-between items-center shrink-0">
+            <div class="flex items-center gap-4">
+                <button id="mobile-menu-btn" class="md:hidden mr-2 text-slate-500 hover:text-blue-600 transition-colors focus:outline-none">
                     <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
                 </button>
                 <div>
                     <h1 class="text-2xl font-black text-slate-800 tracking-tight leading-tight">Intern Feedback</h1>
-                    <p class="text-[0.65rem] font-bold text-slate-400 uppercase tracking-widest mt-1">Submissions from the internship program</p>
+                    <p class="text-xs md:text-sm text-slate-500 font-medium mt-1">Submissions from the internship program</p>
                 </div>
             </div>
-            <a href="specialist_dashboard.php" class="bg-white/80 hover:bg-white text-blue-600 border border-blue-100 px-6 py-2.5 rounded-xl font-black text-[0.65rem] uppercase tracking-widest shadow-sm transition-all flex items-center gap-2">&#8592; Workspace</a>
+            <div class="flex items-center gap-4 ml-auto shrink-0">
+                <a href="specialist_dashboard.php" class="bg-white/80 hover:bg-white text-blue-600 border border-blue-100 px-4 py-2 rounded-xl font-black text-[0.65rem] uppercase tracking-widest shadow-sm transition-all flex items-center gap-2">&#8592; Workspace</a>
+                <?php require __DIR__ . '/includes/specialist_header_profile.php'; ?>
+            </div>
         </header>
         <div class="flex-1 overflow-y-auto p-6 md:p-8">
             <div class="max-w-5xl mx-auto">

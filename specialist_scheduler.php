@@ -350,28 +350,32 @@ if ($user_id > 0) {
     <!-- Main Content -->
     <main class="flex-1 flex flex-col h-full min-h-0 relative min-w-0">
         <!-- Top Header -->
-        <header class="border-b border-white/50 bg-white/80 backdrop-blur-xl z-20 flex-shrink-0">
-            <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 md:px-8 py-1.5">
-                <div class="flex items-center gap-1.5 shrink-0">
-                    <button type="button" id="mobile-menu-btn" class="md:hidden text-slate-500 hover:text-[#005af5] focus:outline-none p-0.5" aria-label="Open menu">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
-                        </svg>
-                    </button>
-                    <h2 class="text-base md:text-lg font-bold text-[#0a192f] tracking-tight">Scheduler</h2>
-                    <?php 
-                    $sched_dept_text = ($is_hod && $hod_department_name !== '') ? ($hod_department_name . ' HOD') : ($specialist_display_dept_name ?? '');
-                    if ($sched_dept_text !== ''): ?>
-                    <span class="inline-flex items-center gap-1 ml-1 px-2.5 py-0.5 rounded-full bg-blue-50 text-[10px] font-black text-[#005af5] uppercase tracking-wide border border-blue-100">🏢 <?php echo htmlspecialchars($sched_dept_text); ?></span>
-                    <?php endif; ?>
+        <header class="h-[100px] min-h-[100px] bg-white/90 backdrop-blur-2xl shadow-sm border-b border-white/50 z-20 flex-shrink-0 px-6 flex justify-between items-center shrink-0">
+            <div class="flex items-center gap-4">
+                <button type="button" id="mobile-menu-btn" class="md:hidden text-slate-500 hover:text-[#005af5] focus:outline-none" aria-label="Open menu">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
+                    </svg>
+                </button>
+                <div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <h1 class="text-2xl font-black text-slate-800 tracking-tight leading-tight">Scheduler</h1>
+                        <?php 
+                        $sched_dept_text = ($is_hod && $hod_department_name !== '') ? ($hod_department_name . ' HOD') : ($specialist_display_dept_name ?? '');
+                        if ($sched_dept_text !== ''): ?>
+                        <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-blue-50 text-[10px] font-black text-[#005af5] uppercase tracking-wide border border-blue-100">🏢 <?php echo htmlspecialchars($sched_dept_text); ?></span>
+                        <?php endif; ?>
+                    </div>
+                    <p class="text-xs md:text-sm text-slate-500 font-medium mt-1">Calendar &amp; session schedule management</p>
                 </div>
-                <div class="flex items-center gap-2 shrink-0">
-                    <a href="<?php echo htmlspecialchars($workspace_href); ?>" class="hidden md:inline-flex items-center gap-1 px-3 py-1 rounded text-xs font-semibold text-slate-600 hover:bg-slate-100 transition-colors">← Workspace</a>
-                    <button type="button" id="btnSchedulerNew" class="shrink-0 bg-blue-600 hover:bg-blue-500 text-white px-3 py-1 rounded text-xs font-semibold shadow-lg shadow-blue-600/20 transition-all flex items-center gap-1 group">
-                        <span class="font-bold transition-transform group-hover:rotate-90">+</span>
-                        New
-                    </button>
-                </div>
+            </div>
+            <div class="flex items-center gap-4 ml-auto shrink-0">
+                <a href="<?php echo htmlspecialchars($workspace_href); ?>" class="hidden md:inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition-colors">← Workspace</a>
+                <button type="button" id="btnSchedulerNew" class="shrink-0 bg-blue-600 hover:bg-blue-500 text-white px-3 py-2 rounded-xl text-xs font-bold shadow-lg shadow-blue-600/20 transition-all flex items-center gap-1 group">
+                    <span class="font-bold transition-transform group-hover:rotate-90">+</span>
+                    New
+                </button>
+                <?php require __DIR__ . '/includes/specialist_header_profile.php'; ?>
             </div>
         </header>
 

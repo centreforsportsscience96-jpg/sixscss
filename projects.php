@@ -188,13 +188,14 @@ $page_title = 'Projects & Workflow';
 
     <main class="flex-1 flex flex-col min-w-0 overflow-hidden">
         <header
-            class="p-6 md:p-8 flex items-center justify-between border-b border-slate-200 bg-white/50 backdrop-blur-md sticky top-0 z-10">
-            <div>
-                <h1 class="text-2xl font-black text-slate-800 tracking-tight">Project Coordination</h1>
-                <p class="text-xs font-bold text-slate-400 uppercase tracking-widest mt-1">Multi-Stage Workflow
-                    Management</p>
-            </div>
+            class="h-[100px] min-h-[100px] bg-white/90 backdrop-blur-2xl shadow-sm border-b border-white/50 z-10 relative px-6 flex justify-between items-center shrink-0">
             <div class="flex items-center gap-4">
+                <div>
+                    <h1 class="text-2xl font-black text-[#0a192f] tracking-tight leading-tight">Project Coordination</h1>
+                    <p class="text-xs md:text-sm text-slate-500 font-medium mt-1">Multi-Stage Workflow Management</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-4 ml-auto shrink-0">
                 <div id="project-selector-container" class="hidden">
                     <select id="global-project-select"
                         class="bg-white border border-slate-200 rounded-xl px-4 py-2 text-sm font-semibold outline-none focus:ring-2 focus:ring-blue-500 transition-all shadow-sm">
@@ -207,6 +208,7 @@ $page_title = 'Projects & Workflow';
                     <button onclick="searchTestee()"
                         class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-blue-600">🔍</button>
                 </div>
+                <?php require __DIR__ . '/includes/specialist_header_profile.php'; ?>
             </div>
         </header>
 

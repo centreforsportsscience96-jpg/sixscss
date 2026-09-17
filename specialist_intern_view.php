@@ -82,18 +82,19 @@ $internsListHref = $effectiveRole === 'Director' ? 'director_interns.php' : ($ef
     }
     ?>
     <main class="flex-1 flex flex-col overflow-hidden">
-<header class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 border-b border-white/50 p-6 flex flex-wrap justify-between items-center gap-4">
-            <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-[#005af5] focus:outline-none">
-                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
-                </svg>
-            </button>
-            <div class="flex items-center justify-between flex-1">
-            <div>
-                <h1 class="text-2xl font-bold text-[#0a192f]">Intern Details</h1>
-                <p class="text-slate-500 text-sm mt-1">View full registration and academic information.</p>
+<header class="h-[100px] min-h-[100px] bg-white/90 backdrop-blur-2xl shadow-sm border-b border-white/50 z-10 relative px-6 flex flex-wrap justify-between items-center gap-4 shrink-0">
+            <div class="flex items-center gap-4">
+                <button id="mobile-menu-btn" class="md:hidden mr-2 text-slate-500 hover:text-[#005af5] focus:outline-none">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
+                    </svg>
+                </button>
+                <div>
+                    <h1 class="text-2xl font-black text-slate-800 tracking-tight leading-tight">Intern Details</h1>
+                    <p class="text-xs md:text-sm text-slate-500 font-medium mt-1">View full registration and academic information.</p>
+                </div>
             </div>
-            <div class="flex flex-wrap items-center gap-3">
+            <div class="flex flex-wrap items-center gap-4 ml-auto shrink-0">
                 <?php if ($intern && $intern_user !== null): ?>
                     <?php if ((int)($intern_user['active'] ?? 1) === 1): ?>
                         <button type="button" id="btnDeactivate" class="bg-red-600 hover:bg-red-500 text-white px-5 py-2 rounded-lg font-medium transition border border-red-500/50">Deactivate</button>
@@ -101,9 +102,9 @@ $internsListHref = $effectiveRole === 'Director' ? 'director_interns.php' : ($ef
                         <button type="button" id="btnActivate" class="bg-green-600 hover:bg-green-500 text-white px-5 py-2 rounded-lg font-medium transition border border-green-500/50">Activate</button>
                     <?php endif; ?>
                 <?php endif; ?>
-                <a href="<?php echo ($effectiveRole === 'Director') ? 'director_interns.php' : (($effectiveRole === 'Super Admin') ? 'super_admin_interns.php' : 'specialist_interns.php'); ?>" class="bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 px-5 py-2 rounded-lg font-medium transition">← Back to Interns</a>
+                <a href="<?php echo ($effectiveRole === 'Director') ? 'director_interns.php' : (($effectiveRole === 'Super Admin') ? 'super_admin_interns.php' : 'specialist_interns.php'); ?>" class="bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 px-4 py-2 rounded-lg font-medium transition text-sm">← Back to Interns</a>
+                <?php require __DIR__ . '/includes/specialist_header_profile.php'; ?>
             </div>
-        </div>
 </header>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8">

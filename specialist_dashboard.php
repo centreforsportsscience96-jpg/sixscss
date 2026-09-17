@@ -1704,10 +1704,10 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
 
     <main class="flex-1 flex flex-col overflow-hidden min-w-0 bg-white/40">
         <!-- Header -->
-        <header class="bg-transparent z-10 relative p-6 flex justify-between items-center">
-            <div class="flex items-center">
+        <header class="h-[100px] min-h-[100px] bg-white/90 backdrop-blur-2xl shadow-sm border-b border-white/50 z-10 relative px-6 flex justify-between items-center shrink-0">
+            <div class="flex items-center gap-4">
                 <button id="mobile-menu-btn"
-                    class="md:hidden mr-4 text-slate-500 hover:text-blue-600 transition-colors focus:outline-none">
+                    class="md:hidden mr-2 text-slate-500 hover:text-blue-600 transition-colors focus:outline-none">
                     <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                             d="M4 6h16M4 12h16M4 18h16"></path>
@@ -1747,12 +1747,10 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                             </form>
                         <?php endif; ?>
                     </div>
-
-
                 </div>
             </div>
 
-            <div class="flex items-center gap-3">
+            <div class="flex items-center gap-3 ml-auto">
                 <?php if ($is_biomech_specialist): ?>
                     <a href="biomech_benchmark_library.php"
                         class="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-white/80 border border-slate-200 text-slate-600 hover:text-[#005af5] hover:border-blue-200 hover:bg-white transition shadow-sm"
@@ -1764,57 +1762,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                         <span class="hidden lg:inline text-xs font-black">Benchmarks</span>
                     </a>
                 <?php endif; ?>
-                <div class="relative">
-                    <button type="button" id="notificationBell"
-                        class="p-2 rounded-lg text-slate-500 hover:text-[#005af5] hover:bg-white transition relative"
-                        aria-label="Notifications">
-                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
-                        </svg>
-                        <span id="notificationBadge"
-                            class="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 flex items-center justify-center text-[10px] font-bold text-white bg-red-500 rounded-full hidden">0</span>
-                    </button>
-                    <div id="notificationPanel"
-                        class="hidden absolute right-0 top-full mt-2 w-[360px] max-h-[420px] bg-white/95 backdrop-blur-2xl border border-slate-200 rounded-xl shadow-xl z-50 flex flex-col overflow-hidden">
-                        <div class="p-3 border-b border-slate-100 flex justify-between items-center">
-                            <span class="font-semibold text-[#0a192f]">Notifications</span>
-                            <button type="button" id="notificationPanelClose"
-                                class="p-1 text-slate-500 hover:text-[#0a192f]">✕</button>
-                        </div>
-                        <div id="notificationList" class="flex-1 overflow-y-auto p-2 space-y-2 min-h-[120px]">
-                            <p id="notificationLoading" class="text-slate-500 text-sm py-4 text-center">Loading…</p>
-                            <p id="notificationEmpty" class="text-slate-500 text-sm py-4 text-center hidden">No
-                                notifications</p>
-                        </div>
-                    </div>
-                </div>
-                <div class="text-right hidden sm:block">
-                    <p class="text-xs font-black text-slate-800 tracking-tight leading-tight">
-                        <?php echo htmlspecialchars($current_user_name); ?>
-                    </p>
-                    <?php 
-                    $header_dept_display = !empty($hod_department_name) ? $hod_department_name : ($specialist_display_dept_name ?? '');
-                    if ($header_dept_display !== ''): ?>
-                        <p class="text-[0.65rem] font-bold text-blue-600 uppercase tracking-widest mt-0.5">
-                            🏢 <?php echo htmlspecialchars($header_dept_display); ?>
-                        </p>
-                    <?php endif; ?>
-                </div>
-                <?php if ($current_user_photo !== ''): ?>
-                    <div
-                        class="w-10 h-10 rounded-full bg-white border-2 border-white shadow-sm overflow-hidden flex-shrink-0">
-                        <img src="<?php echo htmlspecialchars($current_user_photo, ENT_QUOTES, 'UTF-8'); ?>" alt=""
-                            class="w-full h-full object-cover">
-                    </div>
-                    <?php
-                else: ?>
-                    <div
-                        class="w-10 h-10 rounded-full bg-blue-600 border-2 border-white shadow-sm flex items-center justify-center text-sm font-black text-white flex-shrink-0">
-                        <?php echo htmlspecialchars(strtoupper(substr($current_user_name, 0, 1))); ?>
-                    </div>
-                    <?php
-                endif; ?>
+                <?php require __DIR__ . '/includes/specialist_header_profile.php'; ?>
             </div>
         </header>
 

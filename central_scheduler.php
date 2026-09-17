@@ -226,20 +226,24 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
             require __DIR__ . '/includes/it_header.php';
         } else { ?>
         <!-- Top Header -->
-        <header class="border-b border-white/50 bg-white/80 backdrop-blur-xl z-20 flex-shrink-0">
-            <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 md:px-8 py-1.5">
-                <div class="flex items-center gap-1.5 shrink-0">
-                    <button type="button" id="mobile-menu-btn" class="<?php echo !empty($scheduler_embed) ? 'hidden' : 'md:hidden'; ?> text-slate-500 hover:text-[#005af5] focus:outline-none p-0.5" aria-label="Open menu">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
-                        </svg>
-                    </button>
-                    <h2 class="text-base md:text-lg font-bold text-[#0a192f] tracking-tight">Scheduler</h2>
+        <header class="h-[100px] min-h-[100px] bg-white/90 backdrop-blur-2xl shadow-sm border-b border-white/50 z-20 flex-shrink-0 px-6 flex justify-between items-center shrink-0">
+            <div class="flex items-center gap-4 shrink-0">
+                <button type="button" id="mobile-menu-btn" class="<?php echo !empty($scheduler_embed) ? 'hidden' : 'md:hidden'; ?> text-slate-500 hover:text-[#005af5] focus:outline-none" aria-label="Open menu">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
+                    </svg>
+                </button>
+                <div>
+                    <h1 class="text-2xl font-black text-slate-800 tracking-tight leading-tight">Scheduler</h1>
+                    <p class="text-xs md:text-sm text-slate-500 font-medium mt-1">Central Clinic Management</p>
                 </div>
-                <button type="button" id="btnNewBooking" class="shrink-0 bg-blue-600 hover:bg-blue-500 text-white px-3 py-1 rounded text-xs font-semibold shadow-lg shadow-blue-600/20 transition-all flex items-center gap-1 group">
+            </div>
+            <div class="flex items-center gap-4 shrink-0 ml-auto">
+                <button type="button" id="btnNewBooking" class="shrink-0 bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-xl text-xs font-bold shadow-lg shadow-blue-600/20 transition-all flex items-center gap-1 group">
                     <i class="ph ph-plus font-bold transition-transform group-hover:rotate-90"></i>
                     New
                 </button>
+                <?php require __DIR__ . '/includes/specialist_header_profile.php'; ?>
             </div>
         </header>
         <?php } ?>

@@ -17,7 +17,7 @@ $replacements = [
     
     '<div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl shadow-lg overflow-hidden">' => '<div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">',
     
-    '<header class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 border-b border-white/50 p-6 flex justify-between items-center">' => '<header class="bg-transparent z-10 relative p-6 flex justify-between items-center">',
+    '<header class="bg-transparent z-10 relative p-6 flex justify-between items-center">' => '<header class="bg-white/90 backdrop-blur-2xl shadow-sm border-b border-white/50 z-10 relative p-6 flex justify-between items-center">',
     
     '<p class="text-slate-500 text-sm">' => '<p class="text-slate-500 text-sm">',
     

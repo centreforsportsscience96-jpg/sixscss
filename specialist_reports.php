@@ -340,40 +340,25 @@ if ($staff_id !== null && $staff_id > 0) {
     ?>
 
     <main class="flex-1 flex flex-col overflow-hidden min-w-0 bg-white/40">
-        <header class="bg-transparent z-10 relative p-4 sm:p-6 flex justify-between items-center">
-            <div class="flex items-center">
-                <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-blue-600 transition-colors focus:outline-none">
+        <header class="h-[100px] min-h-[100px] bg-white/90 backdrop-blur-2xl shadow-sm border-b border-white/50 z-10 relative px-6 flex justify-between items-center shrink-0">
+            <div class="flex items-center gap-4">
+                <button id="mobile-menu-btn" class="md:hidden mr-2 text-slate-500 hover:text-blue-600 transition-colors focus:outline-none">
                     <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
                 </button>
                 <div>
-                    <h1 class="text-2xl font-black text-slate-800 tracking-tight leading-tight">Reports</h1>
-                    <div class="flex items-center gap-2 mt-1">
-                        <p class="text-[0.65rem] font-bold text-slate-400 uppercase tracking-widest">Specialist</p>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <h1 class="text-2xl font-black text-slate-800 tracking-tight leading-tight">Reports</h1>
                         <?php if (!empty($specialist_display_dept_name)): ?>
-                            <span class="text-slate-300">•</span>
-                            <span class="px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-blue-50 text-blue-600 border border-blue-100">
+                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-blue-50 text-blue-600 border border-blue-100">
                                 🏢 <?php echo htmlspecialchars($specialist_display_dept_name); ?>
                             </span>
                         <?php endif; ?>
                     </div>
+                    <p class="text-xs md:text-sm text-slate-500 font-medium mt-1">Specialist report library &amp; exports</p>
                 </div>
             </div>
-            <div class="hidden sm:flex items-center gap-3">
-                <div class="text-right hidden sm:block">
-                    <p class="text-xs font-black text-slate-800 tracking-tight leading-tight"><?php echo htmlspecialchars($current_user_name); ?></p>
-                    <?php if (!empty($specialist_display_dept_name)): ?>
-                        <p class="text-[0.65rem] font-bold text-blue-600 uppercase tracking-widest mt-0.5">🏢 <?php echo htmlspecialchars($specialist_display_dept_name); ?></p>
-                    <?php endif; ?>
-                </div>
-                <?php if ($current_user_photo !== ''): ?>
-                    <div class="w-10 h-10 rounded-full bg-white border-2 border-white shadow-sm overflow-hidden flex-shrink-0">
-                        <img src="<?php echo htmlspecialchars($current_user_photo, ENT_QUOTES, 'UTF-8'); ?>" alt="" class="w-full h-full object-cover">
-                    </div>
-                <?php else: ?>
-                    <div class="w-10 h-10 rounded-full bg-blue-600 border-2 border-white shadow-sm flex items-center justify-center text-sm font-black text-white flex-shrink-0">
-                        <?php echo htmlspecialchars(strtoupper(substr($current_user_name, 0, 1))); ?>
-                    </div>
-                <?php endif; ?>
+            <div class="flex items-center gap-4 ml-auto shrink-0">
+                <?php require __DIR__ . '/includes/specialist_header_profile.php'; ?>
             </div>
         </header>
 

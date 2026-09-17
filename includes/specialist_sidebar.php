@@ -155,7 +155,7 @@ if (empty($specialist_display_dept_name) && !empty($_SESSION['specialist_dept_na
 
 <!-- Sidebar -->
 <aside id="mobile-sidebar" class="w-64 bg-white/80 backdrop-blur-2xl border-r border-white/50 shadow-sm z-50 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 transition-transform duration-300 ease-in-out flex flex-col flex-shrink-0 min-h-0 overflow-hidden text-[#0a192f]">
-    <div class="p-8 border-b border-white/50">
+    <div class="h-[100px] min-h-[100px] px-6 border-b border-slate-200 shrink-0 flex items-center">
         <div class="flex items-center gap-3">
             <div class="w-10 h-10 bg-[#005af5] rounded-xl flex items-center justify-center text-white font-black text-xl shadow-lg shadow-blue-500/20">C</div>
             <div>
@@ -178,8 +178,6 @@ if (empty($specialist_display_dept_name) && !empty($_SESSION['specialist_dept_na
             <span class="text-lg">🎓</span> Coordinator Hub
         </a>
         <?php endif; ?>
-
-        <p class="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] px-4 mb-2">Main Menu</p>
 
         <?php if ($show_centre_head_sidebar): ?>
         <a href="centre_head_dashboard.php" class="flex items-center gap-3 px-4 py-3 mb-2 text-violet-700 hover:text-violet-800 hover:bg-violet-50 font-bold rounded-xl border border-violet-200 transition-all text-sm">

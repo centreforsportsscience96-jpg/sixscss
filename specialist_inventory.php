@@ -68,20 +68,25 @@ $nav_active = 'inventory';
     <?php require __DIR__ . '/includes/specialist_sidebar.php'; ?>
 
     <main class="flex-1 flex flex-col overflow-hidden min-w-0">
-        <header class="bg-transparent z-10 relative p-6 flex items-center gap-4 border-b border-white/40">
-            <button id="mobile-menu-btn" type="button" class="md:hidden text-slate-500 hover:text-[#005af5] shrink-0" aria-label="Open menu">
-                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
-            </button>
-            <div>
-                <div class="flex items-center gap-2 flex-wrap">
-                    <h1 class="text-2xl font-bold text-[#0a192f]">Inventory assigned to you</h1>
-                    <?php if (!empty($specialist_display_dept_name)): ?>
-                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-blue-50 text-blue-600 border border-blue-100">
-                            🏢 <?php echo htmlspecialchars($specialist_display_dept_name); ?>
-                        </span>
-                    <?php endif; ?>
+        <header class="h-[100px] min-h-[100px] bg-white/90 backdrop-blur-2xl shadow-sm border-b border-white/50 z-10 relative px-6 flex justify-between items-center shrink-0">
+            <div class="flex items-center gap-4">
+                <button id="mobile-menu-btn" type="button" class="md:hidden text-slate-500 hover:text-[#005af5] shrink-0" aria-label="Open menu">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
+                </button>
+                <div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <h1 class="text-2xl font-black text-slate-800 tracking-tight leading-tight">Inventory assigned to you</h1>
+                        <?php if (!empty($specialist_display_dept_name)): ?>
+                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-blue-50 text-blue-600 border border-blue-100">
+                                🏢 <?php echo htmlspecialchars($specialist_display_dept_name); ?>
+                            </span>
+                        <?php endif; ?>
+                    </div>
+                    <p class="text-xs md:text-sm text-slate-500 font-medium mt-1">Items issued from front desk. Return unused non-consumable stock to the front desk when finished so it can be checked back in.</p>
                 </div>
-                <p class="text-slate-500 text-sm mt-1">Items issued from front desk. Return unused non-consumable stock to the front desk when finished so it can be checked back in.</p>
+            </div>
+            <div class="flex items-center gap-4 ml-auto shrink-0">
+                <?php require __DIR__ . '/includes/specialist_header_profile.php'; ?>
             </div>
         </header>
 
