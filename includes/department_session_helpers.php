@@ -1391,7 +1391,6 @@ function dept_session_report_url_for_department(?mysqli $conn, int $registration
         return 'snc_session_report.php?' . http_build_query($params);
     }
     if (strpos($deptKind, 'biomech') !== false) {
-        unset($params['source']);
         return 'biomech_testing.php?' . http_build_query($params);
     }
     if (strpos($deptKind, 'psych') !== false) {

@@ -12,6 +12,7 @@ if (!isset($_SESSION['is_logged_in']) || !rbac_user_is_specialist_equivalent()) 
 $user_id = (int)($_SESSION['user_id'] ?? 0);
 $case_id = (int)($_GET['case_id'] ?? 0);
 $registration_id = (int)($_GET['registration_id'] ?? 0); // optional: load latest case for athlete
+$source = trim((string)($_GET['source'] ?? 'dashboard'));
 
 $conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
 if ($conn->connect_error) {
@@ -144,7 +145,7 @@ $biomech_public_href = static function (string $path): string {
     return $dir . '/' . $path;
 };
 
-$back_url = 'biomech_testing.php?registration_id=' . (int)$case['athlete_id'];
+$back_url = 'biomech_testing.php?registration_id=' . (int)$case['athlete_id'] . ($source !== '' ? '&source=' . urlencode($source) : '');
 
 $biomech_split_visuals = static function (string $raw): array {
     $parts = preg_split('/[\r\n,;]+/', $raw, -1, PREG_SPLIT_NO_EMPTY);

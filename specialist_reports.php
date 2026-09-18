@@ -494,7 +494,7 @@ if ($staff_id !== null && $staff_id > 0) {
                                     }
 
                                     $fill_report_url = $can_fill_report
-                                        ? dept_session_report_url_for_department($conn, $reg_id, $session_dept_name, $session_appointment_id, $session_assigned_dept_id, 'dashboard')
+                                        ? dept_session_report_url_for_department($conn, $reg_id, $session_dept_name, $session_appointment_id, $session_assigned_dept_id, 'reports')
                                         : ('view_profile.php?id=' . $reg_id);
 
                                     $d = trim($effective_session_date);

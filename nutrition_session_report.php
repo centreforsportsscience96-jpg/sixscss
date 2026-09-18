@@ -292,6 +292,15 @@ $readonly = $is_edit_mode && !$can_edit;
         .section-card { background:rgba(255,255,255,.9); border:1px solid #e2e8f0; border-radius:1.25rem; padding:1.5rem; margin-bottom:1.5rem; }
         .section-title { font-size:.95rem; font-weight:900; color:#0a192f; margin-bottom:1rem; padding-bottom:.5rem; border-bottom:2px solid #0a192f; }
     </style>
+<?php
+if ($source === 'scheduler') {
+    $back_url = 'specialist_scheduler.php';
+} elseif (in_array($source, ['reports', 'specialist_reports', 'report'], true) || strpos($_SERVER['HTTP_REFERER'] ?? '', 'specialist_reports.php') !== false) {
+    $back_url = 'specialist_reports.php';
+} else {
+    $back_url = 'specialist_dashboard.php#specialist';
+}
+?>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased">
     <div class="max-w-5xl mx-auto p-4 md:p-8">
@@ -300,7 +309,7 @@ $readonly = $is_edit_mode && !$can_edit;
                 <h1 class="text-2xl font-black">Nutrition Report</h1>
                 <p class="text-sm text-slate-500"><?php echo htmlspecialchars($athlete_name); ?> · Specialist: <?php echo htmlspecialchars($spec_name); ?></p>
             </div>
-            <a href="specialist_dashboard.php#specialist" class="px-4 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-50">&larr; Back to Dashboard</a>
+            <a href="<?php echo htmlspecialchars($back_url, ENT_QUOTES, 'UTF-8'); ?>" class="px-4 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-50">&larr; Back</a>
         </div>
 
         <?php if (!empty($history)): ?>

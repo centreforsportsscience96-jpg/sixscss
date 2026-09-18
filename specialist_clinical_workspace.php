@@ -349,7 +349,13 @@ $physio_phase_labels = [
 $physio_phase_label = $physio_phase_labels[$physio_phase_step] ?? $physio_phase_labels[1];
 $physio_phase_group = $physio_phase_step <= 1 ? 1 : ($physio_phase_step <= 3 ? 2 : 3);
 
-$back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 'specialist_scheduler.php';
+if (in_array($source, ['reports', 'specialist_reports', 'report'], true) || strpos($_SERVER['HTTP_REFERER'] ?? '', 'specialist_reports.php') !== false) {
+    $back_url = 'specialist_reports.php';
+} elseif ($source === 'dashboard') {
+    $back_url = 'specialist_dashboard.php#specialist';
+} else {
+    $back_url = 'specialist_scheduler.php';
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">

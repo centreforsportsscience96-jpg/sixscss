@@ -246,7 +246,13 @@ if ($selected_report !== null) {
 }
 $conn->close();
 
-$back_url = ($source === 'scheduler') ? 'specialist_scheduler.php' : 'specialist_dashboard.php#specialist';
+if ($source === 'scheduler') {
+    $back_url = 'specialist_scheduler.php';
+} elseif (in_array($source, ['reports', 'specialist_reports', 'report'], true) || strpos($_SERVER['HTTP_REFERER'] ?? '', 'specialist_reports.php') !== false) {
+    $back_url = 'specialist_reports.php';
+} else {
+    $back_url = 'specialist_dashboard.php#specialist';
+}
 $registration_prefill = [
     'athlete_name' => (string)($ath['full_name'] ?? ''),
     'athlete_id' => (string)($ath['id'] ?? ''),
