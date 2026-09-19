@@ -1675,12 +1675,258 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
             .role-content {
                 padding: 1.25rem !important;
             }
+        }
 
-            .patient-list-tab {
-                padding-left: 0.75rem !important;
-                padding-right: 0.75rem !important;
-                font-size: 0.75rem !important;
+        /* ==========================================================================
+           TAB BACKGROUND ANIMATIONS & STYLES (Applies to all screen sizes)
+           ========================================================================== */
+
+        /* Real Folder-Style Workspace Tab Container with Ambient Aurora Background Glow */
+        .specialist-tab-bar {
+            border-bottom: 2px solid #cbd5e1 !important;
+            position: relative !important;
+            gap: 0.5rem !important;
+            margin-bottom: 1.75rem !important;
+            padding-top: 0.625rem !important;
+            background: linear-gradient(180deg, rgba(248, 250, 252, 0.6) 0%, rgba(241, 245, 249, 0.85) 100%) !important;
+            border-radius: 1.25rem 1.25rem 0 0 !important;
+            padding-left: 0.75rem !important;
+            padding-right: 0.75rem !important;
+            overflow: hidden !important;
+            box-shadow: inset 0 1px 3px rgba(255, 255, 255, 0.8), 0 4px 16px -4px rgba(0, 0, 0, 0.04) !important;
+        }
+
+        /* Dynamic Rotating Ambient Aurora Background Animation inside Tab Bar */
+        .specialist-tab-bar::before {
+            content: '' !important;
+            position: absolute !important;
+            top: -60% !important;
+            left: -20% !important;
+            width: 140% !important;
+            height: 220% !important;
+            background: radial-gradient(circle at 20% 40%, rgba(0, 90, 245, 0.12), transparent 45%),
+                        radial-gradient(circle at 75% 50%, rgba(147, 51, 234, 0.12), transparent 45%),
+                        radial-gradient(circle at 45% 85%, rgba(6, 182, 212, 0.1), transparent 45%) !important;
+            animation: tabAuroraShift 10s ease-in-out infinite alternate !important;
+            pointer-events: none !important;
+            z-index: 0 !important;
+        }
+
+        @keyframes tabAuroraShift {
+            0% {
+                transform: translateY(0) scale(1) rotate(0deg);
+                filter: hue-rotate(0deg);
             }
+            50% {
+                transform: translateY(-8px) scale(1.04) rotate(1deg);
+                filter: hue-rotate(25deg);
+            }
+            100% {
+                transform: translateY(4px) scale(0.98) rotate(-1deg);
+                filter: hue-rotate(50deg);
+            }
+        }
+
+        /* Animated Shimmer Laser Light Beam along the bottom border of Tab Container */
+        .specialist-tab-bar::after {
+            content: '' !important;
+            position: absolute !important;
+            bottom: 0 !important;
+            left: -100% !important;
+            width: 50% !important;
+            height: 2px !important;
+            background: linear-gradient(90deg, transparent 0%, rgba(0, 90, 245, 0.9) 50%, transparent 100%) !important;
+            animation: tabBorderBeam 4s linear infinite !important;
+            z-index: 5 !important;
+            pointer-events: none !important;
+        }
+
+        @keyframes tabBorderBeam {
+            0% { left: -50%; }
+            100% { left: 150%; }
+        }
+
+        /* Tab Base Properties */
+        .patient-list-tab {
+            position: relative !important;
+            cursor: pointer !important;
+            user-select: none !important;
+            -webkit-tap-highlight-color: transparent !important;
+            border-top-left-radius: 1rem !important;
+            border-top-right-radius: 1rem !important;
+            border-bottom-left-radius: 0 !important;
+            border-bottom-right-radius: 0 !important;
+            font-size: 0.9375rem !important;
+            font-weight: 700 !important;
+            padding: 0.75rem 1.375rem !important;
+            transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1) !important;
+            margin-bottom: -2px !important;
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            gap: 0.625rem !important;
+            overflow: hidden !important;
+        }
+
+        .patient-list-tab:active {
+            transform: translateY(1px) scale(0.98) !important;
+        }
+
+        /* ACTIVE TAB: Raised folder tab with dynamic background shimmer beam & active glow */
+        .patient-list-tab.tab-active {
+            background: linear-gradient(135deg, #ffffff 0%, #f8fafc 60%, #f1f5f9 100%) !important;
+            color: #005af5 !important;
+            border-top: 3px solid #005af5 !important;
+            border-left: 2px solid #cbd5e1 !important;
+            border-right: 2px solid #cbd5e1 !important;
+            border-bottom: 2px solid #ffffff !important;
+            box-shadow: 0 -6px 20px -2px rgba(0, 90, 245, 0.16), 0 4px 12px rgba(0, 0, 0, 0.06) !important;
+            z-index: 10 !important;
+            font-weight: 800 !important;
+        }
+
+        /* Floating Shimmer Light Beam sweeping inside Active Tab Background */
+        .patient-list-tab.tab-active::before {
+            content: '' !important;
+            position: absolute !important;
+            top: 0 !important;
+            left: -150% !important;
+            width: 100% !important;
+            height: 100% !important;
+            background: linear-gradient(90deg, 
+                transparent 0%, 
+                rgba(255, 255, 255, 0.85) 45%, 
+                rgba(0, 90, 245, 0.18) 50%, 
+                rgba(255, 255, 255, 0.85) 55%, 
+                transparent 100%) !important;
+            transform: skewX(-25deg) !important;
+            animation: activeTabShimmer 3.5s infinite ease-in-out !important;
+            pointer-events: none !important;
+            z-index: 1 !important;
+        }
+
+        @keyframes activeTabShimmer {
+            0% { left: -150%; }
+            35% { left: 150%; }
+            100% { left: 150%; }
+        }
+
+        /* Pulsing Glow Indicator Bar under Active Tab */
+        .patient-list-tab.tab-active .tab-active-indicator {
+            display: block !important;
+            position: absolute !important;
+            bottom: -2px !important;
+            left: 0 !important;
+            right: 0 !important;
+            height: 3px !important;
+            background: linear-gradient(90deg, #005af5 0%, #3b82f6 50%, #6366f1 100%) !important;
+            box-shadow: 0 -2px 10px rgba(0, 90, 245, 0.8) !important;
+            border-radius: 3px 3px 0 0 !important;
+            animation: indicatorGlowPulse 2.2s ease-in-out infinite alternate !important;
+        }
+
+        @keyframes indicatorGlowPulse {
+            0% { filter: brightness(1) drop-shadow(0 0 2px rgba(0, 90, 245, 0.5)); }
+            100% { filter: brightness(1.3) drop-shadow(0 0 6px rgba(59, 130, 246, 0.9)); }
+        }
+
+        .patient-list-tab.tab-active .tab-badge {
+            background: rgba(0, 90, 245, 0.12) !important;
+            color: #005af5 !important;
+            border: 1px solid rgba(0, 90, 245, 0.25) !important;
+            box-shadow: inset 0 1px 2px rgba(0, 90, 245, 0.15) !important;
+        }
+
+        /* INACTIVE TAB: Interactive radial hover background animation */
+        .patient-list-tab.tab-inactive {
+            background: rgba(241, 245, 249, 0.85) !important;
+            color: #64748b !important;
+            border-top: 2px solid #e2e8f0 !important;
+            border-left: 1px solid #e2e8f0 !important;
+            border-right: 1px solid #e2e8f0 !important;
+            border-bottom: 2px solid #cbd5e1 !important;
+            z-index: 1 !important;
+            opacity: 0.9 !important;
+        }
+
+        /* Liquid radial light spotlight on inactive tab background */
+        .patient-list-tab.tab-inactive::before {
+            content: '' !important;
+            position: absolute !important;
+            top: 0 !important;
+            left: 0 !important;
+            right: 0 !important;
+            bottom: 0 !important;
+            background: radial-gradient(circle at center, rgba(0, 90, 245, 0.15), transparent 75%) !important;
+            opacity: 0 !important;
+            transition: opacity 0.3s ease !important;
+            pointer-events: none !important;
+        }
+
+        .patient-list-tab.tab-inactive:hover::before {
+            opacity: 1 !important;
+        }
+
+        .patient-list-tab.tab-inactive:hover {
+            background: #ffffff !important;
+            color: #005af5 !important;
+            border-top-color: #93c5fd !important;
+            border-left-color: #cbd5e1 !important;
+            border-right-color: #cbd5e1 !important;
+            opacity: 1 !important;
+            transform: translateY(-3px) scale(1.02) !important;
+            box-shadow: 0 -4px 14px rgba(0, 90, 245, 0.12) !important;
+        }
+
+        .patient-list-tab.tab-inactive .tab-badge {
+            background: #ef4444 !important;
+            color: #ffffff !important;
+            box-shadow: 0 2px 6px rgba(239, 68, 68, 0.35) !important;
+            animation: badgePulseGlow 2.5s infinite !important;
+        }
+
+        @keyframes badgePulseGlow {
+            0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.6); }
+            70% { box-shadow: 0 0 0 6px rgba(239, 68, 68, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+        }
+
+        .patient-list-panel {
+            animation: tabContentFadeIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards !important;
+        }
+
+        @keyframes tabContentFadeIn {
+            0% {
+                opacity: 0;
+                transform: translateY(10px) scale(0.995);
+            }
+            100% {
+                opacity: 1;
+                transform: translateY(0) scale(1);
+            }
+        }
+
+        /* Top Role Tabs Segmented Control Background Animation */
+        .role-tab-bar-wrap {
+            position: relative;
+            background: linear-gradient(135deg, rgba(241, 245, 249, 0.95) 0%, rgba(226, 232, 240, 0.95) 100%);
+            border: 1px solid rgba(203, 213, 225, 0.8);
+            backdrop-filter: blur(12px);
+            box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.03), 0 4px 12px rgba(0, 0, 0, 0.04);
+            overflow: hidden;
+        }
+
+        .role-tab-bar-wrap::before {
+            content: '';
+            position: absolute;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+            background: radial-gradient(circle at 30% 50%, rgba(0, 90, 245, 0.08), transparent 50%),
+                        radial-gradient(circle at 70% 50%, rgba(139, 92, 246, 0.08), transparent 50%);
+            animation: tabAuroraShift 8s ease-in-out infinite alternate;
+            pointer-events: none;
         }
     </style>
 </head>
@@ -1772,7 +2018,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
         $role_tab_inactive_class = 'text-slate-500 hover:text-slate-800';
         ?>
             <div class="px-6 pt-4 pb-0">
-                <div class="inline-flex items-center gap-1 p-1 rounded-2xl bg-slate-100/80 border border-slate-200/70">
+                <div class="role-tab-bar-wrap inline-flex items-center gap-1 p-1 rounded-2xl">
                     <button type="button" id="tabSpecialist"
                         class="role-tab relative inline-flex items-center gap-2 px-5 py-2 rounded-xl text-sm font-semibold transition <?php echo $initial_workspace_role === 'specialist' ? $role_tab_active_class : $role_tab_inactive_class; ?>"
                         data-role="specialist">
@@ -1862,30 +2108,50 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                                 📅</div>
                         </button>
                     </div>
-                    <div class="flex flex-wrap gap-1 mb-4 border-b border-white/50">
+                    <div class="specialist-tab-bar flex flex-wrap items-end gap-2 border-b-2 border-slate-200/80 mb-6 relative pt-2">
                         <button type="button" id="patientTabAllotted"
-                            class="patient-list-tab flex-1 sm:flex-none px-4 py-2.5 rounded-xl font-bold transition flex items-center justify-center gap-2 bg-[#005af5]/10 border border-[#005af5]/20 text-[#005af5] shadow-sm"
-                            data-list="allotted">My Clients <span id="badge-subtab-allotted"
-                                class="glass-badge<?php echo $specialist_role_badge_count > 0 ? '' : ' hidden'; ?>">🔴
-                                <?php echo min($specialist_role_badge_count, 99); ?></span></button>
+                            class="patient-list-tab tab-active flex-1 sm:flex-none px-6 py-3 rounded-t-2xl font-black text-sm flex items-center justify-center gap-2.5 transition-all duration-300 relative z-10"
+                            data-list="allotted">
+                            <span class="text-base">👥</span>
+                            <span>My Clients</span>
+                            <span id="badge-subtab-allotted"
+                                class="tab-badge text-xs font-black px-2.5 py-0.5 rounded-full transition-all<?php echo $specialist_role_badge_count > 0 ? '' : ' hidden'; ?>">🔴
+                                <?php echo min($specialist_role_badge_count, 99); ?></span>
+                            <div class="tab-active-indicator"></div>
+                        </button>
                         <button type="button" id="patientTabReports"
-                            class="patient-list-tab flex-1 sm:flex-none px-4 py-2.5 rounded-xl font-bold transition flex items-center justify-center gap-2 text-slate-500 hover:text-[#005af5] hover:bg-white"
-                            data-list="reports">My Reports <span id="badge-subtab-reports"
-                                class="glass-badge<?php echo !empty($my_reports_list) ? '' : ' hidden'; ?>">🔴
-                                <?php echo min(count($my_reports_list), 99); ?></span></button>
+                            class="patient-list-tab tab-inactive flex-1 sm:flex-none px-6 py-3 rounded-t-2xl font-bold text-sm flex items-center justify-center gap-2.5 transition-all duration-300 relative z-10"
+                            data-list="reports">
+                            <span class="text-base">📊</span>
+                            <span>My Reports</span>
+                            <span id="badge-subtab-reports"
+                                class="tab-badge text-xs font-black px-2.5 py-0.5 rounded-full transition-all<?php echo !empty($my_reports_list) ? '' : ' hidden'; ?>">🔴
+                                <?php echo min(count($my_reports_list), 99); ?></span>
+                            <div class="tab-active-indicator hidden"></div>
+                        </button>
                         <?php if ($can_people_dept): ?>
                             <button type="button" id="patientTabDept"
-                                class="patient-list-tab flex-1 sm:flex-none px-4 py-2.5 rounded-xl font-bold transition flex items-center justify-center gap-2 text-slate-500 hover:text-[#005af5] hover:bg-white"
-                                data-list="dept">Dept Queue <span id="badge-subtab-dept"
-                                    class="glass-badge<?php echo $dept_allocated_count > 0 ? '' : ' hidden'; ?>">🔴
-                                    <?php echo min($dept_allocated_count, 99); ?></span></button>
+                                class="patient-list-tab tab-inactive flex-1 sm:flex-none px-6 py-3 rounded-t-2xl font-bold text-sm flex items-center justify-center gap-2.5 transition-all duration-300 relative z-10"
+                                data-list="dept">
+                                <span class="text-base">🏥</span>
+                                <span>Dept Queue</span>
+                                <span id="badge-subtab-dept"
+                                    class="tab-badge text-xs font-black px-2.5 py-0.5 rounded-full transition-all<?php echo $dept_allocated_count > 0 ? '' : ' hidden'; ?>">🔴
+                                    <?php echo min($dept_allocated_count, 99); ?></span>
+                                <div class="tab-active-indicator hidden"></div>
+                            </button>
                         <?php endif; ?>
                         <?php if ($can_appt_requests): ?>
                             <button type="button" id="patientTabApptRequests"
-                                class="patient-list-tab flex-1 sm:flex-none px-4 py-2.5 rounded-xl font-bold transition flex items-center justify-center gap-2 text-slate-500 hover:text-[#005af5] hover:bg-white"
-                                data-list="appt_requests">Appointments <span id="badge-subtab-appt"
-                                    class="glass-badge<?php echo $appointment_requests_count > 0 ? '' : ' hidden'; ?>">🔴
-                                    <?php echo min($appointment_requests_count, 99); ?></span></button>
+                                class="patient-list-tab tab-inactive flex-1 sm:flex-none px-6 py-3 rounded-t-2xl font-bold text-sm flex items-center justify-center gap-2.5 transition-all duration-300 relative z-10"
+                                data-list="appt_requests">
+                                <span class="text-base">📅</span>
+                                <span>Appointments</span>
+                                <span id="badge-subtab-appt"
+                                    class="tab-badge text-xs font-black px-2.5 py-0.5 rounded-full transition-all<?php echo $appointment_requests_count > 0 ? '' : ' hidden'; ?>">🔴
+                                    <?php echo min($appointment_requests_count, 99); ?></span>
+                                <div class="tab-active-indicator hidden"></div>
+                            </button>
                         <?php endif; ?>
                     </div>
                     <div id="patientListAllotted" class="patient-list-panel">
@@ -2731,22 +2997,26 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
             var patientListDept = document.getElementById('patientListDept');
             var patientListApptRequests = document.getElementById('patientListApptRequests');
 
-            var activePatientTabClasses = ['bg-[#005af5]/10', 'border', 'border-[#005af5]/20', 'text-[#005af5]', 'shadow-sm'];
-            var inactivePatientTabClasses = ['text-slate-500', 'hover:text-[#005af5]', 'hover:bg-white'];
+            var activePatientTabClasses = ['tab-active'];
+            var inactivePatientTabClasses = ['tab-inactive'];
 
             function switchPatientTab(activeTab, activePanel) {
                 [patientTabAllotted, patientTabReports, patientTabDept, patientTabApptRequests].forEach(function (tab) {
                     if (!tab) return;
-                    activePatientTabClasses.forEach(function (c) { tab.classList.remove(c); });
-                    inactivePatientTabClasses.forEach(function (c) { tab.classList.add(c); });
+                    tab.classList.remove('tab-active');
+                    tab.classList.add('tab-inactive');
+                    var ind = tab.querySelector('.tab-active-indicator');
+                    if (ind) ind.classList.add('hidden');
                 });
                 [patientListAllotted, patientListReports, patientListDept, patientListApptRequests].forEach(function (panel) {
                     if (panel) panel.classList.add('hidden');
                 });
 
                 if (activeTab) {
-                    inactivePatientTabClasses.forEach(function (c) { activeTab.classList.remove(c); });
-                    activePatientTabClasses.forEach(function (c) { activeTab.classList.add(c); });
+                    activeTab.classList.remove('tab-inactive');
+                    activeTab.classList.add('tab-active');
+                    var activeInd = activeTab.querySelector('.tab-active-indicator');
+                    if (activeInd) activeInd.classList.remove('hidden');
                 }
                 if (activePanel) {
                     activePanel.classList.remove('hidden');
@@ -4097,8 +4367,8 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
 
             var roleActiveClasses = ['bg-white', 'text-slate-900', 'shadow-sm'];
             var roleInactiveClasses = ['text-slate-500', 'hover:text-slate-800'];
-            var patientActiveClasses = ['bg-[#005af5]/10', 'border', 'border-[#005af5]/20', 'text-[#005af5]', 'shadow-sm'];
-            var patientInactiveClasses = ['text-slate-500', 'hover:text-[#005af5]', 'hover:bg-white'];
+            var patientActiveClasses = ['tab-active'];
+            var patientInactiveClasses = ['tab-inactive'];
 
             function setClasses(el, onClasses, offClasses, active) {
                 if (!el) return;
@@ -4143,7 +4413,17 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                     if (p) p.classList.add('hidden');
                 });
                 [patientTabAllotted, patientTabDept, patientTabAppt].forEach(function (t) {
-                    setClasses(t, patientActiveClasses, patientInactiveClasses, t === tab);
+                    if (!t) return;
+                    var ind = t.querySelector('.tab-active-indicator');
+                    if (t === tab) {
+                        t.classList.remove('tab-inactive');
+                        t.classList.add('tab-active');
+                        if (ind) ind.classList.remove('hidden');
+                    } else {
+                        t.classList.remove('tab-active');
+                        t.classList.add('tab-inactive');
+                        if (ind) ind.classList.add('hidden');
+                    }
                 });
                 if (panel) panel.classList.remove('hidden');
             }
