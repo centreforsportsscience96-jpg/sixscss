@@ -19,12 +19,19 @@ if ($conn->connect_error) {
 
 $conn->set_charset('utf8mb4');
 
+$new_level_options = ["International", "National", "State", "District", "Institutional (School / College / Club)"];
+$new_level_opts_json = json_encode($new_level_options, JSON_UNESCAPED_UNICODE);
+$conn->query("UPDATE public_registration_fields SET field_options = '" . $conn->real_escape_string($new_level_opts_json) . "', field_label = 'Level of Play' WHERE field_key = 'level'");
+
 $res = $conn->query("SELECT field_key, field_label, field_type, field_options FROM public_registration_fields");
 $fields = [];
 
 if ($res && $res->num_rows > 0) {
     while ($row = $res->fetch_assoc()) {
         $opts_decoded = json_decode($row['field_options'] ?? '[]');
+        if ($row['field_key'] === 'level') {
+            $opts_decoded = $new_level_options;
+        }
         $fields[$row['field_key']] = [
             'label' => $row['field_label'],
             'type' => $row['field_type'],
