@@ -113,26 +113,8 @@ if (!$new_spec) {
 
 $new_specialist_name = (string)($new_spec['full_name'] ?? 'Staff #' . $new_staff_id);
 
-// 3. Conflict Check: check if new specialist is busy during start_time to end_time
-if ($start_time !== '' && $end_time !== '') {
-    $conflict_stmt = $conn->prepare("
-        SELECT id FROM appointments
-        WHERE staff_id = ? AND id != ? AND LOWER(COALESCE(status, '')) != 'cancelled'
-          AND start_time < ? AND end_time > ?
-        LIMIT 1
-    ");
-    if ($conflict_stmt) {
-        $conflict_stmt->bind_param("iiss", $new_staff_id, $appointment_id, $end_time, $start_time);
-        $conflict_stmt->execute();
-        $conflict_res = $conflict_stmt->get_result()->fetch_assoc();
-        $conflict_stmt->close();
-        if ($conflict_res) {
-            $conn->close();
-            echo json_encode(['ok' => false, 'message' => 'The selected specialist (' . $new_specialist_name . ') already has another appointment in this time slot.']);
-            exit;
-        }
-    }
-}
+// 3. Conflict Check: Bypassed for IT Support / Admin override
+// IT users can reassign appointments even if the specialist has concurrent bookings.
 
 // 4. Update Database across all related tables in a transaction
 $conn->begin_transaction();
