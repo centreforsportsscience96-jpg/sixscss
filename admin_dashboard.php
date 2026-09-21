@@ -239,37 +239,6 @@ $visitor_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE category
 
 
 
-// Check and run DB migration in case the user has not run it yet (e.g. first load)
-
-try {
-
-    $cols_to_add = [
-
-        'custom_package_name' => "ALTER TABLE user_packages ADD COLUMN custom_package_name VARCHAR(255) NULL AFTER total_sessions",
-
-        'custom_total_months' => "ALTER TABLE user_packages ADD COLUMN custom_total_months INT NOT NULL DEFAULT 1 AFTER custom_package_name",
-
-        'package_start_date' => "ALTER TABLE user_packages ADD COLUMN package_start_date DATE NULL AFTER custom_total_months",
-
-        'package_end_date' => "ALTER TABLE user_packages ADD COLUMN package_end_date DATE NULL AFTER package_start_date",
-
-        'package_amount' => "ALTER TABLE user_packages ADD COLUMN package_amount DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER package_end_date"
-
-    ];
-
-    foreach ($cols_to_add as $col => $sql) {
-
-        $chk = $conn->query("SHOW COLUMNS FROM user_packages LIKE '" . $col . "'");
-
-        if (!$chk || $chk->num_rows === 0) {
-
-            $conn->query($sql);
-
-        }
-
-    }
-
-} catch (Throwable $e) {}
 
 
 

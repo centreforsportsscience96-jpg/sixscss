@@ -7,7 +7,16 @@
 $display_user_name = '';
 $display_user_photo = '';
 
-if (isset($_SESSION['user_id']) && (int)$_SESSION['user_id'] > 0) {
+// Pre-populate if already resolved in current page context or session
+if (!empty($current_user_name) && strpos($current_user_name, '@') === false && strtolower($current_user_name) !== 'specialist') {
+    $display_user_name = $current_user_name;
+} elseif (!empty($my_specialist_name) && strpos($my_specialist_name, '@') === false && strtolower($my_specialist_name) !== 'specialist') {
+    $display_user_name = $my_specialist_name;
+} elseif (!empty($_SESSION['full_name']) && strpos($_SESSION['full_name'], '@') === false && strtolower($_SESSION['full_name']) !== 'specialist') {
+    $display_user_name = $_SESSION['full_name'];
+}
+
+if (empty($display_user_name) && isset($_SESSION['user_id']) && (int)$_SESSION['user_id'] > 0) {
     $uid = (int)$_SESSION['user_id'];
     $db_conn = (isset($conn) && $conn instanceof mysqli) ? $conn : null;
     $created_tmp = false;
@@ -36,17 +45,45 @@ if (isset($_SESSION['user_id']) && (int)$_SESSION['user_id'] > 0) {
     
     if ($db_conn) {
         try {
-            // 1. Check user_profiles table for full_name
-            $up_q = $db_conn->query("SELECT full_name, photo_path FROM user_profiles WHERE user_id = $uid LIMIT 1");
-            if ($up_q && ($up_row = $up_q->fetch_assoc())) {
-                $fn = trim((string)($up_row['full_name'] ?? ''));
-                if ($fn !== '' && strpos($fn, '@') === false && strtolower($fn) !== 'specialist') {
-                    $display_user_name = $fn;
+            // 1. Check staff table for full_name
+            $s_q = $db_conn->query("SELECT full_name FROM staff WHERE user_id = $uid LIMIT 1");
+            if (!$s_q) {
+                $s_q = $db_conn->query("SELECT name FROM staff WHERE user_id = $uid LIMIT 1");
+            }
+            if ($s_q && ($s_row = $s_q->fetch_assoc())) {
+                $sn = trim((string)($s_row['full_name'] ?? ($s_row['name'] ?? '')));
+                if ($sn !== '' && strpos($sn, '@') === false && strtolower($sn) !== 'specialist') {
+                    $display_user_name = $sn;
                 }
-                $display_user_photo = trim((string)($up_row['photo_path'] ?? ''));
             }
 
-            // 2. Check users table for full_name or username
+            // 1b. Check staff table by staff_id if available
+            if ($display_user_name === '' && !empty($my_staff_id)) {
+                $sid = (int)$my_staff_id;
+                $s_q2 = $db_conn->query("SELECT full_name FROM staff WHERE staff_id = $sid LIMIT 1");
+                if ($s_q2 && ($s_row2 = $s_q2->fetch_assoc())) {
+                    $sn2 = trim((string)($s_row2['full_name'] ?? ''));
+                    if ($sn2 !== '' && strpos($sn2, '@') === false && strtolower($sn2) !== 'specialist') {
+                        $display_user_name = $sn2;
+                    }
+                }
+            }
+
+            // 2. Check user_profiles table for full_name
+            if ($display_user_name === '') {
+                $up_q = $db_conn->query("SELECT full_name, photo_path FROM user_profiles WHERE user_id = $uid LIMIT 1");
+                if ($up_q && ($up_row = $up_q->fetch_assoc())) {
+                    $fn = trim((string)($up_row['full_name'] ?? ''));
+                    if ($fn !== '' && strpos($fn, '@') === false && strtolower($fn) !== 'specialist') {
+                        $display_user_name = $fn;
+                    }
+                    if ($display_user_photo === '') {
+                        $display_user_photo = trim((string)($up_row['photo_path'] ?? ''));
+                    }
+                }
+            }
+
+            // 3. Check users table for full_name or username
             if ($display_user_name === '') {
                 $u_q = $db_conn->query("SELECT full_name, username, photo FROM users WHERE id = $uid LIMIT 1");
                 if ($u_q && ($u_row = $u_q->fetch_assoc())) {
@@ -62,17 +99,6 @@ if (isset($_SESSION['user_id']) && (int)$_SESSION['user_id'] > 0) {
                     }
                 }
             }
-
-            // 3. Check staff table for name
-            if ($display_user_name === '') {
-                $s_q = $db_conn->query("SELECT name FROM staff WHERE user_id = $uid LIMIT 1");
-                if ($s_q && ($s_row = $s_q->fetch_assoc())) {
-                    $sn = trim((string)($s_row['name'] ?? ''));
-                    if ($sn !== '' && strpos($sn, '@') === false && strtolower($sn) !== 'specialist') {
-                        $display_user_name = $sn;
-                    }
-                }
-            }
         } catch (Throwable $e) {}
         
         if ($created_tmp && $db_conn) {
@@ -85,15 +111,26 @@ if (isset($_SESSION['user_id']) && (int)$_SESSION['user_id'] > 0) {
 if ($display_user_name === '' || strtolower($display_user_name) === 'specialist' || strpos($display_user_name, '@') !== false) {
     if (!empty($_SESSION['full_name']) && strpos($_SESSION['full_name'], '@') === false && strtolower($_SESSION['full_name']) !== 'specialist') {
         $display_user_name = $_SESSION['full_name'];
+    } elseif (!empty($my_specialist_name) && strpos($my_specialist_name, '@') === false && strtolower($my_specialist_name) !== 'specialist') {
+        $display_user_name = $my_specialist_name;
+    } elseif (!empty($current_user_name) && strpos($current_user_name, '@') === false && strtolower($current_user_name) !== 'specialist') {
+        $display_user_name = $current_user_name;
     } elseif (!empty($_SESSION['user_name']) && strpos($_SESSION['user_name'], '@') === false && strtolower($_SESSION['user_name']) !== 'specialist') {
         $display_user_name = $_SESSION['user_name'];
     } elseif (!empty($_SESSION['login_username']) && strpos($_SESSION['login_username'], '@') === false && strtolower($_SESSION['login_username']) !== 'specialist') {
         $display_user_name = $_SESSION['login_username'];
-    } elseif (!empty($current_user_name) && strpos($current_user_name, '@') === false && strtolower($current_user_name) !== 'specialist') {
-        $display_user_name = $current_user_name;
+    } elseif (!empty($_SESSION['login_username'])) {
+        $raw_un = $_SESSION['login_username'];
+        $parts = explode('@', $raw_un);
+        $display_user_name = ucwords(str_replace(['.', '_', '-'], ' ', $parts[0]));
     } else {
-        $display_user_name = 'John Benedict . M';
+        $display_user_name = !empty($_SESSION['role']) ? $_SESSION['role'] : 'Specialist';
     }
+}
+
+// Cache valid name to session for performance
+if (!empty($display_user_name) && empty($_SESSION['full_name']) && strpos($display_user_name, '@') === false && strtolower($display_user_name) !== 'specialist') {
+    $_SESSION['full_name'] = $display_user_name;
 }
 
 if ($display_user_photo === '' && !empty($current_user_photo)) {

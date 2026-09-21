@@ -370,6 +370,38 @@ if ($user && password_verify($password, $user['password_hash'])) {
     $_SESSION['is_admin'] = true;
     $_SESSION['user_id'] = $user['id'];
     $_SESSION['login_username'] = $login_username;
+
+    // Resolve full_name for consistent display across all pages
+    $uid = (int) $user['id'];
+    $login_full_name = '';
+    $stf_chk = $conn->query("SELECT full_name FROM staff WHERE user_id = {$uid} LIMIT 1");
+    if ($stf_chk && ($stf_row = $stf_chk->fetch_assoc())) {
+        $fn = trim((string)($stf_row['full_name'] ?? ''));
+        if ($fn !== '' && strpos($fn, '@') === false) {
+            $login_full_name = $fn;
+        }
+    }
+    if ($login_full_name === '') {
+        $up_chk = $conn->query("SELECT full_name FROM user_profiles WHERE user_id = {$uid} LIMIT 1");
+        if ($up_chk && ($up_row = $up_chk->fetch_assoc())) {
+            $fn = trim((string)($up_row['full_name'] ?? ''));
+            if ($fn !== '' && strpos($fn, '@') === false) {
+                $login_full_name = $fn;
+            }
+        }
+    }
+    if ($login_full_name === '') {
+        $u_chk = $conn->query("SELECT full_name FROM users WHERE id = {$uid} LIMIT 1");
+        if ($u_chk && ($u_row = $u_chk->fetch_assoc())) {
+            $fn = trim((string)($u_row['full_name'] ?? ''));
+            if ($fn !== '' && strpos($fn, '@') === false) {
+                $login_full_name = $fn;
+            }
+        }
+    }
+    if ($login_full_name !== '') {
+        $_SESSION['full_name'] = $login_full_name;
+    }
     if ($role === 'Coach') {
         $_SESSION['coach_email'] = $login_lookup;
         $_SESSION['coach_login_type'] = 'coach';
