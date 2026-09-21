@@ -209,11 +209,8 @@ $page_title = 'Appointments';
                                         <td class="p-4 text-right">
                                             <?php if ($can_cancel): ?>
                                                 <div class="inline-flex items-center justify-end gap-2">
-                                                    <button type="button" class="js-change-specialist px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-colors" data-id="<?php echo (int)$ap['id']; ?>">
-                                                        Change Specialist
-                                                    </button>
-                                                    <button type="button" class="js-change-department px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-white text-xs font-bold transition-colors" data-id="<?php echo (int)$ap['id']; ?>">
-                                                        Change Department
+                                                    <button type="button" class="js-change-dept-spec px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-colors" data-id="<?php echo (int)$ap['id']; ?>">
+                                                        Change Dept / Specialist
                                                     </button>
                                                     <button type="button" class="js-cancel-appt px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-bold transition-colors" data-id="<?php echo (int)$ap['id']; ?>">
                                                         Cancel
@@ -311,81 +308,49 @@ $page_title = 'Appointments';
     </main>
 </div>
 
-<!-- Change Specialist Modal -->
-<div id="changeSpecialistModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 z-50 hidden">
+<!-- Change Department & Specialist Modal -->
+<div id="changeDeptSpecModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 z-50 hidden">
     <div class="bg-white rounded-2xl shadow-xl border border-slate-100 max-w-md w-full p-6 transition-all transform scale-100">
         <div class="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
-            <h3 class="text-base font-extrabold text-[#0a192f]">Change Assigned Specialist</h3>
-            <button type="button" id="closeChangeSpecModalBtn" class="text-slate-400 hover:text-slate-600 text-lg font-bold">✕</button>
+            <h3 class="text-base font-extrabold text-[#0a192f]">Change Department & Specialist</h3>
+            <button type="button" id="closeChangeDeptSpecModalBtn" class="text-slate-400 hover:text-slate-600 text-lg font-bold">✕</button>
         </div>
         
         <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 mb-4 space-y-1.5 text-xs text-slate-600">
-            <p><span class="font-bold text-slate-800">Appointment ID:</span> <span id="csModalApptId" class="font-mono"></span></p>
-            <p><span class="font-bold text-slate-800">Client:</span> <span id="csModalClient"></span></p>
-            <p><span class="font-bold text-slate-800">Department:</span> <span id="csModalDept"></span></p>
-            <p><span class="font-bold text-slate-800">Date & Time:</span> <span id="csModalStart"></span></p>
-            <p><span class="font-bold text-slate-800">Current Specialist:</span> <span id="csModalCurrentSpec" class="font-bold text-blue-600"></span></p>
+            <p><span class="font-bold text-slate-800">Appointment ID:</span> <span id="cdsModalApptId" class="font-mono"></span></p>
+            <p><span class="font-bold text-slate-800">Client:</span> <span id="cdsModalClient"></span></p>
+            <p><span class="font-bold text-slate-800">Date & Time:</span> <span id="cdsModalStart"></span></p>
+            <p><span class="font-bold text-slate-800">Current Department:</span> <span id="cdsModalCurrentDept" class="font-bold text-amber-600"></span></p>
+            <p><span class="font-bold text-slate-800">Current Specialist:</span> <span id="cdsModalCurrentSpec" class="font-bold text-blue-600"></span></p>
         </div>
 
-        <form id="changeSpecialistForm">
-            <input type="hidden" id="csModalApptIdInput" name="appointment_id" value="">
-            <div class="mb-5">
-                <label class="block text-xs font-bold text-slate-600 uppercase mb-1.5">Select New Specialist</label>
-                <select id="csModalSelect" name="new_staff_id" class="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-blue-500 bg-white">
-                    <option value="">Loading specialists…</option>
-                </select>
-            </div>
-
-            <div id="csModalMsg" class="hidden mb-4 rounded-xl px-4 py-2.5 text-xs font-medium"></div>
-
-            <div class="flex items-center justify-end gap-3 pt-2">
-                <button type="button" id="cancelChangeSpecModalBtn" class="px-4 py-2 rounded-lg border border-slate-200 text-slate-600 text-xs font-bold hover:bg-slate-50 transition-colors">
-                    Cancel
-                </button>
-                <button type="submit" id="saveChangeSpecBtn" class="px-5 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-colors">
-                    Save Changes
-                </button>
-            </div>
-        </form>
-    </div>
-</div>
-
-<!-- Change Department Modal -->
-<div id="changeDeptModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 z-50 hidden">
-    <div class="bg-white rounded-2xl shadow-xl border border-slate-100 max-w-md w-full p-6 transition-all transform scale-100">
-        <div class="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
-            <h3 class="text-base font-extrabold text-[#0a192f]">Change Department</h3>
-            <button type="button" id="closeChangeDeptModalBtn" class="text-slate-400 hover:text-slate-600 text-lg font-bold">✕</button>
-        </div>
-
-        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 mb-4 space-y-1.5 text-xs text-slate-600">
-            <p><span class="font-bold text-slate-800">Appointment ID:</span> <span id="cdModalApptId" class="font-mono"></span></p>
-            <p><span class="font-bold text-slate-800">Client:</span> <span id="cdModalClient"></span></p>
-            <p><span class="font-bold text-slate-800">Specialist:</span> <span id="cdModalSpec"></span></p>
-            <p><span class="font-bold text-slate-800">Date & Time:</span> <span id="cdModalStart"></span></p>
-            <p><span class="font-bold text-slate-800">Current Department:</span> <span id="cdModalCurrentDept" class="font-bold text-amber-600"></span></p>
-        </div>
-
-        <form id="changeDeptForm">
-            <input type="hidden" id="cdModalApptIdInput" name="appointment_id" value="">
-            <div class="mb-5">
-                <label class="block text-xs font-bold text-slate-600 uppercase mb-1.5">Select Correct Department</label>
-                <select id="cdModalSelect" name="new_department_id" class="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-blue-500 bg-white">
+        <form id="changeDeptSpecForm">
+            <input type="hidden" id="cdsModalApptIdInput" name="appointment_id" value="">
+            
+            <div class="mb-4">
+                <label class="block text-xs font-bold text-slate-600 uppercase mb-1.5">Select Department</label>
+                <select id="cdsModalDeptSelect" name="new_department_id" class="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-blue-500 bg-white">
                     <option value="">Select department…</option>
                     <?php foreach ($booking_departments as $d): ?>
                         <option value="<?php echo (int)$d['id']; ?>"><?php echo htmlspecialchars($d['name']); ?></option>
                     <?php endforeach; ?>
                 </select>
-                <p class="text-[10px] text-slate-400 font-semibold mt-1.5">The assigned specialist must already be mapped to the department you pick.</p>
             </div>
 
-            <div id="cdModalMsg" class="hidden mb-4 rounded-xl px-4 py-2.5 text-xs font-medium"></div>
+            <div class="mb-5">
+                <label class="block text-xs font-bold text-slate-600 uppercase mb-1.5">Select Specialist</label>
+                <select id="cdsModalSpecSelect" name="new_staff_id" class="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-blue-500 bg-white">
+                    <option value="">Select a department first…</option>
+                </select>
+            </div>
+
+            <div id="cdsModalMsg" class="hidden mb-4 rounded-xl px-4 py-2.5 text-xs font-medium"></div>
 
             <div class="flex items-center justify-end gap-3 pt-2">
-                <button type="button" id="cancelChangeDeptModalBtn" class="px-4 py-2 rounded-lg border border-slate-200 text-slate-600 text-xs font-bold hover:bg-slate-50 transition-colors">
+                <button type="button" id="cancelChangeDeptSpecModalBtn" class="px-4 py-2 rounded-lg border border-slate-200 text-slate-600 text-xs font-bold hover:bg-slate-50 transition-colors">
                     Cancel
                 </button>
-                <button type="submit" id="saveChangeDeptBtn" class="px-5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-white text-xs font-bold transition-colors">
+                <button type="submit" id="saveChangeDeptSpecBtn" class="px-5 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-colors">
                     Save Changes
                 </button>
             </div>
@@ -748,170 +713,66 @@ $page_title = 'Appointments';
             });
     });
 
-    // ---------- Change Specialist logic ----------
-    function showCSMsg(text, ok) {
-        var csModalMsg = document.getElementById('csModalMsg');
-        if (!csModalMsg) return;
-        csModalMsg.textContent = text;
-        csModalMsg.className = 'mb-4 rounded-xl px-4 py-2.5 text-xs font-medium ' + (ok ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-red-50 text-red-800 border border-red-200');
-        csModalMsg.classList.remove('hidden');
+    // ---------- Change Department & Specialist logic ----------
+    function showCDSMsg(text, ok) {
+        var cdsModalMsg = document.getElementById('cdsModalMsg');
+        if (!cdsModalMsg) return;
+        cdsModalMsg.textContent = text;
+        cdsModalMsg.className = 'mb-4 rounded-xl px-4 py-2.5 text-xs font-medium ' + (ok ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-red-50 text-red-800 border border-red-200');
+        cdsModalMsg.classList.remove('hidden');
     }
 
-    function closeCSModal() {
-        var csModal = document.getElementById('changeSpecialistModal');
-        var csModalMsg = document.getElementById('csModalMsg');
-        var csForm = document.getElementById('changeSpecialistForm');
-        if (csModal) csModal.classList.add('hidden');
-        if (csModalMsg) csModalMsg.classList.add('hidden');
-        if (csForm) csForm.reset();
+    function closeCDSModal() {
+        var cdsModal = document.getElementById('changeDeptSpecModal');
+        var cdsModalMsg = document.getElementById('cdsModalMsg');
+        var cdsForm = document.getElementById('changeDeptSpecForm');
+        if (cdsModal) cdsModal.classList.add('hidden');
+        if (cdsModalMsg) cdsModalMsg.classList.add('hidden');
+        if (cdsForm) cdsForm.reset();
     }
 
-    document.addEventListener('click', function (e) {
-        if (e.target.closest('#closeChangeSpecModalBtn') || e.target.closest('#cancelChangeSpecModalBtn')) {
-            closeCSModal();
+    function loadSpecialistsForDept(deptId, apptId, targetStaffId) {
+        var specSelect = document.getElementById('cdsModalSpecSelect');
+        var saveBtn = document.getElementById('saveChangeDeptSpecBtn');
+        if (!specSelect) return;
+
+        if (!deptId) {
+            specSelect.innerHTML = '<option value="">Select a department first…</option>';
+            if (saveBtn) saveBtn.disabled = true;
             return;
         }
 
-        var btn = e.target.closest('.js-change-specialist');
-        if (!btn) return;
+        specSelect.innerHTML = '<option value="">Loading specialists…</option>';
+        if (saveBtn) saveBtn.disabled = true;
 
-        var apptId = btn.getAttribute('data-id');
-        var row = btn.closest('tr') || document.querySelector('tr[data-appt-id="' + apptId + '"]');
-        if (!row) return;
-
-        var deptId = row.getAttribute('data-dept-id');
-        var deptName = row.getAttribute('data-dept-name') || '—';
-        var clientName = row.getAttribute('data-client-name') || '—';
-        var currentSpecName = row.getAttribute('data-spec-name') || '—';
-        var currentStaffId = row.getAttribute('data-staff-id');
-        var startFmt = row.getAttribute('data-start-fmt') || '—';
-
-        var csModal = document.getElementById('changeSpecialistModal');
-        var csSelectEl = document.getElementById('csModalSelect');
-        var csModalMsg = document.getElementById('csModalMsg');
-        var csSaveBtn = document.getElementById('saveChangeSpecBtn');
-
-        document.getElementById('csModalApptId').textContent = '#' + apptId;
-        document.getElementById('csModalApptIdInput').value = apptId;
-        document.getElementById('csModalClient').textContent = clientName;
-        document.getElementById('csModalDept').textContent = deptName;
-        document.getElementById('csModalStart').textContent = startFmt;
-        document.getElementById('csModalCurrentSpec').textContent = currentSpecName;
-
-        if (csModalMsg) csModalMsg.classList.add('hidden');
-        if (csSelectEl) csSelectEl.innerHTML = '<option value="">Loading specialists…</option>';
-        if (csSaveBtn) csSaveBtn.disabled = true;
-
-        if (csModal) csModal.classList.remove('hidden');
-
-        fetch('api_it_get_department_specialists.php?department_id=' + encodeURIComponent(deptId) + '&appointment_id=' + encodeURIComponent(apptId))
+        fetch('api_it_get_department_specialists.php?department_id=' + encodeURIComponent(deptId) + '&appointment_id=' + encodeURIComponent(apptId || 0))
             .then(function (r) { return r.json(); })
             .then(function (data) {
-                if (!csSelectEl) return;
-                if (!data.ok) {
-                    csSelectEl.innerHTML = '<option value="">' + escapeHtml(data.message || 'No specialists found') + '</option>';
+                if (!data.ok || !data.specialists || data.specialists.length === 0) {
+                    specSelect.innerHTML = '<option value="">No specialists found for this department</option>';
                     return;
                 }
-                if (!data.specialists || data.specialists.length === 0) {
-                    csSelectEl.innerHTML = '<option value="">No specialists found for this department</option>';
-                    return;
-                }
-                csSelectEl.innerHTML = '<option value="">Select a specialist…</option>' +
+                specSelect.innerHTML = '<option value="">Select a specialist…</option>' +
                     data.specialists.map(function (s) {
-                        var isCurrent = String(s.staff_id) === String(currentStaffId);
-                        return '<option value="' + s.staff_id + '"' + (isCurrent ? ' selected' : '') + '>' +
-                            escapeHtml(s.full_name) + (isCurrent ? ' (Current)' : '') +
+                        var isTarget = targetStaffId && String(s.staff_id) === String(targetStaffId);
+                        return '<option value="' + s.staff_id + '"' + (isTarget ? ' selected' : '') + '>' +
+                            escapeHtml(s.full_name) + (isTarget ? ' (Current)' : '') +
                             '</option>';
                     }).join('');
-                if (csSaveBtn) csSaveBtn.disabled = false;
+                if (saveBtn) saveBtn.disabled = false;
             })
-            .catch(function (err) {
-                if (csSelectEl) csSelectEl.innerHTML = '<option value="">Error loading specialists</option>';
+            .catch(function () {
+                specSelect.innerHTML = '<option value="">Error loading specialists</option>';
             });
-    });
-
-    var csForm = document.getElementById('changeSpecialistForm');
-    if (csForm) {
-        csForm.addEventListener('submit', function (e) {
-            e.preventDefault();
-            var csSelectEl = document.getElementById('csModalSelect');
-            var csSaveBtn = document.getElementById('saveChangeSpecBtn');
-            var apptId = document.getElementById('csModalApptIdInput').value;
-            var newStaffId = csSelectEl ? csSelectEl.value : '';
-            if (!apptId || !newStaffId) {
-                showCSMsg('Please select a specialist.', false);
-                return;
-            }
-
-            if (csSaveBtn) {
-                csSaveBtn.disabled = true;
-                csSaveBtn.textContent = 'Saving…';
-            }
-            var csModalMsg = document.getElementById('csModalMsg');
-            if (csModalMsg) csModalMsg.classList.add('hidden');
-
-            var fd = new FormData();
-            fd.append('appointment_id', apptId);
-            fd.append('new_staff_id', newStaffId);
-
-            fetch('api_it_change_appointment_specialist.php', { method: 'POST', body: fd, credentials: 'same-origin' })
-                .then(function (r) { return r.json(); })
-                .then(function (data) {
-                    if (csSaveBtn) {
-                        csSaveBtn.disabled = false;
-                        csSaveBtn.textContent = 'Save Changes';
-                    }
-                    if (data.ok) {
-                        showMsg(data.message || 'Specialist updated successfully.', true);
-                        var row = document.querySelector('tr[data-appt-id="' + apptId + '"]');
-                        if (row) {
-                            row.setAttribute('data-staff-id', data.new_specialist_id);
-                            row.setAttribute('data-spec-name', data.new_specialist_name);
-                            var specCell = row.querySelector('td:nth-child(3)');
-                            if (specCell) {
-                                specCell.textContent = data.new_specialist_name;
-                            }
-                        }
-                        closeCSModal();
-                    } else {
-                        showCSMsg(data.message || 'Failed to change specialist.', false);
-                    }
-                })
-                .catch(function () {
-                    if (csSaveBtn) {
-                        csSaveBtn.disabled = false;
-                        csSaveBtn.textContent = 'Save Changes';
-                    }
-                    showCSMsg('Network error occurred.', false);
-                });
-        });
-    }
-
-    // ---------- Change Department logic ----------
-    function showCDMsg(text, ok) {
-        var cdModalMsg = document.getElementById('cdModalMsg');
-        if (!cdModalMsg) return;
-        cdModalMsg.textContent = text;
-        cdModalMsg.className = 'mb-4 rounded-xl px-4 py-2.5 text-xs font-medium ' + (ok ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-red-50 text-red-800 border border-red-200');
-        cdModalMsg.classList.remove('hidden');
-    }
-
-    function closeCDModal() {
-        var cdModal = document.getElementById('changeDeptModal');
-        var cdModalMsg = document.getElementById('cdModalMsg');
-        var cdForm = document.getElementById('changeDeptForm');
-        if (cdModal) cdModal.classList.add('hidden');
-        if (cdModalMsg) cdModalMsg.classList.add('hidden');
-        if (cdForm) cdForm.reset();
     }
 
     document.addEventListener('click', function (e) {
-        if (e.target.closest('#closeChangeDeptModalBtn') || e.target.closest('#cancelChangeDeptModalBtn')) {
-            closeCDModal();
+        if (e.target.closest('#closeChangeDeptSpecModalBtn') || e.target.closest('#cancelChangeDeptSpecModalBtn')) {
+            closeCDSModal();
             return;
         }
 
-        var btn = e.target.closest('.js-change-department');
+        var btn = e.target.closest('.js-change-dept-spec');
         if (!btn) return;
 
         var apptId = btn.getAttribute('data-id');
@@ -919,85 +780,108 @@ $page_title = 'Appointments';
         if (!row) return;
 
         var deptId = row.getAttribute('data-dept-id');
+        var staffId = row.getAttribute('data-staff-id');
         var deptName = row.getAttribute('data-dept-name') || '—';
         var clientName = row.getAttribute('data-client-name') || '—';
         var specName = row.getAttribute('data-spec-name') || '—';
         var startFmt = row.getAttribute('data-start-fmt') || '—';
 
-        var cdModal = document.getElementById('changeDeptModal');
-        var cdSelectEl = document.getElementById('cdModalSelect');
-        var cdModalMsg = document.getElementById('cdModalMsg');
+        var cdsModal = document.getElementById('changeDeptSpecModal');
+        var deptSelect = document.getElementById('cdsModalDeptSelect');
+        var cdsModalMsg = document.getElementById('cdsModalMsg');
 
-        document.getElementById('cdModalApptId').textContent = '#' + apptId;
-        document.getElementById('cdModalApptIdInput').value = apptId;
-        document.getElementById('cdModalClient').textContent = clientName;
-        document.getElementById('cdModalSpec').textContent = specName;
-        document.getElementById('cdModalStart').textContent = startFmt;
-        document.getElementById('cdModalCurrentDept').textContent = deptName;
+        document.getElementById('cdsModalApptId').textContent = '#' + apptId;
+        document.getElementById('cdsModalApptIdInput').value = apptId;
+        document.getElementById('cdsModalClient').textContent = clientName;
+        document.getElementById('cdsModalStart').textContent = startFmt;
+        document.getElementById('cdsModalCurrentDept').textContent = deptName;
+        document.getElementById('cdsModalCurrentSpec').textContent = specName;
 
-        if (cdModalMsg) cdModalMsg.classList.add('hidden');
-        if (cdSelectEl) {
-            Array.prototype.forEach.call(cdSelectEl.options, function (opt) {
-                opt.selected = (opt.value !== '' && opt.value === String(deptId));
-            });
+        if (cdsModalMsg) cdsModalMsg.classList.add('hidden');
+
+        if (deptSelect) {
+            deptSelect.value = deptId || '';
         }
 
-        if (cdModal) cdModal.classList.remove('hidden');
+        loadSpecialistsForDept(deptId, apptId, staffId);
+
+        if (cdsModal) cdsModal.classList.remove('hidden');
     });
 
-    var cdForm = document.getElementById('changeDeptForm');
-    if (cdForm) {
-        cdForm.addEventListener('submit', function (e) {
+    var deptSelectEl = document.getElementById('cdsModalDeptSelect');
+    if (deptSelectEl) {
+        deptSelectEl.addEventListener('change', function () {
+            var selectedDeptId = this.value;
+            var apptId = document.getElementById('cdsModalApptIdInput').value;
+            loadSpecialistsForDept(selectedDeptId, apptId, null);
+        });
+    }
+
+    var cdsForm = document.getElementById('changeDeptSpecForm');
+    if (cdsForm) {
+        cdsForm.addEventListener('submit', function (e) {
             e.preventDefault();
-            var cdSelectEl = document.getElementById('cdModalSelect');
-            var cdSaveBtn = document.getElementById('saveChangeDeptBtn');
-            var apptId = document.getElementById('cdModalApptIdInput').value;
-            var newDeptId = cdSelectEl ? cdSelectEl.value : '';
-            if (!apptId || !newDeptId) {
-                showCDMsg('Please select a department.', false);
+            var apptId = document.getElementById('cdsModalApptIdInput').value;
+            var deptSelect = document.getElementById('cdsModalDeptSelect');
+            var specSelect = document.getElementById('cdsModalSpecSelect');
+            var saveBtn = document.getElementById('saveChangeDeptSpecBtn');
+
+            var newDeptId = deptSelect ? deptSelect.value : '';
+            var newStaffId = specSelect ? specSelect.value : '';
+
+            if (!apptId || !newDeptId || !newStaffId) {
+                showCDSMsg('Please select both a department and a specialist.', false);
                 return;
             }
 
-            if (cdSaveBtn) {
-                cdSaveBtn.disabled = true;
-                cdSaveBtn.textContent = 'Saving…';
+            if (saveBtn) {
+                saveBtn.disabled = true;
+                saveBtn.textContent = 'Saving…';
             }
-            var cdModalMsg = document.getElementById('cdModalMsg');
-            if (cdModalMsg) cdModalMsg.classList.add('hidden');
+            var cdsModalMsg = document.getElementById('cdsModalMsg');
+            if (cdsModalMsg) cdsModalMsg.classList.add('hidden');
 
             var fd = new FormData();
             fd.append('appointment_id', apptId);
             fd.append('new_department_id', newDeptId);
+            fd.append('new_staff_id', newStaffId);
 
-            fetch('api_it_change_appointment_department.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+            fetch('api_it_change_appointment_dept_specialist.php', { method: 'POST', body: fd, credentials: 'same-origin' })
                 .then(function (r) { return r.json(); })
                 .then(function (data) {
-                    if (cdSaveBtn) {
-                        cdSaveBtn.disabled = false;
-                        cdSaveBtn.textContent = 'Save Changes';
+                    if (saveBtn) {
+                        saveBtn.disabled = false;
+                        saveBtn.textContent = 'Save Changes';
                     }
                     if (data.ok) {
-                        showMsg(data.message || 'Department updated successfully.', true);
+                        showMsg(data.message || 'Appointment details updated successfully.', true);
                         var row = document.querySelector('tr[data-appt-id="' + apptId + '"]');
                         if (row) {
                             row.setAttribute('data-dept-id', data.new_department_id);
                             row.setAttribute('data-dept-name', data.new_department_name);
+                            row.setAttribute('data-staff-id', data.new_specialist_id);
+                            row.setAttribute('data-spec-name', data.new_specialist_name);
+
+                            var specCell = row.querySelector('td:nth-child(3)');
+                            if (specCell) {
+                                specCell.textContent = data.new_specialist_name;
+                            }
                             var deptCell = row.querySelector('td:nth-child(4)');
                             if (deptCell) {
                                 deptCell.textContent = data.new_department_name;
                             }
                         }
-                        closeCDModal();
+                        closeCDSModal();
                     } else {
-                        showCDMsg(data.message || 'Failed to change department.', false);
+                        showCDSMsg(data.message || 'Failed to update appointment.', false);
                     }
                 })
                 .catch(function () {
-                    if (cdSaveBtn) {
-                        cdSaveBtn.disabled = false;
-                        cdSaveBtn.textContent = 'Save Changes';
+                    if (saveBtn) {
+                        saveBtn.disabled = false;
+                        saveBtn.textContent = 'Save Changes';
                     }
-                    showCDMsg('Network error occurred.', false);
+                    showCDSMsg('Network error occurred.', false);
                 });
         });
     }
