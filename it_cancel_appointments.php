@@ -35,6 +35,26 @@ if ($repair_tbl && $repair_tbl->num_rows > 0) {
             appointment_cancellation_sync_related_records($conn, $repair_row);
         }
     }
+
+    // Bidirectional repair: if an appointment is 'scheduled', but its corresponding appointment_requests is 'cancelled'
+    // AND session_allocations is 'cancelled' (cancelled from scheduler or frontdesk), sync appointments to 'Cancelled'.
+    $conn->query("
+        UPDATE appointments a
+        INNER JOIN appointment_requests ar
+            ON ar.registration_id = a.registration_id
+           AND ar.requested_date = DATE(a.start_time)
+           AND TIME(ar.slot_start_time) = TIME(a.start_time)
+           AND (a.staff_id = 0 OR a.staff_id IS NULL OR ar.assigned_staff_id = a.staff_id)
+           AND LOWER(TRIM(COALESCE(ar.status, ''))) = 'cancelled'
+        LEFT JOIN session_allocations sa
+            ON sa.registration_id = a.registration_id
+           AND sa.scheduled_date = DATE(a.start_time)
+           AND TIME(sa.scheduled_time) = TIME(a.start_time)
+        SET a.status = 'Cancelled', a.updated_at = NOW()
+        WHERE LOWER(TRIM(COALESCE(a.status, ''))) = 'scheduled'
+          AND a.start_time >= DATE_SUB(CURDATE(), INTERVAL 120 DAY)
+          AND (sa.id IS NULL OR LOWER(TRIM(COALESCE(sa.status, ''))) = 'cancelled')
+    ");
 }
 
 $appointments = [];
@@ -54,27 +74,36 @@ if ($tbl && $tbl->num_rows > 0) {
     }
     $sql = "
         SELECT a.id, a.registration_id, a.start_time, a.end_time, a.status,
-               COALESCE(NULLIF(ar.assigned_staff_id, 0), NULLIF(a.staff_id, 0), NULLIF(r.allotted_staff_id, 0), 0) AS staff_id,
-               COALESCE(NULLIF(a.department_id, 0), u.department_id, r.allotted_department_id, 0) AS department_id,
+               COALESCE(NULLIF(a.staff_id, 0), NULLIF(ar.assigned_staff_id, 0), NULLIF(r.allotted_staff_id, 0), 0) AS staff_id,
+               COALESCE(NULLIF(a.department_id, 0), u.department_id, ar.department_id, r.allotted_department_id, 0) AS department_id,
                r.full_name AS client_name, COALESCE(r.category, '') AS client_category,
                COALESCE(
                    NULLIF(TRIM(CASE WHEN INSTR(COALESCE(up.full_name, ''), '@') > 0 THEN '' ELSE COALESCE(up.full_name, '') END), ''),
                    NULLIF(TRIM(CASE WHEN INSTR(COALESCE(s.full_name, ''), '@') > 0 THEN '' ELSE COALESCE(s.full_name, '') END), ''),
                    NULLIF(TRIM(CASE WHEN INSTR(COALESCE(u.full_name, ''), '@') > 0 THEN '' ELSE COALESCE(u.full_name, '') END), ''),
                    NULLIF(TRIM(u.username), ''),
-                   CONCAT('Staff #', COALESCE(NULLIF(ar.assigned_staff_id, 0), NULLIF(a.staff_id, 0), NULLIF(r.allotted_staff_id, 0)))
+                   CONCAT('Staff #', COALESCE(NULLIF(a.staff_id, 0), NULLIF(ar.assigned_staff_id, 0), NULLIF(r.allotted_staff_id, 0)))
                ) AS specialist_name,
                COALESCE(d.name, s.department, '') AS department_name
         FROM appointments a
         LEFT JOIN registrations r ON r.id = a.registration_id
-        LEFT JOIN appointment_requests ar ON ar.registration_id = a.registration_id
-            AND ar.requested_date = DATE(a.start_time)
-            AND LOWER(COALESCE(ar.status, '')) NOT IN ('cancelled', 'rejected')
-        LEFT JOIN staff s ON s.staff_id = COALESCE(NULLIF(ar.assigned_staff_id, 0), NULLIF(a.staff_id, 0), NULLIF(r.allotted_staff_id, 0))
+        LEFT JOIN appointment_requests ar ON ar.id = (
+            SELECT MAX(ar2.id)
+            FROM appointment_requests ar2
+            WHERE ar2.registration_id = a.registration_id
+              AND ar2.requested_date = DATE(a.start_time)
+              AND (
+                  TIME(ar2.slot_start_time) = TIME(a.start_time)
+                  OR (a.staff_id > 0 AND ar2.assigned_staff_id = a.staff_id)
+              )
+              AND LOWER(COALESCE(ar2.status, '')) NOT IN ('cancelled', 'rejected')
+        )
+        LEFT JOIN staff s ON s.staff_id = COALESCE(NULLIF(a.staff_id, 0), NULLIF(ar.assigned_staff_id, 0), NULLIF(r.allotted_staff_id, 0))
         LEFT JOIN users u ON u.id = s.user_id
         LEFT JOIN user_profiles up ON up.user_id = u.id
-        LEFT JOIN departments d ON d.id = COALESCE(NULLIF(a.department_id, 0), u.department_id, r.allotted_department_id)
+        LEFT JOIN departments d ON d.id = COALESCE(NULLIF(a.department_id, 0), u.department_id, ar.department_id, r.allotted_department_id)
         WHERE " . implode(' AND ', $where) . "
+        GROUP BY a.id
         ORDER BY a.start_time DESC
         LIMIT 500
     ";
@@ -437,15 +466,18 @@ $page_title = 'Appointments';
                 .then(function (d) {
                     if (d.ok) {
                         showMsg(d.message || 'Appointment cancelled.', true);
-                        var row = document.querySelector('tr[data-appt-id="' + id + '"]');
-                        if (row) {
+                        var rows = document.querySelectorAll('tr[data-appt-id="' + id + '"]');
+                        rows.forEach(function (row) {
                             var statusCell = row.querySelector('td:nth-child(6) span');
                             if (statusCell) {
                                 statusCell.textContent = 'Cancelled';
                                 statusCell.className = 'text-xs font-bold px-2 py-0.5 rounded border bg-slate-100 text-slate-600 border-slate-200';
                             }
-                            btn.remove();
-                        }
+                            var actCell = row.querySelector('td:nth-child(7)');
+                            if (actCell) {
+                                actCell.innerHTML = '<span class="text-slate-400 text-xs">—</span>';
+                            }
+                        });
                     } else {
                         showMsg(d.message || 'Cancellation failed.', false);
                         btn.disabled = false;

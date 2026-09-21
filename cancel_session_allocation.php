@@ -8,6 +8,7 @@
  */
 require_once __DIR__ . '/includes/session_init.php';
 require_once __DIR__ . '/includes/scheduling_buffer_rules.php';
+require_once __DIR__ . '/includes/appointment_cancellation_sync.php';
 header('Content-Type: application/json; charset=utf-8');
 
 if (!isset($_SESSION['is_logged_in'])) {
@@ -125,8 +126,63 @@ if (strtolower(trim((string)($reg['category'] ?? ''))) === 'intern') {
     exit;
 }
 
-$allotted = (int)($reg['allotted_staff_id'] ?? 0);
-if ($allotted <= 0) {
+$param_staff_id = (int)($_POST['staff_id'] ?? 0);
+$param_date = trim((string)($_POST['scheduled_date'] ?? $_POST['slot_date'] ?? $_POST['date'] ?? ''));
+$param_time = trim((string)($_POST['scheduled_time'] ?? $_POST['slot_time'] ?? $_POST['time'] ?? ''));
+$param_request_id = (int)($_POST['request_id'] ?? 0);
+$param_appointment_id = (int)($_POST['appointment_id'] ?? 0);
+
+$target_staff_id = $param_staff_id;
+$target_date = $param_date;
+$target_time = $param_time;
+
+if ($param_request_id > 0) {
+    $ar_tbl = $conn->query("SHOW TABLES LIKE 'appointment_requests'");
+    if ($ar_tbl && $ar_tbl->num_rows > 0) {
+        $st_ar = $conn->prepare("SELECT assigned_staff_id, requested_date, slot_start_time FROM appointment_requests WHERE id = ? LIMIT 1");
+        if ($st_ar) {
+            $st_ar->bind_param("i", $param_request_id);
+            $st_ar->execute();
+            $ar_r = $st_ar->get_result()->fetch_assoc();
+            $st_ar->close();
+            if ($ar_r) {
+                if ($target_staff_id <= 0) $target_staff_id = (int)($ar_r['assigned_staff_id'] ?? 0);
+                if ($target_date === '') $target_date = trim((string)($ar_r['requested_date'] ?? ''));
+                if ($target_time === '') $target_time = trim((string)($ar_r['slot_start_time'] ?? ''));
+            }
+        }
+    }
+}
+
+if ($param_appointment_id > 0) {
+    $apt_tbl = $conn->query("SHOW TABLES LIKE 'appointments'");
+    if ($apt_tbl && $apt_tbl->num_rows > 0) {
+        $st_apt = $conn->prepare("SELECT staff_id, DATE(start_time) AS d, TIME(start_time) AS t FROM appointments WHERE id = ? LIMIT 1");
+        if ($st_apt) {
+            $st_apt->bind_param("i", $param_appointment_id);
+            $st_apt->execute();
+            $apt_r = $st_apt->get_result()->fetch_assoc();
+            $st_apt->close();
+            if ($apt_r) {
+                if ($target_staff_id <= 0) $target_staff_id = (int)($apt_r['staff_id'] ?? 0);
+                if ($target_date === '') $target_date = trim((string)($apt_r['d'] ?? ''));
+                if ($target_time === '') $target_time = trim((string)($apt_r['t'] ?? ''));
+            }
+        }
+    }
+}
+
+if ($target_staff_id <= 0) {
+    $target_staff_id = (int)($reg['allotted_staff_id'] ?? 0);
+}
+if ($target_date === '') {
+    $target_date = trim((string)($reg['appointment_date'] ?? ''));
+}
+if ($target_time === '') {
+    $target_time = trim((string)($reg['appointment_time'] ?? ''));
+}
+
+if ($target_staff_id <= 0) {
     $conn->close();
     echo json_encode(['ok' => false, 'message' => 'No specialist assignment to cancel']);
     exit;
@@ -174,53 +230,43 @@ if ($is_athlete_canceller) {
 }
 
 if (!$can_cancel_any && !$is_athlete_canceller) {
-    if ($viewer_staff_id === null || $viewer_staff_id !== $allotted) {
+    if ($viewer_staff_id === null || $viewer_staff_id !== $target_staff_id) {
         $conn->close();
         echo json_encode(['ok' => false, 'message' => 'You can only cancel sessions assigned to you']);
         exit;
     }
 }
 
-$ad = trim((string)($reg['appointment_date'] ?? ''));
-$at = trim((string)($reg['appointment_time'] ?? ''));
-if ($ad === '' || $at === '') {
-    $conn->close();
-    echo json_encode(['ok' => false, 'message' => 'No scheduled session to cancel']);
-    exit;
-}
+if ($target_date !== '' && $target_time !== '') {
+    if (strlen($target_time) === 5) {
+        $target_time .= ':00';
+    }
+    $start_sql = $target_date . ' ' . $target_time;
+    $start_ts = strtotime($start_sql);
+    if ($start_ts) {
+        $now_ts = time();
+        $deadline_ts = $start_ts - (CANCELLATION_CUTOFF_MINS_BEFORE_START * 60);
+        if ($now_ts > $deadline_ts && !$can_cancel_any) {
+            $conn->close();
+            echo json_encode([
+                'ok' => false,
+                'message' => 'Cancellation deadline has passed. You must cancel on or before ' . date('g:i A', $deadline_ts) . ' for a session starting at ' . date('g:i A', $start_ts) . ' (' . CANCELLATION_CUTOFF_MINS_BEFORE_START . ' minutes before start).',
+                'rule' => 'CANCELLATION_TIME_WINDOW',
+            ]);
+            exit;
+        }
 
-if (strlen($at) === 5) {
-    $at .= ':00';
-}
-$start_sql = $ad . ' ' . $at;
-$start_ts = strtotime($start_sql);
-if (!$start_ts) {
-    $conn->close();
-    echo json_encode(['ok' => false, 'message' => 'Invalid session date/time']);
-    exit;
-}
-
-$now_ts = time();
-$deadline_ts = $start_ts - (CANCELLATION_CUTOFF_MINS_BEFORE_START * 60);
-if ($now_ts > $deadline_ts) {
-    $conn->close();
-    echo json_encode([
-        'ok' => false,
-        'message' => 'Cancellation deadline has passed. You must cancel on or before ' . date('g:i A', $deadline_ts) . ' for a session starting at ' . date('g:i A', $start_ts) . ' (' . CANCELLATION_CUTOFF_MINS_BEFORE_START . ' minutes before start).',
-        'rule' => 'CANCELLATION_TIME_WINDOW',
-    ]);
-    exit;
-}
-
-$buf = scheduling_validate_allocation_cancellation($conn, $allotted, $registration_id, $start_sql);
-if (!$buf['approved']) {
-    $conn->close();
-    echo json_encode([
-        'ok' => false,
-        'message' => $buf['reason'],
-        'rule' => $buf['rule'],
-    ]);
-    exit;
+        $buf = scheduling_validate_allocation_cancellation($conn, $target_staff_id, $registration_id, $start_sql);
+        if (!$buf['approved']) {
+            $conn->close();
+            echo json_encode([
+                'ok' => false,
+                'message' => $buf['reason'],
+                'rule' => $buf['rule'],
+            ]);
+            exit;
+        }
+    }
 }
 
 if ($require_reason && $cancel_reason === '') {
@@ -229,7 +275,7 @@ if ($require_reason && $cancel_reason === '') {
     exit;
 }
 
-// Persist cancellation reason for the new cancellation UX.
+// Persist cancellation reason for the cancellation UX.
 $cr_col = $conn->query("SHOW COLUMNS FROM session_allocations LIKE 'cancellation_reason'");
 if (!$cr_col || $cr_col->num_rows === 0) {
     $conn->query("ALTER TABLE session_allocations ADD COLUMN cancellation_reason TEXT NULL");
@@ -238,66 +284,21 @@ $cancel_reason_db = ($cancel_reason !== '') ? $cancel_reason : null;
 
 $conn->begin_transaction();
 try {
-    if ($can_cancel_any) {
-        $upd = $conn->prepare("UPDATE registrations SET allotted_staff_id = NULL, appointment_date = NULL, appointment_time = NULL, appointment_status = NULL WHERE id = ? AND allotted_staff_id IS NOT NULL");
-        $upd->bind_param("i", $registration_id);
-    } else {
-        $upd = $conn->prepare("UPDATE registrations SET allotted_staff_id = NULL, appointment_date = NULL, appointment_time = NULL, appointment_status = NULL WHERE id = ? AND allotted_staff_id = ?");
-        $upd->bind_param("ii", $registration_id, $viewer_staff_id);
-    }
-    $upd->execute();
-    $ok = $upd->affected_rows > 0;
-    $upd->close();
-
-    if (!$ok) {
-        $conn->rollback();
-        $conn->close();
-        echo json_encode(['ok' => false, 'message' => 'Could not update registration']);
-        exit;
-    }
-
-    $tbl_sa = $conn->query("SHOW TABLES LIKE 'session_allocations'");
-    if ($tbl_sa && $tbl_sa->num_rows > 0) {
-        $u2 = $conn->prepare("UPDATE session_allocations SET status = 'cancelled', cancellation_reason = ?, updated_at = NOW() WHERE registration_id = ? AND session_type = 'regular' AND staff_id = ?");
-        if ($u2) {
-            $u2->bind_param("sii", $cancel_reason_db, $registration_id, $allotted);
-            $u2->execute();
-            $u2->close();
-        }
-    }
-
-    // Refund session credit to patient_packages
-    $tbl_pp = $conn->query("SHOW TABLES LIKE 'patient_packages'");
-    if ($tbl_pp && $tbl_pp->num_rows > 0) {
-        // Resolve staff's department type
-        $st_dept = $conn->prepare("SELECT department FROM staff WHERE staff_id = ? LIMIT 1");
-        $st_dept->bind_param("i", $allotted);
-        $st_dept->execute();
-        $sd_res = $st_dept->get_result()->fetch_assoc();
-        $st_dept->close();
-
-        $sd_label = strtolower(trim((string)($sd_res['department'] ?? '')));
-        $cType = null;
-        if (strpos($sd_label, 'physio') !== false) $cType = 'physio';
-        elseif (strpos($sd_label, 'strength') !== false || strpos($sd_label, 'conditioning') !== false || strpos($sd_label, 's and c') !== false) $cType = 'snc';
-        elseif (strpos($sd_label, 'psych') !== false) $cType = 'psych';
-
-        if ($cType !== null) {
-            $today = date('Y-m-d');
-            $updPP = $conn->prepare("UPDATE patient_packages SET {$cType}_used = GREATEST(0, (int){$cType}_used - 1), status = 'Active' WHERE registration_id = ? AND status IN ('Active','Completed') AND validity_end_date >= ? ORDER BY id DESC LIMIT 1");
-            if ($updPP) {
-                $updPP->bind_param("is", $registration_id, $today);
-                $updPP->execute();
-                $updPP->close();
-            }
-        }
-    }
-
+    appointment_cancellation_sync_from_session_allocation(
+        $conn,
+        $registration_id,
+        $target_staff_id,
+        $target_date,
+        $target_time,
+        $param_request_id,
+        $param_appointment_id,
+        $cancel_reason_db ?: ''
+    );
     $conn->commit();
 } catch (Throwable $e) {
     $conn->rollback();
     $conn->close();
-    echo json_encode(['ok' => false, 'message' => 'Server error']);
+    echo json_encode(['ok' => false, 'message' => 'Server error: ' . $e->getMessage()]);
     exit;
 }
 

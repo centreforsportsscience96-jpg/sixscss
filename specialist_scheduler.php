@@ -894,7 +894,12 @@ if ($user_id > 0) {
                 if (!pendingAllocation || !pendingAllocation.registrationId) return;
                 allocationModalCancel.disabled = true;
                 var fd = new FormData();
-                fd.append('registration_id', pendingAllocation.registrationId);
+                fd.append('registration_id', String(pendingAllocation.registrationId));
+                if (pendingAllocation.staffId) fd.append('staff_id', String(pendingAllocation.staffId));
+                if (pendingAllocation.requestId) fd.append('request_id', String(pendingAllocation.requestId));
+                if (pendingAllocation.appointmentId) fd.append('appointment_id', String(pendingAllocation.appointmentId));
+                if (pendingAllocation.slotDate) fd.append('scheduled_date', String(pendingAllocation.slotDate));
+                if (pendingAllocation.slotTime) fd.append('scheduled_time', String(pendingAllocation.slotTime));
                 fetch('cancel_session_allocation.php', { method: 'POST', body: fd, credentials: 'same-origin' })
                     .then(function(r) { return r.json(); })
                     .then(function(data) {
@@ -1500,7 +1505,27 @@ if ($user_id > 0) {
                         }
                         var startD = eventStartDate(info.event);
                         var canTime = canCancelByTimeCutoff(startD);
-                        pendingAllocation = { registrationId: ep.registrationId };
+                        var sDate = info.event.start ? new Date(info.event.start) : null;
+                        var dateStr = '';
+                        var timeStr = '';
+                        if (sDate && !isNaN(sDate.getTime())) {
+                            var y = sDate.getFullYear();
+                            var m = String(sDate.getMonth() + 1).padStart(2, '0');
+                            var d = String(sDate.getDate()).padStart(2, '0');
+                            var hh = String(sDate.getHours()).padStart(2, '0');
+                            var mm = String(sDate.getMinutes()).padStart(2, '0');
+                            var ss = String(sDate.getSeconds()).padStart(2, '0');
+                            dateStr = y + '-' + m + '-' + d;
+                            timeStr = hh + ':' + mm + ':' + ss;
+                        }
+                        pendingAllocation = {
+                            registrationId: ep.registrationId,
+                            staffId: ep.staffId || 0,
+                            requestId: ep.requestId || 0,
+                            appointmentId: ep.appointmentId || 0,
+                            slotDate: dateStr,
+                            slotTime: timeStr
+                        };
                         if (allocationModalTitle) allocationModalTitle.textContent = ep.patientName || info.event.title || 'Session';
                         if (allocationModalMeta) {
                             var range = '';
