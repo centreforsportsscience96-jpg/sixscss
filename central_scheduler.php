@@ -2067,7 +2067,13 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
                     var canT = canCancelAppointmentByTime(startStr);
                     btnAlloc.disabled = !canT;
                     btnAlloc.title = !canT ? ('Cancellation deadline: on or before ' + CANCEL_CUTOFF_MINS_BEFORE_START + ' min before session start') : '';
-                    emrModalAllocationContext = { registrationId: regId, startStr: startStr || '' };
+                    emrModalAllocationContext = {
+                        registrationId: regId,
+                        startStr: startStr || '',
+                        staffId: eventProps.staffId || 0,
+                        requestId: eventProps.requestId || 0,
+                        appointmentId: eventProps.appointmentId || 0
+                    };
                 } else {
                     btnAlloc.classList.add('hidden');
                 }
@@ -2076,7 +2082,13 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
                 var canItExt = <?php echo ($active_role === 'IT Support' || $active_role === 'Super Admin' || $active_role === 'Director' || $active_role === 'Admin') ? 'true' : 'false'; ?>;
                 if (canItExt && evTypeLower === 'allotted') {
                     btnItExt.classList.remove('hidden');
-                    emrModalAllocationContext = { registrationId: regId, startStr: startStr || '' };
+                    emrModalAllocationContext = {
+                        registrationId: regId,
+                        startStr: startStr || '',
+                        staffId: eventProps.staffId || 0,
+                        requestId: eventProps.requestId || 0,
+                        appointmentId: eventProps.appointmentId || 0
+                    };
                 } else {
                     btnItExt.classList.add('hidden');
                 }
@@ -2130,6 +2142,16 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
                 btn.disabled = true;
                 var fd = new FormData();
                 fd.append('registration_id', String(emrModalAllocationContext.registrationId));
+                if (emrModalAllocationContext.staffId) fd.append('staff_id', String(emrModalAllocationContext.staffId));
+                if (emrModalAllocationContext.requestId) fd.append('request_id', String(emrModalAllocationContext.requestId));
+                if (emrModalAllocationContext.appointmentId) fd.append('appointment_id', String(emrModalAllocationContext.appointmentId));
+                if (emrModalAllocationContext.startStr) {
+                    var parts = emrModalAllocationContext.startStr.split('T');
+                    if (parts.length === 2) {
+                        fd.append('scheduled_date', parts[0]);
+                        fd.append('scheduled_time', parts[1].slice(0, 8));
+                    }
+                }
                 fetch('cancel_session_allocation.php', { method: 'POST', body: fd, credentials: 'same-origin' })
                     .then(function(r) { return r.json(); })
                     .then(function(data) {
