@@ -163,8 +163,10 @@ $attendance_role_keys_sql = "'specialist', 'specialists', 'specialistuser', 'spe
 $non_staff_role_keys_sql = "'intern', 'interns', 'athlete', 'athletes', 'visitor', 'visitors', 'coach', 'coaches'";
 $admin_department_keys_sql = "'', 'general', 'administration', 'admin', 'management', 'frontdesk', 'frontdeskadmin'";
 $effective_role_sql = "CASE
-        WHEN $staff_role_key_sql IN ($attendance_role_keys_sql) THEN $staff_role_sql
+
         WHEN $user_role_key_sql IN ($attendance_role_keys_sql) THEN u.role
+        WHEN $staff_role_key_sql IN ($attendance_role_keys_sql) THEN $staff_role_sql
+        WHEN $user_role_key_sql != '' AND $user_role_key_sql NOT IN ($non_staff_role_keys_sql) THEN u.role
         WHEN $staff_role_key_sql != '' AND $staff_role_key_sql NOT IN ($non_staff_role_keys_sql) THEN
             CASE
                 WHEN $staff_department_key_sql IN ('it', 'itsupport', 'technicalsupport') THEN 'IT Support'

@@ -237,8 +237,9 @@ if ($pr && $pr->num_rows > 0) {
 }
 
 $users_list = [];
-$ur = $conn->query("SELECT u.id, u.username, u.full_name, COALESCE((SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1), u.role) AS role, u.created_at, COALESCE(u.suspended,0) AS suspended FROM users u WHERE u.role != 'Interns' ORDER BY role, u.username");
+$ur = $conn->query("SELECT u.id, u.username, u.full_name, COALESCE(NULLIF(TRIM(u.role), ''), (SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1)) AS role, u.created_at, COALESCE(u.suspended,0) AS suspended FROM users u WHERE u.role != 'Interns' ORDER BY role, u.username");
 if ($ur && $ur->num_rows > 0) {
+
     while ($row = $ur->fetch_assoc()) $users_list[] = $row;
 }
 

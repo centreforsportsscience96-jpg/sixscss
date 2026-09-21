@@ -108,6 +108,8 @@ $conn->query("UPDATE users u JOIN user_profiles up ON up.user_id = u.id SET u.fu
 $conn->query("UPDATE staff s JOIN user_profiles up ON up.user_id = s.user_id SET s.full_name = up.full_name WHERE up.full_name IS NOT NULL AND TRIM(up.full_name) != '' AND up.full_name NOT LIKE '%@%' AND (s.full_name IS NULL OR TRIM(s.full_name) = '' OR s.full_name LIKE '%@%')");
 $conn->query("UPDATE users SET full_name = 'Abhinayaa' WHERE id = 233 AND (full_name IS NULL OR full_name = '' OR full_name LIKE '%@%')");
 $conn->query("UPDATE staff SET full_name = 'Abhinayaa' WHERE user_id = 233 AND (full_name IS NULL OR full_name = '' OR full_name LIKE '%@%')");
+// Sync staff.role with canonical users.role so legacy staff table roles don't override actual user roles
+$conn->query("UPDATE staff s JOIN users u ON u.id = s.user_id SET s.role = u.role WHERE u.role IS NOT NULL AND TRIM(u.role) != '' AND (s.role IS NULL OR s.role != u.role)");
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'grant_attendance_access') {
     header('Content-Type: application/json; charset=utf-8');
@@ -253,7 +255,7 @@ if ($has_log_table) {
 
 $sql = "SELECT u.id AS user_id,
     u.username,
-    COALESCE((SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1), u.role) AS role,
+    COALESCE(NULLIF(TRIM(u.role), ''), (SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1)) AS role,
     COALESCE(
         NULLIF(TRIM(up.full_name), ''),
         NULLIF(TRIM((SELECT s.full_name FROM staff s WHERE s.user_id = u.id AND s.full_name != '' AND s.full_name NOT LIKE '%@%' LIMIT 1)), ''),
@@ -264,23 +266,23 @@ $sql = "SELECT u.id AS user_id,
     COALESCE(
         " . ($has_log_table ? "sal.first_in," : "") . "
         CASE
-            WHEN LOWER(REPLACE(TRIM(COALESCE((SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1), u.role)), ' ', '')) IN ('specialist', 'departmenthead', 'centrehead') AND spa.user_id IS NOT NULL THEN spa.start_ts
+            WHEN LOWER(REPLACE(TRIM(COALESCE(NULLIF(TRIM(u.role), ''), (SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1))), ' ', '')) IN ('specialist', 'departmenthead', 'centrehead') AND spa.user_id IS NOT NULL THEN spa.start_ts
             ELSE sa.start_ts
         END
     ) AS start_ts,
     COALESCE(
         " . ($has_log_table ? "sal.last_out," : "") . "
         CASE
-            WHEN LOWER(REPLACE(TRIM(COALESCE((SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1), u.role)), ' ', '')) IN ('specialist', 'departmenthead', 'centrehead') AND spa.user_id IS NOT NULL THEN spa.end_ts
+            WHEN LOWER(REPLACE(TRIM(COALESCE(NULLIF(TRIM(u.role), ''), (SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1))), ' ', '')) IN ('specialist', 'departmenthead', 'centrehead') AND spa.user_id IS NOT NULL THEN spa.end_ts
             ELSE sa.end_ts
         END
     ) AS end_ts,
     CASE
-        WHEN LOWER(REPLACE(TRIM(COALESCE((SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1), u.role)), ' ', '')) IN ('specialist', 'departmenthead', 'centrehead') AND spa.user_id IS NOT NULL THEN IF(spa.start_type = 'leave', 'On Leave', 'Present')
+        WHEN LOWER(REPLACE(TRIM(COALESCE(NULLIF(TRIM(u.role), ''), (SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1))), ' ', '')) IN ('specialist', 'departmenthead', 'centrehead') AND spa.user_id IS NOT NULL THEN IF(spa.start_type = 'leave', 'On Leave', 'Present')
         ELSE sa.status
     END AS status,
     CASE
-        WHEN LOWER(REPLACE(TRIM(COALESCE((SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1), u.role)), ' ', '')) IN ('specialist', 'departmenthead', 'centrehead') AND spa.user_id IS NOT NULL THEN spa.start_type
+        WHEN LOWER(REPLACE(TRIM(COALESCE(NULLIF(TRIM(u.role), ''), (SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1))), ' ', '')) IN ('specialist', 'departmenthead', 'centrehead') AND spa.user_id IS NOT NULL THEN spa.start_type
         ELSE sa.start_type
     END AS start_type,
     sa.location, sa.reason, sa.location_name, sa.lat, sa.lng, sa.accuracy, sa.is_verified,
@@ -290,12 +292,13 @@ $sql = "SELECT u.id AS user_id,
         LEFT JOIN staff_attendance sa ON sa.user_id = u.id AND sa.attendance_date = ?
         LEFT JOIN specialist_attendance spa ON spa.user_id = u.id AND spa.attendance_date = ?
         $log_join
-        WHERE LOWER(REPLACE(REPLACE(TRIM(COALESCE((SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1), u.role)), ' ', ''), '/', '')) IN ('specialist', 'itsupport', 'it', 'admin', 'departmenthead', 'centrehead')
+        WHERE LOWER(REPLACE(REPLACE(TRIM(COALESCE(NULLIF(TRIM(u.role), ''), (SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1))), ' ', ''), '/', '')) IN ('specialist', 'itsupport', 'it', 'admin', 'departmenthead', 'centrehead')
         AND u.username NOT LIKE 'INT%'
         AND LOWER(TRIM(COALESCE(u.role, ''))) NOT IN ('intern', 'interns')
         AND (u.registration_id IS NULL OR u.registration_id = 0 OR u.registration_id NOT IN (SELECT r.id FROM registrations r WHERE LOWER(TRIM(COALESCE(r.category, ''))) = 'intern'))
         $not_suspended_clause
-        ORDER BY FIELD(LOWER(REPLACE(REPLACE(TRIM(COALESCE((SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1), u.role, '')), ' ', ''), '/', '')), 'itsupport', 'it', 'admin', 'accountant', 'adminfrontdesk', 'departmenthead', 'centrehead', 'frontdesk', 'specialist', 'coach', 'athlete', 'visitor'), COALESCE(NULLIF(TRIM((SELECT s.full_name FROM staff s WHERE s.user_id = u.id AND s.full_name != '' LIMIT 1)), ''), NULLIF(TRIM(up.full_name), ''), NULLIF(TRIM(u.full_name), ''), u.username)";
+        ORDER BY FIELD(LOWER(REPLACE(REPLACE(TRIM(COALESCE(NULLIF(TRIM(u.role), ''), (SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1), '')), ' ', ''), '/', '')), 'itsupport', 'it', 'admin', 'accountant', 'adminfrontdesk', 'departmenthead', 'centrehead', 'frontdesk', 'specialist', 'coach', 'athlete', 'visitor'), COALESCE(NULLIF(TRIM((SELECT s.full_name FROM staff s WHERE s.user_id = u.id AND s.full_name != '' LIMIT 1)), ''), NULLIF(TRIM(up.full_name), ''), NULLIF(TRIM(u.full_name), ''), u.username)";
+
 $stmt = $conn->prepare($sql);
 if ($stmt) {
     if ($has_log_table) {
