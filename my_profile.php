@@ -157,8 +157,25 @@ if ($conn->connect_error) {
                 $stmt->close();
             }
         }
+        if (empty($display_name) || strtolower($display_name) === 'specialist' || strpos($display_name, '@') !== false) {
+            $stf_res = $conn->query("SELECT full_name FROM staff WHERE user_id = " . (int)$user_id . " LIMIT 1");
+            if ($stf_res && ($stf_row = $stf_res->fetch_assoc())) {
+                $sfn = trim((string)($stf_row['full_name'] ?? ''));
+                if ($sfn !== '' && strpos($sfn, '@') === false) {
+                    $display_name = $sfn;
+                    $profile['full_name'] = $sfn;
+                }
+            }
+        }
         if (empty($display_name) || strtolower($display_name) === 'specialist') {
-            $display_name = !empty($profile['full_name']) ? $profile['full_name'] : 'John Benedict . M';
+            if (!empty($_SESSION['full_name'])) {
+                $display_name = $_SESSION['full_name'];
+            } elseif (!empty($profile['username'])) {
+                $parts = explode('@', $profile['username']);
+                $display_name = ucwords(str_replace(['.', '_', '-'], ' ', $parts[0]));
+            } else {
+                $display_name = 'Specialist';
+            }
         }
     } elseif ($role === 'Interns') {
         $dashboard_url = 'intern_dashboard.php';

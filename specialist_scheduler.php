@@ -251,7 +251,12 @@ if ($user_id > 0) {
             $hod_dept_specialists = specialist_scheduler_page_staff_for_department($conn, (int)$hod_department_id);
         }
 
-        $conn->close();
+        if (!empty($my_specialist_name)) {
+            $current_user_name = $my_specialist_name;
+            if (empty($_SESSION['full_name'])) {
+                $_SESSION['full_name'] = $my_specialist_name;
+            }
+        }
     }
 }
 ?>
