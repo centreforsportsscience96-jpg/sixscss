@@ -276,3 +276,37 @@ function attendance_get_specialist_status($conn, $user_id, $date) {
     
     return 'Pending';
 }
+
+function attendance_is_super_admin_enabled($conn): bool {
+    if (!$conn || $conn->connect_error) {
+        return true;
+    }
+    attendance_ensure_tables_exist($conn);
+    $conn->query("CREATE TABLE IF NOT EXISTS attendance_settings (
+        setting_key VARCHAR(100) PRIMARY KEY,
+        setting_value VARCHAR(255) NOT NULL,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    )");
+    $res = $conn->query("SELECT setting_value FROM attendance_settings WHERE setting_key = 'super_admin_as_staff' LIMIT 1");
+    if ($res && $row = $res->fetch_assoc()) {
+        return (int)$row['setting_value'] === 1;
+    }
+    return true; // Default enabled
+}
+
+function attendance_set_super_admin_enabled($conn, bool $enabled): bool {
+    if (!$conn || $conn->connect_error) {
+        return false;
+    }
+    attendance_is_super_admin_enabled($conn);
+    $val = $enabled ? '1' : '0';
+    $stmt = $conn->prepare("INSERT INTO attendance_settings (setting_key, setting_value) VALUES ('super_admin_as_staff', ?) ON DUPLICATE KEY UPDATE setting_value = ?");
+    if ($stmt) {
+        $stmt->bind_param("ss", $val, $val);
+        $ok = $stmt->execute();
+        $stmt->close();
+        return $ok;
+    }
+    return false;
+}
+

@@ -99,9 +99,9 @@ if ($conn->connect_error) {
 }
 $conn->query("SET time_zone = '+05:30'");
 
-// Auto-heal any intern users that may have been incorrectly assigned Specialist/Staff roles
-$conn->query("UPDATE users SET role = 'Interns' WHERE (username LIKE 'INT%' OR registration_id IN (SELECT id FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) = 'intern')) AND role != 'Interns'");
-$conn->query("DELETE FROM staff WHERE user_id IN (SELECT id FROM users WHERE role = 'Interns' OR username LIKE 'INT%' OR registration_id IN (SELECT id FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) = 'intern'))");
+// Auto-heal any intern/non-staff users that may have been incorrectly assigned Specialist/Staff roles
+$conn->query("UPDATE users SET role = 'Interns' WHERE (username LIKE 'INT%' OR registration_id IN (SELECT id FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) IN ('intern', 'interns'))) AND role != 'Interns'");
+$conn->query("DELETE FROM staff WHERE user_id IN (SELECT id FROM users WHERE role IN ('Interns', 'Intern', 'Athlete', 'Athletes', 'Coach', 'Coaches', 'Visitor', 'Visitors', 'Client', 'Clients', 'Patient', 'Patients', 'User', 'Users') OR username LIKE 'INT%' OR registration_id IN (SELECT id FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) IN ('intern', 'interns', 'athlete', 'athletes', 'visitor', 'visitors', 'coach', 'coaches', 'client', 'clients', 'patient', 'patients', 'external', 'student', 'user', 'users')))");
 $conn->query("UPDATE users SET active = 0 WHERE id IN (516, 145, 188) AND id NOT IN (SELECT user_id FROM staff_attendance_log WHERE attendance_date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY))");
 // Sync clean human full_name from user_profiles to users and staff (avoiding login IDs / emails)
 $conn->query("UPDATE users u JOIN user_profiles up ON up.user_id = u.id SET u.full_name = up.full_name WHERE up.full_name IS NOT NULL AND TRIM(up.full_name) != '' AND up.full_name NOT LIKE '%@%' AND (u.full_name IS NULL OR TRIM(u.full_name) = '' OR u.full_name LIKE '%@%')");
@@ -110,6 +110,16 @@ $conn->query("UPDATE users SET full_name = 'Abhinayaa' WHERE id = 233 AND (full_
 $conn->query("UPDATE staff SET full_name = 'Abhinayaa' WHERE user_id = 233 AND (full_name IS NULL OR full_name = '' OR full_name LIKE '%@%')");
 // Sync staff.role with canonical users.role so legacy staff table roles don't override actual user roles
 $conn->query("UPDATE staff s JOIN users u ON u.id = s.user_id SET s.role = u.role WHERE u.role IS NOT NULL AND TRIM(u.role) != '' AND (s.role IS NULL OR s.role != u.role)");
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'toggle_super_admin_staff') {
+    header('Content-Type: application/json; charset=utf-8');
+    require_once __DIR__ . '/includes/attendance_deadline_helpers.php';
+    $enabled = isset($_POST['enabled']) ? ((int)$_POST['enabled'] === 1 || $_POST['enabled'] === 'true' || $_POST['enabled'] === '1') : !attendance_is_super_admin_enabled($conn);
+    $ok = attendance_set_super_admin_enabled($conn, $enabled);
+    echo json_encode(['ok' => $ok, 'enabled' => $enabled]);
+    $conn->close();
+    exit;
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'grant_attendance_access') {
     header('Content-Type: application/json; charset=utf-8');
@@ -215,6 +225,7 @@ if ($hStmt) {
 }
 require_once __DIR__ . '/includes/attendance_deadline_helpers.php';
 attendance_ensure_tables_exist($conn);
+$super_admin_enabled = attendance_is_super_admin_enabled($conn);
 $deadline_settings = attendance_get_deadline_settings($conn);
 $afternoon_shift_user_ids = attendance_get_afternoon_shift_users($conn);
 $today_approvals = [];
@@ -253,8 +264,17 @@ if ($has_log_table) {
     ) sal ON sal.user_id = u.id";
 }
 
+$sa_roles_clause = $super_admin_enabled
+    ? "('specialist', 'itsupport', 'it', 'admin', 'departmenthead', 'centrehead', 'adminfrontdesk', 'frontdesk', 'superadmin', 'hod', 'centerhead')"
+    : "('specialist', 'itsupport', 'it', 'admin', 'departmenthead', 'centrehead', 'adminfrontdesk', 'frontdesk', 'hod', 'centerhead')";
+
+$sa_excluded_roles_clause = $super_admin_enabled
+    ? "('director', 'intern', 'interns', 'athlete', 'athletes', 'coach', 'coaches', 'visitor', 'visitors', 'client', 'clients', 'patient', 'patients', 'parent', 'parents', 'user', 'users')"
+    : "('director', 'superadmin', 'super admin', 'intern', 'interns', 'athlete', 'athletes', 'coach', 'coaches', 'visitor', 'visitors', 'client', 'clients', 'patient', 'patients', 'parent', 'parents', 'user', 'users')";
+
 $sql = "SELECT u.id AS user_id,
     u.username,
+    u.active,
     COALESCE(NULLIF(TRIM(u.role), ''), (SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1)) AS role,
     COALESCE(
         NULLIF(TRIM(up.full_name), ''),
@@ -292,12 +312,13 @@ $sql = "SELECT u.id AS user_id,
         LEFT JOIN staff_attendance sa ON sa.user_id = u.id AND sa.attendance_date = ?
         LEFT JOIN specialist_attendance spa ON spa.user_id = u.id AND spa.attendance_date = ?
         $log_join
-        WHERE LOWER(REPLACE(REPLACE(TRIM(COALESCE(NULLIF(TRIM(u.role), ''), (SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1))), ' ', ''), '/', '')) IN ('specialist', 'itsupport', 'it', 'admin', 'departmenthead', 'centrehead')
+        WHERE LOWER(REPLACE(REPLACE(TRIM(COALESCE(NULLIF(TRIM(u.role), ''), (SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1))), ' ', ''), '/', '')) IN {$sa_roles_clause}
+        AND (u.active IS NULL OR u.active != 0)
         AND u.username NOT LIKE 'INT%'
-        AND LOWER(TRIM(COALESCE(u.role, ''))) NOT IN ('intern', 'interns')
-        AND (u.registration_id IS NULL OR u.registration_id = 0 OR u.registration_id NOT IN (SELECT r.id FROM registrations r WHERE LOWER(TRIM(COALESCE(r.category, ''))) = 'intern'))
+        AND LOWER(TRIM(COALESCE(u.role, ''))) NOT IN {$sa_excluded_roles_clause}
+        AND (u.registration_id IS NULL OR u.registration_id = 0 OR u.registration_id NOT IN (SELECT r.id FROM registrations r WHERE LOWER(TRIM(COALESCE(r.category, ''))) IN ('intern', 'interns', 'athlete', 'athletes', 'visitor', 'visitors', 'coach', 'coaches', 'client', 'clients', 'patient', 'patients', 'external', 'student', 'user', 'users')))
         $not_suspended_clause
-        ORDER BY FIELD(LOWER(REPLACE(REPLACE(TRIM(COALESCE(NULLIF(TRIM(u.role), ''), (SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1), '')), ' ', ''), '/', '')), 'itsupport', 'it', 'admin', 'accountant', 'adminfrontdesk', 'departmenthead', 'centrehead', 'frontdesk', 'specialist', 'coach', 'athlete', 'visitor'), COALESCE(NULLIF(TRIM((SELECT s.full_name FROM staff s WHERE s.user_id = u.id AND s.full_name != '' LIMIT 1)), ''), NULLIF(TRIM(up.full_name), ''), NULLIF(TRIM(u.full_name), ''), u.username)";
+        ORDER BY FIELD(LOWER(REPLACE(REPLACE(TRIM(COALESCE(NULLIF(TRIM(u.role), ''), (SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1), '')), ' ', ''), '/', '')), 'itsupport', 'it', 'admin', 'accountant', 'adminfrontdesk', 'departmenthead', 'centrehead', 'frontdesk', 'specialist', 'superadmin'), COALESCE(NULLIF(TRIM((SELECT s.full_name FROM staff s WHERE s.user_id = u.id AND s.full_name != '' LIMIT 1)), ''), NULLIF(TRIM(up.full_name), ''), NULLIF(TRIM(u.full_name), ''), u.username)";
 
 $stmt = $conn->prepare($sql);
 if ($stmt) {
@@ -308,13 +329,21 @@ if ($stmt) {
     }
     $stmt->execute();
     $res = $stmt->get_result();
+    $sa_bad_keys = ['director', 'intern', 'interns', 'athlete', 'athletes', 'coach', 'coaches', 'visitor', 'visitors', 'client', 'clients', 'patient', 'patients', 'parent', 'parents', 'user', 'users'];
+    if (!$super_admin_enabled) {
+        $sa_bad_keys[] = 'superadmin';
+        $sa_bad_keys[] = 'super admin';
+    }
     while ($row = $res->fetch_assoc()) {
+        if (isset($row['active']) && (int)$row['active'] === 0) {
+            continue;
+        }
         $row['staff_name'] = clean_staff_display_name($row['staff_name'] ?? '', $row['username'] ?? '');
         $uname = strtoupper(trim((string)($row['username'] ?? '')));
         $sname = strtoupper(trim((string)($row['staff_name'] ?? '')));
         $roleVisible = trim((string)($row['role'] ?? ''));
         $roleKey = it_staff_attendance_role_key($roleVisible);
-        if (strpos($uname, 'INT') === 0 || strpos($sname, 'INT') === 0 || in_array(strtolower($roleKey), ['intern', 'interns'], true)) {
+        if (strpos($uname, 'INT') === 0 || strpos($sname, 'INT') === 0 || in_array(strtolower($roleKey), $sa_bad_keys, true)) {
             continue;
         }
         if ($roleKey === 'adminfrontdesk') {
@@ -540,6 +569,15 @@ foreach ($personMap as $pKey => $data) {
                         <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3 ml-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
                         </svg>
+                    </button>
+                </div>
+                <div class="hidden md:block h-6 w-px bg-slate-200"></div>
+                <div class="flex items-center gap-3">
+                    <button type="button" onclick="toggleSuperAdminStaff()"
+                        class="px-4 py-2 <?php echo $super_admin_enabled ? 'bg-purple-50 hover:bg-purple-100 text-purple-700 border-purple-200' : 'bg-slate-100 hover:bg-slate-200 text-slate-600 border-slate-300'; ?> border rounded-xl text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2"
+                        title="Toggle inclusion of Super Admin in Staff Presence and Attendance">
+                        <span class="w-2 h-2 rounded-full <?php echo $super_admin_enabled ? 'bg-purple-600' : 'bg-slate-400'; ?>"></span>
+                        Super Admin as Staff: <?php echo $super_admin_enabled ? 'ON' : 'OFF'; ?>
                     </button>
                 </div>
                 <?php
@@ -933,6 +971,24 @@ foreach ($personMap as $pKey => $data) {
                 openBankDetailsModal(uid, uname, umonth);
             });
         });
+        function toggleSuperAdminStaff() {
+            fetch('ajax_toggle_super_admin_staff.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: 'action=toggle_super_admin_staff'
+            })
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                if (d.ok !== false) {
+                    window.location.reload();
+                } else {
+                    alert('Could not update Super Admin setting.');
+                }
+            })
+            .catch(function () {
+                window.location.reload();
+            });
+        }
     </script>
     <?php include __DIR__ . '/includes/bank_details_modal.php'; ?>
 </body>

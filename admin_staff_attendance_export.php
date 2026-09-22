@@ -18,7 +18,7 @@ $pivot_date = $_GET['date'] ?? date('Y-m-d');
 if ($type === 'monthly') {
     $start_date = date('Y-m-01', strtotime($pivot_date));
     $end_date = date('Y-m-t', strtotime($pivot_date));
-    $filename = "Staff_Attendance_Report_" . date('M_Y', strtotime($pivot_date)) . ".xls";
+    $filename = "Staff_Attendance_Report_" . date('M_Y', strtotime($pivot_date)) . ".xlsx";
     $month_name = strtoupper(date('F', strtotime($start_date)));
     $last_day = date('d', strtotime($end_date));
     $title = "Statistical Report of Attendance - 1st $month_name to {$last_day}th - " . date('Y', strtotime($start_date));
@@ -26,11 +26,17 @@ if ($type === 'monthly') {
     $day_of_week = date('N', strtotime($pivot_date));
     $start_date = date('Y-m-d', strtotime($pivot_date . " - " . ($day_of_week - 1) . " days"));
     $end_date = date('Y-m-d', strtotime($start_date . " + 6 days"));
-    $filename = "Staff_Attendance_Report_" . $start_date . "_to_" . $end_date . ".xls";
+    $filename = "Staff_Attendance_Report_" . $start_date . "_to_" . $end_date . ".xlsx";
     $title = "Statistical Report of Attendance - " . date('jS M', strtotime($start_date)) . " to " . date('jS M', strtotime($end_date)) . " - " . date('Y', strtotime($start_date));
 }
 
-$staff_roles = ['Super Admin', 'Admin', 'IT Support', 'Department Head', 'Frontdesk', 'Specialist', 'Director'];
+require_once __DIR__ . '/includes/attendance_deadline_helpers.php';
+$super_admin_enabled = attendance_is_super_admin_enabled($conn);
+
+$staff_roles = ['Admin', 'IT Support', 'Department Head', 'Frontdesk', 'Specialist', 'Centre Head'];
+if ($super_admin_enabled) {
+    $staff_roles[] = 'Super Admin';
+}
 $roles_in = "'" . implode("','", $staff_roles) . "'";
 
 // Optional suspension columns (added by it_dashboard.php).
@@ -59,7 +65,7 @@ if (!function_exists('clean_staff_display_name')) {
 
 // 1. Fetch users
 $users = [];
-$uRes = $conn->query("SELECT u.id, u.username,
+$uRes = $conn->query("SELECT u.id, u.username, u.active,
     COALESCE(
         NULLIF(TRIM(up.full_name), ''),
         NULLIF(TRIM((SELECT s.full_name FROM staff s WHERE s.user_id = u.id AND s.full_name != '' AND s.full_name NOT LIKE '%@%' LIMIT 1)), ''),
@@ -70,17 +76,26 @@ $uRes = $conn->query("SELECT u.id, u.username,
     FROM users u
     LEFT JOIN user_profiles up ON up.user_id = u.id
     WHERE u.role IN ($roles_in)
+      AND (u.active IS NULL OR u.active != 0)
       AND u.username NOT LIKE 'INT%'
-      AND LOWER(TRIM(COALESCE(u.role, ''))) NOT IN ('intern', 'interns')
-      AND (u.registration_id IS NULL OR u.registration_id = 0 OR u.registration_id NOT IN (SELECT r.id FROM registrations r WHERE LOWER(TRIM(COALESCE(r.category, ''))) = 'intern'))
+      AND LOWER(TRIM(COALESCE(u.role, ''))) NOT IN ('intern', 'interns', 'athlete', 'athletes', 'coach', 'coaches', 'visitor', 'visitors', 'client', 'clients', 'patient', 'patients', 'parent', 'parents', 'user', 'users')
+      AND (u.registration_id IS NULL OR u.registration_id = 0 OR u.registration_id NOT IN (SELECT r.id FROM registrations r WHERE LOWER(TRIM(COALESCE(r.category, ''))) IN ('intern', 'interns', 'athlete', 'athletes', 'visitor', 'visitors', 'coach', 'coaches', 'client', 'clients', 'patient', 'patients', 'external', 'student', 'user', 'users')))
     ORDER BY FIELD(u.role, 'Director', 'Super Admin', 'Admin', 'Department Head', 'Frontdesk', 'Specialist', 'IT Support'), name");
-while ($row = $uRes->fetch_assoc()) {
-    $row['name'] = clean_staff_display_name($row['name'] ?? '', $row['username'] ?? '');
-    if (strpos(strtoupper(trim((string)($row['username'] ?? ''))), 'INT') === 0 || strpos(strtoupper(trim((string)($row['name'] ?? ''))), 'INT') === 0) {
-        continue;
+    $sa_bad_keys = ['director', 'intern', 'interns', 'athlete', 'athletes', 'coach', 'coaches', 'visitor', 'visitors', 'client', 'clients', 'patient', 'patients', 'parent', 'parents', 'user', 'users'];
+    if (!$super_admin_enabled) {
+        $sa_bad_keys[] = 'superadmin';
+        $sa_bad_keys[] = 'super admin';
     }
-    $users[$row['id']] = $row;
-}
+    while ($row = $uRes->fetch_assoc()) {
+        if (isset($row['active']) && (int)$row['active'] === 0) {
+            continue;
+        }
+        $row['name'] = clean_staff_display_name($row['name'] ?? '', $row['username'] ?? '');
+        if (strpos(strtoupper(trim((string)($row['username'] ?? ''))), 'INT') === 0 || strpos(strtoupper(trim((string)($row['name'] ?? ''))), 'INT') === 0 || in_array(strtolower($row['role'] ?? ''), $sa_bad_keys, true)) {
+            continue;
+        }
+        $users[$row['id']] = $row;
+    }
 
 // 2. Fetch holidays
 $holidays = [];
@@ -170,7 +185,7 @@ foreach ($users as $uid => $u) {
     $users[$uid]['suspend_cutoff'] = $cutoff;
 }
 
-header("Content-Type: application/vnd.ms-excel");
+header("Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
 header("Content-Disposition: attachment; filename=\"$filename\"");
 header("Pragma: no-cache");
 header("Expires: 0");

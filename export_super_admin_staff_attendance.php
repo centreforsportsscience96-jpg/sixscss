@@ -19,6 +19,17 @@ if ($conn->connect_error) {
 }
 $conn->query("SET time_zone = '+05:30'");
 
+require_once __DIR__ . '/includes/attendance_deadline_helpers.php';
+$super_admin_enabled = attendance_is_super_admin_enabled($conn);
+
+$sa_roles_clause = $super_admin_enabled
+    ? "('specialist', 'itsupport', 'it', 'admin', 'departmenthead', 'centrehead', 'adminfrontdesk', 'frontdesk', 'superadmin', 'hod', 'centerhead')"
+    : "('specialist', 'itsupport', 'it', 'admin', 'departmenthead', 'centrehead', 'adminfrontdesk', 'frontdesk', 'hod', 'centerhead')";
+
+$sa_excluded_clause = $super_admin_enabled
+    ? "('director', 'intern', 'interns', 'athlete', 'athletes', 'coach', 'coaches', 'visitor', 'visitors', 'client', 'clients', 'patient', 'patients', 'parent', 'parents', 'user', 'users')"
+    : "('director', 'superadmin', 'super admin', 'intern', 'interns', 'athlete', 'athletes', 'coach', 'coaches', 'visitor', 'visitors', 'client', 'clients', 'patient', 'patients', 'parent', 'parents', 'user', 'users')";
+
 $tbl = $conn->query("SHOW TABLES LIKE 'staff_attendance'");
 $has_table = ($tbl && $tbl->num_rows > 0);
 
@@ -108,12 +119,13 @@ if ($has_table) {
             LEFT JOIN staff_attendance sa ON sa.user_id = u.id AND sa.attendance_date = ?
             LEFT JOIN specialist_attendance spa ON spa.user_id = u.id AND spa.attendance_date = ?
             $log_join
-            WHERE LOWER(REPLACE(REPLACE(TRIM(COALESCE(NULLIF(TRIM(u.role), ''), (SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1))), ' ', ''), '/', '')) IN ('specialist', 'itsupport', 'it', 'admin', 'departmenthead', 'centrehead')
+            WHERE LOWER(REPLACE(REPLACE(TRIM(COALESCE(NULLIF(TRIM(u.role), ''), (SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1))), ' ', ''), '/', '')) IN {$sa_roles_clause}
+            AND (u.active IS NULL OR u.active != 0)
             AND u.username NOT LIKE 'INT%'
-            AND LOWER(TRIM(COALESCE(u.role, ''))) NOT IN ('intern', 'interns')
-            AND (u.registration_id IS NULL OR u.registration_id = 0 OR u.registration_id NOT IN (SELECT r.id FROM registrations r WHERE LOWER(TRIM(COALESCE(r.category, ''))) = 'intern'))
+            AND LOWER(TRIM(COALESCE(u.role, ''))) NOT IN {$sa_excluded_clause}
+            AND (u.registration_id IS NULL OR u.registration_id = 0 OR u.registration_id NOT IN (SELECT r.id FROM registrations r WHERE LOWER(TRIM(COALESCE(r.category, ''))) IN ('intern', 'interns', 'athlete', 'athletes', 'visitor', 'visitors', 'coach', 'coaches', 'client', 'clients', 'patient', 'patients', 'external', 'student', 'user', 'users')))
             $suspend_clause
-            ORDER BY FIELD(LOWER(REPLACE(REPLACE(TRIM(COALESCE(NULLIF(TRIM(u.role), ''), (SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1), '')), ' ', ''), '/', '')), 'itsupport', 'it', 'admin', 'accountant', 'adminfrontdesk', 'departmenthead', 'centrehead', 'frontdesk', 'specialist', 'coach', 'athlete', 'visitor'), COALESCE(NULLIF(TRIM((SELECT s.full_name FROM staff s WHERE s.user_id = u.id AND s.full_name != '' LIMIT 1)), ''), NULLIF(TRIM(up.full_name), ''), u.username)";
+            ORDER BY FIELD(LOWER(REPLACE(REPLACE(TRIM(COALESCE(NULLIF(TRIM(u.role), ''), (SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1), '')), ' ', ''), '/', '')), 'itsupport', 'it', 'admin', 'accountant', 'adminfrontdesk', 'departmenthead', 'centrehead', 'frontdesk', 'specialist', 'superadmin'), COALESCE(NULLIF(TRIM((SELECT s.full_name FROM staff s WHERE s.user_id = u.id AND s.full_name != '' LIMIT 1)), ''), NULLIF(TRIM(up.full_name), ''), u.username)";
 
     $stmt = $conn->prepare($sql);
     if ($stmt) {
@@ -124,21 +136,31 @@ if ($has_table) {
         }
         $stmt->execute();
         $res = $stmt->get_result();
+        $sa_bad_keys = ['director', 'intern', 'interns', 'athlete', 'athletes', 'coach', 'coaches', 'visitor', 'visitors', 'client', 'clients', 'patient', 'patients', 'parent', 'parents', 'user', 'users'];
+        if (!$super_admin_enabled) {
+            $sa_bad_keys[] = 'superadmin';
+            $sa_bad_keys[] = 'super admin';
+        }
         while ($row = $res->fetch_assoc()) {
+            if (isset($row['active']) && (int)$row['active'] === 0) {
+                continue;
+            }
             $row['staff_name'] = clean_staff_display_name($row['staff_name'] ?? '', $row['username'] ?? '');
             $sname = strtoupper(trim((string)($row['staff_name'] ?? '')));
             $uname = strtoupper(trim((string)($row['username'] ?? '')));
-            if (strpos($sname, 'INT') === 0 || strpos($uname, 'INT') === 0 || in_array(strtolower($row['role'] ?? ''), ['intern', 'interns'], true)) {
+            if (strpos($sname, 'INT') === 0 || strpos($uname, 'INT') === 0 || in_array(strtolower($row['role'] ?? ''), $sa_bad_keys, true)) {
                 continue;
             }
             $roleVisible = trim((string)($row['role'] ?? ''));
-            if ($roleVisible === 'Super Admin') {
-                continue;
-            }
             
             // Canonical role
             $roleCanonical = $roleVisible;
-            if ($roleVisible === 'Frontdesk' || $roleVisible === 'Department Head' || $roleVisible === 'Centre Head') {
+            if ($roleVisible === 'Super Admin') {
+                if (!$super_admin_enabled) {
+                    continue;
+                }
+                $roleCanonical = 'Super Admin';
+            } elseif ($roleVisible === 'Frontdesk' || $roleVisible === 'Department Head' || $roleVisible === 'Centre Head') {
                 $roleCanonical = 'Specialist';
             } elseif ($roleVisible === 'IT' || $roleVisible === 'IT Support') {
                 $roleCanonical = 'IT Support';
@@ -146,7 +168,7 @@ if ($has_table) {
                 $roleCanonical = 'Admin';
             }
             
-            if (!in_array($roleCanonical, ['Admin', 'Specialist', 'IT Support'], true)) {
+            if (!in_array($roleCanonical, ['Admin', 'Specialist', 'IT Support', 'Super Admin'], true)) {
                 continue;
             }
             
@@ -175,8 +197,8 @@ require_once __DIR__ . '/includes/super_admin_staff_out_in_helper.php';
 $out_in_map = super_admin_fetch_out_in_map($conn, $list, $date_filter);
 $conn->close(); // map includes start_of_day for Start Time column
 
-$filename = 'staff_attendance_super_admin_' . $date_filter . '.csv';
-header('Content-Type: text/csv; charset=UTF-8');
+$filename = 'staff_attendance_super_admin_' . $date_filter . '.xlsx';
+header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
 header('Content-Disposition: attachment; filename="' . $filename . '"');
 header('Cache-Control: no-store');
 

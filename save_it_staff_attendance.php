@@ -3,7 +3,7 @@ require_once __DIR__ . '/includes/session_init.php';
 date_default_timezone_set('Asia/Kolkata');
 header('Content-Type: application/json; charset=utf-8');
 
-function sendJson($data)
+function sendJson($data): void
 {
     echo json_encode($data);
     exit;
@@ -31,7 +31,7 @@ if (!in_array($status, ['Present', 'Absent', 'On Leave'], true)) {
 }
 
 // Optional editable clock times (HH:MM or HH:MM:SS). Empty string = not provided.
-function normalize_clock_time($t)
+function normalize_clock_time(string $t): ?string
 {
     if ($t === '') {
         return '';
@@ -56,8 +56,19 @@ if ($conn->connect_error) {
 }
 $conn->query("SET time_zone = '+05:30'");
 
-// Get user's role — all staff roles visible in the attendance hub are allowed
-$u = $conn->prepare("SELECT id, role FROM users WHERE id = ? AND role IN ('Admin', 'Frontdesk', 'Specialist', 'Department Head', 'Centre Head', 'IT Support', 'Super Admin')");
+require_once __DIR__ . '/includes/attendance_deadline_helpers.php';
+$super_admin_enabled = attendance_is_super_admin_enabled($conn);
+
+$sa_roles_save = $super_admin_enabled
+    ? "('Admin', 'Frontdesk', 'Specialist', 'Department Head', 'Centre Head', 'IT Support', 'Super Admin')"
+    : "('Admin', 'Frontdesk', 'Specialist', 'Department Head', 'Centre Head', 'IT Support')";
+
+$sa_excluded_save = $super_admin_enabled
+    ? "('director', 'intern', 'interns', 'athlete', 'athletes', 'coach', 'coaches', 'visitor', 'visitors', 'client', 'clients', 'patient', 'patients', 'parent', 'parents', 'user', 'users')"
+    : "('director', 'superadmin', 'super admin', 'intern', 'interns', 'athlete', 'athletes', 'coach', 'coaches', 'visitor', 'visitors', 'client', 'clients', 'patient', 'patients', 'parent', 'parents', 'user', 'users')";
+
+// Get user's role — all active staff roles visible in the attendance hub are allowed
+$u = $conn->prepare("SELECT id, role FROM users WHERE id = ? AND role IN {$sa_roles_save} AND (active IS NULL OR active != 0) AND username NOT LIKE 'INT%' AND LOWER(TRIM(COALESCE(role, ''))) NOT IN {$sa_excluded_save}");
 $u->bind_param("i", $user_id);
 $u->execute();
 $uRes = $u->get_result();

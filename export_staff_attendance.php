@@ -19,6 +19,17 @@ if ($conn->connect_error) {
 }
 $conn->query("SET time_zone = '+05:30'");
 
+require_once __DIR__ . '/includes/attendance_deadline_helpers.php';
+$super_admin_enabled = attendance_is_super_admin_enabled($conn);
+
+$sa_roles_list = $super_admin_enabled
+    ? "('Specialist', 'Admin', 'IT Support', 'Department Head', 'Centre Head', 'Frontdesk', 'Super Admin')"
+    : "('Specialist', 'Admin', 'IT Support', 'Department Head', 'Centre Head', 'Frontdesk')";
+
+$sa_excluded_list = $super_admin_enabled
+    ? "('director', 'intern', 'interns', 'athlete', 'athletes', 'coach', 'coaches', 'visitor', 'visitors', 'client', 'clients', 'patient', 'patients', 'parent', 'parents', 'user', 'users')"
+    : "('director', 'superadmin', 'super admin', 'intern', 'interns', 'athlete', 'athletes', 'coach', 'coaches', 'visitor', 'visitors', 'client', 'clients', 'patient', 'patients', 'parent', 'parents', 'user', 'users')";
+
 // Ensure holiday table exists (used to override Absent -> Holiday in dashboards/exports)
 $conn->query("CREATE TABLE IF NOT EXISTS staff_holidays (
     holiday_date DATE NOT NULL,
@@ -96,7 +107,7 @@ if (!function_exists('clean_staff_display_name')) {
 
 // Fetch all staff that should appear as rows.
 $users = [];
-$usersSql = "SELECT u.id AS user_id, u.username,
+$usersSql = "SELECT u.id AS user_id, u.username, u.active,
              COALESCE(
                  NULLIF(TRIM(up.full_name), ''),
                  NULLIF(TRIM((SELECT s.full_name FROM staff s WHERE s.user_id = u.id AND s.full_name != '' AND s.full_name NOT LIKE '%@%' LIMIT 1)), ''),
@@ -106,18 +117,27 @@ $usersSql = "SELECT u.id AS user_id, u.username,
              u.role $suspendSelect
              FROM users u
              LEFT JOIN user_profiles up ON up.user_id = u.id
-             WHERE u.role IN ('Specialist', 'Admin', 'IT Support')
+             WHERE u.role IN {$sa_roles_list}
+               AND (u.active IS NULL OR u.active != 0)
                AND u.username NOT LIKE 'INT%'
-               AND LOWER(TRIM(COALESCE(u.role, ''))) NOT IN ('intern', 'interns')
-               AND (u.registration_id IS NULL OR u.registration_id = 0 OR u.registration_id NOT IN (SELECT r.id FROM registrations r WHERE LOWER(TRIM(COALESCE(r.category, ''))) = 'intern'))
-             ORDER BY FIELD(u.role, 'Admin', 'Specialist', 'IT Support'), staff_name";
+               AND LOWER(TRIM(COALESCE(u.role, ''))) NOT IN {$sa_excluded_list}
+               AND (u.registration_id IS NULL OR u.registration_id = 0 OR u.registration_id NOT IN (SELECT r.id FROM registrations r WHERE LOWER(TRIM(COALESCE(r.category, ''))) IN ('intern', 'interns', 'athlete', 'athletes', 'visitor', 'visitors', 'coach', 'coaches', 'client', 'clients', 'patient', 'patients', 'external', 'student', 'user', 'users')))
+             ORDER BY FIELD(u.role, 'Admin', 'Department Head', 'Frontdesk', 'Centre Head', 'Specialist', 'IT Support', 'Super Admin'), staff_name";
 $usersRes = $conn->query($usersSql);
 if ($usersRes) {
+    $sa_bad_keys = ['director', 'intern', 'interns', 'athlete', 'athletes', 'coach', 'coaches', 'visitor', 'visitors', 'client', 'clients', 'patient', 'patients', 'parent', 'parents', 'user', 'users'];
+    if (!$super_admin_enabled) {
+        $sa_bad_keys[] = 'superadmin';
+        $sa_bad_keys[] = 'super admin';
+    }
     while ($u = $usersRes->fetch_assoc()) {
+        if (isset($u['active']) && (int)$u['active'] === 0) {
+            continue;
+        }
         $u['staff_name'] = clean_staff_display_name($u['staff_name'] ?? '', $u['username'] ?? '');
         $sname = strtoupper(trim((string)($u['staff_name'] ?? '')));
         $uname = strtoupper(trim((string)($u['username'] ?? '')));
-        if (strpos($sname, 'INT') === 0 || strpos($uname, 'INT') === 0) {
+        if (strpos($sname, 'INT') === 0 || strpos($uname, 'INT') === 0 || in_array(strtolower($u['role'] ?? ''), $sa_bad_keys, true)) {
             continue;
         }
         // Suspended users are reported only for the days they were still active.
@@ -142,7 +162,7 @@ $attSql = "SELECT sa.user_id, sa.attendance_date, sa.start_ts, sa.status
            FROM staff_attendance sa
            INNER JOIN users u ON u.id = sa.user_id
            WHERE sa.attendance_date BETWEEN ? AND ?
-             AND u.role IN ('Specialist', 'Admin', 'IT Support')";
+             AND u.role IN {$sa_roles_list}";
 
 $firstInTimes = [];
 $specLogTbl = $conn->query("SHOW TABLES LIKE 'specialist_attendance_log'");
@@ -224,10 +244,10 @@ if ($holStmt) {
 }
 
 $filename = $type === 'range'
-    ? "staff_attendance_{$startDate}_to_{$endDate}.csv"
-    : "staff_attendance_{$today}.csv";
+    ? "staff_attendance_{$startDate}_to_{$endDate}.xlsx"
+    : "staff_attendance_{$today}.xlsx";
 
-header('Content-Type: text/csv; charset=UTF-8');
+header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
 header('Content-Disposition: attachment; filename="' . $filename . '"');
 
 $out = fopen('php://output', 'w');

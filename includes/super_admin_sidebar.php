@@ -10,7 +10,17 @@ if (!in_array($sidebar_role, ['Super Admin', 'Director'], true)) {
 }
 $sidebar_label = $sidebar_role === 'Director' ? 'Director Dashboard' : 'Super Admin Dashboard';
 $dashboard_href = $sidebar_role === 'Director' ? 'director_dashboard.php' : 'super_admin_dashboard.php';
-$super_admin_page = (string)($_GET['page'] ?? '');
+require_once __DIR__ . '/attendance_deadline_helpers.php';
+$show_super_admin_my_attendance = false;
+if ($sidebar_role === 'Super Admin') {
+    try {
+        $sb_conn_sa = new mysqli('localhost', 'ilitmysport_admin', 'CSSsixs@123', 'ilitmysport_sportdb');
+        if (!$sb_conn_sa->connect_error) {
+            $show_super_admin_my_attendance = attendance_is_super_admin_enabled($sb_conn_sa);
+            $sb_conn_sa->close();
+        }
+    } catch (Exception $e) {}
+}
 
 $pending_leaves_count = 0;
 try {
@@ -57,6 +67,12 @@ try {
             class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'staff_attendance' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
             📋 Staff Attendance
         </a>
+        <?php if ($show_super_admin_my_attendance): ?>
+        <a href="admin_attendance.php"
+            class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'my_attendance' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
+            📋 My Attendance
+        </a>
+        <?php endif; ?>
 
         <a href="my_profile.php"
             class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'profile' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">

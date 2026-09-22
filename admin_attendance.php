@@ -8,13 +8,32 @@ header("Cache-Control: post-check=0, pre-check=0", false);
 header("Pragma: no-cache");
 header("Expires: 0");
 
+require_once __DIR__ . '/includes/attendance_deadline_helpers.php';
+
 $active_role = rbac_session_effective_role();
 $is_super_admin = $active_role === 'Super Admin';
 $is_director = $active_role === 'Director';
 
-if (!isset($_SESSION['is_logged_in']) || !in_array($active_role, ['Admin', 'Frontdesk', 'Super Admin', 'Director'], true)) {
+if ($is_director) {
+    header('Location: director_dashboard.php');
+    exit;
+}
+
+if (!isset($_SESSION['is_logged_in']) || !in_array($active_role, ['Admin', 'Frontdesk', 'Super Admin'], true)) {
     header('Location: login.html');
     exit;
+}
+
+if ($is_super_admin) {
+    $conn_sa_chk = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+    if (!$conn_sa_chk->connect_error) {
+        $sa_enabled = attendance_is_super_admin_enabled($conn_sa_chk);
+        $conn_sa_chk->close();
+        if (!$sa_enabled) {
+            header('Location: super_admin_dashboard.php');
+            exit;
+        }
+    }
 }
 
 $user_id = (int)($_SESSION['user_id'] ?? 0);
