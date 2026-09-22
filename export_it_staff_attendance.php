@@ -39,11 +39,7 @@ $colChk = $conn->query("SHOW COLUMNS FROM users LIKE 'suspended_at'");
 $has_suspended_at_col = ($colChk && $colChk->num_rows > 0);
 $suspend_clause = '';
 if ($has_suspended_col) {
-    if ($has_suspended_at_col) {
-        $suspend_clause = " AND NOT (COALESCE(u.suspended, 0) = 1 AND (u.suspended_at IS NULL OR DATE(u.suspended_at) <= '" . $conn->real_escape_string($date_filter) . "'))";
-    } else {
-        $suspend_clause = " AND COALESCE(u.suspended, 0) = 0";
-    }
+    $suspend_clause = " AND COALESCE(u.suspended, 0) = 0";
 }
 
 if (!function_exists('clean_staff_display_name')) {
@@ -155,38 +151,69 @@ if ($stmt) {
 }
 $conn->close();
 
-$filename = 'staff_attendance_' . $date_filter . '.xlsx';
-header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+$filename = 'staff_attendance_' . $date_filter . '.xls';
+header('Content-Type: application/vnd.ms-excel; charset=utf-8');
 header('Content-Disposition: attachment; filename="' . $filename . '"');
 header('Cache-Control: no-store');
+header("Pragma: no-cache");
+header("Expires: 0");
+echo "\xEF\xBB\xBF"; // UTF-8 BOM for Excel
 
-$out = fopen('php://output', 'w');
-// UTF-8 BOM for Excel
-fprintf($out, chr(0xEF) . chr(0xBB) . chr(0xBF));
-
-fputcsv($out, ['Staff Name', 'Role', 'Date', 'Start Time', 'End Time', 'Status']);
-
-foreach ($list as $r) {
-    $date_disp = date('M j, Y', strtotime($date_filter));
-    $uid = (int)($r['user_id'] ?? 0);
-    $resolved_start = $firstInTimes[$uid] ?? $r['start_ts'];
-    $start = '';
-    if (!empty($resolved_start)) {
-        $start = date('g:i A', strtotime($resolved_start));
-    }
-    $end = '';
-    $end_ts = isset($r['end_ts']) ? trim((string)$r['end_ts']) : '';
-    if ($end_ts !== '' && strtotime($end_ts) !== false) {
-        $end = date('g:i A', strtotime($end_ts));
-    }
-    fputcsv($out, [
-        $r['staff_name'] ?? '',
-        $r['role'] ?? '',
-        $date_disp,
-        $start,
-        $end,
-        $r['status'] ?? '',
-    ]);
-}
-fclose($out);
+$date_disp = date('M j, Y', strtotime($date_filter));
+?>
+<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+    <style>
+        table { border-collapse: collapse; width: 100%; }
+        td, th { border: 1px solid #000000; padding: 6px 10px; font-family: 'Calibri', sans-serif; font-size: 10pt; vertical-align: middle; }
+        .header-row { background-color: #335b8e; color: #ffffff; font-weight: bold; text-align: center; font-size: 12pt; }
+        .col-header { background-color: #fce4d6; font-weight: bold; text-align: center; }
+        .status-present { color: #2e7d32; font-weight: bold; text-align: center; }
+        .status-absent { color: #c62828; font-weight: bold; text-align: center; }
+        .text-center { text-align: center; }
+    </style>
+</head>
+<body>
+    <table>
+        <tr>
+            <th colspan="6" class="header-row">Staff Attendance Report — <?php echo htmlspecialchars($date_disp); ?></th>
+        </tr>
+        <tr>
+            <th class="col-header">Staff Name</th>
+            <th class="col-header">Role</th>
+            <th class="col-header">Date</th>
+            <th class="col-header">Start Time</th>
+            <th class="col-header">End Time</th>
+            <th class="col-header">Status</th>
+        </tr>
+        <?php foreach ($list as $r):
+            $uid = (int)($r['user_id'] ?? 0);
+            $resolved_start = $firstInTimes[$uid] ?? $r['start_ts'];
+            $start = '';
+            if (!empty($resolved_start)) {
+                $start = date('g:i A', strtotime($resolved_start));
+            }
+            $end = '';
+            $end_ts = isset($r['end_ts']) ? trim((string)$r['end_ts']) : '';
+            if ($end_ts !== '' && strtotime($end_ts) !== false) {
+                $end = date('g:i A', strtotime($end_ts));
+            }
+            $status = $r['status'] ?? 'Absent';
+            $statusClass = strtolower($status) === 'present' ? 'status-present' : 'status-absent';
+        ?>
+        <tr>
+            <td><strong><?php echo htmlspecialchars($r['staff_name'] ?? ''); ?></strong></td>
+            <td class="text-center"><?php echo htmlspecialchars($r['role'] ?? ''); ?></td>
+            <td class="text-center"><?php echo htmlspecialchars($date_disp); ?></td>
+            <td class="text-center"><?php echo htmlspecialchars($start); ?></td>
+            <td class="text-center"><?php echo htmlspecialchars($end); ?></td>
+            <td class="<?php echo $statusClass; ?>"><?php echo htmlspecialchars($status); ?></td>
+        </tr>
+        <?php endforeach; ?>
+    </table>
+</body>
+</html>
+<?php
 exit;
+

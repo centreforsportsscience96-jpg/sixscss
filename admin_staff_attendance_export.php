@@ -18,7 +18,7 @@ $pivot_date = $_GET['date'] ?? date('Y-m-d');
 if ($type === 'monthly') {
     $start_date = date('Y-m-01', strtotime($pivot_date));
     $end_date = date('Y-m-t', strtotime($pivot_date));
-    $filename = "Staff_Attendance_Report_" . date('M_Y', strtotime($pivot_date)) . ".xlsx";
+    $filename = "Staff_Attendance_Report_" . date('M_Y', strtotime($pivot_date)) . ".xls";
     $month_name = strtoupper(date('F', strtotime($start_date)));
     $last_day = date('d', strtotime($end_date));
     $title = "Statistical Report of Attendance - 1st $month_name to {$last_day}th - " . date('Y', strtotime($start_date));
@@ -26,7 +26,7 @@ if ($type === 'monthly') {
     $day_of_week = date('N', strtotime($pivot_date));
     $start_date = date('Y-m-d', strtotime($pivot_date . " - " . ($day_of_week - 1) . " days"));
     $end_date = date('Y-m-d', strtotime($start_date . " + 6 days"));
-    $filename = "Staff_Attendance_Report_" . $start_date . "_to_" . $end_date . ".xlsx";
+    $filename = "Staff_Attendance_Report_" . $start_date . "_to_" . $end_date . ".xls";
     $title = "Statistical Report of Attendance - " . date('jS M', strtotime($start_date)) . " to " . date('jS M', strtotime($end_date)) . " - " . date('Y', strtotime($start_date));
 }
 
@@ -168,31 +168,23 @@ while ($curr <= $end_date) {
     $curr = date('Y-m-d', strtotime($curr . " + 1 day"));
 }
 
-// Suspension handling: a suspended user is only reported for the days they were still
-// active. `suspend_cutoff` is the first date (inclusive) from which they must be excluded.
-// A user suspended on/before the period start has no active days and is dropped entirely.
+// Suspension handling: exclude all suspended users from the exported report.
 foreach ($users as $uid => $u) {
-    $cutoff = null;
     if (!empty($u['suspended'])) {
-        $cutoff = !empty($u['suspended_at'])
-            ? date('Y-m-d', strtotime($u['suspended_at']))
-            : $start_date; // suspended, but no recorded date -> treat as before this period
-    }
-    if ($cutoff !== null && $cutoff <= $start_date) {
         unset($users[$uid]);
         continue;
     }
-    $users[$uid]['suspend_cutoff'] = $cutoff;
 }
 
-header("Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+
+header("Content-Type: application/vnd.ms-excel; charset=utf-8");
 header("Content-Disposition: attachment; filename=\"$filename\"");
+header("Cache-Control: no-store");
 header("Pragma: no-cache");
 header("Expires: 0");
+echo "\xEF\xBB\xBF"; // UTF-8 BOM for Excel
 
-// Late threshold: 09:15 AM
 $late_threshold = "09:15:00";
-
 ?>
 <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"
     xmlns="http://www.w3.org/TR/REC-html40">
@@ -291,7 +283,7 @@ $late_threshold = "09:15:00";
 <body>
     <table>
         <tr>
-            <th colspan="<?php echo count($dates) + 4; ?>" class="header-row"><?php echo $title; ?></th>
+            <th colspan="<?php echo count($dates) + 4; ?>" class="header-row"><?php echo htmlspecialchars($title); ?></th>
         </tr>
         <tr>
             <th rowspan="3" class="sl-col">Sl no.</th>
@@ -330,7 +322,7 @@ $late_threshold = "09:15:00";
             <!-- IN ROW -->
             <tr>
                 <td rowspan="2" class="status-cell"><?php echo $sl++; ?></td>
-                <td class="name-cell"><?php echo strtoupper($u['name']); ?></td>
+                <td class="name-cell"><?php echo strtoupper(htmlspecialchars($u['name'] ?? '')); ?></td>
                 <td class="in-label">IN</td>
                 <?php
                 $presentCount = 0;
@@ -378,7 +370,7 @@ $late_threshold = "09:15:00";
             </tr>
             <!-- OUT ROW -->
             <tr>
-                <td class="role-cell"><?php echo strtoupper($u['role']); ?></td>
+                <td class="role-cell"><?php echo strtoupper(htmlspecialchars($u['role'] ?? '')); ?></td>
                 <td class="out-label">OUT</td>
                 <?php foreach ($dates as $d):
                     if ($suspendCutoff !== null && $d >= $suspendCutoff) {
@@ -412,3 +404,4 @@ $late_threshold = "09:15:00";
 <?php
 $conn->close();
 exit;
+

@@ -140,18 +140,10 @@ if ($usersRes) {
         if (strpos($sname, 'INT') === 0 || strpos($uname, 'INT') === 0 || in_array(strtolower($u['role'] ?? ''), $sa_bad_keys, true)) {
             continue;
         }
-        // Suspended users are reported only for the days they were still active.
-        // suspend_cutoff = first date (inclusive) to exclude; null = never suspended.
-        $cutoff = null;
+        // Suspended users are completely excluded from the exported report.
         if (!empty($u['suspended'])) {
-            $cutoff = !empty($u['suspended_at'])
-                ? date('Y-m-d', strtotime((string)$u['suspended_at']))
-                : $startDate;
+            continue;
         }
-        if ($cutoff !== null && $cutoff <= $startDate) {
-            continue; // no active days in this window
-        }
-        $u['suspend_cutoff'] = $cutoff;
         $users[] = $u;
     }
 }
@@ -244,45 +236,77 @@ if ($holStmt) {
 }
 
 $filename = $type === 'range'
-    ? "staff_attendance_{$startDate}_to_{$endDate}.xlsx"
-    : "staff_attendance_{$today}.xlsx";
+    ? "staff_attendance_{$startDate}_to_{$endDate}.xls"
+    : "staff_attendance_{$today}.xls";
 
-header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+header('Content-Type: application/vnd.ms-excel; charset=utf-8');
 header('Content-Disposition: attachment; filename="' . $filename . '"');
-
-$out = fopen('php://output', 'w');
-// UTF-8 BOM helps Excel open CSV without garbled symbols.
-fwrite($out, "\xEF\xBB\xBF");
-
-$header = ['Name'];
-foreach ($dateColumns as $d) {
-    $header[] = 'Date';
-}
-fputcsv($out, $header);
-
-foreach ($users as $u) {
-    $uid = (int)$u['user_id'];
-    $roleLabel = ((string)$u['role'] === 'IT Support') ? 'IT Control' : (string)$u['role'];
-    $row = [(string)$u['staff_name'] . ' (' . $roleLabel . ')'];
-    $suspendCutoff = $u['suspend_cutoff'] ?? null;
-    foreach ($dateColumns as $d) {
-        if ($suspendCutoff !== null && $d >= $suspendCutoff) {
-            $row[] = '';
-            continue;
-        }
-        $cell = $attendanceMap[$uid][$d] ?? 'Absent';
-        if ($cell === 'Absent') {
-            if (!empty($holidaySet[$d])) $row[] = 'Holiday';
-            elseif (!empty($sundaySet[$d])) $row[] = 'Sunday';
-            else $row[] = $cell;
-        } else {
-            $row[] = $cell;
-        }
-    }
-    fputcsv($out, $row);
-}
-
-fclose($out);
+header('Cache-Control: no-store');
+header("Pragma: no-cache");
+header("Expires: 0");
+echo "\xEF\xBB\xBF"; // UTF-8 BOM for Excel
+?>
+<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+    <style>
+        table { border-collapse: collapse; }
+        td, th { border: 1px solid #000000; padding: 6px 8px; font-family: 'Calibri', sans-serif; font-size: 10pt; vertical-align: middle; }
+        .header-row { background-color: #335b8e; color: #ffffff; font-weight: bold; text-align: center; font-size: 12pt; }
+        .date-header { background-color: #fce4d6; font-weight: bold; text-align: center; }
+        .name-cell { font-weight: bold; background-color: #f2f2f2; }
+        .sun-cell { color: #ff0000; text-align: center; font-weight: bold; background-color: #fff2cc; }
+        .hol-cell { color: #d97706; text-align: center; font-weight: bold; background-color: #fef3c7; }
+        .absent-cell { color: #dc2626; text-align: center; font-weight: bold; }
+        .present-cell { color: #166534; text-align: center; font-weight: bold; }
+        .status-cell { text-align: center; }
+    </style>
+</head>
+<body>
+    <table>
+        <tr>
+            <th colspan="<?php echo count($dateColumns) + 1; ?>" class="header-row">Staff Attendance Report</th>
+        </tr>
+        <tr>
+            <th class="date-header">Staff Name (Role)</th>
+            <?php foreach ($dateColumns as $d): ?>
+                <th class="date-header"><?php echo date('d/m/Y', strtotime($d)); ?></th>
+            <?php endforeach; ?>
+        </tr>
+        <?php foreach ($users as $u):
+            $uid = (int)$u['user_id'];
+            $roleLabel = ((string)$u['role'] === 'IT Support') ? 'IT Control' : (string)$u['role'];
+            $suspendCutoff = $u['suspend_cutoff'] ?? null;
+        ?>
+        <tr>
+            <td class="name-cell"><?php echo htmlspecialchars((string)$u['staff_name'] . ' (' . $roleLabel . ')'); ?></td>
+            <?php foreach ($dateColumns as $d):
+                if ($suspendCutoff !== null && $d >= $suspendCutoff) {
+                    echo "<td class=\"status-cell\">&mdash;</td>";
+                    continue;
+                }
+                $cell = $attendanceMap[$uid][$d] ?? 'Absent';
+                $cellClass = "present-cell";
+                if ($cell === 'Absent') {
+                    if (!empty($holidaySet[$d])) {
+                        $cell = 'Holiday';
+                        $cellClass = 'hol-cell';
+                    } elseif (!empty($sundaySet[$d])) {
+                        $cell = 'Sunday';
+                        $cellClass = 'sun-cell';
+                    } else {
+                        $cellClass = 'absent-cell';
+                    }
+                }
+                echo "<td class=\"$cellClass\">" . htmlspecialchars($cell) . "</td>";
+            endforeach; ?>
+        </tr>
+        <?php endforeach; ?>
+    </table>
+</body>
+</html>
+<?php
 $conn->close();
 exit;
+
 ?>
