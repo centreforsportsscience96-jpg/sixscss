@@ -110,15 +110,28 @@ if (!$ok_session) {
     exit;
 }
 
-// Fetch latest saved report for this case (any status) that has at least some content.
-$stmt = $conn->prepare("
-    SELECT *
-    FROM physio_session_reports
-    WHERE case_id = ?
-    ORDER BY created_at DESC
-    LIMIT 1
-");
-$stmt->bind_param("i", $case_id);
+// Fetch latest saved report for this athlete across all cases/specialists (any status) that has at least some content.
+if ($athlete_id > 0) {
+    $stmt = $conn->prepare("
+        SELECT pr.*
+        FROM physio_session_reports pr
+        INNER JOIN physio_cases pc ON pc.id = pr.case_id
+        WHERE pc.athlete_id = ?
+        ORDER BY COALESCE(pr.report_date, pr.created_at) DESC
+        LIMIT 1
+    ");
+    $stmt->bind_param("i", $athlete_id);
+} else {
+    $stmt = $conn->prepare("
+        SELECT pr.*
+        FROM physio_session_reports pr
+        INNER JOIN physio_cases pc ON pc.id = pr.case_id
+        WHERE pc.athlete_id = (SELECT athlete_id FROM physio_cases WHERE id = ? LIMIT 1)
+        ORDER BY COALESCE(pr.report_date, pr.created_at) DESC
+        LIMIT 1
+    ");
+    $stmt->bind_param("i", $case_id);
+}
 $stmt->execute();
 $row = $stmt->get_result()->fetch_assoc();
 $stmt->close();

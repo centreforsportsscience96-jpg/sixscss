@@ -243,24 +243,36 @@ if ($appointment_id > 0) {
 }
 
 // Find case context:
-// 1) prefer active case, 2) fallback to latest closed case (to preserve history visibility),
-// 3) create new only when no case exists at all.
+// 1) prefer active case for this athlete, 2) fallback to latest case for this athlete (to preserve history visibility),
+// 3) create new only when no case exists for this athlete at all.
 $case = null;
-$cs = $conn->prepare("SELECT * FROM physio_cases WHERE athlete_id = ? AND specialist_id = ? AND closed_at IS NULL ORDER BY created_at DESC LIMIT 1");
-$cs->bind_param("ii", $registration_id, $staff_id);
+$cs = $conn->prepare("SELECT * FROM physio_cases WHERE athlete_id = ? AND closed_at IS NULL ORDER BY created_at DESC LIMIT 1");
+$cs->bind_param("i", $registration_id);
 $cs->execute();
 $case = $cs->get_result()->fetch_assoc();
 $cs->close();
 
 if (!$case) {
-    $ls = $conn->prepare("SELECT * FROM physio_cases WHERE athlete_id = ? AND specialist_id = ? ORDER BY created_at DESC LIMIT 1");
-    $ls->bind_param("ii", $registration_id, $staff_id);
+    $ls = $conn->prepare("SELECT * FROM physio_cases WHERE athlete_id = ? ORDER BY created_at DESC LIMIT 1");
+    $ls->bind_param("i", $registration_id);
     $ls->execute();
     $case = $ls->get_result()->fetch_assoc();
     $ls->close();
 }
 
-if (!$case) {
+if ($case) {
+    // If the active case belongs to a different specialist, update specialist_id to current specialist
+    // so the active case reflects the current treating specialist.
+    if ((int)($case['specialist_id'] ?? 0) !== $staff_id && empty($case['closed_at'])) {
+        $up_c = $conn->prepare("UPDATE physio_cases SET specialist_id = ? WHERE id = ?");
+        if ($up_c) {
+            $up_c->bind_param("ii", $staff_id, $case['id']);
+            $up_c->execute();
+            $up_c->close();
+            $case['specialist_id'] = $staff_id;
+        }
+    }
+} else {
     $complaint = trim((string) ($athlete['visit_purpose'] ?? 'General Physiotherapy Case'));
     if ($complaint === '')
         $complaint = 'General Physiotherapy Case';
@@ -276,10 +288,18 @@ $case_id = (int) $case['id'];
 $status_msg = '';
 $status_err = '';
 
-// History timeline
+// History timeline: show all previous reports for this athlete across all cases and specialists
 $history = [];
-$hr = $conn->prepare("SELECT id, created_at, report_date, report_status, report_json, chief_complaints, final_diagnosis, vas_score FROM physio_session_reports WHERE case_id = ? ORDER BY COALESCE(report_date, created_at) DESC");
-$hr->bind_param("i", $case_id);
+$hr = $conn->prepare("
+    SELECT pr.id, pr.created_at, pr.report_date, pr.report_status, pr.report_json, pr.chief_complaints, pr.final_diagnosis, pr.vas_score, pr.report_phase_step,
+           s.full_name AS specialist_name
+    FROM physio_session_reports pr
+    INNER JOIN physio_cases pc ON pc.id = pr.case_id
+    LEFT JOIN staff s ON s.staff_id = pc.specialist_id
+    WHERE pc.athlete_id = ?
+    ORDER BY COALESCE(pr.report_date, pr.created_at) DESC
+");
+$hr->bind_param("i", $registration_id);
 $hr->execute();
 $res = $hr->get_result();
 while ($row = $res->fetch_assoc())
@@ -322,10 +342,17 @@ if ($physio_show_chief_complaints) {
     }
 }
 
-// Baseline report for phase 3 display: earliest finalized report from this case
+// Baseline report for phase 3 display: earliest finalized report for this athlete across all cases
 $baseline_report = null;
-$br = $conn->prepare("SELECT * FROM physio_session_reports WHERE case_id = ? AND report_status = 'Finalized' ORDER BY created_at ASC LIMIT 1");
-$br->bind_param("i", $case_id);
+$br = $conn->prepare("
+    SELECT pr.* 
+    FROM physio_session_reports pr 
+    INNER JOIN physio_cases pc ON pc.id = pr.case_id 
+    WHERE pc.athlete_id = ? AND pr.report_status = 'Finalized' 
+    ORDER BY COALESCE(pr.report_date, pr.created_at) ASC 
+    LIMIT 1
+");
+$br->bind_param("i", $registration_id);
 $br->execute();
 $baseline_report = $br->get_result()->fetch_assoc();
 $br->close();
@@ -1574,8 +1601,9 @@ if (in_array($source, ['reports', 'specialist_reports', 'report'], true) || strp
 
             async function initAnalytics() {
                 const caseId = <?php echo (int) $case_id; ?>;
+                const athleteId = <?php echo (int) $registration_id; ?>;
                 try {
-                    const resp = await fetch(`ajax_get_physio_analytics.php?case_id=${caseId}`);
+                    const resp = await fetch(`ajax_get_physio_analytics.php?case_id=${caseId}&athlete_id=${athleteId}`);
                     const result = await resp.json();
                     if (result.success) {
                         allData = result.data;
