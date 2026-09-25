@@ -196,6 +196,18 @@ if ($done) {
             $up_sa->close();
         }
     }
+
+    // 3. Sync with appointment_requests
+    $tbl_ar = $conn->query("SHOW TABLES LIKE 'appointment_requests'");
+    if ($tbl_ar && $tbl_ar->num_rows > 0) {
+        $slot_end_time = date('H:i:s', $end_ts);
+        $up_ar = $conn->prepare("UPDATE appointment_requests SET requested_date = ?, slot_start_time = ?, slot_end_time = ? WHERE registration_id = ? AND assigned_staff_id = ? AND LOWER(TRIM(status)) != 'cancelled' ORDER BY id DESC LIMIT 1");
+        if ($up_ar) {
+            $up_ar->bind_param("sssii", $slot_date, $slot_time, $slot_end_time, $registration_id, $staff_id);
+            $up_ar->execute();
+            $up_ar->close();
+        }
+    }
 }
 
 $conn->close();

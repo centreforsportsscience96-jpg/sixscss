@@ -38,14 +38,32 @@ if ($conn->connect_error) {
     exit;
 }
 
+function calendar_events_normalize_time_hhmm($time_raw) {
+    $time_str = trim((string)$time_raw);
+    if ($time_str === '') return '';
+    if (preg_match('/^(\d{1,2}):(\d{2})(?::\d{2})?$/', $time_str, $m)) {
+        return sprintf('%02d:%02d', (int)$m[1], (int)$m[2]);
+    }
+    return '';
+}
+
+function calendar_events_format_iso_datetime($datetime_raw) {
+    $raw = trim((string)$datetime_raw);
+    if ($raw === '') return null;
+    $ts = strtotime($raw);
+    if ($ts === false || $ts <= 0) return null;
+    return date('Y-m-d\TH:i:s', $ts);
+}
+
 // Build an assignment map from appointment_requests to use as the source of truth for filtering all sources
 $assignment_truth = [];
 $use_request_appointments = false;
-$at_res = $conn->query("SELECT registration_id, requested_date, slot_start_time, assigned_staff_id FROM appointment_requests WHERE status IN ('pending', 'assigned', 'auto_assigned', 'booked')");
+$at_res = $conn->query("SELECT registration_id, requested_date, slot_start_time, assigned_staff_id FROM appointment_requests WHERE LOWER(TRIM(status)) IN ('pending', 'assigned', 'auto_assigned', 'booked', 'scheduled')");
 if ($at_res) {
     $use_request_appointments = true;
     while ($at_row = $at_res->fetch_assoc()) {
-        $at_time = substr((string)$at_row['slot_start_time'], 0, 5);
+        $at_time = calendar_events_normalize_time_hhmm($at_row['slot_start_time']);
+        if ($at_time === '') continue;
         $at_key = (int)$at_row['registration_id'] . '|' . $at_row['requested_date'] . '|' . $at_time;
         $assignment_truth[$at_key] = (int)$at_row['assigned_staff_id'];
     }
@@ -182,20 +200,15 @@ if (!$use_request_appointments && $tbl && $tbl->num_rows > 0) {
         $stmt->execute();
         $res = $stmt->get_result();
         while ($row = $res->fetch_assoc()) {
-            $start = $row['start_time'];
-            $end = $row['end_time'];
-            if (strpos($start, ' ') === false) $start .= ' 00:00:00';
-            if (strpos($end, ' ') === false) $end .= ' 00:00:00';
-            $start = str_replace(' ', 'T', $start);
-            $end = str_replace(' ', 'T', $end);
-            if (strlen($start) === 19) $start = substr($start, 0, 19);
-            if (strlen($end) === 19) $end = substr($end, 0, 19);
+            $start = calendar_events_format_iso_datetime($row['start_time']);
+            $end = calendar_events_format_iso_datetime($row['end_time']);
+            if (!$start) continue;
+            if (!$end) $end = $start;
 
-            // STRICT FILTER: Must exist in appointment_requests
-            $check_date = substr($row['start_time'], 0, 10);
-            $check_time = substr($row['start_time'], 11, 5);
+            $check_date = substr($start, 0, 10);
+            $check_time = substr($start, 11, 5);
             $check_key = (int)$row['registration_id'] . '|' . $check_date . '|' . $check_time;
-            if (!isset($assignment_truth[$check_key]) || $assignment_truth[$check_key] !== (int)$row['staff_id']) {
+            if (isset($assignment_truth[$check_key]) && (int)$assignment_truth[$check_key] > 0 && (int)$assignment_truth[$check_key] !== (int)$row['staff_id']) {
                 continue;
             }
 
@@ -307,14 +320,14 @@ if ($use_session_allocations) {
                     $time = '09:00:00';
                 }
 
-                // STRICT FILTER: If there is no matching request or a different specialist assigned, skip
-                $check_time = substr($time, 0, 5);
+                $check_time = calendar_events_normalize_time_hhmm($time);
                 $check_key = (int)$row['registration_id'] . '|' . $date . '|' . $check_time;
-                if (!isset($assignment_truth[$check_key]) || $assignment_truth[$check_key] !== (int)$row['staff_id']) {
+                if (isset($assignment_truth[$check_key]) && (int)$assignment_truth[$check_key] > 0 && (int)$assignment_truth[$check_key] !== (int)$row['staff_id']) {
                     continue;
                 }
 
-                $start = $date . 'T' . $time;
+                $start = calendar_events_format_iso_datetime($date . ' ' . $time);
+                if (!$start) continue;
                 $end = date('Y-m-d\TH:i:s', strtotime($start . ' +45 minutes'));
                 $title = ($row['patient_name'] ?: 'Athlete') . ' – Allotted (' . ($row['specialist_name'] ?: '') . ')';
                 $events[] = [
@@ -406,15 +419,15 @@ if ($use_session_allocations) {
                         $time = sprintf('%02d:%02d:%02d', (int)floor($secs / 3600), (int)floor(($secs % 3600) / 60), $secs % 60);
                     } else { $time = '09:00:00'; }
 
-                    // STRICT FILTER: If there is no matching request or a different specialist assigned, skip
-                    $check_time = substr($time, 0, 5);
+                    $check_time = calendar_events_normalize_time_hhmm($time);
                     $check_key = (int)$row['registration_id'] . '|' . $date . '|' . $check_time;
-                    if (!isset($assignment_truth[$check_key]) || $assignment_truth[$check_key] !== (int)$row['staff_id']) {
+                    if (isset($assignment_truth[$check_key]) && (int)$assignment_truth[$check_key] > 0 && (int)$assignment_truth[$check_key] !== (int)$row['staff_id']) {
                         continue;
                     }
 
-                    $start = $date . 'T' . $time;
-                    $dedupe_key = (int) $row['registration_id'] . '|' . $date . '|' . substr($time, 0, 5);
+                    $start = calendar_events_format_iso_datetime($date . ' ' . $time);
+                    if (!$start) continue;
+                    $dedupe_key = (int) $row['registration_id'] . '|' . $date . '|' . $check_time;
                     if (isset($allotted_seen_keys[$dedupe_key])) {
                         continue;
                     }
@@ -672,8 +685,8 @@ if ($use_session_allocations) {
 // Included after both modern and fallback sources to allow deduplication using seen keys.
 $tbl_ar = $conn->query("SHOW TABLES LIKE 'appointment_requests'");
 if ($tbl_ar && $tbl_ar->num_rows > 0) {
-    // Include pending, assigned, auto_assigned, booked.
-    $ar_where = ["ar.status IN ('pending', 'assigned', 'auto_assigned', 'booked')"];
+    // Include pending, assigned, auto_assigned, booked, scheduled.
+    $ar_where = ["LOWER(TRIM(ar.status)) IN ('pending', 'assigned', 'auto_assigned', 'booked', 'scheduled')"];
     $ar_params = [];
     $ar_types = '';
 
@@ -748,12 +761,13 @@ if ($tbl_ar && $tbl_ar->num_rows > 0) {
             $start_time = $row['slot_start_time'];
             $end_time = $row['slot_end_time'];
             
-            $start = $date . 'T' . $start_time;
-            $end = $date . 'T' . $end_time;
+            $start = calendar_events_format_iso_datetime($date . ' ' . $start_time);
+            $end = calendar_events_format_iso_datetime($date . ' ' . $end_time);
+            if (!$start) continue;
+            if (!$end) $end = $start;
 
-            $t_start_norm = $start_time;
-            if (preg_match('/^\d:/', $t_start_norm)) $t_start_norm = '0' . $t_start_norm;
-            $dedupe_key = (int)$row['registration_id'] . '|' . $date . '|' . substr((string)$t_start_norm, 0, 5);
+            $t_start_norm = calendar_events_normalize_time_hhmm($start_time);
+            $dedupe_key = (int)$row['registration_id'] . '|' . $date . '|' . $t_start_norm;
             if (isset($seen_session_keys[$dedupe_key])) {
                 continue;
             }

@@ -186,15 +186,56 @@ function specialist_scheduler_resolve_hod_context(mysqli $conn, int $user_id, in
     return [true, (int)$chosen['id'], (string)$chosen['name']];
 }
 
+if (!function_exists('specialist_scheduler_normalize_time_hhmm')) {
+    function specialist_scheduler_normalize_time_hhmm(string $time): string {
+        $time = trim($time);
+        if (preg_match('/^(\d{1,2}):(\d{2})/', $time, $m)) {
+            return sprintf('%02d:%02d', (int)$m[1], (int)$m[2]);
+        }
+        return substr($time, 0, 5);
+    }
+}
+
+if (!function_exists('specialist_scheduler_format_iso_datetime')) {
+    function specialist_scheduler_format_iso_datetime(string $dt_or_date, string $time = ''): string {
+        $dt_or_date = trim($dt_or_date);
+        if ($dt_or_date === '') return '';
+        if ($time !== '') {
+            $date = trim(explode(' ', explode('T', $dt_or_date)[0])[0]);
+            $time = trim($time);
+        } else {
+            if (strpos($dt_or_date, 'T') !== false) {
+                $parts = explode('T', $dt_or_date, 2);
+            } else {
+                $parts = explode(' ', $dt_or_date, 2);
+            }
+            $date = trim($parts[0]);
+            $time = isset($parts[1]) ? trim($parts[1]) : '00:00:00';
+        }
+        if ($date === '') return '';
+        if (preg_match('/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/', $time, $m)) {
+            $h = (int)$m[1];
+            $min = (int)$m[2];
+            $s = isset($m[3]) ? (int)$m[3] : 0;
+            return sprintf('%sT%02d:%02d:%02d', $date, $h, $min, $s);
+        }
+        if (strlen($time) === 5) {
+            $time .= ':00';
+        }
+        return $date . 'T' . $time;
+    }
+}
+
 // Build an assignment map from appointment_requests to use as the source of truth for filtering all sources
 $assignment_truth = [];
 $at_tbl = $conn->query("SHOW TABLES LIKE 'appointment_requests'");
 if ($at_tbl && $at_tbl->num_rows > 0) {
-    $at_res = $conn->query("SELECT registration_id, requested_date, slot_start_time, assigned_staff_id FROM appointment_requests WHERE status IN ('pending', 'assigned', 'auto_assigned', 'booked')");
+    $at_res = $conn->query("SELECT registration_id, requested_date, slot_start_time, assigned_staff_id FROM appointment_requests WHERE LOWER(TRIM(status)) IN ('pending', 'assigned', 'auto_assigned', 'booked', 'scheduled')");
     if ($at_res) {
         while ($at_row = $at_res->fetch_assoc()) {
-            $at_time = substr((string)$at_row['slot_start_time'], 0, 5);
-            $at_key = (int)$at_row['registration_id'] . '|' . $at_row['requested_date'] . '|' . $at_time;
+            $at_time = specialist_scheduler_normalize_time_hhmm((string)$at_row['slot_start_time']);
+            $at_date = trim(explode(' ', (string)$at_row['requested_date'])[0]);
+            $at_key = (int)$at_row['registration_id'] . '|' . $at_date . '|' . $at_time;
             $assignment_truth[$at_key] = (int)$at_row['assigned_staff_id'];
         }
     }
@@ -206,8 +247,9 @@ if ($sat_tbl && $sat_tbl->num_rows > 0) {
     $sat_res = $conn->query("SELECT registration_id, scheduled_date, scheduled_time, staff_id FROM session_allocations WHERE LOWER(COALESCE(status,'')) != 'cancelled'");
     if ($sat_res) {
         while ($sat_row = $sat_res->fetch_assoc()) {
-            $sat_time = substr((string)$sat_row['scheduled_time'], 0, 5);
-            $sat_key = (int)$sat_row['registration_id'] . '|' . $sat_row['scheduled_date'] . '|' . $sat_time;
+            $sat_time = specialist_scheduler_normalize_time_hhmm((string)$sat_row['scheduled_time']);
+            $sat_date = trim(explode(' ', (string)$sat_row['scheduled_date'])[0]);
+            $sat_key = (int)$sat_row['registration_id'] . '|' . $sat_date . '|' . $sat_time;
             $allocation_truth[$sat_key] = (int)$sat_row['staff_id'];
         }
     }
@@ -229,7 +271,7 @@ if ($has_hod) $user_cols .= ", is_hod";
 if ($has_dept) $user_cols .= ", department_id";
 $has_staff_col = $conn->query("SHOW COLUMNS FROM users LIKE 'staff_id'")->num_rows > 0;
 if ($has_staff_col) $user_cols .= ", staff_id";
-$stmt_u = $conn->prepare("SELECT " . $user_cols . " FROM users WHERE id = ? AND role IN ('Specialist', 'Centre Head', 'Department Head')");
+$stmt_u = $conn->prepare("SELECT " . $user_cols . " FROM users WHERE id = ? LIMIT 1");
 if ($stmt_u) {
     $stmt_u->bind_param("i", $user_id);
     $stmt_u->execute();
@@ -251,7 +293,7 @@ if ($user_id > 0) {
         $_SESSION['active_hod_dept_id'] = $hod_department_id;
     }
 }
-if ($staff_id === null) {
+if ($staff_id === null || $staff_id <= 0) {
     $stmt_s = $conn->prepare("SELECT staff_id FROM staff WHERE user_id = ? LIMIT 1");
     if ($stmt_s) {
         $stmt_s->bind_param("i", $user_id);
@@ -261,13 +303,46 @@ if ($staff_id === null) {
         $stmt_s->close();
     }
 }
+if ($staff_id === null || $staff_id <= 0) {
+    $u_res = $conn->query("SELECT full_name, email FROM users WHERE id = $user_id LIMIT 1");
+    if ($u_res && $u_row = $u_res->fetch_assoc()) {
+        $u_name = trim((string)($u_row['full_name'] ?? ''));
+        $u_email = trim((string)($u_row['email'] ?? ''));
+        if ($u_name !== '') {
+            $stmt_sn = $conn->prepare("SELECT staff_id FROM staff WHERE LOWER(TRIM(full_name)) = LOWER(TRIM(?)) LIMIT 1");
+            if ($stmt_sn) {
+                $stmt_sn->bind_param("s", $u_name);
+                $stmt_sn->execute();
+                $rsn = $stmt_sn->get_result();
+                if ($rsn && $rsn->num_rows > 0) {
+                    $staff_id = (int)$rsn->fetch_assoc()['staff_id'];
+                    $conn->query("UPDATE staff SET user_id = $user_id WHERE staff_id = $staff_id AND (user_id IS NULL OR user_id = 0)");
+                }
+                $stmt_sn->close();
+            }
+        }
+        if (($staff_id === null || $staff_id <= 0) && $u_email !== '') {
+            $stmt_se = $conn->prepare("SELECT staff_id FROM staff WHERE LOWER(TRIM(email)) = LOWER(TRIM(?)) LIMIT 1");
+            if ($stmt_se) {
+                $stmt_se->bind_param("s", $u_email);
+                $stmt_se->execute();
+                $rse = $stmt_se->get_result();
+                if ($rse && $rse->num_rows > 0) {
+                    $staff_id = (int)$rse->fetch_assoc()['staff_id'];
+                    $conn->query("UPDATE staff SET user_id = $user_id WHERE staff_id = $staff_id AND (user_id IS NULL OR user_id = 0)");
+                }
+                $stmt_se->close();
+            }
+        }
+    }
+}
 
 // Staff IDs to include: only this specialist, or all specialists in department if HOD
 $staff_ids = [];
 if ($is_hod && $hod_department_id > 0) {
     $staff_ids = specialist_scheduler_staff_ids_for_department($conn, (int)$hod_department_id);
-    if (empty($staff_ids) && $staff_id !== null) $staff_ids = [$staff_id];
-} elseif ($staff_id !== null) {
+    if (empty($staff_ids) && $staff_id !== null && $staff_id > 0) $staff_ids = [$staff_id];
+} elseif ($staff_id !== null && $staff_id > 0) {
     $staff_ids = [$staff_id];
 }
 
@@ -284,17 +359,14 @@ $event_seen = function($registration_id, $start) use (&$event_dedupe) {
     if (empty($registration_id) || empty($start)) {
         return false;
     }
-    // Normalize T9:00 to T09:00 for consistent deduplication
     $parts = explode('T', (string)$start);
     if (count($parts) === 2) {
-        $date = $parts[0];
-        $time = $parts[1];
-        if (preg_match('/^(\d):/', $time)) {
-            $time = '0' . $time;
-        }
-        $start = $date . 'T' . $time;
+        $date = trim($parts[0]);
+        $time = specialist_scheduler_normalize_time_hhmm(trim($parts[1]));
+        $key = (int)$registration_id . '|' . $date . '|' . $time;
+    } else {
+        $key = (int)$registration_id . '|' . substr((string)$start, 0, 16);
     }
-    $key = (int)$registration_id . '|' . substr((string)$start, 0, 16);
     if (isset($event_dedupe[$key])) {
         return true;
     }
@@ -305,7 +377,9 @@ $event_seen = function($registration_id, $start) use (&$event_dedupe) {
 $cancelled_slot_keys = [];
 $cancelled_event_rows = [];
 $scheduler_slot_key = static function (int $registration_id, string $date, string $time): string {
-    return $registration_id . '|' . $date . '|' . substr($time, 0, 5);
+    $d = trim(explode(' ', $date)[0]);
+    $t = specialist_scheduler_normalize_time_hhmm($time);
+    return $registration_id . '|' . $d . '|' . $t;
 };
 
 if (!empty($staff_ids)) {
@@ -493,11 +567,15 @@ if ($tbl_appts && $tbl_appts->num_rows > 0 && (!empty($staff_ids) || ($is_hod &&
             $appt_where[] = "1 = 0";
         }
     } else {
-        $placeholders = implode(',', array_fill(0, count($staff_ids), '?'));
-        $appt_where[] = "a.staff_id IN ($placeholders)";
-        foreach ($staff_ids as $sid) {
-            $appt_params[] = (int)$sid;
-            $appt_types .= 'i';
+        if (!empty($staff_ids)) {
+            $placeholders = implode(',', array_fill(0, count($staff_ids), '?'));
+            $appt_where[] = "a.staff_id IN ($placeholders)";
+            foreach ($staff_ids as $sid) {
+                $appt_params[] = (int)$sid;
+                $appt_types .= 'i';
+            }
+        } else {
+            $appt_where[] = "1 = 0";
         }
     }
     $appt_dept_select = $has_appt_dept_col ? "a.department_id" : "0 AS department_id";
@@ -517,24 +595,26 @@ if ($tbl_appts && $tbl_appts->num_rows > 0 && (!empty($staff_ids) || ($is_hod &&
         $stmt_appts->execute();
         $res_appts = $stmt_appts->get_result();
         while ($row = $res_appts->fetch_assoc()) {
-            $start = str_replace(' ', 'T', $row['start_time']);
-            $end = str_replace(' ', 'T', $row['end_time']);
-            $check_date = substr((string)$row['start_time'], 0, 10);
-            $check_time = substr((string)$row['start_time'], 11, 5);
-            $check_key = (int)$row['registration_id'] . '|' . $check_date . '|' . $check_time;
+            $start = specialist_scheduler_format_iso_datetime($row['start_time']);
+            $end = specialist_scheduler_format_iso_datetime($row['end_time']);
+            if (!$start) continue;
+            if (!$end) $end = $start;
+
             $status_norm = strtolower(trim((string)($row['status'] ?? '')));
+            if ($status_norm === 'cancelled' || $status_norm === 'rejected') {
+                continue;
+            }
+
+            $check_date = substr($start, 0, 10);
+            $check_time = substr($start, 11, 5);
+            $check_key = (int)$row['registration_id'] . '|' . $check_date . '|' . $check_time;
 
             if (isset($cancelled_slot_keys[$check_key])) {
                 continue;
             }
 
-            // STRICT FILTER: If appointment_requests table exists, check if this session has a corresponding request
-            $at_tbl_exists = ($conn->query("SHOW TABLES LIKE 'appointment_requests'")->num_rows > 0);
-            if ($at_tbl_exists && !isset($assignment_truth[$check_key])) {
-                continue;
-            }
-
-            if ($status_norm === 'scheduled' && (isset($assignment_truth[$check_key]) || isset($allocation_truth[$check_key]))) {
+            // If another specialist is recorded in assignment truth for this slot, honor the reassignment
+            if (isset($assignment_truth[$check_key]) && (int)$assignment_truth[$check_key] > 0 && (int)$assignment_truth[$check_key] !== (int)$row['staff_id']) {
                 continue;
             }
 
@@ -547,8 +627,32 @@ if ($tbl_appts && $tbl_appts->num_rows > 0 && (!empty($staff_ids) || ($is_hod &&
                 $title .= ' (' . ($row['specialist_name'] ?: '') . ')';
             }
             $color = '#2563eb';
-            if ($row['status'] === 'Completed') $color = '#4b5563';
-            if ($row['status'] === 'No-Show') $color = '#dc2626';
+            $event_type = 'appointment';
+            $report_url = '';
+            $resolved_dept_id = (int)($row['department_id'] ?? 0);
+
+            if ($status_norm === 'scheduled') {
+                $color = '#059669';
+                $event_type = 'allotted';
+                $title = ($row['patient_name'] ?: 'Athlete') . ' - Allotted';
+                if ($is_hod && count($staff_ids) > 1) {
+                    $title .= ' (' . ($row['specialist_name'] ?: '') . ')';
+                }
+                if (function_exists('dept_session_resolve_department')) {
+                    [$r_dept_id, $r_dept_name] = dept_session_resolve_department($conn, (int)$row['registration_id'], (int)$row['staff_id'], 0, $check_date, $resolved_dept_id);
+                    [$report_dept_id, $report_dept_name, $report_dept_kind] = dept_session_staff_report_department_for_session($conn, (int)$row['staff_id'], $r_dept_name, (int)$r_dept_id);
+                    if ($report_dept_kind !== '') {
+                        $r_dept_id = (int)$report_dept_id;
+                        $r_dept_name = $report_dept_name;
+                    }
+                    $resolved_dept_id = $r_dept_id;
+                    $report_url = dept_session_report_url_for_department($conn, (int)$row['registration_id'], $r_dept_name, 0, $r_dept_id, 'scheduler');
+                }
+            } elseif ($row['status'] === 'Completed') {
+                $color = '#4b5563';
+            } elseif ($row['status'] === 'No-Show') {
+                $color = '#dc2626';
+            }
             
             $events[] = [
                 'id' => 'app-' . $row['id'],
@@ -559,17 +663,19 @@ if ($tbl_appts && $tbl_appts->num_rows > 0 && (!empty($staff_ids) || ($is_hod &&
                 'borderColor' => $color,
                 'textColor' => '#ffffff',
                 'extendedProps' => [
-                    'type' => 'appointment',
+                    'type' => $event_type,
                     'appointmentId' => (int)$row['id'],
                     'registrationId' => (int)$row['registration_id'],
                     'staffId' => (int)$row['staff_id'],
                     'patientName' => $row['patient_name'],
                     'patientEmail' => $row['patient_email'] ?? '',
                     'specialistName' => $row['specialist_name'],
-                    'departmentName' => $row['department_name'],
+                    'departmentName' => $row['department_name'] ?? '',
+                    'departmentId' => $resolved_dept_id,
                     'serviceType' => $row['service_type'],
                     'status' => $row['status'],
                     'resourceId' => (int)($row['resource_id'] ?? 0),
+                    'reportUrl' => $report_url,
                 ],
             ];
         }
@@ -580,7 +686,7 @@ if ($tbl_appts && $tbl_appts->num_rows > 0 && (!empty($staff_ids) || ($is_hod &&
 // 1.6) Appointment requests (pending + booked/assigned) - MOVED UP TO BE PRIMARY SOURCE
 $tbl_ar = $conn->query("SHOW TABLES LIKE 'appointment_requests'");
 if ($tbl_ar && $tbl_ar->num_rows > 0) {
-    $ar_where = ["LOWER(TRIM(ar.status)) IN ('pending','assigned','auto_assigned','booked')"];
+    $ar_where = ["LOWER(TRIM(ar.status)) IN ('pending','assigned','auto_assigned','booked','scheduled')"];
     $ar_params = [];
     $ar_types = '';
 
@@ -648,8 +754,10 @@ if ($tbl_ar && $tbl_ar->num_rows > 0) {
             $start_time = $row['slot_start_time'];
             $end_time = $row['slot_end_time'];
             
-            $start = $date . 'T' . $start_time;
-            $end = $date . 'T' . $end_time;
+            $start = specialist_scheduler_format_iso_datetime($date . ' ' . $start_time);
+            $end = specialist_scheduler_format_iso_datetime($date . ' ' . $end_time);
+            if (!$start) continue;
+            if (!$end) $end = $start;
 
             $slot_key = $scheduler_slot_key((int)$row['registration_id'], (string)$date, (string)$start_time);
             if (isset($cancelled_slot_keys[$slot_key])) {
@@ -668,7 +776,7 @@ if ($tbl_ar && $tbl_ar->num_rows > 0) {
             $color = '#2563eb'; // Blue for pending
             $report_url = '';
             $resolved_dept_id = (int)$row['department_id'];
-            if ($status === 'booked' || $status === 'assigned' || $status === 'auto_assigned') {
+            if ($status === 'booked' || $status === 'assigned' || $status === 'auto_assigned' || $status === 'scheduled') {
                 $color = '#059669'; // Green for booked/assigned (Allotted)
                 $title = ($row['patient_name'] ?: 'Athlete') . ' - Allotted';
                 if ($is_hod && count($staff_ids) > 1) {
@@ -750,11 +858,15 @@ if ($tbl_sa && $tbl_sa->num_rows > 0 && (!empty($staff_ids) || ($is_hod && $hod_
             $sa_where[] = "1 = 0";
         }
     } else {
-        $placeholders = implode(',', array_fill(0, count($staff_ids), '?'));
-        $sa_where[] = "sa.staff_id IN ($placeholders)";
-        foreach ($staff_ids as $sid) {
-            $sa_params[] = (int)$sid;
-            $sa_types .= 'i';
+        if (!empty($staff_ids)) {
+            $placeholders = implode(',', array_fill(0, count($staff_ids), '?'));
+            $sa_where[] = "sa.staff_id IN ($placeholders)";
+            foreach ($staff_ids as $sid) {
+                $sa_params[] = (int)$sid;
+                $sa_types .= 'i';
+            }
+        } else {
+            $sa_where[] = "1 = 0";
         }
     }
     $sql_sa = "SELECT sa.id, sa.registration_id, sa.staff_id, sa.scheduled_date, sa.scheduled_time, sa.session_type, sa.status,
@@ -772,29 +884,23 @@ if ($tbl_sa && $tbl_sa->num_rows > 0 && (!empty($staff_ids) || ($is_hod && $hod_
         $res_sa = $stmt_sa->get_result();
         while ($row = $res_sa->fetch_assoc()) {
             $date = is_string($row['scheduled_date']) ? trim(explode(' ', $row['scheduled_date'])[0]) : date('Y-m-d', strtotime($row['scheduled_date']));
-            $time = (string)$row['scheduled_time'];
-            if (preg_match('/^\d{1,2}:\d{2}$/', $time)) $time .= ':00';
+            $time_norm = specialist_scheduler_normalize_time_hhmm((string)($row['scheduled_time'] ?? ''));
+            if ($time_norm === '') $time_norm = '09:00';
+            $start = specialist_scheduler_format_iso_datetime($date . ' ' . $time_norm);
+            if (!$start) continue;
 
-            // If a request exists for this slot, it remains authoritative for the assigned specialist.
-            $check_time = substr($time, 0, 5);
-            $check_key = (int)$row['registration_id'] . '|' . $date . '|' . $check_time;
+            $check_date = substr($start, 0, 10);
+            $check_time = substr($start, 11, 5);
+            $check_key = (int)$row['registration_id'] . '|' . $check_date . '|' . $check_time;
             if (isset($cancelled_slot_keys[$check_key])) {
                 continue;
             }
 
-            // STRICT FILTER: If appointment_requests table exists and session is not counselling, check if this session has a corresponding request
-            if ($row['session_type'] !== 'counselling') {
-                $at_tbl_exists = ($conn->query("SHOW TABLES LIKE 'appointment_requests'")->num_rows > 0);
-                if ($at_tbl_exists && !isset($assignment_truth[$check_key])) {
-                    continue;
-                }
-            }
-
-            if (isset($assignment_truth[$check_key]) && $assignment_truth[$check_key] !== (int)$row['staff_id']) {
+            // If another specialist is recorded in assignment truth for this slot, honor the reassignment
+            if (isset($assignment_truth[$check_key]) && (int)$assignment_truth[$check_key] > 0 && (int)$assignment_truth[$check_key] !== (int)$row['staff_id']) {
                 continue;
             }
 
-            $start = $date . 'T' . $time;
             if ($event_seen($row['registration_id'], $start)) {
                 continue;
             }
@@ -809,6 +915,17 @@ if ($tbl_sa && $tbl_sa->num_rows > 0 && (!empty($staff_ids) || ($is_hod && $hod_
             $color = ($type === 'counselling') ? '#7c3aed' : '#059669';
             if (strtolower($row['status']) === 'completed') $color = '#4b5563';
             
+            $report_url = '';
+            if ($type === 'allotted' && function_exists('dept_session_resolve_department')) {
+                [$r_dept_id, $r_dept_name] = dept_session_resolve_department($conn, (int)$row['registration_id'], (int)$row['staff_id'], 0, $check_date, 0);
+                [$report_dept_id, $report_dept_name, $report_dept_kind] = dept_session_staff_report_department_for_session($conn, (int)$row['staff_id'], $r_dept_name, (int)$r_dept_id);
+                if ($report_dept_kind !== '') {
+                    $r_dept_id = (int)$report_dept_id;
+                    $r_dept_name = $report_dept_name;
+                }
+                $report_url = dept_session_report_url_for_department($conn, (int)$row['registration_id'], $r_dept_name, 0, $r_dept_id, 'scheduler');
+            }
+
             $events[] = [
                 'id' => 'sa-' . $row['id'],
                 'title' => $title,
@@ -823,6 +940,7 @@ if ($tbl_sa && $tbl_sa->num_rows > 0 && (!empty($staff_ids) || ($is_hod && $hod_
                     'staffId' => (int)$row['staff_id'],
                     'patientName' => $row['patient_name'],
                     'specialistName' => $row['specialist_name'],
+                    'reportUrl' => $report_url,
                 ],
             ];
         }
@@ -872,11 +990,15 @@ if ((!empty($staff_ids) || ($is_hod && $hod_department_id > 0)) && $has_date && 
             $alloc_where[] = "1 = 0";
         }
     } else {
-        $placeholders = implode(',', array_fill(0, count($staff_ids), '?'));
-        $alloc_where[] = "r.allotted_staff_id IN ($placeholders)";
-        foreach ($staff_ids as $sid) {
-            $alloc_params[] = (int)$sid;
-            $alloc_types .= 'i';
+        if (!empty($staff_ids)) {
+            $placeholders = implode(',', array_fill(0, count($staff_ids), '?'));
+            $alloc_where[] = "r.allotted_staff_id IN ($placeholders)";
+            foreach ($staff_ids as $sid) {
+                $alloc_params[] = (int)$sid;
+                $alloc_types .= 'i';
+            }
+        } else {
+            $alloc_where[] = "1 = 0";
         }
     }
     $reg_dept_select = $has_reg_allotted_dept_col ? "r.allotted_department_id" : "0 AS allotted_department_id";
@@ -897,28 +1019,23 @@ if ((!empty($staff_ids) || ($is_hod && $hod_department_id > 0)) && $has_date && 
         if ($alloc && $alloc->num_rows > 0) {
             while ($row = $alloc->fetch_assoc()) {
                 $date = $row['appointment_date'];
-                $time = $row['appointment_time'];
-                if (strlen($time) === 5) $time .= ':00';
+                $time_norm = specialist_scheduler_normalize_time_hhmm((string)$row['appointment_time']);
+                if ($time_norm === '') $time_norm = '09:00';
+                $start_datetime = specialist_scheduler_format_iso_datetime($date . ' ' . $time_norm);
+                if (!$start_datetime) continue;
 
-                // If a request exists for this slot, it remains authoritative for the assigned specialist.
-                $check_time = substr($time, 0, 5);
-                $check_key = (int)$row['registration_id'] . '|' . $date . '|' . $check_time;
+                $check_date = substr($start_datetime, 0, 10);
+                $check_time = substr($start_datetime, 11, 5);
+                $check_key = (int)$row['registration_id'] . '|' . $check_date . '|' . $check_time;
                 if (isset($cancelled_slot_keys[$check_key])) {
                     continue;
                 }
 
-                // STRICT FILTER: If appointment_requests table exists, check if this session has a corresponding request
-                $at_tbl_exists = ($conn->query("SHOW TABLES LIKE 'appointment_requests'")->num_rows > 0);
-                if ($at_tbl_exists && !isset($assignment_truth[$check_key])) {
+                // If another specialist is recorded in assignment truth for this slot, honor the reassignment
+                if (isset($assignment_truth[$check_key]) && (int)$assignment_truth[$check_key] > 0 && (int)$assignment_truth[$check_key] !== (int)$row['allotted_staff_id']) {
                     continue;
                 }
 
-                if (isset($assignment_truth[$check_key]) && $assignment_truth[$check_key] !== (int)$row['allotted_staff_id']) {
-                    continue;
-                }
-
-                $start_datetime = $date . 'T' . $time;
-                
                 if ($event_seen($row['registration_id'], $start_datetime)) {
                     continue;
                 }
@@ -1156,124 +1273,7 @@ if ($tbl_act && $tbl_act->num_rows > 0) {
                 ],
             ];
         }
-    }
-}
-
-// 8) Appointment requests (pending + booked/assigned)
-$tbl_ar = $conn->query("SHOW TABLES LIKE 'appointment_requests'");
-if ($tbl_ar && $tbl_ar->num_rows > 0) {
-    $ar_where = ["LOWER(TRIM(ar.status)) IN ('pending','assigned','auto_assigned','booked')"];
-    $ar_params = [];
-    $ar_types = '';
-
-    if ($is_hod && $hod_department_id > 0) {
-        if ($filter_staff_request > 0 && !empty($staff_ids)) {
-            $staff_placeholders = implode(',', array_fill(0, count($staff_ids), '?'));
-            $ar_where[] = "ar.assigned_staff_id IN ($staff_placeholders)";
-            foreach ($staff_ids as $sid) {
-                $ar_params[] = (int)$sid;
-                $ar_types .= 'i';
-            }
-        } elseif (!empty($staff_ids)) {
-            $staff_placeholders = implode(',', array_fill(0, count($staff_ids), '?'));
-            $ar_where[] = "(ar.department_id = ? OR ar.assigned_staff_id IN ($staff_placeholders))";
-            $ar_params[] = $hod_department_id;
-            foreach ($staff_ids as $sid) {
-                $ar_params[] = (int)$sid;
-            }
-            $ar_types .= 'i' . str_repeat('i', count($staff_ids));
-        } else {
-            $ar_where[] = "ar.department_id = ?";
-            $ar_params[] = $hod_department_id;
-            $ar_types .= 'i';
-        }
-    } elseif ($staff_id !== null) {
-        // For specialists: show appointment requests for their primary assignment OR any departments they're mapped to
-        $mapped_depts = [];
-        $udm_check = $conn->query("SHOW TABLES LIKE 'user_department_mapping'");
-        if ($udm_check && $udm_check->num_rows > 0) {
-            $udm_stmt = $conn->prepare("SELECT DISTINCT department_id FROM user_department_mapping WHERE user_id = (SELECT user_id FROM staff WHERE staff_id = ? LIMIT 1)");
-            if ($udm_stmt) {
-                $udm_stmt->bind_param('i', $staff_id);
-                $udm_stmt->execute();
-                $udm_result = $udm_stmt->get_result();
-                while ($udm_row = $udm_result->fetch_assoc()) {
-                    $mapped_depts[] = (int)$udm_row['department_id'];
-                }
-                $udm_stmt->close();
-            }
-        }
-        
-        if (!empty($mapped_depts)) {
-            $dept_placeholders = implode(',', array_fill(0, count($mapped_depts), '?'));
-            $ar_where[] = "(ar.assigned_staff_id = ? OR (ar.assigned_staff_id IS NULL AND ar.department_id IN ($dept_placeholders)))";
-            $ar_params[] = $staff_id;
-            $ar_params = array_merge($ar_params, $mapped_depts);
-            $ar_types .= 'i' . str_repeat('i', count($mapped_depts));
-        } else {
-            // Fallback if no user_department_mapping exists
-            $ar_where[] = "(ar.assigned_staff_id = ? OR (ar.assigned_staff_id IS NULL AND ar.department_id = (SELECT u.department_id FROM users u INNER JOIN staff s ON s.user_id = u.id WHERE s.staff_id = ? LIMIT 1)))";
-            $ar_params[] = $staff_id;
-            $ar_params[] = $staff_id;
-            $ar_types .= 'ii';
-        }
-    }
-
-    $ar_sql = "SELECT ar.id, ar.registration_id, ar.department_id, ar.requested_date, ar.slot_start_time, ar.slot_end_time, ar.status, ar.assigned_staff_id,
-                      r.full_name AS patient_name, d.name AS department_name, s.full_name AS specialist_name
-               FROM appointment_requests ar
-               INNER JOIN registrations r ON r.id = ar.registration_id
-               LEFT JOIN departments d ON d.id = ar.department_id
-               LEFT JOIN staff s ON s.staff_id = ar.assigned_staff_id
-               WHERE " . implode(' AND ', $ar_where);
-    
-    $ar_stmt = $conn->prepare($ar_sql);
-    if ($ar_stmt) {
-        if ($ar_types !== '') $ar_stmt->bind_param($ar_types, ...$ar_params);
-        $ar_stmt->execute();
-        $ar_res = $ar_stmt->get_result();
-        while ($row = $ar_res->fetch_assoc()) {
-            $status = strtolower(trim((string)($row['status'] ?? '')));
-            $date = $row['requested_date'];
-            $start_time = $row['slot_start_time'];
-            $end_time = $row['slot_end_time'];
-            
-            $start = $date . 'T' . $start_time;
-            $end = $date . 'T' . $end_time;
-
-            $slot_key = $scheduler_slot_key((int)$row['registration_id'], (string)$date, (string)$start_time);
-            if (isset($cancelled_slot_keys[$slot_key])) {
-                continue;
-            }
-
-            if ($event_seen($row['registration_id'], $start)) {
-                continue;
-            }
-            
-            $spec_name = $row['specialist_name'] ?: ($row['department_name'] ?: 'Unassigned');
-            $title = ($row['patient_name'] ?: 'Athlete') . ' - ' . $spec_name;
-            $event_type = ($status === 'pending') ? 'appointment_request' : 'appointment';
-            $events[] = [
-                'id' => 'req-' . $row['id'],
-                'title' => $title,
-                'start' => $start,
-                'end' => $end,
-                'backgroundColor' => '#2563eb',
-                'borderColor' => '#1d4ed8',
-                'textColor' => '#ffffff',
-                'extendedProps' => [
-                    'type' => $event_type,
-                    'requestId' => (int)$row['id'],
-                    'registrationId' => (int)$row['registration_id'],
-                    'staffId' => (int)$row['assigned_staff_id'],
-                    'patientName' => $row['patient_name'],
-                    'specialistName' => $row['specialist_name'],
-                    'departmentName' => $row['department_name'],
-                    'status' => $row['status'],
-                ],
-            ];
-        }
-        $ar_stmt->close();
+        $stA->close();
     }
 }
 
