@@ -231,6 +231,39 @@ if ($user_id > 0) {
             }
             $stf->close();
         }
+        if ($my_staff_id <= 0) {
+            $u_res = $conn->query("SELECT full_name, email FROM users WHERE id = $user_id LIMIT 1");
+            if ($u_res && $u_row = $u_res->fetch_assoc()) {
+                $u_name = trim((string)($u_row['full_name'] ?? ''));
+                $u_email = trim((string)($u_row['email'] ?? ''));
+                if ($u_name !== '') {
+                    $stmt_sn = $conn->prepare("SELECT staff_id FROM staff WHERE LOWER(TRIM(full_name)) = LOWER(TRIM(?)) LIMIT 1");
+                    if ($stmt_sn) {
+                        $stmt_sn->bind_param("s", $u_name);
+                        $stmt_sn->execute();
+                        $rsn = $stmt_sn->get_result();
+                        if ($rsn && $rsn->num_rows > 0) {
+                            $my_staff_id = (int)$rsn->fetch_assoc()['staff_id'];
+                            $conn->query("UPDATE staff SET user_id = $user_id WHERE staff_id = $my_staff_id AND (user_id IS NULL OR user_id = 0)");
+                        }
+                        $stmt_sn->close();
+                    }
+                }
+                if ($my_staff_id <= 0 && $u_email !== '') {
+                    $stmt_se = $conn->prepare("SELECT staff_id FROM staff WHERE LOWER(TRIM(email)) = LOWER(TRIM(?)) LIMIT 1");
+                    if ($stmt_se) {
+                        $stmt_se->bind_param("s", $u_email);
+                        $stmt_se->execute();
+                        $rse = $stmt_se->get_result();
+                        if ($rse && $rse->num_rows > 0) {
+                            $my_staff_id = (int)$rse->fetch_assoc()['staff_id'];
+                            $conn->query("UPDATE staff SET user_id = $user_id WHERE staff_id = $my_staff_id AND (user_id IS NULL OR user_id = 0)");
+                        }
+                        $stmt_se->close();
+                    }
+                }
+            }
+        }
 
         if ($my_staff_id > 0) {
             $sn = $conn->prepare('SELECT full_name FROM staff WHERE staff_id = ? LIMIT 1');

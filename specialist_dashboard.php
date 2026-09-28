@@ -333,26 +333,36 @@ if ($my_patients && $my_patients->num_rows > 0) {
 $assignment_truth = [];
 $ar_tbl_check = $conn->query("SHOW TABLES LIKE 'appointment_requests'");
 if ($ar_tbl_check && $ar_tbl_check->num_rows > 0) {
-    $at_res = $conn->query("SELECT registration_id, requested_date, slot_start_time, assigned_staff_id FROM appointment_requests WHERE status IN ('pending', 'assigned', 'auto_assigned', 'booked')");
+    $at_res = $conn->query("SELECT registration_id, requested_date, slot_start_time, assigned_staff_id FROM appointment_requests WHERE LOWER(TRIM(status)) IN ('pending', 'assigned', 'auto_assigned', 'booked', 'scheduled')");
     if ($at_res) {
         while ($at_row = $at_res->fetch_assoc()) {
-            $at_time = substr((string)$at_row['slot_start_time'], 0, 5);
+            $raw_t = trim((string)$at_row['slot_start_time']);
+            $at_time = '';
+            if (preg_match('/^(\d{1,2}):(\d{2})/', $raw_t, $m)) {
+                $at_time = sprintf('%02d:%02d', (int)$m[1], (int)$m[2]);
+            } else {
+                $at_time = substr($raw_t, 0, 5);
+            }
             $at_key = (int)$at_row['registration_id'] . '|' . $at_row['requested_date'] . '|' . $at_time;
             $assignment_truth[$at_key] = (int)$at_row['assigned_staff_id'];
         }
     }
     
-    // Filter $specialist_list
+    // Filter $specialist_list: only drop if explicitly reassigned to a different specialist
     $filtered_specialist_list = [];
     foreach ($specialist_list as $row) {
         $d = trim((string)($row['appointment_date'] ?? ''));
         $t = trim((string)($row['appointment_time'] ?? ''));
         if ($d !== '' && $t !== '') {
-            if (strlen($t) === 5) $t .= ':00';
-            $check_time = substr($t, 0, 5);
-            $check_key = (int)$row['id'] . '|' . $d . '|' . $check_time;
-            if (!isset($assignment_truth[$check_key]) || $assignment_truth[$check_key] !== (int)$row['allotted_staff_id']) {
-                continue; // Skip because the appointment request was deleted or cancelled
+            $t_norm = '';
+            if (preg_match('/^(\d{1,2}):(\d{2})/', $t, $m)) {
+                $t_norm = sprintf('%02d:%02d', (int)$m[1], (int)$m[2]);
+            } else {
+                $t_norm = substr($t, 0, 5);
+            }
+            $check_key = (int)$row['id'] . '|' . $d . '|' . $t_norm;
+            if (isset($assignment_truth[$check_key]) && (int)$assignment_truth[$check_key] > 0 && (int)$assignment_truth[$check_key] !== (int)$row['allotted_staff_id']) {
+                continue; // Reassigned to a different specialist
             }
         }
         $filtered_specialist_list[] = $row;
@@ -873,12 +883,11 @@ if ($kpi_staff_id > 0) {
                 if (!$ts_apd)
                     continue;
 
-                // STRICT FILTER: If appointment_requests table exists, check if this session has a corresponding request
-                $ar_tbl_exists = ($conn->query("SHOW TABLES LIKE 'appointment_requests'")->num_rows > 0);
+                // Only skip if explicitly reassigned to a different specialist
                 if ($ar_tbl_exists) {
                     $check_time_apd = date('H:i', $ts_apd);
                     $check_key_apd = (int)$row_apd['reg_id'] . '|' . date('Y-m-d', $ts_apd) . '|' . $check_time_apd;
-                    if (!isset($assignment_truth[$check_key_apd]) || $assignment_truth[$check_key_apd] !== $kpi_staff_id) {
+                    if (isset($assignment_truth[$check_key_apd]) && (int)$assignment_truth[$check_key_apd] > 0 && (int)$assignment_truth[$check_key_apd] !== (int)$kpi_staff_id) {
                         continue;
                     }
                 }
