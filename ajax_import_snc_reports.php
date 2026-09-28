@@ -215,7 +215,9 @@ function snc_import_extract_exercises(array $row): array
                 'sets' => snc_import_assoc_pick($item, ['sets', 'set', 'set_count']),
                 'reps' => snc_import_assoc_pick($item, ['reps', 'rep', 'repetitions']),
                 'load' => snc_import_assoc_pick($item, ['load', 'load_kg', 'loadKg', 'weight', 'weight_kg']),
-                'rest' => snc_import_assoc_pick($item, ['rest', 'rest_sec', 'restSec', 'rest_seconds'])
+                'rest' => snc_import_assoc_pick($item, ['rest', 'rest_sec', 'restSec', 'rest_seconds']),
+                'time' => snc_import_assoc_pick($item, ['time', 'time_seconds', 'time_sec', 'duration']),
+                'distance' => snc_import_assoc_pick($item, ['distance', 'distance_m', 'distance_meters'])
             ];
         }
     }
@@ -229,8 +231,10 @@ function snc_import_extract_exercises(array $row): array
     $reps_list = snc_import_split_list(snc_import_first_non_empty($row, ['exercise_reps', 'reps', 'Exercise Reps', 'ExerciseReps'], ''));
     $load_list = snc_import_split_list(snc_import_first_non_empty($row, ['exercise_load', 'load', 'Exercise Load', 'ExerciseLoad', 'load_kg'], ''));
     $rest_list = snc_import_split_list(snc_import_first_non_empty($row, ['exercise_rest', 'rest', 'Exercise Rest', 'ExerciseRest'], ''));
+    $time_list = snc_import_split_list(snc_import_first_non_empty($row, ['exercise_time', 'Exercise Time', 'ExerciseTime'], ''));
+    $distance_list = snc_import_split_list(snc_import_first_non_empty($row, ['exercise_distance', 'Exercise Distance', 'ExerciseDistance'], ''));
 
-    $max = max(count($name_list), count($sets_list), count($reps_list), count($load_list), count($rest_list));
+    $max = max(count($name_list), count($sets_list), count($reps_list), count($load_list), count($rest_list), count($time_list), count($distance_list));
     if ($max > 0) {
         for ($i = 0; $i < $max; $i++) {
             $name = trim((string) ($name_list[$i] ?? ''));
@@ -242,7 +246,9 @@ function snc_import_extract_exercises(array $row): array
                 'sets' => trim((string) ($sets_list[$i] ?? '')),
                 'reps' => trim((string) ($reps_list[$i] ?? '')),
                 'load' => trim((string) ($load_list[$i] ?? '')),
-                'rest' => trim((string) ($rest_list[$i] ?? ''))
+                'rest' => trim((string) ($rest_list[$i] ?? '')),
+                'time' => trim((string) ($time_list[$i] ?? '')),
+                'distance' => trim((string) ($distance_list[$i] ?? ''))
             ];
         }
     }
@@ -259,7 +265,7 @@ function snc_import_extract_exercises(array $row): array
             continue;
         }
 
-        if (!preg_match('/^(?:exercise|ex)_?(\\d+)_?(name|sets|reps|load|rest)$/', $key_norm, $m)) {
+        if (!preg_match('/^(?:exercise|ex)_?(\\d+)_?(name|sets|reps|load|rest|time|distance)$/', $key_norm, $m)) {
             continue;
         }
 
@@ -283,7 +289,9 @@ function snc_import_extract_exercises(array $row): array
                 'sets' => trim((string) ($entry['sets'] ?? '')),
                 'reps' => trim((string) ($entry['reps'] ?? '')),
                 'load' => trim((string) ($entry['load'] ?? '')),
-                'rest' => trim((string) ($entry['rest'] ?? ''))
+                'rest' => trim((string) ($entry['rest'] ?? '')),
+                'time' => trim((string) ($entry['time'] ?? '')),
+                'distance' => trim((string) ($entry['distance'] ?? ''))
             ];
         }
     }

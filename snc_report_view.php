@@ -378,15 +378,38 @@ if (!empty($exerciseLog) && empty($payload['exercise_name'])) {
     $payload['exercise_reps'] = [];
     $payload['exercise_load'] = [];
     $payload['exercise_rest'] = [];
+    $payload['exercise_time'] = [];
+    $payload['exercise_distance'] = [];
     foreach ($exerciseLog as $ex) {
         if (!is_array($ex)) {
             continue;
         }
-        $payload['exercise_name'][] = (string)($ex['exercise_name'] ?? '');
+        $payload['exercise_name'][] = (string)($ex['exercise_name'] ?? $ex['name'] ?? '');
         $payload['exercise_sets'][] = (string)($ex['sets'] ?? '');
         $payload['exercise_reps'][] = (string)($ex['reps'] ?? '');
-        $payload['exercise_load'][] = (string)($ex['load'] ?? '');
-        $payload['exercise_rest'][] = (string)($ex['rest'] ?? '');
+        $payload['exercise_load'][] = (string)($ex['load'] ?? $ex['load_kg'] ?? '');
+        $payload['exercise_rest'][] = (string)($ex['rest'] ?? $ex['rest_sec'] ?? '');
+        $payload['exercise_time'][] = (string)($ex['time'] ?? $ex['time_seconds'] ?? '');
+        $payload['exercise_distance'][] = (string)($ex['distance'] ?? $ex['distance_m'] ?? '');
+    }
+}
+if (!empty($exerciseLog)) {
+    foreach (['exercise_time' => 'time', 'exercise_distance' => 'distance'] as $field => $key) {
+        if (!isset($payload[$field]) || !is_array($payload[$field])) {
+            $payload[$field] = [];
+        }
+        foreach ($exerciseLog as $i => $ex) {
+            if (!is_array($ex) || (isset($payload[$field][$i]) && trim((string)$payload[$field][$i]) !== '')) {
+                continue;
+            }
+            $aliases = $key === 'time' ? ['time', 'time_seconds', 'time_sec'] : ['distance', 'distance_m', 'distance_meters'];
+            foreach ($aliases as $alias) {
+                if (isset($ex[$alias]) && trim((string)$ex[$alias]) !== '') {
+                    $payload[$field][$i] = (string)$ex[$alias];
+                    break;
+                }
+            }
+        }
     }
 }
 
@@ -435,12 +458,16 @@ if (is_string($perf) && $perf !== '') {
         $payload['exercise_reps'] = [];
         $payload['exercise_load'] = [];
         $payload['exercise_rest'] = [];
+        $payload['exercise_time'] = [];
+        $payload['exercise_distance'] = [];
         foreach ($pj['exercises'] as $ex) {
-            $payload['exercise_name'][] = (string)($ex['name'] ?? '');
+            $payload['exercise_name'][] = (string)($ex['exercise_name'] ?? $ex['name'] ?? '');
             $payload['exercise_sets'][] = (string)(int)($ex['sets'] ?? 0);
             $payload['exercise_reps'][] = (string)(int)($ex['reps'] ?? 0);
             $payload['exercise_load'][] = (string)($ex['load'] ?? '');
             $payload['exercise_rest'][] = (string)(int)($ex['rest'] ?? 0);
+            $payload['exercise_time'][] = (string)($ex['time'] ?? $ex['time_seconds'] ?? '');
+            $payload['exercise_distance'][] = (string)($ex['distance'] ?? $ex['distance_m'] ?? '');
         }
     }
 }
@@ -665,6 +692,8 @@ if (!empty($payload['exercise_name']) && is_array($payload['exercise_name'])) {
             . '<td>' . htmlspecialchars((string) ($payload['exercise_reps'][$i] ?? ''), ENT_QUOTES, 'UTF-8') . '</td>'
             . '<td>' . htmlspecialchars((string) ($payload['exercise_load'][$i] ?? ''), ENT_QUOTES, 'UTF-8') . '</td>'
             . '<td>' . htmlspecialchars((string) ($payload['exercise_rest'][$i] ?? ''), ENT_QUOTES, 'UTF-8') . '</td>'
+            . '<td>' . htmlspecialchars((string) ($payload['exercise_time'][$i] ?? ''), ENT_QUOTES, 'UTF-8') . '</td>'
+            . '<td>' . htmlspecialchars((string) ($payload['exercise_distance'][$i] ?? ''), ENT_QUOTES, 'UTF-8') . '</td>'
             . '</tr>';
     }
 }
@@ -1001,6 +1030,8 @@ $print_specialist_name = trim((string) ($payload['basic_therapist_name'] ?? ''))
                                 <th style="width:auto;">Reps</th>
                                 <th style="width:auto;">Load</th>
                                 <th style="width:auto;">Rest</th>
+                                <th style="width:auto;">Time</th>
+                                <th style="width:auto;">Distance</th>
                             </tr>
                         </thead>
                         <tbody><?php echo $print_exercise_rows; ?></tbody>

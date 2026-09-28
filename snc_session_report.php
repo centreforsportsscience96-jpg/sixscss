@@ -284,7 +284,9 @@ if (!function_exists('snc_repair_normalize_exercises')) {
                 'sets' => snc_repair_pick_assoc($item, ['sets', 'set', 'set_count']),
                 'reps' => snc_repair_pick_assoc($item, ['reps', 'rep', 'repetitions']),
                 'load' => snc_repair_pick_assoc($item, ['load', 'load_kg', 'loadKg', 'weight', 'weight_kg']),
-                'rest' => snc_repair_pick_assoc($item, ['rest', 'rest_sec', 'restSec', 'rest_seconds'])
+                'rest' => snc_repair_pick_assoc($item, ['rest', 'rest_sec', 'restSec', 'rest_seconds']),
+                'time' => snc_repair_pick_assoc($item, ['time', 'time_seconds', 'time_sec']),
+                'distance' => snc_repair_pick_assoc($item, ['distance', 'distance_m', 'distance_meters'])
             ];
         }
 
@@ -1687,7 +1689,9 @@ $snc_assessment_readonly = false;
                             sets: inputs[1] ? inputs[1].value : '',
                             reps: inputs[2] ? inputs[2].value : '',
                             load: inputs[3] ? inputs[3].value : '',
-                            rest: inputs[4] ? inputs[4].value : ''
+                            rest: inputs[4] ? inputs[4].value : '',
+                            time: inputs[5] ? inputs[5].value : '',
+                            distance: inputs[6] ? inputs[6].value : ''
                         };
                     }).filter(ex => ex.exercise_name.trim() !== ''),
 

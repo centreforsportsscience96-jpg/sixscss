@@ -152,8 +152,28 @@ $snc_reg_ro_input = ' disabled title="From the registration form — not editabl
         margin-bottom: 2px;
         letter-spacing: 0.03em;
     }
+    /* Time */
+    #section-log table.responsive-table tbody tr td:nth-child(6)::before {
+        content: "TIME";
+        display: block;
+        font-size: 10px;
+        font-weight: 700;
+        color: #64748b;
+        margin-bottom: 2px;
+        letter-spacing: 0.03em;
+    }
+    /* Distance */
+    #section-log table.responsive-table tbody tr td:nth-child(7)::before {
+        content: "DISTANCE";
+        display: block;
+        font-size: 10px;
+        font-weight: 700;
+        color: #64748b;
+        margin-bottom: 2px;
+        letter-spacing: 0.03em;
+    }
     /* Action / Trash */
-    #section-log table.responsive-table tbody tr td:nth-child(6) {
+    #section-log table.responsive-table tbody tr td:nth-child(8) {
         position: absolute !important;
         top: 0.75rem !important;
         right: 0.75rem !important;
@@ -391,6 +411,8 @@ $snc_reg_ro_input = ' disabled title="From the registration form — not editabl
                             <th class="px-4 py-3 font-semibold text-slate-700 w-20">Reps</th>
                             <th class="px-4 py-3 font-semibold text-slate-700 w-32">Load</th>
                             <th class="px-4 py-3 font-semibold text-slate-700 w-28">Rest</th>
+                            <th class="px-4 py-3 font-semibold text-slate-700 w-28">Time</th>
+                            <th class="px-4 py-3 font-semibold text-slate-700 w-28">Distance</th>
                             <th class="px-4 py-3 font-semibold text-slate-700 w-16 text-center">Action</th>
                         </tr>
                     </thead>
@@ -401,6 +423,8 @@ $snc_reg_ro_input = ' disabled title="From the registration form — not editabl
                             <td class="px-4 py-2"><input type="text" name="exercise_reps[]" class="input-base mt-0 py-1.5 snc-reps-input" placeholder="0" inputmode="numeric" pattern="[0-9]*" maxlength="2" data-max-reps="30"<?php echo $snc_dis; ?>></td>
                             <td class="px-4 py-2"><input type="text" name="exercise_load[]" class="input-base mt-0 py-1.5" placeholder="0"<?php echo $snc_dis; ?>></td>
                             <td class="px-4 py-2"><input type="number" name="exercise_rest[]" class="input-base mt-0 py-1.5" placeholder="0"<?php echo $snc_dis; ?>></td>
+                            <td class="px-4 py-2"><input type="text" name="exercise_time[]" class="input-base mt-0 py-1.5" placeholder="Time"<?php echo $snc_dis; ?>></td>
+                            <td class="px-4 py-2"><input type="text" name="exercise_distance[]" class="input-base mt-0 py-1.5" placeholder="Distance"<?php echo $snc_dis; ?>></td>
                             <td class="px-4 py-2 text-center">
                                 <button type="button" class="snc-ex-del text-red-500 hover:text-red-700 p-1<?php echo $ro_btn; ?>"<?php echo $snc_dis; ?>><i class="fas fa-trash"></i></button>
                             </td>

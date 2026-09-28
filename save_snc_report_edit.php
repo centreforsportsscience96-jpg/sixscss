@@ -143,19 +143,35 @@ if (is_array($ex_names)) {
     $reps = is_array($data['exercise_reps'] ?? null) ? $data['exercise_reps'] : [];
     $loads = is_array($data['exercise_load'] ?? null) ? $data['exercise_load'] : [];
     $rests = is_array($data['exercise_rest'] ?? null) ? $data['exercise_rest'] : [];
+    $times = is_array($data['exercise_time'] ?? null) ? $data['exercise_time'] : [];
+    $distances = is_array($data['exercise_distance'] ?? null) ? $data['exercise_distance'] : [];
     $exercises = [];
+    $exercise_log_rows = [];
     foreach ($ex_names as $i => $nm) {
         $nm = trim((string)$nm);
         if ($nm === '') {
             continue;
         }
         $repsValue = max(0, min(30, (int)($reps[$i] ?? 0)));
+        $time = trim((string)($times[$i] ?? ''));
+        $distance = trim((string)($distances[$i] ?? ''));
+        $exercise_log_rows[] = [
+            'exercise_name' => $nm,
+            'sets' => (int)($sets[$i] ?? 0),
+            'reps' => $repsValue,
+            'load' => trim((string)($loads[$i] ?? '')),
+            'rest' => (int)($rests[$i] ?? 0),
+            'time' => $time,
+            'distance' => $distance,
+        ];
         $exercises[] = [
             'name' => $nm,
             'sets' => (int)($sets[$i] ?? 0),
             'reps' => $repsValue,
             'load' => trim((string)($loads[$i] ?? '')),
             'rest' => (int)($rests[$i] ?? 0),
+            'time' => $time,
+            'distance' => $distance,
         ];
     }
     if ($exercises !== []) {
@@ -163,8 +179,12 @@ if (is_array($ex_names)) {
     }
 }
 $performance_metrics = json_encode($perf, JSON_UNESCAPED_UNICODE);
+$exercise_log = json_encode($exercise_log_rows ?? [], JSON_UNESCAPED_UNICODE);
 if ($performance_metrics === false) {
     $performance_metrics = '{}';
+}
+if ($exercise_log === false) {
+    $exercise_log = '[]';
 }
 
 $report_payload_db = $report_payload_raw !== '' ? $report_payload_raw : null;
@@ -172,18 +192,19 @@ $report_payload_db = $report_payload_raw !== '' ? $report_payload_raw : null;
 $up = $conn->prepare('
     UPDATE snc_session_reports SET
         training_type = ?, duration_mins = ?, intensity = ?, session_rpe = ?, session_load = ?,
-        performance_metrics = ?, sleep_quality = ?, fatigue_level = ?, muscle_soreness = ?,
+        performance_metrics = ?, exercise_log = ?, sleep_quality = ?, fatigue_level = ?, muscle_soreness = ?,
         coach_notes = ?, report_payload = ?, specialist_free_edit_used = 1
     WHERE id = ?
 ');
 $up->bind_param(
-    'sisiisiiissi',
+    'sisiissiiissi',
     $training_type,
     $duration_mins,
     $intensity,
     $session_rpe,
     $session_load,
     $performance_metrics,
+    $exercise_log,
     $sleep_quality,
     $fatigue_level,
     $muscle_soreness,
