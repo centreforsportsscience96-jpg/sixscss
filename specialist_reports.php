@@ -293,7 +293,7 @@ if ($staff_id !== null && $staff_id > 0) {
             <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
                 <div class="p-6 border-b border-white/50">
                     <h2 class="text-lg font-bold text-[#0a192f]">Clients Assigned to You</h2>
-                    <p class="text-slate-500 text-sm mt-1">Open a record and click Fill Report to add session notes.</p>
+                    <p class="text-slate-500 text-sm mt-1">Open a record and click View Report to add session notes.</p>
                     <?php if (!empty($available_dept_kinds)): ?>
                         <div class="mt-4 flex flex-wrap gap-2">
                             <a href="specialist_reports.php?dept_kind=all"
@@ -444,7 +444,7 @@ if ($staff_id !== null && $staff_id > 0) {
                                         <td class="p-4 text-slate-600"><?php echo htmlspecialchars($session_label); ?></td>
                                         <td class="p-4 text-right">
                                             <?php if ($can_fill_report): ?>
-                                                <a href="<?php echo htmlspecialchars($fill_report_url, ENT_QUOTES, 'UTF-8'); ?>" class="inline-block bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition">Fill Report</a>
+                                                <a href="<?php echo htmlspecialchars($fill_report_url, ENT_QUOTES, 'UTF-8'); ?>" class="inline-block bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition">View Report</a>
                                             <?php else: ?>
                                                 <a href="<?php echo htmlspecialchars($fill_report_url, ENT_QUOTES, 'UTF-8'); ?>" class="inline-block bg-slate-200 hover:bg-slate-300 text-slate-700 px-3 py-2 rounded border border-slate-300 text-xs transition" title="This client is not under your department.">View</a>
                                             <?php endif; ?>

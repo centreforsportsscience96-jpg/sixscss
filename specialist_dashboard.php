@@ -1112,7 +1112,7 @@ function render_specialist_patient_row(array $item, mysqli $conn, $staff_id, str
         echo "<span class='text-xs font-bold text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded border border-emerald-200'>✅ Completed</span>";
     }
     if ($can_fill_report) {
-        echo "<a href='" . htmlspecialchars($fill_report_url, ENT_QUOTES, 'UTF-8') . "' class='inline-block w-full sm:w-auto text-center bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition shadow-sm' onclick='event.stopPropagation();'>Fill Report</a>";
+        echo "<a href='" . htmlspecialchars($fill_report_url, ENT_QUOTES, 'UTF-8') . "' class='inline-block w-full sm:w-auto text-center bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition shadow-sm' onclick='event.stopPropagation();'>View Report</a>";
     } else {
         echo "<a href='" . htmlspecialchars($fill_report_url, ENT_QUOTES, 'UTF-8') . "' class='inline-block w-full sm:w-auto text-center bg-slate-200 hover:bg-slate-300 text-slate-700 px-3 py-2 rounded border border-slate-300 text-xs transition shadow-sm' onclick='event.stopPropagation();'>View</a>";
     }

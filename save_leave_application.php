@@ -131,45 +131,46 @@ if (!$sa_ok) {
     sendJson(['ok' => false, 'message' => 'Selected Request leave from user is invalid.']);
 }
 
-// Validate handover target
-if ($handover_duties_user_id <= 0) {
-    sendJson(['ok' => false, 'message' => 'Please select Handover duties.']);
-}
-if ($handover_duties_user_id === $user_id) {
-    sendJson(['ok' => false, 'message' => 'Handover duties cannot be yourself.']);
-}
-
-$role_lower = strtolower(trim((string)$role));
-$is_frontdesk = (strpos($role_lower, 'frontdesk') !== false || strpos($role_lower, 'front desk') !== false);
-$is_it_support = ($role_lower === 'it support');
-
-if ($is_frontdesk) {
-    // For Frontdesk: allow any valid user (IT Support / Staff) except themselves
-    $hoRes = $conn->query(
-        "SELECT id FROM users WHERE id = " . (int)$handover_duties_user_id . " AND active = 1 LIMIT 1"
-    );
-    $ho_ok = $hoRes && $hoRes->num_rows > 0;
-    if (!$ho_ok) {
-        sendJson(['ok' => false, 'message' => 'Invalid handover user.']);
+// Validate handover target (optional)
+if ($handover_duties_user_id > 0) {
+    if ($handover_duties_user_id === $user_id) {
+        sendJson(['ok' => false, 'message' => 'Handover duties cannot be yourself.']);
     }
-} elseif ($is_it_support) {
-    // For IT Support: must be an active IT Support member
-    $hoRes = $conn->query(
-        "SELECT id FROM users WHERE id = " . (int)$handover_duties_user_id . " AND role = 'IT Support' AND active = 1 LIMIT 1"
-    );
-    $ho_ok = $hoRes && $hoRes->num_rows > 0;
-    if (!$ho_ok) {
-        sendJson(['ok' => false, 'message' => 'Selected Handover duties user must be an active IT Support member.']);
+
+    $role_lower = strtolower(trim((string)$role));
+    $is_frontdesk = (strpos($role_lower, 'frontdesk') !== false || strpos($role_lower, 'front desk') !== false);
+    $is_it_support = ($role_lower === 'it support');
+
+    if ($is_frontdesk) {
+        // For Frontdesk: allow any valid user (IT Support / Staff) except themselves
+        $hoRes = $conn->query(
+            "SELECT id FROM users WHERE id = " . (int)$handover_duties_user_id . " AND active = 1 LIMIT 1"
+        );
+        $ho_ok = $hoRes && $hoRes->num_rows > 0;
+        if (!$ho_ok) {
+            sendJson(['ok' => false, 'message' => 'Invalid handover user.']);
+        }
+    } elseif ($is_it_support) {
+        // For IT Support: must be an active IT Support member
+        $hoRes = $conn->query(
+            "SELECT id FROM users WHERE id = " . (int)$handover_duties_user_id . " AND role = 'IT Support' AND active = 1 LIMIT 1"
+        );
+        $ho_ok = $hoRes && $hoRes->num_rows > 0;
+        if (!$ho_ok) {
+            sendJson(['ok' => false, 'message' => 'Selected Handover duties user must be an active IT Support member.']);
+        }
+    } else {
+        // For Specialists/others: must be an active Specialist in the organization (regardless of department)
+        $hoRes = $conn->query(
+            "SELECT id FROM users WHERE id = " . (int)$handover_duties_user_id . " AND role = 'Specialist' AND active = 1 LIMIT 1"
+        );
+        $ho_ok = $hoRes && $hoRes->num_rows > 0;
+        if (!$ho_ok) {
+            sendJson(['ok' => false, 'message' => 'Selected Handover duties user must be an active Specialist.']);
+        }
     }
 } else {
-    // For Specialists/others: must be an active Specialist in the organization (regardless of department)
-    $hoRes = $conn->query(
-        "SELECT id FROM users WHERE id = " . (int)$handover_duties_user_id . " AND role = 'Specialist' AND active = 1 LIMIT 1"
-    );
-    $ho_ok = $hoRes && $hoRes->num_rows > 0;
-    if (!$ho_ok) {
-        sendJson(['ok' => false, 'message' => 'Selected Handover duties user must be an active Specialist.']);
-    }
+    $handover_duties_user_id = null;
 }
 
 // EL: minimum 7 days notice; otherwise treat as UPL

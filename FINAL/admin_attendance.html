@@ -10,25 +10,69 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;900&display=swap" rel="stylesheet">
     <style>
-        body { font-family: 'Inter', sans-serif; }
-        .custom-scrollbar::-webkit-scrollbar { width: 5px; height: 5px; }
-        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
-        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
-        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
-        @supports (padding-top: env(safe-area-inset-top)) {
-            body { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+        body {
+            font-family: 'Inter', sans-serif;
         }
-        * { -webkit-tap-highlight-color: transparent; }
-        @keyframes slide-up { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
-        .animate-in { animation: slide-up 0.4s ease-out forwards; }
+
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 5px;
+            height: 5px;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 10px;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+
+        @supports (padding-top: env(safe-area-inset-top)) {
+            body {
+                padding-top: env(safe-area-inset-top);
+                padding-bottom: env(safe-area-inset-bottom);
+                padding-left: env(safe-area-inset-left);
+                padding-right: env(safe-area-inset-right);
+            }
+        }
+
+        * {
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        @keyframes slide-up {
+            from {
+                transform: translateY(20px);
+                opacity: 0;
+            }
+
+            to {
+                transform: translateY(0);
+                opacity: 1;
+            }
+        }
+
+        .animate-in {
+            animation: slide-up 0.4s ease-out forwards;
+        }
     </style>
 </head>
 
-<body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
+<body
+    class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
 
     <!-- Decorative background blobs -->
-    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
-    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
+    <div
+        class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0">
+    </div>
+    <div
+        class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0">
+    </div>
 
     <!-- Navigation Buttons (Fixed) -->
     <div class="fixed bottom-6 right-6 flex gap-4 z-[9999]">
@@ -192,14 +236,17 @@
         <!-- Header -->
         <header class="bg-transparent z-10 relative p-6 flex justify-between items-center flex-shrink-0">
             <div class="flex items-center">
-                <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-blue-600 transition-colors focus:outline-none">
+                <button id="mobile-menu-btn"
+                    class="md:hidden mr-4 text-slate-500 hover:text-blue-600 transition-colors focus:outline-none">
                     <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M4 6h16M4 12h16M4 18h16"></path>
                     </svg>
                 </button>
                 <div>
                     <h1 class="text-2xl font-black text-slate-800 tracking-tight leading-tight">My Attendance</h1>
-                    <p class="text-[0.65rem] font-bold text-slate-400 uppercase tracking-widest mt-1">Front Desk Logging</p>
+                    <p class="text-[0.65rem] font-bold text-slate-400 uppercase tracking-widest mt-1">Front Desk Logging
+                    </p>
                 </div>
             </div>
             <a href="admin_dashboard.html"
@@ -211,11 +258,14 @@
             <div class="max-w-5xl mx-auto">
 
                 <!-- Date / Status Card -->
-                <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-[2rem] p-6 shadow-sm mb-8 animate-in">
-                    <p class="text-[0.6rem] font-black text-slate-400 uppercase tracking-[0.2em] mb-2">Active Session</p>
+                <div
+                    class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-[2rem] p-6 shadow-sm mb-8 animate-in">
+                    <p class="text-[0.6rem] font-black text-slate-400 uppercase tracking-[0.2em] mb-2">Active Session
+                    </p>
                     <div class="flex items-center justify-between flex-wrap gap-3">
                         <p id="todayDateDisplay" class="text-xl font-black text-slate-800 tracking-tight"></p>
-                        <span id="statusBadge" class="px-4 py-1.5 rounded-full text-[0.65rem] font-black uppercase tracking-widest border bg-blue-50 text-blue-600 border-blue-100">Pending</span>
+                        <span id="statusBadge"
+                            class="px-4 py-1.5 rounded-full text-[0.65rem] font-black uppercase tracking-widest border bg-blue-50 text-blue-600 border-blue-100">Pending</span>
                     </div>
                 </div>
 
@@ -239,14 +289,24 @@
                     <div class="lg:col-span-7 space-y-6">
 
                         <!-- START OF DAY panel (default shown) -->
-                        <div id="startPanel" class="bg-white/95 backdrop-blur-2xl border border-white/50 rounded-[2.5rem] shadow-sm p-8 animate-in">
-                            <h2 class="text-xl font-black text-slate-800 border-b border-slate-100 pb-5 mb-7 flex items-center gap-3">
-                                <div class="w-10 h-10 rounded-xl bg-emerald-100 flex items-center justify-center text-emerald-600 shadow-sm">
-                                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        <div id="startPanel"
+                            class="bg-white/95 backdrop-blur-2xl border border-white/50 rounded-[2.5rem] shadow-sm p-8 animate-in">
+                            <h2
+                                class="text-xl font-black text-slate-800 border-b border-slate-100 pb-5 mb-7 flex items-center gap-3">
+                                <div
+                                    class="w-10 h-10 rounded-xl bg-emerald-100 flex items-center justify-center text-emerald-600 shadow-sm">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none"
+                                        viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                            d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                            d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                    </svg>
                                 </div>
                                 Start of Day
                             </h2>
-                            <p class="text-slate-500 text-sm mb-6">Choose how you are starting today. You can only mark start once per day.</p>
+                            <p class="text-slate-500 text-sm mb-6">Choose how you are starting today. You can only mark
+                                start once per day.</p>
                             <div class="space-y-6">
                                 <div class="flex flex-wrap gap-4">
                                     <button type="button" id="btnStartInOffice"
@@ -260,87 +320,138 @@
                                 </div>
 
                                 <!-- In Office Fields -->
-                                <div id="inOfficeFieldsStart" class="hidden space-y-4 pt-6 border-t border-slate-50 animate-in">
+                                <div id="inOfficeFieldsStart"
+                                    class="hidden space-y-4 pt-6 border-t border-slate-50 animate-in">
                                     <div>
-                                        <label for="locationSelectStart" class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Workstation Location <span class="text-red-500">*</span></label>
-                                        <select id="locationSelectStart" class="w-full bg-slate-50 border border-slate-100 rounded-2xl py-3.5 px-5 font-semibold text-sm text-slate-700 appearance-none cursor-pointer focus:ring-2 focus:ring-blue-500 outline-none">
+                                        <label for="locationSelectStart"
+                                            class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Workstation
+                                            Location <span class="text-red-500">*</span></label>
+                                        <select id="locationSelectStart"
+                                            class="w-full bg-slate-50 border border-slate-100 rounded-2xl py-3.5 px-5 font-semibold text-sm text-slate-700 appearance-none cursor-pointer focus:ring-2 focus:ring-blue-500 outline-none">
                                             <option value="">— Select Location —</option>
                                             <option value="CSS Kanteerva">CSS Kanteerva</option>
                                             <option value="Others">Others</option>
                                         </select>
                                         <div id="locationOthersWrapStart" class="mt-3 hidden">
-                                            <input type="text" id="locationOthersTextStart" placeholder="Specify Location" class="w-full bg-slate-50 border border-slate-100 rounded-2xl py-3.5 px-5 font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none" maxlength="255">
+                                            <input type="text" id="locationOthersTextStart"
+                                                placeholder="Specify Location"
+                                                class="w-full bg-slate-50 border border-slate-100 rounded-2xl py-3.5 px-5 font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none"
+                                                maxlength="255">
                                         </div>
                                     </div>
                                 </div>
 
                                 <!-- Out of Office Fields -->
-                                <div id="outOfOfficeFieldsStart" class="hidden space-y-4 pt-6 border-t border-slate-50 animate-in">
+                                <div id="outOfOfficeFieldsStart"
+                                    class="hidden space-y-4 pt-6 border-t border-slate-50 animate-in">
                                     <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
                                         <div>
-                                            <label for="startOutOfOfficeLocation" class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Field Location <span class="text-red-500">*</span></label>
-                                            <input type="text" id="startOutOfOfficeLocation" placeholder="e.g. Field Visit" class="w-full px-5 py-3.5 bg-slate-50 border border-slate-100 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none" maxlength="255">
+                                            <label for="startOutOfOfficeLocation"
+                                                class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Field
+                                                Location <span class="text-red-500">*</span></label>
+                                            <input type="text" id="startOutOfOfficeLocation"
+                                                placeholder="e.g. Field Visit"
+                                                class="w-full px-5 py-3.5 bg-slate-50 border border-slate-100 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none"
+                                                maxlength="255">
                                         </div>
                                         <div>
-                                            <label for="startOutOfOfficeReason" class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Reason <span class="text-red-500">*</span></label>
-                                            <textarea id="startOutOfOfficeReason" rows="2" placeholder="Purpose of visit" class="w-full px-5 py-3.5 bg-slate-50 border border-slate-100 rounded-2xl font-semibold text-sm text-slate-700 resize-none focus:ring-2 focus:ring-blue-500 outline-none" maxlength="2000"></textarea>
+                                            <label for="startOutOfOfficeReason"
+                                                class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Reason
+                                                <span class="text-red-500">*</span></label>
+                                            <textarea id="startOutOfOfficeReason" rows="2"
+                                                placeholder="Purpose of visit"
+                                                class="w-full px-5 py-3.5 bg-slate-50 border border-slate-100 rounded-2xl font-semibold text-sm text-slate-700 resize-none focus:ring-2 focus:ring-blue-500 outline-none"
+                                                maxlength="2000"></textarea>
                                         </div>
                                     </div>
                                 </div>
 
                                 <!-- Save Button -->
                                 <div id="saveStartWrap" class="hidden pt-6 border-t border-slate-50">
-                                    <button type="button" id="btnSubmitStart" class="bg-blue-600 hover:bg-blue-700 text-white px-10 py-4 rounded-[1.5rem] font-black text-xs uppercase tracking-widest shadow-lg shadow-blue-500/20 transition-all flex items-center gap-3">
+                                    <button type="button" id="btnSubmitStart"
+                                        class="bg-blue-600 hover:bg-blue-700 text-white px-10 py-4 rounded-[1.5rem] font-black text-xs uppercase tracking-widest shadow-lg shadow-blue-500/20 transition-all flex items-center gap-3">
                                         Start Recording
-                                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"/></svg>
+                                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none"
+                                            viewBox="0 0 24 24" stroke="currentColor">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3"
+                                                d="M5 13l4 4L19 7" />
+                                        </svg>
                                     </button>
-                                    <p class="text-xs text-slate-400 mt-3">After saving, you can mark Out of Office or Mark End of Day.</p>
+                                    <p class="text-xs text-slate-400 mt-3">After saving, you can mark Out of Office or
+                                        Mark End of Day.</p>
                                 </div>
                             </div>
                         </div>
 
                         <!-- ONGOING ACTIONS panel (hidden by default) -->
-                        <div id="ongoingPanel" class="hidden bg-white/95 backdrop-blur-2xl border border-white/50 rounded-[2.5rem] shadow-sm p-8 animate-in">
+                        <div id="ongoingPanel"
+                            class="hidden bg-white/95 backdrop-blur-2xl border border-white/50 rounded-[2.5rem] shadow-sm p-8 animate-in">
                             <h2 class="text-xl font-black text-slate-800 mb-1">Shift in Progress</h2>
-                            <p class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-7">What would you like to do next?</p>
+                            <p class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-7">What would you
+                                like to do next?</p>
 
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                 <!-- Shown when currentStartType === 'in_office' -->
                                 <button type="button" id="btnOutOfOffice"
                                     class="flex items-center justify-center gap-3 p-5 rounded-[1.5rem] border-2 border-amber-100 bg-amber-50 text-amber-700 hover:bg-amber-100 transition-all font-black text-[0.65rem] uppercase tracking-widest">
-                                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none"
+                                        viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                            d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                            d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                                    </svg>
                                     Out of Office
                                 </button>
                                 <!-- Shown when currentStartType === 'out_of_office' -->
                                 <button type="button" id="btnBackToInOffice"
                                     class="hidden flex items-center justify-center gap-3 p-5 rounded-[1.5rem] border-2 border-emerald-100 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition-all font-black text-[0.65rem] uppercase tracking-widest">
-                                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none"
+                                        viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                            d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+                                    </svg>
                                     Return to Office
                                 </button>
                                 <button type="button" id="btnEndOfDay"
                                     class="flex items-center justify-center gap-3 p-5 rounded-[1.5rem] border-2 border-slate-100 bg-slate-50 text-slate-600 hover:bg-slate-100 transition-all font-black text-[0.65rem] uppercase tracking-widest">
-                                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none"
+                                        viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                            d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+                                    </svg>
                                     Mark End of Day
                                 </button>
                             </div>
 
                             <!-- Expand: Out of Office form (shown when In Office) -->
-                            <div id="outOfOfficeFields" class="hidden mt-8 pt-8 border-t border-slate-100 animate-in space-y-5">
+                            <div id="outOfOfficeFields"
+                                class="hidden mt-8 pt-8 border-t border-slate-100 animate-in space-y-5">
                                 <div>
-                                    <label for="switchReasonCategory" class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Reason <span class="text-red-500">*</span></label>
-                                    <select id="switchReasonCategory" class="w-full px-5 py-3.5 bg-slate-50 border border-slate-100 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                                    <label for="switchReasonCategory"
+                                        class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Reason
+                                        <span class="text-red-500">*</span></label>
+                                    <select id="switchReasonCategory"
+                                        class="w-full px-5 py-3.5 bg-slate-50 border border-slate-100 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
                                         <option value="">— Select reason —</option>
                                         <option value="lunch">Lunch</option>
                                         <option value="other">Other</option>
                                     </select>
                                 </div>
                                 <div id="switchReasonOtherWrap" class="hidden">
-                                    <label for="switchReasonOther" class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Other (describe) <span class="text-red-500">*</span></label>
-                                    <textarea id="switchReasonOther" rows="2" placeholder="e.g. External camp" class="w-full px-5 py-3.5 bg-slate-50 border border-slate-100 rounded-2xl font-semibold text-sm text-slate-700 resize-none focus:ring-2 focus:ring-blue-500 outline-none"></textarea>
+                                    <label for="switchReasonOther"
+                                        class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Other
+                                        (describe) <span class="text-red-500">*</span></label>
+                                    <textarea id="switchReasonOther" rows="2" placeholder="e.g. External camp"
+                                        class="w-full px-5 py-3.5 bg-slate-50 border border-slate-100 rounded-2xl font-semibold text-sm text-slate-700 resize-none focus:ring-2 focus:ring-blue-500 outline-none"></textarea>
                                 </div>
                                 <div id="switchLocationWrap" class="hidden">
-                                    <label for="switchLocation" class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">New Location <span class="text-red-500">*</span></label>
-                                    <input type="text" id="switchLocation" placeholder="e.g. Field visit, Home" class="w-full px-5 py-3.5 bg-slate-50 border border-slate-100 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none" maxlength="255">
+                                    <label for="switchLocation"
+                                        class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">New
+                                        Location <span class="text-red-500">*</span></label>
+                                    <input type="text" id="switchLocation" placeholder="e.g. Field visit, Home"
+                                        class="w-full px-5 py-3.5 bg-slate-50 border border-slate-100 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none"
+                                        maxlength="255">
                                 </div>
                                 <button type="button" id="btnSwitchOutOfOffice"
                                     class="bg-amber-500 hover:bg-amber-600 text-white px-8 py-3.5 rounded-2xl font-black text-xs uppercase tracking-widest shadow-lg transition-all active:scale-95">
@@ -349,16 +460,23 @@
                             </div>
 
                             <!-- Expand: Return to Office form (shown when Out of Office) -->
-                            <div id="backToInOfficeFields" class="hidden mt-8 pt-8 border-t border-slate-100 animate-in space-y-5">
+                            <div id="backToInOfficeFields"
+                                class="hidden mt-8 pt-8 border-t border-slate-100 animate-in space-y-5">
                                 <div>
-                                    <label for="backToInOfficeLocationSelect" class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">New Location <span class="text-red-500">*</span></label>
-                                    <select id="backToInOfficeLocationSelect" class="w-full bg-slate-50 border border-slate-100 rounded-2xl py-3.5 px-5 font-semibold text-sm text-slate-700 appearance-none cursor-pointer focus:ring-2 focus:ring-blue-500 outline-none">
+                                    <label for="backToInOfficeLocationSelect"
+                                        class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">New
+                                        Location <span class="text-red-500">*</span></label>
+                                    <select id="backToInOfficeLocationSelect"
+                                        class="w-full bg-slate-50 border border-slate-100 rounded-2xl py-3.5 px-5 font-semibold text-sm text-slate-700 appearance-none cursor-pointer focus:ring-2 focus:ring-blue-500 outline-none">
                                         <option value="">— Select location —</option>
                                         <option value="CSS Kanteerva">CSS Kanteerva</option>
                                         <option value="Others">Others</option>
                                     </select>
                                     <div id="backToInOfficeLocationOtherWrap" class="mt-3 hidden">
-                                        <input type="text" id="backToInOfficeLocationOther" placeholder="Specify location" class="w-full bg-slate-50 border border-slate-100 rounded-2xl py-3.5 px-5 font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none" maxlength="255">
+                                        <input type="text" id="backToInOfficeLocationOther"
+                                            placeholder="Specify location"
+                                            class="w-full bg-slate-50 border border-slate-100 rounded-2xl py-3.5 px-5 font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none"
+                                            maxlength="255">
                                     </div>
                                 </div>
                                 <button type="button" id="btnMarkInOffice"
@@ -369,34 +487,53 @@
                         </div>
 
                         <!-- COMPLETED panel (hidden by default) -->
-                        <div id="completedPanel" class="hidden bg-emerald-50/60 backdrop-blur-xl border border-emerald-100 p-10 rounded-[2.5rem] text-center shadow-sm animate-in">
-                            <div class="w-16 h-16 bg-emerald-500 text-white rounded-3xl flex items-center justify-center mx-auto mb-5 shadow-lg shadow-emerald-200">
-                                <svg xmlns="http://www.w3.org/2000/svg" class="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        <div id="completedPanel"
+                            class="hidden bg-emerald-50/60 backdrop-blur-xl border border-emerald-100 p-10 rounded-[2.5rem] text-center shadow-sm animate-in">
+                            <div
+                                class="w-16 h-16 bg-emerald-500 text-white rounded-3xl flex items-center justify-center mx-auto mb-5 shadow-lg shadow-emerald-200">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="w-8 h-8" fill="none" viewBox="0 0 24 24"
+                                    stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                        d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                </svg>
                             </div>
                             <h3 class="text-2xl font-black text-emerald-900 mb-2">Workday Finalized</h3>
-                            <p class="text-sm font-bold text-emerald-600">Your total hours and activities have been submitted.</p>
+                            <p class="text-sm font-bold text-emerald-600">Your total hours and activities have been
+                                submitted.</p>
                         </div>
 
                     </div>
 
                     <!-- Right: Timeline -->
                     <div class="lg:col-span-5">
-                        <div class="bg-white/60 backdrop-blur-xl rounded-[2.5rem] border border-white/50 p-7 shadow-sm h-full">
+                        <div
+                            class="bg-white/60 backdrop-blur-xl rounded-[2.5rem] border border-white/50 p-7 shadow-sm h-full">
                             <h3 class="text-lg font-black text-slate-800 mb-7 flex items-center gap-3">
-                                <div class="w-8 h-8 rounded-lg bg-blue-100 flex items-center justify-center text-blue-600">
-                                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                <div
+                                    class="w-8 h-8 rounded-lg bg-blue-100 flex items-center justify-center text-blue-600">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none"
+                                        viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                            d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                    </svg>
                                 </div>
                                 Today's Record
                             </h3>
 
                             <!-- Empty state -->
-                            <div id="timelineEmpty" class="py-16 text-center opacity-30 flex flex-col items-center gap-3">
-                                <svg xmlns="http://www.w3.org/2000/svg" class="w-12 h-12" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                            <div id="timelineEmpty"
+                                class="py-16 text-center opacity-30 flex flex-col items-center gap-3">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="w-12 h-12" fill="none"
+                                    viewBox="0 0 24 24" stroke="currentColor" stroke-width="1">
+                                    <path stroke-linecap="round" stroke-linejoin="round"
+                                        d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                </svg>
                                 <p class="text-xs font-black uppercase tracking-[0.2em]">No Activity Logged</p>
                             </div>
 
                             <!-- Log entries -->
-                            <div id="timelineEntries" class="hidden space-y-6 relative before:absolute before:left-[23px] before:top-4 before:bottom-4 before:w-[2px] before:bg-slate-100">
+                            <div id="timelineEntries"
+                                class="hidden space-y-6 relative before:absolute before:left-[23px] before:top-4 before:bottom-4 before:w-[2px] before:bg-slate-100">
                                 <!-- Dynamically injected -->
                             </div>
                         </div>
@@ -411,64 +548,100 @@
     <div id="leaveApplyModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-hidden="true">
         <div class="flex min-h-full items-center justify-center p-4">
             <div class="fixed inset-0 bg-black/60" id="leaveApplyModalBackdrop"></div>
-            <div class="relative bg-white/95 backdrop-blur-3xl border border-white/50 rounded-2xl shadow-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto">
+            <div
+                class="relative bg-white/95 backdrop-blur-3xl border border-white/50 rounded-2xl shadow-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto">
                 <div class="p-6">
-                    <h2 class="text-xl font-black border-b pb-4 mb-5 text-slate-800 border-slate-100">Apply for Leave</h2>
-                    <p class="text-xs text-slate-500 mb-6 leading-relaxed">CSSB Consultant Leave Policy: EL 15 days/year (min 15 days notice); SL 6 days/year (medical certificate mandatory); otherwise UPL.</p>
+                    <h2 class="text-xl font-black border-b pb-4 mb-5 text-slate-800 border-slate-100">Apply for Leave
+                    </h2>
+                    <p class="text-xs text-slate-500 mb-6 leading-relaxed">CSSB Consultant Leave Policy: EL 15 days/year
+                        (min 15 days notice); SL 6 days/year (medical certificate mandatory); otherwise UPL.</p>
                     <form id="leaveApplyForm">
                         <input type="hidden" name="leave_type" id="leaveApplyType" value="EL">
                         <input type="hidden" name="application_mode" value="scheduled">
                         <div class="space-y-4">
                             <div>
-                                <label for="leaveTypeSelect" class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Leave type</label>
-                                <select id="leaveTypeSelect" class="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                                <label for="leaveTypeSelect"
+                                    class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Leave
+                                    type</label>
+                                <select id="leaveTypeSelect"
+                                    class="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
                                     <option value="EL">Earned Leave (EL) - 15 days/year, min 15 days notice</option>
-                                    <option value="SL">Sick Leave (SL) - 6 days/year, medical certificate required</option>
+                                    <option value="SL">Sick Leave (SL) - 6 days/year, medical certificate required
+                                    </option>
                                     <option value="UPL">Unpaid Leave (UPL)</option>
                                 </select>
-                                <p id="leaveTypeHintEL" class="text-xs text-amber-500 mt-1">Less than 15 days notice will be treated as UPL.</p>
-                                <p id="leaveTypeHintSL" class="text-xs text-amber-500 mt-1 hidden">Medical certificate is mandatory. You may upload below or submit later via email.</p>
+                                <p id="leaveTypeHintEL" class="text-xs text-amber-500 mt-1">Less than 15 days notice
+                                    will be treated as UPL.</p>
+                                <p id="leaveTypeHintSL" class="text-xs text-amber-500 mt-1 hidden">Medical certificate
+                                    is mandatory. You may upload below or submit later via email.</p>
                             </div>
                             <div>
-                                <label for="leaveStartDate" class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">From date <span class="text-red-400">*</span></label>
-                                <input type="date" id="leaveStartDate" name="start_date" required class="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                                <label for="leaveStartDate"
+                                    class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">From
+                                    date <span class="text-red-400">*</span></label>
+                                <input type="date" id="leaveStartDate" name="start_date" required
+                                    class="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
                             </div>
                             <div>
-                                <label for="leaveEndDate" class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">To date <span class="text-red-400">*</span></label>
-                                <input type="date" id="leaveEndDate" name="end_date" required class="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                                <label for="leaveEndDate"
+                                    class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">To
+                                    date <span class="text-red-400">*</span></label>
+                                <input type="date" id="leaveEndDate" name="end_date" required
+                                    class="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
                             </div>
                             <div>
-                                <label for="leaveNoOfDays" class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">No. of days</label>
-                                <input type="text" id="leaveNoOfDays" readonly class="w-full px-5 py-3.5 bg-slate-100 border border-slate-200 rounded-2xl font-semibold text-sm text-slate-700 opacity-60 cursor-not-allowed" value="0">
+                                <label for="leaveNoOfDays"
+                                    class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">No.
+                                    of days</label>
+                                <input type="text" id="leaveNoOfDays" readonly
+                                    class="w-full px-5 py-3.5 bg-slate-100 border border-slate-200 rounded-2xl font-semibold text-sm text-slate-700 opacity-60 cursor-not-allowed"
+                                    value="0">
                             </div>
                             <div>
-                                <label for="requestLeaveFrom" class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Request leave from <span class="text-red-400">*</span></label>
-                                <select id="requestLeaveFrom" name="request_leave_from_user_id" required class="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                                <label for="requestLeaveFrom"
+                                    class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Request
+                                    leave from <span class="text-red-400">*</span></label>
+                                <select id="requestLeaveFrom" name="request_leave_from_user_id" required
+                                    class="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
                                     <option value="">- Select Super Admin -</option>
                                     <option value="super-admin">Super Admin</option>
                                     <option value="director">Director</option>
                                 </select>
                             </div>
                             <div>
-                                <label for="handoverDuties" class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Handover duties <span class="text-red-400">*</span></label>
-                                <select id="handoverDuties" name="handover_duties_user_id" required class="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                                <label for="handoverDuties"
+                                    class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Handover
+                                    duties</label>
+                                <select id="handoverDuties" name="handover_duties_user_id"
+                                    class="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
                                     <option value="">- Select Department Member -</option>
                                     <option value="department-member">Department Member</option>
                                     <option value="it-support">IT Support</option>
                                 </select>
                             </div>
                             <div id="medicalCertWrap" class="hidden">
-                                <label for="medicalCertificate" class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Medical certificate (PDF, JPG, PNG)</label>
-                                <input type="file" id="medicalCertificate" name="medical_certificate" accept=".pdf,.jpg,.jpeg,.png" class="block text-sm w-full text-slate-500 file:bg-blue-50 file:text-blue-600 file:font-semibold file:px-4 file:py-2 file:rounded-xl file:border-0 file:mr-4">
+                                <label for="medicalCertificate"
+                                    class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Medical
+                                    certificate (PDF, JPG, PNG)</label>
+                                <input type="file" id="medicalCertificate" name="medical_certificate"
+                                    accept=".pdf,.jpg,.jpeg,.png"
+                                    class="block text-sm w-full text-slate-500 file:bg-blue-50 file:text-blue-600 file:font-semibold file:px-4 file:py-2 file:rounded-xl file:border-0 file:mr-4">
                             </div>
                             <div>
-                                <label for="leaveReason" class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Reason / remarks</label>
-                                <textarea id="leaveReason" name="reason" rows="3" class="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none resize-none" placeholder="Brief reason for leave"></textarea>
+                                <label for="leaveReason"
+                                    class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Reason
+                                    / remarks</label>
+                                <textarea id="leaveReason" name="reason" rows="3"
+                                    class="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none resize-none"
+                                    placeholder="Brief reason for leave"></textarea>
                             </div>
                         </div>
                         <div class="flex flex-wrap gap-3 mt-7 pt-5 border-slate-100 border-t">
-                            <button type="submit" class="px-6 py-3 font-black text-[0.65rem] uppercase tracking-widest rounded-xl transition bg-blue-600 hover:bg-blue-700 text-white shadow-lg shadow-blue-500/20">Submit application</button>
-                            <button type="button" id="leaveApplyModalClose" class="px-6 py-3 font-black text-[0.65rem] uppercase tracking-widest rounded-xl transition bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-200">Cancel</button>
+                            <button type="submit"
+                                class="px-6 py-3 font-black text-[0.65rem] uppercase tracking-widest rounded-xl transition bg-blue-600 hover:bg-blue-700 text-white shadow-lg shadow-blue-500/20">Submit
+                                application</button>
+                            <button type="button" id="leaveApplyModalClose"
+                                class="px-6 py-3 font-black text-[0.65rem] uppercase tracking-widest rounded-xl transition bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-200">Cancel</button>
                         </div>
                     </form>
                 </div>
@@ -480,43 +653,62 @@
     <div id="unscheduledLeaveModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-hidden="true">
         <div class="flex min-h-full items-center justify-center p-4">
             <div class="fixed inset-0 bg-black/60" id="unscheduledLeaveModalBackdrop"></div>
-            <div class="relative bg-white/95 backdrop-blur-3xl border border-white/50 rounded-2xl shadow-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto">
+            <div
+                class="relative bg-white/95 backdrop-blur-3xl border border-white/50 rounded-2xl shadow-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto">
                 <div class="p-6">
-                    <h2 class="text-xl font-black border-b pb-4 mb-5 text-slate-800 border-slate-100">Unscheduled Leave</h2>
-                    <p class="text-xs text-slate-500 mb-6 leading-relaxed">Leave without 15 days prior notice (EL) or without medical certificate (SL) is treated as <strong class="text-slate-700">Unpaid Leave (UPL)</strong> with payout deduction. Submit a request for record-keeping.</p>
+                    <h2 class="text-xl font-black border-b pb-4 mb-5 text-slate-800 border-slate-100">Unscheduled Leave
+                    </h2>
+                    <p class="text-xs text-slate-500 mb-6 leading-relaxed">Leave without 15 days prior notice (EL) or
+                        without medical certificate (SL) is treated as <strong class="text-slate-700">Unpaid Leave
+                            (UPL)</strong> with payout deduction. Submit a request for record-keeping.</p>
                     <form id="unscheduledLeaveForm">
                         <input type="hidden" name="leave_type" value="UPL">
                         <input type="hidden" name="application_mode" value="unscheduled">
                         <div class="space-y-4">
                             <div>
-                                <label for="uplDate" class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Date <span class="text-red-400">*</span></label>
-                                <input type="date" id="uplDate" name="start_date" required class="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                                <label for="uplDate"
+                                    class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Date
+                                    <span class="text-red-400">*</span></label>
+                                <input type="date" id="uplDate" name="start_date" required
+                                    class="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
                                 <input type="hidden" id="uplEndDate" name="end_date">
                             </div>
                             <div>
-                                <label for="uplRequestLeaveFrom" class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Request leave from <span class="text-red-400">*</span></label>
-                                <select id="uplRequestLeaveFrom" name="request_leave_from_user_id" required class="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                                <label for="uplRequestLeaveFrom"
+                                    class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Request
+                                    leave from <span class="text-red-400">*</span></label>
+                                <select id="uplRequestLeaveFrom" name="request_leave_from_user_id" required
+                                    class="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
                                     <option value="">- Select Super Admin -</option>
                                     <option value="super-admin">Super Admin</option>
                                     <option value="director">Director</option>
                                 </select>
                             </div>
                             <div>
-                                <label for="uplHandoverDuties" class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Handover duties <span class="text-red-400">*</span></label>
-                                <select id="uplHandoverDuties" name="handover_duties_user_id" required class="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                                <label for="uplHandoverDuties"
+                                    class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Handover
+                                    duties</label>
+                                <select id="uplHandoverDuties" name="handover_duties_user_id"
+                                    class="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
                                     <option value="">- Select Department Member -</option>
                                     <option value="department-member">Department Member</option>
                                     <option value="it-support">IT Support</option>
                                 </select>
                             </div>
                             <div>
-                                <label for="uplReason" class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Reason</label>
-                                <textarea id="uplReason" name="reason" rows="2" class="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none resize-none" placeholder="Reason for unscheduled leave"></textarea>
+                                <label for="uplReason"
+                                    class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Reason</label>
+                                <textarea id="uplReason" name="reason" rows="2"
+                                    class="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none resize-none"
+                                    placeholder="Reason for unscheduled leave"></textarea>
                             </div>
                         </div>
                         <div class="flex flex-wrap gap-3 mt-7 pt-5 border-slate-100 border-t">
-                            <button type="submit" class="px-6 py-3 font-black text-[0.65rem] uppercase tracking-widest rounded-xl transition bg-blue-600 hover:bg-blue-700 text-white shadow-lg shadow-blue-500/20">Apply for Unscheduled Leave</button>
-                            <button type="button" id="unscheduledLeaveModalClose" class="px-6 py-3 font-black text-[0.65rem] uppercase tracking-widest rounded-xl transition bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-200">Cancel</button>
+                            <button type="submit"
+                                class="px-6 py-3 font-black text-[0.65rem] uppercase tracking-widest rounded-xl transition bg-blue-600 hover:bg-blue-700 text-white shadow-lg shadow-blue-500/20">Apply
+                                for Unscheduled Leave</button>
+                            <button type="button" id="unscheduledLeaveModalClose"
+                                class="px-6 py-3 font-black text-[0.65rem] uppercase tracking-widest rounded-xl transition bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-200">Cancel</button>
                         </div>
                     </form>
                 </div>
@@ -525,400 +717,400 @@
     </div>
 
     <script>
-    (function () {
-        console.log("Attendance system initializing...");
+        (function () {
+            console.log("Attendance system initializing...");
 
-        // ── State ──────────────────────────────────────────────────────────────
-        var appState = 'start';   // 'start' | 'ongoing' | 'completed'
-        var currentStartType = '';
-        var logEntries = [];
+            // ── State ──────────────────────────────────────────────────────────────
+            var appState = 'start';   // 'start' | 'ongoing' | 'completed'
+            var currentStartType = '';
+            var logEntries = [];
 
-        // ── Helpers ────────────────────────────────────────────────────────────
-        function el(id) { return document.getElementById(id); }
+            // ── Helpers ────────────────────────────────────────────────────────────
+            function el(id) { return document.getElementById(id); }
 
-        function now() {
-            return new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
-        }
-
-        function todayFull() {
-            return new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
-        }
-
-        function showMessage(text, isError) {
-            var m = el('message');
-            if (!m) { console.warn("Message element not found:", text); return; }
-            m.textContent = text;
-            m.className = 'mb-6 p-4 rounded-xl text-sm ' + (isError
-                ? 'bg-red-50 border border-red-200 text-red-700'
-                : 'bg-emerald-50 border border-emerald-200 text-emerald-700');
-            m.classList.remove('hidden');
-            setTimeout(function () { m.classList.add('hidden'); }, 4000);
-        }
-
-        function setStatusBadge(label, cls) {
-            var b = el('statusBadge');
-            if (!b) return;
-            b.textContent = label;
-            b.className = 'px-4 py-1.5 rounded-full text-[0.65rem] font-black uppercase tracking-widest border ' + cls;
-        }
-
-        function addLog(action, location, isEnd) {
-            logEntries.push({ action: action, location: location, time: now(), isEnd: isEnd || false });
-            renderTimeline();
-        }
-
-        function renderTimeline() {
-            var empty = el('timelineEmpty');
-            var entries = el('timelineEntries');
-            if (!empty || !entries) return;
-            
-            if (logEntries.length === 0) {
-                empty.classList.remove('hidden');
-                entries.classList.add('hidden');
-                return;
+            function now() {
+                return new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
             }
-            empty.classList.add('hidden');
-            entries.classList.remove('hidden');
-            entries.innerHTML = '';
-            logEntries.forEach(function (log) {
-                var dotCls = log.isEnd ? 'bg-red-500' : 'bg-blue-600';
-                var icon = log.isEnd
-                    ? '<svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>'
-                    : '<svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>';
-                var html = '<div class="relative pl-14">'
-                    + '<div class="absolute left-0 top-1 w-12 h-12 rounded-full border-4 border-white shadow-sm flex items-center justify-center z-10 ' + dotCls + ' text-white">' + icon + '</div>'
-                    + '<div class="flex justify-between items-start mb-1">'
-                    + '<h4 class="font-black text-slate-800 text-sm leading-tight">' + log.action + '</h4>'
-                    + '<span class="text-[0.6rem] font-black text-blue-500 bg-blue-50 px-2 py-1 rounded-full whitespace-nowrap">' + log.time + '</span>'
-                    + '</div>'
-                    + (log.location ? '<p class="text-[0.7rem] font-bold text-slate-400 flex items-center gap-1 mt-1"><svg xmlns="http://www.w3.org/2000/svg" class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg> ' + log.location + '</p>' : '')
-                    + '</div>';
-                entries.insertAdjacentHTML('beforeend', html);
-            });
-        }
 
-        function switchPanel(state) {
-            appState = state;
-            var pStart = el('startPanel');
-            var pOngoing = el('ongoingPanel');
-            var pCompleted = el('completedPanel');
-            
-            pStart && pStart.classList.toggle('hidden', state !== 'start');
-            pOngoing && pOngoing.classList.toggle('hidden', state !== 'ongoing');
-            pCompleted && pCompleted.classList.toggle('hidden', state !== 'completed');
-            
-            if (state === 'ongoing') {
-                setStatusBadge('Online', 'bg-emerald-50 text-emerald-600 border-emerald-100');
-            } else if (state === 'completed') {
-                setStatusBadge('Completed', 'bg-slate-100 text-slate-500 border-slate-200');
-            } else {
-                setStatusBadge('Pending', 'bg-blue-50 text-blue-600 border-blue-100');
+            function todayFull() {
+                return new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
             }
-        }
 
-        // ── Init ───────────────────────────────────────────────────────────────
-        var dateDisplay = el('todayDateDisplay');
-        if (dateDisplay) dateDisplay.textContent = todayFull();
+            function showMessage(text, isError) {
+                var m = el('message');
+                if (!m) { console.warn("Message element not found:", text); return; }
+                m.textContent = text;
+                m.className = 'mb-6 p-4 rounded-xl text-sm ' + (isError
+                    ? 'bg-red-50 border border-red-200 text-red-700'
+                    : 'bg-emerald-50 border border-emerald-200 text-emerald-700');
+                m.classList.remove('hidden');
+                setTimeout(function () { m.classList.add('hidden'); }, 4000);
+            }
 
-        // ── Mobile Sidebar Logic ──────────────────────────────────────────────
-        var menuBtn = el('mobile-menu-btn');
-        var closeBtn = el('close-sidebar');
-        var sidebar = el('mobile-sidebar');
-        var backdrop = el('sidebar-backdrop');
+            function setStatusBadge(label, cls) {
+                var b = el('statusBadge');
+                if (!b) return;
+                b.textContent = label;
+                b.className = 'px-4 py-1.5 rounded-full text-[0.65rem] font-black uppercase tracking-widest border ' + cls;
+            }
 
-        if (menuBtn && sidebar && backdrop) {
-            menuBtn.addEventListener('click', function() {
-                sidebar.classList.remove('-translate-x-full');
-                backdrop.classList.remove('hidden');
-            });
-        }
-        if (closeBtn && sidebar && backdrop) {
-            closeBtn.addEventListener('click', function() {
-                sidebar.classList.add('-translate-x-full');
-                backdrop.classList.add('hidden');
-            });
-        }
-        if (backdrop && sidebar) {
-            backdrop.addEventListener('click', function() {
-                sidebar.classList.add('-translate-x-full');
-                backdrop.classList.add('hidden');
-            });
-        }
+            function addLog(action, location, isEnd) {
+                logEntries.push({ action: action, location: location, time: now(), isEnd: isEnd || false });
+                renderTimeline();
+            }
 
-        // ── Start of Day Panel Logic ──────────────────────────────────────────
-        var btnInOffice = el('btnStartInOffice');
-        var btnOutOfOfficeStart = el('btnStartOutOfOffice');
-        var fldInOffice = el('inOfficeFieldsStart');
-        var fldOutOfOffice = el('outOfOfficeFieldsStart');
-        var btnSaveStart = el('saveStartWrap');
+            function renderTimeline() {
+                var empty = el('timelineEmpty');
+                var entries = el('timelineEntries');
+                if (!empty || !entries) return;
 
-        if (btnInOffice) {
-            btnInOffice.addEventListener('click', function() {
-                console.log("In Office selected");
-                currentStartType = 'in_office';
-                fldInOffice && fldInOffice.classList.remove('hidden');
-                fldOutOfOffice && fldOutOfOffice.classList.add('hidden');
-                btnSaveStart && btnSaveStart.classList.remove('hidden');
-                btnInOffice.classList.add('ring-2', 'ring-emerald-400');
-                btnOutOfOfficeStart && btnOutOfOfficeStart.classList.remove('ring-2', 'ring-amber-400');
-            });
-        }
-
-        if (btnOutOfOfficeStart) {
-            btnOutOfOfficeStart.addEventListener('click', function() {
-                console.log("Out of Office selected");
-                currentStartType = 'out_of_office';
-                fldOutOfOffice && fldOutOfOffice.classList.remove('hidden');
-                fldInOffice && fldInOffice.classList.add('hidden');
-                btnSaveStart && btnSaveStart.classList.remove('hidden');
-                btnOutOfOfficeStart.classList.add('ring-2', 'ring-amber-400');
-                btnInOffice && btnInOffice.classList.remove('ring-2', 'ring-emerald-400');
-            });
-        }
-
-        var locSelectStart = el('locationSelectStart');
-        if (locSelectStart) {
-            locSelectStart.addEventListener('change', function() {
-                var otherWrap = el('locationOthersWrapStart');
-                if (otherWrap) otherWrap.classList.toggle('hidden', this.value !== 'Others');
-            });
-        }
-
-        var submitStart = el('btnSubmitStart');
-        if (submitStart) {
-            submitStart.addEventListener('click', function() {
-                var location = '';
-                if (currentStartType === 'in_office') {
-                    var loc = el('locationSelectStart').value;
-                    if (!loc) { showMessage('Please select a workstation location.', true); return; }
-                    location = loc === 'Others' ? el('locationOthersTextStart').value.trim() : loc;
-                    if (loc === 'Others' && !location) { showMessage('Please specify the location.', true); return; }
-                } else if (currentStartType === 'out_of_office') {
-                    location = (el('startOutOfOfficeLocation') || {}).value || '';
-                    var reason = (el('startOutOfOfficeReason') || {}).value || '';
-                    if (!location.trim()) { showMessage('Field location is required.', true); return; }
-                    if (!reason.trim()) { showMessage('Reason is required.', true); return; }
-                } else {
-                    showMessage('Please select In Office or Out of Office.', true); return;
+                if (logEntries.length === 0) {
+                    empty.classList.remove('hidden');
+                    entries.classList.add('hidden');
+                    return;
                 }
-                
-                var label = currentStartType === 'in_office' ? 'In Office' : 'Out of Office';
-                addLog(label, location, false);
-                showMessage('Shift started successfully!');
-                switchPanel('ongoing');
-                setOngoingState(currentStartType);
-            });
-        }
+                empty.classList.add('hidden');
+                entries.classList.remove('hidden');
+                entries.innerHTML = '';
+                logEntries.forEach(function (log) {
+                    var dotCls = log.isEnd ? 'bg-red-500' : 'bg-blue-600';
+                    var icon = log.isEnd
+                        ? '<svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>'
+                        : '<svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>';
+                    var html = '<div class="relative pl-14">'
+                        + '<div class="absolute left-0 top-1 w-12 h-12 rounded-full border-4 border-white shadow-sm flex items-center justify-center z-10 ' + dotCls + ' text-white">' + icon + '</div>'
+                        + '<div class="flex justify-between items-start mb-1">'
+                        + '<h4 class="font-black text-slate-800 text-sm leading-tight">' + log.action + '</h4>'
+                        + '<span class="text-[0.6rem] font-black text-blue-500 bg-blue-50 px-2 py-1 rounded-full whitespace-nowrap">' + log.time + '</span>'
+                        + '</div>'
+                        + (log.location ? '<p class="text-[0.7rem] font-bold text-slate-400 flex items-center gap-1 mt-1"><svg xmlns="http://www.w3.org/2000/svg" class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg> ' + log.location + '</p>' : '')
+                        + '</div>';
+                    entries.insertAdjacentHTML('beforeend', html);
+                });
+            }
 
-        // ── Ongoing Panel Logic ───────────────────────────────────────────────
-        function setOngoingState(type) {
-            currentStartType = type;
-            var isIn = (type === 'in_office');
-            var btnOOO = el('btnOutOfOffice');
-            var btnReturn = el('btnBackToInOffice');
-            
-            btnOOO && btnOOO.classList.toggle('hidden', !isIn);
-            btnReturn && btnReturn.classList.toggle('hidden', isIn);
-            
-            var oooFields = el('outOfOfficeFields');
-            var retFields = el('backToInOfficeFields');
-            oooFields && oooFields.classList.add('hidden');
-            retFields && retFields.classList.add('hidden');
-        }
+            function switchPanel(state) {
+                appState = state;
+                var pStart = el('startPanel');
+                var pOngoing = el('ongoingPanel');
+                var pCompleted = el('completedPanel');
 
-        var btnOOO = el('btnOutOfOffice');
-        if (btnOOO) {
-            btnOOO.addEventListener('click', function() {
+                pStart && pStart.classList.toggle('hidden', state !== 'start');
+                pOngoing && pOngoing.classList.toggle('hidden', state !== 'ongoing');
+                pCompleted && pCompleted.classList.toggle('hidden', state !== 'completed');
+
+                if (state === 'ongoing') {
+                    setStatusBadge('Online', 'bg-emerald-50 text-emerald-600 border-emerald-100');
+                } else if (state === 'completed') {
+                    setStatusBadge('Completed', 'bg-slate-100 text-slate-500 border-slate-200');
+                } else {
+                    setStatusBadge('Pending', 'bg-blue-50 text-blue-600 border-blue-100');
+                }
+            }
+
+            // ── Init ───────────────────────────────────────────────────────────────
+            var dateDisplay = el('todayDateDisplay');
+            if (dateDisplay) dateDisplay.textContent = todayFull();
+
+            // ── Mobile Sidebar Logic ──────────────────────────────────────────────
+            var menuBtn = el('mobile-menu-btn');
+            var closeBtn = el('close-sidebar');
+            var sidebar = el('mobile-sidebar');
+            var backdrop = el('sidebar-backdrop');
+
+            if (menuBtn && sidebar && backdrop) {
+                menuBtn.addEventListener('click', function () {
+                    sidebar.classList.remove('-translate-x-full');
+                    backdrop.classList.remove('hidden');
+                });
+            }
+            if (closeBtn && sidebar && backdrop) {
+                closeBtn.addEventListener('click', function () {
+                    sidebar.classList.add('-translate-x-full');
+                    backdrop.classList.add('hidden');
+                });
+            }
+            if (backdrop && sidebar) {
+                backdrop.addEventListener('click', function () {
+                    sidebar.classList.add('-translate-x-full');
+                    backdrop.classList.add('hidden');
+                });
+            }
+
+            // ── Start of Day Panel Logic ──────────────────────────────────────────
+            var btnInOffice = el('btnStartInOffice');
+            var btnOutOfOfficeStart = el('btnStartOutOfOffice');
+            var fldInOffice = el('inOfficeFieldsStart');
+            var fldOutOfOffice = el('outOfOfficeFieldsStart');
+            var btnSaveStart = el('saveStartWrap');
+
+            if (btnInOffice) {
+                btnInOffice.addEventListener('click', function () {
+                    console.log("In Office selected");
+                    currentStartType = 'in_office';
+                    fldInOffice && fldInOffice.classList.remove('hidden');
+                    fldOutOfOffice && fldOutOfOffice.classList.add('hidden');
+                    btnSaveStart && btnSaveStart.classList.remove('hidden');
+                    btnInOffice.classList.add('ring-2', 'ring-emerald-400');
+                    btnOutOfOfficeStart && btnOutOfOfficeStart.classList.remove('ring-2', 'ring-amber-400');
+                });
+            }
+
+            if (btnOutOfOfficeStart) {
+                btnOutOfOfficeStart.addEventListener('click', function () {
+                    console.log("Out of Office selected");
+                    currentStartType = 'out_of_office';
+                    fldOutOfOffice && fldOutOfOffice.classList.remove('hidden');
+                    fldInOffice && fldInOffice.classList.add('hidden');
+                    btnSaveStart && btnSaveStart.classList.remove('hidden');
+                    btnOutOfOfficeStart.classList.add('ring-2', 'ring-amber-400');
+                    btnInOffice && btnInOffice.classList.remove('ring-2', 'ring-emerald-400');
+                });
+            }
+
+            var locSelectStart = el('locationSelectStart');
+            if (locSelectStart) {
+                locSelectStart.addEventListener('change', function () {
+                    var otherWrap = el('locationOthersWrapStart');
+                    if (otherWrap) otherWrap.classList.toggle('hidden', this.value !== 'Others');
+                });
+            }
+
+            var submitStart = el('btnSubmitStart');
+            if (submitStart) {
+                submitStart.addEventListener('click', function () {
+                    var location = '';
+                    if (currentStartType === 'in_office') {
+                        var loc = el('locationSelectStart').value;
+                        if (!loc) { showMessage('Please select a workstation location.', true); return; }
+                        location = loc === 'Others' ? el('locationOthersTextStart').value.trim() : loc;
+                        if (loc === 'Others' && !location) { showMessage('Please specify the location.', true); return; }
+                    } else if (currentStartType === 'out_of_office') {
+                        location = (el('startOutOfOfficeLocation') || {}).value || '';
+                        var reason = (el('startOutOfOfficeReason') || {}).value || '';
+                        if (!location.trim()) { showMessage('Field location is required.', true); return; }
+                        if (!reason.trim()) { showMessage('Reason is required.', true); return; }
+                    } else {
+                        showMessage('Please select In Office or Out of Office.', true); return;
+                    }
+
+                    var label = currentStartType === 'in_office' ? 'In Office' : 'Out of Office';
+                    addLog(label, location, false);
+                    showMessage('Shift started successfully!');
+                    switchPanel('ongoing');
+                    setOngoingState(currentStartType);
+                });
+            }
+
+            // ── Ongoing Panel Logic ───────────────────────────────────────────────
+            function setOngoingState(type) {
+                currentStartType = type;
+                var isIn = (type === 'in_office');
+                var btnOOO = el('btnOutOfOffice');
+                var btnReturn = el('btnBackToInOffice');
+
+                btnOOO && btnOOO.classList.toggle('hidden', !isIn);
+                btnReturn && btnReturn.classList.toggle('hidden', isIn);
+
                 var oooFields = el('outOfOfficeFields');
                 var retFields = el('backToInOfficeFields');
-                oooFields && oooFields.classList.toggle('hidden');
-                retFields && retFields.classList.add('hidden');
-            });
-        }
-
-        var btnReturn = el('btnBackToInOffice');
-        if (btnReturn) {
-            btnReturn.addEventListener('click', function() {
-                var oooFields = el('outOfOfficeFields');
-                var retFields = el('backToInOfficeFields');
-                retFields && retFields.classList.toggle('hidden');
                 oooFields && oooFields.classList.add('hidden');
-            });
-        }
-
-        var reasonCat = el('switchReasonCategory');
-        if (reasonCat) {
-            reasonCat.addEventListener('change', function() {
-                var cat = this.value;
-                var otherWrap = el('switchReasonOtherWrap');
-                var locWrap = el('switchLocationWrap');
-                otherWrap && otherWrap.classList.toggle('hidden', cat !== 'other');
-                locWrap && locWrap.classList.toggle('hidden', cat !== 'lunch' && cat !== 'other');
-            });
-        }
-
-        var btnConfirmOOO = el('btnSwitchOutOfOffice');
-        if (btnConfirmOOO) {
-            btnConfirmOOO.addEventListener('click', function() {
-                var cat = (el('switchReasonCategory') || {}).value;
-                var loc = (el('switchLocation') || {}).value || '';
-                if (!cat) { showMessage('Please select a reason.', true); return; }
-                if (!loc.trim()) { showMessage('Location is required.', true); return; }
-                
-                var otherVal = (el('switchReasonOther') || {}).value || '';
-                if (cat === 'other' && !otherVal.trim()) { showMessage('Please describe the reason.', true); return; }
-                
-                addLog('Out of Office (' + (cat === 'lunch' ? 'Lunch' : 'Other') + ')', loc, false);
-                showMessage('Marked out of office.');
-                
-                // Reset fields
-                if (el('switchReasonCategory')) el('switchReasonCategory').value = '';
-                if (el('switchLocation')) el('switchLocation').value = '';
-                if (el('switchReasonOtherWrap')) el('switchReasonOtherWrap').classList.add('hidden');
-                if (el('switchLocationWrap')) el('switchLocationWrap').classList.add('hidden');
-                
-                setOngoingState('out_of_office');
-            });
-        }
-
-        var locSelectReturn = el('backToInOfficeLocationSelect');
-        if (locSelectReturn) {
-            locSelectReturn.addEventListener('change', function() {
-                var otherWrap = el('backToInOfficeLocationOtherWrap');
-                if (otherWrap) otherWrap.classList.toggle('hidden', this.value !== 'Others');
-                var otherInput = el('backToInOfficeLocationOther');
-                if (this.value !== 'Others' && otherInput) otherInput.value = '';
-            });
-        }
-
-        var btnConfirmReturn = el('btnMarkInOffice');
-        if (btnConfirmReturn) {
-            btnConfirmReturn.addEventListener('click', function() {
-                var locVal = (el('backToInOfficeLocationSelect') || {}).value;
-                if (!locVal) { showMessage('Please select a location.', true); return; }
-                
-                var location = locVal === 'Others' ? (el('backToInOfficeLocationOther') || {}).value || '' : locVal;
-                if (locVal === 'Others' && !location.trim()) { showMessage('Please specify the location.', true); return; }
-                
-                addLog('In Office', location, false);
-                showMessage('Marked back in office.');
-                
-                // Reset return form
-                if (el('backToInOfficeLocationSelect')) el('backToInOfficeLocationSelect').value = '';
-                if (el('backToInOfficeLocationOtherWrap')) el('backToInOfficeLocationOtherWrap').classList.add('hidden');
-                
-                setOngoingState('in_office');
-            });
-        }
-
-        var btnEOD = el('btnEndOfDay');
-        if (btnEOD) {
-            btnEOD.addEventListener('click', function() {
-                addLog('End of Day', '', true);
-                showMessage('Workday finalized!');
-                switchPanel('completed');
-            });
-        }
-
-        // Leave application modals
-        var leaveApplyModal = el('leaveApplyModal');
-        var unscheduledLeaveModal = el('unscheduledLeaveModal');
-        var leaveTypeSelect = el('leaveTypeSelect');
-        var leaveApplyType = el('leaveApplyType');
-        var leaveTypeHintEL = el('leaveTypeHintEL');
-        var leaveTypeHintSL = el('leaveTypeHintSL');
-        var medicalCertWrap = el('medicalCertWrap');
-        var leaveStartDate = el('leaveStartDate');
-        var leaveEndDate = el('leaveEndDate');
-        var leaveNoOfDays = el('leaveNoOfDays');
-        var uplDate = el('uplDate');
-        var uplEndDate = el('uplEndDate');
-
-        function todayDateString() {
-            var now = new Date();
-            var month = String(now.getMonth() + 1).padStart(2, '0');
-            var day = String(now.getDate()).padStart(2, '0');
-            return now.getFullYear() + '-' + month + '-' + day;
-        }
-
-        function openLeaveApplyModal() {
-            leaveApplyModal && leaveApplyModal.classList.remove('hidden');
-        }
-
-        function closeLeaveApplyModal() {
-            leaveApplyModal && leaveApplyModal.classList.add('hidden');
-        }
-
-        function openUnscheduledLeaveModal() {
-            var today = todayDateString();
-            if (uplDate) uplDate.value = today;
-            if (uplEndDate) uplEndDate.value = today;
-            unscheduledLeaveModal && unscheduledLeaveModal.classList.remove('hidden');
-        }
-
-        function closeUnscheduledLeaveModal() {
-            unscheduledLeaveModal && unscheduledLeaveModal.classList.add('hidden');
-        }
-
-        function updateLeaveTypeHints() {
-            if (!leaveTypeSelect) return;
-            var value = leaveTypeSelect.value;
-            if (leaveApplyType) leaveApplyType.value = value;
-            leaveTypeHintEL && leaveTypeHintEL.classList.toggle('hidden', value !== 'EL');
-            leaveTypeHintSL && leaveTypeHintSL.classList.toggle('hidden', value !== 'SL');
-            medicalCertWrap && medicalCertWrap.classList.toggle('hidden', value !== 'SL');
-        }
-
-        function updateLeaveDays() {
-            if (!leaveStartDate || !leaveEndDate || !leaveNoOfDays) return;
-            if (!leaveStartDate.value || !leaveEndDate.value) {
-                leaveNoOfDays.value = '0';
-                return;
+                retFields && retFields.classList.add('hidden');
             }
 
-            var start = new Date(leaveStartDate.value + 'T00:00:00');
-            var end = new Date(leaveEndDate.value + 'T00:00:00');
-            var diff = Math.floor((end - start) / 86400000) + 1;
-            leaveNoOfDays.value = diff > 0 ? String(diff) : '0';
-        }
-
-        function handleLeaveSubmit(form, closeModal) {
-            if (!form.checkValidity()) {
-                form.reportValidity();
-                return;
+            var btnOOO = el('btnOutOfOffice');
+            if (btnOOO) {
+                btnOOO.addEventListener('click', function () {
+                    var oooFields = el('outOfOfficeFields');
+                    var retFields = el('backToInOfficeFields');
+                    oooFields && oooFields.classList.toggle('hidden');
+                    retFields && retFields.classList.add('hidden');
+                });
             }
 
-            closeModal();
-            form.reset();
+            var btnReturn = el('btnBackToInOffice');
+            if (btnReturn) {
+                btnReturn.addEventListener('click', function () {
+                    var oooFields = el('outOfOfficeFields');
+                    var retFields = el('backToInOfficeFields');
+                    retFields && retFields.classList.toggle('hidden');
+                    oooFields && oooFields.classList.add('hidden');
+                });
+            }
+
+            var reasonCat = el('switchReasonCategory');
+            if (reasonCat) {
+                reasonCat.addEventListener('change', function () {
+                    var cat = this.value;
+                    var otherWrap = el('switchReasonOtherWrap');
+                    var locWrap = el('switchLocationWrap');
+                    otherWrap && otherWrap.classList.toggle('hidden', cat !== 'other');
+                    locWrap && locWrap.classList.toggle('hidden', cat !== 'lunch' && cat !== 'other');
+                });
+            }
+
+            var btnConfirmOOO = el('btnSwitchOutOfOffice');
+            if (btnConfirmOOO) {
+                btnConfirmOOO.addEventListener('click', function () {
+                    var cat = (el('switchReasonCategory') || {}).value;
+                    var loc = (el('switchLocation') || {}).value || '';
+                    if (!cat) { showMessage('Please select a reason.', true); return; }
+                    if (!loc.trim()) { showMessage('Location is required.', true); return; }
+
+                    var otherVal = (el('switchReasonOther') || {}).value || '';
+                    if (cat === 'other' && !otherVal.trim()) { showMessage('Please describe the reason.', true); return; }
+
+                    addLog('Out of Office (' + (cat === 'lunch' ? 'Lunch' : 'Other') + ')', loc, false);
+                    showMessage('Marked out of office.');
+
+                    // Reset fields
+                    if (el('switchReasonCategory')) el('switchReasonCategory').value = '';
+                    if (el('switchLocation')) el('switchLocation').value = '';
+                    if (el('switchReasonOtherWrap')) el('switchReasonOtherWrap').classList.add('hidden');
+                    if (el('switchLocationWrap')) el('switchLocationWrap').classList.add('hidden');
+
+                    setOngoingState('out_of_office');
+                });
+            }
+
+            var locSelectReturn = el('backToInOfficeLocationSelect');
+            if (locSelectReturn) {
+                locSelectReturn.addEventListener('change', function () {
+                    var otherWrap = el('backToInOfficeLocationOtherWrap');
+                    if (otherWrap) otherWrap.classList.toggle('hidden', this.value !== 'Others');
+                    var otherInput = el('backToInOfficeLocationOther');
+                    if (this.value !== 'Others' && otherInput) otherInput.value = '';
+                });
+            }
+
+            var btnConfirmReturn = el('btnMarkInOffice');
+            if (btnConfirmReturn) {
+                btnConfirmReturn.addEventListener('click', function () {
+                    var locVal = (el('backToInOfficeLocationSelect') || {}).value;
+                    if (!locVal) { showMessage('Please select a location.', true); return; }
+
+                    var location = locVal === 'Others' ? (el('backToInOfficeLocationOther') || {}).value || '' : locVal;
+                    if (locVal === 'Others' && !location.trim()) { showMessage('Please specify the location.', true); return; }
+
+                    addLog('In Office', location, false);
+                    showMessage('Marked back in office.');
+
+                    // Reset return form
+                    if (el('backToInOfficeLocationSelect')) el('backToInOfficeLocationSelect').value = '';
+                    if (el('backToInOfficeLocationOtherWrap')) el('backToInOfficeLocationOtherWrap').classList.add('hidden');
+
+                    setOngoingState('in_office');
+                });
+            }
+
+            var btnEOD = el('btnEndOfDay');
+            if (btnEOD) {
+                btnEOD.addEventListener('click', function () {
+                    addLog('End of Day', '', true);
+                    showMessage('Workday finalized!');
+                    switchPanel('completed');
+                });
+            }
+
+            // Leave application modals
+            var leaveApplyModal = el('leaveApplyModal');
+            var unscheduledLeaveModal = el('unscheduledLeaveModal');
+            var leaveTypeSelect = el('leaveTypeSelect');
+            var leaveApplyType = el('leaveApplyType');
+            var leaveTypeHintEL = el('leaveTypeHintEL');
+            var leaveTypeHintSL = el('leaveTypeHintSL');
+            var medicalCertWrap = el('medicalCertWrap');
+            var leaveStartDate = el('leaveStartDate');
+            var leaveEndDate = el('leaveEndDate');
+            var leaveNoOfDays = el('leaveNoOfDays');
+            var uplDate = el('uplDate');
+            var uplEndDate = el('uplEndDate');
+
+            function todayDateString() {
+                var now = new Date();
+                var month = String(now.getMonth() + 1).padStart(2, '0');
+                var day = String(now.getDate()).padStart(2, '0');
+                return now.getFullYear() + '-' + month + '-' + day;
+            }
+
+            function openLeaveApplyModal() {
+                leaveApplyModal && leaveApplyModal.classList.remove('hidden');
+            }
+
+            function closeLeaveApplyModal() {
+                leaveApplyModal && leaveApplyModal.classList.add('hidden');
+            }
+
+            function openUnscheduledLeaveModal() {
+                var today = todayDateString();
+                if (uplDate) uplDate.value = today;
+                if (uplEndDate) uplEndDate.value = today;
+                unscheduledLeaveModal && unscheduledLeaveModal.classList.remove('hidden');
+            }
+
+            function closeUnscheduledLeaveModal() {
+                unscheduledLeaveModal && unscheduledLeaveModal.classList.add('hidden');
+            }
+
+            function updateLeaveTypeHints() {
+                if (!leaveTypeSelect) return;
+                var value = leaveTypeSelect.value;
+                if (leaveApplyType) leaveApplyType.value = value;
+                leaveTypeHintEL && leaveTypeHintEL.classList.toggle('hidden', value !== 'EL');
+                leaveTypeHintSL && leaveTypeHintSL.classList.toggle('hidden', value !== 'SL');
+                medicalCertWrap && medicalCertWrap.classList.toggle('hidden', value !== 'SL');
+            }
+
+            function updateLeaveDays() {
+                if (!leaveStartDate || !leaveEndDate || !leaveNoOfDays) return;
+                if (!leaveStartDate.value || !leaveEndDate.value) {
+                    leaveNoOfDays.value = '0';
+                    return;
+                }
+
+                var start = new Date(leaveStartDate.value + 'T00:00:00');
+                var end = new Date(leaveEndDate.value + 'T00:00:00');
+                var diff = Math.floor((end - start) / 86400000) + 1;
+                leaveNoOfDays.value = diff > 0 ? String(diff) : '0';
+            }
+
+            function handleLeaveSubmit(form, closeModal) {
+                if (!form.checkValidity()) {
+                    form.reportValidity();
+                    return;
+                }
+
+                closeModal();
+                form.reset();
+                updateLeaveTypeHints();
+                updateLeaveDays();
+                showMessage('Leave application captured in this attendance module mockup.');
+            }
+
+            el('btnApplyLeave') && el('btnApplyLeave').addEventListener('click', openLeaveApplyModal);
+            el('btnUnscheduledLeave') && el('btnUnscheduledLeave').addEventListener('click', openUnscheduledLeaveModal);
+            el('leaveApplyModalBackdrop') && el('leaveApplyModalBackdrop').addEventListener('click', closeLeaveApplyModal);
+            el('leaveApplyModalClose') && el('leaveApplyModalClose').addEventListener('click', closeLeaveApplyModal);
+            el('unscheduledLeaveModalBackdrop') && el('unscheduledLeaveModalBackdrop').addEventListener('click', closeUnscheduledLeaveModal);
+            el('unscheduledLeaveModalClose') && el('unscheduledLeaveModalClose').addEventListener('click', closeUnscheduledLeaveModal);
+            leaveTypeSelect && leaveTypeSelect.addEventListener('change', updateLeaveTypeHints);
+            leaveStartDate && leaveStartDate.addEventListener('change', updateLeaveDays);
+            leaveEndDate && leaveEndDate.addEventListener('change', updateLeaveDays);
+            uplDate && uplDate.addEventListener('change', function () {
+                if (uplEndDate) uplEndDate.value = uplDate.value || '';
+            });
+            el('leaveApplyForm') && el('leaveApplyForm').addEventListener('submit', function (event) {
+                event.preventDefault();
+                handleLeaveSubmit(event.currentTarget, closeLeaveApplyModal);
+            });
+            el('unscheduledLeaveForm') && el('unscheduledLeaveForm').addEventListener('submit', function (event) {
+                event.preventDefault();
+                handleLeaveSubmit(event.currentTarget, closeUnscheduledLeaveModal);
+            });
             updateLeaveTypeHints();
-            updateLeaveDays();
-            showMessage('Leave application captured in this attendance module mockup.');
-        }
 
-        el('btnApplyLeave') && el('btnApplyLeave').addEventListener('click', openLeaveApplyModal);
-        el('btnUnscheduledLeave') && el('btnUnscheduledLeave').addEventListener('click', openUnscheduledLeaveModal);
-        el('leaveApplyModalBackdrop') && el('leaveApplyModalBackdrop').addEventListener('click', closeLeaveApplyModal);
-        el('leaveApplyModalClose') && el('leaveApplyModalClose').addEventListener('click', closeLeaveApplyModal);
-        el('unscheduledLeaveModalBackdrop') && el('unscheduledLeaveModalBackdrop').addEventListener('click', closeUnscheduledLeaveModal);
-        el('unscheduledLeaveModalClose') && el('unscheduledLeaveModalClose').addEventListener('click', closeUnscheduledLeaveModal);
-        leaveTypeSelect && leaveTypeSelect.addEventListener('change', updateLeaveTypeHints);
-        leaveStartDate && leaveStartDate.addEventListener('change', updateLeaveDays);
-        leaveEndDate && leaveEndDate.addEventListener('change', updateLeaveDays);
-        uplDate && uplDate.addEventListener('change', function() {
-            if (uplEndDate) uplEndDate.value = uplDate.value || '';
-        });
-        el('leaveApplyForm') && el('leaveApplyForm').addEventListener('submit', function(event) {
-            event.preventDefault();
-            handleLeaveSubmit(event.currentTarget, closeLeaveApplyModal);
-        });
-        el('unscheduledLeaveForm') && el('unscheduledLeaveForm').addEventListener('submit', function(event) {
-            event.preventDefault();
-            handleLeaveSubmit(event.currentTarget, closeUnscheduledLeaveModal);
-        });
-        updateLeaveTypeHints();
-
-        console.log("Attendance system initialization complete.");
-    })();
+            console.log("Attendance system initialization complete.");
+        })();
     </script>
 
 </body>
