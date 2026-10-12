@@ -32,6 +32,10 @@ if ($conn->connect_error) {
     sendJson(['ok' => false, 'message' => 'Database error']);
 }
 $conn->query("SET time_zone = '+05:30'");
+require_once __DIR__ . '/includes/attendance_lunch_helpers.php';
+
+$geo_lat = isset($_POST['lat']) && is_numeric($_POST['lat']) ? (float)$_POST['lat'] : null;
+$geo_lng = isset($_POST['lng']) && is_numeric($_POST['lng']) ? (float)$_POST['lng'] : null;
 
 $check_log = $conn->query("SHOW TABLES LIKE 'intern_self_attendance_log'");
 if (!$check_log || $check_log->num_rows === 0) {
@@ -129,6 +133,13 @@ if ($action === 'start') {
         $conn->close();
         sendJson(['ok' => false, 'message' => 'Please select a location for In Office.']);
     }
+    if ($start_type === 'in_office') {
+        $gf = attendance_verify_geofence($conn, $action, $start_type, $location, $geo_lat, $geo_lng);
+        if (!$gf['allowed']) {
+            $conn->close();
+            sendJson(['ok' => false, 'message' => $gf['error'] ?? 'Geo-fence verification failed.']);
+        }
+    }
     if ($start_type === 'out_of_office' && $location === '') {
         $conn->close();
         sendJson(['ok' => false, 'message' => 'Location is required when marking Out of Office.']);
@@ -189,6 +200,11 @@ if ($action === 'switch_in_office') {
     if ($location === '') {
         $conn->close();
         sendJson(['ok' => false, 'message' => 'Please select or enter a location for In Office.']);
+    }
+    $gf = attendance_verify_geofence($conn, $action, 'in_office', $location, $geo_lat, $geo_lng);
+    if (!$gf['allowed']) {
+        $conn->close();
+        sendJson(['ok' => false, 'message' => $gf['error'] ?? 'Geo-fence verification failed.']);
     }
     $now = date('Y-m-d H:i:s');
     $reason = '';

@@ -468,12 +468,48 @@ $can_mark_start = $today_record === null && $window_open;
 
     <script>
 (function() {
+    var officeLocationsMap = {};
+
+    function calculateGeoDistanceMeters(lat1, lon1, lat2, lon2) {
+        var R = 6371000;
+        var dLat = (lat2 - lat1) * Math.PI / 180;
+        var dLon = (lon2 - lon1) * Math.PI / 180;
+        var a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+                Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                Math.sin(dLon/2) * Math.sin(dLon/2);
+        return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a)));
+    }
+
+    function verifyOfficeGeofence(locName, userLat, userLng) {
+        if (!locName || locName === 'Other' || locName === 'Others') {
+            return { allowed: true };
+        }
+        var loc = officeLocationsMap[locName];
+        if (!loc || loc.latitude === null || loc.longitude === null) {
+            return { allowed: true };
+        }
+        var radius = loc.geofence_radius || 100;
+        var dist = calculateGeoDistanceMeters(parseFloat(loc.latitude), parseFloat(loc.longitude), userLat, userLng);
+        if (dist > radius) {
+            return {
+                allowed: false,
+                distance: Math.round(dist),
+                radius: radius,
+                message: 'Geo-fence restriction: You are ' + Math.round(dist) + 'm away from "' + locName + '". "In Office" is only permitted within ' + radius + ' meters.'
+            };
+        }
+        return { allowed: true, distance: Math.round(dist), radius: radius };
+    }
+
     // Dynamic office locations loader
     function loadOfficeLocations() {
         fetch('get_office_locations.php')
             .then(function(r) { return r.json(); })
             .then(function(d) {
                 if (!d.ok || !d.locations) return;
+                d.locations.forEach(function(loc) {
+                    officeLocationsMap[loc.location_name] = loc;
+                });
                 var selectors = ['locationSelectInOffice', 'backToInOfficeLocationSelect'];
                 selectors.forEach(function(selId) {
                     var sel = document.getElementById(selId);
@@ -483,6 +519,11 @@ $can_mark_start = $today_record === null && $window_open;
                         var opt = document.createElement('option');
                         opt.value = loc.location_name;
                         opt.textContent = loc.location_name;
+                        if (loc.latitude !== null && loc.longitude !== null) {
+                            opt.setAttribute('data-lat', loc.latitude);
+                            opt.setAttribute('data-lng', loc.longitude);
+                            opt.setAttribute('data-radius', loc.geofence_radius || 100);
+                        }
                         if (otherOpt) sel.insertBefore(opt, otherOpt);
                         else sel.appendChild(opt);
                     });
@@ -560,20 +601,48 @@ $can_mark_start = $today_record === null && $window_open;
             reason = document.getElementById('reason') ? document.getElementById('reason').value.trim() : '';
             if (!reason) { showMessage('Reason is required when marking Out of Office.', true); return; }
         }
-        var fd = new FormData();
-        fd.append('action', 'start');
-        fd.append('start_type', startType);
-        fd.append('location', location);
-        fd.append('reason', reason);
-        if (btnSubmitStartGenericIn) btnSubmitStartGenericIn.disabled = true;
-        if (btnSubmitStartGenericOut) btnSubmitStartGenericOut.disabled = true;
-        fetch('save_intern_attendance.php', { method: 'POST', body: fd, credentials: 'same-origin' })
-            .then(function(r) { return r.json(); })
-            .then(function(d) {
-                if (d.ok) { showMessage(d.message || 'Saved.'); setTimeout(function() { window.location.reload(); }, 800); }
-                else { showMessage(d.message || 'Failed.', true); if (btnSubmitStartGenericIn) btnSubmitStartGenericIn.disabled = false; if (btnSubmitStartGenericOut) btnSubmitStartGenericOut.disabled = false; }
-            })
-            .catch(function() { showMessage('Request failed.', true); if (btnSubmitStartGenericIn) btnSubmitStartGenericIn.disabled = false; if (btnSubmitStartGenericOut) btnSubmitStartGenericOut.disabled = false; });
+        var sendStart = function(userLat, userLng) {
+            var fd = new FormData();
+            fd.append('action', 'start');
+            fd.append('start_type', startType);
+            fd.append('location', location);
+            fd.append('reason', reason);
+            if (userLat !== undefined && userLat !== null) {
+                fd.append('lat', String(userLat));
+                fd.append('lng', String(userLng));
+            }
+            if (btnSubmitStartGenericIn) btnSubmitStartGenericIn.disabled = true;
+            if (btnSubmitStartGenericOut) btnSubmitStartGenericOut.disabled = true;
+            fetch('save_intern_attendance.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                .then(function(r) { return r.json(); })
+                .then(function(d) {
+                    if (d.ok) { showMessage(d.message || 'Saved.'); setTimeout(function() { window.location.reload(); }, 800); }
+                    else { showMessage(d.message || 'Failed.', true); if (btnSubmitStartGenericIn) btnSubmitStartGenericIn.disabled = false; if (btnSubmitStartGenericOut) btnSubmitStartGenericOut.disabled = false; }
+                })
+                .catch(function() { showMessage('Request failed.', true); if (btnSubmitStartGenericIn) btnSubmitStartGenericIn.disabled = false; if (btnSubmitStartGenericOut) btnSubmitStartGenericOut.disabled = false; });
+        };
+
+        if (startType === 'in_office') {
+            if (!navigator.geolocation) {
+                showMessage('Location services are not available in this browser.', true);
+                return;
+            }
+            if (btnSubmitStartGenericIn) btnSubmitStartGenericIn.disabled = true;
+            navigator.geolocation.getCurrentPosition(function(pos) {
+                var gf = verifyOfficeGeofence(location, pos.coords.latitude, pos.coords.longitude);
+                if (!gf.allowed) {
+                    showMessage(gf.message, true);
+                    if (btnSubmitStartGenericIn) btnSubmitStartGenericIn.disabled = false;
+                    return;
+                }
+                sendStart(pos.coords.latitude, pos.coords.longitude);
+            }, function(err) {
+                showMessage('Location permission is required to mark In Office attendance: ' + (err.message || 'Permission denied'), true);
+                if (btnSubmitStartGenericIn) btnSubmitStartGenericIn.disabled = false;
+            }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+        } else {
+            sendStart();
+        }
     };
 
     if (btnSubmitStartGenericIn) btnSubmitStartGenericIn.addEventListener('click', triggerSubmit);
@@ -620,17 +689,35 @@ $can_mark_start = $today_record === null && $window_open;
         if (!locVal) { showMessage('Please select a location.', true); return; }
         var location = (locVal === 'Other') ? (backToInOfficeLocationOther ? backToInOfficeLocationOther.value.trim() : '') : locVal;
         if (locVal === 'Other' && !location) { showMessage('Please enter the specific location.', true); return; }
-        var fd = new FormData();
-        fd.append('action', 'switch_in_office');
-        fd.append('location', location);
         btnMarkInOffice.disabled = true;
-        fetch('save_intern_attendance.php', { method: 'POST', body: fd, credentials: 'same-origin' })
-            .then(function(r) { return r.json(); })
-            .then(function(d) {
-                if (d.ok) { showMessage(d.message || 'Updated.'); setTimeout(function() { window.location.reload(); }, 800); }
-                else { showMessage(d.message || 'Failed.', true); btnMarkInOffice.disabled = false; }
-            })
-            .catch(function() { showMessage('Request failed.', true); btnMarkInOffice.disabled = false; });
+        if (!navigator.geolocation) {
+            showMessage('Location services are not available in this browser.', true);
+            btnMarkInOffice.disabled = false;
+            return;
+        }
+        navigator.geolocation.getCurrentPosition(function(pos) {
+            var gf = verifyOfficeGeofence(location, pos.coords.latitude, pos.coords.longitude);
+            if (!gf.allowed) {
+                showMessage(gf.message, true);
+                btnMarkInOffice.disabled = false;
+                return;
+            }
+            var fd = new FormData();
+            fd.append('action', 'switch_in_office');
+            fd.append('location', location);
+            fd.append('lat', String(pos.coords.latitude));
+            fd.append('lng', String(pos.coords.longitude));
+            fetch('save_intern_attendance.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                .then(function(r) { return r.json(); })
+                .then(function(d) {
+                    if (d.ok) { showMessage(d.message || 'Updated.'); setTimeout(function() { window.location.reload(); }, 800); }
+                    else { showMessage(d.message || 'Failed.', true); btnMarkInOffice.disabled = false; }
+                })
+                .catch(function() { showMessage('Request failed.', true); btnMarkInOffice.disabled = false; });
+        }, function(err) {
+            showMessage('Location permission is required to return to office: ' + (err.message || 'Permission denied'), true);
+            btnMarkInOffice.disabled = false;
+        }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
     });
     if (btnEndOfDay) btnEndOfDay.addEventListener('click', function() {
         var fd = new FormData();

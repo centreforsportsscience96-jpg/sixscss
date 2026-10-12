@@ -396,3 +396,89 @@ function attendance_specialist_lunch_already_logged_today(mysqli $conn, int $use
     $st->close();
     return $ok;
 }
+
+/**
+ * Verify geo-fencing (100m perimeter) for office attendance actions.
+ * Geo-fencing is ONLY enforced when:
+ * 1) Marking start of day with "In Office" (start_type === 'in_office')
+ * 2) Returning / switching back to office during the day (action === 'switch_in_office')
+ *
+ * For all other actions (out_of_office, leave, switch_out_of_office, end), returns allowed: true.
+ *
+ * @param mysqli $conn
+ * @param string $action 'start', 'switch_in_office', 'switch_out_of_office', 'end'
+ * @param string $start_type 'in_office', 'out_of_office', 'leave'
+ * @param string $location_name Name of selected office location
+ * @param float|null $user_lat User's current GPS latitude
+ * @param float|null $user_lng User's current GPS longitude
+ * @return array{allowed: bool, distance?: float, radius?: int, error?: string}
+ */
+function attendance_verify_geofence(
+    mysqli $conn,
+    string $action,
+    string $start_type,
+    string $location_name,
+    ?float $user_lat,
+    ?float $user_lng
+): array {
+    $action_lower = strtolower(trim($action));
+    $start_type_lower = strtolower(trim($start_type));
+
+    // Determine if this is an "In Office" or "Return to Office" action
+    $is_in_office_action = false;
+    if ($action_lower === 'switch_in_office') {
+        $is_in_office_action = true;
+    } elseif ($action_lower === 'start' && $start_type_lower === 'in_office') {
+        $is_in_office_action = true;
+    }
+
+    // If it's NOT an In Office or Return to Office action, geo-fencing does not apply
+    if (!$is_in_office_action) {
+        return ['allowed' => true];
+    }
+
+    $location_name = trim($location_name);
+    if ($location_name === '' || strcasecmp($location_name, 'Other') === 0 || strcasecmp($location_name, 'Others') === 0) {
+        // "Other" location has no predefined coordinates
+        return ['allowed' => true];
+    }
+
+    require_once __DIR__ . '/office_locations.php';
+    $loc = office_locations_find_by_name($conn, $location_name);
+
+    // If location is not in database or has no coordinates configured yet, do not block
+    if (!$loc || $loc['latitude'] === null || $loc['longitude'] === null) {
+        return ['allowed' => true];
+    }
+
+    $target_lat = (float)$loc['latitude'];
+    $target_lng = (float)$loc['longitude'];
+    $radius = isset($loc['geofence_radius']) && (int)$loc['geofence_radius'] > 0 ? (int)$loc['geofence_radius'] : 100;
+
+    // Location has geo-fence configured, so user coordinates are mandatory
+    if ($user_lat === null || $user_lng === null) {
+        return [
+            'allowed' => false,
+            'radius' => $radius,
+            'error' => "GPS coordinates are required to mark attendance for '{$location_name}'. Please ensure location services are enabled on your device.",
+        ];
+    }
+
+    $distance = attendance_geo_distance_meters($target_lat, $target_lng, $user_lat, $user_lng);
+
+    if ($distance > $radius) {
+        $dist_rounded = round($distance);
+        return [
+            'allowed' => false,
+            'distance' => round($distance, 1),
+            'radius' => $radius,
+            'error' => "Geo-fence restriction: You are {$dist_rounded} meters away from '{$location_name}'. In Office attendance is only permitted within {$radius} meters.",
+        ];
+    }
+
+    return [
+        'allowed' => true,
+        'distance' => round($distance, 1),
+        'radius' => $radius,
+    ];
+}

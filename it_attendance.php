@@ -733,12 +733,99 @@ $conn->close();
 
             <!-- Office Locations Management -->
             <div id="tab-content-locations" class="js-tab-content hidden">
+
+            <!-- Geo-Fencing Setup (100m Perimeter) Card -->
+            <div class="mb-8 bg-white rounded-2xl border border-slate-100 overflow-hidden shadow-sm">
+                <div class="p-6 border-b border-slate-100 bg-gradient-to-r from-blue-50/60 via-white to-slate-50">
+                    <div class="flex flex-wrap justify-between items-center gap-3">
+                        <div>
+                            <div class="flex items-center gap-2 mb-1">
+                                <span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-blue-600 text-white text-xs font-black shadow-sm">📍</span>
+                                <h2 class="text-lg font-black text-slate-800">Geo-Fencing Configuration (100-Meter Perimeter)</h2>
+                                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-blue-100 text-blue-700 border border-blue-200">100m Perimeter</span>
+                            </div>
+                            <p class="text-slate-500 text-sm">Select an office location and configure its GPS coordinates. When staff mark <strong class="text-slate-700">"In Office"</strong> or <strong class="text-slate-700">"Return to Office"</strong> on the My Attendance page, they must be within 100 meters of the configured location.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="p-6 bg-slate-50/50">
+                    <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
+                        <!-- Location Dropdown -->
+                        <div class="md:col-span-4">
+                            <label for="geoFenceLocationSelect" class="block text-slate-700 text-xs font-bold uppercase tracking-wider mb-1.5">Select Office Location</label>
+                            <select id="geoFenceLocationSelect" class="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-slate-800 font-semibold focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition shadow-sm text-sm">
+                                <option value="">— Select Location —</option>
+                                <?php foreach ($office_locations_all as $ol): ?>
+                                    <option value="<?php echo (int)$ol['id']; ?>"
+                                            data-name="<?php echo htmlspecialchars($ol['location_name'], ENT_QUOTES, 'UTF-8'); ?>"
+                                            data-lat="<?php echo $ol['latitude'] !== null ? htmlspecialchars((string)$ol['latitude'], ENT_QUOTES, 'UTF-8') : ''; ?>"
+                                            data-lng="<?php echo $ol['longitude'] !== null ? htmlspecialchars((string)$ol['longitude'], ENT_QUOTES, 'UTF-8') : ''; ?>"
+                                            data-radius="<?php echo (int)($ol['geofence_radius'] ?: 100); ?>">
+                                        <?php echo htmlspecialchars($ol['location_name']); ?> <?php echo $ol['latitude'] !== null ? '📍 (Configured)' : '(No GPS)'; ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+
+                        <!-- Latitude -->
+                        <div class="md:col-span-3">
+                            <label for="geoFenceLatitude" class="block text-slate-700 text-xs font-bold uppercase tracking-wider mb-1.5">Latitude Co-ordinate</label>
+                            <input type="number" step="any" id="geoFenceLatitude" placeholder="e.g. 12.97160000"
+                                   class="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-slate-800 font-mono text-sm focus:ring-2 focus:ring-blue-500 outline-none transition shadow-sm">
+                        </div>
+
+                        <!-- Longitude -->
+                        <div class="md:col-span-3">
+                            <label for="geoFenceLongitude" class="block text-slate-700 text-xs font-bold uppercase tracking-wider mb-1.5">Longitude Co-ordinate</label>
+                            <input type="number" step="any" id="geoFenceLongitude" placeholder="e.g. 77.59460000"
+                                   class="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-slate-800 font-mono text-sm focus:ring-2 focus:ring-blue-500 outline-none transition shadow-sm">
+                        </div>
+
+                        <!-- Radius display -->
+                        <div class="md:col-span-2">
+                            <label class="block text-slate-500 text-xs font-bold uppercase tracking-wider mb-1.5">Allowed Radius</label>
+                            <div class="px-4 py-2.5 bg-slate-200/70 border border-slate-300/80 rounded-xl text-slate-700 font-black text-sm text-center">
+                                100 meters
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Actions & Status row -->
+                    <div class="mt-5 flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-200/70">
+                        <div class="flex items-center gap-2" id="geoFenceCurrentStatusWrap">
+                            <span id="geoFenceStatusBadge" class="text-xs font-semibold text-slate-500 italic">Select a location above to view or update its co-ordinates.</span>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button type="button" id="btnUseCurrentGps"
+                                    class="px-4 py-2.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl font-bold text-xs shadow-sm transition flex items-center gap-1.5">
+                                <span>📡</span> Get Current Device GPS
+                            </button>
+                            <button type="button" id="btnSaveGeoFenceCoords"
+                                    class="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-xs shadow-sm transition flex items-center gap-1.5 tracking-wider uppercase">
+                                <span>💾</span> Save Geo-Fence Co-ordinates
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="geoFenceFeedbackMsg" class="mt-3 p-3 rounded-xl text-xs font-semibold hidden"></div>
+                </div>
+
+                <div class="p-4 bg-blue-50/70 border-t border-blue-100 flex items-start gap-3">
+                    <span class="text-base text-blue-600">ℹ️</span>
+                    <p class="text-xs text-blue-900 leading-relaxed font-medium">
+                        <strong>Geo-Fencing Rule:</strong> Geo-fencing is activated strictly when staff or specialists mark <strong>"In Office"</strong> or <strong>"Return to Office"</strong>. When clicked, their current location is checked against the 100m perimeter. Other attendance actions (Out of Office, Leave, End of Day) are unrestricted.
+                    </p>
+                </div>
+            </div>
+
+            <!-- In Office locations list -->
             <div class="mb-8 bg-white rounded-2xl border border-slate-100 overflow-hidden shadow-sm">
                 <div class="p-6 border-b border-slate-100 flex flex-wrap justify-between items-center gap-4">
                     <div>
-                        <h2 class="text-lg font-black text-slate-800">In Office locations</h2>
-                        <p class="text-slate-500 text-sm">Manage the dropdown values shown when staff mark "In Office"
-                            on their attendance page.</p>
+                        <h2 class="text-lg font-black text-slate-800">In Office Locations Registry</h2>
+                        <p class="text-slate-500 text-sm">Manage the dropdown values and active status shown in My Attendance.</p>
                     </div>
                     <button type="button" id="btnAddOfficeLocation"
                         class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg transition shadow-sm text-sm">+
@@ -748,12 +835,22 @@ $conn->close();
                 <!-- Add location inline form -->
                 <div id="addOfficeLocationForm" class="hidden p-6 border-b border-slate-100 bg-slate-50">
                     <h3 class="text-sm font-bold text-slate-800 mb-3">New location</h3>
-                    <div class="flex flex-wrap items-end gap-3 max-w-xl">
+                    <div class="flex flex-wrap items-end gap-3 max-w-2xl">
                         <div class="flex-1 min-w-[200px]">
                             <label class="block text-slate-600 text-xs font-semibold mb-1">Location name</label>
                             <input type="text" id="newOfficeLocationName" maxlength="255" required
-                                class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none"
+                                class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none text-sm"
                                 placeholder="e.g. CSS Koramangala">
+                        </div>
+                        <div class="min-w-[130px]">
+                            <label class="block text-slate-600 text-xs font-semibold mb-1">Latitude (optional)</label>
+                            <input type="number" step="any" id="newOfficeLocationLat" placeholder="e.g. 12.9716"
+                                class="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none text-sm font-mono">
+                        </div>
+                        <div class="min-w-[130px]">
+                            <label class="block text-slate-600 text-xs font-semibold mb-1">Longitude (optional)</label>
+                            <input type="number" step="any" id="newOfficeLocationLng" placeholder="e.g. 77.5946"
+                                class="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none text-sm font-mono">
                         </div>
                         <button type="button" id="btnSaveNewOfficeLocation"
                             class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg transition text-sm">Save</button>
@@ -771,20 +868,36 @@ $conn->close();
                     <?php else: ?>
                         <?php foreach ($office_locations_all as $ol): ?>
                             <div class="px-6 py-3 flex items-center justify-between gap-3 group office-location-row"
-                                data-id="<?php echo (int) $ol['id']; ?>">
-                                <div class="flex items-center gap-3 min-w-0 flex-1">
+                                data-id="<?php echo (int) $ol['id']; ?>"
+                                data-name="<?php echo htmlspecialchars($ol['location_name'], ENT_QUOTES, 'UTF-8'); ?>"
+                                data-lat="<?php echo $ol['latitude'] !== null ? htmlspecialchars((string)$ol['latitude'], ENT_QUOTES, 'UTF-8') : ''; ?>"
+                                data-lng="<?php echo $ol['longitude'] !== null ? htmlspecialchars((string)$ol['longitude'], ENT_QUOTES, 'UTF-8') : ''; ?>"
+                                data-radius="<?php echo (int)($ol['geofence_radius'] ?: 100); ?>">
+                                <div class="flex items-center gap-3 min-w-0 flex-1 flex-wrap">
                                     <span
                                         class="office-loc-name font-semibold text-sm text-slate-700"><?php echo htmlspecialchars($ol['location_name']); ?></span>
                                     <span
                                         class="px-2 py-0.5 rounded text-[0.65rem] font-bold <?php echo (int) $ol['is_active'] ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'; ?>">
                                         <?php echo (int) $ol['is_active'] ? 'Active' : 'Inactive'; ?>
                                     </span>
+                                    <?php if ($ol['latitude'] !== null && $ol['longitude'] !== null): ?>
+                                        <span class="px-2.5 py-0.5 rounded text-[0.7rem] font-mono font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                                            📍 <?php echo number_format((float)$ol['latitude'], 6) . ', ' . number_format((float)$ol['longitude'], 6); ?> (100m)
+                                        </span>
+                                    <?php else: ?>
+                                        <span class="px-2 py-0.5 rounded text-[0.65rem] font-medium bg-slate-100 text-slate-400">
+                                            No GPS co-ordinates
+                                        </span>
+                                    <?php endif; ?>
                                 </div>
                                 <div class="flex items-center gap-2 shrink-0">
                                     <button type="button"
                                         class="office-loc-edit px-3 py-1.5 text-xs rounded-lg border border-blue-200 bg-blue-50 text-blue-600 hover:bg-blue-100 font-semibold transition"
                                         data-id="<?php echo (int) $ol['id']; ?>"
-                                        data-name="<?php echo htmlspecialchars($ol['location_name'], ENT_QUOTES, 'UTF-8'); ?>">Edit</button>
+                                        data-name="<?php echo htmlspecialchars($ol['location_name'], ENT_QUOTES, 'UTF-8'); ?>"
+                                        data-lat="<?php echo $ol['latitude'] !== null ? htmlspecialchars((string)$ol['latitude'], ENT_QUOTES, 'UTF-8') : ''; ?>"
+                                        data-lng="<?php echo $ol['longitude'] !== null ? htmlspecialchars((string)$ol['longitude'], ENT_QUOTES, 'UTF-8') : ''; ?>"
+                                        data-radius="<?php echo (int)($ol['geofence_radius'] ?: 100); ?>">Edit</button>
                                     <button type="button"
                                         class="office-loc-toggle px-3 py-1.5 text-xs rounded-lg border font-semibold transition <?php echo (int) $ol['is_active'] ? 'border-amber-200 bg-amber-50 text-amber-600 hover:bg-amber-100' : 'border-emerald-200 bg-emerald-50 text-emerald-600 hover:bg-emerald-100'; ?>"
                                         data-id="<?php echo (int) $ol['id']; ?>">
@@ -816,7 +929,19 @@ $conn->close();
                                 <div>
                                     <label class="block text-slate-600 text-xs font-semibold mb-1">Location name</label>
                                     <input type="text" id="editOfficeLocName" maxlength="255"
-                                        class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                                        class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none text-sm">
+                                </div>
+                                <div class="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label class="block text-slate-600 text-xs font-semibold mb-1">Latitude</label>
+                                        <input type="number" step="any" id="editOfficeLocLat" placeholder="e.g. 12.9716"
+                                            class="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none text-xs font-mono">
+                                    </div>
+                                    <div>
+                                        <label class="block text-slate-600 text-xs font-semibold mb-1">Longitude</label>
+                                        <input type="number" step="any" id="editOfficeLocLng" placeholder="e.g. 77.5946"
+                                            class="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none text-xs font-mono">
+                                    </div>
                                 </div>
                                 <div id="editOfficeLocMsg" class="text-sm hidden"></div>
                                 <div class="flex justify-end gap-2">
@@ -1545,12 +1670,155 @@ $conn->close();
                     holidayDatesWrap.appendChild(createHolidayDateRow());
                 });
             }
+            // === Geo-Fencing Setup (100m Perimeter) ===
+            var geoFenceLocSelect = document.getElementById('geoFenceLocationSelect');
+            var geoFenceLatInput = document.getElementById('geoFenceLatitude');
+            var geoFenceLngInput = document.getElementById('geoFenceLongitude');
+            var geoFenceStatusBadge = document.getElementById('geoFenceStatusBadge');
+            var btnSaveGeoFenceCoords = document.getElementById('btnSaveGeoFenceCoords');
+            var btnUseCurrentGps = document.getElementById('btnUseCurrentGps');
+            var geoFenceFeedbackMsg = document.getElementById('geoFenceFeedbackMsg');
+
+            function showGeoFenceMsg(text, isError) {
+                if (!geoFenceFeedbackMsg) return;
+                geoFenceFeedbackMsg.textContent = text;
+                geoFenceFeedbackMsg.className = 'mt-3 p-3 rounded-xl text-xs font-semibold ' + (isError ? 'bg-red-50 text-red-700 border border-red-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200');
+                geoFenceFeedbackMsg.classList.remove('hidden');
+            }
+
+            function updateGeoFenceFormForSelected() {
+                if (!geoFenceLocSelect) return;
+                var opt = geoFenceLocSelect.options[geoFenceLocSelect.selectedIndex];
+                if (!opt || !opt.value) {
+                    if (geoFenceLatInput) geoFenceLatInput.value = '';
+                    if (geoFenceLngInput) geoFenceLngInput.value = '';
+                    if (geoFenceStatusBadge) {
+                        geoFenceStatusBadge.innerHTML = 'Select a location above to view or update its co-ordinates.';
+                        geoFenceStatusBadge.className = 'text-xs font-semibold text-slate-500 italic';
+                    }
+                    return;
+                }
+                var lat = opt.getAttribute('data-lat') || '';
+                var lng = opt.getAttribute('data-lng') || '';
+                var radius = opt.getAttribute('data-radius') || '100';
+                if (geoFenceLatInput) geoFenceLatInput.value = lat;
+                if (geoFenceLngInput) geoFenceLngInput.value = lng;
+                if (geoFenceStatusBadge) {
+                    var cleanName = (opt.getAttribute('data-name') || opt.text).replace(/\s*\(.*\)/, '');
+                    if (lat && lng) {
+                        geoFenceStatusBadge.innerHTML = '✅ <strong class="text-emerald-700">Active Geo-Fence for ' + cleanName + ':</strong> Lat ' + parseFloat(lat).toFixed(6) + ', Lng ' + parseFloat(lng).toFixed(6) + ' (<strong class="text-blue-700">' + radius + 'm</strong> perimeter)';
+                        geoFenceStatusBadge.className = 'text-xs font-medium text-emerald-800 bg-emerald-50 px-3 py-1 rounded-lg border border-emerald-200';
+                    } else {
+                        geoFenceStatusBadge.innerHTML = '⚠️ <strong class="text-amber-700">No GPS co-ordinates configured yet</strong> for ' + cleanName + '. Enter co-ordinates or click "Get Current Device GPS".';
+                        geoFenceStatusBadge.className = 'text-xs font-medium text-amber-800 bg-amber-50 px-3 py-1 rounded-lg border border-amber-200';
+                    }
+                }
+            }
+
+            if (geoFenceLocSelect) {
+                geoFenceLocSelect.addEventListener('change', updateGeoFenceFormForSelected);
+            }
+
+            if (btnUseCurrentGps) {
+                btnUseCurrentGps.addEventListener('click', function() {
+                    if (!navigator.geolocation) {
+                        showGeoFenceMsg('Geolocation is not supported by your browser.', true);
+                        return;
+                    }
+                    btnUseCurrentGps.disabled = true;
+                    btnUseCurrentGps.textContent = '📡 Detecting GPS...';
+                    navigator.geolocation.getCurrentPosition(function(pos) {
+                        btnUseCurrentGps.disabled = false;
+                        btnUseCurrentGps.innerHTML = '<span>📡</span> Get Current Device GPS';
+                        var lat = pos.coords.latitude.toFixed(8);
+                        var lng = pos.coords.longitude.toFixed(8);
+                        if (geoFenceLatInput) geoFenceLatInput.value = lat;
+                        if (geoFenceLngInput) geoFenceLngInput.value = lng;
+                        showGeoFenceMsg('Device GPS captured: ' + lat + ', ' + lng + ' (Accuracy ±' + Math.round(pos.coords.accuracy) + 'm). Click "Save Geo-Fence Co-ordinates" to apply.', false);
+                    }, function(err) {
+                        btnUseCurrentGps.disabled = false;
+                        btnUseCurrentGps.innerHTML = '<span>📡</span> Get Current Device GPS';
+                        showGeoFenceMsg('Failed to acquire GPS location: ' + (err.message || 'Permission denied'), true);
+                    }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+                });
+            }
+
+            if (btnSaveGeoFenceCoords) {
+                btnSaveGeoFenceCoords.addEventListener('click', function() {
+                    if (!geoFenceLocSelect || !geoFenceLocSelect.value) {
+                        showGeoFenceMsg('Please select an office location from the dropdown first.', true);
+                        return;
+                    }
+                    var locId = geoFenceLocSelect.value;
+                    var lat = geoFenceLatInput ? geoFenceLatInput.value.trim() : '';
+                    var lng = geoFenceLngInput ? geoFenceLngInput.value.trim() : '';
+
+                    if (!lat || !lng) {
+                        showGeoFenceMsg('Please enter both latitude and longitude coordinates.', true);
+                        return;
+                    }
+                    var latNum = parseFloat(lat);
+                    var lngNum = parseFloat(lng);
+                    if (isNaN(latNum) || latNum < -90 || latNum > 90) {
+                        showGeoFenceMsg('Latitude must be a valid number between -90 and 90 degrees.', true);
+                        return;
+                    }
+                    if (isNaN(lngNum) || lngNum < -180 || lngNum > 180) {
+                        showGeoFenceMsg('Longitude must be a valid number between -180 and 180 degrees.', true);
+                        return;
+                    }
+
+                    btnSaveGeoFenceCoords.disabled = true;
+                    btnSaveGeoFenceCoords.textContent = 'Saving...';
+
+                    var fd = new FormData();
+                    fd.append('action', 'save_coordinates');
+                    fd.append('id', locId);
+                    fd.append('latitude', latNum);
+                    fd.append('longitude', lngNum);
+                    fd.append('geofence_radius', '100');
+
+                    fetch('ajax_office_locations.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                        .then(function(r) {
+                            return r.text().then(function(text) {
+                                var d;
+                                try {
+                                    d = JSON.parse(text);
+                                } catch (e) {
+                                    throw new Error('Server returned invalid response (status ' + r.status + '): ' + text.substring(0, 160));
+                                }
+                                if (!r.ok && d && d.error) {
+                                    throw new Error(d.error);
+                                }
+                                return d;
+                            });
+                        })
+                        .then(function(d) {
+                            if (d.ok) {
+                                showGeoFenceMsg('✅ ' + (d.message || 'Geo-fence co-ordinates saved successfully (100m perimeter)!'), false);
+                                setTimeout(function() { location.reload(); }, 900);
+                            } else {
+                                showGeoFenceMsg(d.error || 'Failed to save co-ordinates.', true);
+                                btnSaveGeoFenceCoords.disabled = false;
+                                btnSaveGeoFenceCoords.innerHTML = '<span>💾</span> Save Geo-Fence Co-ordinates';
+                            }
+                        })
+                        .catch(function(err) {
+                            showGeoFenceMsg((err && err.message) ? err.message : 'Network error while saving co-ordinates.', true);
+                            btnSaveGeoFenceCoords.disabled = false;
+                            btnSaveGeoFenceCoords.innerHTML = '<span>💾</span> Save Geo-Fence Co-ordinates';
+                        });
+                });
+            }
+
             // === Office Locations CRUD ===
             var btnAddOfficeLoc = document.getElementById('btnAddOfficeLocation');
             var addOfficeLocForm = document.getElementById('addOfficeLocationForm');
             var btnCancelAddOfficeLoc = document.getElementById('btnCancelAddOfficeLocation');
             var btnSaveNewOfficeLoc = document.getElementById('btnSaveNewOfficeLocation');
             var newOfficeLocName = document.getElementById('newOfficeLocationName');
+            var newOfficeLocLat = document.getElementById('newOfficeLocationLat');
+            var newOfficeLocLng = document.getElementById('newOfficeLocationLng');
             var addOfficeLocMsg = document.getElementById('addOfficeLocationMsg');
 
             // Add form toggle
@@ -1564,6 +1832,8 @@ $conn->close();
                 btnCancelAddOfficeLoc.addEventListener('click', function () {
                     addOfficeLocForm.classList.add('hidden');
                     if (newOfficeLocName) newOfficeLocName.value = '';
+                    if (newOfficeLocLat) newOfficeLocLat.value = '';
+                    if (newOfficeLocLng) newOfficeLocLng.value = '';
                     if (addOfficeLocMsg) addOfficeLocMsg.classList.add('hidden');
                 });
             }
@@ -1577,7 +1847,15 @@ $conn->close();
                     var fd = new FormData();
                     fd.append('action', 'add');
                     fd.append('location_name', name);
-                    fetch('ajax_office_locations.php', { method: 'POST', body: fd })
+                    if (newOfficeLocLat && newOfficeLocLat.value.trim() !== '') {
+                        fd.append('latitude', newOfficeLocLat.value.trim());
+                    }
+                    if (newOfficeLocLng && newOfficeLocLng.value.trim() !== '') {
+                        fd.append('longitude', newOfficeLocLng.value.trim());
+                    }
+                    fd.append('geofence_radius', '100');
+
+                    fetch('ajax_office_locations.php', { method: 'POST', body: fd, credentials: 'same-origin' })
                         .then(function (r) { return r.json(); })
                         .then(function (d) {
                             if (d.ok) {
@@ -1599,12 +1877,16 @@ $conn->close();
             var btnSaveEditOfficeLoc = document.getElementById('btnSaveEditOfficeLoc');
             var editOfficeLocId = document.getElementById('editOfficeLocId');
             var editOfficeLocName = document.getElementById('editOfficeLocName');
+            var editOfficeLocLat = document.getElementById('editOfficeLocLat');
+            var editOfficeLocLng = document.getElementById('editOfficeLocLng');
             var editOfficeLocMsg = document.getElementById('editOfficeLocMsg');
 
-            function openEditOfficeLocModal(id, name) {
+            function openEditOfficeLocModal(id, name, lat, lng) {
                 if (!editOfficeLocModal) return;
                 editOfficeLocId.value = id;
                 editOfficeLocName.value = name;
+                if (editOfficeLocLat) editOfficeLocLat.value = lat || '';
+                if (editOfficeLocLng) editOfficeLocLng.value = lng || '';
                 editOfficeLocMsg.classList.add('hidden');
                 editOfficeLocModal.classList.remove('hidden');
             }
@@ -1617,7 +1899,12 @@ $conn->close();
 
             document.querySelectorAll('.office-loc-edit').forEach(function (btn) {
                 btn.addEventListener('click', function () {
-                    openEditOfficeLocModal(this.getAttribute('data-id'), this.getAttribute('data-name'));
+                    openEditOfficeLocModal(
+                        this.getAttribute('data-id'),
+                        this.getAttribute('data-name'),
+                        this.getAttribute('data-lat') || '',
+                        this.getAttribute('data-lng') || ''
+                    );
                 });
             });
 
@@ -1631,7 +1918,11 @@ $conn->close();
                     fd.append('action', 'update');
                     fd.append('id', id);
                     fd.append('location_name', name);
-                    fetch('ajax_office_locations.php', { method: 'POST', body: fd })
+                    if (editOfficeLocLat) fd.append('latitude', editOfficeLocLat.value.trim());
+                    if (editOfficeLocLng) fd.append('longitude', editOfficeLocLng.value.trim());
+                    fd.append('geofence_radius', '100');
+
+                    fetch('ajax_office_locations.php', { method: 'POST', body: fd, credentials: 'same-origin' })
                         .then(function (r) { return r.json(); })
                         .then(function (d) {
                             if (d.ok) {
@@ -1652,7 +1943,7 @@ $conn->close();
                     var fd = new FormData();
                     fd.append('action', 'toggle');
                     fd.append('id', id);
-                    fetch('ajax_office_locations.php', { method: 'POST', body: fd })
+                    fetch('ajax_office_locations.php', { method: 'POST', body: fd, credentials: 'same-origin' })
                         .then(function (r) { return r.json(); })
                         .then(function (d) { if (d.ok) location.reload(); });
                 });
@@ -1666,7 +1957,7 @@ $conn->close();
                     var fd = new FormData();
                     fd.append('action', 'delete');
                     fd.append('id', id);
-                    fetch('ajax_office_locations.php', { method: 'POST', body: fd })
+                    fetch('ajax_office_locations.php', { method: 'POST', body: fd, credentials: 'same-origin' })
                         .then(function (r) { return r.json(); })
                         .then(function (d) { if (d.ok) location.reload(); });
                 });

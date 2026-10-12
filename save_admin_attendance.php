@@ -172,6 +172,11 @@ if ($action === 'start') {
             sendJson(['ok' => false, 'message' => 'Please select a location.']);
         }
         $reason = '';
+        $gf = attendance_verify_geofence($conn, $action, $start_type, $location, $geo_eval['lat'], $geo_eval['lng']);
+        if (!$gf['allowed']) {
+            $conn->close();
+            sendJson(['ok' => false, 'message' => $gf['error'] ?? 'Geo-fence verification failed.']);
+        }
     } else {
         if ($location === '') {
             $conn->close();
@@ -257,6 +262,11 @@ if ($action === 'switch_out_of_office') {
 if ($action === 'switch_in_office') {
     $location = trim($_POST['location'] ?? '');
     if ($location === '') { $conn->close(); sendJson(['ok' => false, 'message' => 'Please select or enter a location for In Office.']); }
+    $gf = attendance_verify_geofence($conn, $action, 'in_office', $location, $geo_eval['lat'], $geo_eval['lng']);
+    if (!$gf['allowed']) {
+        $conn->close();
+        sendJson(['ok' => false, 'message' => $gf['error'] ?? 'Geo-fence verification failed.']);
+    }
     attendance_lunch_refresh_staff_lock($conn, $user_id, $today, $role);
     $chk = $conn->prepare("SELECT lunch_ooo_miss_blocked FROM staff_attendance WHERE user_id = ? AND attendance_date = ? AND role = ? AND end_ts IS NULL AND start_type = 'out_of_office' LIMIT 1");
     $chk->bind_param("iss", $user_id, $today, $role);

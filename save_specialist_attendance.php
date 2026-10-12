@@ -218,6 +218,13 @@ if ($action === 'start') {
         $conn->close();
         sendJson(['ok' => false, 'message' => 'Please select a location for In Office.']);
     }
+    if ($start_type === 'in_office') {
+        $gf = attendance_verify_geofence($conn, $action, $start_type, $location, $geo_eval['lat'], $geo_eval['lng']);
+        if (!$gf['allowed']) {
+            $conn->close();
+            sendJson(['ok' => false, 'message' => $gf['error'] ?? 'Geo-fence verification failed.']);
+        }
+    }
     if ($start_type === 'out_of_office' && $location === '') {
         $conn->close();
         sendJson(['ok' => false, 'message' => 'Location is required when marking Out of Office.']);
@@ -323,6 +330,11 @@ if ($action === 'switch_in_office') {
     if ($location === '') {
         $conn->close();
         sendJson(['ok' => false, 'message' => 'Please select or enter a location for In Office.']);
+    }
+    $gf = attendance_verify_geofence($conn, $action, 'in_office', $location, $geo_eval['lat'], $geo_eval['lng']);
+    if (!$gf['allowed']) {
+        $conn->close();
+        sendJson(['ok' => false, 'message' => $gf['error'] ?? 'Geo-fence verification failed.']);
     }
     attendance_lunch_refresh_specialist_lock($conn, $user_id, $today);
     $chk = $conn->prepare("SELECT lunch_ooo_miss_blocked FROM specialist_attendance WHERE user_id = ? AND attendance_date = CURDATE() AND end_ts IS NULL AND start_type = 'out_of_office' LIMIT 1");

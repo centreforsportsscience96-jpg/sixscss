@@ -497,11 +497,47 @@ if ($user_id > 0) {
     <script>
 (function() {
     // Dynamic office locations loader
+    var officeLocationsMap = {};
+
+    function calculateGeoDistanceMeters(lat1, lon1, lat2, lon2) {
+        var R = 6371000;
+        var dLat = (lat2 - lat1) * Math.PI / 180;
+        var dLon = (lon2 - lon1) * Math.PI / 180;
+        var a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+                Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                Math.sin(dLon/2) * Math.sin(dLon/2);
+        return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a)));
+    }
+
+    function verifyOfficeGeofence(locName, userLat, userLng) {
+        if (!locName || locName === 'Other' || locName === 'Others') {
+            return { allowed: true };
+        }
+        var loc = officeLocationsMap[locName];
+        if (!loc || loc.latitude === null || loc.longitude === null) {
+            return { allowed: true };
+        }
+        var radius = loc.geofence_radius || 100;
+        var dist = calculateGeoDistanceMeters(parseFloat(loc.latitude), parseFloat(loc.longitude), userLat, userLng);
+        if (dist > radius) {
+            return {
+                allowed: false,
+                distance: Math.round(dist),
+                radius: radius,
+                message: 'Geo-fence restriction: You are ' + Math.round(dist) + 'm away from "' + locName + '". "In Office" is only permitted within ' + radius + ' meters.'
+            };
+        }
+        return { allowed: true, distance: Math.round(dist), radius: radius };
+    }
+
     function loadOfficeLocations() {
         fetch('get_office_locations.php')
             .then(function(r) { return r.json(); })
             .then(function(d) {
                 if (!d.ok || !d.locations) return;
+                d.locations.forEach(function(loc) {
+                    officeLocationsMap[loc.location_name] = loc;
+                });
                 var selectors = ['locationSelectInOffice', 'backToInOfficeLocationSelect'];
                 selectors.forEach(function(selId) {
                     var sel = document.getElementById(selId);
@@ -511,6 +547,11 @@ if ($user_id > 0) {
                         var opt = document.createElement('option');
                         opt.value = loc.location_name;
                         opt.textContent = loc.location_name;
+                        if (loc.latitude !== null && loc.longitude !== null) {
+                            opt.setAttribute('data-lat', loc.latitude);
+                            opt.setAttribute('data-lng', loc.longitude);
+                            opt.setAttribute('data-radius', loc.geofence_radius || 100);
+                        }
                         if (otherOpt) sel.insertBefore(opt, otherOpt);
                         else sel.appendChild(opt);
                     });
@@ -618,6 +659,14 @@ if ($user_id > 0) {
                 return;
             }
             navigator.geolocation.getCurrentPosition(function(position) {
+                if (startType === 'in_office') {
+                    var gf = verifyOfficeGeofence(location, position.coords.latitude, position.coords.longitude);
+                    if (!gf.allowed) {
+                        showMessage(gf.message, true);
+                        btnSubmitStart.disabled = false;
+                        return;
+                    }
+                }
                 var fd = new FormData();
                 fd.append('action', 'start');
                 fd.append('start_type', startType);
@@ -761,6 +810,12 @@ if ($user_id > 0) {
                 return;
             }
             navigator.geolocation.getCurrentPosition(function(position) {
+                var gf = verifyOfficeGeofence(location, position.coords.latitude, position.coords.longitude);
+                if (!gf.allowed) {
+                    showMessage(gf.message, true);
+                    btnMarkInOffice.disabled = false;
+                    return;
+                }
                 var fd = new FormData();
                 fd.append('action', 'switch_in_office');
                 fd.append('location', location);
