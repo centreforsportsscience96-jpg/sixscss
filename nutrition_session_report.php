@@ -311,7 +311,6 @@ $readonly = $is_edit_mode && !$can_edit;
         .field-input:focus { outline:none; border-color:#3b82f6; box-shadow:0 0 0 2px rgba(59,130,246,.15); }
         .section-card { background:rgba(255,255,255,.9); border:1px solid #e2e8f0; border-radius:1.25rem; padding:1.5rem; margin-bottom:1.5rem; }
         .section-title { font-size:.95rem; font-weight:900; color:#0a192f; margin-bottom:1rem; padding-bottom:.5rem; border-bottom:2px solid #0a192f; }
-        
         @media print {
             @page {
                 size: A4 portrait;
@@ -410,7 +409,6 @@ if ($source === 'scheduler') {
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased">
     <div class="max-w-5xl mx-auto p-4 md:p-8">
-
         <!-- Printable Official Report Header Banner -->
         <div class="print-header hidden print:block mb-6 pb-4 border-b-2 border-[#0a192f]">
             <div class="flex items-center justify-between">
@@ -595,7 +593,7 @@ if ($source === 'scheduler') {
                                                 </td>
                                                 <td class="p-2 text-slate-500 font-semibold"><?php echo htmlspecialchars($unit); ?></td>
                                                 <td class="p-2">
-                                                    <span class="no-print"><input type="text" name="f_anthro_<?php echo $rkey; ?>_percentile" value="<?php echo $ap; ?>" class="field-input min-w-[100px]" <?php echo $readonly ? 'readonly' : ''; ?> me-2"></span>
+                                                    <span class="no-print"><input type="text" name="f_anthro_<?php echo $rkey; ?>_percentile" value="<?php echo $ap; ?>" class="field-input min-w-[100px] me-2" <?php echo $readonly ? 'readonly' : ''; ?>></span>
                                                     <span class="hidden print:inline font-semibold text-slate-700"><?php echo $ap !== '' ? htmlspecialchars($ap) : '—'; ?></span>
                                                 </td>
                                             </tr>
@@ -658,7 +656,6 @@ if ($source === 'scheduler') {
         if (recallLinkInput && recallLinkInput.value) {
             renderQrCode(recallLinkInput.value);
         }
-
         // ---- Dietary recall QR generation ----
         var btnGenerateRecall = document.getElementById('btnGenerateRecall');
         if (btnGenerateRecall) {
@@ -729,7 +726,6 @@ if ($source === 'scheduler') {
                 qrBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
             });
         });
-
         var btnCopyRecallLink = document.getElementById('btnCopyRecallLink');
         if (btnCopyRecallLink) {
             btnCopyRecallLink.addEventListener('click', function () {

@@ -714,6 +714,33 @@ if ($page === 'reports' && $profile_data && !empty($profile_data['id'])) {
         }
     }
 
+    $tblNutrition = $conn->query("SHOW TABLES LIKE 'nutrition_session_reports'");
+    if ($tblNutrition && $tblNutrition->num_rows > 0) {
+        dept_session_ensure_report_department_column($conn, 'nutrition_session_reports');
+        $stNut = $conn->prepare("SELECT nsr.id, nsr.created_at, nsr.appointment_id, nsr.department_id, COALESCE(s.full_name, '') AS specialist_name FROM nutrition_session_reports nsr LEFT JOIN staff s ON s.staff_id = nsr.specialist_id WHERE nsr.athlete_id = ? AND nsr.specialist_id IS NOT NULL AND nsr.specialist_id > 0 ORDER BY nsr.created_at DESC LIMIT 100");
+        if ($stNut) {
+            $stNut->bind_param('i', $regIdForReport);
+            $stNut->execute();
+            $rnut = $stNut->get_result();
+            while ($rnut && ($rw = $rnut->fetch_assoc())) {
+                $dept_name = '';
+                $dept_id = (int) ($rw['department_id'] ?? 0);
+                if ($dept_id > 0) {
+                    $dept_name = dept_session_department_name_by_id($conn, $dept_id);
+                }
+                if ($dept_name === '' && (int)($rw['appointment_id'] ?? 0) > 0) {
+                    [, $dept_name] = dept_session_appointment_department($conn, (int)($rw['appointment_id'] ?? 0));
+                }
+                if ($dept_name !== '' && !dept_session_kind_matches_name('nutrition', $dept_name)) {
+                    continue;
+                }
+                $nid = (int) ($rw['id'] ?? 0);
+                $athlete_reports_feed[] = $pushReport('nutrition', $nid, (string) ($rw['created_at'] ?? ''), 'Nutrition session', trim((string) ($rw['specialist_name'] ?? '')), 'nutrition_report_view.php?report_id=' . $nid . '&source=athlete_reports');
+            }
+            $stNut->close();
+        }
+    }
+
         usort($athlete_reports_feed, static function (array $a, array $b): int {
             return ($b['_ts'] <=> $a['_ts']);
         });

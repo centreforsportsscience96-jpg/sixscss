@@ -209,6 +209,8 @@ declare(strict_types=1);
                 '<td class="px-4 py-2"><input type="text" name="exercise_reps[]" class="input-base mt-0 py-1.5 snc-reps-input" placeholder="0" inputmode="numeric" pattern="[0-9]*" maxlength="2" data-max-reps="30"></td>' +
                 '<td class="px-4 py-2"><input type="text" name="exercise_load[]" class="input-base mt-0 py-1.5" placeholder="0"></td>' +
                 '<td class="px-4 py-2"><input type="number" name="exercise_rest[]" class="input-base mt-0 py-1.5" placeholder="0"></td>' +
+                '<td class="px-4 py-2"><input type="text" name="exercise_time[]" class="input-base mt-0 py-1.5" placeholder="Time"></td>' +
+                '<td class="px-4 py-2"><input type="text" name="exercise_distance[]" class="input-base mt-0 py-1.5" placeholder="Distance"></td>' +
                 '<td class="px-4 py-2 text-center"><button type="button" class="snc-ex-del text-red-500 hover:text-red-700 p-1"><i class="fas fa-trash"></i></button></td>';
             tb.appendChild(tr);
         });
@@ -280,11 +282,15 @@ declare(strict_types=1);
                     const er = clampExerciseReps((data.exercise_reps && data.exercise_reps[i]) || '');
                     const el = (data.exercise_load && data.exercise_load[i]) || '';
                     const erx = (data.exercise_rest && data.exercise_rest[i]) || '';
+                    const et = (data.exercise_time && data.exercise_time[i]) || '';
+                    const ed = (data.exercise_distance && data.exercise_distance[i]) || '';
                     tr.innerHTML = '<td class="px-4 py-2"><input type="text" name="exercise_name[]" class="input-base mt-0 py-1.5" value="' + en + '"></td>' +
                         '<td class="px-4 py-2"><input type="number" name="exercise_sets[]" class="input-base mt-0 py-1.5" value="' + es + '"></td>' +
                         '<td class="px-4 py-2"><input type="text" name="exercise_reps[]" class="input-base mt-0 py-1.5 snc-reps-input" inputmode="numeric" pattern="[0-9]*" maxlength="2" data-max-reps="30" value="' + er + '"></td>' +
                         '<td class="px-4 py-2"><input type="text" name="exercise_load[]" class="input-base mt-0 py-1.5" value="' + String(el).replace(/"/g, '&quot;') + '"></td>' +
                         '<td class="px-4 py-2"><input type="number" name="exercise_rest[]" class="input-base mt-0 py-1.5" value="' + erx + '"></td>' +
+                        '<td class="px-4 py-2"><input type="text" name="exercise_time[]" class="input-base mt-0 py-1.5" value="' + String(et).replace(/"/g, '&quot;') + '"></td>' +
+                        '<td class="px-4 py-2"><input type="text" name="exercise_distance[]" class="input-base mt-0 py-1.5" value="' + String(ed).replace(/"/g, '&quot;') + '"></td>' +
                         '<td class="px-4 py-2 text-center"><button type="button" class="snc-ex-del text-red-500 hover:text-red-700 p-1"><i class="fas fa-trash"></i></button></td>';
                     tb.appendChild(tr);
                 }
@@ -384,7 +390,9 @@ declare(strict_types=1);
                             exercise_sets: [],
                             exercise_reps: [],
                             exercise_load: [],
-                            exercise_rest: []
+                            exercise_rest: [],
+                            exercise_time: [],
+                            exercise_distance: []
                         };
 
                         if ((!mappedData.duration_mins || String(mappedData.duration_mins).trim() === '') && String(pick(row, ['scDuration', 'sc_duration', 'duration_hours', 'DurationHours'], '')).trim() !== '') {
@@ -404,6 +412,8 @@ declare(strict_types=1);
                             mappedData.exercise_reps.push(ex.reps || '');
                             mappedData.exercise_load.push(ex.load_kg || ex.load || '');
                             mappedData.exercise_rest.push(ex.rest_sec || ex.rest || '');
+                            mappedData.exercise_time.push(ex.time ?? ex.time_seconds ?? ex.time_sec ?? '');
+                            mappedData.exercise_distance.push(ex.distance ?? ex.distance_m ?? '');
                         });
 
                         if (mappedData.exercise_name.length === 0) {
@@ -418,8 +428,10 @@ declare(strict_types=1);
                             const reps = splitList(pick(row, ['exercise_reps', 'reps', 'Exercise Reps', 'ExerciseReps'], ''));
                             const load = splitList(pick(row, ['exercise_load', 'load', 'Exercise Load', 'ExerciseLoad', 'load_kg'], ''));
                             const rest = splitList(pick(row, ['exercise_rest', 'rest', 'Exercise Rest', 'ExerciseRest'], ''));
+                            const time = splitList(pick(row, ['exercise_time', 'time', 'Exercise Time', 'ExerciseTime'], ''));
+                            const distance = splitList(pick(row, ['exercise_distance', 'distance', 'Exercise Distance', 'ExerciseDistance'], ''));
 
-                            const maxLen = Math.max(names.length, sets.length, reps.length, load.length, rest.length);
+                            const maxLen = Math.max(names.length, sets.length, reps.length, load.length, rest.length, time.length, distance.length);
                             for (let i = 0; i < maxLen; i++) {
                                 const name = names[i] || '';
                                 if (!name) continue;
@@ -428,6 +440,8 @@ declare(strict_types=1);
                                 mappedData.exercise_reps.push(reps[i] || '');
                                 mappedData.exercise_load.push(load[i] || '');
                                 mappedData.exercise_rest.push(rest[i] || '');
+                                mappedData.exercise_time.push(time[i] || '');
+                                mappedData.exercise_distance.push(distance[i] || '');
                             }
                         }
 

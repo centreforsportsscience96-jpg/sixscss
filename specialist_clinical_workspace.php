@@ -243,24 +243,36 @@ if ($appointment_id > 0) {
 }
 
 // Find case context:
-// 1) prefer active case, 2) fallback to latest closed case (to preserve history visibility),
-// 3) create new only when no case exists at all.
+// 1) prefer active case for this athlete, 2) fallback to latest case for this athlete (to preserve history visibility),
+// 3) create new only when no case exists for this athlete at all.
 $case = null;
-$cs = $conn->prepare("SELECT * FROM physio_cases WHERE athlete_id = ? AND specialist_id = ? AND closed_at IS NULL ORDER BY created_at DESC LIMIT 1");
-$cs->bind_param("ii", $registration_id, $staff_id);
+$cs = $conn->prepare("SELECT * FROM physio_cases WHERE athlete_id = ? AND closed_at IS NULL ORDER BY created_at DESC LIMIT 1");
+$cs->bind_param("i", $registration_id);
 $cs->execute();
 $case = $cs->get_result()->fetch_assoc();
 $cs->close();
 
 if (!$case) {
-    $ls = $conn->prepare("SELECT * FROM physio_cases WHERE athlete_id = ? AND specialist_id = ? ORDER BY created_at DESC LIMIT 1");
-    $ls->bind_param("ii", $registration_id, $staff_id);
+    $ls = $conn->prepare("SELECT * FROM physio_cases WHERE athlete_id = ? ORDER BY created_at DESC LIMIT 1");
+    $ls->bind_param("i", $registration_id);
     $ls->execute();
     $case = $ls->get_result()->fetch_assoc();
     $ls->close();
 }
 
-if (!$case) {
+if ($case) {
+    // If the active case belongs to a different specialist, update specialist_id to current specialist
+    // so the active case reflects the current treating specialist.
+    if ((int)($case['specialist_id'] ?? 0) !== $staff_id && empty($case['closed_at'])) {
+        $up_c = $conn->prepare("UPDATE physio_cases SET specialist_id = ? WHERE id = ?");
+        if ($up_c) {
+            $up_c->bind_param("ii", $staff_id, $case['id']);
+            $up_c->execute();
+            $up_c->close();
+            $case['specialist_id'] = $staff_id;
+        }
+    }
+} else {
     $complaint = trim((string) ($athlete['visit_purpose'] ?? 'General Physiotherapy Case'));
     if ($complaint === '')
         $complaint = 'General Physiotherapy Case';
@@ -276,10 +288,18 @@ $case_id = (int) $case['id'];
 $status_msg = '';
 $status_err = '';
 
-// History timeline
+// History timeline: show all previous reports for this athlete across all cases and specialists
 $history = [];
-$hr = $conn->prepare("SELECT id, created_at, report_date, report_status, report_json, chief_complaints, final_diagnosis, vas_score FROM physio_session_reports WHERE case_id = ? ORDER BY COALESCE(report_date, created_at) DESC");
-$hr->bind_param("i", $case_id);
+$hr = $conn->prepare("
+    SELECT pr.id, pr.created_at, pr.report_date, pr.report_status, pr.report_json, pr.chief_complaints, pr.final_diagnosis, pr.vas_score, pr.report_phase_step,
+           s.full_name AS specialist_name
+    FROM physio_session_reports pr
+    INNER JOIN physio_cases pc ON pc.id = pr.case_id
+    LEFT JOIN staff s ON s.staff_id = pc.specialist_id
+    WHERE pc.athlete_id = ?
+    ORDER BY COALESCE(pr.report_date, pr.created_at) DESC
+");
+$hr->bind_param("i", $registration_id);
 $hr->execute();
 $res = $hr->get_result();
 while ($row = $res->fetch_assoc())
@@ -322,10 +342,17 @@ if ($physio_show_chief_complaints) {
     }
 }
 
-// Baseline report for phase 3 display: earliest finalized report from this case
+// Baseline report for phase 3 display: earliest finalized report for this athlete across all cases
 $baseline_report = null;
-$br = $conn->prepare("SELECT * FROM physio_session_reports WHERE case_id = ? AND report_status = 'Finalized' ORDER BY created_at ASC LIMIT 1");
-$br->bind_param("i", $case_id);
+$br = $conn->prepare("
+    SELECT pr.* 
+    FROM physio_session_reports pr 
+    INNER JOIN physio_cases pc ON pc.id = pr.case_id 
+    WHERE pc.athlete_id = ? AND pr.report_status = 'Finalized' 
+    ORDER BY COALESCE(pr.report_date, pr.created_at) ASC 
+    LIMIT 1
+");
+$br->bind_param("i", $registration_id);
 $br->execute();
 $baseline_report = $br->get_result()->fetch_assoc();
 $br->close();
@@ -349,7 +376,13 @@ $physio_phase_labels = [
 $physio_phase_label = $physio_phase_labels[$physio_phase_step] ?? $physio_phase_labels[1];
 $physio_phase_group = $physio_phase_step <= 1 ? 1 : ($physio_phase_step <= 3 ? 2 : 3);
 
-$back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 'specialist_scheduler.php';
+if (in_array($source, ['reports', 'specialist_reports', 'report'], true) || strpos($_SERVER['HTTP_REFERER'] ?? '', 'specialist_reports.php') !== false) {
+    $back_url = 'specialist_reports.php';
+} elseif ($source === 'dashboard') {
+    $back_url = 'specialist_dashboard.php#specialist';
+} else {
+    $back_url = 'specialist_scheduler.php';
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -849,18 +882,18 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                         </div>
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                             <!-- Pain Trend -->
-                            <div class="bg-slate-50 border border-slate-200 rounded-2xl p-6">
+                            <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 sm:p-6">
                                 <h3
-                                    class="text-xs font-black text-slate-400 uppercase tracking-widest mb-6 border-b border-slate-200 pb-3">
+                                    class="text-xs font-black text-slate-400 uppercase tracking-widest mb-4 sm:mb-6 border-b border-slate-200 pb-3">
                                     Pain Trend (VAS)</h3>
-                                <div class="h-[280px]">
+                                <div class="h-[220px] sm:h-[280px]">
                                     <canvas id="chart-pain-trend"></canvas>
                                 </div>
                             </div>
                             <!-- Strength Progress -->
-                            <div class="bg-slate-50 border border-slate-200 rounded-2xl p-6">
+                            <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 sm:p-6">
                                 <div
-                                    class="flex flex-wrap items-center justify-between gap-3 mb-6 border-b border-slate-200 pb-3">
+                                    class="flex flex-wrap items-center justify-between gap-3 mb-4 sm:mb-6 border-b border-slate-200 pb-3">
                                     <h3 class="text-xs font-black text-slate-400 uppercase tracking-widest">Strength
                                         Progress (MMT)</h3>
                                     <div class="flex items-center gap-3">
@@ -878,18 +911,18 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                                         </label>
                                     </div>
                                 </div>
-                                <div class="h-[280px]">
+                                <div class="h-[220px] sm:h-[280px]">
                                     <canvas id="chart-strength-progress"></canvas>
                                 </div>
                             </div>
                         </div>
                         <!-- Mobility Comparison -->
-                        <div class="bg-slate-50 border border-slate-200 rounded-2xl p-6">
+                        <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 sm:p-6">
                             <div
-                                class="flex flex-wrap items-center justify-between gap-4 mb-6 border-b border-slate-200 pb-3">
+                                class="flex flex-wrap items-center justify-between gap-4 mb-4 sm:mb-6 border-b border-slate-200 pb-3">
                                 <h3 class="text-xs font-black text-slate-400 uppercase tracking-widest">Mobility
                                     Comparison (ROM)</h3>
-                                <div class="flex items-center gap-2">
+                                <div class="flex flex-wrap items-center gap-2">
                                     <label
                                         class="inline-flex items-center gap-1 text-[10px] font-black text-slate-500 uppercase tracking-widest mr-2">
                                         <input type="checkbox" id="analytics-rom-show-left" class="h-3.5 w-3.5" checked>
@@ -913,7 +946,7 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                                     </select>
                                 </div>
                             </div>
-                            <div class="h-[400px]">
+                            <div class="h-[250px] sm:h-[350px] md:h-[400px]">
                                 <canvas id="chart-mobility-comparison"></canvas>
                             </div>
                         </div>
@@ -1568,8 +1601,9 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
 
             async function initAnalytics() {
                 const caseId = <?php echo (int) $case_id; ?>;
+                const athleteId = <?php echo (int) $registration_id; ?>;
                 try {
-                    const resp = await fetch(`ajax_get_physio_analytics.php?case_id=${caseId}`);
+                    const resp = await fetch(`ajax_get_physio_analytics.php?case_id=${caseId}&athlete_id=${athleteId}`);
                     const result = await resp.json();
                     if (result.success) {
                         allData = result.data;

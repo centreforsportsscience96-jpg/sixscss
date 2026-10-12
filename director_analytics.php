@@ -267,29 +267,29 @@ while($sr && $row = $sr->fetch_assoc()) $all_sports[] = $row['sport_type'];
         <div class="absolute bottom-[-10%] left-[-5%] w-[30%] h-[30%] bg-indigo-400/10 blur-[100px] rounded-full -z-10"></div>
 
         <!-- Sticky Intelligence Filter Bar -->
-        <header class="sticky top-0 z-30 glass border-b border-slate-200/50 px-8 py-4">
-            <div class="flex flex-col lg:flex-row justify-between items-center gap-6">
+        <header class="sticky top-0 z-30 glass border-b border-slate-200/50 px-4 sm:px-8 py-4">
+            <div class="flex flex-col lg:flex-row justify-between items-center gap-4 sm:gap-6">
                 <div>
-                    <h1 class="text-2xl font-black text-slate-800 tracking-tight flex items-center gap-3">
+                    <h1 class="text-xl sm:text-2xl font-black text-slate-800 tracking-tight flex items-center gap-3">
                         <i class="fas fa-brain text-blue-600"></i>
                         Director Intelligence <span class="text-blue-600 font-medium">Hub</span>
                     </h1>
                     <p class="text-[10px] font-bold text-slate-400 uppercase tracking-[0.2em] mt-1">Real-time Decision Support System</p>
                 </div>
 
-                <form method="GET" class="flex flex-wrap items-center gap-3 bg-white/50 p-2 rounded-2xl border border-slate-200/60 shadow-sm">
-                    <div class="flex items-center gap-2 px-3 py-2 bg-white rounded-xl border border-slate-100">
+                <form method="GET" class="flex flex-wrap items-center gap-2 sm:gap-3 bg-white/50 p-2 rounded-2xl border border-slate-200/60 shadow-sm w-full lg:w-auto">
+                    <div class="flex items-center gap-2 px-3 py-2 bg-white rounded-xl border border-slate-100 flex-1 sm:flex-initial">
                         <i class="fas fa-calendar text-slate-400 text-xs"></i>
-                        <select name="date_range" class="text-xs font-bold text-slate-700 bg-transparent outline-none cursor-pointer" onchange="this.form.submit()">
+                        <select name="date_range" class="text-xs font-bold text-slate-700 bg-transparent outline-none cursor-pointer w-full" onchange="this.form.submit()">
                             <option value="today" <?php echo $date_range === 'today' ? 'selected' : ''; ?>>Today</option>
                             <option value="7days" <?php echo $date_range === '7days' ? 'selected' : ''; ?>>Last 7 Days</option>
                             <option value="30days" <?php echo $date_range === '30days' ? 'selected' : ''; ?>>Last 30 Days</option>
                         </select>
                     </div>
 
-                    <div class="flex items-center gap-2 px-3 py-2 bg-white rounded-xl border border-slate-100">
+                    <div class="flex items-center gap-2 px-3 py-2 bg-white rounded-xl border border-slate-100 flex-1 sm:flex-initial">
                         <i class="fas fa-building text-slate-400 text-xs"></i>
-                        <select name="dept_id" class="text-xs font-bold text-slate-700 bg-transparent outline-none cursor-pointer" onchange="this.form.submit()">
+                        <select name="dept_id" class="text-xs font-bold text-slate-700 bg-transparent outline-none cursor-pointer w-full" onchange="this.form.submit()">
                             <option value="0">All Departments</option>
                             <?php foreach($all_depts as $d): ?>
                                 <option value="<?php echo $d['id']; ?>" <?php echo $dept_id === (int)$d['id'] ? 'selected' : ''; ?>><?php echo htmlspecialchars($d['name']); ?></option>
@@ -297,9 +297,9 @@ while($sr && $row = $sr->fetch_assoc()) $all_sports[] = $row['sport_type'];
                         </select>
                     </div>
 
-                    <div class="flex items-center gap-2 px-3 py-2 bg-white rounded-xl border border-slate-100">
+                    <div class="flex items-center gap-2 px-3 py-2 bg-white rounded-xl border border-slate-100 flex-1 sm:flex-initial">
                         <i class="fas fa-running text-slate-400 text-xs"></i>
-                        <select name="sport" class="text-xs font-bold text-slate-700 bg-transparent outline-none cursor-pointer" onchange="this.form.submit()">
+                        <select name="sport" class="text-xs font-bold text-slate-700 bg-transparent outline-none cursor-pointer w-full" onchange="this.form.submit()">
                             <option value="All">All Sports</option>
                             <?php foreach($all_sports as $s): ?>
                                 <option value="<?php echo htmlspecialchars($s); ?>" <?php echo $sport_filter === $s ? 'selected' : ''; ?>><?php echo htmlspecialchars($s); ?></option>
@@ -314,7 +314,7 @@ while($sr && $row = $sr->fetch_assoc()) $all_sports[] = $row['sport_type'];
             </div>
         </header>
 
-        <div class="flex-1 overflow-y-auto p-8 custom-scrollbar">
+        <div class="flex-1 overflow-y-auto p-4 sm:p-8 custom-scrollbar">
             <!-- Executive KPI Cards -->
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-10">
                 <div class="mystic-card p-6 rounded-[2rem] kpi-gradient-1 text-white shadow-xl shadow-indigo-100">

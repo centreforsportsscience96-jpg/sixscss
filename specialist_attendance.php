@@ -67,6 +67,27 @@ if ($conn->connect_error) {
     } else {
         $today_record = null;
     }
+    // Data-integrity self-heal: if end_ts is set (drives the "Workday Finalized" banner) but the
+    // audit-trail row in staff_attendance_log is missing (e.g. from a past silent insert failure),
+    // backfill it so the log matches what the UI is already showing, instead of the two drifting apart.
+    if ($today_record !== null && !empty($today_record['end_ts'])) {
+        $end_ts_val = (string) $today_record['end_ts'];
+        $log_chk_tbl = $conn->query("SHOW TABLES LIKE 'staff_attendance_log'");
+        if ($log_chk_tbl && $log_chk_tbl->num_rows > 0) {
+            $log_chk = $conn->prepare("SELECT id FROM staff_attendance_log WHERE user_id = ? AND role = 'Specialist' AND attendance_date = ? AND action = 'end_of_day' LIMIT 1");
+            if ($log_chk) {
+                $log_chk->bind_param("is", $user_id, $today);
+                $log_chk->execute();
+                $log_chk_res = $log_chk->get_result();
+                $log_chk_found = $log_chk_res && $log_chk_res->num_rows > 0;
+                $log_chk->close();
+                if (!$log_chk_found) {
+                    attendance_staff_log_insert($conn, $user_id, 'Specialist', $today, $end_ts_val, 'end_of_day', null, null, null, null, null, null, 0);
+                }
+            }
+        }
+    }
+
     $today_log = [];
     $log_table = $conn->query("SHOW TABLES LIKE 'staff_attendance_log'");
     if ($log_table && $log_table->num_rows > 0) {
@@ -184,6 +205,14 @@ if ($user_id > 0) {
         * { -webkit-tap-highlight-color: transparent; }
         @keyframes slide-up { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
         .animate-in { animation: slide-up 0.4s ease-out forwards; }
+
+        /* Mobile: put the mark-attendance controls first; push the date badge, leave panel,
+           declared holidays and history below them. Desktop keeps its two-column layout. */
+        @media (max-width: 767px) {
+            #att-scroll-inner { display: flex; flex-direction: column; }
+            #att-scroll-inner > #message { order: -2; }
+            #att-scroll-inner > #att-marking-grid { order: -1; }
+        }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
@@ -196,23 +225,33 @@ if ($user_id > 0) {
     <main class="flex-1 flex flex-col overflow-hidden min-w-0 bg-white/40">
 
         <!-- Header -->
-        <header class="bg-transparent z-10 relative p-6 flex justify-between items-center">
-            <div class="flex items-center">
-                <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-blue-600 transition-colors focus:outline-none">
+        <header class="h-[100px] min-h-[100px] bg-white/90 backdrop-blur-2xl shadow-sm border-b border-white/50 z-10 relative px-6 flex justify-between items-center shrink-0">
+            <div class="flex items-center gap-4">
+                <button id="mobile-menu-btn" class="md:hidden mr-2 text-slate-500 hover:text-blue-600 transition-colors focus:outline-none">
                     <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
                 </button>
                 <div>
-                    <h1 class="text-2xl font-black text-slate-800 tracking-tight leading-tight">My Attendance</h1>
-                    <p class="text-[0.65rem] font-bold text-slate-400 uppercase tracking-widest mt-1">Daily logging &amp; official records</p>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <h1 class="text-2xl font-black text-slate-800 tracking-tight leading-tight">My Attendance</h1>
+                        <?php if (!empty($specialist_display_dept_name)): ?>
+                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-blue-50 text-blue-600 border border-blue-100">
+                                🏢 <?php echo htmlspecialchars($specialist_display_dept_name); ?>
+                            </span>
+                        <?php endif; ?>
+                    </div>
+                    <p class="text-xs md:text-sm text-slate-500 font-medium mt-1">Daily logging &amp; official records</p>
                 </div>
             </div>
-            <a href="specialist_dashboard.php" class="bg-white/80 hover:bg-white text-blue-600 border border-blue-100 px-6 py-2.5 rounded-xl font-black text-[0.65rem] uppercase tracking-widest shadow-sm transition-all flex items-center gap-2">
-                &#8592; Workspace
-            </a>
+            <div class="flex items-center gap-4 ml-auto shrink-0">
+                <a href="specialist_dashboard.php" class="bg-white/80 hover:bg-white text-blue-600 border border-blue-100 px-4 py-2 rounded-xl font-black text-[0.65rem] uppercase tracking-widest shadow-sm transition-all flex items-center gap-2">
+                    &#8592; Workspace
+                </a>
+                <?php require __DIR__ . '/includes/specialist_header_profile.php'; ?>
+            </div>
         </header>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8 custom-scrollbar">
-            <div class="max-w-5xl mx-auto">
+            <div id="att-scroll-inner" class="max-w-5xl mx-auto">
 
                 <!-- Date / Status Badge -->
                 <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-[2rem] p-6 shadow-sm mb-8 animate-in">
@@ -268,7 +307,7 @@ if ($user_id > 0) {
                 </div>
                 <?php endif; ?>
 
-                <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+                <div id="att-marking-grid" class="grid grid-cols-1 lg:grid-cols-12 gap-8">
 
                     <!-- Left: Action Area -->
                     <div class="lg:col-span-7 space-y-6">

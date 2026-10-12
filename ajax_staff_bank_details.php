@@ -25,21 +25,14 @@ if ($conn->connect_error) {
 $conn->set_charset('utf8mb4');
 $conn->query("SET time_zone = '+05:30'");
 
-// Migration: Check if table has old uk_user_id unique key (which restricts records to 1 per user)
-$checkOldKey = $conn->query("SELECT INDEX_NAME FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA='ilitmysport_sportdb' AND TABLE_NAME='staff_bank_details' AND INDEX_NAME='uk_user_id'");
-if ($checkOldKey && $checkOldKey->num_rows > 0) {
-    // Drop old table to recreate with monthly columns cleanly
-    $conn->query("DROP TABLE IF EXISTS staff_bank_details");
-}
-
-// Ensure the staff_bank_details table exists with the salary details of each month
-$conn->query("CREATE TABLE IF NOT EXISTS staff_bank_details (
+require_once __DIR__ . '/includes/payroll_calc.php';
+// Ensures staff_employee_info (with bank_name/account_number/ifsc_code) and staff_monthly_salary exist,
+// and backfills bank details from the legacy per-month staff_bank_details table if present.
+payroll_ensure_tables($conn);
+$conn->query("CREATE TABLE IF NOT EXISTS staff_monthly_salary (
     id INT AUTO_INCREMENT PRIMARY KEY,
     user_id INT NOT NULL,
-    bank_name VARCHAR(255) DEFAULT NULL,
-    account_number VARCHAR(100) DEFAULT NULL,
-    ifsc_code VARCHAR(50) DEFAULT NULL,
-    monthly_salary DECIMAL(12, 2) NOT NULL DEFAULT 0.00,
+    monthly_salary DECIMAL(12,2) NOT NULL DEFAULT 0,
     salary_month VARCHAR(7) NOT NULL,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     UNIQUE KEY uk_user_month (user_id, salary_month)
@@ -63,66 +56,46 @@ if ($action === 'get') {
         exit;
     }
 
-    // Try to retrieve bank details for this specific month
-    $stmt = $conn->prepare("SELECT bank_name, account_number, ifsc_code, monthly_salary FROM staff_bank_details WHERE user_id = ? AND salary_month = ?");
+    // Bank Name / Account Number / IFSC Code are sticky per staff member (not per month).
+    $bank_name = '';
+    $account_number = '';
+    $ifsc_code = '';
+    $stmt = $conn->prepare("SELECT bank_name, account_number, ifsc_code FROM staff_employee_info WHERE user_id = ?");
     if ($stmt) {
-        $stmt->bind_param('is', $user_id, $salary_month);
+        $stmt->bind_param('i', $user_id);
         $stmt->execute();
-        $res = $stmt->get_result();
-        $data = $res->fetch_assoc();
+        $row = $stmt->get_result()->fetch_assoc();
         $stmt->close();
-        
-        if ($data) {
-            echo json_encode([
-                'ok' => true,
-                'data' => [
-                    'bank_name' => $data['bank_name'] ?? '',
-                    'account_number' => $data['account_number'] ?? '',
-                    'ifsc_code' => $data['ifsc_code'] ?? '',
-                    'monthly_salary' => (float)$data['monthly_salary']
-                ]
-            ]);
-        } else {
-            // No record for this month. Fallback: fetch bank details from the user's most recent record (static info)
-            $fallback_bank = ['bank_name' => '', 'account_number' => '', 'ifsc_code' => ''];
-            $fb_stmt = $conn->prepare("SELECT bank_name, account_number, ifsc_code FROM staff_bank_details WHERE user_id = ? ORDER BY salary_month DESC LIMIT 1");
-            if ($fb_stmt) {
-                $fb_stmt->bind_param('i', $user_id);
-                $fb_stmt->execute();
-                $fb_res = $fb_stmt->get_result();
-                if ($fb_row = $fb_res->fetch_assoc()) {
-                    $fallback_bank = $fb_row;
-                }
-                $fb_stmt->close();
-            }
-
-            // Fetch the monthly salary for this month from staff_monthly_salary (if available)
-            $fallback_sal = 0.00;
-            $sal_stmt = $conn->prepare("SELECT monthly_salary FROM staff_monthly_salary WHERE user_id = ? AND salary_month = ?");
-            if ($sal_stmt) {
-                $sal_stmt->bind_param('is', $user_id, $salary_month);
-                $sal_stmt->execute();
-                $sal_res = $sal_stmt->get_result();
-                if ($sal_row = $sal_res->fetch_assoc()) {
-                    $fallback_sal = (float)$sal_row['monthly_salary'];
-                }
-                $sal_stmt->close();
-            }
-
-            echo json_encode([
-                'ok' => true,
-                'data' => [
-                    'bank_name' => $fallback_bank['bank_name'] ?? '',
-                    'account_number' => $fallback_bank['account_number'] ?? '',
-                    'ifsc_code' => $fallback_bank['ifsc_code'] ?? '',
-                    'monthly_salary' => $fallback_sal
-                ]
-            ]);
+        if ($row) {
+            $bank_name = $row['bank_name'] ?? '';
+            $account_number = $row['account_number'] ?? '';
+            $ifsc_code = $row['ifsc_code'] ?? '';
         }
-    } else {
-        echo json_encode(['ok' => false, 'message' => 'Failed to prepare select query']);
     }
-    
+
+    // Monthly Salary stays scoped to the selected month.
+    $monthly_salary = 0.00;
+    $sal_stmt = $conn->prepare("SELECT monthly_salary FROM staff_monthly_salary WHERE user_id = ? AND salary_month = ?");
+    if ($sal_stmt) {
+        $sal_stmt->bind_param('is', $user_id, $salary_month);
+        $sal_stmt->execute();
+        $sal_row = $sal_stmt->get_result()->fetch_assoc();
+        $sal_stmt->close();
+        if ($sal_row) {
+            $monthly_salary = (float) $sal_row['monthly_salary'];
+        }
+    }
+
+    echo json_encode([
+        'ok' => true,
+        'data' => [
+            'bank_name' => $bank_name,
+            'account_number' => $account_number,
+            'ifsc_code' => $ifsc_code,
+            'monthly_salary' => $monthly_salary
+        ]
+    ]);
+
 } elseif ($action === 'save') {
     if (empty($salary_month) || !preg_match('/^\d{4}-\d{2}$/', $salary_month)) {
         echo json_encode(['ok' => false, 'message' => 'Invalid or missing month parameter']);
@@ -134,31 +107,30 @@ if ($action === 'get') {
     $account_number = trim((string)($_POST['account_number'] ?? ''));
     $ifsc_code = strtoupper(trim((string)($_POST['ifsc_code'] ?? '')));
     $monthly_salary = (float)($_POST['monthly_salary'] ?? 0.00);
-    
+
     if ($bank_name === '' || $account_number === '' || $ifsc_code === '') {
         echo json_encode(['ok' => false, 'message' => 'All bank details fields are required']);
         $conn->close();
         exit;
     }
-    
-    // Save to staff_bank_details (scoped by month)
-    $stmt = $conn->prepare("INSERT INTO staff_bank_details (user_id, salary_month, bank_name, account_number, ifsc_code, monthly_salary) 
-                            VALUES (?, ?, ?, ?, ?, ?) 
-                            ON DUPLICATE KEY UPDATE 
-                                bank_name = VALUES(bank_name), 
-                                account_number = VALUES(account_number), 
-                                ifsc_code = VALUES(ifsc_code),
-                                monthly_salary = VALUES(monthly_salary)");
+
+    // Bank Name / Account Number / IFSC Code: sticky per staff member, reflected across every month.
+    $stmt = $conn->prepare("INSERT INTO staff_employee_info (user_id, bank_name, account_number, ifsc_code)
+                            VALUES (?, ?, ?, ?)
+                            ON DUPLICATE KEY UPDATE
+                                bank_name = VALUES(bank_name),
+                                account_number = VALUES(account_number),
+                                ifsc_code = VALUES(ifsc_code)");
     if ($stmt) {
-        $stmt->bind_param('issssd', $user_id, $salary_month, $bank_name, $account_number, $ifsc_code, $monthly_salary);
+        $stmt->bind_param('isss', $user_id, $bank_name, $account_number, $ifsc_code);
         $success = $stmt->execute();
         $stmt->close();
-        
+
         if ($success) {
-            // Sync with staff_monthly_salary to keep it consistent
-            $sync_stmt = $conn->prepare("INSERT INTO staff_monthly_salary (user_id, salary_month, monthly_salary) 
-                                         VALUES (?, ?, ?) 
-                                         ON DUPLICATE KEY UPDATE 
+            // Monthly Salary stays scoped to the selected month.
+            $sync_stmt = $conn->prepare("INSERT INTO staff_monthly_salary (user_id, salary_month, monthly_salary)
+                                         VALUES (?, ?, ?)
+                                         ON DUPLICATE KEY UPDATE
                                              monthly_salary = VALUES(monthly_salary)");
             if ($sync_stmt) {
                 $sync_stmt->bind_param('isd', $user_id, $salary_month, $monthly_salary);

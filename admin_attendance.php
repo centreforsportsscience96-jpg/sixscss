@@ -8,13 +8,32 @@ header("Cache-Control: post-check=0, pre-check=0", false);
 header("Pragma: no-cache");
 header("Expires: 0");
 
+require_once __DIR__ . '/includes/attendance_deadline_helpers.php';
+
 $active_role = rbac_session_effective_role();
 $is_super_admin = $active_role === 'Super Admin';
 $is_director = $active_role === 'Director';
 
-if (!isset($_SESSION['is_logged_in']) || !in_array($active_role, ['Admin', 'Frontdesk', 'Super Admin', 'Director'], true)) {
+if ($is_director) {
+    header('Location: director_dashboard.php');
+    exit;
+}
+
+if (!isset($_SESSION['is_logged_in']) || !in_array($active_role, ['Admin', 'Frontdesk', 'Super Admin'], true)) {
     header('Location: login.html');
     exit;
+}
+
+if ($is_super_admin) {
+    $conn_sa_chk = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+    if (!$conn_sa_chk->connect_error) {
+        $sa_enabled = attendance_is_super_admin_enabled($conn_sa_chk);
+        $conn_sa_chk->close();
+        if (!$sa_enabled) {
+            header('Location: super_admin_dashboard.php');
+            exit;
+        }
+    }
 }
 
 $user_id = (int)($_SESSION['user_id'] ?? 0);
@@ -228,7 +247,7 @@ $end_ts = null;
         </header>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8 custom-scrollbar">
-            <div class="max-w-5xl mx-auto">
+            <div id="att-scroll-inner" class="max-w-5xl mx-auto">
 
                 <!-- Date / Status Card -->
                 <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-[2rem] p-6 shadow-sm mb-8 animate-in">
@@ -290,7 +309,7 @@ $end_ts = null;
                 </div>
                 <?php endif; ?>
 
-                <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+                <div id="att-marking-grid" class="grid grid-cols-1 lg:grid-cols-12 gap-8">
 
                     <!-- Left: Action Area -->
                     <div class="lg:col-span-7 space-y-6">

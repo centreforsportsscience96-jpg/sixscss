@@ -231,6 +231,39 @@ if ($user_id > 0) {
             }
             $stf->close();
         }
+        if ($my_staff_id <= 0) {
+            $u_res = $conn->query("SELECT full_name, email FROM users WHERE id = $user_id LIMIT 1");
+            if ($u_res && $u_row = $u_res->fetch_assoc()) {
+                $u_name = trim((string)($u_row['full_name'] ?? ''));
+                $u_email = trim((string)($u_row['email'] ?? ''));
+                if ($u_name !== '') {
+                    $stmt_sn = $conn->prepare("SELECT staff_id FROM staff WHERE LOWER(TRIM(full_name)) = LOWER(TRIM(?)) LIMIT 1");
+                    if ($stmt_sn) {
+                        $stmt_sn->bind_param("s", $u_name);
+                        $stmt_sn->execute();
+                        $rsn = $stmt_sn->get_result();
+                        if ($rsn && $rsn->num_rows > 0) {
+                            $my_staff_id = (int)$rsn->fetch_assoc()['staff_id'];
+                            $conn->query("UPDATE staff SET user_id = $user_id WHERE staff_id = $my_staff_id AND (user_id IS NULL OR user_id = 0)");
+                        }
+                        $stmt_sn->close();
+                    }
+                }
+                if ($my_staff_id <= 0 && $u_email !== '') {
+                    $stmt_se = $conn->prepare("SELECT staff_id FROM staff WHERE LOWER(TRIM(email)) = LOWER(TRIM(?)) LIMIT 1");
+                    if ($stmt_se) {
+                        $stmt_se->bind_param("s", $u_email);
+                        $stmt_se->execute();
+                        $rse = $stmt_se->get_result();
+                        if ($rse && $rse->num_rows > 0) {
+                            $my_staff_id = (int)$rse->fetch_assoc()['staff_id'];
+                            $conn->query("UPDATE staff SET user_id = $user_id WHERE staff_id = $my_staff_id AND (user_id IS NULL OR user_id = 0)");
+                        }
+                        $stmt_se->close();
+                    }
+                }
+            }
+        }
 
         if ($my_staff_id > 0) {
             $sn = $conn->prepare('SELECT full_name FROM staff WHERE staff_id = ? LIMIT 1');
@@ -251,7 +284,12 @@ if ($user_id > 0) {
             $hod_dept_specialists = specialist_scheduler_page_staff_for_department($conn, (int)$hod_department_id);
         }
 
-        $conn->close();
+        if (!empty($my_specialist_name)) {
+            $current_user_name = $my_specialist_name;
+            if (empty($_SESSION['full_name'])) {
+                $_SESSION['full_name'] = $my_specialist_name;
+            }
+        }
     }
 }
 ?>
@@ -350,26 +388,32 @@ if ($user_id > 0) {
     <!-- Main Content -->
     <main class="flex-1 flex flex-col h-full min-h-0 relative min-w-0">
         <!-- Top Header -->
-        <header class="border-b border-white/50 bg-white/80 backdrop-blur-xl z-20 flex-shrink-0">
-            <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 md:px-8 py-1.5">
-                <div class="flex items-center gap-1.5 shrink-0">
-                    <button type="button" id="mobile-menu-btn" class="md:hidden text-slate-500 hover:text-[#005af5] focus:outline-none p-0.5" aria-label="Open menu">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
-                        </svg>
-                    </button>
-                    <h2 class="text-base md:text-lg font-bold text-[#0a192f] tracking-tight">Scheduler</h2>
-                    <?php if ($is_hod && $hod_department_name !== ''): ?>
-                    <span class="hidden sm:inline-flex items-center gap-1 ml-1 px-2 py-0.5 rounded-full bg-blue-50 text-[10px] font-semibold text-[#005af5] uppercase tracking-wide"><?php echo htmlspecialchars($hod_department_name); ?> HOD</span>
-                    <?php endif; ?>
+        <header class="h-[100px] min-h-[100px] bg-white/90 backdrop-blur-2xl shadow-sm border-b border-white/50 z-20 flex-shrink-0 px-6 flex justify-between items-center shrink-0">
+            <div class="flex items-center gap-4">
+                <button type="button" id="mobile-menu-btn" class="md:hidden text-slate-500 hover:text-[#005af5] focus:outline-none" aria-label="Open menu">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
+                    </svg>
+                </button>
+                <div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <h1 class="text-2xl font-black text-slate-800 tracking-tight leading-tight">Scheduler</h1>
+                        <?php 
+                        $sched_dept_text = ($is_hod && $hod_department_name !== '') ? ($hod_department_name . ' HOD') : ($specialist_display_dept_name ?? '');
+                        if ($sched_dept_text !== ''): ?>
+                        <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-blue-50 text-[10px] font-black text-[#005af5] uppercase tracking-wide border border-blue-100">🏢 <?php echo htmlspecialchars($sched_dept_text); ?></span>
+                        <?php endif; ?>
+                    </div>
+                    <p class="text-xs md:text-sm text-slate-500 font-medium mt-1">Calendar &amp; session schedule management</p>
                 </div>
-                <div class="flex items-center gap-2 shrink-0">
-                    <a href="<?php echo htmlspecialchars($workspace_href); ?>" class="hidden md:inline-flex items-center gap-1 px-3 py-1 rounded text-xs font-semibold text-slate-600 hover:bg-slate-100 transition-colors">← Workspace</a>
-                    <button type="button" id="btnSchedulerNew" class="shrink-0 bg-blue-600 hover:bg-blue-500 text-white px-3 py-1 rounded text-xs font-semibold shadow-lg shadow-blue-600/20 transition-all flex items-center gap-1 group">
-                        <span class="font-bold transition-transform group-hover:rotate-90">+</span>
-                        New
-                    </button>
-                </div>
+            </div>
+            <div class="flex items-center gap-4 ml-auto shrink-0">
+                <a href="<?php echo htmlspecialchars($workspace_href); ?>" class="hidden md:inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition-colors">← Workspace</a>
+                <button type="button" id="btnSchedulerNew" class="shrink-0 bg-blue-600 hover:bg-blue-500 text-white px-3 py-2 rounded-xl text-xs font-bold shadow-lg shadow-blue-600/20 transition-all flex items-center gap-1 group">
+                    <span class="font-bold transition-transform group-hover:rotate-90">+</span>
+                    New
+                </button>
+                <?php require __DIR__ . '/includes/specialist_header_profile.php'; ?>
             </div>
         </header>
 
@@ -883,7 +927,12 @@ if ($user_id > 0) {
                 if (!pendingAllocation || !pendingAllocation.registrationId) return;
                 allocationModalCancel.disabled = true;
                 var fd = new FormData();
-                fd.append('registration_id', pendingAllocation.registrationId);
+                fd.append('registration_id', String(pendingAllocation.registrationId));
+                if (pendingAllocation.staffId) fd.append('staff_id', String(pendingAllocation.staffId));
+                if (pendingAllocation.requestId) fd.append('request_id', String(pendingAllocation.requestId));
+                if (pendingAllocation.appointmentId) fd.append('appointment_id', String(pendingAllocation.appointmentId));
+                if (pendingAllocation.slotDate) fd.append('scheduled_date', String(pendingAllocation.slotDate));
+                if (pendingAllocation.slotTime) fd.append('scheduled_time', String(pendingAllocation.slotTime));
                 fetch('cancel_session_allocation.php', { method: 'POST', body: fd, credentials: 'same-origin' })
                     .then(function(r) { return r.json(); })
                     .then(function(data) {
@@ -1489,7 +1538,27 @@ if ($user_id > 0) {
                         }
                         var startD = eventStartDate(info.event);
                         var canTime = canCancelByTimeCutoff(startD);
-                        pendingAllocation = { registrationId: ep.registrationId };
+                        var sDate = info.event.start ? new Date(info.event.start) : null;
+                        var dateStr = '';
+                        var timeStr = '';
+                        if (sDate && !isNaN(sDate.getTime())) {
+                            var y = sDate.getFullYear();
+                            var m = String(sDate.getMonth() + 1).padStart(2, '0');
+                            var d = String(sDate.getDate()).padStart(2, '0');
+                            var hh = String(sDate.getHours()).padStart(2, '0');
+                            var mm = String(sDate.getMinutes()).padStart(2, '0');
+                            var ss = String(sDate.getSeconds()).padStart(2, '0');
+                            dateStr = y + '-' + m + '-' + d;
+                            timeStr = hh + ':' + mm + ':' + ss;
+                        }
+                        pendingAllocation = {
+                            registrationId: ep.registrationId,
+                            staffId: ep.staffId || 0,
+                            requestId: ep.requestId || 0,
+                            appointmentId: ep.appointmentId || 0,
+                            slotDate: dateStr,
+                            slotTime: timeStr
+                        };
                         if (allocationModalTitle) allocationModalTitle.textContent = ep.patientName || info.event.title || 'Session';
                         if (allocationModalMeta) {
                             var range = '';

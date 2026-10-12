@@ -31,20 +31,22 @@
                 <input type="hidden" id="bankDetailsUserId" name="user_id">
                 <input type="hidden" id="bankDetailsSalaryMonth" name="salary_month">
                 
+                <p class="text-[10px] text-slate-400 font-semibold leading-relaxed -mt-1">Bank Name, Account Number &amp; IFSC Code are saved once and apply to every month automatically.</p>
+
                 <div>
                     <label class="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5" for="bank_name">Bank Name</label>
                     <input type="text" id="bank_name" name="bank_name" required
                         class="w-full px-4 py-2.5 text-xs font-bold border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 bg-white text-slate-800 transition-all"
                         placeholder="e.g. HDFC Bank">
                 </div>
-                
+
                 <div>
                     <label class="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5" for="account_number">Account Number</label>
                     <input type="text" id="account_number" name="account_number" required
                         class="w-full px-4 py-2.5 text-xs font-bold border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 bg-white text-slate-800 transition-all"
                         placeholder="e.g. 50100123456789" pattern="\d{9,18}" title="Account number should be 9 to 18 digits.">
                 </div>
-                
+
                 <div>
                     <label class="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5" for="ifsc_code">IFSC Code</label>
                     <input type="text" id="ifsc_code" name="ifsc_code" required
@@ -52,8 +54,8 @@
                         placeholder="e.g. HDFC0000123" pattern="^[A-Za-z]{4}0[A-Za-z0-9]{6}$" title="IFSC must be 11 characters (e.g. HDFC0000123: 4 letters, 0, and 6 alphanumeric digits)">
                 </div>
 
-                <div>
-                    <label class="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5" for="bank_monthly_salary">Monthly Salary (₹)</label>
+                <div class="pt-2 border-t border-slate-100">
+                    <label class="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5" for="bank_monthly_salary">Monthly Salary (₹) <span class="normal-case font-semibold text-slate-300">— this month only</span></label>
                     <div class="relative">
                         <span class="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-xs">₹</span>
                         <input type="number" id="bank_monthly_salary" name="monthly_salary" required min="0" step="100"

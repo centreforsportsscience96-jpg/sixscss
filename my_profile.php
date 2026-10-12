@@ -130,12 +130,12 @@ if ($conn->connect_error) {
 
     } elseif (rbac_user_is_specialist_equivalent($role)) {
         $dashboard_url = $role === 'Centre Head' ? 'centre_head_dashboard.php' : 'specialist_dashboard.php';
-        $display_name = 'Specialist';
+        $display_name = '';
         $profile['is_hod'] = false;
         if ($user_id > 0) {
             $has_dept = $conn->query("SHOW COLUMNS FROM users LIKE 'department_id'")->num_rows > 0;
             $has_hod = $conn->query("SHOW COLUMNS FROM users LIKE 'is_hod'")->num_rows > 0;
-            $cols = "id, username, role, created_at";
+            $cols = "id, username, full_name, role, created_at";
             if ($has_dept) $cols .= ", department_id";
             if ($has_hod) $cols .= ", is_hod";
             $stmt = $conn->prepare("SELECT $cols FROM users WHERE id = ? AND role = ?");
@@ -145,7 +145,7 @@ if ($conn->connect_error) {
                 $res = $stmt->get_result();
                 if ($res && $res->num_rows > 0) {
                     $profile = array_merge($profile, $res->fetch_assoc());
-                    $display_name = !empty($profile['full_name']) ? $profile['full_name'] : ($profile['username'] ?: $display_name);
+                    $display_name = !empty($profile['full_name']) ? $profile['full_name'] : ($profile['username'] ?: '');
                     if (!empty($profile['department_id'])) {
                         $d = $conn->query("SELECT name FROM departments WHERE id = " . (int)$profile['department_id'] . " LIMIT 1");
                         if ($d && $d->num_rows > 0) {
@@ -155,6 +155,26 @@ if ($conn->connect_error) {
                     if (!empty($profile['is_hod'])) $profile['is_hod'] = true;
                 }
                 $stmt->close();
+            }
+        }
+        if (empty($display_name) || strtolower($display_name) === 'specialist' || strpos($display_name, '@') !== false) {
+            $stf_res = $conn->query("SELECT full_name FROM staff WHERE user_id = " . (int)$user_id . " LIMIT 1");
+            if ($stf_res && ($stf_row = $stf_res->fetch_assoc())) {
+                $sfn = trim((string)($stf_row['full_name'] ?? ''));
+                if ($sfn !== '' && strpos($sfn, '@') === false) {
+                    $display_name = $sfn;
+                    $profile['full_name'] = $sfn;
+                }
+            }
+        }
+        if (empty($display_name) || strtolower($display_name) === 'specialist') {
+            if (!empty($_SESSION['full_name'])) {
+                $display_name = $_SESSION['full_name'];
+            } elseif (!empty($profile['username'])) {
+                $parts = explode('@', $profile['username']);
+                $display_name = ucwords(str_replace(['.', '_', '-'], ' ', $parts[0]));
+            } else {
+                $display_name = 'Specialist';
             }
         }
     } elseif ($role === 'Interns') {
@@ -329,17 +349,27 @@ if (!empty($profile['date_of_joining'])) {
 
     <main class="flex-1 flex flex-col overflow-hidden min-w-0 bg-white/40">
         <!-- Header -->
-        <header class="bg-transparent z-10 relative p-6 flex justify-between items-center shrink-0">
-            <div class="flex items-center">
-                <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-blue-600 transition-colors focus:outline-none">
+        <header class="h-[100px] min-h-[100px] bg-white/90 backdrop-blur-2xl shadow-sm border-b border-white/50 z-10 relative px-6 flex justify-between items-center shrink-0">
+            <div class="flex items-center gap-4">
+                <button id="mobile-menu-btn" class="md:hidden mr-2 text-slate-500 hover:text-blue-600 transition-colors focus:outline-none">
                     <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
                 </button>
                 <div>
-                    <h1 class="text-2xl font-black text-slate-800 tracking-tight leading-tight">My Profile</h1>
-                    <p class="text-[0.65rem] font-bold text-slate-400 uppercase tracking-widest mt-1">Manage your account</p>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <h1 class="text-2xl font-black text-slate-800 tracking-tight leading-tight">My Profile</h1>
+                        <?php if (!empty($specialist_display_dept_name)): ?>
+                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-blue-50 text-blue-600 border border-blue-100">
+                                🏢 <?php echo htmlspecialchars($specialist_display_dept_name); ?>
+                            </span>
+                        <?php endif; ?>
+                    </div>
+                    <p class="text-xs md:text-sm text-slate-500 font-medium mt-1">Manage your account &amp; personal information</p>
                 </div>
             </div>
-            <a href="<?php echo htmlspecialchars($dashboard_url); ?>" class="bg-white/80 hover:bg-white text-blue-600 border border-blue-100 px-6 py-2.5 rounded-xl font-black text-[0.65rem] uppercase tracking-widest shadow-sm transition-all flex items-center gap-2">&#8592; Workspace</a>
+            <div class="flex items-center gap-4 ml-auto shrink-0">
+                <a href="<?php echo htmlspecialchars($dashboard_url); ?>" class="bg-white/80 hover:bg-white text-blue-600 border border-blue-100 px-4 py-2 rounded-xl font-black text-[0.65rem] uppercase tracking-widest shadow-sm transition-all flex items-center gap-2">&#8592; Workspace</a>
+                <?php require __DIR__ . '/includes/specialist_header_profile.php'; ?>
+            </div>
         </header>
 
         <div class="flex-1 overflow-y-auto py-8 px-4 md:p-8 custom-scrollbar">

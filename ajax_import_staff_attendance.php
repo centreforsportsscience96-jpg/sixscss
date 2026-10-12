@@ -112,7 +112,7 @@ try {
     $updated = 0;
     $errors = 0;
 
-    $stmtUser = $conn->prepare("SELECT id, role FROM users WHERE id = ?");
+    $stmtUser = $conn->prepare("SELECT id, username, role, registration_id FROM users WHERE id = ?");
     $stmtStaff = $conn->prepare("INSERT INTO staff_attendance (user_id, role, attendance_date, start_ts, end_ts, status) 
                                 VALUES (?, ?, ?, ?, ?, ?) 
                                 ON DUPLICATE KEY UPDATE 
@@ -140,9 +140,18 @@ try {
             $errors += count($dates);
             continue;
         }
+
+        $uname = strtoupper(trim((string)($userRow['username'] ?? '')));
+        $userRole = (string)($userRow['role'] ?? '');
+        if (strpos($uname, 'INT') === 0 || in_array(strtolower($userRole), ['intern', 'interns'], true)) {
+            // Interns have their own attendance system - do not import into staff attendance tables
+            continue;
+        }
         
-        $userRole = $userRow['role'];
-        $staff_attendance_role = in_array($userRole, ['Specialist', 'Department Head'], true) ? 'Specialist' : 'Admin';
+        // Same fix as save_it_staff_attendance.php: don't collapse Frontdesk/IT Support/Super Admin
+        // into 'Admin' — store the real role so role-filtered queries elsewhere (EL accrual, daily
+        // attendance checks) can actually find these rows.
+        $staff_attendance_role = in_array($userRole, ['Specialist', 'Department Head'], true) ? 'Specialist' : $userRole;
 
         foreach ($dates as $formattedDate => $times) {
             $inTime = $times['in'];

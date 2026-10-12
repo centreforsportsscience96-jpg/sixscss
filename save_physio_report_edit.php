@@ -165,7 +165,15 @@ $rq->bind_param('i', $report_id);
 $rq->execute();
 $report = $rq->get_result()->fetch_assoc();
 $rq->close();
-if (!$report || (int)$report['specialist_id'] !== $staff_id) {
+if (!$report) {
+    $conn->close();
+    header('Location: specialist_dashboard.php#specialist');
+    exit;
+}
+
+$is_owner = ((int)$report['specialist_id'] === $staff_id);
+$has_edit_grant = report_edit_has_active_grant($conn, $user_id, 'physio_session_report', $report_id);
+if (!$is_owner && !$has_edit_grant) {
     $conn->close();
     header('Location: specialist_dashboard.php#specialist');
     exit;

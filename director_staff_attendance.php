@@ -79,15 +79,64 @@ $list = [];
 $listDisplay = [];
 $listForHelper = [];
 
+$colChk = $conn->query("SHOW COLUMNS FROM users LIKE 'suspended'");
+$has_suspended_col = ($colChk && $colChk->num_rows > 0);
+$colChk = $conn->query("SHOW COLUMNS FROM users LIKE 'suspended_at'");
+$has_suspended_at_col = ($colChk && $colChk->num_rows > 0);
+$suspend_clause = '';
+if ($has_suspended_col) {
+    if ($has_suspended_at_col) {
+        $suspend_clause = " AND NOT (COALESCE(u.suspended, 0) = 1 AND (u.suspended_at IS NULL OR DATE(u.suspended_at) <= '" . $conn->real_escape_string($date_filter) . "'))";
+    } else {
+        $suspend_clause = " AND COALESCE(u.suspended, 0) = 0";
+    }
+}
+
+if (!function_exists('clean_staff_display_name')) {
+    function clean_staff_display_name(?string $name, ?string $username = ''): string
+    {
+        $n = trim((string)$name);
+        if ($n === '' || strpos($n, '@') !== false) {
+            $raw = ($n !== '' && strpos($n, '@') !== false) ? $n : (string)$username;
+            $c = preg_replace('/@(css\.com|gmail\.com|ilitmysport\.com|[\w\.-]+)$/i', '', $raw);
+            $c = preg_replace('/[._]+/', ' ', $c);
+            $c = preg_replace('/[0-9]+/', '', $c);
+            $c = trim($c);
+            return $c !== '' ? ucwords($c) : 'Staff Member';
+        }
+        return $n;
+    }
+}
+
+$super_admin_enabled = attendance_is_super_admin_enabled($conn);
+$sa_roles_list = $super_admin_enabled
+    ? "('Admin', 'Frontdesk', 'Specialist', 'Department Head', 'IT Support', 'IT', 'Centre Head', 'Super Admin')"
+    : "('Admin', 'Frontdesk', 'Specialist', 'Department Head', 'IT Support', 'IT', 'Centre Head')";
+
+$sa_excluded_list = $super_admin_enabled
+    ? "('director', 'intern', 'interns', 'athlete', 'athletes', 'coach', 'coaches', 'visitor', 'visitors', 'client', 'clients', 'patient', 'patients', 'parent', 'parents', 'user', 'users')"
+    : "('director', 'superadmin', 'super admin', 'intern', 'interns', 'athlete', 'athletes', 'coach', 'coaches', 'visitor', 'visitors', 'client', 'clients', 'patient', 'patients', 'parent', 'parents', 'user', 'users')";
+
 // Match the query pattern used by `it_staff_attendance.php`,
 // but normalize roles in PHP so the helper (`super_admin_fetch_out_in_map`) can map correctly.
-$sql = "SELECT u.id AS user_id, u.role, COALESCE(up.full_name, u.full_name, u.username) AS staff_name,
+$sql = "SELECT u.id AS user_id, u.username, u.role, u.active,
+        COALESCE(
+            NULLIF(TRIM(up.full_name), ''),
+            NULLIF(TRIM((SELECT s.full_name FROM staff s WHERE s.user_id = u.id AND s.full_name != '' AND s.full_name NOT LIKE '%@%' LIMIT 1)), ''),
+            NULLIF(TRIM(u.full_name), ''),
+            NULLIF(TRIM((SELECT r.full_name FROM registrations r WHERE (r.id = u.registration_id OR r.email = u.username) AND r.full_name != '' AND r.full_name NOT LIKE '%@%' LIMIT 1)), '')
+        ) AS staff_name,
         sa.attendance_date, sa.start_ts, sa.end_ts, sa.status
         FROM users u
         LEFT JOIN user_profiles up ON up.user_id = u.id
         LEFT JOIN staff_attendance sa ON sa.user_id = u.id AND sa.attendance_date = ?
-        WHERE TRIM(u.role) IN ('Admin', 'Frontdesk', 'Specialist', 'Department Head', 'IT Support', 'IT')
-        ORDER BY FIELD(TRIM(u.role), 'Admin', 'IT Support', 'Specialist', 'Frontdesk', 'Department Head', 'IT'), staff_name";
+        WHERE TRIM(u.role) IN {$sa_roles_list}
+          AND (u.active IS NULL OR u.active != 0)
+          AND u.username NOT LIKE 'INT%'
+          AND LOWER(TRIM(COALESCE(u.role, ''))) NOT IN {$sa_excluded_list}
+          AND (u.registration_id IS NULL OR u.registration_id = 0 OR u.registration_id NOT IN (SELECT r.id FROM registrations r WHERE LOWER(TRIM(COALESCE(r.category, ''))) IN ('intern', 'interns', 'athlete', 'athletes', 'visitor', 'visitors', 'coach', 'coaches', 'client', 'clients', 'patient', 'patients', 'external', 'student', 'user', 'users')))
+          {$suspend_clause}
+        ORDER BY FIELD(TRIM(u.role), 'Admin', 'IT Support', 'Specialist', 'Frontdesk', 'Department Head', 'IT', 'Centre Head', 'Super Admin'), staff_name";
 
 $stmt = $conn->prepare($sql);
 if ($stmt) {
@@ -96,13 +145,27 @@ if ($stmt) {
     $res = $stmt->get_result();
     
     while ($row = $res->fetch_assoc()) {
+        if (isset($row['active']) && (int)$row['active'] === 0) {
+            continue;
+        }
+        $row['staff_name'] = clean_staff_display_name($row['staff_name'] ?? '', $row['username'] ?? '');
+        $sname = strtoupper(trim((string)($row['staff_name'] ?? '')));
+        $uname = strtoupper(trim((string)($row['username'] ?? '')));
+        $sa_bad_keys = ['director', 'intern', 'interns', 'athlete', 'athletes', 'coach', 'coaches', 'visitor', 'visitors', 'client', 'clients', 'patient', 'patients', 'parent', 'parents', 'user', 'users'];
+        if (!$super_admin_enabled) {
+            $sa_bad_keys[] = 'superadmin';
+            $sa_bad_keys[] = 'super admin';
+        }
+        if (strpos($sname, 'INT') === 0 || strpos($uname, 'INT') === 0 || in_array(strtolower($row['role'] ?? ''), $sa_bad_keys, true)) {
+            continue;
+        }
         $roleVisible = (string)($row['role'] ?? '');
 
         // Canonical category used for inclusion checks + helper mapping.
         $roleCanonical = $roleVisible;
         if ($roleVisible === 'Super Admin') {
-            if (!$allow_visible_super_admin_users) {
-                continue; // Default Super Admin view hides them.
+            if (!$super_admin_enabled) {
+                continue; // Super Admin setting disabled
             }
             $roleCanonical = 'Admin';
         } else {
@@ -233,7 +296,7 @@ if ($hStmt) {
 }
 
 if (!function_exists('calculateStats')) {
-    function calculateStats($userId, $userRole, $daysCount, $saMap, $spaMap, $leaveMap, $holidayMap) {
+    function calculateStats(int $userId, string $userRole, int $daysCount, array $saMap, array $spaMap, array $leaveMap, array $holidayMap): array {
         $present = 0;
         $absent = 0;
         $onLeave = 0;
@@ -286,8 +349,8 @@ $reportList = [];
 $uQuery = "SELECT u.id AS user_id, u.role, COALESCE(up.full_name, u.full_name, u.username) AS staff_name
            FROM users u
            LEFT JOIN user_profiles up ON up.user_id = u.id
-           WHERE TRIM(u.role) IN ('Admin', 'Frontdesk', 'Specialist', 'Department Head', 'Centre Head', 'IT Support')
-           ORDER BY FIELD(TRIM(u.role), 'IT Support', 'Admin', 'Department Head', 'Centre Head', 'Frontdesk', 'Specialist'), staff_name";
+           WHERE TRIM(u.role) IN {$sa_roles_list}
+           ORDER BY FIELD(TRIM(u.role), 'IT Support', 'Admin', 'Department Head', 'Centre Head', 'Frontdesk', 'Specialist', 'Super Admin'), staff_name";
 $uRes = $conn->query($uQuery);
 if ($uRes) {
     while ($row = $uRes->fetch_assoc()) {
@@ -369,6 +432,12 @@ $conn->close();
                     </button>
                 </div>
             </div>
+            <button type="button" onclick="toggleSuperAdminStaff()"
+                class="px-3 py-1.5 <?php echo $super_admin_enabled ? 'bg-purple-50 hover:bg-purple-100 text-purple-700 border-purple-200' : 'bg-slate-100 hover:bg-slate-200 text-slate-600 border-slate-300'; ?> border rounded-lg text-xs font-bold shadow-sm transition-all flex items-center gap-1.5"
+                title="Toggle inclusion of Super Admin in Staff Presence and Attendance">
+                <span class="w-2 h-2 rounded-full <?php echo $super_admin_enabled ? 'bg-purple-600' : 'bg-slate-400'; ?>"></span>
+                Super Admin as Staff: <?php echo $super_admin_enabled ? 'ON' : 'OFF'; ?>
+            </button>
             <a href="director_dashboard.php" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 rounded-lg font-bold text-xs shadow-sm transition-all">&larr; Dashboard</a>
         <?php
         $it_header_extra = ob_get_clean();
@@ -815,6 +884,24 @@ $conn->close();
             });
         });
     })();
+    function toggleSuperAdminStaff() {
+        fetch('ajax_toggle_super_admin_staff.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: 'action=toggle_super_admin_staff'
+        })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+            if (d.ok !== false) {
+                window.location.reload();
+            } else {
+                alert('Could not update Super Admin setting.');
+            }
+        })
+        .catch(function () {
+            window.location.reload();
+        });
+    }
     </script>
 </body>
 </html>

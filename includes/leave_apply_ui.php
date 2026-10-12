@@ -59,6 +59,15 @@ if (!$conn_leave_ui->connect_error) {
     if ($users_active_col && $users_active_col->num_rows > 0) {
         $has_users_active_col = true;
     }
+    $has_users_suspended_col = false;
+    $users_suspended_col = $conn_leave_ui->query("SHOW COLUMNS FROM users LIKE 'suspended'");
+    if ($users_suspended_col && $users_suspended_col->num_rows > 0) {
+        $has_users_suspended_col = true;
+    }
+    // Shared exclusion clause reused by every "who can I hand duties to" query below — a suspended
+    // account can't log in to act on a handover, so it must never appear as a candidate here.
+    $active_and_not_suspended_clause = ($has_users_active_col ? "u.active = 1 AND " : "")
+        . ($has_users_suspended_col ? "(u.suspended IS NULL OR u.suspended = 0) AND " : "");
 
     if ($current_user_id > 0) {
         $st_role = $conn_leave_ui->prepare("SELECT COALESCE(role, '') AS role_name FROM users WHERE id = ? LIMIT 1");
@@ -120,7 +129,7 @@ if (!$conn_leave_ui->connect_error) {
         $department_people_options = [];
         $default_hod_user_id = 0;
 
-        $active_clause = $has_users_active_col ? "u.active = 1 AND " : "";
+        $active_clause = $active_and_not_suspended_clause;
         $st_it = $conn_leave_ui->prepare("SELECT u.id, COALESCE(up.full_name, u.full_name, u.username) AS display_name
                                           FROM users u
                                           LEFT JOIN user_profiles up ON up.user_id = u.id
@@ -148,13 +157,13 @@ if (!$conn_leave_ui->connect_error) {
 
         $staff_table = $conn_leave_ui->query("SHOW TABLES LIKE 'staff'");
         if ($staff_table && $staff_table->num_rows > 0) {
-            $active_clause = $has_users_active_col ? "u.active = 1 AND " : "";
+            $active_clause = $active_and_not_suspended_clause;
             $st_all = $conn_leave_ui->prepare("SELECT DISTINCT u.id, COALESCE(up.full_name, u.full_name, u.username) AS display_name
                                               FROM users u
                                               LEFT JOIN staff s ON u.id = s.user_id
                                               LEFT JOIN user_profiles up ON up.user_id = u.id
                                               WHERE " . $active_clause . " u.id != ?
-                                              AND (s.user_id IS NOT NULL OR u.role = 'IT Support')
+                                              AND (s.user_id IS NOT NULL OR u.role IN ('IT Support', 'Admin', 'Frontdesk', 'Front Desk', 'Admin/Frontdesk', 'Admin / Front Desk'))
                                               ORDER BY display_name ASC");
             if ($st_all) {
                 $st_all->bind_param('i', $current_user_id);
@@ -172,7 +181,7 @@ if (!$conn_leave_ui->connect_error) {
         }
 
         if (empty($department_people_options)) {
-                        $active_clause = $has_users_active_col ? "u.active = 1 AND " : "";
+                        $active_clause = $active_and_not_suspended_clause;
             $fb_all = $conn_leave_ui->prepare("SELECT u.id, COALESCE(up.full_name, u.full_name, u.username) AS display_name
                                                FROM users u
                                                LEFT JOIN user_profiles up ON up.user_id = u.id
@@ -198,14 +207,15 @@ if (!$conn_leave_ui->connect_error) {
             $default_hod_user_id = (int)($department_people_options[0]['id'] ?? 0);
         }
     } else {
-        // Fetch all active specialists in the organization
-        $sql = "SELECT u.id, COALESCE(up.full_name, u.full_name, u.username) AS display_name, COALESCE(MAX(udm.is_hod), 0) AS is_hod 
+        // Fetch all active, non-suspended specialists in the organization
+        $sql = "SELECT u.id, COALESCE(up.full_name, u.full_name, u.username) AS display_name, COALESCE(MAX(udm.is_hod), 0) AS is_hod
                 FROM users u
                 LEFT JOIN user_profiles up ON up.user_id = u.id
-                LEFT JOIN user_department_mapping udm ON u.id = udm.user_id 
+                LEFT JOIN user_department_mapping udm ON u.id = udm.user_id
                 WHERE u.id != ? AND u.active = 1
+                " . ($has_users_suspended_col ? "AND (u.suspended IS NULL OR u.suspended = 0) " : "") . "
                 AND u.role = 'Specialist'
-                GROUP BY u.id 
+                GROUP BY u.id
                 ORDER BY is_hod DESC, display_name ASC";
         $dp = $conn_leave_ui->prepare($sql);
         if ($dp) {
@@ -230,6 +240,7 @@ if (!$conn_leave_ui->connect_error) {
                                        JOIN users u ON s.user_id = u.id
                                        LEFT JOIN user_profiles up ON up.user_id = u.id
                                        WHERE s.user_id != ?
+                                       AND " . $active_and_not_suspended_clause . " 1 = 1
                                        ORDER BY display_name ASC");
         if ($fb) {
             $fb->bind_param('i', $current_user_id);
@@ -734,8 +745,16 @@ $unscheduled_note = (string)($leave_policy['unscheduled_note'] ?? 'Leave without
         if (!leaveStartDate.value || !leaveEndDate.value) { leaveNoOfDays.value = '0'; updateMedicalCertVisibility(); return; }
         var s = new Date(leaveStartDate.value + 'T00:00:00');
         var e = new Date(leaveEndDate.value + 'T00:00:00');
-        var diff = Math.floor((e - s) / 86400000) + 1;
-        var count = diff >= 1 ? diff : 0;
+        // Count only non-Sunday calendar days (inclusive) — must match save_leave_application.php's
+        // day-counting exactly, so the preview shown here isn't off from what actually gets submitted.
+        var count = 0;
+        if (e >= s) {
+            var walk = new Date(s.getTime());
+            while (walk <= e) {
+                if (walk.getDay() !== 0) count += 1; // 0 = Sunday
+                walk.setDate(walk.getDate() + 1);
+            }
+        }
         var isHalfDay = leaveDurationSelect && leaveDurationSelect.value === 'half';
         if (isHalfDay) {
             count = 0.5;

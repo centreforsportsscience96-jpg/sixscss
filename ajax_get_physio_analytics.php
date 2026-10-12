@@ -9,8 +9,10 @@ if (!isset($_SESSION['is_logged_in']) || !rbac_user_is_specialist_equivalent()) 
 }
 
 $case_id = (int)($_GET['case_id'] ?? 0);
-if ($case_id <= 0) {
-    echo json_encode(['success' => false, 'message' => 'Invalid case ID']);
+$athlete_id = (int)($_GET['athlete_id'] ?? 0);
+
+if ($case_id <= 0 && $athlete_id <= 0) {
+    echo json_encode(['success' => false, 'message' => 'Invalid case or athlete ID']);
     exit;
 }
 
@@ -20,15 +22,38 @@ if ($conn->connect_error) {
     exit;
 }
 
-// Fetch session reports for this case
-$stmt = $conn->prepare("
-    SELECT id, created_at, report_date, 
-           vas_score, rom_data, mmt_data 
-    FROM physio_session_reports 
-    WHERE case_id = ? 
-    ORDER BY COALESCE(report_date, created_at) ASC
-");
-$stmt->bind_param("i", $case_id);
+if ($athlete_id <= 0 && $case_id > 0) {
+    $cq = $conn->prepare("SELECT athlete_id FROM physio_cases WHERE id = ? LIMIT 1");
+    if ($cq) {
+        $cq->bind_param("i", $case_id);
+        $cq->execute();
+        $cr = $cq->get_result()->fetch_assoc();
+        $cq->close();
+        $athlete_id = (int)($cr['athlete_id'] ?? 0);
+    }
+}
+
+// Fetch session reports for this athlete across all cases and specialists
+if ($athlete_id > 0) {
+    $stmt = $conn->prepare("
+        SELECT pr.id, pr.created_at, pr.report_date, 
+               pr.vas_score, pr.rom_data, pr.mmt_data 
+        FROM physio_session_reports pr
+        INNER JOIN physio_cases pc ON pc.id = pr.case_id
+        WHERE pc.athlete_id = ? 
+        ORDER BY COALESCE(pr.report_date, pr.created_at) ASC
+    ");
+    $stmt->bind_param("i", $athlete_id);
+} else {
+    $stmt = $conn->prepare("
+        SELECT id, created_at, report_date, 
+               vas_score, rom_data, mmt_data 
+        FROM physio_session_reports 
+        WHERE case_id = ? 
+        ORDER BY COALESCE(report_date, created_at) ASC
+    ");
+    $stmt->bind_param("i", $case_id);
+}
 $stmt->execute();
 $result = $stmt->get_result();
 

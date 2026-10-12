@@ -140,7 +140,7 @@ if ($athlete_mode) {
 
     $history = [];
     $hq = $conn->prepare('
-        SELECT id, created_at, training_type
+        SELECT id, created_at, report_date, training_type
         FROM snc_session_reports
         WHERE athlete_id = ? AND specialist_id IS NOT NULL AND specialist_id > 0
         ORDER BY created_at DESC
@@ -253,7 +253,7 @@ if ($athlete_mode) {
 
     $history = [];
     $hq = $conn->prepare('
-        SELECT id, created_at, training_type
+        SELECT id, created_at, report_date, training_type
         FROM snc_session_reports
         WHERE athlete_id = ? AND specialist_id = ?
         ORDER BY created_at DESC
@@ -378,15 +378,38 @@ if (!empty($exerciseLog) && empty($payload['exercise_name'])) {
     $payload['exercise_reps'] = [];
     $payload['exercise_load'] = [];
     $payload['exercise_rest'] = [];
+    $payload['exercise_time'] = [];
+    $payload['exercise_distance'] = [];
     foreach ($exerciseLog as $ex) {
         if (!is_array($ex)) {
             continue;
         }
-        $payload['exercise_name'][] = (string)($ex['exercise_name'] ?? '');
+        $payload['exercise_name'][] = (string)($ex['exercise_name'] ?? $ex['name'] ?? '');
         $payload['exercise_sets'][] = (string)($ex['sets'] ?? '');
         $payload['exercise_reps'][] = (string)($ex['reps'] ?? '');
-        $payload['exercise_load'][] = (string)($ex['load'] ?? '');
-        $payload['exercise_rest'][] = (string)($ex['rest'] ?? '');
+        $payload['exercise_load'][] = (string)($ex['load'] ?? $ex['load_kg'] ?? '');
+        $payload['exercise_rest'][] = (string)($ex['rest'] ?? $ex['rest_sec'] ?? '');
+        $payload['exercise_time'][] = (string)($ex['time'] ?? $ex['time_seconds'] ?? '');
+        $payload['exercise_distance'][] = (string)($ex['distance'] ?? $ex['distance_m'] ?? '');
+    }
+}
+if (!empty($exerciseLog)) {
+    foreach (['exercise_time' => 'time', 'exercise_distance' => 'distance'] as $field => $key) {
+        if (!isset($payload[$field]) || !is_array($payload[$field])) {
+            $payload[$field] = [];
+        }
+        foreach ($exerciseLog as $i => $ex) {
+            if (!is_array($ex) || (isset($payload[$field][$i]) && trim((string)$payload[$field][$i]) !== '')) {
+                continue;
+            }
+            $aliases = $key === 'time' ? ['time', 'time_seconds', 'time_sec'] : ['distance', 'distance_m', 'distance_meters'];
+            foreach ($aliases as $alias) {
+                if (isset($ex[$alias]) && trim((string)$ex[$alias]) !== '') {
+                    $payload[$field][$i] = (string)$ex[$alias];
+                    break;
+                }
+            }
+        }
     }
 }
 
@@ -435,12 +458,16 @@ if (is_string($perf) && $perf !== '') {
         $payload['exercise_reps'] = [];
         $payload['exercise_load'] = [];
         $payload['exercise_rest'] = [];
+        $payload['exercise_time'] = [];
+        $payload['exercise_distance'] = [];
         foreach ($pj['exercises'] as $ex) {
-            $payload['exercise_name'][] = (string)($ex['name'] ?? '');
+            $payload['exercise_name'][] = (string)($ex['exercise_name'] ?? $ex['name'] ?? '');
             $payload['exercise_sets'][] = (string)(int)($ex['sets'] ?? 0);
             $payload['exercise_reps'][] = (string)(int)($ex['reps'] ?? 0);
             $payload['exercise_load'][] = (string)($ex['load'] ?? '');
             $payload['exercise_rest'][] = (string)(int)($ex['rest'] ?? 0);
+            $payload['exercise_time'][] = (string)($ex['time'] ?? $ex['time_seconds'] ?? '');
+            $payload['exercise_distance'][] = (string)($ex['distance'] ?? $ex['distance_m'] ?? '');
         }
     }
 }
@@ -482,6 +509,201 @@ $snc_athlete_prefill = [
 ];
 $snc_specialist_name = $spec_name;
 $snc_assessment_readonly = !$can_edit_report;
+
+require_once __DIR__ . '/includes/report_branding.php';
+$report_branding = report_branding_load();
+
+// ---- Print template data prep (mirrors physio_report_view.php's print layout/CSS) ----
+if (!function_exists('snc_view_print_row')) {
+    function snc_view_print_row(string $label, $value): string
+    {
+        if (is_array($value)) {
+            $value = implode(', ', array_filter(array_map('strval', $value)));
+        }
+        $value = trim((string) $value);
+        if ($value === '') {
+            return '';
+        }
+        return '<tr><th>' . htmlspecialchars($label, ENT_QUOTES, 'UTF-8') . '</th><td>' . nl2br(htmlspecialchars($value, ENT_QUOTES, 'UTF-8')) . '</td></tr>';
+    }
+}
+if (!function_exists('snc_view_print_rl_row')) {
+    // One row for a left/right paired screening test, e.g. "Upper Limb Flexibility" -> "R: 5  |  L: 6".
+    function snc_view_print_rl_row(string $label, $right, $left): string
+    {
+        $right = trim((string) $right);
+        $left = trim((string) $left);
+        if ($right === '' && $left === '') {
+            return '';
+        }
+        $parts = [];
+        if ($right !== '') {
+            $parts[] = 'R: ' . $right;
+        }
+        if ($left !== '') {
+            $parts[] = 'L: ' . $left;
+        }
+        return snc_view_print_row($label, implode('  |  ', $parts));
+    }
+}
+if (!function_exists('snc_view_print_section')) {
+    function snc_view_print_section(string $title, string $rows): string
+    {
+        if (trim($rows) === '') {
+            return '';
+        }
+        return '<section class="print-section"><h3>' . htmlspecialchars($title, ENT_QUOTES, 'UTF-8') . '</h3><table class="print-table"><tbody>' . $rows . '</tbody></table></section>';
+    }
+}
+if (!function_exists('snc_view_print_pair_section')) {
+    // Two label/value pairs per row (e.g. Basic Information) instead of one — more compact on paper
+    // than a single tall label/value column. Pairs are consumed two at a time; a leftover odd field
+    // spans the full row width so its cell isn't left half-empty.
+    function snc_view_print_pair_section(string $title, array $pairs): string
+    {
+        $rows = '';
+        $count = count($pairs);
+        for ($i = 0; $i < $count; $i += 2) {
+            [$label1, $value1] = $pairs[$i];
+            $value1 = is_array($value1) ? implode(', ', array_filter(array_map('strval', $value1))) : trim((string) $value1);
+            if (!isset($pairs[$i + 1])) {
+                if ($value1 === '') {
+                    continue;
+                }
+                $rows .= '<tr><th>' . htmlspecialchars($label1, ENT_QUOTES, 'UTF-8') . '</th><td colspan="3">' . nl2br(htmlspecialchars($value1, ENT_QUOTES, 'UTF-8')) . '</td></tr>';
+                continue;
+            }
+            [$label2, $value2] = $pairs[$i + 1];
+            $value2 = is_array($value2) ? implode(', ', array_filter(array_map('strval', $value2))) : trim((string) $value2);
+            if ($value1 === '' && $value2 === '') {
+                continue;
+            }
+            $rows .= '<tr>'
+                . '<th>' . htmlspecialchars($label1, ENT_QUOTES, 'UTF-8') . '</th><td>' . ($value1 !== '' ? nl2br(htmlspecialchars($value1, ENT_QUOTES, 'UTF-8')) : '—') . '</td>'
+                . '<th>' . htmlspecialchars($label2, ENT_QUOTES, 'UTF-8') . '</th><td>' . ($value2 !== '' ? nl2br(htmlspecialchars($value2, ENT_QUOTES, 'UTF-8')) : '—') . '</td>'
+                . '</tr>';
+        }
+        if (trim($rows) === '') {
+            return '';
+        }
+        return '<section class="print-section"><h3>' . htmlspecialchars($title, ENT_QUOTES, 'UTF-8') . '</h3><table class="print-table print-table-2col"><tbody>' . $rows . '</tbody></table></section>';
+    }
+}
+
+$print_report_date_raw = trim((string) ($payload['basic_report_date'] ?? $report['created_at'] ?? ''));
+$print_report_date_fmt = $print_report_date_raw !== '' ? date('d M Y', strtotime($print_report_date_raw)) : '';
+$print_branding_footer = trim((string) ($report_branding['footer'] ?? ''));
+$print_branding_watermark = trim((string) ($report_branding['watermark'] ?? ''));
+
+$print_age_str = '';
+$dob_for_age = trim((string) ($payload['basic_dob'] ?? ''));
+if ($dob_for_age !== '') {
+    try {
+        $print_age_str = (new DateTime())->diff(new DateTime($dob_for_age))->y . ' years';
+    } catch (Exception $e) {
+    }
+}
+
+$print_basic_pairs = [
+    ['Athlete Name', $report['athlete_name'] ?? ''],
+    ['Athlete ID', $athlete_id],
+    ['Date of Birth', $payload['basic_dob'] ?? ''],
+    ['Age', $print_age_str],
+    ['Gender', $payload['basic_gender'] ?? ''],
+    ['Phone', $report['phone'] ?? ''],
+    ['Email', $report['email'] ?? ''],
+    ['Sport', $report['sport_type'] ?? ''],
+    ['Training Age (years)', $payload['basic_training_age'] ?? ''],
+    ['Competition Level', $payload['basic_competition_level'] ?? ''],
+    ['Dominant Side', $payload['basic_dominant_side'] ?? ''],
+    ['Report Date', $print_report_date_fmt],
+    ['Injury History', $payload['basic_injury_history'] ?? ''],
+];
+
+$print_session_pairs = [
+    ['Training Type', $payload['training_type'] ?? ''],
+    ['Duration (mins)', $payload['duration_mins'] ?? ''],
+    ['Session RPE (1–10)', $payload['session_rpe'] ?? ''],
+    ['Intensity', $payload['intensity'] ?? ''],
+    ['Session Load (duration × RPE)', $payload['session_load'] ?? ''],
+];
+
+$print_training = snc_view_print_row('Season Phase', str_replace('_', ' ', (string) ($payload['periodization_phase'] ?? '')))
+    . snc_view_print_row('Match Dates', $payload['match_date'] ?? [])
+    . snc_view_print_row('Skill Training — Type', $payload['skill_training_type'] ?? '')
+    . snc_view_print_row('Skill Training — Duration (hrs)', $payload['skill_duration_hours'] ?? '')
+    . snc_view_print_row('Skill Training — RPE (Planned/Perceived)', trim((string) ($payload['skill_rpe_planned'] ?? '') . ' / ' . (string) ($payload['skill_prpe'] ?? ''), ' /'))
+    . snc_view_print_row('S&C Training — Type', $payload['sc_training_type'] ?? '')
+    . snc_view_print_row('S&C Training — Duration (hrs)', $payload['sc_duration_hours'] ?? '')
+    . snc_view_print_row('S&C Training — RPE (Planned/Perceived)', trim((string) ($payload['sc_rpe_planned'] ?? '') . ' / ' . (string) ($payload['sc_prpe'] ?? ''), ' /'));
+
+$print_wellness_pairs = [
+    ['Sleep Duration (hours)', $payload['wellness_sleep_duration'] ?? ''],
+    ['Sleep Quality (1–10)', $payload['sleep_quality'] ?? ''],
+    ['Stress / Fatigue (1–10)', $payload['fatigue_level'] ?? ''],
+    ['Soreness (1–10)', $payload['muscle_soreness'] ?? ''],
+];
+
+// ACWR is entered as a trio (acute/chronic feed a computed ratio) and defaults to 0.00 when the
+// specialist never touched that section — a value of exactly 0 across all three is "not entered",
+// not a real reading, so the whole section is omitted rather than showing a row of zeros.
+$acwr_acute_val = (float) ($payload['acwr_acute'] ?? 0);
+$acwr_chronic_val = (float) ($payload['acwr_chronic'] ?? 0);
+$acwr_ratio_val = (float) ($report['acwr_ratio'] ?? 0);
+$print_acwr = '';
+if ($acwr_acute_val > 0 || $acwr_chronic_val > 0 || $acwr_ratio_val > 0) {
+    $print_acwr = snc_view_print_row('Acute Workload', $acwr_acute_val)
+        . snc_view_print_row('Chronic Workload', $acwr_chronic_val)
+        . snc_view_print_row('ACWR Ratio', $acwr_ratio_val);
+}
+
+$print_screening = snc_view_print_row('Scapular Dyskinesia Test', $payload['screening_scapular'] ?? '')
+    . snc_view_print_rl_row('Upper Limb Flexibility', $payload['screen_ub_flex_r'] ?? '', $payload['screen_ub_flex_l'] ?? '')
+    . snc_view_print_rl_row('Shoulder Internal Rotation', $payload['screen_sh_ir_r'] ?? '', $payload['screen_sh_ir_l'] ?? '')
+    . snc_view_print_rl_row('Shoulder External Rotation', $payload['screen_sh_er_r'] ?? '', $payload['screen_sh_er_l'] ?? '')
+    . snc_view_print_row('Thoracic Rotation', $payload['screen_thor_rot'] ?? '')
+    . snc_view_print_row('Sit And Reach Test', $payload['screen_sit_reach'] ?? '')
+    . snc_view_print_rl_row('Single Leg Squat', $payload['screen_sls_r'] ?? '', $payload['screen_sls_l'] ?? '')
+    . snc_view_print_rl_row('Weight Bearing Lunge Test', $payload['screen_wblt_r'] ?? '', $payload['screen_wblt_l'] ?? '')
+    . snc_view_print_rl_row('Hamstrings Flexibility', $payload['screen_ham_r'] ?? '', $payload['screen_ham_l'] ?? '')
+    . snc_view_print_rl_row('Quadriceps Flexibility', $payload['screen_quad_r'] ?? '', $payload['screen_quad_l'] ?? '')
+    . snc_view_print_rl_row('Hip External Rotation', $payload['screen_hip_er_r'] ?? '', $payload['screen_hip_er_l'] ?? '')
+    . snc_view_print_rl_row('Hip Internal Rotation', $payload['screen_hip_ir_r'] ?? '', $payload['screen_hip_ir_l'] ?? '')
+    . snc_view_print_rl_row('Hip Extension', $payload['screen_hip_ext_r'] ?? '', $payload['screen_hip_ext_l'] ?? '')
+    . snc_view_print_rl_row('Active SLR', $payload['screen_slr_r'] ?? '', $payload['screen_slr_l'] ?? '')
+    . snc_view_print_row('Prone Plank', $payload['screen_prone_plank'] ?? '')
+    . snc_view_print_rl_row('Side Plank', $payload['screen_side_plank_r'] ?? '', $payload['screen_side_plank_l'] ?? '')
+    . snc_view_print_rl_row('Stork Standing Balance Test', $payload['screen_stork_r'] ?? '', $payload['screen_stork_l'] ?? '')
+    . snc_view_print_row('Deep Squat', $payload['screen_deep_squat'] ?? '')
+    . snc_view_print_row('Pushup', $payload['screen_pushup'] ?? '')
+    . snc_view_print_row('FMS Score', $payload['screen_fms'] ?? '')
+    . snc_view_print_row('Screening Summary', $payload['screening_summary'] ?? '');
+
+$print_exercise_rows = '';
+if (!empty($payload['exercise_name']) && is_array($payload['exercise_name'])) {
+    foreach ($payload['exercise_name'] as $i => $exName) {
+        $exName = trim((string) $exName);
+        if ($exName === '') {
+            continue;
+        }
+        $print_exercise_rows .= '<tr>'
+            . '<td>' . htmlspecialchars($exName, ENT_QUOTES, 'UTF-8') . '</td>'
+            . '<td>' . htmlspecialchars((string) ($payload['exercise_sets'][$i] ?? ''), ENT_QUOTES, 'UTF-8') . '</td>'
+            . '<td>' . htmlspecialchars((string) ($payload['exercise_reps'][$i] ?? ''), ENT_QUOTES, 'UTF-8') . '</td>'
+            . '<td>' . htmlspecialchars((string) ($payload['exercise_load'][$i] ?? ''), ENT_QUOTES, 'UTF-8') . '</td>'
+            . '<td>' . htmlspecialchars((string) ($payload['exercise_rest'][$i] ?? ''), ENT_QUOTES, 'UTF-8') . '</td>'
+            . '<td>' . htmlspecialchars((string) ($payload['exercise_time'][$i] ?? ''), ENT_QUOTES, 'UTF-8') . '</td>'
+            . '<td>' . htmlspecialchars((string) ($payload['exercise_distance'][$i] ?? ''), ENT_QUOTES, 'UTF-8') . '</td>'
+            . '</tr>';
+    }
+}
+
+$print_other = snc_view_print_row('Coach Notes', $payload['coach_notes'] ?? '')
+    . snc_view_print_row('Other Assessment Details', $payload['other_assessment_details'] ?? '');
+
+$print_specialist_name = trim((string) ($payload['basic_therapist_name'] ?? '')) !== ''
+    ? (string) $payload['basic_therapist_name']
+    : (string) $spec_name;
 
 ?>
 <!DOCTYPE html>
@@ -637,17 +859,80 @@ $snc_assessment_readonly = !$can_edit_report;
         }
         @keyframes fade-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
         .animate-fade-in { animation: fade-in 0.3s ease-out forwards; }
+        /* ---- Print template (mirrors physio_report_view.php's layout) ---- */
+        #snc-print-template { display: none; }
+        #snc-print-template { color: #0f172a; font-family: Arial, sans-serif; }
+        #snc-print-template .print-page { background: #fff; max-width: 210mm; margin: 0 auto; padding: 16mm; position: relative; overflow: hidden; }
+        /* "fixed" (not "absolute") is what makes this repeat cleanly on every printed page — an
+           absolutely-positioned watermark is placed once against the whole flowing document, so on
+           a multi-page report it lands wherever that midpoint happens to fall, often getting sliced
+           in half right at a page break. "fixed" is repainted fresh on each physical page instead. */
+        .print-watermark {
+            position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+            text-align: center; font-size: 40px; font-weight: 900; line-height: 1.3; letter-spacing: 0.02em;
+            transform: rotate(-30deg); color: rgba(15, 23, 42, 0.14);
+            z-index: 0; pointer-events: none; user-select: none; white-space: nowrap;
+        }
+        #snc-print-template .print-section { position: relative; z-index: 2; }
+        .print-brand-footer { margin-top: 14px; padding-top: 10px; border-top: 1px solid #e2e8f0; font-size: 10px; color: #64748b; text-align: center; position: relative; z-index: 2; white-space: pre-wrap; }
+        .print-header { display: flex; justify-content: space-between; gap: 16px; border-bottom: 2px solid #0f172a; padding-bottom: 12px; margin-bottom: 14px; }
+        .print-header-branding { display: flex; align-items: center; gap: 12px; }
+        .print-logo { max-height: 54px; max-width: 160px; object-fit: contain; display: block; }
+        .print-header h1 { margin: 2px 0 4px; font-size: 16px; font-weight: 900; text-transform: uppercase; white-space: nowrap; }
+        .print-header p, .print-meta { margin: 0; font-size: 11px; color: #475569; line-height: 1.5; }
+        .print-kicker { color: #0369a1 !important; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+        .print-section { break-inside: avoid; margin: 0 0 12px; }
+        .print-section h3 { margin: 0; padding: 8px 10px; background: #e2e8f0; color: #0f172a; font-size: 12px; font-weight: 900; text-transform: uppercase; border: 1px solid #cbd5e1; }
+        .print-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+        .print-table th, .print-table td { border: 1px solid #cbd5e1; padding: 7px 8px; vertical-align: top; line-height: 1.45; }
+        .print-table th { width: 32%; background: #f8fafc; text-align: left; }
+        .print-table-2col th { width: 18%; }
+        .print-table-2col td { width: 32%; }
+        .print-signature { margin-top: 28px; display: flex; justify-content: flex-end; }
+        .print-signature div { min-width: 220px; text-align: center; }
+        .print-signature span { display: block; border-top: 1px solid #0f172a; margin-bottom: 8px; }
+        .print-signature small { display: block; color: #64748b; font-size: 10px; text-transform: uppercase; letter-spacing: .08em; margin-top: 2px; }
+        @media print {
+            @page { size: A4 portrait; margin: 10mm; }
+            body { background: #fff !important; }
+            * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+            body > *:not(#snc-print-template) { display: none !important; }
+            #snc-print-template { display: block !important; }
+            #snc-print-template .print-page { max-width: none !important; margin: 0 !important; padding: 0 !important; }
+        }
     </style>
 </head>
 <body class="bg-slate-50 antialiased text-slate-900 min-h-screen">
-<div class="min-h-svh px-4 md:px-6 py-8">
-    <div class="mx-auto max-w-6xl space-y-6">
+<div id="snc-print-grid" class="min-h-screen flex flex-col lg:flex-row">
+    <aside class="w-full lg:w-80 lg:flex-shrink-0 border-b lg:border-b-0 lg:border-r border-slate-200 bg-white no-print">
+        <div class="p-4 border-b border-slate-100">
+            <h2 class="text-base font-bold text-slate-900">History</h2>
+            <p class="text-xs text-slate-500 mt-1"><?php echo !empty($athlete_mode) ? 'Your strength &amp; conditioning session reports.' : 'Reports for this athlete under your account.'; ?></p>
+        </div>
+        <div class="p-4 space-y-3 max-h-[60vh] lg:max-h-[calc(100vh-5.5rem)] overflow-y-auto">
+            <?php foreach ($history as $h): ?>
+                <article class="rounded-xl border border-slate-100 bg-slate-50 p-3">
+                    <p class="text-xs font-bold text-sky-700 uppercase"><?php echo htmlspecialchars((string)$h['training_type']); ?></p>
+                    <p class="text-[11px] text-slate-500"><?php echo htmlspecialchars((string) (!empty($h['report_date']) ? $h['report_date'] : $h['created_at'])); ?></p>
+                    <div class="mt-2">
+                        <a href="snc_report_view.php?report_id=<?php echo (int)$h['id']; ?>&amp;source=<?php echo urlencode($source); ?>"
+                           class="inline-flex items-center px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold">View report</a>
+                        <?php if ((int)$h['id'] === $report_id): ?>
+                            <span class="ml-2 text-[10px] font-bold text-emerald-700 uppercase">Current</span>
+                        <?php endif; ?>
+                    </div>
+                </article>
+            <?php endforeach; ?>
+        </div>
+    </aside>
+
+    <div class="flex-1 min-w-0 px-4 md:px-6 py-8 space-y-6">
         <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
                 <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Strength &amp; Conditioning report</h1>
                 <p class="text-sm text-slate-500">Report #<?php echo $report_id; ?> · <?php echo htmlspecialchars((string)$report['athlete_name']); ?></p>
             </div>
-            <div class="flex items-center gap-2 flex-wrap">
+            <div class="flex items-center gap-2 flex-wrap no-print">
                 <?php if ($show_request_edit_access): ?>
                     <button type="button" id="btnRequestEditAccess" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-sm font-bold">Request edit access</button>
                 <?php elseif ($can_edit_report): ?>
@@ -655,6 +940,7 @@ $snc_assessment_readonly = !$can_edit_report;
                 <?php elseif ($pending_edit_request): ?>
                     <span class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-amber-100 text-amber-700 border border-amber-300">Edit request pending IT review</span>
                 <?php endif; ?>
+                <button type="button" id="btnPrintSncReport" class="btn-secondary"><i class="fas fa-print text-xs"></i> Print</button>
                 <a href="<?php echo htmlspecialchars($back_url, ENT_QUOTES, 'UTF-8'); ?>" class="btn-secondary">Back</a>
             </div>
         </div>
@@ -664,34 +950,11 @@ $snc_assessment_readonly = !$can_edit_report;
             · <span class="font-semibold text-slate-800">Type:</span> <?php echo htmlspecialchars((string)$report['training_type']); ?>
         </div>
 
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <section class="lg:col-span-5 rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
-                <div class="p-4 border-b border-slate-100">
-                    <h2 class="text-base font-bold text-slate-900">History</h2>
-                    <p class="text-xs text-slate-500 mt-1"><?php echo !empty($athlete_mode) ? 'Your strength &amp; conditioning session reports.' : 'Reports for this athlete under your account.'; ?></p>
-                </div>
-                <div class="p-4 space-y-3 max-h-[70vh] overflow-y-auto">
-                    <?php foreach ($history as $h): ?>
-                        <article class="rounded-xl border border-slate-100 bg-slate-50 p-3">
-                            <p class="text-xs font-bold text-sky-700 uppercase"><?php echo htmlspecialchars((string)$h['training_type']); ?></p>
-                            <p class="text-[11px] text-slate-500"><?php echo htmlspecialchars((string)$h['created_at']); ?></p>
-                            <div class="mt-2">
-                                <a href="snc_report_view.php?report_id=<?php echo (int)$h['id']; ?>&amp;source=<?php echo urlencode($source); ?>"
-                                   class="inline-flex items-center px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold">View report</a>
-                                <?php if ((int)$h['id'] === $report_id): ?>
-                                    <span class="ml-2 text-[10px] font-bold text-emerald-700 uppercase">Current</span>
-                                <?php endif; ?>
-                            </div>
-                        </article>
-                    <?php endforeach; ?>
-                </div>
-            </section>
-
-            <section class="lg:col-span-7 rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
-                <div class="p-4 border-b border-slate-100">
-                    <h2 class="text-base font-bold text-slate-900"><?php echo $can_edit_report ? 'Edit report' : 'Read-only report'; ?></h2>
-                </div>
-                <div class="p-4 md:p-6">
+        <section id="snc-report-section" class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+            <div class="p-4 border-b border-slate-100">
+                <h2 class="text-base font-bold text-slate-900"><?php echo $can_edit_report ? 'Edit report' : 'Read-only report'; ?></h2>
+            </div>
+            <div class="p-4 md:p-6">
                     <form id="sncViewForm" method="post" action="save_snc_report_edit.php">
                         <input type="hidden" name="report_id" value="<?php echo $report_id; ?>">
                         <input type="hidden" name="report_payload" id="snc-report-payload-field" value="">
@@ -706,7 +969,7 @@ $snc_assessment_readonly = !$can_edit_report;
                         echo $form_html;
                         ?>
                         <?php if ($can_edit_report): ?>
-                            <div class="flex justify-end pt-4 border-t border-slate-100 mt-6">
+                            <div class="flex justify-end pt-4 border-t border-slate-100 mt-6 no-print">
                                 <button type="submit" class="btn-primary bg-emerald-600 hover:bg-emerald-700"><i class="fas fa-save text-xs"></i> Save report</button>
                             </div>
                         <?php endif; ?>
@@ -716,7 +979,87 @@ $snc_assessment_readonly = !$can_edit_report;
             </section>
         </div>
     </div>
-</div>
+
+    <div id="snc-print-template" aria-hidden="true">
+        <div class="print-page">
+            <?php if ($print_branding_watermark !== ''): ?>
+                <div class="print-watermark" aria-hidden="true">
+                    <?php echo nl2br(htmlspecialchars($print_branding_watermark, ENT_QUOTES, 'UTF-8')); ?>
+                </div>
+            <?php endif; ?>
+
+            <div class="print-header">
+                <div class="print-header-branding">
+                    <?php if (!empty($report_branding['logo_url'])): ?>
+                        <img src="<?php echo htmlspecialchars((string) $report_branding['logo_url'], ENT_QUOTES, 'UTF-8'); ?>" alt="" class="print-logo">
+                    <?php endif; ?>
+                    <div>
+                        <?php if (trim((string) ($report_branding['header'] ?? '')) !== ''): ?>
+                            <p style="font-size:11px; font-weight:800; white-space:pre-wrap; margin:0;"><?php echo nl2br(htmlspecialchars((string) $report_branding['header'], ENT_QUOTES, 'UTF-8')); ?></p>
+                        <?php else: ?>
+                            <p class="print-kicker">ILit My Sport</p>
+                        <?php endif; ?>
+                        <h1>Strength &amp; Conditioning Report</h1>
+                        <p>Report #<?php echo (int) $report_id; ?> · <?php echo htmlspecialchars((string) ($report['athlete_name'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></p>
+                    </div>
+                </div>
+                <div class="print-meta" style="text-align:right;">
+                    <p><strong>Athlete:</strong> <?php echo htmlspecialchars((string) ($report['athlete_name'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></p>
+                    <p><strong>Specialist:</strong> <?php echo htmlspecialchars($print_specialist_name, ENT_QUOTES, 'UTF-8'); ?></p>
+                    <p><strong>Report Date:</strong> <?php echo htmlspecialchars($print_report_date_fmt, ENT_QUOTES, 'UTF-8'); ?></p>
+                </div>
+            </div>
+
+            <?php
+            echo snc_view_print_pair_section('Basic Information', $print_basic_pairs);
+            echo snc_view_print_pair_section('Session Summary', $print_session_pairs);
+            echo snc_view_print_section('Training Details', $print_training);
+            echo snc_view_print_pair_section('Wellness Score', $print_wellness_pairs);
+            echo snc_view_print_section('ACWR Monitoring', $print_acwr);
+            echo snc_view_print_section('Injury Risk Screening', $print_screening);
+            ?>
+
+            <?php if ($print_exercise_rows !== ''): ?>
+                <section class="print-section">
+                    <h3>Exercise Log</h3>
+                    <table class="print-table">
+                        <thead>
+                            <tr>
+                                <th style="width:auto;">Exercise</th>
+                                <th style="width:auto;">Sets</th>
+                                <th style="width:auto;">Reps</th>
+                                <th style="width:auto;">Load</th>
+                                <th style="width:auto;">Rest</th>
+                                <th style="width:auto;">Time</th>
+                                <th style="width:auto;">Distance</th>
+                            </tr>
+                        </thead>
+                        <tbody><?php echo $print_exercise_rows; ?></tbody>
+                    </table>
+                </section>
+            <?php endif; ?>
+
+            <?php echo snc_view_print_section('Notes', $print_other); ?>
+
+            <div class="print-signature">
+                <div>
+                    <span></span>
+                    <?php echo htmlspecialchars($print_specialist_name, ENT_QUOTES, 'UTF-8'); ?>
+                    <small>Strength &amp; Conditioning Specialist</small>
+                </div>
+            </div>
+
+            <div style="margin-top: 24px; font-size: 9px; color: #94a3b8; text-align: center;">
+                Report date <?php echo htmlspecialchars($print_report_date_fmt, ENT_QUOTES, 'UTF-8'); ?> · Sports Science Engine — Strength &amp; Conditioning
+            </div>
+
+            <?php if ($print_branding_footer !== ''): ?>
+                <div class="print-brand-footer">
+                    <?php echo nl2br(htmlspecialchars($print_branding_footer, ENT_QUOTES, 'UTF-8')); ?>
+                </div>
+            <?php endif; ?>
+        </div>
+    </div>
 
 <?php include __DIR__ . '/includes/snc_assessment_workspace_scripts.php'; ?>
 <script>
@@ -738,6 +1081,12 @@ const sncCanEdit = <?php echo $can_edit_report ? 'true' : 'false'; ?>;
 const sncViewReadonly = <?php echo $snc_assessment_readonly ? 'true' : 'false'; ?>;
 
 document.addEventListener('DOMContentLoaded', function () {
+    var btnPrintSncReport = document.getElementById('btnPrintSncReport');
+    if (btnPrintSncReport) {
+        btnPrintSncReport.addEventListener('click', function () {
+            window.print();
+        });
+    }
     if (typeof window.applySncAssessmentPayload === 'function') {
         window.applySncAssessmentPayload(sncSavedPayload);
     }

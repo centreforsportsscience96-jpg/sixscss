@@ -3,17 +3,144 @@ require_once __DIR__ . '/includes/session_init.php';
 
 $is_ajax = !empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest';
 
-function login_fail($msg, $is_ajax) {
+/**
+ * Brute-force lockout: identifier = client IP + role + username. A dedicated connection is used
+ * (rather than threading $conn through every branch/call site) since login_fail() is called from
+ * many different scopes below, some after their own $conn has already been closed.
+ */
+function login_attempts_conn(): ?mysqli
+{
+    $c = @new mysqli('localhost', 'ilitmysport_admin', 'CSSsixs@123', 'ilitmysport_sportdb');
+    if ($c->connect_error) {
+        return null;
+    }
+    $c->query("CREATE TABLE IF NOT EXISTS login_attempts (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        identifier VARCHAR(191) NOT NULL,
+        attempt_count INT NOT NULL DEFAULT 0,
+        first_attempt_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        last_attempt_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        locked_until DATETIME NULL,
+        UNIQUE KEY uq_identifier (identifier)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    return $c;
+}
+
+function login_attempt_identifier(string $role, string $username): string
+{
+    $ip = (string) ($_SERVER['REMOTE_ADDR'] ?? 'unknown');
+    return substr($ip . '|' . $role . '|' . strtolower(trim($username)), 0, 191);
+}
+
+/** Returns seconds remaining if locked, or 0 if not locked. */
+function login_check_lockout(string $identifier): int
+{
+    $conn = login_attempts_conn();
+    if (!$conn) {
+        return 0;
+    }
+    $st = $conn->prepare("SELECT locked_until FROM login_attempts WHERE identifier = ? LIMIT 1");
+    if (!$st) {
+        $conn->close();
+        return 0;
+    }
+    $st->bind_param('s', $identifier);
+    $st->execute();
+    $row = $st->get_result()->fetch_assoc();
+    $st->close();
+    $conn->close();
+    if (!$row || empty($row['locked_until'])) {
+        return 0;
+    }
+    $remaining = strtotime($row['locked_until']) - time();
+    return $remaining > 0 ? $remaining : 0;
+}
+
+/** Records a failed attempt; locks the identifier out for 15 minutes after 5 failures within 15 minutes. */
+function login_record_failed_attempt(string $identifier): void
+{
+    $conn = login_attempts_conn();
+    if (!$conn) {
+        return;
+    }
+    $st = $conn->prepare("SELECT attempt_count, last_attempt_at FROM login_attempts WHERE identifier = ? LIMIT 1");
+    if (!$st) {
+        $conn->close();
+        return;
+    }
+    $st->bind_param('s', $identifier);
+    $st->execute();
+    $row = $st->get_result()->fetch_assoc();
+    $st->close();
+
+    $decay_seconds = 900; // 15 minutes: attempts older than this don't count toward the threshold
+    $threshold = 5;
+    $lock_seconds = 900; // 15 minutes
+
+    if (!$row) {
+        $ins = $conn->prepare("INSERT INTO login_attempts (identifier, attempt_count, first_attempt_at, last_attempt_at) VALUES (?, 1, NOW(), NOW())");
+        if ($ins) {
+            $ins->bind_param('s', $identifier);
+            $ins->execute();
+            $ins->close();
+        }
+        $conn->close();
+        return;
+    }
+
+    $is_stale = (time() - strtotime((string) $row['last_attempt_at'])) > $decay_seconds;
+    $new_count = $is_stale ? 1 : ((int) $row['attempt_count'] + 1);
+
+    if ($new_count >= $threshold) {
+        $upd = $conn->prepare("UPDATE login_attempts SET attempt_count = 0, last_attempt_at = NOW(), locked_until = DATE_ADD(NOW(), INTERVAL ? SECOND) WHERE identifier = ?");
+        if ($upd) {
+            $upd->bind_param('is', $lock_seconds, $identifier);
+            $upd->execute();
+            $upd->close();
+        }
+    } else {
+        $upd = $conn->prepare("UPDATE login_attempts SET attempt_count = ?, last_attempt_at = NOW() WHERE identifier = ?");
+        if ($upd) {
+            $upd->bind_param('is', $new_count, $identifier);
+            $upd->execute();
+            $upd->close();
+        }
+    }
+    $conn->close();
+}
+
+function login_clear_attempts(string $identifier): void
+{
+    $conn = login_attempts_conn();
+    if (!$conn) {
+        return;
+    }
+    $del = $conn->prepare("DELETE FROM login_attempts WHERE identifier = ?");
+    if ($del) {
+        $del->bind_param('s', $identifier);
+        $del->execute();
+        $del->close();
+    }
+    $conn->close();
+}
+
+function login_fail($msg, $is_ajax, $identifier = null) {
+    if ($identifier !== null) {
+        login_record_failed_attempt($identifier);
+    }
     if ($is_ajax) {
         header('Content-Type: application/json; charset=utf-8');
         echo json_encode(['ok' => false, 'message' => $msg]);
         exit;
     }
-    echo "<script>alert('" . addslashes($msg) . "'); window.location.href='login.html';</script>";
+    echo "<script>alert(" . json_encode((string) $msg) . "); window.location.href='login.html';</script>";
     exit;
 }
 
-function login_success($url, $is_ajax) {
+function login_success($url, $is_ajax, $identifier = null) {
+    if ($identifier !== null) {
+        login_clear_attempts($identifier);
+    }
     if ($is_ajax) {
         header('Content-Type: application/json; charset=utf-8');
         echo json_encode(['ok' => true, 'redirect' => $url]);
@@ -32,31 +159,32 @@ $role = $_POST['role'] ?? '';
 $password = $_POST['password'] ?? '';
 $login_username = trim($_POST['username'] ?? '');
 
-// Super Admin / Director: check users table first (username must match + role), else allow master password fallback.
+$login_id = login_attempt_identifier($role, $login_username);
+$lockout_remaining = login_check_lockout($login_id);
+if ($lockout_remaining > 0) {
+    $mins = (int) ceil($lockout_remaining / 60);
+    login_fail("Too many failed login attempts. Please try again in {$mins} minute" . ($mins === 1 ? '' : 's') . ".", $is_ajax);
+}
+
+// Super Admin / Director: users table only (username + role + password). No shared/master-password
+// fallback — that path was removed because it silently defaulted to a hardcoded password shared with
+// this app's own DB credentials, granting full admin access to anyone who read the source.
 if ($role === 'Super Admin' || $role === 'Director') {
     $logged_in = false;
     $conn_sa = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
     if (!$conn_sa->connect_error) {
-        $conn_sa->query("CREATE TABLE IF NOT EXISTS app_settings (id INT AUTO_INCREMENT PRIMARY KEY, setting_key VARCHAR(100) NOT NULL, setting_value TEXT, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, UNIQUE KEY uk_setting_key (setting_key))");
-        $hash_row = $conn_sa->query("SELECT setting_value FROM app_settings WHERE setting_key = 'super_admin_master_password_hash' LIMIT 1");
-        $master_hash = ($hash_row && $hash_row->num_rows > 0) ? $hash_row->fetch_assoc()['setting_value'] : null;
-        if (!$master_hash) {
-            $master_hash = password_hash('CSSsixs@123', PASSWORD_DEFAULT);
-            $stmt_ins = $conn_sa->prepare("INSERT INTO app_settings (setting_key, setting_value) VALUES ('super_admin_master_password_hash', ?)");
-            if ($stmt_ins) { $stmt_ins->bind_param("s", $master_hash); $stmt_ins->execute(); $stmt_ins->close(); }
-        }
         if ($login_username !== '') {
             $has_suspended_sa = false;
             $cs_sa = $conn_sa->query("SHOW COLUMNS FROM users LIKE 'suspended'");
             if ($cs_sa && $cs_sa->num_rows > 0) {
                 $has_suspended_sa = true;
             }
-            
+
             $sa_cols = array('id', 'password_hash');
             if ($has_suspended_sa) {
                 $sa_cols[] = 'suspended';
             }
-            
+
             $stmt_sa = $conn_sa->prepare("SELECT " . implode(', ', $sa_cols) . " FROM users WHERE username = ? AND role = ?");
             if ($stmt_sa) {
                 $stmt_sa->bind_param("ss", $login_username, $role);
@@ -67,7 +195,7 @@ if ($role === 'Super Admin' || $role === 'Director') {
                 if ($user_sa && password_verify($password, $user_sa['password_hash'])) {
                     if ($has_suspended_sa && isset($user_sa['suspended']) && (int)$user_sa['suspended'] === 1) {
                         $conn_sa->close();
-                        login_fail('Your account has been suspended. Please contact the administrator.', $is_ajax);
+                        login_fail('Your account has been suspended. Please contact the administrator.', $is_ajax, $login_id);
                     }
                     $_SESSION['is_logged_in'] = true;
                     $_SESSION['role'] = $role;
@@ -78,40 +206,12 @@ if ($role === 'Super Admin' || $role === 'Director') {
                 }
             }
         }
-        if (!$logged_in && $master_hash && password_verify($password, $master_hash)) {
-            if ($login_username !== '') {
-                $has_suspended_sa = false;
-                $cs_sa = $conn_sa->query("SHOW COLUMNS FROM users LIKE 'suspended'");
-                if ($cs_sa && $cs_sa->num_rows > 0) {
-                    $has_suspended_sa = true;
-                }
-                if ($has_suspended_sa) {
-                    $stmt_sa_chk = $conn_sa->prepare("SELECT suspended FROM users WHERE username = ? AND role = ?");
-                    if ($stmt_sa_chk) {
-                        $stmt_sa_chk->bind_param("ss", $login_username, $role);
-                        $stmt_sa_chk->execute();
-                        $res_sa_chk = $stmt_sa_chk->get_result();
-                        $user_sa_chk = $res_sa_chk ? $res_sa_chk->fetch_assoc() : null;
-                        $stmt_sa_chk->close();
-                        if ($user_sa_chk && isset($user_sa_chk['suspended']) && (int)$user_sa_chk['suspended'] === 1) {
-                            $conn_sa->close();
-                            login_fail('Your account has been suspended. Please contact the administrator.', $is_ajax);
-                        }
-                    }
-                }
-            }
-            $_SESSION['is_logged_in'] = true;
-            $_SESSION['role'] = $role;
-            $_SESSION['is_admin'] = true;
-            $_SESSION['login_username'] = $login_username !== '' ? $login_username : $role;
-            $logged_in = true;
-        }
         $conn_sa->close();
     }
     if ($logged_in) {
-        login_success($role === 'Director' ? 'director_dashboard.php' : 'super_admin_dashboard.php', $is_ajax);
+        login_success($role === 'Director' ? 'director_dashboard.php' : 'super_admin_dashboard.php', $is_ajax, $login_id);
     }
-    login_fail('Incorrect username or password for ' . $role . '.', $is_ajax);
+    login_fail('Incorrect username or password for ' . $role . '.', $is_ajax, $login_id);
 }
 
 // College/Company: internship coordinator (coord_email) only. Shared password in app_settings.
@@ -203,7 +303,7 @@ if ($role === 'College/Company' && $login_username !== '') {
                     $_SESSION['coach_email'] = $email_norm;
                     $_SESSION['coach_login_type'] = 'coordinator';
                     $_SESSION['coordinator_college'] = $coord_college;
-                    login_success('coach_dashboard.php', $is_ajax);
+                    login_success('coach_dashboard.php', $is_ajax, $login_id);
                 }
                 $conn_cc->close();
             }
@@ -211,10 +311,10 @@ if ($role === 'College/Company' && $login_username !== '') {
             $conn_cc->close();
         }
     }
-    login_fail('Invalid email or password for ' . $role . '. Use your Internship Coordinator email and the configured password.', $is_ajax);
+    login_fail('Invalid email or password for ' . $role . '. Use your Internship Coordinator email and the configured password.', $is_ajax, $login_id);
 }
 if ($role === 'College/Company') {
-    login_fail('Invalid email or password for ' . $role . '.', $is_ajax);
+    login_fail('Invalid email or password for ' . $role . '.', $is_ajax, $login_id);
 }
 
 // All other roles: check users table (username + role + password)
@@ -259,17 +359,49 @@ $stmt->close();
 if ($user && password_verify($password, $user['password_hash'])) {
     if (in_array($role, ['Interns', 'Athlete', 'Visitor', 'Coach'], true) && $has_active && isset($user['active']) && (int)$user['active'] === 0) {
         $conn->close();
-        login_fail('Your account has been deactivated. Please contact the administrator.', $is_ajax);
+        login_fail('Your account has been deactivated. Please contact the administrator.', $is_ajax, $login_id);
     }
     if ($has_suspended && isset($user['suspended']) && (int)$user['suspended'] === 1) {
         $conn->close();
-        login_fail('Your account has been suspended. Please contact the administrator.', $is_ajax);
+        login_fail('Your account has been suspended. Please contact the administrator.', $is_ajax, $login_id);
     }
     $_SESSION['is_logged_in'] = true;
     $_SESSION['role'] = $role;
     $_SESSION['is_admin'] = true;
     $_SESSION['user_id'] = $user['id'];
     $_SESSION['login_username'] = $login_username;
+
+    // Resolve full_name for consistent display across all pages
+    $uid = (int) $user['id'];
+    $login_full_name = '';
+    $stf_chk = $conn->query("SELECT full_name FROM staff WHERE user_id = {$uid} LIMIT 1");
+    if ($stf_chk && ($stf_row = $stf_chk->fetch_assoc())) {
+        $fn = trim((string)($stf_row['full_name'] ?? ''));
+        if ($fn !== '' && strpos($fn, '@') === false) {
+            $login_full_name = $fn;
+        }
+    }
+    if ($login_full_name === '') {
+        $up_chk = $conn->query("SELECT full_name FROM user_profiles WHERE user_id = {$uid} LIMIT 1");
+        if ($up_chk && ($up_row = $up_chk->fetch_assoc())) {
+            $fn = trim((string)($up_row['full_name'] ?? ''));
+            if ($fn !== '' && strpos($fn, '@') === false) {
+                $login_full_name = $fn;
+            }
+        }
+    }
+    if ($login_full_name === '') {
+        $u_chk = $conn->query("SELECT full_name FROM users WHERE id = {$uid} LIMIT 1");
+        if ($u_chk && ($u_row = $u_chk->fetch_assoc())) {
+            $fn = trim((string)($u_row['full_name'] ?? ''));
+            if ($fn !== '' && strpos($fn, '@') === false) {
+                $login_full_name = $fn;
+            }
+        }
+    }
+    if ($login_full_name !== '') {
+        $_SESSION['full_name'] = $login_full_name;
+    }
     if ($role === 'Coach') {
         $_SESSION['coach_email'] = $login_lookup;
         $_SESSION['coach_login_type'] = 'coach';
@@ -329,9 +461,9 @@ if ($user && password_verify($password, $user['password_hash'])) {
     } else if ($role === 'Accountant') {
         $redirect_url = 'accountant_dashboard.php';
     }
-    login_success($redirect_url, $is_ajax);
+    login_success($redirect_url, $is_ajax, $login_id);
 }
 
 $conn->close();
-login_fail('Invalid username or password for ' . $role . '.', $is_ajax);
+login_fail('Invalid username or password for ' . $role . '.', $is_ajax, $login_id);
 ?>

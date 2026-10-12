@@ -31,6 +31,9 @@ function dept_session_kind_matches_name(string $kind, string $departmentName): b
     if ($kind === 'biomech') {
         return strpos($name, 'biomech') !== false;
     }
+    if ($kind === 'nutrition') {
+        return strpos($name, 'nutrition') !== false || strpos($name, 'nutri') !== false;
+    }
     return false;
 }
 
@@ -208,7 +211,7 @@ function dept_session_staff_is_mapped_to_department(mysqli $conn, int $staffId, 
 
 function dept_session_department_kind(string $departmentName): string
 {
-    foreach (['physio', 'snc', 'biomech', 'psych'] as $kind) {
+    foreach (['physio', 'snc', 'biomech', 'psych', 'nutrition'] as $kind) {
         if (dept_session_kind_matches_name($kind, $departmentName)) {
             return $kind;
         }
@@ -287,7 +290,7 @@ function dept_session_staff_report_department_for_session(mysqli $conn, int $sta
         }
     }
 
-    foreach (['physio', 'snc', 'biomech', 'psych'] as $kind) {
+    foreach (['physio', 'snc', 'biomech', 'psych', 'nutrition'] as $kind) {
         if (!empty($allowed) && !isset($allowed[$kind])) {
             continue;
         }
@@ -486,6 +489,9 @@ function dept_session_default_duration_minutes(string $departmentName): int
         return 60;
     }
     if (dept_session_kind_matches_name('psych', $departmentName)) {
+        return 45;
+    }
+    if (dept_session_kind_matches_name('nutrition', $departmentName)) {
         return 45;
     }
     return 30;
@@ -939,7 +945,7 @@ function dept_session_resolve_report_context_from_history(
 
     // 4) Kind-by-kind history fallback.
     $kinds = empty($allowed)
-        ? ['physio', 'snc', 'biomech', 'psych']
+        ? ['physio', 'snc', 'biomech', 'psych', 'nutrition']
         : array_keys($allowed);
     foreach ($kinds as $kind) {
         [$ok, $deptId, $deptName] = dept_session_authorize_history_kind($conn, $registrationId, $staffId, $kind, 0);
@@ -1144,10 +1150,38 @@ function dept_session_backfill_existing_departments(mysqli $conn): void
     }
 
     // NEW: Backfill registrations.allotted_department_id for existing records
-    // If a patient is allotted to a specialist but lacks a department ID, try to derive it from the specialist's department.
+    // If a patient is allotted to a specialist but lacks a department ID, try to derive it from history.
     $regTable = $conn->query("SHOW COLUMNS FROM registrations LIKE 'allotted_department_id'");
     if ($regTable && $regTable->num_rows > 0) {
-        // First: Derive from specialist's department name
+        // First: derive from the most recent session_allocations row for THIS registration+staff pair.
+        // Joining on staff_id (not just registration_id) and picking the latest row (MAX id) avoids
+        // picking an arbitrary/wrong department when the same patient has session_allocations rows
+        // for more than one department (e.g. a specialist mapped to both Physiotherapy and Biomechanics).
+        if ($saTable && $saTable->num_rows > 0) {
+            @$conn->query("
+                UPDATE registrations r
+                INNER JOIN (
+                    SELECT sa1.registration_id, sa1.staff_id, sa1.department_id
+                    FROM session_allocations sa1
+                    INNER JOIN (
+                        SELECT registration_id, staff_id, MAX(id) AS max_id
+                        FROM session_allocations
+                        WHERE department_id > 0
+                        GROUP BY registration_id, staff_id
+                    ) latest
+                        ON latest.registration_id = sa1.registration_id
+                       AND latest.staff_id = sa1.staff_id
+                       AND latest.max_id = sa1.id
+                ) sa ON sa.registration_id = r.id AND sa.staff_id = r.allotted_staff_id
+                SET r.allotted_department_id = sa.department_id
+                WHERE (r.allotted_department_id IS NULL OR r.allotted_department_id = 0)
+            ");
+        }
+
+        // Second: if still missing, fall back to the specialist's department name — but only when
+        // that specialist is mapped to exactly one department. A specialist mapped to multiple
+        // departments (e.g. Biomechanics + Physiotherapy) has no single correct legacy value, so
+        // guessing one would silently misfile the appointment under the wrong department.
         @$conn->query("
             UPDATE registrations r
             INNER JOIN staff s ON r.allotted_staff_id = s.staff_id
@@ -1155,22 +1189,8 @@ function dept_session_backfill_existing_departments(mysqli $conn): void
             SET r.allotted_department_id = d.id
             WHERE (r.allotted_department_id IS NULL OR r.allotted_department_id = 0)
               AND r.allotted_staff_id > 0
+              AND (SELECT COUNT(*) FROM user_department_mapping udm2 WHERE udm2.user_id = s.user_id) <= 1
         ");
-        
-        // Second: If still missing, derive from existing session_allocations
-        if ($saTable && $saTable->num_rows > 0) {
-            @$conn->query("
-                UPDATE registrations r
-                INNER JOIN (
-                    SELECT registration_id, department_id
-                    FROM session_allocations
-                    WHERE department_id > 0
-                    GROUP BY registration_id
-                ) sa ON sa.registration_id = r.id
-                SET r.allotted_department_id = sa.department_id
-                WHERE (r.allotted_department_id IS NULL OR r.allotted_department_id = 0)
-            ");
-        }
     }
 
     $reportTables = [
@@ -1264,7 +1284,7 @@ function dept_session_backfill_existing_departments(mysqli $conn): void
 
 function dept_session_department_by_kind(mysqli $conn, string $kind): array
 {
-    $departments = $conn->query("SELECT id, name FROM departments ORDER BY id ASC");
+    $departments = $conn->query("SELECT id, name FROM departments WHERE (is_bookable = 1 OR is_bookable IS NULL) ORDER BY id ASC");
     while ($departments && ($row = $departments->fetch_assoc())) {
         $name = trim((string)($row['name'] ?? ''));
         if (dept_session_kind_matches_name($kind, $name)) {
@@ -1371,11 +1391,13 @@ function dept_session_report_url_for_department(?mysqli $conn, int $registration
         return 'snc_session_report.php?' . http_build_query($params);
     }
     if (strpos($deptKind, 'biomech') !== false) {
-        unset($params['source']);
         return 'biomech_testing.php?' . http_build_query($params);
     }
     if (strpos($deptKind, 'psych') !== false) {
         return 'psychology_session_report.php?' . http_build_query($params);
+    }
+    if (strpos($deptKind, 'nutrition') !== false || strpos($deptKind, 'nutri') !== false) {
+        return 'nutrition_session_report.php?' . http_build_query($params);
     }
 
     return 'view_profile.php?id=' . $registrationId;
@@ -1570,4 +1592,208 @@ function dept_session_resolve_department(mysqli $conn, int $registrationId = 0, 
     }
 
     return [0, '', 'unknown'];
+}
+
+/**
+ * Picks a short, human-readable summary line out of a JSON report payload (Psychology/Nutrition-style
+ * reports), trying the most clinically informative fields first. Used only for the cross-department
+ * history preview below — never for anything that drives access control.
+ */
+function dept_session_pick_summary_field(array $payload): string
+{
+    foreach (['key_findings', 'plan_summary', 'summary', 'presenting_concern', 'assessment', 'notes'] as $key) {
+        if (!empty($payload[$key]) && is_string($payload[$key])) {
+            $val = trim($payload[$key]);
+            if ($val !== '') {
+                return mb_strimwidth($val, 0, 120, '…');
+            }
+        }
+    }
+    return 'View report for details';
+}
+
+/**
+ * Cross-department report history for a patient: every session report across every clinical
+ * department (S&C, Physiotherapy, Psychology, Nutrition, Biomechanics), grouped by department, so a
+ * specialist in ONE department can see at a glance what treatment this patient has had in OTHERS —
+ * not just their own department's history. This is read-only summary metadata (specialist name, date,
+ * a short blurb) meant for awareness, not a substitute for that department's own detailed report.
+ *
+ * @return array<string, array{label:string, icon:string, reports:list<array<string,mixed>>}>
+ *   Keyed by kind ('snc','physio','psych','nutrition','biomech'); only kinds with >=1 report included.
+ */
+function dept_session_cross_department_report_history(mysqli $conn, int $registrationId): array
+{
+    $out = [];
+    if ($registrationId <= 0) {
+        return $out;
+    }
+
+    $deptMeta = [
+        'snc' => ['label' => 'S&C', 'icon' => '🏋️'],
+        'physio' => ['label' => 'Physiotherapy', 'icon' => '🩹'],
+        'psych' => ['label' => 'Psychology', 'icon' => '🧠'],
+        'nutrition' => ['label' => 'Nutrition', 'icon' => '🥗'],
+        'biomech' => ['label' => 'Biomechanics', 'icon' => '📐'],
+    ];
+
+    $resolveSpecName = function (int $staffId) use ($conn): string {
+        static $cache = [];
+        if ($staffId <= 0) {
+            return '';
+        }
+        if (isset($cache[$staffId])) {
+            return $cache[$staffId];
+        }
+        $name = '';
+        $st = $conn->prepare('SELECT full_name FROM staff WHERE staff_id = ? LIMIT 1');
+        if ($st) {
+            $st->bind_param('i', $staffId);
+            $st->execute();
+            $res = $st->get_result();
+            if ($res && ($row = $res->fetch_assoc())) {
+                $name = trim((string) ($row['full_name'] ?? ''));
+            }
+            $st->close();
+        }
+        $cache[$staffId] = $name;
+        return $name;
+    };
+
+    // --- S&C ---
+    $tbl = $conn->query("SHOW TABLES LIKE 'snc_session_reports'");
+    if ($tbl && $tbl->num_rows > 0) {
+        $st = $conn->prepare('SELECT id, specialist_id, report_date, training_type, created_at FROM snc_session_reports WHERE athlete_id = ? ORDER BY created_at DESC');
+        if ($st) {
+            $st->bind_param('i', $registrationId);
+            $st->execute();
+            $res = $st->get_result();
+            while ($res && ($row = $res->fetch_assoc())) {
+                $summary = trim((string) ($row['training_type'] ?? ''));
+                $out['snc']['reports'][] = [
+                    'id' => (int) $row['id'],
+                    'date' => !empty($row['report_date']) ? (string) $row['report_date'] : (string) $row['created_at'],
+                    'specialist_name' => $resolveSpecName((int) $row['specialist_id']),
+                    'summary' => $summary !== '' ? $summary : 'S&C Session',
+                ];
+            }
+            $st->close();
+        }
+    }
+
+    // --- Psychology ---
+    $tbl = $conn->query("SHOW TABLES LIKE 'psychology_session_reports'");
+    if ($tbl && $tbl->num_rows > 0) {
+        $st = $conn->prepare('SELECT id, specialist_id, report_payload, created_at FROM psychology_session_reports WHERE athlete_id = ? ORDER BY created_at DESC');
+        if ($st) {
+            $st->bind_param('i', $registrationId);
+            $st->execute();
+            $res = $st->get_result();
+            while ($res && ($row = $res->fetch_assoc())) {
+                $payload = [];
+                if (!empty($row['report_payload']) && is_string($row['report_payload'])) {
+                    $decoded = json_decode($row['report_payload'], true);
+                    if (is_array($decoded)) {
+                        $payload = $decoded;
+                    }
+                }
+                $out['psych']['reports'][] = [
+                    'id' => (int) $row['id'],
+                    'date' => (string) $row['created_at'],
+                    'specialist_name' => $resolveSpecName((int) $row['specialist_id']),
+                    'summary' => dept_session_pick_summary_field($payload),
+                ];
+            }
+            $st->close();
+        }
+    }
+
+    // --- Nutrition ---
+    $tbl = $conn->query("SHOW TABLES LIKE 'nutrition_session_reports'");
+    if ($tbl && $tbl->num_rows > 0) {
+        $st = $conn->prepare('SELECT id, specialist_id, report_payload, created_at FROM nutrition_session_reports WHERE athlete_id = ? ORDER BY created_at DESC');
+        if ($st) {
+            $st->bind_param('i', $registrationId);
+            $st->execute();
+            $res = $st->get_result();
+            while ($res && ($row = $res->fetch_assoc())) {
+                $payload = [];
+                if (!empty($row['report_payload']) && is_string($row['report_payload'])) {
+                    $decoded = json_decode($row['report_payload'], true);
+                    if (is_array($decoded)) {
+                        $payload = $decoded;
+                    }
+                }
+                $out['nutrition']['reports'][] = [
+                    'id' => (int) $row['id'],
+                    'date' => (string) $row['created_at'],
+                    'specialist_name' => $resolveSpecName((int) $row['specialist_id']),
+                    'summary' => dept_session_pick_summary_field($payload),
+                ];
+            }
+            $st->close();
+        }
+    }
+
+    // --- Physiotherapy (physio_session_reports is keyed by case_id, not athlete_id directly) ---
+    $tbl = $conn->query("SHOW TABLES LIKE 'physio_session_reports'");
+    $tblCases = $conn->query("SHOW TABLES LIKE 'physio_cases'");
+    if ($tbl && $tbl->num_rows > 0 && $tblCases && $tblCases->num_rows > 0) {
+        $st = $conn->prepare('
+            SELECT r.id, c.specialist_id, r.chief_complaints, r.final_diagnosis, r.treatment_given, r.created_at
+            FROM physio_session_reports r
+            INNER JOIN physio_cases c ON c.id = r.case_id
+            WHERE c.athlete_id = ?
+            ORDER BY r.created_at DESC
+        ');
+        if ($st) {
+            $st->bind_param('i', $registrationId);
+            $st->execute();
+            $res = $st->get_result();
+            while ($res && ($row = $res->fetch_assoc())) {
+                $summary = trim((string) ($row['final_diagnosis'] ?? ''));
+                if ($summary === '') {
+                    $summary = trim((string) ($row['treatment_given'] ?? ''));
+                }
+                if ($summary === '') {
+                    $summary = trim((string) ($row['chief_complaints'] ?? ''));
+                }
+                $out['physio']['reports'][] = [
+                    'id' => (int) $row['id'],
+                    'date' => (string) $row['created_at'],
+                    'specialist_name' => $resolveSpecName((int) $row['specialist_id']),
+                    'summary' => $summary !== '' ? mb_strimwidth($summary, 0, 120, '…') : 'Physiotherapy Session',
+                ];
+            }
+            $st->close();
+        }
+    }
+
+    // --- Biomechanics (case-based; each case is one report/tracking cycle) ---
+    $tbl = $conn->query("SHOW TABLES LIKE 'biomech_cases'");
+    if ($tbl && $tbl->num_rows > 0) {
+        $st = $conn->prepare('SELECT id, specialist_id, status, created_at FROM biomech_cases WHERE athlete_id = ? ORDER BY created_at DESC');
+        if ($st) {
+            $st->bind_param('i', $registrationId);
+            $st->execute();
+            $res = $st->get_result();
+            while ($res && ($row = $res->fetch_assoc())) {
+                $out['biomech']['reports'][] = [
+                    'id' => (int) $row['id'],
+                    'date' => (string) $row['created_at'],
+                    'specialist_name' => $resolveSpecName((int) $row['specialist_id']),
+                    'summary' => 'Status: ' . (string) ($row['status'] ?? 'Testing'),
+                ];
+            }
+            $st->close();
+        }
+    }
+
+    foreach ($out as $kind => &$bucket) {
+        $bucket['label'] = $deptMeta[$kind]['label'] ?? ucfirst($kind);
+        $bucket['icon'] = $deptMeta[$kind]['icon'] ?? '📄';
+    }
+    unset($bucket);
+
+    return $out;
 }

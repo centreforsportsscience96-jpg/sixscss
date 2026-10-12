@@ -89,6 +89,8 @@ $cr = $conn->query("SHOW COLUMNS FROM users LIKE 'full_name'");
 if (!$cr || $cr->num_rows === 0) $conn->query("ALTER TABLE users ADD COLUMN full_name VARCHAR(120) NULL DEFAULT NULL");
 $cr2 = $conn->query("SHOW COLUMNS FROM users LIKE 'suspended'");
 if (!$cr2 || $cr2->num_rows === 0) $conn->query("ALTER TABLE users ADD COLUMN suspended TINYINT(1) NOT NULL DEFAULT 0");
+$cr2b = $conn->query("SHOW COLUMNS FROM users LIKE 'suspended_at'");
+if (!$cr2b || $cr2b->num_rows === 0) $conn->query("ALTER TABLE users ADD COLUMN suspended_at DATETIME NULL DEFAULT NULL");
 
 $success_msg = '';
 $error_msg = '';
@@ -163,9 +165,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $uid = (int)$_POST['suspend_user_id'];
         $suspend = (int)($_POST['suspend_value'] ?? 1);
         if ($uid > 0) {
-            $stmt = $conn->prepare("UPDATE users SET suspended = ? WHERE id = ?");
+            // Stamp the moment of suspension so attendance reports can cut a user's
+            // records off from that date onward; clear it when the user is reactivated.
+            if ($suspend) {
+                $stmt = $conn->prepare("UPDATE users SET suspended = 1, suspended_at = COALESCE(suspended_at, NOW()) WHERE id = ?");
+            } else {
+                $stmt = $conn->prepare("UPDATE users SET suspended = 0, suspended_at = NULL WHERE id = ?");
+            }
             if ($stmt) {
-                $stmt->bind_param("ii", $suspend, $uid);
+                $stmt->bind_param("i", $uid);
                 $stmt->execute();
                 $stmt->close();
                 $success_msg = $suspend ? "User suspended." : "User activated.";
@@ -229,8 +237,9 @@ if ($pr && $pr->num_rows > 0) {
 }
 
 $users_list = [];
-$ur = $conn->query("SELECT u.id, u.username, u.full_name, COALESCE((SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1), u.role) AS role, u.created_at, COALESCE(u.suspended,0) AS suspended FROM users u WHERE u.role != 'Interns' ORDER BY role, u.username");
+$ur = $conn->query("SELECT u.id, u.username, u.full_name, COALESCE(NULLIF(TRIM(u.role), ''), (SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1)) AS role, u.created_at, COALESCE(u.suspended,0) AS suspended FROM users u WHERE u.role != 'Interns' ORDER BY role, u.username");
 if ($ur && $ur->num_rows > 0) {
+
     while ($row = $ur->fetch_assoc()) $users_list[] = $row;
 }
 
@@ -690,7 +699,13 @@ $it_on_dashboard = true;
                 <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
                     <div class="p-4 border-b border-white/50 flex flex-wrap items-center justify-between gap-4">
                         <h2 class="text-lg font-bold text-[#0a192f]">Packages & Pricing</h2>
-                        <button type="button" onclick="openPackageModal(0)" class="px-4 py-2 bg-[#005af5] hover:bg-blue-700 text-white rounded-lg font-medium transition">+ Add package</button>
+                        <div class="flex items-center gap-2">
+                            <a href="export_packages.php" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-medium transition inline-flex items-center gap-2">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                                Export to Excel
+                            </a>
+                            <button type="button" onclick="openPackageModal(0)" class="px-4 py-2 bg-[#005af5] hover:bg-blue-700 text-white rounded-lg font-medium transition">+ Add package</button>
+                        </div>
                     </div>
                     <div class="overflow-x-auto">
                         <table class="w-full text-left text-sm">

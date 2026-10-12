@@ -6,6 +6,16 @@
  */
 declare(strict_types=1);
 
+/**
+ * These three are set by whichever page includes this file (snc_session_report.php,
+ * snc_report_view.php) before including it — never defined in this file itself. The @var
+ * annotations below are for the IDE/static analyzer only; the ?? / empty() guards on each
+ * usage already make the runtime safe if an includer forgets to set one.
+ * @var array|null $snc_athlete_prefill
+ * @var string|null $snc_specialist_name
+ * @var bool|null $snc_assessment_readonly
+ */
+
 $snc_ro = !empty($snc_assessment_readonly);
 $snc_dis = $snc_ro ? ' disabled' : '';
 $ath = is_array($snc_athlete_prefill ?? null) ? $snc_athlete_prefill : [];
@@ -45,26 +55,159 @@ $level_esc = $snc_esc(trim((string)($ath['level'] ?? '')));
 $training_age_esc = $snc_esc(trim((string)($ath['training_age_years'] ?? '')));
 
 $ro_btn = $snc_ro ? ' hidden' : '';
+
+// These Basic Information fields mirror data captured on the Registration form (name, DOB, gender,
+// phone, email, sport, training age, competition level, dominant side) — a specialist filling in a
+// session report should never be able to edit an athlete's registration details from here, so they
+// stay reference-only regardless of report edit mode. Only session-specific fields (Report Date,
+// Injury History) are actually editable.
+// "disabled" (not "readonly") so this is airtight across every input type — some browsers still
+// let a "readonly" date input's picker UI change the value, disabled blocks all interaction.
+$snc_reg_ro_class = 'bg-slate-50 text-slate-500 cursor-not-allowed';
+$snc_reg_ro_input = ' disabled title="From the registration form — not editable here"';
 ?>
+<style>
+@media (max-width: 767px) {
+    /* Exercise Log Table Mobile Card Transformation */
+    #section-log .overflow-x-auto {
+        border: none !important;
+        overflow: visible !important;
+    }
+    #section-log table.responsive-table,
+    #section-log table.responsive-table tbody {
+        display: block !important;
+        width: 100% !important;
+    }
+    #section-log table.responsive-table thead {
+        display: none !important;
+    }
+    #section-log table.responsive-table tbody tr {
+        display: grid !important;
+        grid-template-columns: 1fr 1fr !important;
+        gap: 0.5rem 0.75rem !important;
+        padding: 0.875rem !important;
+        margin-bottom: 0.875rem !important;
+        background: #f8fafc !important;
+        border: 1px solid #e2e8f0 !important;
+        border-radius: 0.75rem !important;
+        position: relative !important;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03) !important;
+    }
+    #section-log table.responsive-table tbody tr td {
+        display: block !important;
+        padding: 0 !important;
+        border: none !important;
+    }
+    /* Exercise Name (Full width top) */
+    #section-log table.responsive-table tbody tr td:nth-child(1) {
+        grid-column: span 2 !important;
+        padding-right: 2rem !important;
+    }
+    #section-log table.responsive-table tbody tr td:nth-child(1)::before {
+        content: "EXERCISE NAME";
+        display: block;
+        font-size: 10px;
+        font-weight: 700;
+        color: #64748b;
+        margin-bottom: 2px;
+        letter-spacing: 0.03em;
+    }
+    /* Sets */
+    #section-log table.responsive-table tbody tr td:nth-child(2)::before {
+        content: "SETS";
+        display: block;
+        font-size: 10px;
+        font-weight: 700;
+        color: #64748b;
+        margin-bottom: 2px;
+        letter-spacing: 0.03em;
+    }
+    /* Reps */
+    #section-log table.responsive-table tbody tr td:nth-child(3)::before {
+        content: "REPS";
+        display: block;
+        font-size: 10px;
+        font-weight: 700;
+        color: #64748b;
+        margin-bottom: 2px;
+        letter-spacing: 0.03em;
+    }
+    /* Load */
+    #section-log table.responsive-table tbody tr td:nth-child(4)::before {
+        content: "LOAD";
+        display: block;
+        font-size: 10px;
+        font-weight: 700;
+        color: #64748b;
+        margin-bottom: 2px;
+        letter-spacing: 0.03em;
+    }
+    /* Rest */
+    #section-log table.responsive-table tbody tr td:nth-child(5)::before {
+        content: "REST";
+        display: block;
+        font-size: 10px;
+        font-weight: 700;
+        color: #64748b;
+        margin-bottom: 2px;
+        letter-spacing: 0.03em;
+    }
+    /* Time */
+    #section-log table.responsive-table tbody tr td:nth-child(6)::before {
+        content: "TIME";
+        display: block;
+        font-size: 10px;
+        font-weight: 700;
+        color: #64748b;
+        margin-bottom: 2px;
+        letter-spacing: 0.03em;
+    }
+    /* Distance */
+    #section-log table.responsive-table tbody tr td:nth-child(7)::before {
+        content: "DISTANCE";
+        display: block;
+        font-size: 10px;
+        font-weight: 700;
+        color: #64748b;
+        margin-bottom: 2px;
+        letter-spacing: 0.03em;
+    }
+    /* Action / Trash */
+    #section-log table.responsive-table tbody tr td:nth-child(8) {
+        position: absolute !important;
+        top: 0.75rem !important;
+        right: 0.75rem !important;
+        grid-column: span 1 !important;
+    }
+
+    /* Screening & Assessment Tables: Enable smooth scroll and minimum width */
+    #section-screening .overflow-x-auto table {
+        min-width: 480px !important;
+    }
+    #section-screening input {
+        min-width: 60px !important;
+    }
+}
+</style>
 <div id="snc-assessment-root" class="space-y-6">
     <div id="section-basic" class="card-base">
         <h2 class="card-title">Basic Information</h2>
         <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div>
                 <label class="block text-xs font-medium text-slate-500 mb-1">Athlete Name</label>
-                <input type="text" name="basic_athlete_name" class="input-base mt-0" placeholder="Enter name" value="<?php echo $an; ?>"<?php echo $snc_dis; ?>>
+                <input type="text" name="basic_athlete_name" class="input-base mt-0 <?php echo $snc_reg_ro_class; ?>" placeholder="Enter name" value="<?php echo $an; ?>"<?php echo $snc_reg_ro_input; ?>>
             </div>
             <div>
                 <label class="block text-xs font-medium text-slate-500 mb-1">Athlete ID</label>
-                <input type="text" name="basic_athlete_id" class="input-base mt-0" placeholder="Registration ID" value="<?php echo $aid; ?>"<?php echo $snc_dis; ?>>
+                <input type="text" name="basic_athlete_id" class="input-base mt-0 <?php echo $snc_reg_ro_class; ?>" placeholder="Registration ID" value="<?php echo $aid; ?>"<?php echo $snc_reg_ro_input; ?>>
             </div>
             <div>
                 <label class="block text-xs font-medium text-slate-500 mb-1">Date of Birth</label>
-                <input type="date" name="basic_dob" class="input-base mt-0" value="<?php echo $dob_val_esc; ?>"<?php echo $snc_dis; ?>>
+                <input type="date" name="basic_dob" class="input-base mt-0 <?php echo $snc_reg_ro_class; ?>" value="<?php echo $dob_val_esc; ?>"<?php echo $snc_reg_ro_input; ?>>
             </div>
             <div>
                 <label class="block text-xs font-medium text-slate-500 mb-1">Gender</label>
-                <select name="basic_gender" class="select-base mt-0"<?php echo $snc_dis; ?>>
+                <select name="basic_gender" class="select-base mt-0 <?php echo $snc_reg_ro_class; ?>"<?php echo $snc_reg_ro_input; ?>>
                     <option value="">-- Select --</option>
                     <option value="Male"<?php echo $g_sel('Male'); ?>>Male</option>
                     <option value="Female"<?php echo $g_sel('Female'); ?>>Female</option>
@@ -74,27 +217,27 @@ $ro_btn = $snc_ro ? ' hidden' : '';
             </div>
             <div>
                 <label class="block text-xs font-medium text-slate-500 mb-1">Phone</label>
-                <input type="tel" name="basic_phone" class="input-base mt-0" placeholder="Phone" value="<?php echo $ph; ?>"<?php echo $snc_dis; ?>>
+                <input type="tel" name="basic_phone" class="input-base mt-0 <?php echo $snc_reg_ro_class; ?>" placeholder="Phone" value="<?php echo $ph; ?>"<?php echo $snc_reg_ro_input; ?>>
             </div>
             <div>
                 <label class="block text-xs font-medium text-slate-500 mb-1">Email</label>
-                <input type="email" name="basic_email" class="input-base mt-0" placeholder="Email" value="<?php echo $em; ?>"<?php echo $snc_dis; ?>>
+                <input type="email" name="basic_email" class="input-base mt-0 <?php echo $snc_reg_ro_class; ?>" placeholder="Email" value="<?php echo $em; ?>"<?php echo $snc_reg_ro_input; ?>>
             </div>
             <div>
                 <label class="block text-xs font-medium text-slate-500 mb-1">Sport</label>
-                <input type="text" name="basic_sport" class="input-base mt-0" placeholder="e.g. Football" value="<?php echo $sp; ?>"<?php echo $snc_dis; ?>>
+                <input type="text" name="basic_sport" class="input-base mt-0 <?php echo $snc_reg_ro_class; ?>" placeholder="e.g. Football" value="<?php echo $sp; ?>"<?php echo $snc_reg_ro_input; ?>>
             </div>
             <div>
                 <label class="block text-xs font-medium text-slate-500 mb-1">Training Age (years)</label>
-                <input type="number" name="basic_training_age" class="input-base mt-0" placeholder="0" min="0" value="<?php echo $training_age_esc; ?>"<?php echo $snc_dis; ?>>
+                <input type="number" name="basic_training_age" class="input-base mt-0 <?php echo $snc_reg_ro_class; ?>" placeholder="0" min="0" value="<?php echo $training_age_esc; ?>"<?php echo $snc_reg_ro_input; ?>>
             </div>
             <div>
                 <label class="block text-xs font-medium text-slate-500 mb-1">Competition Level</label>
-                <input type="text" name="basic_competition_level" class="input-base mt-0" placeholder="e.g. State Level" value="<?php echo $level_esc; ?>"<?php echo $snc_dis; ?>>
+                <input type="text" name="basic_competition_level" class="input-base mt-0 <?php echo $snc_reg_ro_class; ?>" placeholder="e.g. State Level" value="<?php echo $level_esc; ?>"<?php echo $snc_reg_ro_input; ?>>
             </div>
             <div>
                 <label class="block text-xs font-medium text-slate-500 mb-1">Dominant Side</label>
-                <select name="basic_dominant_side" class="select-base mt-0"<?php echo $snc_dis; ?>>
+                <select name="basic_dominant_side" class="select-base mt-0 <?php echo $snc_reg_ro_class; ?>"<?php echo $snc_reg_ro_input; ?>>
                     <option value="">-- Select --</option>
                     <option value="Right"<?php echo $d_sel('Right'); ?>>Right</option>
                     <option value="Left"<?php echo $d_sel('Left'); ?>>Left</option>
@@ -268,6 +411,8 @@ $ro_btn = $snc_ro ? ' hidden' : '';
                             <th class="px-4 py-3 font-semibold text-slate-700 w-20">Reps</th>
                             <th class="px-4 py-3 font-semibold text-slate-700 w-32">Load</th>
                             <th class="px-4 py-3 font-semibold text-slate-700 w-28">Rest</th>
+                            <th class="px-4 py-3 font-semibold text-slate-700 w-28">Time</th>
+                            <th class="px-4 py-3 font-semibold text-slate-700 w-28">Distance</th>
                             <th class="px-4 py-3 font-semibold text-slate-700 w-16 text-center">Action</th>
                         </tr>
                     </thead>
@@ -278,6 +423,8 @@ $ro_btn = $snc_ro ? ' hidden' : '';
                             <td class="px-4 py-2"><input type="text" name="exercise_reps[]" class="input-base mt-0 py-1.5 snc-reps-input" placeholder="0" inputmode="numeric" pattern="[0-9]*" maxlength="2" data-max-reps="30"<?php echo $snc_dis; ?>></td>
                             <td class="px-4 py-2"><input type="text" name="exercise_load[]" class="input-base mt-0 py-1.5" placeholder="0"<?php echo $snc_dis; ?>></td>
                             <td class="px-4 py-2"><input type="number" name="exercise_rest[]" class="input-base mt-0 py-1.5" placeholder="0"<?php echo $snc_dis; ?>></td>
+                            <td class="px-4 py-2"><input type="text" name="exercise_time[]" class="input-base mt-0 py-1.5" placeholder="Time"<?php echo $snc_dis; ?>></td>
+                            <td class="px-4 py-2"><input type="text" name="exercise_distance[]" class="input-base mt-0 py-1.5" placeholder="Distance"<?php echo $snc_dis; ?>></td>
                             <td class="px-4 py-2 text-center">
                                 <button type="button" class="snc-ex-del text-red-500 hover:text-red-700 p-1<?php echo $ro_btn; ?>"<?php echo $snc_dis; ?>><i class="fas fa-trash"></i></button>
                             </td>
@@ -313,7 +460,7 @@ $ro_btn = $snc_ro ? ' hidden' : '';
                         </div>
                     </div>
                 </div>
-                <div class="rounded-xl border border-slate-200 bg-slate-50 p-6 flex items-center justify-center min-h-[250px]">
+                <div class="rounded-xl border border-slate-200 bg-slate-50 p-3 sm:p-6 flex items-center justify-center h-[220px] sm:h-[260px] min-h-[200px]">
                     <canvas id="wellnessChart"></canvas>
                 </div>
             </div>

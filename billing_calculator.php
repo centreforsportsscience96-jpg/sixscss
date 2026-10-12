@@ -630,50 +630,6 @@ function get_all_category_mappings(mysqli $conn)
     return $out;
 }
 
-function get_referral_session_count(mysqli $conn, string $source)
-{
-    $key = 'session_count_' . strtolower(trim($source));
-    $st = $conn->prepare("SELECT control_value FROM billing_controls WHERE control_key = ? LIMIT 1");
-    $st->bind_param("s", $key);
-    $st->execute();
-    $r = $st->get_result();
-    $row = $r ? $r->fetch_assoc() : null;
-    $st->close();
-    if ($row)
-        return max(0, (int) ($row['control_value'] ?? '0'));
-    return 0;
-}
-
-function set_referral_session_count(mysqli $conn, string $source, int $count)
-{
-    $key = 'session_count_' . strtolower(trim($source));
-    $v = (string) max(0, $count);
-    $st = $conn->prepare("INSERT INTO billing_controls (control_key, control_value) VALUES (?, ?)
-                          ON DUPLICATE KEY UPDATE control_value = VALUES(control_value)");
-    $st->bind_param("ss", $key, $v);
-    $st->execute();
-    $st->close();
-}
-
-function delete_referral_session_counter(mysqli $conn, string $source)
-{
-    $key = 'session_count_' . strtolower(trim($source));
-    $st = $conn->prepare("DELETE FROM billing_controls WHERE control_key = ?");
-    $st->bind_param("s", $key);
-    $st->execute();
-    $st->close();
-}
-
-function get_all_referral_session_counters(mysqli $conn)
-{
-    $r = $conn->query("SELECT control_key, control_value FROM billing_controls WHERE control_key LIKE 'session_count_%' ORDER BY control_key ASC");
-    $out = [];
-    while ($r && ($row = $r->fetch_assoc())) {
-        $source = substr($row['control_key'], strlen('session_count_'));
-        $out[$source] = max(0, (int) ($row['control_value'] ?? 0));
-    }
-    return $out;
-}
 
 function fetch_treatments_by_ids(mysqli $conn, array $ids, string $category = 'Regular')
 {
@@ -937,6 +893,7 @@ function billing_compute_payment(mysqli $conn, array $input)
     $extra_treatment = !empty($input['extra_treatment']);
     $vip_billing_mode = trim((string) ($input['vip_billing_mode'] ?? 'regular'));
     $vip_custom_amount = (float) ($input['vip_custom_amount'] ?? 0);
+    $dyes_billing_mode = trim((string) ($input['dyes_billing_mode'] ?? 'dyes_pays'));
 
     $enter_amount_manually = !empty($input['enter_amount_manually']);
     $manual_amount = (float) ($input['manual_amount'] ?? 0);
@@ -989,13 +946,21 @@ function billing_compute_payment(mysqli $conn, array $input)
         'include_gst' => $include_gst,
     ];
 
-    switch ($category) {
+    // When DYES + "Athlete Pays" is selected, this session is billed exactly like a normal Athlete
+    // charge (real treatment amount, not Rs. 0 / Rs. 500) and bypasses the DYES quota entirely — it
+    // falls through to the same default billing path as a Regular/Athlete transaction. $category
+    // itself is left untouched so $preview['billing_category'] still correctly records 'DYES'.
+    $switch_category = ($category === 'DYES' && $dyes_billing_mode === 'athlete_pays') ? 'Athlete' : $category;
+
+    switch ($switch_category) {
         case 'DYES':
-            $before = get_dyes_session_count($conn);
-            $next = $before + 1;
-            $preview['dyes_session_count_before'] = $before;
+            // The counter itself is owned by booking (book_appointment.php increments it when a
+            // DYES session is actually booked; cancel_appointment.php decrements it on cancellation).
+            // Billing only reads the current count to decide whether this session falls within the
+            // free 500-session quota — it no longer increments it, to avoid double-counting against
+            // "sessions booked" when one DYES package bill can cover many sessions.
+            $next = get_dyes_session_count($conn);
             $preview['dyes_session_count_after'] = $next;
-            set_dyes_session_count($conn, $next);
 
             if ($next <= 500) {
                 $invoice_payloads[] = [
@@ -1190,6 +1155,10 @@ function billing_compute_payment(mysqli $conn, array $input)
                 $lines[] = ['description' => 'Discount Applied', 'amount' => -$discount];
             }
 
+            $default_notes = $opted_for_installment ? ('Installment plan: ' . $number_of_installments . ' parts') : 'Standard invoice';
+            if ($category === 'DYES' && $dyes_billing_mode === 'athlete_pays') {
+                $default_notes = 'DYES client — "Athlete Pays" selected, billed at normal rate instead of the DYES quota.';
+            }
             $invoice_payloads[] = [
                 'athlete_id' => $athlete_id,
                 'billed_to' => $billed_to_label,
@@ -1197,7 +1166,7 @@ function billing_compute_payment(mysqli $conn, array $input)
                 'installment_plan' => $opted_for_installment ? 1 : 0,
                 'number_of_installments' => $opted_for_installment ? $number_of_installments : 1,
                 'status' => 'Generated',
-                'notes' => $opted_for_installment ? ('Installment plan: ' . $number_of_installments . ' parts') : 'Standard invoice',
+                'notes' => $default_notes,
                 'lines' => $lines,
             ];
             break;

@@ -196,7 +196,6 @@ $ANTHRO_ROWS = nutrition_report_anthro_rows();
 </head>
 <body class="bg-slate-50 text-slate-900 min-h-screen">
 <div class="max-w-3xl mx-auto px-4 py-8">
-
     <!-- Printable Official Report Header Banner -->
     <div class="print-header hidden print:block mb-6 pb-4 border-b-2 border-[#0a192f]">
         <div class="flex items-center justify-between">
@@ -272,7 +271,6 @@ $ANTHRO_ROWS = nutrition_report_anthro_rows();
             <?php endif; ?>
         </div>
     <?php endforeach; ?>
-
     <!-- Printable Signature Section -->
     <div class="print-signature-grid hidden print:grid grid-cols-2 gap-8 mt-6 pt-4 border-t border-slate-300">
         <div>

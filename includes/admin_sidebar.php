@@ -17,9 +17,15 @@ if (!isset($admin_has_internship_coordinator)) {
         $sidebar_db = null;
         $should_close = false;
         if (isset($conn) && $conn instanceof mysqli && !$conn->connect_error) {
-            // Avoid reusing a handle that was already closed by the parent script.
-            if (@$conn->thread_id) {
-                $sidebar_db = $conn;
+            // Avoid reusing a handle that was already closed by the parent script. On PHP 8.1+,
+            // mysqli throws an Error (not a warning) for property access on a closed connection,
+            // so "@" alone doesn't suppress it — a real try/catch is needed here.
+            try {
+                if ($conn->thread_id) {
+                    $sidebar_db = $conn;
+                }
+            } catch (\Throwable $e) {
+                $sidebar_db = null;
             }
         }
         if (!$sidebar_db) {
@@ -72,8 +78,28 @@ if (!isset($admin_has_internship_coordinator)) {
         <a href="internal_messages.php" class="block px-4 py-3 <?php echo $nav_active === 'messages' ? 'bg-blue-100 text-[#005af5] font-bold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?> rounded-lg transition text-sm">
             📨 Messages &amp; Notifications
         </a>
+        <?php
+        $show_admin_my_attendance = true;
+        if ($active_role === 'Director') {
+            $show_admin_my_attendance = false;
+        } elseif ($active_role === 'Super Admin') {
+            try {
+                $sb_conn_adm = new mysqli('localhost', 'ilitmysport_admin', 'CSSsixs@123', 'ilitmysport_sportdb');
+                if (!$sb_conn_adm->connect_error) {
+                    require_once __DIR__ . '/attendance_deadline_helpers.php';
+                    $show_admin_my_attendance = attendance_is_super_admin_enabled($sb_conn_adm);
+                    $sb_conn_adm->close();
+                }
+            } catch (Exception $e) {}
+        }
+        if ($show_admin_my_attendance):
+        ?>
         <a href="admin_attendance.php" class="block px-4 py-3 <?php echo $nav_active === 'my_attendance' ? 'bg-blue-100 text-[#005af5] font-bold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?> rounded-lg transition text-sm">
             📋 My Attendance
+        </a>
+        <?php endif; ?>
+        <a href="frontdesk_leave_requests.php" class="block px-4 py-3 <?php echo $nav_active === 'leave_requests' ? 'bg-blue-100 text-[#005af5] font-bold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?> rounded-lg transition text-sm">
+            🗓️ Leave Requests
         </a>
         <a href="my_profile.php" class="block px-4 py-3 <?php echo $nav_active === 'profile' ? 'bg-blue-100 text-[#005af5] font-bold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?> rounded-lg transition text-sm">
             👤 My Profile
@@ -193,3 +219,5 @@ if (!isset($admin_has_internship_coordinator)) {
 </script>
 
 <?php include __DIR__ . '/floating_faq_roles.php'; ?>
+
+<?php include __DIR__ . '/sidebar_collapse.inc.php'; ?>

@@ -29,7 +29,7 @@ $t = $conn->query("SHOW TABLES LIKE 'frontdesk_inventory_assignments'");
 if ($t && $t->num_rows > 0) {
     $st = $conn->prepare("
         SELECT a.id AS assignment_id, a.quantity, a.assigned_at, a.notes,
-               i.name AS item_name, i.unit, i.sku
+               i.name AS item_name, i.category, i.type
         FROM frontdesk_inventory_assignments a
         INNER JOIN frontdesk_inventory_items i ON i.id = a.item_id
         WHERE a.specialist_user_id = ? AND a.returned_at IS NULL
@@ -47,8 +47,6 @@ if ($t && $t->num_rows > 0) {
         $st->close();
     }
 }
-
-$conn->close();
 
 $nav_active = 'inventory';
 ?>
@@ -70,13 +68,25 @@ $nav_active = 'inventory';
     <?php require __DIR__ . '/includes/specialist_sidebar.php'; ?>
 
     <main class="flex-1 flex flex-col overflow-hidden min-w-0">
-        <header class="bg-transparent z-10 relative p-6 flex items-center gap-4 border-b border-white/40">
-            <button id="mobile-menu-btn" type="button" class="md:hidden text-slate-500 hover:text-[#005af5] shrink-0" aria-label="Open menu">
-                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
-            </button>
-            <div>
-                <h1 class="text-2xl font-bold text-[#0a192f]">Inventory assigned to you</h1>
-                <p class="text-slate-500 text-sm mt-1">Items issued from front desk. Return unused stock to the front desk when finished so it can be checked back in.</p>
+        <header class="h-[100px] min-h-[100px] bg-white/90 backdrop-blur-2xl shadow-sm border-b border-white/50 z-10 relative px-6 flex justify-between items-center shrink-0">
+            <div class="flex items-center gap-4">
+                <button id="mobile-menu-btn" type="button" class="md:hidden text-slate-500 hover:text-[#005af5] shrink-0" aria-label="Open menu">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
+                </button>
+                <div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <h1 class="text-2xl font-black text-slate-800 tracking-tight leading-tight">Inventory assigned to you</h1>
+                        <?php if (!empty($specialist_display_dept_name)): ?>
+                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-blue-50 text-blue-600 border border-blue-100">
+                                🏢 <?php echo htmlspecialchars($specialist_display_dept_name); ?>
+                            </span>
+                        <?php endif; ?>
+                    </div>
+                    <p class="text-xs md:text-sm text-slate-500 font-medium mt-1">Items issued from front desk. Return unused non-consumable stock to the front desk when finished so it can be checked back in.</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-4 ml-auto shrink-0">
+                <?php require __DIR__ . '/includes/specialist_header_profile.php'; ?>
             </div>
         </header>
 
@@ -101,11 +111,14 @@ $nav_active = 'inventory';
                                 <tr class="hover:bg-slate-50/80">
                                     <td class="p-4">
                                         <div class="font-bold text-[#0a192f]"><?php echo htmlspecialchars($r['item_name'] ?? ''); ?></div>
-                                        <?php if (!empty($r['sku'])): ?>
-                                            <div class="text-xs text-slate-400 font-mono mt-0.5"><?php echo htmlspecialchars($r['sku']); ?></div>
+                                        <?php 
+                                            $cat_type = array_filter([$r['category'] ?? '', $r['type'] ?? '']);
+                                            if (!empty($cat_type)): 
+                                        ?>
+                                            <div class="text-xs text-slate-400 mt-0.5"><?php echo htmlspecialchars(implode(' • ', $cat_type)); ?></div>
                                         <?php endif; ?>
                                     </td>
-                                    <td class="p-4 text-right font-black text-[#0a192f]"><?php echo (int)($r['quantity'] ?? 0); ?> <span class="text-slate-400 font-normal text-xs"><?php echo htmlspecialchars($r['unit'] ?? 'pcs'); ?></span></td>
+                                    <td class="p-4 text-right font-black text-[#0a192f]"><?php echo (int)($r['quantity'] ?? 0); ?> <span class="text-slate-400 font-normal text-xs">pcs</span></td>
                                     <td class="p-4 text-slate-600 whitespace-nowrap"><?php echo htmlspecialchars(date('M j, Y g:i A', strtotime($r['assigned_at']))); ?></td>
                                     <td class="p-4 text-slate-500 text-xs"><?php echo htmlspecialchars($r['notes'] ?? '—'); ?></td>
                                 </tr>
@@ -121,13 +134,16 @@ $nav_active = 'inventory';
                             <div class="flex justify-between items-start gap-3">
                                 <div class="min-w-0">
                                     <p class="font-bold text-slate-800 leading-tight"><?php echo htmlspecialchars($r['item_name'] ?? ''); ?></p>
-                                    <?php if (!empty($r['sku'])): ?>
-                                        <p class="text-[0.65rem] text-slate-400 font-mono mt-1"><?php echo htmlspecialchars($r['sku']); ?></p>
+                                    <?php 
+                                        $cat_type = array_filter([$r['category'] ?? '', $r['type'] ?? '']);
+                                        if (!empty($cat_type)): 
+                                    ?>
+                                        <p class="text-[0.65rem] text-slate-400 mt-1"><?php echo htmlspecialchars(implode(' • ', $cat_type)); ?></p>
                                     <?php endif; ?>
                                 </div>
                                 <div class="text-right shrink-0">
                                     <p class="font-black text-blue-600 text-lg leading-none"><?php echo (int)($r['quantity'] ?? 0); ?></p>
-                                    <p class="text-[0.6rem] text-slate-400 uppercase font-bold"><?php echo htmlspecialchars($r['unit'] ?? 'pcs'); ?></p>
+                                    <p class="text-[0.6rem] text-slate-400 uppercase font-bold">pcs</p>
                                 </div>
                             </div>
                             
@@ -138,7 +154,7 @@ $nav_active = 'inventory';
                                 </div>
                                 <div class="bg-slate-50 p-2 rounded-lg border border-slate-100">
                                     <p class="text-[0.55rem] font-black text-slate-400 uppercase tracking-widest mb-1">Note</p>
-                                    <p class="text-[0.65rem] text-slate-700 font-bold truncate"><?php echo $r['notes'] ? htmlspecialchars($r['notes']) : '—'; ?></p>
+                                    <p class="text-[0.65rem] text-slate-700 font-bold truncate"><?php echo !empty($r['notes']) ? htmlspecialchars($r['notes']) : '—'; ?></p>
                                 </div>
                             </div>
                         </div>

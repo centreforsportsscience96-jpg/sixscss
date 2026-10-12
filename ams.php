@@ -37,7 +37,7 @@ $page_title = "Athlete Management System (AMS)";
         .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #cbd5e1; }
     </style>
 </head>
-<body class="bg-[#f8fafc] text-[#0a192f] antialiased flex h-screen overflow-hidden">
+<body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
 
     <?php 
     // Determine which sidebar to include based on role
@@ -61,10 +61,10 @@ $page_title = "Athlete Management System (AMS)";
 
     <main class="flex-1 flex flex-col min-w-0 overflow-hidden">
         <!-- Header -->
-        <header class="h-20 bg-white/80 backdrop-blur-md border-b border-slate-200 flex items-center justify-between px-8 flex-shrink-0 z-10">
+        <header class="h-[100px] min-h-[100px] bg-white/90 backdrop-blur-2xl shadow-sm border-b border-white/50 z-10 relative px-6 flex justify-between items-center shrink-0">
             <div>
-                <h1 class="text-2xl font-black text-slate-800 tracking-tight"><?php echo $page_title; ?></h1>
-                <p class="text-xs font-bold text-slate-400 uppercase tracking-widest mt-0.5">Comprehensive Athlete Performance Tracking</p>
+                <h1 class="text-2xl font-black text-slate-800 tracking-tight leading-tight"><?php echo $page_title; ?></h1>
+                <p class="text-xs md:text-sm text-slate-500 font-medium mt-1">Comprehensive Athlete Performance Tracking</p>
             </div>
             
             <div class="flex items-center gap-4">

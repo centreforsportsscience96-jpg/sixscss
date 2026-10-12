@@ -284,7 +284,9 @@ if (!function_exists('snc_repair_normalize_exercises')) {
                 'sets' => snc_repair_pick_assoc($item, ['sets', 'set', 'set_count']),
                 'reps' => snc_repair_pick_assoc($item, ['reps', 'rep', 'repetitions']),
                 'load' => snc_repair_pick_assoc($item, ['load', 'load_kg', 'loadKg', 'weight', 'weight_kg']),
-                'rest' => snc_repair_pick_assoc($item, ['rest', 'rest_sec', 'restSec', 'rest_seconds'])
+                'rest' => snc_repair_pick_assoc($item, ['rest', 'rest_sec', 'restSec', 'rest_seconds']),
+                'time' => snc_repair_pick_assoc($item, ['time', 'time_seconds', 'time_sec']),
+                'distance' => snc_repair_pick_assoc($item, ['distance', 'distance_m', 'distance_meters'])
             ];
         }
 
@@ -364,17 +366,21 @@ if ($snc_tbl_for_repair && $snc_tbl_for_repair->num_rows > 0) {
 $snc_history = [];
 $snc_tbl = $conn->query("SHOW TABLES LIKE 'snc_session_reports'");
 if ($snc_tbl && $snc_tbl->num_rows > 0) {
-    $hr = $conn->prepare("
+    // Every specialist authorized to view this athlete's S&C session sees the athlete's FULL S&C
+    // report history across every specialist, not just their own — so whoever picks up this athlete
+    // next knows what training/treatment has already been done (treatment-continuity, not per-owner scoping).
+    $snc_history_sql = "
         SELECT id, report_date, training_type, session_rpe,
                COALESCE(duration_mins, ROUND(total_duration_hours * 60)) AS duration_mins,
                session_load, sleep_quality, stress_level AS fatigue_level, muscle_soreness,
                created_at, skill_training_data, sc_training_data, exercise_log, performance_metrics
         FROM snc_session_reports
-        WHERE athlete_id = ? AND specialist_id = ?
+        WHERE athlete_id = ?
         ORDER BY created_at DESC
-    ");
+    ";
+    $hr = $conn->prepare($snc_history_sql);
     if ($hr) {
-        $hr->bind_param('ii', $registration_id, $staff_id);
+        $hr->bind_param('i', $registration_id);
         $hr->execute();
         $hres = $hr->get_result();
         while ($hres && ($hrow = $hres->fetch_assoc())) {
@@ -405,9 +411,34 @@ if ($snc_tbl && $snc_tbl->num_rows > 0) {
     }
 }
 
+// Read-only awareness view: what has this athlete had done in OTHER departments too,
+// so any specialist (not just S&C, not just the HOD) can see the bigger treatment picture.
+$snc_other_dept_history = dept_session_cross_department_report_history($conn, $registration_id);
+unset($snc_other_dept_history['snc']); // S&C already has its own full-detail tab above
+
 $conn->close();
 
-$back_url = ($source === 'scheduler') ? 'specialist_scheduler.php' : 'specialist_dashboard.php#specialist';
+// Progress Analytics' default "From Date" is normally "1 month ago" — but if this athlete's most
+// recent session predates that entirely (e.g. they haven't trained in 6+ weeks), that default window
+// contains zero of their real history and the charts render blank on first load even though data
+// exists. Anchor the default window to their actual most recent session instead, so there's always
+// something to see without the specialist having to already know to widen the date filter.
+$analytics_default_from = date('Y-m-d', strtotime('-1 month'));
+if (!empty($snc_history)) {
+    $latest_snc_entry = $snc_history[0];
+    $latest_snc_date = !empty($latest_snc_entry['report_date']) ? (string) $latest_snc_entry['report_date'] : substr((string) ($latest_snc_entry['created_at'] ?? ''), 0, 10);
+    if ($latest_snc_date !== '' && $latest_snc_date < $analytics_default_from) {
+        $analytics_default_from = date('Y-m-d', strtotime($latest_snc_date . ' -1 month'));
+    }
+}
+
+if ($source === 'scheduler') {
+    $back_url = 'specialist_scheduler.php';
+} elseif (in_array($source, ['reports', 'specialist_reports', 'report'], true) || strpos($_SERVER['HTTP_REFERER'] ?? '', 'specialist_reports.php') !== false) {
+    $back_url = 'specialist_reports.php';
+} else {
+    $back_url = 'specialist_dashboard.php#specialist';
+}
 $snc_athlete_prefill = $athlete;
 $snc_specialist_name = $specialist_name;
 $snc_assessment_readonly = false;
@@ -424,6 +455,18 @@ $snc_assessment_readonly = false;
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <style>
+        .dept-history-tab {
+            background-color: #f1f5f9;
+            color: #64748b;
+            border: 1px solid transparent;
+        }
+
+        .dept-history-tab.active-dept-tab {
+            background-color: #e0f2fe;
+            color: #0369a1;
+            border-color: #bae6fd;
+        }
+
         .card-base {
             border-radius: 0.75rem;
             border: 1px solid #e2e8f0;
@@ -713,7 +756,7 @@ $snc_assessment_readonly = false;
 
 <body class="bg-slate-50 antialiased text-slate-900 min-h-screen">
     <div class="min-h-svh px-4 md:px-6 py-8">
-        <div class="mx-auto max-w-6xl space-y-6">
+        <div class="mx-auto max-w-none space-y-6">
             <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
                 <div class="w-full sm:w-auto">
                     <h1 class="text-xl md:text-2xl font-bold text-slate-900 tracking-tight">S&C Session Report</h1>
@@ -756,20 +799,36 @@ $snc_assessment_readonly = false;
                     ANALYTICS</button>
             </div>
 
-            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div class="flex flex-col lg:flex-row gap-6">
                 <section id="snc-history-sidebar"
-                    class="order-2 lg:order-1 lg:col-span-4 rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden transition-all duration-300">
+                    class="order-2 lg:order-1 w-full lg:w-80 lg:flex-shrink-0 rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden transition-all duration-300">
                     <div class="p-4 border-b border-slate-100 flex justify-between items-center">
                         <div>
                             <h2 class="text-base font-bold text-slate-900">Reports history</h2>
-                            <p class="text-xs text-slate-500 mt-1">View pastized reports below.</p>
+                            <p class="text-xs text-slate-500 mt-1">View past reports below.</p>
                         </div>
                         <span id="snc-session-count"
                             class="bg-sky-100 text-sky-800 text-[10px] font-bold px-2 py-1 rounded-full whitespace-nowrap">
                             <?php echo count($snc_history); ?> Sessions
                         </span>
                     </div>
+                    <?php if (!empty($snc_other_dept_history)): ?>
+                        <div class="px-3 pt-3 flex flex-wrap gap-1.5 border-b border-slate-100 pb-3">
+                            <button type="button" class="dept-history-tab active-dept-tab text-[10px] font-bold px-2.5 py-1 rounded-full transition-all"
+                                data-dept-tab="snc">🏋️ S&amp;C</button>
+                            <?php foreach ($snc_other_dept_history as $dept_key => $dept_bucket): ?>
+                                <button type="button" class="dept-history-tab text-[10px] font-bold px-2.5 py-1 rounded-full transition-all"
+                                    data-dept-tab="<?php echo htmlspecialchars($dept_key); ?>">
+                                    <?php echo htmlspecialchars((string) ($dept_bucket['icon'] ?? '📄')); ?>
+                                    <?php echo htmlspecialchars((string) ($dept_bucket['label'] ?? ucfirst($dept_key))); ?>
+                                    <span class="opacity-70">(<?php echo count($dept_bucket['reports'] ?? []); ?>)</span>
+                                </button>
+                            <?php endforeach; ?>
+                        </div>
+                        <p class="px-4 pt-2 text-[10px] text-slate-500">This athlete has also had sessions in other departments — shown here for treatment-continuity awareness only.</p>
+                    <?php endif; ?>
                     <div class="p-4 space-y-3 max-h-[50vh] lg:max-h-[72vh] overflow-y-auto custom-scrollbar">
+                        <div data-dept-panel="snc" class="dept-history-panel space-y-3">
                         <?php if (empty($snc_history)): ?>
                             <p class="text-xs text-slate-500">No previous reports.</p>
                         <?php else: ?>
@@ -810,10 +869,37 @@ $snc_assessment_readonly = false;
                                 </article>
                             <?php endforeach; ?>
                         <?php endif; ?>
+                        </div>
+                        <?php foreach ($snc_other_dept_history as $dept_key => $dept_bucket): ?>
+                            <div data-dept-panel="<?php echo htmlspecialchars($dept_key); ?>" class="dept-history-panel space-y-3 hidden">
+                                <?php if (empty($dept_bucket['reports'])): ?>
+                                    <p class="text-xs text-slate-500">No previous reports.</p>
+                                <?php else: ?>
+                                    <?php foreach ($dept_bucket['reports'] as $dr): ?>
+                                        <article class="rounded-xl border border-slate-100 bg-slate-50 p-3">
+                                            <div class="flex items-center justify-between gap-2">
+                                                <p class="text-[10px] font-bold text-slate-700 uppercase">
+                                                    <?php echo htmlspecialchars((string) ($dept_bucket['label'] ?? ucfirst($dept_key))); ?>
+                                                </p>
+                                                <p class="text-[10px] text-slate-500">
+                                                    <?php echo htmlspecialchars((string) ($dr['date'] ?? '')); ?>
+                                                </p>
+                                            </div>
+                                            <p class="text-[10px] text-slate-600 mt-1">
+                                                By <?php echo htmlspecialchars((string) ($dr['specialist_name'] ?: 'Specialist')); ?>
+                                            </p>
+                                            <p class="text-[10px] text-slate-600 mt-1">
+                                                <?php echo htmlspecialchars((string) ($dr['summary'] ?? '')); ?>
+                                            </p>
+                                        </article>
+                                    <?php endforeach; ?>
+                                <?php endif; ?>
+                            </div>
+                        <?php endforeach; ?>
                     </div>
                 </section>
 
-                <section id="snc-workspace-main" class="order-1 lg:order-2 lg:col-span-8 transition-all duration-300">
+                <section id="snc-workspace-main" class="order-1 lg:order-2 flex-1 min-w-0 transition-all duration-300">
                     <div id="data-entry-view" class="space-y-6">
                         <div class="flex items-center justify-between">
                             <h2 class="text-base font-bold text-slate-900">Current Session Details</h2>
@@ -832,12 +918,12 @@ $snc_assessment_readonly = false;
                             <input type="hidden" name="appointment_id" value="<?php echo (int) $appointment_id; ?>">
                             <input type="hidden" name="department_id" value="<?php echo (int) $session_department_id; ?>">
                             <?php include __DIR__ . '/includes/snc_assessment_form.inc.php'; ?>
-                            <div class="flex justify-end items-center gap-3 no-print pb-8">
-                                <button id="saveBtn" type="submit" class="btn-primary bg-sky-600 hover:bg-sky-700">
+                            <div class="flex flex-col sm:flex-row justify-end items-stretch sm:items-center gap-3 no-print pb-8 w-full">
+                                <button id="saveBtn" type="submit" class="btn-primary bg-sky-600 hover:bg-sky-700 w-full sm:w-auto justify-center py-3 sm:py-2 px-4 text-sm font-semibold rounded-xl min-h-[44px]">
                                     <i class="fas fa-save text-xs"></i> Save Session Report
                                 </button>
                                 <button id="btnCompleteGenerate" type="button"
-                                    class="btn-primary bg-emerald-600 hover:bg-emerald-700">
+                                    class="btn-primary bg-emerald-600 hover:bg-emerald-700 w-full sm:w-auto justify-center py-3 sm:py-2 px-4 text-sm font-semibold rounded-xl min-h-[44px]">
                                     <i class="fas fa-file-contract text-xs"></i> Complete Treatment and Generate Report
                                 </button>
                             </div>
@@ -847,13 +933,13 @@ $snc_assessment_readonly = false;
                     <div id="analytics-view" class="hidden space-y-6 animate-fade-in">
                         <!-- Date Range Selection Header -->
                         <div
-                            class="card-base bg-slate-50/50 border-sky-100 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 py-4">
+                            class="card-base bg-slate-50/50 border-sky-100 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 py-4 px-4 sm:px-6">
                             <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 flex-1">
                                 <div class="text-left">
                                     <label class="form-label text-[10px] uppercase tracking-wider text-slate-500">From
                                         Date</label>
                                     <input type="date" id="analytics-from-date" class="input-base"
-                                        value="<?php echo date('Y-m-d', strtotime('-1 month')); ?>">
+                                        value="<?php echo htmlspecialchars($analytics_default_from, ENT_QUOTES, 'UTF-8'); ?>">
                                 </div>
                                 <div class="text-left">
                                     <label class="form-label text-[10px] uppercase tracking-wider text-slate-500">To
@@ -862,7 +948,7 @@ $snc_assessment_readonly = false;
                                         value="<?php echo date('Y-m-d'); ?>">
                                 </div>
                                 <button id="btn-apply-filters"
-                                    class="btn-primary self-end py-[10px] h-[40px] flex justify-center">
+                                    class="btn-primary self-stretch sm:self-end py-[10px] h-[40px] flex justify-center w-full sm:w-auto">
                                     <i class="fas fa-filter"></i> Apply Filter
                                 </button>
                             </div>
@@ -871,45 +957,45 @@ $snc_assessment_readonly = false;
                         <!-- Pure JS Powered Analytics -->
                         <div class="grid grid-cols-1 gap-6">
                             <div
-                                class="bg-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-800 transition-all hover:scale-[1.005]">
+                                class="bg-slate-900 rounded-2xl sm:rounded-3xl p-3.5 sm:p-6 shadow-2xl border border-slate-800 transition-all hover:scale-[1.005]">
                                 <h2
-                                    class="text-xs font-black text-slate-400 uppercase tracking-widest mb-6 flex items-center gap-2">
+                                    class="text-xs font-black text-slate-400 uppercase tracking-widest mb-4 sm:mb-6 flex items-center gap-2">
                                     <span class="w-2 h-2 rounded-full bg-sky-500 animate-pulse"></span>
                                     Longitudinal Workload Analysis (ACWR)
                                 </h2>
-                                <div class="h-[400px]">
+                                <div class="h-[250px] sm:h-[350px] md:h-[400px]">
                                     <canvas id="chart-acwr"></canvas>
                                 </div>
                             </div>
 
                             <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                                 <div
-                                    class="bg-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-800 transition-all hover:scale-[1.005]">
+                                    class="bg-slate-900 rounded-2xl sm:rounded-3xl p-3.5 sm:p-6 shadow-2xl border border-slate-800 transition-all hover:scale-[1.005]">
                                     <h2
-                                        class="text-xs font-black text-slate-400 uppercase tracking-widest mb-6 flex items-center gap-2">
+                                        class="text-xs font-black text-slate-400 uppercase tracking-widest mb-4 sm:mb-6 flex items-center gap-2">
                                         <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
                                         Strength Progression (1RM Trend)
                                     </h2>
-                                    <div class="h-[300px]">
+                                    <div class="h-[220px] sm:h-[280px] md:h-[300px]">
                                         <canvas id="chart-performance"></canvas>
                                     </div>
                                 </div>
                                 <div
-                                    class="bg-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-800 transition-all hover:scale-[1.005]">
+                                    class="bg-slate-900 rounded-2xl sm:rounded-3xl p-3.5 sm:p-6 shadow-2xl border border-slate-800 transition-all hover:scale-[1.005]">
                                     <h2
-                                        class="text-xs font-black text-slate-400 uppercase tracking-widest mb-6 flex items-center gap-2">
+                                        class="text-xs font-black text-slate-400 uppercase tracking-widest mb-4 sm:mb-6 flex items-center gap-2">
                                         <span class="w-2 h-2 rounded-full bg-rose-500"></span>
                                         Session Intensity (RPE Distribution)
                                     </h2>
-                                    <div class="h-[300px]">
+                                    <div class="h-[220px] sm:h-[280px] md:h-[300px]">
                                         <canvas id="chart-rpe"></canvas>
                                     </div>
                                 </div>
                             </div>
 
                             <div
-                                class="bg-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-800 transition-all hover:scale-[1.005]">
-                                <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6">
+                                class="bg-slate-900 rounded-2xl sm:rounded-3xl p-3.5 sm:p-6 shadow-2xl border border-slate-800 transition-all hover:scale-[1.005]">
+                                <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-4 sm:mb-6">
                                     <h2
                                         class="text-xs font-black text-slate-400 uppercase tracking-widest flex items-center gap-2">
                                         <span class="w-2 h-2 rounded-full bg-blue-500"></span>
@@ -920,7 +1006,7 @@ $snc_assessment_readonly = false;
                                         <button id="load-filter-monthly" class="px-3 py-1 text-[10px] font-bold rounded-md transition-all text-slate-400 hover:text-slate-200">Monthly</button>
                                     </div>
                                 </div>
-                                <div class="h-[400px]">
+                                <div class="h-[250px] sm:h-[350px] md:h-[400px]">
                                     <canvas id="chart-load-progression"></canvas>
                                 </div>
                             </div>
@@ -1173,16 +1259,13 @@ $snc_assessment_readonly = false;
                 otherView.classList.add('hidden');
 
                 const sidebar = document.getElementById('snc-history-sidebar');
-                const mainMain = document.getElementById('snc-workspace-main');
 
+                // Sidebar is a flex sibling of the (flex-1) workspace now, not a grid column, so
+                // hiding it is enough — the workspace naturally expands to fill the freed width.
                 if (activeView.id === 'analytics-view') {
                     sidebar.classList.add('hidden');
-                    mainMain.classList.remove('lg:col-span-7');
-                    mainMain.classList.add('lg:col-span-12');
                 } else {
                     sidebar.classList.remove('hidden');
-                    mainMain.classList.remove('lg:col-span-12');
-                    mainMain.classList.add('lg:col-span-7');
                 }
             }
 
@@ -1201,6 +1284,19 @@ $snc_assessment_readonly = false;
             if (btnApplyFilters) {
                 btnApplyFilters.addEventListener('click', fetchAndRenderAnalytics);
             }
+
+            // Cross-department "Reports history" sub-tabs (S&C + any other department this athlete has reports in)
+            const deptHistoryTabs = document.querySelectorAll('.dept-history-tab');
+            deptHistoryTabs.forEach(function (tabBtn) {
+                tabBtn.addEventListener('click', function () {
+                    const deptKey = tabBtn.getAttribute('data-dept-tab');
+                    deptHistoryTabs.forEach(function (b) { b.classList.remove('active-dept-tab'); });
+                    tabBtn.classList.add('active-dept-tab');
+                    document.querySelectorAll('.dept-history-panel').forEach(function (panel) {
+                        panel.classList.toggle('hidden', panel.getAttribute('data-dept-panel') !== deptKey);
+                    });
+                });
+            });
 
             // Chart Rendering Logic
             let charts = {};
@@ -1545,7 +1641,13 @@ $snc_assessment_readonly = false;
                     registration_id: document.querySelector('input[name="registration_id"]')?.value || '',
                     appointment_id: document.querySelector('input[name="appointment_id"]')?.value || '',
                     department_id: document.querySelector('input[name="department_id"]')?.value || '',
-                    athlete_id: document.querySelector('input[name="basic_athlete_id"]')?.value || '',
+                    // athlete_id is intentionally NOT read from the "Athlete ID" box — that field is
+                    // reference-only display of the registration id, never the write target. The
+                    // server always derives athlete_id from the trusted registration_id above.
+                    // Basic Information (name, DOB, gender, phone, email, sport, training age,
+                    // competition level, dominant side) mirrors the Registration form and is
+                    // disabled in the UI — a specialist filing a session report can't edit an
+                    // athlete's registration details here, so none of it is sent on save.
                     report_date: document.getElementById('snc-report-date')?.value || '',
                     training_type: document.getElementById('snc-training-type')?.value || '',
                     intensity: document.querySelector('input[name="intensity"]')?.value || '',
@@ -1587,7 +1689,9 @@ $snc_assessment_readonly = false;
                             sets: inputs[1] ? inputs[1].value : '',
                             reps: inputs[2] ? inputs[2].value : '',
                             load: inputs[3] ? inputs[3].value : '',
-                            rest: inputs[4] ? inputs[4].value : ''
+                            rest: inputs[4] ? inputs[4].value : '',
+                            time: inputs[5] ? inputs[5].value : '',
+                            distance: inputs[6] ? inputs[6].value : ''
                         };
                     }).filter(ex => ex.exercise_name.trim() !== ''),
 
@@ -1644,8 +1748,11 @@ $snc_assessment_readonly = false;
                             return;
                         }
                         showAlert('ok', data.message || 'SnC report saved.');
+                        // Stay on this page after saving (previously navigated back to the specialist
+                        // workspace, which broke the "keep filling in reports for this athlete" flow).
+                        // Reload the same URL so the Reports history sidebar picks up the new report.
                         setTimeout(function () {
-                            window.location.href = data.redirect || 'specialist_dashboard.php#specialist';
+                            window.location.reload();
                         }, 700);
                     })
                     .catch(function () {

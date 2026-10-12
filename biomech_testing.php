@@ -3,9 +3,14 @@ require_once __DIR__ . '/includes/session_init.php';
 require_once __DIR__ . '/includes/biomech_module.php';
 require_once __DIR__ . '/includes/department_session_helpers.php';
 
-$debug_mode = ((string)($_GET['__debug'] ?? '') === '1');
+// __debug=1 only enables on-page error output for logged-in IT Support / Super Admin — previously this
+// query flag alone was enough for ANY visitor (even unauthenticated) to get full exception details.
+$debug_mode = ((string)($_GET['__debug'] ?? '') === '1')
+    && !empty($_SESSION['is_logged_in'])
+    && function_exists('rbac_session_has_it_console_access')
+    && rbac_session_has_it_console_access();
 // Always capture fatal errors to a log file (many servers hide PHP errors, resulting in opaque HTTP 500).
-// If __debug=1 is provided, also print the fatal details to the browser.
+// If __debug=1 is provided (and the caller is IT Support/Super Admin), also print the fatal details to the browser.
 ini_set('log_errors', '1');
 error_reporting(E_ALL);
 register_shutdown_function(function () use ($debug_mode) {
@@ -74,6 +79,7 @@ $user_id = (int)($_SESSION['user_id'] ?? 0);
 $registration_id = (int)($_GET['registration_id'] ?? $_POST['registration_id'] ?? 0);
 $appointment_id = (int)($_GET['appointment_id'] ?? $_POST['appointment_id'] ?? 0);
 $requested_department_id = (int)($_GET['department_id'] ?? $_POST['department_id'] ?? 0);
+$source = trim((string)($_GET['source'] ?? $_POST['source'] ?? 'dashboard'));
 if ($registration_id <= 0) {
     header("Location: specialist_dashboard.php#specialist");
     exit;
@@ -1281,6 +1287,15 @@ $biomech_view_prefix = ($biomech_script_dir === '' || $biomech_script_dir === '.
     ::-webkit-scrollbar-track { background: #f1f5f9; }
     ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
   </style>
+<?php
+if ($source === 'scheduler') {
+    $back_url = 'specialist_scheduler.php';
+} elseif (in_array($source, ['reports', 'specialist_reports', 'report'], true) || strpos($_SERVER['HTTP_REFERER'] ?? '', 'specialist_reports.php') !== false) {
+    $back_url = 'specialist_reports.php';
+} else {
+    $back_url = 'specialist_dashboard.php#specialist';
+}
+?>
 </head>
 <body class="bg-gradient-to-br from-slate-50 via-blue-50/30 to-slate-100 text-slate-800 min-h-screen">
 <div class="max-w-7xl mx-auto p-4 md:p-8">
@@ -1293,8 +1308,8 @@ $biomech_view_prefix = ($biomech_script_dir === '' || $biomech_script_dir === '.
         Testing & Data Collection — Session #<?php echo $case_id; ?>
       </p>
     </div>
-    <a href="specialist_dashboard.php#specialist" class="flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-white border border-slate-200 shadow-sm hover:shadow-md transition text-slate-600 font-semibold group">
-      <span class="group-hover:-translate-x-1 transition-transform">←</span> Back to Dashboard
+    <a href="<?php echo htmlspecialchars($back_url, ENT_QUOTES, 'UTF-8'); ?>" class="flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-white border border-slate-200 shadow-sm hover:shadow-md transition text-slate-600 font-semibold group">
+      <span class="group-hover:-translate-x-1 transition-transform">←</span> Back
     </a>
   </header>
 

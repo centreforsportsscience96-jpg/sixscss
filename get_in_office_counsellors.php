@@ -1,8 +1,10 @@
 <?php
+ob_start();
 require_once __DIR__ . '/includes/session_init.php';
 header('Content-Type: application/json; charset=utf-8');
 
 if (!isset($_SESSION['is_logged_in'])) {
+    if (ob_get_length()) ob_end_clean();
     echo json_encode(['ok' => false, 'counsellors' => []]);
     exit;
 }
@@ -11,8 +13,9 @@ $servername = "localhost";
 $username = "ilitmysport_admin";
 $password = "CSSsixs@123";
 $dbname = "ilitmysport_sportdb";
-$conn = new mysqli($servername, $username, $password, $dbname);
+$conn = @new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) {
+    if (ob_get_length()) ob_end_clean();
     echo json_encode(['ok' => false, 'counsellors' => []]);
     exit;
 }
@@ -20,6 +23,7 @@ if ($conn->connect_error) {
 $tbl = $conn->query("SHOW TABLES LIKE 'specialist_attendance'");
 if (!$tbl || $tbl->num_rows === 0) {
     $conn->close();
+    if (ob_get_length()) ob_end_clean();
     echo json_encode(['ok' => true, 'counsellors' => []]);
     exit;
 }
@@ -28,6 +32,21 @@ $col = $conn->query("SHOW COLUMNS FROM staff LIKE 'user_id'");
 if (!$col || $col->num_rows === 0) {
     $conn->query("ALTER TABLE staff ADD COLUMN user_id INT NULL DEFAULT NULL");
 }
+
+// Detect columns on users table safely
+$user_cols = [];
+$uc_res = $conn->query("SHOW COLUMNS FROM users");
+if ($uc_res) {
+    while ($c = $uc_res->fetch_assoc()) {
+        $field = strtolower((string)($c['Field'] ?? ''));
+        if ($field !== '') $user_cols[$field] = true;
+    }
+}
+$susp_conds = [];
+if (isset($user_cols['suspended'])) $susp_conds[] = "COALESCE(u.suspended, 0) = 0";
+if (isset($user_cols['active'])) $susp_conds[] = "(u.active IS NULL OR u.active = 1)";
+if (isset($user_cols['status'])) $susp_conds[] = "LOWER(TRIM(COALESCE(u.status, ''))) NOT IN ('suspended', 'inactive', 'deactivated')";
+$susp_clause = !empty($susp_conds) ? (" AND " . implode(" AND ", $susp_conds)) : "";
 
 $today = date('Y-m-d');
 $slot_date = trim($_GET['counselling_date'] ?? $_POST['counselling_date'] ?? '');
@@ -43,11 +62,15 @@ if ($slot_time !== '' && preg_match('/^(\d{1,2}):(\d{2})/', $slot_time, $m)) {
 $sql = "SELECT u.id AS user_id, u.username, u.full_name AS user_full_name
         FROM specialist_attendance a
         INNER JOIN users u ON u.id = a.user_id AND (u.role = 'Specialist' OR u.role = 'Department Head')
-        WHERE a.attendance_date = ? AND LOWER(TRIM(a.start_type)) = 'in_office' AND a.end_ts IS NULL
+        WHERE a.attendance_date = ?
+          AND LOWER(TRIM(a.start_type)) = 'in_office'
+          AND a.end_ts IS NULL
+          $susp_clause
         ORDER BY u.username ASC";
 $stmt = $conn->prepare($sql);
 if (!$stmt) {
     $conn->close();
+    if (ob_get_length()) ob_end_clean();
     echo json_encode(['ok' => false, 'counsellors' => []]);
     exit;
 }
@@ -132,4 +155,5 @@ while ($row = $result->fetch_assoc()) {
 }
 
 $conn->close();
+if (ob_get_length()) ob_end_clean();
 echo json_encode(['ok' => true, 'counsellors' => $counsellors]);

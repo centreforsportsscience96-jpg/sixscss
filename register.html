@@ -3,7 +3,7 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="CSS Platform">
@@ -324,12 +324,8 @@
                         <h3 class="text-lg font-semibold text-gray-700 mb-3">Athlete Details</h3>
                         <div class="grid grid-cols-1 gap-4">
                             <div class="md:col-span-2">
-                                <label class="block text-sm font-medium text-gray-700 mb-1">Select your organization
-                                    type
-                                </label>
                                 <label class="block text-sm font-medium text-gray-700 mb-1">Select the type of
-                                    Organization
-                                </label>
+                                    Organization</label>
                                 <select name="referredBy" id="referredBySelect" onchange="toggleCoachDetails()"
                                     class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
                                     <option value="">select an option</option>
@@ -461,7 +457,7 @@
                                         class="w-full px-4 py-2 border border-gray-300 rounded-lg">
                                 </div>
                             </div>
-                            <div id="currentRoleContainer" class="md:col-span-2">
+                            <div id="currentRoleContainer" class="hidden md:col-span-2">
                                 <label class="block text-sm font-medium text-gray-700">Current Role / Position /
                                     Discipline</label>
                                 <select name="currentRole" id="currentRoleSelect"
@@ -470,10 +466,10 @@
                                 </select>
                             </div>
                             <div id="strongAreasContainer"
-                                class="hidden mt-4 p-4 bg-gray-50 rounded-xl border border-gray-200">
+                                class="hidden md:col-span-2 mt-4 p-4 bg-gray-50 rounded-xl border border-gray-200">
                                 <p class="text-sm font-medium text-gray-700 mb-3">Enter the 3 best areas in which you
                                     think you are strong</p>
-                                <div class="grid grid-cols-1 gap-3">
+                                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                                     <div>
                                         <label class="block text-sm text-gray-600 mb-1">Strong area 1</label>
                                         <input type="text" name="strongArea1" id="strongArea1"
@@ -494,20 +490,18 @@
                                     </div>
                                 </div>
                             </div>
-                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
+                            <div class="md:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
                                 <div>
-                                    <label class="block text-sm font-medium text-gray-700 mb-1">Level</label>
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">Level of Play</label>
                                     <select name="level" id="levelSelect"
                                         class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
-                                        <option value="">Select Level</option>
-                                        <option value="Recreational">Recreational</option>
-                                        <option value="Club Level">Club Level</option>
-                                        <option value="District Level">District Level</option>
-                                        <option value="Zonal Level">Zonal Level</option>
-                                        <option value="State Level">State Level</option>
-                                        <option value="National Level">National Level</option>
-                                        <option value="International Level">International Level</option>
-                                        <option value="Olympian">Olympian</option>
+                                        <option value="">Select Level of Play</option>
+                                        <option value="International">International</option>
+                                        <option value="National">National</option>
+                                        <option value="State">State</option>
+                                        <option value="District">District</option>
+                                        <option value="Institutional (School / College / Club)">Institutional (School /
+                                            College / Club)</option>
                                     </select>
                                 </div>
                                 <div>
@@ -1294,9 +1288,6 @@
                 var sportSelect = form.querySelector('#sportSelect');
                 var hasSport = sportSelect && sportSelect.value && sportSelect.value.trim() !== '';
                 if (cat === 'athlete' && !hasSport) missing.push('Type of Sport');
-                if ((cat === 'athlete' && hasSport) || cat === 'special_athlete') {
-                    if (!val('strongArea1') || !val('strongArea2') || !val('strongArea3')) missing.push('All 3 Strong areas');
-                }
             }
 
             if (cat !== 'intern' && isSlotBookingRequired()) {
@@ -1458,7 +1449,7 @@
                 html += '<div class="font-semibold text-gray-700 border-b border-gray-200 pb-2 pt-2">Athlete Details</div>';
                 if (cat === 'athlete') html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Type of Sport:</span><span>' + (sport || '—') + '</span></div>';
                 html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Current Role / Position:</span><span>' + (sel('currentRole') || '—') + '</span></div>';
-                html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Level:</span><span>' + (sel('level') || '—') + '</span></div>';
+                html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Level of Play:</span><span>' + (sel('level') || '—') + '</span></div>';
                 html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Dominant Side:</span><span>' + (sel('dominantSide') || '—') + '</span></div>';
                 html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Strong area 1:</span><span>' + (val('strongArea1') || '—') + '</span></div>';
                 html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Strong area 2:</span><span>' + (val('strongArea2') || '—') + '</span></div>';
@@ -1609,21 +1600,7 @@
 
             }
 
-            var sportSelect = form.querySelector('#sportSelect');
-            var hasSport = sportSelect && sportSelect.value && sportSelect.value.trim() !== '';
-            if ((category === 'athlete' && hasSport) || category === 'special_athlete') {
-                var sa1 = (form.querySelector('[name="strongArea1"]') || {}).value;
-                var sa2 = (form.querySelector('[name="strongArea2"]') || {}).value;
-                var sa3 = (form.querySelector('[name="strongArea3"]') || {}).value;
-                if (!(sa1 && sa1.trim()) || !(sa2 && sa2.trim()) || !(sa3 && sa3.trim())) {
-                    e.preventDefault();
-                    errEl.textContent = 'Please enter all 3 strong areas (Athlete Details).';
-                    errEl.classList.remove('hidden');
-                    errEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                    form.querySelector('[name="strongArea1"]')?.focus();
-                    return;
-                }
-            }
+
 
             if (category === 'intern') {
                 var paymentMode = (form.querySelector('input[name="paymentMode"]:checked') || {}).value;
@@ -1827,8 +1804,16 @@
                     if (crContainer) crContainer.classList.add('hidden');
                 } else {
                     document.getElementById('sport-container').classList.remove('hidden');
+                    var sportSelect = document.getElementById('sportSelect');
+                    var hasSport = sportSelect && sportSelect.value && sportSelect.value.trim() !== '';
                     var crContainer = document.getElementById('currentRoleContainer');
-                    if (crContainer) crContainer.classList.remove('hidden');
+                    if (crContainer) {
+                        if (hasSport) {
+                            crContainer.classList.remove('hidden');
+                        } else {
+                            crContainer.classList.add('hidden');
+                        }
+                    }
                 }
                 toggleSportStrongAreas();
             } else {
@@ -2126,8 +2111,18 @@
         function updateCurrentRoleFromSport() {
             var sportSelect = document.getElementById('sportSelect');
             var roleSelect = document.getElementById('currentRoleSelect');
+            var crContainer = document.getElementById('currentRoleContainer');
             if (!sportSelect || !roleSelect) return;
             var sport = (sportSelect.value || '').trim();
+
+            if (crContainer) {
+                if (sport !== '') {
+                    crContainer.classList.remove('hidden');
+                } else {
+                    crContainer.classList.add('hidden');
+                }
+            }
+
             var roles = sport ? (sportToRoles[sport] || []) : [];
 
             // Fallback to custom options from db config for currentRole if available and roles is empty
@@ -2159,6 +2154,7 @@
                 toggleOther('sportSelect', 'sportOther');
                 updateCurrentRoleFromSport();
             });
+            updateCurrentRoleFromSport();
             gSportChoicesInitialized = true;
         }
 

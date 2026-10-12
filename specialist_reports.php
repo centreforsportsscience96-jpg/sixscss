@@ -1,5 +1,6 @@
 <?php
-ini_set('display_errors', 1);
+ini_set('display_errors', '0');
+ini_set('log_errors', '1');
 error_reporting(E_ALL);
 require_once __DIR__ . '/includes/session_init.php';
 require_once __DIR__ . '/includes/department_session_helpers.php';
@@ -29,6 +30,7 @@ $is_physio_specialist = false;
 $is_snc_specialist = false;
 $is_biomech_specialist = false;
 $is_psych_specialist = false;
+$is_nutrition_specialist = false;
 $viewer_report_department_id = 0;
 $viewer_report_department_name = '';
 
@@ -73,6 +75,7 @@ if ($user_id > 0) {
                 if (dept_session_kind_matches_name('physio', $dn_raw)) $available_dept_kinds['physio'] = 'Physiotherapy';
                 if (dept_session_kind_matches_name('snc', $dn_raw)) $available_dept_kinds['snc'] = 'S&C';
                 if (dept_session_kind_matches_name('psych', $dn_raw)) $available_dept_kinds['psych'] = 'Psychology';
+                if (dept_session_kind_matches_name('nutrition', $dn_raw)) $available_dept_kinds['nutrition'] = 'Nutrition';
             }
             $dept_name = strtolower(trim((string) ($mapped_department['name'] ?? '')));
             if ($viewer_report_department_id <= 0 && $dept_name !== '') {
@@ -89,12 +92,14 @@ if ($user_id > 0) {
             );
             $is_biomech_specialist = $is_biomech_specialist || (strpos($dept_name, 'biomech') !== false);
             $is_psych_specialist = $is_psych_specialist || (strpos($dept_name, 'psych') !== false);
+            $is_nutrition_specialist = $is_nutrition_specialist || (strpos($dept_name, 'nutrition') !== false || strpos($dept_name, 'nutri') !== false);
             if (
                 $viewer_report_department_id <= 0
                 || (!empty($mapped_department['is_primary']) && $dept_name !== '')
                 || ($is_psych_specialist && strpos($dept_name, 'psych') !== false)
                 || ($is_biomech_specialist && strpos($dept_name, 'biomech') !== false)
                 || ($is_physio_specialist && strpos($dept_name, 'physio') !== false)
+                || ($is_nutrition_specialist && (strpos($dept_name, 'nutrition') !== false || strpos($dept_name, 'nutri') !== false))
                 || ($is_snc_specialist && (
                     strpos($dept_name, 'strength') !== false
                     || strpos($dept_name, 'conditioning') !== false
@@ -120,7 +125,8 @@ if ($user_id > 0) {
                 if (!$is_snc_specialist && (strpos($dept_name, 'strength') !== false || strpos($dept_name, 'conditioning') !== false || strpos($dept_name, 's&c') !== false || strpos($dept_name, 'snc') !== false || $dept_name === 's and c')) $is_snc_specialist = true;
                 if (!$is_biomech_specialist && strpos($dept_name, 'biomech') !== false) $is_biomech_specialist = true;
                 if (!$is_psych_specialist && strpos($dept_name, 'psych') !== false) $is_psych_specialist = true;
-                
+                if (!$is_nutrition_specialist && (strpos($dept_name, 'nutrition') !== false || strpos($dept_name, 'nutri') !== false)) $is_nutrition_specialist = true;
+
                 if ($viewer_report_department_id <= 0 && $raw_dept_name !== '') {
                     $sd_res = $conn->query("SELECT id, name FROM departments");
                     while ($sd_res && ($sd_row = $sd_res->fetch_assoc())) {
@@ -143,6 +149,7 @@ $available_dept_kinds = array_filter([
     'physio' => $available_dept_kinds['physio'] ?? null,
     'snc' => $available_dept_kinds['snc'] ?? null,
     'psych' => $available_dept_kinds['psych'] ?? null,
+    'nutrition' => $available_dept_kinds['nutrition'] ?? null,
 ]);
 if ($active_dept_kind !== 'all' && !array_key_exists($active_dept_kind, $available_dept_kinds)) {
     $active_dept_kind = 'all';
@@ -253,6 +260,76 @@ if ($staff_id !== null && $staff_id > 0) {
     <meta name="apple-mobile-web-app-title" content="CSS Platform">
     <title>Specialist Reports - SPORTS SCIENCE ENGINE</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @media (max-width: 767px) {
+            .test-edit table, 
+            .test-edit tbody {
+                display: block !important;
+                width: 100% !important;
+            }
+            .test-edit thead {
+                display: none !important;
+            }
+            .test-edit tbody tr {
+                display: flex !important;
+                flex-direction: column !important;
+                background: #ffffff !important;
+                border: 1px solid #e2e8f0 !important;
+                border-radius: 0.875rem !important;
+                padding: 1rem !important;
+                margin: 0.75rem 0.5rem !important;
+                box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04) !important;
+                gap: 0.5rem !important;
+            }
+            .test-edit tbody tr td {
+                display: block !important;
+                padding: 0 !important;
+                border: none !important;
+            }
+            .test-edit tbody tr td:nth-child(1) {
+                font-size: 1rem !important;
+                font-weight: 800 !important;
+                color: #0a192f !important;
+            }
+            .test-edit tbody tr td:nth-child(2) {
+                font-size: 0.8125rem !important;
+                color: #475569 !important;
+            }
+            .test-edit tbody tr td:nth-child(2)::before {
+                content: "Purpose: ";
+                font-weight: 700;
+                color: #94a3b8;
+            }
+            .test-edit tbody tr td:nth-child(3) {
+                font-size: 0.8125rem !important;
+                color: #475569 !important;
+            }
+            .test-edit tbody tr td:nth-child(3)::before {
+                content: "Session: ";
+                font-weight: 700;
+                color: #94a3b8;
+            }
+            .test-edit tbody tr td:nth-child(4) {
+                margin-top: 0.375rem !important;
+                text-align: left !important;
+            }
+            .test-edit tbody tr td:nth-child(4) a {
+                display: block !important;
+                width: 100% !important;
+                text-align: center !important;
+                padding: 0.625rem 1rem !important;
+                font-size: 0.8125rem !important;
+                font-weight: 700 !important;
+                border-radius: 0.625rem !important;
+            }
+            .dept-kind-scroll {
+                overflow-x: auto !important;
+                white-space: nowrap !important;
+                -webkit-overflow-scrolling: touch !important;
+                padding-bottom: 4px !important;
+            }
+        }
+    </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
     <?php
@@ -263,39 +340,35 @@ if ($staff_id !== null && $staff_id > 0) {
     ?>
 
     <main class="flex-1 flex flex-col overflow-hidden min-w-0 bg-white/40">
-        <header class="bg-transparent z-10 relative p-6 flex justify-between items-center">
-            <div class="flex items-center">
-                <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-blue-600 transition-colors focus:outline-none">
+        <header class="h-[100px] min-h-[100px] bg-white/90 backdrop-blur-2xl shadow-sm border-b border-white/50 z-10 relative px-6 flex justify-between items-center shrink-0">
+            <div class="flex items-center gap-4">
+                <button id="mobile-menu-btn" class="md:hidden mr-2 text-slate-500 hover:text-blue-600 transition-colors focus:outline-none">
                     <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
                 </button>
                 <div>
-                    <h1 class="text-2xl font-black text-slate-800 tracking-tight leading-tight">Reports</h1>
-                    <p class="text-[0.65rem] font-bold text-slate-400 uppercase tracking-widest mt-1">Specialist</p>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <h1 class="text-2xl font-black text-slate-800 tracking-tight leading-tight">Reports</h1>
+                        <?php if (!empty($specialist_display_dept_name)): ?>
+                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-blue-50 text-blue-600 border border-blue-100">
+                                🏢 <?php echo htmlspecialchars($specialist_display_dept_name); ?>
+                            </span>
+                        <?php endif; ?>
+                    </div>
+                    <p class="text-xs md:text-sm text-slate-500 font-medium mt-1">Specialist report library &amp; exports</p>
                 </div>
             </div>
-            <div class="flex items-center gap-3">
-                <div class="text-right hidden sm:block">
-                    <p class="text-xs font-black text-slate-800 tracking-tight leading-tight"><?php echo htmlspecialchars($current_user_name); ?></p>
-                </div>
-                <?php if ($current_user_photo !== ''): ?>
-                    <div class="w-10 h-10 rounded-full bg-white border-2 border-white shadow-sm overflow-hidden flex-shrink-0">
-                        <img src="<?php echo htmlspecialchars($current_user_photo, ENT_QUOTES, 'UTF-8'); ?>" alt="" class="w-full h-full object-cover">
-                    </div>
-                <?php else: ?>
-                    <div class="w-10 h-10 rounded-full bg-blue-600 border-2 border-white shadow-sm flex items-center justify-center text-sm font-black text-white flex-shrink-0">
-                        <?php echo htmlspecialchars(strtoupper(substr($current_user_name, 0, 1))); ?>
-                    </div>
-                <?php endif; ?>
+            <div class="flex items-center gap-4 ml-auto shrink-0">
+                <?php require __DIR__ . '/includes/specialist_header_profile.php'; ?>
             </div>
         </header>
 
-        <div class="flex-1 overflow-y-auto p-6 md:p-8">
+        <div class="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8">
             <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
-                <div class="p-6 border-b border-white/50">
+                <div class="p-4 sm:p-6 border-b border-white/50">
                     <h2 class="text-lg font-bold text-[#0a192f]">Clients Assigned to You</h2>
                     <p class="text-slate-500 text-sm mt-1">Open a record and click View Report to add session notes.</p>
                     <?php if (!empty($available_dept_kinds)): ?>
-                        <div class="mt-4 flex flex-wrap gap-2">
+                        <div class="mt-4 flex flex-nowrap gap-2 dept-kind-scroll">
                             <a href="specialist_reports.php?dept_kind=all"
                                 class="px-4 py-2 rounded-xl font-bold border transition <?php echo $active_dept_kind === 'all' ? 'bg-[#005af5] text-white border-[#005af5]' : 'bg-white/80 text-slate-700 border-white/50 hover:bg-white'; ?>">
                                 All
@@ -365,6 +438,7 @@ if ($staff_id !== null && $staff_id > 0) {
                                     if ($is_snc_specialist) $viewer_kinds[] = 'snc';
                                     if ($is_biomech_specialist) $viewer_kinds[] = 'biomech';
                                     if ($is_psych_specialist) $viewer_kinds[] = 'psych';
+                                    if ($is_nutrition_specialist) $viewer_kinds[] = 'nutrition';
 
                                     [$history_appointment_id, $history_department_id, $history_department_name] = dept_session_resolve_report_context_from_history(
                                         $conn,
@@ -420,7 +494,7 @@ if ($staff_id !== null && $staff_id > 0) {
                                     }
 
                                     $fill_report_url = $can_fill_report
-                                        ? dept_session_report_url_for_department($conn, $reg_id, $session_dept_name, $session_appointment_id, $session_assigned_dept_id, 'dashboard')
+                                        ? dept_session_report_url_for_department($conn, $reg_id, $session_dept_name, $session_appointment_id, $session_assigned_dept_id, 'reports')
                                         : ('view_profile.php?id=' . $reg_id);
 
                                     $d = trim($effective_session_date);

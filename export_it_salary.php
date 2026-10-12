@@ -81,19 +81,46 @@ function count_sundays(string $from, string $to): int
 $totalCalendarDays = count_calendar_days($month_start, $calc_end);
 $scheduledWorkingDays = count_scheduled_working_days($month_start, $calc_end, $holidays);
 
+require_once __DIR__ . '/includes/attendance_deadline_helpers.php';
+$super_admin_enabled = attendance_is_super_admin_enabled($conn);
+
+$sa_roles_salary = $super_admin_enabled
+    ? "('Admin','Frontdesk','Specialist','Department Head','IT Support','Super Admin','Centre Head')"
+    : "('Admin','Frontdesk','Specialist','Department Head','IT Support','Centre Head')";
+
+$sa_excluded_salary = $super_admin_enabled
+    ? "('director', 'intern', 'interns', 'athlete', 'athletes', 'coach', 'coaches', 'visitor', 'visitors', 'client', 'clients', 'patient', 'patients', 'parent', 'parents', 'user', 'users')"
+    : "('director', 'superadmin', 'super admin', 'intern', 'interns', 'athlete', 'athletes', 'coach', 'coaches', 'visitor', 'visitors', 'client', 'clients', 'patient', 'patients', 'parent', 'parents', 'user', 'users')";
+
 // Fetch staff + salary
 $staff = [];
-$sRes = $conn->query("SELECT u.id, COALESCE(up.full_name, u.full_name, u.username) AS name, u.role,
+$sRes = $conn->query("SELECT u.id, COALESCE(up.full_name, u.full_name, u.username) AS name, u.role, u.active,
     COALESCE(sms.monthly_salary, 0) AS monthly_salary,
     COALESCE(sss.deduct_pt, 0) AS deduct_pt
     FROM users u
     LEFT JOIN user_profiles up ON up.user_id = u.id
     LEFT JOIN staff_monthly_salary sms ON (sms.user_id = u.id AND sms.salary_month = '$month_str')
     LEFT JOIN staff_salary_settings sss ON (sss.user_id = u.id AND sss.salary_month = '$month_str')
-    WHERE u.role IN ('Admin','Frontdesk','Specialist','Department Head','IT Support','Super Admin','Director','Centre Head')
-    ORDER BY FIELD(u.role,'Super Admin','Director','IT Support','Admin','Department Head','Frontdesk','Centre Head','Specialist'), name");
+    WHERE u.role IN {$sa_roles_salary}
+      AND (u.active IS NULL OR u.active != 0)
+      AND u.username NOT LIKE 'INT%'
+      AND LOWER(TRIM(COALESCE(u.role, ''))) NOT IN {$sa_excluded_salary}
+      AND (u.registration_id IS NULL OR u.registration_id = 0 OR u.registration_id NOT IN (SELECT r.id FROM registrations r WHERE LOWER(TRIM(COALESCE(r.category, ''))) IN ('intern', 'interns', 'athlete', 'athletes', 'visitor', 'visitors', 'coach', 'coaches', 'client', 'clients', 'patient', 'patients', 'external', 'student', 'user', 'users')))
+    ORDER BY FIELD(u.role,'Super Admin','IT Support','Admin','Department Head','Frontdesk','Centre Head','Specialist'), name");
+
+$sa_bad_keys = ['director', 'intern', 'interns', 'athlete', 'athletes', 'coach', 'coaches', 'visitor', 'visitors', 'client', 'clients', 'patient', 'patients', 'parent', 'parents', 'user', 'users'];
+if (!$super_admin_enabled) {
+    $sa_bad_keys[] = 'superadmin';
+    $sa_bad_keys[] = 'super admin';
+}
 
 while ($r = $sRes->fetch_assoc()) {
+    if (isset($r['active']) && (int)$r['active'] === 0) {
+        continue;
+    }
+    if (in_array(strtolower($r['role'] ?? ''), $sa_bad_keys, true)) {
+        continue;
+    }
     $staff[] = $r;
 }
 

@@ -88,7 +88,8 @@ function it_nav_tab(string $label, string $tab_id, bool $is_active, string $icon
     <nav class="p-6 space-y-1.5 flex-1 min-h-0 overflow-y-auto custom-scrollbar">
         <p class="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] px-4 mb-2">Overview</p>
         <?php it_nav_link('Dashboard', 'it_main_dashboard.php', $it_nav_active === 'overview', '📈'); ?>
-        
+        <?php it_nav_link('Analytics', 'it_patient_analytics.php', $it_nav_active === 'analytics', '📊'); ?>
+
         <?php
         $ticket_label = 'Tickets Raised';
         $ticket_base = "flex items-center justify-between px-4 py-3 rounded-xl transition-all text-sm font-semibold";
@@ -151,7 +152,7 @@ function it_nav_tab(string $label, string $tab_id, bool $is_active, string $icon
 
         <p class="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] px-4 mt-6 mb-2">Scheduling</p>
         <?php it_nav_link('Scheduler', 'central_scheduler.php', $it_nav_active === 'calendar', '📅'); ?>
-        <?php it_nav_link('Cancel appointments', 'it_cancel_appointments.php', $it_nav_active === 'cancel_appointments', '❌'); ?>
+        <?php it_nav_link('Appointments', 'it_cancel_appointments.php', $it_nav_active === 'cancel_appointments', '📅'); ?>
 
         <p class="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] px-4 mt-6 mb-2">Registries</p>
         <?php it_nav_link('Onboard', 'it_athlete_visitors.php', $it_nav_active === 'athlete_visitors', '🏃'); ?>
@@ -243,3 +244,5 @@ function it_nav_tab(string $label, string $tab_id, bool $is_active, string $icon
 $hide_floating_faq = true;
 include __DIR__ . '/floating_faq_roles.php'; 
 ?>
+
+<?php include __DIR__ . '/sidebar_collapse.inc.php'; ?>

@@ -137,7 +137,9 @@ function normalize_exercises($raw): array
             'sets' => pick_assoc($item, ['sets', 'set', 'set_count']),
             'reps' => pick_assoc($item, ['reps', 'rep', 'repetitions']),
             'load' => pick_assoc($item, ['load', 'load_kg', 'loadKg', 'weight', 'weight_kg']),
-            'rest' => pick_assoc($item, ['rest', 'rest_sec', 'restSec', 'rest_seconds'])
+            'rest' => pick_assoc($item, ['rest', 'rest_sec', 'restSec', 'rest_seconds']),
+            'time' => pick_assoc($item, ['time', 'time_seconds', 'time_sec']),
+            'distance' => pick_assoc($item, ['distance', 'distance_m', 'distance_meters'])
         ];
     }
 

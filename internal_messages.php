@@ -140,19 +140,22 @@ $nav_active_class = 'block px-4 py-3 bg-blue-100 text-[#005af5] font-semibold ro
             require __DIR__ . '/includes/it_header.php';
         } else {
         ?>
-        <header class="bg-transparent z-10 relative px-4 sm:px-6 py-4 flex-shrink-0 flex flex-wrap items-center justify-between gap-3">
-            <div class="flex items-center min-w-0 flex-1">
-                <button type="button" id="mobile-menu-btn" class="md:hidden mr-3 text-slate-500 hover:text-[#005af5] focus:outline-none flex-shrink-0">
+        <header class="h-[100px] min-h-[100px] bg-white/90 backdrop-blur-2xl shadow-sm border-b border-white/50 z-10 relative px-6 flex flex-wrap items-center justify-between gap-3 shrink-0">
+            <div class="flex items-center gap-4 min-w-0 flex-1">
+                <button type="button" id="mobile-menu-btn" class="md:hidden mr-2 text-slate-500 hover:text-[#005af5] focus:outline-none flex-shrink-0">
                     <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
                     </svg>
                 </button>
                 <div class="min-w-0">
-                    <h1 class="text-xl sm:text-2xl font-bold text-[#0a192f] truncate"><?php echo htmlspecialchars($page_title); ?></h1>
-                    <p class="text-slate-500 text-xs sm:text-sm mt-0.5 hidden sm:block">Inbox, sent, and compose</p>
+                    <h1 class="text-2xl font-black text-slate-800 tracking-tight leading-tight truncate"><?php echo htmlspecialchars($page_title); ?></h1>
+                    <p class="text-xs md:text-sm text-slate-500 font-medium mt-1 hidden sm:block">Inbox, sent, and compose</p>
                 </div>
             </div>
-            <a href="<?php echo htmlspecialchars($back_url); ?>" class="flex-shrink-0 px-4 py-2 bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 rounded-lg font-medium transition text-sm">← Back</a>
+            <div class="flex items-center gap-4 flex-shrink-0 ml-auto">
+                <a href="<?php echo htmlspecialchars($back_url); ?>" class="flex-shrink-0 px-4 py-2 bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 rounded-lg font-medium transition text-sm">← Back</a>
+                <?php require __DIR__ . '/includes/specialist_header_profile.php'; ?>
+            </div>
         </header>
         <?php } ?>
 

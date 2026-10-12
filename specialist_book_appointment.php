@@ -69,10 +69,29 @@ if ($user_id > 0) {
         $map_stmt->close();
     }
 }
-$conn->close();
 
 if ($staff_id <= 0) {
-    die('Your account is not linked to a specialist profile. Contact IT Support.');
+    $conn->close();
+    ?>
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Account Not Linked — Book Appointment</title>
+        <script src="https://cdn.tailwindcss.com"></script>
+    </head>
+    <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] min-h-screen flex items-center justify-center p-6 antialiased">
+        <div class="max-w-md w-full bg-white rounded-3xl shadow-xl border border-slate-200 p-8 text-center">
+            <div class="text-4xl mb-3">🔒</div>
+            <h1 class="text-lg font-black text-slate-800 mb-2">Account Not Linked to a Staff Profile</h1>
+            <p class="text-sm text-slate-500 mb-6">Your login isn't linked to a specialist profile yet, so appointments can't be booked under your name. Ask an admin to link your account in <strong>Manage Staff</strong> (Link to login), then try again.</p>
+            <a href="specialist_dashboard.php#specialist" class="inline-block px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-xs">&larr; Back to Dashboard</a>
+        </div>
+    </body>
+    </html>
+    <?php
+    exit;
 }
 
 $nav_active = 'book_appointment';
@@ -97,17 +116,29 @@ $has_internship_coordinator_permission = false;
     <?php include __DIR__ . '/includes/specialist_sidebar.php'; ?>
 
     <main class="flex-1 flex flex-col overflow-hidden min-w-0">
-        <header class="p-6 flex justify-between items-center border-b border-white/50 bg-white/40">
+        <header class="h-[100px] min-h-[100px] bg-white/90 backdrop-blur-2xl shadow-sm border-b border-white/50 z-10 relative px-6 flex justify-between items-center shrink-0">
             <div class="flex items-center gap-4">
                 <button id="mobile-menu-btn" type="button" class="md:hidden text-slate-500" aria-label="Menu">
                     <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
                 </button>
                 <div>
-                    <h1 class="text-2xl font-black text-slate-800 tracking-tight">Book appointment</h1>
-                    <p class="text-xs text-slate-500 font-medium mt-1">Schedule on your calendar for any registered person (except interns). Future dates are allowed.</p>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <h1 class="text-2xl font-black text-slate-800 tracking-tight leading-tight">Book appointment</h1>
+                        <?php if (!empty($specialist_display_dept_name)): ?>
+                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-blue-50 text-blue-600 border border-blue-100">
+                                🏢 <?php echo htmlspecialchars($specialist_display_dept_name); ?>
+                            </span>
+                        <?php endif; ?>
+                    </div>
+                    <p class="text-xs md:text-sm text-slate-500 font-medium mt-1">Schedule on your calendar for any registered person (except interns). Future dates are allowed.</p>
                 </div>
             </div>
-            <a href="specialist_dashboard.php" class="text-sm font-bold text-blue-600 hover:underline">← Workspace</a>
+            <div class="flex items-center gap-4 ml-auto shrink-0">
+                <a href="specialist_dashboard.php" class="bg-white/80 hover:bg-white text-blue-600 border border-blue-100 px-4 py-2 rounded-xl font-black text-[0.65rem] uppercase tracking-widest shadow-sm transition-all flex items-center gap-2">
+                    &#8592; Workspace
+                </a>
+                <?php require __DIR__ . '/includes/specialist_header_profile.php'; ?>
+            </div>
         </header>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8 custom-scrollbar">
@@ -633,3 +664,4 @@ $has_internship_coordinator_permission = false;
     </script>
 </body>
 </html>
+<?php $conn->close(); ?>

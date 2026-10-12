@@ -1,5 +1,6 @@
 <?php
-ini_set('display_errors', 1);
+ini_set('display_errors', '0');
+ini_set('log_errors', '1');
 error_reporting(E_ALL);
 date_default_timezone_set('Asia/Kolkata');
 
@@ -343,47 +344,55 @@ if ($ds_res) {
         <div class="absolute top-[-10%] right-[-5%] w-[40%] h-[40%] bg-blue-400/10 blur-[120px] rounded-full -z-10"></div>
         <div class="absolute bottom-[-10%] left-[-5%] w-[30%] h-[30%] bg-emerald-400/10 blur-[100px] rounded-full -z-10"></div>
 
-        <header class="sticky top-0 z-30 glass border-b border-slate-200/50 px-8 py-4 flex flex-col lg:flex-row justify-between items-center gap-6">
-            <div>
-                <h1 class="text-2xl font-black text-slate-800 tracking-tight flex items-center gap-3">
-                    <i class="fas fa-chart-line text-blue-600"></i>
-                    HOD Analytics <span class="text-blue-600 font-medium">Dashboard</span>
-                </h1>
-                <p class="text-[10px] font-bold text-slate-400 uppercase tracking-[0.2em] mt-1">Department: <?php echo htmlspecialchars($hod_department_name); ?></p>
+        <header class="h-[100px] min-h-[100px] bg-white/90 backdrop-blur-2xl shadow-sm border-b border-white/50 z-30 relative px-6 flex justify-between items-center shrink-0">
+            <div class="flex items-center gap-4">
+                <button id="mobile-menu-btn" class="md:hidden mr-2 text-slate-500 hover:text-blue-600 transition-colors focus:outline-none">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
+                </button>
+                <div>
+                    <h1 class="text-2xl font-black text-slate-800 tracking-tight leading-tight flex items-center gap-3">
+                        <i class="fas fa-chart-line text-blue-600"></i>
+                        HOD Analytics <span class="text-blue-600 font-medium">Dashboard</span>
+                    </h1>
+                    <p class="text-xs md:text-sm text-slate-500 font-medium mt-1">Department: <?php echo htmlspecialchars($hod_department_name); ?></p>
+                </div>
             </div>
 
-            <form method="GET" class="flex flex-wrap items-center gap-3 bg-white/50 p-2 rounded-2xl border border-slate-200/60 shadow-sm" id="filterForm">
-                
-                <div class="flex items-center gap-2 px-3 py-2 bg-white rounded-xl border border-slate-100">
-                    <i class="fas fa-calendar text-slate-400 text-xs"></i>
-                    <select name="date_range" id="date_range" class="text-xs font-bold text-slate-700 bg-transparent outline-none cursor-pointer" onchange="toggleCustomDates()">
-                        <option value="today" <?php echo $date_range === 'today' ? 'selected' : ''; ?>>Today</option>
-                        <option value="7days" <?php echo $date_range === '7days' ? 'selected' : ''; ?>>Last 7 Days</option>
-                        <option value="30days" <?php echo $date_range === '30days' ? 'selected' : ''; ?>>Last 30 Days</option>
-                        <option value="custom" <?php echo $date_range === 'custom' ? 'selected' : ''; ?>>Custom Range</option>
-                    </select>
-                </div>
-                
-                <div id="custom_dates" class="items-center gap-2 <?php echo $date_range === 'custom' ? 'flex' : 'hidden'; ?>">
-                    <input type="date" name="from" value="<?php echo htmlspecialchars($_GET['from'] ?? ''); ?>" class="text-xs px-3 py-2 bg-white rounded-xl border border-slate-100 outline-none">
-                    <span class="text-xs text-slate-400 font-bold">to</span>
-                    <input type="date" name="to" value="<?php echo htmlspecialchars($_GET['to'] ?? ''); ?>" class="text-xs px-3 py-2 bg-white rounded-xl border border-slate-100 outline-none">
-                </div>
+            <div class="flex items-center gap-4 ml-auto shrink-0">
+                <form method="GET" class="flex flex-wrap items-center gap-3 bg-white/50 p-2 rounded-2xl border border-slate-200/60 shadow-sm" id="filterForm">
+                    
+                    <div class="flex items-center gap-2 px-3 py-2 bg-white rounded-xl border border-slate-100">
+                        <i class="fas fa-calendar text-slate-400 text-xs"></i>
+                        <select name="date_range" id="date_range" class="text-xs font-bold text-slate-700 bg-transparent outline-none cursor-pointer" onchange="toggleCustomDates()">
+                            <option value="today" <?php echo $date_range === 'today' ? 'selected' : ''; ?>>Today</option>
+                            <option value="7days" <?php echo $date_range === '7days' ? 'selected' : ''; ?>>Last 7 Days</option>
+                            <option value="30days" <?php echo $date_range === '30days' ? 'selected' : ''; ?>>Last 30 Days</option>
+                            <option value="custom" <?php echo $date_range === 'custom' ? 'selected' : ''; ?>>Custom Range</option>
+                        </select>
+                    </div>
+                    
+                    <div id="custom_dates" class="items-center gap-2 <?php echo $date_range === 'custom' ? 'flex' : 'hidden'; ?>">
+                        <input type="date" name="from" value="<?php echo htmlspecialchars($_GET['from'] ?? ''); ?>" class="text-xs px-3 py-2 bg-white rounded-xl border border-slate-100 outline-none">
+                        <span class="text-xs text-slate-400 font-bold">to</span>
+                        <input type="date" name="to" value="<?php echo htmlspecialchars($_GET['to'] ?? ''); ?>" class="text-xs px-3 py-2 bg-white rounded-xl border border-slate-100 outline-none">
+                    </div>
 
-                <div class="flex items-center gap-2 px-3 py-2 bg-white rounded-xl border border-slate-100">
-                    <i class="fas fa-user-md text-slate-400 text-xs"></i>
-                    <select name="staff_id" class="text-xs font-bold text-slate-700 bg-transparent outline-none cursor-pointer" onchange="this.form.submit()">
-                        <option value="0">All Specialists</option>
-                        <?php foreach($dept_staff as $id => $name): ?>
-                            <option value="<?php echo $id; ?>" <?php echo $staff_filter === (int)$id ? 'selected' : ''; ?>><?php echo htmlspecialchars($name); ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
+                    <div class="flex items-center gap-2 px-3 py-2 bg-white rounded-xl border border-slate-100">
+                        <i class="fas fa-user-md text-slate-400 text-xs"></i>
+                        <select name="staff_id" class="text-xs font-bold text-slate-700 bg-transparent outline-none cursor-pointer" onchange="this.form.submit()">
+                            <option value="0">All Specialists</option>
+                            <?php foreach($dept_staff as $id => $name): ?>
+                                <option value="<?php echo $id; ?>" <?php echo $staff_filter === (int)$id ? 'selected' : ''; ?>><?php echo htmlspecialchars($name); ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
 
-                <button type="submit" class="p-2 bg-blue-600 text-white rounded-xl hover:bg-blue-700 transition">
-                    <i class="fas fa-sync-alt text-xs"></i>
-                </button>
-            </form>
+                    <button type="submit" class="p-2 bg-blue-600 text-white rounded-xl hover:bg-blue-700 transition">
+                        <i class="fas fa-sync-alt text-xs"></i>
+                    </button>
+                </form>
+                <?php require __DIR__ . '/includes/specialist_header_profile.php'; ?>
+            </div>
         </header>
 
         <div class="flex-1 overflow-y-auto custom-scrollbar p-8">

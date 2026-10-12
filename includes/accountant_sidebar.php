@@ -62,3 +62,5 @@ $sidebar_label = 'Accountant';
         }
     });
 </script>
+
+<?php include __DIR__ . '/sidebar_collapse.inc.php'; ?>

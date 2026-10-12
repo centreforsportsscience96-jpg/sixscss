@@ -117,14 +117,18 @@ $outputData['_nativeMap']['exercise_sets'] = [];
 $outputData['_nativeMap']['exercise_reps'] = [];
 $outputData['_nativeMap']['exercise_load'] = [];
 $outputData['_nativeMap']['exercise_rest'] = [];
+$outputData['_nativeMap']['exercise_time'] = [];
+$outputData['_nativeMap']['exercise_distance'] = [];
 
 foreach ($exercises as $ex) {
     if (is_array($ex)) {
-        $outputData['_nativeMap']['exercise_name'][] = $ex['exercise_name'] ?? '';
+        $outputData['_nativeMap']['exercise_name'][] = $ex['exercise_name'] ?? $ex['name'] ?? '';
         $outputData['_nativeMap']['exercise_sets'][] = $ex['sets'] ?? '';
         $outputData['_nativeMap']['exercise_reps'][] = $ex['reps'] ?? '';
-        $outputData['_nativeMap']['exercise_load'][] = $ex['load_kg'] ?? '';
-        $outputData['_nativeMap']['exercise_rest'][] = $ex['rest_sec'] ?? '';
+        $outputData['_nativeMap']['exercise_load'][] = $ex['load_kg'] ?? $ex['load'] ?? '';
+        $outputData['_nativeMap']['exercise_rest'][] = $ex['rest_sec'] ?? $ex['rest'] ?? '';
+        $outputData['_nativeMap']['exercise_time'][] = $ex['time'] ?? $ex['time_seconds'] ?? $ex['time_sec'] ?? '';
+        $outputData['_nativeMap']['exercise_distance'][] = $ex['distance'] ?? $ex['distance_m'] ?? $ex['distance_meters'] ?? '';
     }
 }
 

@@ -104,7 +104,7 @@ $conn->close();
     <main class="flex-1 flex flex-col overflow-hidden min-w-0">
         <?php
         $it_header_title = 'Interns';
-        $it_header_subtitle = 'All interns and their login credentials (username and password). Use Reset/Create login to set or reset password. Past Interns lists certificate-issued interns with issue date and login activate/deactivate.';
+        $it_header_subtitle = '';
         $it_header_extra = '<a href="it_dashboard.php" class="px-5 py-2.5 bg-white/80 hover:bg-white text-slate-600 border border-slate-200 rounded-xl font-bold text-xs shadow-sm transition-all flex items-center gap-2">&larr; Dashboard</a>';
         require __DIR__ . '/includes/it_header.php';
         ?>

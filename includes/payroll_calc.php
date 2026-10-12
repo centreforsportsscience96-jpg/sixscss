@@ -18,11 +18,30 @@ if (!function_exists('payroll_ensure_tables')) {
             tax_regime VARCHAR(50) DEFAULT 'Regular Tax Regime',
             date_of_joining DATE DEFAULT NULL,
             tds_amount DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+            bank_name VARCHAR(255) DEFAULT NULL,
+            account_number VARCHAR(100) DEFAULT NULL,
+            ifsc_code VARCHAR(50) DEFAULT NULL,
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
         )");
         $checkDesigCol = $conn->query("SHOW COLUMNS FROM staff_employee_info LIKE 'designation'");
         if ($checkDesigCol && $checkDesigCol->num_rows === 0) {
             $conn->query("ALTER TABLE staff_employee_info ADD COLUMN designation VARCHAR(150) DEFAULT NULL AFTER function_dept");
+        }
+
+        // Bank Name, Account Number & IFSC Code used to live per-month in staff_bank_details;
+        // they're now a single sticky value per staff member, same as Function/Designation/Location.
+        $checkBankCol = $conn->query("SHOW COLUMNS FROM staff_employee_info LIKE 'bank_name'");
+        if ($checkBankCol && $checkBankCol->num_rows === 0) {
+            $conn->query("ALTER TABLE staff_employee_info ADD COLUMN bank_name VARCHAR(255) DEFAULT NULL, ADD COLUMN account_number VARCHAR(100) DEFAULT NULL, ADD COLUMN ifsc_code VARCHAR(50) DEFAULT NULL");
+            $hasLegacyBankTable = $conn->query("SHOW TABLES LIKE 'staff_bank_details'");
+            if ($hasLegacyBankTable && $hasLegacyBankTable->num_rows > 0) {
+                $conn->query("INSERT INTO staff_employee_info (user_id, bank_name, account_number, ifsc_code)
+                    SELECT b.user_id, b.bank_name, b.account_number, b.ifsc_code
+                    FROM staff_bank_details b
+                    INNER JOIN (SELECT user_id, MAX(salary_month) AS latest_month FROM staff_bank_details GROUP BY user_id) latest
+                        ON latest.user_id = b.user_id AND latest.latest_month = b.salary_month
+                    ON DUPLICATE KEY UPDATE bank_name = VALUES(bank_name), account_number = VALUES(account_number), ifsc_code = VALUES(ifsc_code)");
+            }
         }
 
         $conn->query("CREATE TABLE IF NOT EXISTS staff_salary_settings (

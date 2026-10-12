@@ -81,8 +81,9 @@ if (!$staffRow) {
     die('Staff member not found.');
 }
 
-// Employee master info
-$stmt = $conn->prepare("SELECT employee_number, function_dept, designation, location, aadhaar_no, pan_no, tax_regime, date_of_joining, tds_amount FROM staff_employee_info WHERE user_id = ?");
+// Employee master info (Function, Designation, Location, Bank Name, Account Number & IFSC Code are
+// sticky per staff member and automatically carry over to every month).
+$stmt = $conn->prepare("SELECT employee_number, function_dept, designation, location, aadhaar_no, pan_no, tax_regime, date_of_joining, tds_amount, bank_name, account_number, ifsc_code FROM staff_employee_info WHERE user_id = ?");
 $stmt->bind_param('i', $uid);
 $stmt->execute();
 $empInfo = $stmt->get_result()->fetch_assoc() ?: [];
@@ -93,6 +94,9 @@ $designation = ($empInfo['designation'] ?? '') !== '' ? $empInfo['designation'] 
 $location = $empInfo['location'] ?? '';
 $tax_regime = $empInfo['tax_regime'] ?? 'Regular Tax Regime';
 $tds_amount = (float) ($empInfo['tds_amount'] ?? 0);
+$bank_name = $empInfo['bank_name'] ?? '';
+$account_number = $empInfo['account_number'] ?? '';
+$ifsc_code = $empInfo['ifsc_code'] ?? '';
 
 // Aadhaar No, PAN No & Date of Joining: sourced from the user's My Profile page.
 // Falls back to the IT-entered staff_employee_info value only if the profile hasn't set it.
@@ -113,23 +117,7 @@ $ptRow = $stmt->get_result()->fetch_assoc();
 $stmt->close();
 $deductPT = $ptRow ? (int) $ptRow['deduct_pt'] : 0;
 
-// Bank & basic pay for this month (with fallback to latest known record)
-$stmt = $conn->prepare("SELECT bank_name, account_number, ifsc_code, monthly_salary FROM staff_bank_details WHERE user_id = ? AND salary_month = ?");
-$stmt->bind_param('is', $uid, $month_str);
-$stmt->execute();
-$bankRow = $stmt->get_result()->fetch_assoc();
-$stmt->close();
-if (!$bankRow) {
-    $stmt = $conn->prepare("SELECT bank_name, account_number, ifsc_code FROM staff_bank_details WHERE user_id = ? ORDER BY salary_month DESC LIMIT 1");
-    $stmt->bind_param('i', $uid);
-    $stmt->execute();
-    $bankRow = $stmt->get_result()->fetch_assoc() ?: ['bank_name' => '', 'account_number' => '', 'ifsc_code' => ''];
-    $stmt->close();
-}
-$bank_name = $bankRow['bank_name'] ?? '';
-$account_number = $bankRow['account_number'] ?? '';
-$ifsc_code = $bankRow['ifsc_code'] ?? '';
-
+// Monthly Salary stays scoped to this payslip's month.
 $stmt = $conn->prepare("SELECT monthly_salary FROM staff_monthly_salary WHERE user_id = ? AND salary_month = ?");
 $stmt->bind_param('is', $uid, $month_str);
 $stmt->execute();
@@ -201,26 +189,16 @@ function pv($v)
         }
 
         @media print {
-            @page {
-                size: A4 portrait;
-                margin: 6mm 10mm;
-            }
-
-            html {
-                font-size: 10px;
-            }
-
-            body {
-                background-color: white;
-            }
-
-            .payslip-container {
-                margin: 0 auto;
-                box-shadow: none;
-                max-width: 100%;
-                height: 135mm;
-                min-height: auto;
-                padding: 0 !important;
+            @page { size: A4 portrait; margin: 6mm 10mm; }
+            html { font-size: 12px; }
+            body { background-color: white; }
+            .payslip-container { 
+                margin: 0 auto; 
+                box-shadow: none; 
+                max-width: 100%; 
+                height: 150mm;
+                min-height: auto; 
+                padding: 0 !important; 
                 page-break-inside: avoid;
                 overflow: hidden;
             }
@@ -245,13 +223,18 @@ function pv($v)
             }
 
             .print-header img {
-                height: 2.25rem !important;
+                height: 4.25rem !important;
             }
-
+            .print-header h1 {
+                font-size: 1.15rem !important;
+            }
+            .print-header p.text-\[10px\] {
+                font-size: 0.7rem !important;
+            }
             .print-header div.text-right {
                 text-align: right !important;
-                font-size: 0.75rem !important;
-                line-height: 1.1 !important;
+                font-size: 0.85rem !important;
+                line-height: 1.25 !important;
             }
 
             /* Title adjustments */
@@ -261,7 +244,7 @@ function pv($v)
             }
 
             .print-title h2 {
-                font-size: 1.1rem !important;
+                font-size: 1.4rem !important;
                 letter-spacing: 0.05em !important;
                 margin-bottom: 0 !important;
                 padding-bottom: 0 !important;
@@ -269,20 +252,20 @@ function pv($v)
             }
 
             .print-title p {
-                font-size: 0.75rem !important;
+                font-size: 0.9rem !important;
                 margin-top: 0 !important;
             }
 
             /* Staff Box adjustments */
             .print-staffbox {
-                padding: 0.15rem !important;
+                padding: 0.25rem !important;
                 margin-bottom: 0.25rem !important;
                 background-color: #f9fafb !important;
                 border-radius: 0.25rem !important;
             }
 
             .print-staffbox h3 {
-                font-size: 0.95rem !important;
+                font-size: 1.2rem !important;
             }
 
             /* Grid layout adjustments (2 columns instead of mobile stack) */
@@ -291,7 +274,7 @@ function pv($v)
                 grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
                 gap: 0.15rem 1.5rem !important;
                 margin-bottom: 0.25rem !important;
-                font-size: 0.75rem !important;
+                font-size: 0.85rem !important;
             }
 
             .print-grid>div>div {
@@ -313,7 +296,7 @@ function pv($v)
                 margin-bottom: 0.25rem !important;
                 padding-top: 0.15rem !important;
                 padding-bottom: 0.15rem !important;
-                font-size: 0.75rem !important;
+                font-size: 0.85rem !important;
             }
 
             /* Salary Box adjustments (side-by-side flexbox) */
@@ -355,13 +338,10 @@ function pv($v)
             }
 
             .print-salarybox .text-sm {
-                font-size: 0.75rem !important;
-            }
-
-            .print-salarybox .text-base,
-            .print-salarybox .text-lg,
-            .print-salarybox .text-xl {
                 font-size: 0.85rem !important;
+            }
+            .print-salarybox .text-base, .print-salarybox .text-lg, .print-salarybox .text-xl {
+                font-size: 1rem !important;
             }
 
             .print-salarybox .py-4 {
@@ -373,7 +353,7 @@ function pv($v)
             .print-signature-block {
                 margin-top: 0.25rem !important;
                 padding-top: 0.25rem !important;
-                font-size: 0.7rem !important;
+                font-size: 0.8rem !important;
             }
 
             .print-signature-block p {
@@ -519,15 +499,9 @@ function pv($v)
                     <span class="font-semibold text-gray-600 col-span-1">Attendance:</span>
                     <span class="text-gray-900 col-span-2 font-medium">
                         Present <?php echo rtrim(rtrim(number_format($calc['present_days'], 2), '0'), '.'); ?> days
-                        <?php if ($calc['paid_leave_days'] > 0): ?> · Paid Leave
-                            <?php echo rtrim(rtrim(number_format($calc['paid_leave_days'], 2), '0'), '.'); ?>
-                            d<?php endif; ?>
-                        <?php if ($calc['absent_days'] > 0 || $calc['upl_days'] > 0): ?> · Absent/UPL
-                            <?php echo rtrim(rtrim(number_format($calc['deduction_days'], 2), '0'), '.'); ?>
-                            d<?php endif; ?>
-                        <?php if ($isAdjusted): ?><span
-                                class="text-amber-600 text-[10px] font-black uppercase ml-1 no-print">(Manually
-                                Adjusted)</span><?php endif; ?>
+                        <?php if ($calc['paid_leave_days'] > 0): ?> · Paid Leave <?php echo rtrim(rtrim(number_format($calc['paid_leave_days'], 2), '0'), '.'); ?> d<?php endif; ?>
+                        <?php if ($calc['absent_days'] > 0 || $calc['upl_days'] > 0): ?> · Absent/UPL <?php echo rtrim(rtrim(number_format($calc['deduction_days'], 2), '0'), '.'); ?> d<?php endif; ?>
+                        <?php if ($isAdjusted): ?><span class="no-print text-amber-600 text-[10px] font-black uppercase ml-1">(Manually Adjusted)</span><?php endif; ?>
                     </span>
                 </div>
             </div>
@@ -650,73 +624,55 @@ function pv($v)
     <?php if ($canEdit): ?>
         <?php include __DIR__ . '/includes/bank_details_modal.php'; ?>
 
-        <!-- Employee Info Modal -->
-        <div id="empInfoModal" class="fixed inset-0 z-[100] hidden no-print" aria-modal="true" role="dialog">
-            <div class="absolute inset-0 bg-black/60"></div>
-            <div class="relative z-10 min-h-full flex items-center justify-center p-4">
-                <div class="w-full max-w-lg rounded-3xl border border-white/50 bg-white shadow-2xl overflow-hidden">
-                    <div
-                        class="px-6 py-5 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-slate-50 to-slate-100/50">
-                        <h3 class="text-sm font-black uppercase tracking-wider text-slate-800">Edit Employee Info</h3>
-                        <button type="button" id="empInfoCloseBtn"
-                            class="w-8 h-8 rounded-xl flex items-center justify-center bg-white border border-slate-200 text-slate-400 hover:text-slate-800">&times;</button>
-                    </div>
-                    <form id="empInfoForm" class="p-6 space-y-4">
-                        <div class="grid grid-cols-2 gap-4">
-                            <div>
-                                <label
-                                    class="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Employee
-                                    Number</label>
-                                <input type="text" id="fEmployeeNumber"
-                                    class="w-full px-4 py-2.5 text-xs font-bold border border-slate-200 rounded-xl">
-                            </div>
-                            <div>
-                                <label
-                                    class="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Function</label>
-                                <input type="text" id="fFunction"
-                                    class="w-full px-4 py-2.5 text-xs font-bold border border-slate-200 rounded-xl">
-                            </div>
-                        </div>
-                        <div class="grid grid-cols-2 gap-4">
-                            <div>
-                                <label
-                                    class="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Designation</label>
-                                <input type="text" id="fDesignation" placeholder="<?php echo pv($staffRow['role']); ?>"
-                                    class="w-full px-4 py-2.5 text-xs font-bold border border-slate-200 rounded-xl">
-                            </div>
-                            <div>
-                                <label
-                                    class="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Location</label>
-                                <input type="text" id="fLocation"
-                                    class="w-full px-4 py-2.5 text-xs font-bold border border-slate-200 rounded-xl">
-                            </div>
-                        </div>
-                        <div class="grid grid-cols-2 gap-4">
-                            <div>
-                                <label
-                                    class="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Tax
-                                    Regime</label>
-                                <select id="fTaxRegime"
-                                    class="w-full px-4 py-2.5 text-xs font-bold border border-slate-200 rounded-xl">
-                                    <option>Regular Tax Regime</option>
-                                    <option>New Tax Regime</option>
-                                    <option>Old Tax Regime</option>
-                                </select>
-                            </div>
-                        </div>
-                        <p class="text-[10px] text-slate-400 font-semibold leading-relaxed">Aadhaar No, PAN No &amp; Date of
-                            Joining are pulled automatically from the staff member's My Profile page and can't be edited
-                            here.</p>
-                        <div class="pt-4 border-t border-slate-100 flex items-center justify-end gap-2.5">
-                            <button type="button" id="empInfoCancelBtn"
-                                class="px-4 py-2 border border-slate-200 hover:bg-slate-50 text-slate-500 rounded-xl font-bold text-xs">Cancel</button>
-                            <button type="submit"
-                                class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-xs">Save</button>
-                        </div>
-                    </form>
+    <!-- Employee Info Modal -->
+    <div id="empInfoModal" class="fixed inset-0 z-[100] hidden no-print" aria-modal="true" role="dialog">
+        <div class="absolute inset-0 bg-black/60"></div>
+        <div class="relative z-10 min-h-full flex items-center justify-center p-4">
+            <div class="w-full max-w-lg rounded-3xl border border-white/50 bg-white shadow-2xl overflow-hidden">
+                <div class="px-6 py-5 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-slate-50 to-slate-100/50">
+                    <h3 class="text-sm font-black uppercase tracking-wider text-slate-800">Edit Employee Info</h3>
+                    <button type="button" id="empInfoCloseBtn" class="w-8 h-8 rounded-xl flex items-center justify-center bg-white border border-slate-200 text-slate-400 hover:text-slate-800">&times;</button>
                 </div>
+                <form id="empInfoForm" class="p-6 space-y-4">
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Employee Number</label>
+                            <input type="text" id="fEmployeeNumber" class="w-full px-4 py-2.5 text-xs font-bold border border-slate-200 rounded-xl">
+                        </div>
+                        <div>
+                            <label class="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Function</label>
+                            <input type="text" id="fFunction" class="w-full px-4 py-2.5 text-xs font-bold border border-slate-200 rounded-xl">
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Designation</label>
+                            <input type="text" id="fDesignation" placeholder="<?php echo pv($staffRow['role']); ?>" class="w-full px-4 py-2.5 text-xs font-bold border border-slate-200 rounded-xl">
+                        </div>
+                        <div>
+                            <label class="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Location</label>
+                            <input type="text" id="fLocation" class="w-full px-4 py-2.5 text-xs font-bold border border-slate-200 rounded-xl">
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Tax Regime</label>
+                            <select id="fTaxRegime" class="w-full px-4 py-2.5 text-xs font-bold border border-slate-200 rounded-xl">
+                                <option>Regular Tax Regime</option>
+                                <option>New Tax Regime</option>
+                                <option>Old Tax Regime</option>
+                            </select>
+                        </div>
+                    </div>
+                    <p class="text-[10px] text-slate-400 font-semibold leading-relaxed">Aadhaar No, PAN No &amp; Date of Joining are pulled automatically from the staff member's My Profile page and can't be edited here. Function, Designation &amp; Location are saved once and apply to every month automatically.</p>
+                    <div class="pt-4 border-t border-slate-100 flex items-center justify-end gap-2.5">
+                        <button type="button" id="empInfoCancelBtn" class="px-4 py-2 border border-slate-200 hover:bg-slate-50 text-slate-500 rounded-xl font-bold text-xs">Cancel</button>
+                        <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-xs">Save</button>
+                    </div>
+                </form>
             </div>
         </div>
+    </div>
 
         <!-- Attendance Adjustment Modal -->
         <div id="attAdjModal" class="fixed inset-0 z-[100] hidden no-print" aria-modal="true" role="dialog">

@@ -38,7 +38,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($aid > 0) {
             $conn->begin_transaction();
             try {
-                $sel = $conn->prepare('SELECT item_id, quantity FROM frontdesk_inventory_assignments WHERE id = ? AND specialist_user_id = ? AND returned_at IS NULL LIMIT 1');
+                $sel = $conn->prepare('
+                    SELECT a.item_id, a.quantity, i.category, i.type 
+                    FROM frontdesk_inventory_assignments a 
+                    INNER JOIN frontdesk_inventory_items i ON i.id = a.item_id 
+                    WHERE a.id = ? AND a.specialist_user_id = ? AND a.returned_at IS NULL LIMIT 1');
                 $sel->bind_param('ii', $aid, $user_id);
                 $sel->execute();
                 $rsel = $sel->get_result();
@@ -46,6 +50,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $sel->close();
 
                 if (!$row_a) throw new RuntimeException('gone');
+
+                $is_consumable = (
+                    strcasecmp(trim($row_a['category'] ?? ''), 'Consumable') === 0 ||
+                    strcasecmp(trim($row_a['type'] ?? ''), 'Consumable') === 0 ||
+                    stripos($row_a['category'] ?? '', 'consumable') !== false ||
+                    stripos($row_a['type'] ?? '', 'consumable') !== false
+                );
+                if ($is_consumable) {
+                    throw new RuntimeException('consumable');
+                }
 
                 $iid = (int)$row_a['item_id'];
                 $qback = (int)$row_a['quantity'];
@@ -64,7 +78,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $flash = 'returned';
             } catch (Throwable $e) {
                 $conn->rollback();
-                $flash = 'error';
+                $flash = ($e->getMessage() === 'consumable') ? 'error_consumable' : 'error';
             }
         }
     }
@@ -131,7 +145,7 @@ $nav_active = 'inventory';
         .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
     </style>
 </head>
-<body class="text-slate-800 antialiased flex h-screen overflow-hidden">
+<body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
     
     <?php 
     $nav_active = 'inventory';
@@ -148,16 +162,38 @@ $nav_active = 'inventory';
     }
     ?>
 
-    <main class="flex-1 overflow-y-auto custom-scrollbar p-6 lg:p-10 relative">
-        <div class="fixed top-0 right-0 w-96 h-96 bg-blue-50/50 rounded-full blur-3xl -z-10 -mr-48 -mt-48"></div>
-        
-        <div class="max-w-7xl mx-auto">
-            <div class="flex justify-between items-end mb-8">
-                <div>
-                    <h1 class="text-3xl font-extrabold text-[#0a192f] tracking-tight">Inventory</h1>
-                    <p class="text-slate-500 mt-1">Manage and track your issued items and global inventory.</p>
+    <main class="flex-1 flex flex-col overflow-hidden min-w-0">
+        <?php
+        $it_header_title = 'Inventory';
+        $it_header_subtitle = 'Manage and track your issued items and global inventory.';
+        require __DIR__ . '/includes/it_header.php';
+        ?>
+
+        <div class="flex-1 overflow-y-auto custom-scrollbar p-6 lg:p-10 relative">
+            <div class="fixed top-0 right-0 w-96 h-96 bg-blue-50/50 rounded-full blur-3xl -z-10 -mr-48 -mt-48"></div>
+            
+            <div class="max-w-7xl mx-auto">
+                <!-- Alerts -->
+                <?php if ($msg !== ''): ?>
+                <div class="mb-6 animate-in slide-in-from-top duration-300">
+                    <?php if ($msg === 'returned'): ?>
+                        <div class="bg-emerald-50 border border-emerald-200 text-emerald-700 px-6 py-4 rounded-2xl flex items-center gap-3 shadow-sm font-bold text-sm">
+                            <svg class="w-5 h-5 text-emerald-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                            <span>Item has been successfully returned to inventory.</span>
+                        </div>
+                    <?php elseif ($msg === 'error_consumable'): ?>
+                        <div class="bg-red-50 border border-red-200 text-red-700 px-6 py-4 rounded-2xl flex items-center gap-3 shadow-sm font-bold text-sm">
+                            <svg class="w-5 h-5 text-red-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                            <span>Error: Consumable items cannot be returned once issued.</span>
+                        </div>
+                    <?php elseif ($msg === 'error'): ?>
+                        <div class="bg-red-50 border border-red-200 text-red-700 px-6 py-4 rounded-2xl flex items-center gap-3 shadow-sm font-bold text-sm">
+                            <svg class="w-5 h-5 text-red-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                            <span>Error: Failed to process item return.</span>
+                        </div>
+                    <?php endif; ?>
                 </div>
-            </div>
+                <?php endif; ?>
 
             <!-- Tabs Navigation -->
             <div class="flex gap-2 p-1.5 bg-slate-100 rounded-2xl mb-8 w-fit">
@@ -193,7 +229,14 @@ $nav_active = 'inventory';
                                         <td colspan="5" class="px-6 py-10 text-center text-slate-400">No items currently issued to you.</td>
                                     </tr>
                                 <?php else: ?>
-                                    <?php foreach ($my_items as $it): ?>
+                                    <?php foreach ($my_items as $it): 
+                                        $is_consumable = (
+                                            strcasecmp(trim($it['category'] ?? ''), 'Consumable') === 0 ||
+                                            strcasecmp(trim($it['type'] ?? ''), 'Consumable') === 0 ||
+                                            stripos($it['category'] ?? '', 'consumable') !== false ||
+                                            stripos($it['type'] ?? '', 'consumable') !== false
+                                        );
+                                    ?>
                                     <tr class="hover:bg-slate-50/50 transition-colors">
                                         <td class="px-6 py-5 font-bold text-slate-800"><?php echo htmlspecialchars($it['item_name']); ?></td>
                                         <td class="px-6 py-5">
@@ -203,11 +246,18 @@ $nav_active = 'inventory';
                                         <td class="px-6 py-5 font-mono text-sm font-bold"><?php echo $it['quantity']; ?></td>
                                         <td class="px-6 py-5 text-sm text-slate-500"><?php echo date('M j, Y', strtotime($it['assigned_at'])); ?></td>
                                         <td class="px-6 py-5 text-right">
-                                            <form method="post" onsubmit="return confirm('Confirm returning this item?');">
-                                                <input type="hidden" name="action" value="return_my_item">
-                                                <input type="hidden" name="assignment_id" value="<?php echo $it['id']; ?>">
-                                                <button type="submit" class="text-blue-600 hover:text-blue-800 font-bold text-xs uppercase tracking-wider">Return Item</button>
-                                            </form>
+                                            <?php if ($is_consumable): ?>
+                                                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200/70">
+                                                    <svg class="w-3.5 h-3.5 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"/></svg>
+                                                    Not Returnable
+                                                </span>
+                                            <?php else: ?>
+                                                <form method="post" onsubmit="return confirm('Confirm returning this item?');">
+                                                    <input type="hidden" name="action" value="return_my_item">
+                                                    <input type="hidden" name="assignment_id" value="<?php echo $it['id']; ?>">
+                                                    <button type="submit" class="text-blue-600 hover:text-blue-800 font-bold text-xs uppercase tracking-wider">Return Item</button>
+                                                </form>
+                                            <?php endif; ?>
                                         </td>
                                     </tr>
                                     <?php endforeach; ?>

@@ -37,7 +37,7 @@ try {
     ensure_billing_schema($conn);
 
     if ($payment_id > 0) {
-        $chk = $conn->prepare("SELECT is_invoice_generated, registration_id FROM payment_history WHERE id = ? LIMIT 1");
+        $chk = $conn->prepare("SELECT is_invoice_generated, registration_id, invoice_id FROM payment_history WHERE id = ? LIMIT 1");
         if ($chk) {
             $chk->bind_param("i", $payment_id);
             $chk->execute();
@@ -45,6 +45,21 @@ try {
             $chk->close();
             if ($cr) {
                 if ((int)$cr['is_invoice_generated'] === 1) {
+                    // Already generated for this exact payment (e.g. a prior "Generate" click did
+                    // succeed but the confirmation popup was blocked, leaving the page state stale).
+                    // Hand back the existing invoice instead of a dead-end error — the "Generate
+                    // Invoice" button's success handler treats this identically to a fresh generation.
+                    $existing_invoice_id = trim((string)($cr['invoice_id'] ?? ''));
+                    if ($existing_invoice_id !== '') {
+                        echo json_encode([
+                            'ok' => true,
+                            'already_generated' => true,
+                            'invoice_id' => $existing_invoice_id,
+                            'print_url' => 'invoice_print.php?invoice_id=' . urlencode($existing_invoice_id),
+                        ]);
+                        $conn->close();
+                        exit;
+                    }
                     throw new Exception('Invoice already generated for this payment.');
                 }
                 $athlete_id = (int)$cr['registration_id'];

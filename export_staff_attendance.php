@@ -19,6 +19,17 @@ if ($conn->connect_error) {
 }
 $conn->query("SET time_zone = '+05:30'");
 
+require_once __DIR__ . '/includes/attendance_deadline_helpers.php';
+$super_admin_enabled = attendance_is_super_admin_enabled($conn);
+
+$sa_roles_list = $super_admin_enabled
+    ? "('Specialist', 'Admin', 'IT Support', 'Department Head', 'Centre Head', 'Frontdesk', 'Super Admin')"
+    : "('Specialist', 'Admin', 'IT Support', 'Department Head', 'Centre Head', 'Frontdesk')";
+
+$sa_excluded_list = $super_admin_enabled
+    ? "('director', 'intern', 'interns', 'athlete', 'athletes', 'coach', 'coaches', 'visitor', 'visitors', 'client', 'clients', 'patient', 'patients', 'parent', 'parents', 'user', 'users')"
+    : "('director', 'superadmin', 'super admin', 'intern', 'interns', 'athlete', 'athletes', 'coach', 'coaches', 'visitor', 'visitors', 'client', 'clients', 'patient', 'patients', 'parent', 'parents', 'user', 'users')";
+
 // Ensure holiday table exists (used to override Absent -> Holiday in dashboards/exports)
 $conn->query("CREATE TABLE IF NOT EXISTS staff_holidays (
     holiday_date DATE NOT NULL,
@@ -70,15 +81,69 @@ foreach ($dateColumns as $d) {
     if ($isSunday) $sundaySet[$d] = true;
 }
 
+// Optional suspension columns (added by it_dashboard.php).
+$colChk = $conn->query("SHOW COLUMNS FROM users LIKE 'suspended'");
+$hasSuspendedCol = ($colChk && $colChk->num_rows > 0);
+$colChk = $conn->query("SHOW COLUMNS FROM users LIKE 'suspended_at'");
+$hasSuspendedAtCol = ($colChk && $colChk->num_rows > 0);
+$suspendSelect = ($hasSuspendedCol ? ", COALESCE(u.suspended, 0) AS suspended" : ", 0 AS suspended")
+    . ($hasSuspendedAtCol ? ", u.suspended_at" : ", NULL AS suspended_at");
+
+if (!function_exists('clean_staff_display_name')) {
+    function clean_staff_display_name(?string $name, ?string $username = ''): string
+    {
+        $n = trim((string)$name);
+        if ($n === '' || strpos($n, '@') !== false) {
+            $raw = ($n !== '' && strpos($n, '@') !== false) ? $n : (string)$username;
+            $c = preg_replace('/@(css\.com|gmail\.com|ilitmysport\.com|[\w\.-]+)$/i', '', $raw);
+            $c = preg_replace('/[._]+/', ' ', $c);
+            $c = preg_replace('/[0-9]+/', '', $c);
+            $c = trim($c);
+            return $c !== '' ? ucwords($c) : 'Staff Member';
+        }
+        return $n;
+    }
+}
+
 // Fetch all staff that should appear as rows.
 $users = [];
-$usersSql = "SELECT u.id AS user_id, COALESCE(u.full_name, u.username) AS staff_name, u.role
+$usersSql = "SELECT u.id AS user_id, u.username, u.active,
+             COALESCE(
+                 NULLIF(TRIM(up.full_name), ''),
+                 NULLIF(TRIM((SELECT s.full_name FROM staff s WHERE s.user_id = u.id AND s.full_name != '' AND s.full_name NOT LIKE '%@%' LIMIT 1)), ''),
+                 NULLIF(TRIM(u.full_name), ''),
+                 NULLIF(TRIM((SELECT r.full_name FROM registrations r WHERE (r.id = u.registration_id OR r.email = u.username) AND r.full_name != '' AND r.full_name NOT LIKE '%@%' LIMIT 1)), '')
+             ) AS staff_name,
+             u.role $suspendSelect
              FROM users u
-             WHERE u.role IN ('Specialist', 'Admin', 'IT Support')
-             ORDER BY FIELD(u.role, 'Admin', 'Specialist', 'IT Support'), staff_name";
+             LEFT JOIN user_profiles up ON up.user_id = u.id
+             WHERE u.role IN {$sa_roles_list}
+               AND (u.active IS NULL OR u.active != 0)
+               AND u.username NOT LIKE 'INT%'
+               AND LOWER(TRIM(COALESCE(u.role, ''))) NOT IN {$sa_excluded_list}
+               AND (u.registration_id IS NULL OR u.registration_id = 0 OR u.registration_id NOT IN (SELECT r.id FROM registrations r WHERE LOWER(TRIM(COALESCE(r.category, ''))) IN ('intern', 'interns', 'athlete', 'athletes', 'visitor', 'visitors', 'coach', 'coaches', 'client', 'clients', 'patient', 'patients', 'external', 'student', 'user', 'users')))
+             ORDER BY FIELD(u.role, 'Admin', 'Department Head', 'Frontdesk', 'Centre Head', 'Specialist', 'IT Support', 'Super Admin'), staff_name";
 $usersRes = $conn->query($usersSql);
 if ($usersRes) {
+    $sa_bad_keys = ['director', 'intern', 'interns', 'athlete', 'athletes', 'coach', 'coaches', 'visitor', 'visitors', 'client', 'clients', 'patient', 'patients', 'parent', 'parents', 'user', 'users'];
+    if (!$super_admin_enabled) {
+        $sa_bad_keys[] = 'superadmin';
+        $sa_bad_keys[] = 'super admin';
+    }
     while ($u = $usersRes->fetch_assoc()) {
+        if (isset($u['active']) && (int)$u['active'] === 0) {
+            continue;
+        }
+        $u['staff_name'] = clean_staff_display_name($u['staff_name'] ?? '', $u['username'] ?? '');
+        $sname = strtoupper(trim((string)($u['staff_name'] ?? '')));
+        $uname = strtoupper(trim((string)($u['username'] ?? '')));
+        if (strpos($sname, 'INT') === 0 || strpos($uname, 'INT') === 0 || in_array(strtolower($u['role'] ?? ''), $sa_bad_keys, true)) {
+            continue;
+        }
+        // Suspended users are completely excluded from the exported report.
+        if (!empty($u['suspended'])) {
+            continue;
+        }
         $users[] = $u;
     }
 }
@@ -89,7 +154,7 @@ $attSql = "SELECT sa.user_id, sa.attendance_date, sa.start_ts, sa.status
            FROM staff_attendance sa
            INNER JOIN users u ON u.id = sa.user_id
            WHERE sa.attendance_date BETWEEN ? AND ?
-             AND u.role IN ('Specialist', 'Admin', 'IT Support')";
+             AND u.role IN {$sa_roles_list}";
 
 $firstInTimes = [];
 $specLogTbl = $conn->query("SHOW TABLES LIKE 'specialist_attendance_log'");
@@ -171,40 +236,77 @@ if ($holStmt) {
 }
 
 $filename = $type === 'range'
-    ? "staff_attendance_{$startDate}_to_{$endDate}.csv"
-    : "staff_attendance_{$today}.csv";
+    ? "staff_attendance_{$startDate}_to_{$endDate}.xls"
+    : "staff_attendance_{$today}.xls";
 
-header('Content-Type: text/csv; charset=UTF-8');
+header('Content-Type: application/vnd.ms-excel; charset=utf-8');
 header('Content-Disposition: attachment; filename="' . $filename . '"');
-
-$out = fopen('php://output', 'w');
-// UTF-8 BOM helps Excel open CSV without garbled symbols.
-fwrite($out, "\xEF\xBB\xBF");
-
-$header = ['Name'];
-foreach ($dateColumns as $d) {
-    $header[] = 'Date';
-}
-fputcsv($out, $header);
-
-foreach ($users as $u) {
-    $uid = (int)$u['user_id'];
-    $roleLabel = ((string)$u['role'] === 'IT Support') ? 'IT Control' : (string)$u['role'];
-    $row = [(string)$u['staff_name'] . ' (' . $roleLabel . ')'];
-    foreach ($dateColumns as $d) {
-        $cell = $attendanceMap[$uid][$d] ?? 'Absent';
-        if ($cell === 'Absent') {
-            if (!empty($holidaySet[$d])) $row[] = 'Holiday';
-            elseif (!empty($sundaySet[$d])) $row[] = 'Sunday';
-            else $row[] = $cell;
-        } else {
-            $row[] = $cell;
-        }
-    }
-    fputcsv($out, $row);
-}
-
-fclose($out);
+header('Cache-Control: no-store');
+header("Pragma: no-cache");
+header("Expires: 0");
+echo "\xEF\xBB\xBF"; // UTF-8 BOM for Excel
+?>
+<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+    <style>
+        table { border-collapse: collapse; }
+        td, th { border: 1px solid #000000; padding: 6px 8px; font-family: 'Calibri', sans-serif; font-size: 10pt; vertical-align: middle; }
+        .header-row { background-color: #335b8e; color: #ffffff; font-weight: bold; text-align: center; font-size: 12pt; }
+        .date-header { background-color: #fce4d6; font-weight: bold; text-align: center; }
+        .name-cell { font-weight: bold; background-color: #f2f2f2; }
+        .sun-cell { color: #ff0000; text-align: center; font-weight: bold; background-color: #fff2cc; }
+        .hol-cell { color: #d97706; text-align: center; font-weight: bold; background-color: #fef3c7; }
+        .absent-cell { color: #dc2626; text-align: center; font-weight: bold; }
+        .present-cell { color: #166534; text-align: center; font-weight: bold; }
+        .status-cell { text-align: center; }
+    </style>
+</head>
+<body>
+    <table>
+        <tr>
+            <th colspan="<?php echo count($dateColumns) + 1; ?>" class="header-row">Staff Attendance Report</th>
+        </tr>
+        <tr>
+            <th class="date-header">Staff Name (Role)</th>
+            <?php foreach ($dateColumns as $d): ?>
+                <th class="date-header"><?php echo date('d/m/Y', strtotime($d)); ?></th>
+            <?php endforeach; ?>
+        </tr>
+        <?php foreach ($users as $u):
+            $uid = (int)$u['user_id'];
+            $roleLabel = ((string)$u['role'] === 'IT Support') ? 'IT Control' : (string)$u['role'];
+            $suspendCutoff = $u['suspend_cutoff'] ?? null;
+        ?>
+        <tr>
+            <td class="name-cell"><?php echo htmlspecialchars((string)$u['staff_name'] . ' (' . $roleLabel . ')'); ?></td>
+            <?php foreach ($dateColumns as $d):
+                if ($suspendCutoff !== null && $d >= $suspendCutoff) {
+                    echo "<td class=\"status-cell\">&mdash;</td>";
+                    continue;
+                }
+                $cell = $attendanceMap[$uid][$d] ?? 'Absent';
+                $cellClass = "present-cell";
+                if ($cell === 'Absent') {
+                    if (!empty($holidaySet[$d])) {
+                        $cell = 'Holiday';
+                        $cellClass = 'hol-cell';
+                    } elseif (!empty($sundaySet[$d])) {
+                        $cell = 'Sunday';
+                        $cellClass = 'sun-cell';
+                    } else {
+                        $cellClass = 'absent-cell';
+                    }
+                }
+                echo "<td class=\"$cellClass\">" . htmlspecialchars($cell) . "</td>";
+            endforeach; ?>
+        </tr>
+        <?php endforeach; ?>
+    </table>
+</body>
+</html>
+<?php
 $conn->close();
 exit;
+
 ?>

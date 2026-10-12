@@ -9,12 +9,12 @@ $is_national_holiday_today = false;
 $national_holiday_rows = [];
 $declared_holiday_rows = [];
 
-// Enable error output only for debugging (avoid exposing errors for normal users).
-if (isset($_GET['debug']) && $_GET['debug'] == '1') {
-    ini_set('display_errors', 1);
-    ini_set('display_startup_errors', 1);
-    error_reporting(E_ALL);
-}
+// Errors are logged server-side only — never echoed to the browser. The previous ?debug=1 query-param
+// toggle was reachable by anyone (no auth check on the flag itself) and has been removed.
+ini_set('display_errors', '0');
+ini_set('display_startup_errors', '0');
+ini_set('log_errors', '1');
+error_reporting(E_ALL);
 
 if (!rbac_session_is_intern()) {
     header("Location: login.html");
@@ -172,6 +172,13 @@ $can_mark_start = $today_record === null && $window_open;
         .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
         @keyframes slide-up { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
         .animate-in { animation: slide-up 0.4s ease-out forwards; }
+
+        /* Mobile: mark-attendance controls first; everything else below. Desktop unchanged. */
+        @media (max-width: 767px) {
+            #att-scroll-inner { display: flex; flex-direction: column; }
+            #att-scroll-inner > #message { order: -2; }
+            #att-scroll-inner > #att-marking-grid { order: -1; }
+        }
     </style>
 </head>
 <body class="bg-[#f4f8fb] text-[#0a192f] antialiased flex h-screen overflow-hidden relative font-sans">
@@ -185,7 +192,7 @@ $can_mark_start = $today_record === null && $window_open;
     require_once __DIR__ . '/includes/intern_header.php'; 
     ?>
 
-            <div class="max-w-5xl mx-auto">
+            <div id="att-scroll-inner" class="max-w-5xl mx-auto">
                 
                 <div class="mb-8 p-2">
                     <h1 class="text-3xl font-black text-slate-800 tracking-tight leading-tight">My Attendance</h1>
@@ -234,7 +241,7 @@ $can_mark_start = $today_record === null && $window_open;
                 <?php endif; ?>
 
                 <div id="message" class="hidden mb-6 p-4 rounded-xl text-sm"></div>
-                <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+                <div id="att-marking-grid" class="grid grid-cols-1 lg:grid-cols-12 gap-8">
 
                     <!-- Left: Action Area -->
                     <div class="lg:col-span-7 space-y-6">

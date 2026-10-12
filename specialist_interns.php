@@ -1,5 +1,6 @@
 <?php
-ini_set('display_errors', 1);
+ini_set('display_errors', '0');
+ini_set('log_errors', '1');
 error_reporting(E_ALL);
 require_once __DIR__ . '/includes/session_init.php';
 require_once __DIR__ . '/includes/intern_batch_month_helper.php';
@@ -329,40 +330,52 @@ $conn->close();
 
     <main class="flex-1 flex flex-col overflow-hidden min-w-0 bg-white/40">
         <!-- Header -->
-        <header class="bg-transparent z-10 relative p-6 flex justify-between items-center">
-            <div class="flex items-center">
-                <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-blue-600 transition-colors focus:outline-none">
+        <header class="h-[100px] min-h-[100px] bg-white/90 backdrop-blur-2xl shadow-sm border-b border-white/50 z-10 relative px-6 flex justify-between items-center shrink-0">
+            <div class="flex items-center gap-4">
+                <button id="mobile-menu-btn" class="md:hidden mr-2 text-slate-500 hover:text-blue-600 transition-colors focus:outline-none">
                     <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
                 </button>
                 <div>
-                    <h1 class="text-2xl font-black text-slate-800 tracking-tight leading-tight">Interns</h1>
-                    <p class="text-[0.65rem] font-bold text-slate-400 uppercase tracking-widest mt-1">Interns list &amp; daily attendance</p>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <h1 class="text-2xl font-black text-slate-800 tracking-tight leading-tight">Interns</h1>
+                        <?php if (!$is_it_access && !empty($specialist_display_dept_name)): ?>
+                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-blue-50 text-blue-600 border border-blue-100">
+                                🏢 <?php echo htmlspecialchars($specialist_display_dept_name); ?>
+                            </span>
+                        <?php endif; ?>
+                    </div>
+                    <p class="text-xs md:text-sm text-slate-500 font-medium mt-1">Interns list &amp; daily attendance</p>
                 </div>
             </div>
-            <a href="<?php echo $is_it_access ? 'it_attendance.php' : 'specialist_dashboard.php'; ?>" class="bg-white/80 hover:bg-white text-blue-600 border border-blue-100 px-6 py-2.5 rounded-xl font-black text-[0.65rem] uppercase tracking-widest shadow-sm transition-all flex items-center gap-2"><?php echo $is_it_access ? '&#8592; Attendance' : '&#8592; Workspace'; ?></a>
+            <div class="flex items-center gap-4 ml-auto shrink-0">
+                <a href="<?php echo $is_it_access ? 'it_attendance.php' : 'specialist_dashboard.php'; ?>" class="bg-white/80 hover:bg-white text-blue-600 border border-blue-100 px-4 py-2 rounded-xl font-black text-[0.65rem] uppercase tracking-widest shadow-sm transition-all flex items-center gap-2"><?php echo $is_it_access ? '&#8592; Attendance' : '&#8592; Workspace'; ?></a>
+                <?php require __DIR__ . '/includes/specialist_header_profile.php'; ?>
+            </div>
         </header>
 
         <?php if (!$is_it_access): ?>
-        <div class="flex flex-wrap items-center gap-1.5 px-6 pt-4 pb-0">
-            <a href="specialist_dashboard.php?role=specialist"
-               class="role-tab px-5 py-3 rounded-t-lg font-medium transition text-slate-500 hover:text-[#005af5] hover:bg-white">
-                Specialist
-            </a>
-            <a href="specialist_interns.php?filter=interns-list#interns-list"
-               aria-current="page"
-               class="role-tab px-5 py-3 rounded-t-lg font-semibold transition bg-[#005af5]/10 border border-b-0 border-[#005af5]/20 text-[#005af5] shadow-sm">
-                Mentor
-            </a>
-            <a href="specialist_dashboard.php?role=counsellor"
-               class="role-tab px-5 py-3 rounded-t-lg font-medium transition text-slate-500 hover:text-[#005af5] hover:bg-white">
-                Counsellor
-            </a>
+        <div class="px-6 pt-4 pb-0">
+            <div class="inline-flex items-center gap-1 p-1 rounded-2xl bg-slate-100/80 border border-slate-200/70">
+                <a href="specialist_dashboard.php?role=specialist"
+                   class="role-tab inline-flex items-center px-5 py-2 rounded-xl text-sm font-semibold transition text-slate-500 hover:text-slate-800">
+                    Specialist
+                </a>
+                <a href="specialist_interns.php?filter=interns-list#interns-list"
+                   aria-current="page"
+                   class="role-tab relative inline-flex items-center gap-2 px-5 py-2 rounded-xl text-sm font-semibold transition bg-white text-slate-900 shadow-sm">
+                    Mentor
+                </a>
+                <a href="specialist_dashboard.php?role=counsellor"
+                   class="role-tab inline-flex items-center px-5 py-2 rounded-xl text-sm font-semibold transition text-slate-500 hover:text-slate-800">
+                    Counsellor
+                </a>
+            </div>
         </div>
         <?php endif; ?>
 
-        <div class="px-6 pb-0 flex gap-2 border-b border-slate-100 bg-transparent">
-            <button type="button" id="tabBtnInternsList" class="tab-btn px-5 py-3 rounded-t-lg font-bold text-sm transition text-slate-500 hover:text-blue-600 hover:bg-blue-50" data-tab="interns-list">Interns List</button>
-            <button type="button" id="tabBtnAttendance" class="tab-btn px-5 py-3 rounded-t-lg font-bold text-sm transition bg-blue-50 border border-b-0 border-blue-100 text-blue-600" data-tab="attendance">Attendance</button>
+        <div class="px-6 pt-4 pb-0 flex flex-wrap gap-1 border-b border-white/50">
+            <button type="button" id="tabBtnInternsList" class="tab-btn flex-1 sm:flex-none px-4 py-2.5 rounded-xl font-bold transition flex items-center justify-center gap-2 text-slate-500 hover:text-[#005af5] hover:bg-white" data-tab="interns-list">Interns List</button>
+            <button type="button" id="tabBtnAttendance" class="tab-btn flex-1 sm:flex-none px-4 py-2.5 rounded-xl font-bold transition flex items-center justify-center gap-2 bg-[#005af5]/10 border border-[#005af5]/20 text-[#005af5] shadow-sm" data-tab="attendance">Attendance</button>
         </div>
 
         <div id="internsPageScrollContainer" class="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-6 md:p-8 custom-scrollbar">
@@ -755,22 +768,23 @@ document.addEventListener('DOMContentLoaded', function() {
     var tabAttendance = document.getElementById('tab-attendance');
     var btnInternsList = document.getElementById('tabBtnInternsList');
     var btnAttendance = document.getElementById('tabBtnAttendance');
-    var activeTabClass = 'bg-blue-50 border border-b-0 border-blue-100 text-blue-600';
-    var inactiveTabClass = 'text-slate-500 hover:text-blue-600 hover:bg-blue-50';
+    var activeTabClass = 'bg-[#005af5]/10 border border-[#005af5]/20 text-[#005af5] shadow-sm';
+    var inactiveTabClass = 'text-slate-500 hover:text-[#005af5] hover:bg-white';
+    var subtabBaseClass = 'tab-btn flex-1 sm:flex-none px-4 py-2.5 rounded-xl font-bold transition flex items-center justify-center gap-2 ';
     var defaultTab = <?php echo $is_it_access ? "'attendance'" : "'interns-list'"; ?>;
 
     function showTab(tabName) {
         if (tabName === 'interns-list') {
             if (tabInternsList) tabInternsList.classList.remove('hidden');
             if (tabAttendance) tabAttendance.classList.add('hidden');
-            if (btnInternsList) { btnInternsList.className = 'tab-btn px-5 py-3 rounded-t-lg font-bold text-sm transition ' + activeTabClass; }
-            if (btnAttendance) { btnAttendance.className = 'tab-btn px-5 py-3 rounded-t-lg font-bold text-sm transition ' + inactiveTabClass; }
+            if (btnInternsList) { btnInternsList.className = subtabBaseClass + activeTabClass; }
+            if (btnAttendance) { btnAttendance.className = subtabBaseClass + inactiveTabClass; }
             window.location.hash = 'interns-list';
         } else {
             if (tabInternsList) tabInternsList.classList.add('hidden');
             if (tabAttendance) tabAttendance.classList.remove('hidden');
-            if (btnInternsList) { btnInternsList.className = 'tab-btn px-5 py-3 rounded-t-lg font-bold text-sm transition ' + inactiveTabClass; }
-            if (btnAttendance) { btnAttendance.className = 'tab-btn px-5 py-3 rounded-t-lg font-bold text-sm transition ' + activeTabClass; }
+            if (btnInternsList) { btnInternsList.className = subtabBaseClass + inactiveTabClass; }
+            if (btnAttendance) { btnAttendance.className = subtabBaseClass + activeTabClass; }
             window.location.hash = 'attendance';
         }
     }

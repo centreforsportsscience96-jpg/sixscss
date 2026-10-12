@@ -1,6 +1,7 @@
 <?php
 
-ini_set('display_errors', 1);
+ini_set('display_errors', '0');
+ini_set('log_errors', '1');
 
 error_reporting(E_ALL);
 
@@ -37,6 +38,16 @@ if (!isset($_SESSION['is_logged_in'])) {
 
 
 $active_role = rbac_session_effective_role();
+
+// 2. ROLE KICK-OUT: this is the Frontdesk/Admin console (patient roster, revenue, billing controls,
+// booking/reschedule tools) — being logged in was the only check here before, so any Athlete, Visitor,
+// Intern, Coach, or Specialist account could load it directly by URL. Restrict to the roles this page
+// is actually built for: Admin/Frontdesk (its primary users) plus the elevated roles the page's own
+// code already assumes can visit (IT Support, Super Admin, Director).
+if (!rbac_user_is_admin_equivalent($active_role) && !in_array($active_role, ['IT Support', 'Super Admin', 'Director'], true)) {
+    header("Location: login.html");
+    exit;
+}
 
 $admin_user_id = (int) ($_SESSION['user_id'] ?? 0);
 
@@ -228,37 +239,6 @@ $visitor_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE category
 
 
 
-// Check and run DB migration in case the user has not run it yet (e.g. first load)
-
-try {
-
-    $cols_to_add = [
-
-        'custom_package_name' => "ALTER TABLE user_packages ADD COLUMN custom_package_name VARCHAR(255) NULL AFTER total_sessions",
-
-        'custom_total_months' => "ALTER TABLE user_packages ADD COLUMN custom_total_months INT NOT NULL DEFAULT 1 AFTER custom_package_name",
-
-        'package_start_date' => "ALTER TABLE user_packages ADD COLUMN package_start_date DATE NULL AFTER custom_total_months",
-
-        'package_end_date' => "ALTER TABLE user_packages ADD COLUMN package_end_date DATE NULL AFTER package_start_date",
-
-        'package_amount' => "ALTER TABLE user_packages ADD COLUMN package_amount DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER package_end_date"
-
-    ];
-
-    foreach ($cols_to_add as $col => $sql) {
-
-        $chk = $conn->query("SHOW COLUMNS FROM user_packages LIKE '" . $col . "'");
-
-        if (!$chk || $chk->num_rows === 0) {
-
-            $conn->query($sql);
-
-        }
-
-    }
-
-} catch (Throwable $e) {}
 
 
 
@@ -292,11 +272,13 @@ if ($pq)
 
 
 
-$package_list = [];
+$user_packages_by_reg = [];
 
 $plq = $conn->query("
 
     SELECT 
+
+        up.id as user_package_id,
 
         up.registration_id, 
 
@@ -312,7 +294,15 @@ $plq = $conn->query("
 
         up.completed_sessions, 
 
-        up.remaining_sessions
+        up.remaining_sessions,
+
+        up.package_start_date,
+
+        up.package_end_date,
+
+        up.assigned_at,
+
+        up.updated_at
 
     FROM user_packages up
 
@@ -320,7 +310,7 @@ $plq = $conn->query("
 
     JOIN packages p ON p.id = up.package_id
 
-    ORDER BY up.updated_at DESC
+    ORDER BY COALESCE(up.package_start_date, DATE(up.assigned_at)) DESC, up.id DESC
 
 ");
 
@@ -328,11 +318,64 @@ if ($plq) {
 
     while ($row = $plq->fetch_assoc()) {
 
-        $package_list[] = $row;
+        $reg_id = (int)$row['registration_id'];
+
+        if (!isset($user_packages_by_reg[$reg_id])) {
+
+            $user_packages_by_reg[$reg_id] = [
+
+                'registration_id' => $reg_id,
+
+                'full_name'       => $row['full_name'],
+
+                'phone'           => $row['phone'],
+
+                'packages'        => [],
+
+                'primary_package' => null
+
+            ];
+
+        }
+
+        $user_packages_by_reg[$reg_id]['packages'][] = $row;
 
     }
 
 }
+
+$today_date_str = date('Y-m-d');
+foreach ($user_packages_by_reg as $reg_id => &$user_entry) {
+
+    $primary = null;
+
+    foreach ($user_entry['packages'] as $pkg) {
+
+        $rem = (int)$pkg['remaining_sessions'];
+        $end_d = !empty($pkg['package_end_date']) ? $pkg['package_end_date'] : null;
+        $is_pkg_expired = ($rem <= 0) || ($end_d !== null && $end_d < $today_date_str);
+
+        if (!$is_pkg_expired) {
+
+            $primary = $pkg;
+
+            break;
+
+        }
+
+    }
+
+    if (!$primary && !empty($user_entry['packages'])) {
+
+        $primary = $user_entry['packages'][0];
+
+    }
+
+    $user_entry['primary_package'] = $primary;
+
+}
+
+unset($user_entry);
 
 
 
@@ -794,28 +837,6 @@ $conn->query("CREATE TABLE IF NOT EXISTS group_session_members (
 
 
 
-// Athlete candidates for creating a group (pull from registrations, exclude interns).
-
-// Show a broad set of registered people (excluding Interns) so frontdesk can create groups.
-
-$group_athlete_candidates = $conn->query(
-
-        "SELECT id, full_name, category
-
-         FROM registrations
-
-         WHERE LOWER(TRIM(COALESCE(category, ''))) != 'intern'
-
-             AND (project_id IS NULL OR project_id = 0)
-
-         ORDER BY full_name ASC
-
-         LIMIT 1000"
-
-);
-
-
-
 // Recent group sessions for this frontdesk account.
 
 $group_sessions = $conn->query("
@@ -918,37 +939,6 @@ if ($dept_list && $dept_list->num_rows > 0) {
 
 }
 
-
-
-// Staff list for "Assign for counselling" — only specialists who are In Office today (join via users + specialist_attendance)
-
-$counsellor_staff_list = $conn->query("
-
-    SELECT s.staff_id, s.full_name, s.department
-
-    FROM staff s
-
-    INNER JOIN users u ON u.id = s.user_id AND u.role IN ('Specialist','Centre Head')
-
-    INNER JOIN specialist_attendance a ON a.user_id = u.id AND a.attendance_date = CURDATE() AND a.start_type = 'in_office' AND a.end_ts IS NULL
-
-    WHERE s.user_id IS NOT NULL
-
-    ORDER BY s.department, s.full_name
-
-");
-
-
-
-$counsellor_staff_rows = [];
-
-if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
-
-    while ($r = $counsellor_staff_list->fetch_assoc())
-
-        $counsellor_staff_rows[] = $r;
-
-}
 
 ?>
 
@@ -1502,7 +1492,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
 
                     class="hidden bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl mb-8 fade-in">
 
-                    <div class="flex items-center justify-between border-b border-white/50 pb-4 mb-4">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between border-b border-slate-200/60 pb-4 mb-4 gap-3">
 
                         <div class="flex items-center gap-3">
 
@@ -1512,103 +1502,145 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
 
                                 📦</div>
 
-                            <h2 class="text-sm font-black uppercase tracking-widest text-[#0a192f]">User Packages</h2>
+                            <div>
+                                <h2 class="text-sm font-black uppercase tracking-widest text-[#0a192f]">User Packages</h2>
+                                <p class="text-[11px] text-slate-500 font-medium">Click a user's name to view package history</p>
+                            </div>
 
                         </div>
 
-                        <button onclick="document.getElementById('packagesPanel').classList.add('hidden')"
+                        <div class="flex items-center gap-3">
+                            <div class="relative">
+                                <input type="text" id="userPackageSearchInput" onkeyup="filterUserPackagesTable()" placeholder="Search user name..."
+                                    class="w-48 sm:w-64 pl-8 pr-3 py-1.5 text-xs bg-white/80 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 transition">
+                                <svg class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+                                </svg>
+                            </div>
 
-                            class="text-slate-400 hover:text-slate-600">✕</button>
+                            <button onclick="document.getElementById('packagesPanel').classList.add('hidden')"
+
+                                class="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100 transition">✕</button>
+                        </div>
 
                     </div>
 
-                    <div class="overflow-x-auto">
+                    <!-- Scrollable Container -->
+
+                    <div class="overflow-x-auto max-h-[480px] overflow-y-auto rounded-xl border border-slate-200/70 shadow-inner bg-white/30">
 
                         <table class="w-full text-left border-collapse">
 
-                            <thead>
+                            <thead class="sticky top-0 bg-slate-50/95 backdrop-blur-md z-10 shadow-xs border-b border-slate-200">
 
-                                <tr class="text-slate-500 text-xs uppercase tracking-wider border-b border-white/50">
+                                <tr class="text-slate-500 text-xs uppercase tracking-wider">
 
-                                    <th class="p-4 font-medium">Name</th>
+                                    <th class="p-4 font-bold">Name</th>
 
-                                    <th class="p-4 font-medium">Package</th>
+                                    <th class="p-4 font-bold">Package</th>
 
-                                    <th class="p-4 font-medium text-center">Total</th>
+                                    <th class="p-4 font-bold text-center">Total</th>
 
-                                    <th class="p-4 font-medium text-center">Completed</th>
+                                    <th class="p-4 font-bold text-center">Completed</th>
 
-                                    <th class="p-4 font-medium text-center">Remaining</th>
+                                    <th class="p-4 font-bold text-center">Remaining</th>
 
-                                    <th class="p-4 font-medium text-right">Action</th>
+                                    <th class="p-4 font-bold text-right">Action</th>
 
                                 </tr>
 
                             </thead>
 
-                            <tbody class="divide-y divide-white/50 text-sm">
+                            <tbody class="divide-y divide-slate-100 text-sm">
 
-                                <?php if (empty($package_list)): ?>
+                                <?php if (empty($user_packages_by_reg)): ?>
 
                                     <tr>
 
-                                        <td colspan="6" class="p-8 text-center text-slate-400 italic">No packages found for this
-
-                                            period.</td>
+                                        <td colspan="6" class="p-8 text-center text-slate-400 italic">No packages found for this period.</td>
 
                                     </tr>
 
                                 <?php else: ?>
 
-                                    <?php foreach ($package_list as $pkg):
+                                    <?php foreach ($user_packages_by_reg as $reg_id => $u_data):
 
-                                        $is_done = ((int) $pkg['remaining_sessions'] <= 0);
+                                        $primary = $u_data['primary_package'];
+
+                                        if (!$primary) continue;
+
+                                        $is_done = ((int) $primary['remaining_sessions'] <= 0) || (!empty($primary['package_end_date']) && $primary['package_end_date'] < date('Y-m-d'));
+
+                                        $pkg_count = count($u_data['packages']);
+
+                                        $primary_pkg_name = ($primary['package_name'] === 'custom_package' && !empty($primary['custom_package_name']))
+
+                                            ? $primary['custom_package_name']
+
+                                            : $primary['package_name'];
 
                                         ?>
 
-                                        <tr class="hover:bg-white/50 transition">
+                                        <tr class="user-pkg-main-row hover:bg-purple-50/40 transition cursor-pointer group" 
+                                            data-reg-id="<?php echo $reg_id; ?>"
+                                            data-search-text="<?php echo htmlspecialchars(strtolower($u_data['full_name'] . ' ' . $primary_pkg_name)); ?>"
+                                            onclick="toggleUserPackageHistory(<?php echo $reg_id; ?>)">
 
                                             <td class="p-4 font-bold text-[#0a192f]">
 
-                                                <?php echo htmlspecialchars($pkg['full_name']); ?></td>
+                                                <div class="flex items-center gap-2">
 
-                                            <td class="p-4 text-slate-600">
+                                                    <span class="group-hover:text-purple-600 transition flex items-center gap-1.5">
 
-                                                <?php 
+                                                        <?php echo htmlspecialchars($u_data['full_name']); ?>
 
-                                                    if ($pkg['package_name'] === 'custom_package' && !empty($pkg['custom_package_name'])) {
+                                                        <svg id="pkg-chevron-<?php echo $reg_id; ?>" class="w-4 h-4 text-slate-400 group-hover:text-purple-600 transition-transform duration-200 inline-block" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 
-                                                        echo htmlspecialchars($pkg['custom_package_name']);
+                                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
 
-                                                    } else {
+                                                        </svg>
 
-                                                        echo htmlspecialchars($pkg['package_name']);
+                                                    </span>
 
-                                                    }
+                                                    <?php if ($pkg_count > 1): ?>
 
-                                                ?>
+                                                        <span class="px-2 py-0.5 text-[10px] font-extrabold bg-purple-100 text-purple-700 rounded-full border border-purple-200/80 shadow-2xs">
+
+                                                            <?php echo $pkg_count; ?> pkgs
+
+                                                        </span>
+
+                                                    <?php endif; ?>
+
+                                                </div>
+
+                                            </td>
+
+                                            <td class="p-4 text-slate-600 font-medium">
+
+                                                <?php echo htmlspecialchars($primary_pkg_name); ?>
 
                                             </td>
 
                                             <td class="p-4 text-center font-bold text-slate-500">
 
-                                                <?php echo $pkg['total_sessions']; ?></td>
+                                                <?php echo $primary['total_sessions']; ?></td>
 
                                             <td class="p-4 text-center font-bold text-blue-600">
 
-                                                <?php echo $pkg['completed_sessions']; ?></td>
+                                                <?php echo $primary['completed_sessions']; ?></td>
 
                                             <td
 
                                                 class="p-4 text-center font-bold <?php echo $is_done ? 'text-red-500' : 'text-green-600'; ?>">
 
-                                                <?php echo $pkg['remaining_sessions']; ?></td>
+                                                <?php echo $primary['remaining_sessions']; ?></td>
 
-                                            <td class="p-4 text-right">
+                                            <td class="p-4 text-right" onclick="event.stopPropagation();">
 
                                                 <?php if ($is_done): ?>
 
-                                                    <button onclick="renewPackage(<?php echo $pkg['registration_id']; ?>)"
+                                                    <button onclick="renewPackage(<?php echo $reg_id; ?>)"
 
                                                         class="bg-blue-600 hover:bg-blue-700 text-white text-xs px-3 py-1.5 rounded-lg font-bold shadow-sm transition">Renew</button>
 
@@ -1619,6 +1651,148 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                                         class="text-[10px] uppercase font-black text-slate-400 tracking-wider">Active</span>
 
                                                 <?php endif; ?>
+
+                                            </td>
+
+                                        </tr>
+
+                                        <!-- Expandable Package History Row -->
+
+                                        <tr id="pkg-history-<?php echo $reg_id; ?>" class="hidden bg-slate-50/90 border-b border-slate-200/80">
+
+                                            <td colspan="6" class="p-3 sm:p-4 pl-4 sm:pl-8">
+
+                                                <div class="bg-white p-4 rounded-xl border border-slate-200/80 shadow-sm space-y-3">
+
+                                                    <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+
+                                                        <div class="flex items-center gap-2">
+
+                                                            <span class="text-xs font-bold uppercase tracking-wider text-slate-500">📜 Package History for</span>
+
+                                                            <span class="text-xs font-black text-[#0a192f]"><?php echo htmlspecialchars($u_data['full_name']); ?></span>
+
+                                                        </div>
+
+                                                        <span class="text-[11px] font-semibold text-purple-700 bg-purple-50 px-2.5 py-0.5 rounded-full border border-purple-100">
+
+                                                            Total Assigned: <?php echo $pkg_count; ?> package(s)
+
+                                                        </span>
+
+                                                    </div>
+
+                                                    <div class="overflow-x-auto">
+
+                                                        <table class="w-full text-xs text-left border-collapse">
+
+                                                            <thead>
+
+                                                                <tr class="text-slate-400 uppercase tracking-wider border-b border-slate-100 font-semibold bg-slate-50/70">
+
+                                                                    <th class="py-2.5 px-3">Package Name</th>
+
+                                                                    <th class="py-2.5 px-3">Validity / Dates</th>
+
+                                                                    <th class="py-2.5 px-3 text-center">Total</th>
+
+                                                                    <th class="py-2.5 px-3 text-center">Completed</th>
+
+                                                                    <th class="py-2.5 px-3 text-center">Remaining</th>
+
+                                                                    <th class="py-2.5 px-3 text-right">Status</th>
+
+                                                                </tr>
+
+                                                            </thead>
+
+                                                            <tbody class="divide-y divide-slate-100">
+
+                                                                <?php foreach ($u_data['packages'] as $h_pkg): 
+
+                                                                    $h_is_done = ((int)$h_pkg['remaining_sessions'] <= 0) || (!empty($h_pkg['package_end_date']) && $h_pkg['package_end_date'] < date('Y-m-d'));
+
+                                                                    $h_name = ($h_pkg['package_name'] === 'custom_package' && !empty($h_pkg['custom_package_name'])) 
+
+                                                                        ? $h_pkg['custom_package_name'] 
+
+                                                                        : $h_pkg['package_name'];
+
+                                                                    $is_current_display = ($h_pkg['user_package_id'] == $primary['user_package_id']);
+
+                                                                    
+
+                                                                    $date_range = '';
+
+                                                                    if (!empty($h_pkg['package_start_date'])) {
+
+                                                                        $date_range = date('d M Y', strtotime($h_pkg['package_start_date']));
+
+                                                                        if (!empty($h_pkg['package_end_date'])) {
+
+                                                                            $date_range .= ' to ' . date('d M Y', strtotime($h_pkg['package_end_date']));
+
+                                                                        }
+
+                                                                    } elseif (!empty($h_pkg['assigned_at'])) {
+
+                                                                        $date_range = date('d M Y', strtotime($h_pkg['assigned_at']));
+
+                                                                    }
+
+                                                                ?>
+
+                                                                    <tr class="<?php echo $is_current_display ? 'bg-purple-50/60 font-medium' : 'hover:bg-slate-50'; ?>">
+
+                                                                        <td class="py-2.5 px-3 font-bold text-slate-700">
+
+                                                                            <?php echo htmlspecialchars($h_name); ?>
+
+                                                                            <?php if ($is_current_display): ?>
+
+                                                                                <span class="ml-1.5 text-[9px] font-black uppercase text-purple-600 bg-purple-100 border border-purple-200 px-1.5 py-0.5 rounded tracking-wide">Current</span>
+
+                                                                            <?php endif; ?>
+
+                                                                        </td>
+
+                                                                        <td class="py-2.5 px-3 text-slate-500 font-medium">
+
+                                                                            <?php echo $date_range ? htmlspecialchars($date_range) : '-'; ?>
+
+                                                                        </td>
+
+                                                                        <td class="py-2.5 px-3 text-center font-bold text-slate-600"><?php echo $h_pkg['total_sessions']; ?></td>
+
+                                                                        <td class="py-2.5 px-3 text-center font-bold text-blue-600"><?php echo $h_pkg['completed_sessions']; ?></td>
+
+                                                                        <td class="py-2.5 px-3 text-center font-bold <?php echo $h_is_done ? 'text-red-500' : 'text-green-600'; ?>"><?php echo $h_pkg['remaining_sessions']; ?></td>
+
+                                                                        <td class="py-2.5 px-3 text-right">
+
+                                                                            <?php if ($h_is_done): ?>
+
+                                                                                <span class="inline-block px-2 py-0.5 text-[10px] font-extrabold text-slate-500 bg-slate-100 rounded uppercase tracking-wider">Expired</span>
+
+                                                                            <?php else: ?>
+
+                                                                                <span class="inline-block px-2 py-0.5 text-[10px] font-extrabold text-green-700 bg-green-100 rounded uppercase tracking-wider">Active</span>
+
+                                                                            <?php endif; ?>
+
+                                                                        </td>
+
+                                                                    </tr>
+
+                                                                <?php endforeach; ?>
+
+                                                            </tbody>
+
+                                                        </table>
+
+                                                    </div>
+
+                                                </div>
 
                                             </td>
 
@@ -2150,39 +2324,135 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
 
 
 
-                <!-- Group Sessions (Frontdesk) -->
+                <!-- Group Session Booking (Frontdesk) -->
 
                 <div id="frontdeskGroupsPanel"
 
                     class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden mt-6 hidden">
 
-                    <div class="p-6 border-b border-white/50 flex flex-wrap items-center justify-between gap-3">
+                    <div class="p-6 border-b border-white/50">
 
-                        <div>
+                        <h2 class="text-lg font-bold text-[#0a192f]">👥 Group Session Booking</h2>
 
-                            <h2 class="text-lg font-bold text-[#0a192f]">👥 Group Sessions</h2>
+                        <p class="text-xs text-slate-500 mt-1">Search and select multiple people, then pick a department, specialist, date and time slot to book them all into the same group session at once — just like a specialist booking their own group session.</p>
 
-                            <p class="text-xs text-slate-500">Create a group (name + athletes + date), then assign all of
+                    </div>
 
-                                them to one specialist.</p>
+                    <div class="p-6 space-y-6">
+
+                        <div id="groupBookMsg" class="hidden rounded-xl px-4 py-3 text-sm font-medium whitespace-pre-line"></div>
+
+                        <div id="groupPersonSearchContainer">
+
+                            <label for="groupClientSearch" class="block text-sm font-semibold text-slate-600 mb-2">People</label>
+
+                            <input type="text" id="groupClientSearch" autocomplete="off" placeholder="Type name (min. 2 characters)…"
+
+                                class="w-full border border-slate-200 rounded-xl px-4 py-3 text-[#0a192f] focus:border-blue-500 outline-none shadow-sm">
+
+                            <ul id="groupClientResults" class="mt-2 border border-slate-200 rounded-xl bg-white shadow-lg max-h-48 overflow-y-auto hidden"></ul>
+
+                            <div id="groupMembersList" class="flex flex-wrap gap-2 min-h-[2.5rem] p-3 mt-3 bg-slate-50 border border-slate-200 rounded-xl">
+
+                                <span id="groupNoMembersPlaceholder" class="text-slate-400 text-xs self-center">No people selected yet. Search and select above.</span>
+
+                            </div>
 
                         </div>
 
-                        <button type="button" onclick="openGroupSessionsModal()"
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
 
-                            class="px-4 py-2 rounded-lg bg-[#005af5] hover:bg-blue-700 text-white font-semibold transition">
+                            <div>
 
-                            + Group Sessions
+                                <label for="groupDepartment" class="block text-sm font-semibold text-slate-600 mb-2">Department</label>
+
+                                <select id="groupDepartment" class="w-full border border-slate-200 rounded-xl px-4 py-3 focus:border-blue-500 outline-none shadow-sm">
+
+                                    <option value="">— Select department —</option>
+
+                                    <?php foreach ($dept_options as $dd): ?>
+
+                                        <?php $dd_name = trim((string) ($dd['name'] ?? '')); ?>
+
+                                        <?php if ($dd_name === '' || strtolower($dd_name) === 'it support') continue; ?>
+
+                                        <option value="<?php echo (int) $dd['id']; ?>" data-name="<?php echo htmlspecialchars($dd_name, ENT_QUOTES, 'UTF-8'); ?>">
+
+                                            <?php echo htmlspecialchars($dd_name); ?>
+
+                                        </option>
+
+                                    <?php endforeach; ?>
+
+                                </select>
+
+                            </div>
+
+                            <div>
+
+                                <label for="groupDate" class="block text-sm font-semibold text-slate-600 mb-2">Date</label>
+
+                                <input type="date" id="groupDate" min="<?php echo htmlspecialchars(date('Y-m-d'), ENT_QUOTES, 'UTF-8'); ?>" value="<?php echo htmlspecialchars(date('Y-m-d'), ENT_QUOTES, 'UTF-8'); ?>"
+
+                                    class="w-full border border-slate-200 rounded-xl px-4 py-3 focus:border-blue-500 outline-none shadow-sm">
+
+                            </div>
+
+                        </div>
+
+                        <div class="flex items-center gap-2">
+
+                            <input type="checkbox" id="groupUnlockSlots" class="rounded border-slate-300 text-blue-600">
+
+                            <label for="groupUnlockSlots" class="text-sm text-slate-600">Unlock closed/past same-day slots</label>
+
+                        </div>
+
+                        <div>
+
+                            <label class="block text-sm font-semibold text-slate-600 mb-2">Specialist</label>
+
+                            <div id="groupSpecialistsWrap" class="flex flex-wrap gap-2 min-h-[3rem]"></div>
+
+                            <p id="groupSpecialistsHint" class="text-slate-500 text-sm mt-2">Choose department and date to load available specialists.</p>
+
+                        </div>
+
+                        <div>
+
+                            <label class="block text-sm font-semibold text-slate-600 mb-2">Time slot</label>
+
+                            <div id="groupSlotsWrap" class="flex flex-wrap gap-2 min-h-[3rem]"></div>
+
+                            <p id="groupSlotsHint" class="text-slate-500 text-sm mt-2">Choose a specialist to load available slots.</p>
+
+                        </div>
+
+                        <div>
+
+                            <label for="groupSelectedTime" class="block text-sm font-semibold text-slate-600 mb-2">Start Time (editable)</label>
+
+                            <input type="time" id="groupSelectedTime"
+
+                                class="w-full border border-slate-200 rounded-xl px-4 py-3 text-[#0a192f] focus:border-blue-500 outline-none shadow-sm bg-white">
+
+                        </div>
+
+                        <button type="button" id="groupBookSubmitBtn" disabled
+
+                            class="w-full py-3 rounded-xl bg-[#005af5] hover:bg-blue-600 text-white font-bold shadow-md transition disabled:opacity-50 disabled:cursor-not-allowed">
+
+                            Book Group Session
 
                         </button>
 
                     </div>
 
+                    <div class="p-6 border-t border-white/50">
 
+                        <h3 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-3">Recent Group Sessions</h3>
 
-                    <div class="p-6">
-
-                        <div class="space-y-4">
+                        <div class="space-y-3">
 
                             <?php if ($group_sessions && $group_sessions->num_rows > 0): ?>
 
@@ -2190,121 +2460,41 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
 
                                     <?php
 
-                                    $gs_id = (int) ($gs['id'] ?? 0);
-
                                     $gs_name = (string) ($gs['group_name'] ?? '');
 
                                     $gs_date = (string) ($gs['scheduled_date'] ?? '');
 
                                     $athlete_names = (string) ($gs['athlete_names'] ?? '');
 
-                                    $athlete_ids = (string) ($gs['athlete_ids'] ?? '');
-
                                     $athlete_count = (int) ($gs['athlete_count'] ?? 0);
 
                                     $spec_name = (string) ($gs['specialist_name'] ?? '');
 
-                                    if (mb_strlen($athlete_names) > 90)
-
-                                        $athlete_names = mb_substr($athlete_names, 0, 90) . '…';
+                                    if (mb_strlen($athlete_names) > 90) $athlete_names = mb_substr($athlete_names, 0, 90) . '…';
 
                                     ?>
 
-                                    <div class="p-4 rounded-xl border border-white/50 bg-white/60 backdrop-blur-sm">
+                                    <div class="p-4 rounded-xl border border-white/50 bg-white/60 backdrop-blur-sm flex flex-col md:flex-row md:items-center md:justify-between gap-2">
 
-                                        <div class="flex flex-col md:flex-row md:items-start md:justify-between gap-3">
+                                        <div>
 
-                                            <div>
+                                            <p class="text-[#0a192f] font-bold text-sm"><?php echo htmlspecialchars($gs_name); ?></p>
 
-                                                <p class="text-xs font-bold text-slate-500 uppercase tracking-widest">Group</p>
+                                            <p class="text-slate-500 text-xs mt-0.5">Date: <?php echo htmlspecialchars($gs_date); ?> · Athletes: <?php echo (int) $athlete_count; ?> · <?php echo htmlspecialchars($athlete_names); ?></p>
 
-                                                <p class="text-[#0a192f] font-bold"><?php echo htmlspecialchars($gs_name); ?></p>
+                                        </div>
 
-                                                <p class="text-slate-600 text-sm mt-1">
+                                        <div>
 
-                                                    Date: <span
+                                            <?php if (!empty($gs['assigned_staff_id'])): ?>
 
-                                                        class="font-semibold"><?php echo htmlspecialchars($gs_date); ?></span> ·
+                                                <span class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 text-xs font-semibold">✅ <?php echo htmlspecialchars($spec_name ?: 'Assigned'); ?></span>
 
-                                                    Athletes: <span class="font-semibold"><?php echo (int) $athlete_count; ?></span>
+                                            <?php else: ?>
 
-                                                </p>
+                                                <span class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-700 text-xs font-semibold">Not booked</span>
 
-                                                <p class="text-slate-500 text-xs mt-2">
-
-                                                    <?php echo htmlspecialchars($athlete_names); ?>
-
-                                                </p>
-
-                                            </div>
-
-                                            <div class="w-full md:w-auto">
-
-                                                <div class="flex flex-wrap gap-2 justify-start md:justify-end mb-2">
-
-                                                    <button type="button"
-
-                                                        onclick='openGroupBookAgainModal(<?php echo json_encode($gs_name); ?>, <?php echo json_encode($athlete_ids); ?>, <?php echo json_encode($spec_name ?: ''); ?>)'
-
-                                                        class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-semibold transition text-sm">
-
-                                                        Book Again
-
-                                                    </button>
-
-                                                </div>
-
-                                                <?php if (!empty($gs['assigned_staff_id'])): ?>
-
-                                                    <div
-
-                                                        class="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 text-sm font-semibold">
-
-                                                        ✅ Assigned to <?php echo htmlspecialchars($spec_name ?: 'specialist'); ?>
-
-                                                    </div>
-
-                                                <?php else: ?>
-
-                                                    <div class="flex flex-col sm:flex-row gap-2 sm:items-center">
-
-                                                        <select id="groupAssignStaffId-<?php echo (int) $gs_id; ?>"
-
-                                                            class="w-full sm:w-64 bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none text-sm">
-
-                                                            <option value="">— Choose specialist —</option>
-
-                                                            <?php foreach ($counsellor_staff_rows as $srow): ?>
-
-                                                                <option value="<?php echo (int) ($srow['staff_id'] ?? 0); ?>">
-
-                                                                    <?php echo htmlspecialchars($srow['full_name'] ?? ''); ?>
-
-                                                                    (<?php echo htmlspecialchars($srow['department'] ?? ''); ?>)
-
-                                                                </option>
-
-                                                            <?php endforeach; ?>
-
-                                                        </select>
-
-                                                        <button type="button" onclick="assignGroupSession(<?php echo (int) $gs_id; ?>)"
-
-                                                            class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold transition text-sm">
-
-                                                            Assign
-
-                                                        </button>
-
-                                                    </div>
-
-                                                    <p class="text-amber-400 text-xs mt-2">Note: Specialists listed are those marked in
-
-                                                        office today.</p>
-
-                                                <?php endif; ?>
-
-                                            </div>
+                                            <?php endif; ?>
 
                                         </div>
 
@@ -2314,13 +2504,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
 
                             <?php else: ?>
 
-                                <div
-
-                                    class="p-6 text-center text-slate-500 text-sm bg-slate-50 rounded-lg border border-white/50">
-
-                                    No group sessions yet.
-
-                                </div>
+                                <div class="p-6 text-center text-slate-500 text-sm bg-slate-50 rounded-lg border border-white/50">No group sessions yet.</div>
 
                             <?php endif; ?>
 
@@ -2708,153 +2892,6 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
 
 
 
-                <!-- Create Group Sessions Modal -->
-
-                <div id="groupSessionsModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true"
-
-                    aria-label="Create group sessions">
-
-                    <div class="flex min-h-full items-center justify-center p-4">
-
-                        <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm" onclick="closeGroupSessionsModal()">
-
-                        </div>
-
-                        <div
-
-                            class="relative bg-white/80 backdrop-blur-2xl border border-white rounded-2xl shadow-xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col">
-
-                            <div class="p-6 border-b border-white/50 flex justify-between items-start gap-3">
-
-                                <div>
-
-                                    <h3 class="text-xl font-bold">Group Sessions</h3>
-
-                                    <p class="text-slate-500 text-sm mt-1">Select group name, athletes, and a date. Front
-
-                                        desk will assign the group to one specialist next.</p>
-
-                                </div>
-
-                                <button type="button" onclick="closeGroupSessionsModal()"
-
-                                    class="text-slate-500 hover:text-white p-1 rounded">✕</button>
-
-                            </div>
-
-
-
-                            <div class="p-6 space-y-4 overflow-y-auto flex-1">
-
-                                <div class="space-y-1">
-
-                                    <label class="block text-sm font-medium text-slate-500 mb-1">Group name</label>
-
-                                    <input id="groupSessionName" type="text"
-
-                                        class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none"
-
-                                        placeholder="e.g. Rehab Group A" />
-
-                                </div>
-
-                                <div class="space-y-1">
-
-                                    <label class="block text-sm font-medium text-slate-500 mb-1">Date</label>
-
-                                    <input id="groupSessionDate" type="date"
-
-                                        class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none" />
-
-                                    <p class="text-slate-400 text-xs mt-1">Group session events are scheduled at a fixed
-
-                                        time slot (10:00 AM) for now.</p>
-
-                                </div>
-
-
-
-                                <div class="space-y-2">
-
-                                    <label class="block text-sm font-medium text-slate-500">Athletes</label>
-
-                                    <input id="groupAthleteSearch" type="text"
-
-                                        class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none"
-
-                                        placeholder="Search athlete by name..." />
-
-                                    <div id="groupAthletesList"
-
-                                        class="max-h-64 overflow-y-auto rounded-lg border border-slate-200 bg-white/60 p-3">
-
-                                        <?php if ($group_athlete_candidates && $group_athlete_candidates->num_rows > 0): ?>
-
-                                            <?php while ($a = $group_athlete_candidates->fetch_assoc()): ?>
-
-                                                <?php $aid = (int) ($a['id'] ?? 0); ?>
-
-                                                <label
-
-                                                    class="group-athlete-option flex items-center gap-2 text-sm text-slate-700 py-1"
-
-                                                    data-athlete-name="<?php echo htmlspecialchars(strtolower(trim((string) ($a['full_name'] ?? ''))), ENT_QUOTES); ?>">
-
-                                                    <input type="checkbox" name="athlete_ids[]" value="<?php echo (int) $aid; ?>"
-
-                                                        class="h-4 w-4 rounded border-slate-200" />
-
-                                                    <span
-
-                                                        class="font-medium group-athlete-name"><?php echo htmlspecialchars($a['full_name'] ?? ''); ?></span>
-
-                                                </label>
-
-                                            <?php endwhile; ?>
-
-                                        <?php else: ?>
-
-                                            <p class="text-slate-500 text-sm">No athlete candidates found.</p>
-
-                                        <?php endif; ?>
-
-                                    </div>
-
-                                    <p id="groupAthleteSearchEmpty" class="text-slate-500 text-xs hidden">No athletes match
-
-                                        this search.</p>
-
-                                    <p id="groupAthletesNoneHint" class="text-amber-400 text-xs hidden">Please select at
-
-                                        least one athlete.</p>
-
-                                </div>
-
-                            </div>
-
-
-
-                            <div class="p-6 border-t border-white/50 flex justify-end gap-2">
-
-                                <button type="button" onclick="closeGroupSessionsModal()"
-
-                                    class="px-4 py-2 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-100 transition">Cancel</button>
-
-                                <button type="button" onclick="createGroupSession()"
-
-                                    class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-semibold transition">
-
-                                    Create Group
-
-                                </button>
-
-                            </div>
-
-                        </div>
-
-                    </div>
-
-                </div>
 
 
 
@@ -3792,319 +3829,418 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
 
                     const deptIdsByName = <?php echo json_encode(array_column($dept_options, 'id', 'name')); ?>;
 
-                    // --- Group Sessions (Frontdesk) ---
+                    // --- Group Session Booking (Frontdesk): search & select multiple people, then book
+                    // them all into one department/specialist/date/slot — mirrors how a specialist books
+                    // their own group session on specialist_book_appointment.php.
+                    (function () {
+                        var groupSearchTimer = null;
+                        var groupSearchInput = document.getElementById('groupClientSearch');
+                        if (!groupSearchInput) return; // panel not present for this role
 
-                    function openGroupSessionsModal() {
+                        var groupResultsEl = document.getElementById('groupClientResults');
+                        var groupDeptEl = document.getElementById('groupDepartment');
+                        var groupDateEl = document.getElementById('groupDate');
+                        var groupUnlockEl = document.getElementById('groupUnlockSlots');
+                        var groupSpecialistsWrap = document.getElementById('groupSpecialistsWrap');
+                        var groupSpecialistsHint = document.getElementById('groupSpecialistsHint');
+                        var groupSlotsWrap = document.getElementById('groupSlotsWrap');
+                        var groupSlotsHint = document.getElementById('groupSlotsHint');
+                        var groupTimeEl = document.getElementById('groupSelectedTime');
+                        var groupSubmitBtn = document.getElementById('groupBookSubmitBtn');
+                        var groupMsgEl = document.getElementById('groupBookMsg');
 
-                        var modal = document.getElementById('groupSessionsModal');
+                        var groupMembers = [];
+                        var groupSelectedStaffId = 0;
+                        var groupSelectedStaffName = '';
+                        var groupLoadedSlots = [];
 
-                        if (!modal) return;
-
-                        var nameEl = document.getElementById('groupSessionName');
-
-                        var dateEl = document.getElementById('groupSessionDate');
-
-                        var hintEl = document.getElementById('groupAthletesNoneHint');
-
-                        var searchEl = document.getElementById('groupAthleteSearch');
-
-                        if (nameEl) nameEl.value = '';
-
-                        if (dateEl) {
-
-                            var d = new Date();
-
-                            var yyyy = d.getFullYear();
-
-                            var mm = String(d.getMonth() + 1).padStart(2, '0');
-
-                            var dd = String(d.getDate()).padStart(2, '0');
-
-                            dateEl.value = yyyy + '-' + mm + '-' + dd;
-
+                        function gParseTimeToMinutes(timeStr) {
+                            if (!timeStr) return 0;
+                            var ampmMatch = timeStr.match(/^(\d+):(\d+)\s*(AM|PM)$/i);
+                            if (ampmMatch) {
+                                var hours = parseInt(ampmMatch[1], 10);
+                                var minutes = parseInt(ampmMatch[2], 10);
+                                var ampm = ampmMatch[3].toUpperCase();
+                                if (ampm === 'PM' && hours < 12) hours += 12;
+                                if (ampm === 'AM' && hours === 12) hours = 0;
+                                return hours * 60 + minutes;
+                            }
+                            var hmMatch = timeStr.match(/^(\d+):(\d+)/);
+                            if (hmMatch) return parseInt(hmMatch[1], 10) * 60 + parseInt(hmMatch[2], 10);
+                            return 0;
                         }
 
-                        if (hintEl) hintEl.classList.add('hidden');
-
-                        if (searchEl) searchEl.value = '';
-
-                        var checks = document.querySelectorAll('#groupAthletesList input[type="checkbox"]');
-
-                        checks.forEach(function (c) { c.checked = false; });
-
-                        filterGroupAthleteOptions('');
-
-                        modal.classList.remove('hidden');
-
-                    }
-
-
-
-                    function openGroupSessionsModalPrefill(groupName, athleteIdsCsv) {
-
-                        openGroupSessionsModal();
-
-                        var nameEl = document.getElementById('groupSessionName');
-
-                        if (nameEl) nameEl.value = String(groupName || '').trim();
-
-                        var ids = String(athleteIdsCsv || '')
-
-                            .split(',')
-
-                            .map(function (x) { return String(x || '').trim(); })
-
-                            .filter(function (x) { return x !== ''; });
-
-                        if (!ids.length) return;
-
-                        var checks = document.querySelectorAll('#groupAthletesList input[type="checkbox"]');
-
-                        checks.forEach(function (c) {
-
-                            c.checked = ids.indexOf(String(c.value)) !== -1;
-
-                        });
-
-                    }
-
-
-
-                    function closeGroupSessionsModal() {
-
-                        var modal = document.getElementById('groupSessionsModal');
-
-                        if (modal) modal.classList.add('hidden');
-
-                    }
-
-
-
-                    function filterGroupAthleteOptions(query) {
-
-                        var normalized = String(query || '').toLowerCase().trim();
-
-                        var hasVisible = false;
-
-                        document.querySelectorAll('#groupAthletesList .group-athlete-option').forEach(function (row) {
-
-                            var name = String(row.getAttribute('data-athlete-name') || '').toLowerCase();
-
-                            var visible = normalized === '' || name.indexOf(normalized) !== -1;
-
-                            row.classList.toggle('hidden', !visible);
-
-                            if (visible) hasVisible = true;
-
-                        });
-
-                        var emptyEl = document.getElementById('groupAthleteSearchEmpty');
-
-                        if (emptyEl) emptyEl.classList.toggle('hidden', hasVisible || normalized === '');
-
-                    }
-
-
-
-                    function createGroupSession() {
-
-                        var nameEl = document.getElementById('groupSessionName');
-
-                        var dateEl = document.getElementById('groupSessionDate');
-
-                        var hintEl = document.getElementById('groupAthletesNoneHint');
-
-                        var name = nameEl ? String(nameEl.value || '').trim() : '';
-
-                        var scheduled_date = dateEl ? String(dateEl.value || '').trim() : '';
-
-                        var selected = [];
-
-                        document.querySelectorAll('#groupAthletesList input[type="checkbox"]:checked').forEach(function (cb) {
-
-                            selected.push(cb.value);
-
-                        });
-
-
-
-                        if (!name) { alert('Please enter group name.'); return; }
-
-                        if (!scheduled_date) { alert('Please select date.'); return; }
-
-                        if (!selected.length) {
-
-                            if (hintEl) hintEl.classList.remove('hidden');
-
-                            alert('Please select at least one athlete.');
-
-                            return;
-
+                        function gMinutesToHHMM(mins) {
+                            var h = Math.floor(mins / 60) % 24;
+                            var m = mins % 60;
+                            return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m;
                         }
 
+                        function gMinutesToAP(mins) {
+                            var h = Math.floor(mins / 60) % 24;
+                            var m = mins % 60;
+                            var ampm = h >= 12 ? 'PM' : 'AM';
+                            var displayH = h % 12;
+                            if (displayH === 0) displayH = 12;
+                            return displayH + ':' + (m < 10 ? '0' : '') + m + ' ' + ampm;
+                        }
 
-
-                        var fd = new FormData();
-
-                        fd.append('group_name', name);
-
-                        fd.append('scheduled_date', scheduled_date);
-
-                        selected.forEach(function (rid) { fd.append('athlete_ids[]', rid); });
-
-
-
-                        fetch('create_group_session.php', { method: 'POST', body: fd, credentials: 'same-origin' })
-
-                            .then(function (r) { return r.json(); })
-
-                            .then(function (data) {
-
-                                if (!data || !data.ok) {
-
-                                    alert((data && data.message) ? data.message : 'Could not create group.');
-
-                                    return;
-
+                        function gShiftSlots(anchorIndex, newStartMins) {
+                            if (!groupLoadedSlots || groupLoadedSlots.length === 0) return;
+                            var anchorSlot = groupLoadedSlots[anchorIndex];
+                            anchorSlot.startMins = newStartMins;
+                            anchorSlot.endMins = newStartMins + anchorSlot.duration;
+                            for (var j = anchorIndex + 1; j < groupLoadedSlots.length; j++) {
+                                var prevSlot = groupLoadedSlots[j - 1];
+                                var currSlot = groupLoadedSlots[j];
+                                var gap = currSlot.originalStartMins - prevSlot.originalEndMins;
+                                currSlot.startMins = prevSlot.endMins + gap;
+                                currSlot.endMins = currSlot.startMins + currSlot.duration;
+                            }
+                            groupSlotsWrap.querySelectorAll('.g-slot-btn').forEach(function (btn) {
+                                var idx = parseInt(btn.dataset.index, 10);
+                                var slot = groupLoadedSlots[idx];
+                                if (slot) {
+                                    btn.dataset.time = gMinutesToHHMM(slot.startMins);
+                                    btn.textContent = gMinutesToAP(slot.startMins) + ' - ' + gMinutesToAP(slot.endMins);
                                 }
-
-                                closeGroupSessionsModal();
-
-                                window.location.reload();
-
-                            })
-
-                            .catch(function () {
-
-                                alert('Request failed while creating group.');
-
                             });
-
-                    }
-
-
-
-                    var groupAthleteSearch = document.getElementById('groupAthleteSearch');
-
-                    if (groupAthleteSearch) {
-
-                        groupAthleteSearch.addEventListener('input', function () {
-
-                            filterGroupAthleteOptions(this.value || '');
-
-                        });
-
-                    }
-
-
-
-                    function assignGroupSession(groupSessionId) {
-
-                        var select = document.getElementById('groupAssignStaffId-' + groupSessionId);
-
-                        if (!select) return;
-
-                        var staff_id = select.value ? parseInt(select.value, 10) : 0;
-
-                        if (!staff_id) {
-
-                            alert('Please choose a specialist.');
-
-                            return;
-
                         }
 
-
-
-                        function doAssign(overwrite) {
-
-                            var fd = new FormData();
-
-                            fd.append('group_session_id', groupSessionId);
-
-                            fd.append('staff_id', staff_id);
-
-                            if (overwrite) fd.append('overwrite_existing', '1');
-
-                            return fetch('assign_group_session.php', { method: 'POST', body: fd, credentials: 'same-origin' });
-
+                        function showGroupMsg(text, ok) {
+                            groupMsgEl.textContent = text;
+                            groupMsgEl.className = 'rounded-xl px-4 py-3 text-sm font-medium whitespace-pre-line ' + (ok ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-red-50 text-red-800 border border-red-200');
+                            groupMsgEl.classList.remove('hidden');
                         }
 
+                        function renderGroupMembers() {
+                            var listEl = document.getElementById('groupMembersList');
+                            var placeholder = document.getElementById('groupNoMembersPlaceholder');
+                            if (!listEl) return;
+                            listEl.querySelectorAll('.g-member-badge').forEach(function (el) { el.remove(); });
+                            if (groupMembers.length === 0) {
+                                if (placeholder) placeholder.classList.remove('hidden');
+                                return;
+                            }
+                            if (placeholder) placeholder.classList.add('hidden');
+                            groupMembers.forEach(function (m) {
+                                var badge = document.createElement('span');
+                                badge.className = 'g-member-badge inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-xs font-semibold';
+                                badge.textContent = m.name;
+                                var removeBtn = document.createElement('button');
+                                removeBtn.type = 'button';
+                                removeBtn.className = 'text-blue-400 hover:text-blue-600 focus:outline-none ml-1';
+                                removeBtn.textContent = '✕';
+                                removeBtn.addEventListener('click', function () {
+                                    groupMembers = groupMembers.filter(function (x) { return x.id !== m.id; });
+                                    renderGroupMembers();
+                                    updateGroupSubmitState();
+                                });
+                                badge.appendChild(removeBtn);
+                                listEl.appendChild(badge);
+                            });
+                        }
 
+                        function updateGroupSubmitState() {
+                            groupSubmitBtn.disabled = !(groupMembers.length > 0 && groupDeptEl.value && groupSelectedStaffId > 0 && groupDateEl.value && groupTimeEl.value);
+                        }
 
-                        doAssign(false)
-
-                            .then(function (r) { return r.json(); })
-
-                            .then(function (data) {
-
-                                if (!data || !data.ok) {
-
-                                    if (data && data.code === 'MEMBER_ALREADY_SCHEDULED' && Array.isArray(data.conflicts) && data.conflicts.length) {
-
-                                        var lines = data.conflicts.slice(0, 12).map(function (c) {
-
-                                            var nm = (c.full_name || ('Registration #' + c.registration_id));
-
-                                            var when = (c.appointment_date || '') + ' ' + (c.appointment_time || '');
-
-                                            return '- ' + nm + ' (' + when.trim() + ')';
-
-                                        });
-
-                                        var extra = data.conflicts.length > 12 ? ('\n...and ' + (data.conflicts.length - 12) + ' more') : '';
-
-                                        var msg = 'Some athletes already have an active slot:\n\n' + lines.join('\n') + extra + '\n\nDo you want to OVERWRITE their existing slot(s) and book this group again?';
-
-                                        if (confirm(msg)) {
-
-                                            doAssign(true)
-
-                                                .then(function (r2) { return r2.json(); })
-
-                                                .then(function (d2) {
-
-                                                    if (!d2 || !d2.ok) {
-
-                                                        alert((d2 && d2.message) ? d2.message : 'Could not assign group.');
-
-                                                        return;
-
-                                                    }
-
-                                                    window.location.reload();
-
-                                                })
-
-                                                .catch(function () {
-
-                                                    alert('Request failed while assigning group.');
-
-                                                });
-
+                        groupSearchInput.addEventListener('input', function () {
+                            var q = groupSearchInput.value.trim();
+                            if (q.length < 2) {
+                                groupResultsEl.classList.add('hidden');
+                                groupResultsEl.innerHTML = '';
+                                return;
+                            }
+                            clearTimeout(groupSearchTimer);
+                            groupSearchTimer = setTimeout(function () {
+                                fetch('api_frontdesk_bookable_clients.php?q=' + encodeURIComponent(q), { credentials: 'same-origin' })
+                                    .then(function (r) { return r.json(); })
+                                    .then(function (d) {
+                                        groupResultsEl.innerHTML = '';
+                                        var list = d.clients || [];
+                                        if (!list.length) {
+                                            groupResultsEl.classList.add('hidden');
+                                            return;
                                         }
+                                        list.forEach(function (c) {
+                                            var li = document.createElement('li');
+                                            li.className = 'px-4 py-2.5 hover:bg-blue-50 cursor-pointer text-sm border-b border-slate-100 last:border-0';
+                                            var label = c.full_name + (c.category ? ' (' + c.category + ')' : '');
+                                            li.textContent = label;
+                                            li.addEventListener('click', function () {
+                                                var exists = groupMembers.some(function (m) { return m.id === c.id; });
+                                                if (!exists) {
+                                                    groupMembers.push({ id: c.id, name: c.full_name });
+                                                    renderGroupMembers();
+                                                }
+                                                groupSearchInput.value = '';
+                                                groupResultsEl.classList.add('hidden');
+                                                updateGroupSubmitState();
+                                            });
+                                            groupResultsEl.appendChild(li);
+                                        });
+                                        groupResultsEl.classList.remove('hidden');
+                                    });
+                            }, 280);
+                        });
 
+                        function clearGroupSpecialists() {
+                            groupSpecialistsWrap.innerHTML = '';
+                            groupSelectedStaffId = 0;
+                            groupSelectedStaffName = '';
+                            updateGroupSubmitState();
+                        }
+
+                        function clearGroupSlots() {
+                            groupSlotsWrap.innerHTML = '';
+                            groupTimeEl.value = '';
+                            groupLoadedSlots = [];
+                            updateGroupSubmitState();
+                        }
+
+                        function loadGroupSpecialists() {
+                            clearGroupSpecialists();
+                            clearGroupSlots();
+                            var deptOpt = groupDeptEl.options[groupDeptEl.selectedIndex];
+                            var deptName = deptOpt ? (deptOpt.getAttribute('data-name') || '') : '';
+                            var deptId = groupDeptEl.value;
+                            var date = groupDateEl.value;
+                            if (!deptName || !date) {
+                                groupSpecialistsHint.textContent = 'Choose department and date to load available specialists.';
+                                return;
+                            }
+                            groupSpecialistsHint.textContent = 'Loading specialists…';
+                            // Intentionally does NOT pass include_all/unlock here: a specialist who hasn't
+                            // marked themselves In Office today must never be bookable, regardless of the
+                            // "unlock closed/past slots" checkbox (that only affects slot timing, below).
+                            var url = 'get_in_office_specialists.php?department_id=' + encodeURIComponent(deptId)
+                                + '&department=' + encodeURIComponent(deptName)
+                                + '&date=' + encodeURIComponent(date);
+                            fetch(url, { credentials: 'same-origin' })
+                                .then(function (r) { return r.json(); })
+                                .then(function (d) {
+                                    var list = (d && d.specialists) || [];
+                                    if (!d || !d.ok || !list.length) {
+                                        groupSpecialistsHint.textContent = 'No specialists are marked In Office for this department right now.';
                                         return;
-
                                     }
+                                    groupSpecialistsHint.textContent = 'Select a specialist:';
+                                    list.forEach(function (s) {
+                                        var btn = document.createElement('button');
+                                        btn.type = 'button';
+                                        btn.className = 'g-slot-btn px-3 py-2 rounded-lg border border-slate-300 text-sm font-semibold text-slate-600 hover:border-blue-500 hover:bg-blue-50 transition';
+                                        btn.textContent = s.full_name;
+                                        btn.addEventListener('click', function () {
+                                            groupSpecialistsWrap.querySelectorAll('.g-slot-btn').forEach(function (b) {
+                                                b.classList.remove('border-blue-500', 'bg-blue-100', 'text-blue-800');
+                                                b.classList.add('border-slate-300', 'text-slate-600');
+                                            });
+                                            btn.classList.remove('border-slate-300', 'text-slate-600');
+                                            btn.classList.add('border-blue-500', 'bg-blue-100', 'text-blue-800');
+                                            groupSelectedStaffId = s.staff_id;
+                                            groupSelectedStaffName = s.full_name;
+                                            loadGroupSlots();
+                                        });
+                                        groupSpecialistsWrap.appendChild(btn);
+                                    });
+                                })
+                                .catch(function () { groupSpecialistsHint.textContent = 'Could not load specialists.'; });
+                        }
 
-                                    alert((data && data.message) ? data.message : 'Could not assign group.');
+                        function loadGroupSlots() {
+                            clearGroupSlots();
+                            var date = groupDateEl.value;
+                            if (!date || groupSelectedStaffId <= 0) {
+                                groupSlotsHint.textContent = 'Choose a specialist to load available slots.';
+                                return;
+                            }
+                            groupSlotsHint.textContent = 'Loading slots…';
+                            var unlock = groupUnlockEl.checked ? '1' : '0';
+                            var url = 'get_available_slots.php?staff_id=' + encodeURIComponent(String(groupSelectedStaffId))
+                                + '&date=' + encodeURIComponent(date)
+                                + '&override_same_day_deadline=' + unlock;
+                            fetch(url, { credentials: 'same-origin' })
+                                .then(function (r) { return r.json(); })
+                                .then(function (d) {
+                                    if (d && d.in_office_required) {
+                                        groupSlotsHint.textContent = 'This specialist is not marked In Office. Check "Unlock" above to include them, or pick another date.';
+                                        return;
+                                    }
+                                    var slots = (d && d.slots) || [];
+                                    if (!slots.length) {
+                                        groupSlotsHint.textContent = 'No slots available for this date. Try another date or unlock closed slots.';
+                                        return;
+                                    }
+                                    groupSlotsHint.textContent = 'Select a time slot:';
+                                    groupLoadedSlots = [];
+                                    slots.forEach(function (s, index) {
+                                        var parts = s.label.split('-');
+                                        var startStr = parts[0].trim();
+                                        var endStr = parts[1].trim();
+                                        var startMins = gParseTimeToMinutes(startStr);
+                                        var endMins = gParseTimeToMinutes(endStr);
+                                        groupLoadedSlots.push({
+                                            index: index,
+                                            originalStartMins: startMins,
+                                            originalEndMins: endMins,
+                                            startMins: startMins,
+                                            endMins: endMins,
+                                            duration: endMins - startMins,
+                                            time: s.time
+                                        });
+                                        var btn = document.createElement('button');
+                                        btn.type = 'button';
+                                        btn.className = 'g-slot-btn px-3 py-2 rounded-lg border border-slate-300 text-sm font-semibold text-slate-600 hover:border-blue-500 hover:bg-blue-50 transition';
+                                        btn.textContent = s.label || s.time;
+                                        btn.dataset.time = s.time;
+                                        btn.dataset.index = index;
+                                        btn.addEventListener('click', function () {
+                                            groupSlotsWrap.querySelectorAll('.g-slot-btn').forEach(function (b) {
+                                                b.classList.remove('border-blue-500', 'bg-blue-100', 'text-blue-800');
+                                                b.classList.add('border-slate-300', 'text-slate-600');
+                                            });
+                                            btn.classList.remove('border-slate-300', 'text-slate-600');
+                                            btn.classList.add('border-blue-500', 'bg-blue-100', 'text-blue-800');
+                                            groupTimeEl.value = btn.dataset.time.slice(0, 5);
+                                            updateGroupSubmitState();
+                                        });
+                                        groupSlotsWrap.appendChild(btn);
+                                    });
+                                })
+                                .catch(function () { groupSlotsHint.textContent = 'Could not load slots.'; });
+                        }
 
+                        groupTimeEl.addEventListener('input', function () {
+                            var val = groupTimeEl.value;
+                            if (!val) {
+                                groupSlotsWrap.querySelectorAll('.g-slot-btn').forEach(function (btn) {
+                                    btn.classList.remove('border-blue-500', 'bg-blue-100', 'text-blue-800');
+                                    btn.classList.add('border-slate-300', 'text-slate-600');
+                                });
+                                updateGroupSubmitState();
+                                return;
+                            }
+                            var selectedBtn = groupSlotsWrap.querySelector('.g-slot-btn.border-blue-500');
+                            var anchorIndex = 0;
+                            if (selectedBtn && selectedBtn.dataset.index !== undefined) {
+                                anchorIndex = parseInt(selectedBtn.dataset.index, 10);
+                            } else {
+                                var firstBtn = groupSlotsWrap.querySelector('.g-slot-btn');
+                                if (firstBtn && firstBtn.dataset.index !== undefined) {
+                                    firstBtn.classList.remove('border-slate-300', 'text-slate-600');
+                                    firstBtn.classList.add('border-blue-500', 'bg-blue-100', 'text-blue-800');
+                                    anchorIndex = parseInt(firstBtn.dataset.index, 10);
+                                } else {
+                                    updateGroupSubmitState();
                                     return;
-
                                 }
-
-                                window.location.reload();
-
-                            })
-
-                            .catch(function () {
-
-                                alert('Request failed while assigning group.');
-
+                            }
+                            var newStartMins = gParseTimeToMinutes(val);
+                            gShiftSlots(anchorIndex, newStartMins);
+                            groupSlotsWrap.querySelectorAll('.g-slot-btn').forEach(function (btn) {
+                                var btnTime = btn.dataset.time;
+                                if (btnTime === val || (btnTime && btnTime.slice(0, 5) === val)) {
+                                    btn.classList.remove('border-slate-300', 'text-slate-600');
+                                    btn.classList.add('border-blue-500', 'bg-blue-100', 'text-blue-800');
+                                } else {
+                                    btn.classList.remove('border-blue-500', 'bg-blue-100', 'text-blue-800');
+                                    btn.classList.add('border-slate-300', 'text-slate-600');
+                                }
                             });
+                            updateGroupSubmitState();
+                        });
 
-                    }
+                        groupDeptEl.addEventListener('change', loadGroupSpecialists);
+                        groupDateEl.addEventListener('change', loadGroupSpecialists);
+                        groupUnlockEl.addEventListener('change', function () {
+                            // Unlock only affects slot timing (below), never which specialists are listed,
+                            // so just refresh the already-selected specialist's slots if one is chosen.
+                            if (groupSelectedStaffId > 0) {
+                                loadGroupSlots();
+                            }
+                        });
+
+                        groupSubmitBtn.addEventListener('click', async function () {
+                            if (groupSubmitBtn.disabled) return;
+                            groupSubmitBtn.disabled = true;
+
+                            var deptId = groupDeptEl.value;
+                            var dateVal = groupDateEl.value;
+                            var timeVal = groupTimeEl.value;
+                            var unlockChecked = groupUnlockEl.checked;
+                            var staffIdVal = groupSelectedStaffId;
+                            var staffNameVal = groupSelectedStaffName;
+                            var membersSnapshot = groupMembers.slice();
+
+                            var groupName = 'Group Session - ' + dateVal + ' ' + timeVal;
+                            showGroupMsg('Creating group session...', true);
+
+                            var fdGroup = new FormData();
+                            fdGroup.append('group_name', groupName);
+                            fdGroup.append('scheduled_date', dateVal);
+                            membersSnapshot.forEach(function (m) { fdGroup.append('athlete_ids[]', String(m.id)); });
+
+                            var groupSessionId = 0;
+                            try {
+                                let r = await fetch('create_group_session.php', { method: 'POST', body: fdGroup, credentials: 'same-origin' });
+                                let d = await r.json();
+                                if (d.ok && d.group_session_id) {
+                                    groupSessionId = parseInt(d.group_session_id, 10);
+                                } else {
+                                    showGroupMsg(d.message || 'Could not create group session.', false);
+                                    groupSubmitBtn.disabled = false;
+                                    return;
+                                }
+                            } catch (e) {
+                                showGroupMsg('Network error creating group session. Please try again.', false);
+                                groupSubmitBtn.disabled = false;
+                                return;
+                            }
+
+                            var successCount = 0;
+                            var errors = [];
+                            for (var i = 0; i < membersSnapshot.length; i++) {
+                                var member = membersSnapshot[i];
+                                showGroupMsg('Booking session for ' + member.name + ' (' + (i + 1) + '/' + membersSnapshot.length + ')...', true);
+
+                                var fd = new FormData();
+                                fd.append('registration_id', String(member.id));
+                                fd.append('staff_id', String(staffIdVal));
+                                fd.append('department_id', deptId);
+                                fd.append('appointment_date', dateVal);
+                                fd.append('appointment_time', timeVal);
+                                fd.append('allow_group_double_booking', '1');
+                                fd.append('group_session_id', String(groupSessionId));
+                                fd.append('group_name', groupName);
+                                if (unlockChecked) fd.append('override_same_day_deadline', '1');
+
+                                try {
+                                    let r = await fetch('book_appointment.php', { method: 'POST', body: fd, credentials: 'same-origin' });
+                                    let d = await r.json();
+                                    if (d.ok) {
+                                        successCount++;
+                                    } else {
+                                        errors.push(member.name + ': ' + (d.message || 'Failed'));
+                                    }
+                                } catch (e) {
+                                    errors.push(member.name + ': Network error');
+                                }
+                            }
+
+                            if (successCount === membersSnapshot.length) {
+                                showGroupMsg('Successfully booked ' + successCount + ' group appointment(s) with ' + staffNameVal + '!', true);
+                                groupMembers = [];
+                                renderGroupMembers();
+                                setTimeout(function () { window.location.reload(); }, 1500);
+                            } else {
+                                showGroupMsg('Booked ' + successCount + ' of ' + membersSnapshot.length + ' sessions.\n' + errors.join('\n'), false);
+                                groupSubmitBtn.disabled = false;
+                                updateGroupSubmitState();
+                            }
+                        });
+                    })();
+
 
 
 
@@ -4574,7 +4710,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
 
                                 if (data.ok) {
 
-                                    alert('Appointment booked successfully.');
+                                    alert(data.message || 'Appointment booked successfully.');
 
                                     closeScheduleModal();
 
@@ -6056,107 +6192,6 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
 
                     }
 
-
-
-                    function openGroupBookAgainModal(groupName, athleteIdsCsv, preferredSpecialistName) {
-
-                        // Reuse the same modal/slot logic as Walk-ins Book Again.
-
-                        bookAgainRegId = 0;
-
-                        bookAgainBulkGroupName = String(groupName || '').trim();
-
-                        bookAgainBulkRegIds = String(athleteIdsCsv || '')
-
-                            .split(',')
-
-                            .map(function (x) { return parseInt(String(x || '').trim(), 10) || 0; })
-
-                            .filter(function (x) { return x > 0; });
-
-                        bookAgainIsBulk = bookAgainBulkRegIds.length > 0;
-
-
-
-                        bookAgainStaffId = 0;
-
-                        var label = bookAgainBulkGroupName !== '' ? ('Group: ' + bookAgainBulkGroupName) : 'Group booking';
-
-                        if (bookAgainBulkRegIds.length) label += ' (' + bookAgainBulkRegIds.length + ' athletes)';
-
-                        document.getElementById('bookAgainRegName').textContent = label;
-
-
-
-                        // Reset UI state similarly to openBookAgainModal
-
-                        var deptEl = document.getElementById('bookAgainDepartment');
-
-                        var dateEl = document.getElementById('bookAgainDate');
-
-                        var slotsEl = document.getElementById('bookAgainSlots');
-
-                        var noneEl = document.getElementById('bookAgainSlotsNone');
-
-                        var btn = document.getElementById('bookAgainBtn');
-
-                        var today = new Date().toISOString().slice(0, 10);
-
-                        if (dateEl) {
-
-                            if (!canBackdate) dateEl.min = today;
-
-                            dateEl.value = today;
-
-                        }
-
-                        if (slotsEl) slotsEl.innerHTML = '';
-
-                        if (noneEl) noneEl.classList.add('hidden');
-
-                        var statusEl = document.getElementById('bookAgainSpecialistStatus');
-
-                        if (statusEl) statusEl.classList.add('hidden');
-
-                        var altSection = document.getElementById('bookAgainAltSection');
-
-                        if (altSection) altSection.classList.add('hidden');
-
-                        var altSelect = document.getElementById('bookAgainAltSpecialist');
-
-                        if (altSelect) altSelect.innerHTML = '<option value="">— Choose specialist —</option>';
-
-                        bookAgainBookedTimes = [];
-
-                        var bu = document.getElementById('bookAgainUnlock');
-
-                        if (bu) bu.checked = false;
-
-                        var timeInput = document.getElementById('bookAgainTime');
-
-                        if (timeInput) timeInput.value = '';
-
-                        if (btn) btn.disabled = true;
-
-
-
-                        // Try to preselect department based on preferred specialist name if possible (best effort)
-
-                        if (deptEl && deptEl.value === '') {
-
-                            // Keep blank; user picks department.
-
-                        }
-
-
-
-                        // Load specialists list for selected dept/date, then user picks one.
-
-                        loadBookAgainSpecialists(0, String(preferredSpecialistName || '').trim());
-
-                        document.getElementById('bookAgainModal').classList.remove('hidden');
-
-                    }
 
                     function closeBookAgainModal() {
 
@@ -8698,6 +8733,41 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
 
                             });
 
+                    }
+
+                    function toggleUserPackageHistory(regId) {
+                        var historyRow = document.getElementById('pkg-history-' + regId);
+                        var chevron = document.getElementById('pkg-chevron-' + regId);
+                        if (historyRow) {
+                            historyRow.classList.toggle('hidden');
+                            if (chevron) {
+                                chevron.classList.toggle('rotate-180');
+                            }
+                        }
+                    }
+
+                    function filterUserPackagesTable() {
+                        var input = document.getElementById('userPackageSearchInput');
+                        if (!input) return;
+                        var filter = input.value.toLowerCase().trim();
+                        var userRows = document.querySelectorAll('.user-pkg-main-row');
+                        
+                        userRows.forEach(function(row) {
+                            var regId = row.getAttribute('data-reg-id');
+                            var historyRow = document.getElementById('pkg-history-' + regId);
+                            var searchStr = row.getAttribute('data-search-text') || row.innerText.toLowerCase();
+                            
+                            if (searchStr.indexOf(filter) > -1) {
+                                row.style.display = '';
+                            } else {
+                                row.style.display = 'none';
+                                if (historyRow) {
+                                    historyRow.classList.add('hidden');
+                                    var chevron = document.getElementById('pkg-chevron-' + regId);
+                                    if (chevron) chevron.classList.remove('rotate-180');
+                                }
+                            }
+                        });
                     }
 
 

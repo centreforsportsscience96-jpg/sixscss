@@ -190,7 +190,8 @@ if ($athlete_mode) {
     }
     $is_report_owner = ((int) $report['specialist_id'] === $staff_id);
     $is_hod_report_view = dept_session_user_is_hod_of_department($conn, $user_id, $report_dept_id);
-    if (!$is_report_owner && !$is_hod_report_view) {
+    // Allow viewing for report owner, HOD, or any physiotherapy-mapped specialist viewing athlete history
+    if (!$is_report_owner && !$is_hod_report_view && !$physio_mapped) {
         $conn->close();
         header('Location: specialist_dashboard.php#specialist');
         exit;
@@ -222,9 +223,15 @@ if ($athlete_mode) {
     $show_request_edit_access = $is_report_owner && !$can_edit_report && !$pending_edit_request;
 
     $history = [];
-    $hq = $conn->prepare('SELECT id, created_at, report_date, report_status FROM physio_session_reports WHERE case_id = ? ORDER BY COALESCE(report_date, created_at) DESC');
-    $case_id = (int) $report['case_id'];
-    $hq->bind_param('i', $case_id);
+    $hq = $conn->prepare('
+        SELECT pr.id, pr.created_at, pr.report_date, pr.report_status 
+        FROM physio_session_reports pr 
+        INNER JOIN physio_cases pc ON pc.id = pr.case_id 
+        WHERE pc.athlete_id = ? 
+        ORDER BY COALESCE(pr.report_date, pr.created_at) DESC
+    ');
+    $ath_id_for_hist = (int) $report['athlete_id'];
+    $hq->bind_param('i', $ath_id_for_hist);
     $hq->execute();
     $hs = $hq->get_result();
     while ($hs && ($h = $hs->fetch_assoc())) {

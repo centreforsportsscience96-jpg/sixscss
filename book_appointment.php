@@ -155,6 +155,28 @@ if (preg_match('/^(\d{1,2}):(\d{2})/', $appointment_time, $m)) {
     $appointment_time = sprintf('%02d:%02d:00', (int)$m[1], (int)$m[2]);
 }
 
+// Serialize concurrent booking attempts for the same specialist+slot. The overlap checks below
+// (against appointments/appointment_requests/session_allocations/session_extensions) are plain
+// SELECTs, not protected by a DB constraint — without this lock, two near-simultaneous requests
+// for the same staff_id+date+time could both pass the checks and both insert a real double-booking.
+// A MySQL named lock is connection-scoped, so it's released automatically by every $conn->close()
+// call below (success or any early-exit failure) — no explicit RELEASE_LOCK needed at each exit.
+$booking_lock_key = 'book_appt:' . $staff_id . ':' . $appointment_date . ':' . $appointment_time;
+$booking_lock_acquired = false;
+$booking_lock_stmt = $conn->prepare('SELECT GET_LOCK(?, 5) AS got');
+if ($booking_lock_stmt) {
+    $booking_lock_stmt->bind_param('s', $booking_lock_key);
+    $booking_lock_stmt->execute();
+    $booking_lock_row = $booking_lock_stmt->get_result()->fetch_assoc();
+    $booking_lock_stmt->close();
+    $booking_lock_acquired = $booking_lock_row && (int) ($booking_lock_row['got'] ?? 0) === 1;
+}
+if (!$booking_lock_acquired) {
+    $conn->close();
+    echo json_encode(['ok' => false, 'message' => 'This slot is being booked by someone else right now. Please try again in a moment.']);
+    exit;
+}
+
 // Front-desk booking rule: booking must happen at least 20 minutes before session start.
 // Department HOD may POST override_booking_lead_time=1 to bypass (same account must have users.is_hod).
 $scheduled_ts = strtotime($appointment_date . ' ' . $appointment_time);
@@ -521,17 +543,18 @@ if (strpos($dept_lower, 'physio') !== false) {
     $credit_type = 'psych';
 }
 
-// Session Credit (Wallet): require active package with available credits for this department
+// Session Credit (Wallet): active package with available credits for this department.
+// NOTE: an exhausted/expired package no longer blocks booking — it is booked as a regular
+// (non-package) session instead, with a notice surfaced to the booking user.
 $tbl_pp = $conn->query("SHOW TABLES LIKE 'patient_packages'");
 $package_credit_check = null;
+$package_expired_notice = '';
 if (!$can_skip_package_requirement && $tbl_pp && $tbl_pp->num_rows > 0 && $credit_type !== null) {
     require_once __DIR__ . '/includes/patient_package_helpers.php';
     $package_credit_check = patient_package_get_available_credits($conn, $registration_id, $credit_type);
-    
+
     if (($package_credit_check['total'] ?? 0) > 0 && ($package_credit_check['remaining'] ?? 0) <= 0) {
-        $conn->close();
-        echo json_encode(['ok' => false, 'message' => 'No sessions remaining for ' . ucfirst($credit_type) . ' (' . $package_credit_check['used'] . '/' . $package_credit_check['total'] . '). Please renew package.']);
-        exit;
+        $package_expired_notice = 'This patient\'s ' . ucfirst($credit_type) . ' package has expired/is fully used (' . $package_credit_check['used'] . '/' . $package_credit_check['total'] . '). Booked as a regular session instead.';
     }
 }
 
@@ -628,10 +651,8 @@ try {
         if (($package_credit_check['total'] ?? 0) <= 0) {
             // No package entitlement for this department; continue without wallet deduction.
         } elseif (($package_credit_check['remaining'] ?? 0) <= 0) {
-            $conn->rollback();
-            $conn->close();
-            echo json_encode(['ok' => false, 'message' => 'No sessions remaining for ' . ucfirst($credit_type) . ' (' . $package_credit_check['used'] . '/' . $package_credit_check['total'] . '). Please renew package.']);
-            exit;
+            // Package expired/fully used: book as a regular (non-package) session — no wallet deduction,
+            // no blocking. $package_expired_notice was already set above and is surfaced in the response.
         } elseif (!patient_package_increment_dept_used($conn, $registration_id, $credit_type)) {
             $conn->rollback();
             $conn->close();
@@ -766,5 +787,19 @@ require_once __DIR__ . '/includes/workspace_notifications.php';
 workspace_clear_dept_allocation_notifications($conn, $registration_id);
 workspace_notify_allotted_to_specialist($conn, $registration_id, $staff_id, $appointment_date, $appointment_time);
 send_appointment_booked_mail($conn, $registration_id, $staff_id, $appointment_date, $appointment_time);
+
+// DYES Session Counter: tracks sessions actually booked for DYES clients (not bills completed —
+// one DYES package bill can cover many sessions, so the counter increments per booking here, and
+// cancel_appointment.php decrements it symmetrically when a booked session is cancelled).
+if ($registration_billing_category === 'DYES') {
+    require_once __DIR__ . '/billing_calculator.php';
+    ensure_billing_schema($conn);
+    set_dyes_session_count($conn, get_dyes_session_count($conn) + 1);
+}
+
 $conn->close();
-echo json_encode(['ok' => true, 'message' => 'Appointment booked successfully']);
+$final_message = 'Appointment booked successfully';
+if ($package_expired_notice !== '') {
+    $final_message .= '. ' . $package_expired_notice;
+}
+echo json_encode(['ok' => true, 'message' => $final_message, 'package_expired' => $package_expired_notice !== '']);

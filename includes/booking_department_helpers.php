@@ -38,7 +38,7 @@ function booking_resolve_department_id_from_referred_text(mysqli $conn, string $
     if ($dn === '') {
         return 0;
     }
-    $st = $conn->prepare('SELECT id FROM departments WHERE name = ? OR TRIM(name) = ? LIMIT 1');
+    $st = $conn->prepare('SELECT id FROM departments WHERE (is_bookable = 1 OR is_bookable IS NULL) AND (name = ? OR TRIM(name) = ?) LIMIT 1');
     if ($st) {
         $st->bind_param('ss', $dn, $dn);
         $st->execute();
@@ -48,7 +48,7 @@ function booking_resolve_department_id_from_referred_text(mysqli $conn, string $
             return (int) ($row['id'] ?? 0);
         }
     }
-    $st2 = $conn->prepare('SELECT id FROM departments WHERE LOWER(TRIM(name)) = LOWER(?) LIMIT 1');
+    $st2 = $conn->prepare('SELECT id FROM departments WHERE (is_bookable = 1 OR is_bookable IS NULL) AND LOWER(TRIM(name)) = LOWER(?) LIMIT 1');
     if ($st2) {
         $st2->bind_param('s', $dn);
         $st2->execute();

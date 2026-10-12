@@ -34,3 +34,5 @@ if ($selected_batch !== '') {
 </aside>
 
 <?php include __DIR__ . '/floating_faq_roles.php'; ?>
+
+<?php include __DIR__ . '/sidebar_collapse.inc.php'; ?>

@@ -74,3 +74,5 @@ $active_class = 'w-full flex items-center gap-3 px-4 py-3.5 rounded-xl transitio
             }
         });
     </script>
+
+<?php include __DIR__ . '/sidebar_collapse.inc.php'; ?>
