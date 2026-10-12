@@ -58,7 +58,7 @@ function default_invoice_template_config() {
         'company_phone' => '+91 97311 28396',
         'company_gstin' => '29AAAAA0000A1Z5',
         'default_city' => 'Bangalore',
-        'default_description' => 'Physiotherapy / Strength & Conditioning Sessions',
+        'default_description' => 'Sports Science Session',
         'default_hsn' => '9993',
         'default_payment_mode' => 'Online payment',
         'default_cgst_rate' => '9',

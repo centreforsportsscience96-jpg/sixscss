@@ -96,9 +96,19 @@ try {
     // Update Registration
     $amount_paid_str = number_format($total_payable, 2, '.', '');
     $gst_paid_str = number_format($cgst + $sgst, 2, '.', '');
+    $custom_desc_text = implode(' / ', array_map(function($l) { return $l['description']; }, $lines));
 
-    $stUp = $conn->prepare("UPDATE registrations SET amount_paid = ?, payment_mode = ?, billing_category = 'Regular', gst_amount = ?, bank = ?, remarks = ? WHERE id = ?");
-    $stUp->bind_param("sssssi", $amount_paid_str, $payment_mode_label, $gst_paid_str, $bank_name, $remarks, $athlete_id);
+    $chkPh = $conn->query("SHOW COLUMNS FROM payment_history LIKE 'description'");
+    if (!$chkPh || $chkPh->num_rows === 0) {
+        $conn->query("ALTER TABLE payment_history ADD COLUMN description VARCHAR(255) NULL DEFAULT NULL AFTER payment_mode");
+    }
+    $chkRg = $conn->query("SHOW COLUMNS FROM registrations LIKE 'billing_description'");
+    if (!$chkRg || $chkRg->num_rows === 0) {
+        $conn->query("ALTER TABLE registrations ADD COLUMN billing_description VARCHAR(255) NULL DEFAULT NULL AFTER billing_category");
+    }
+
+    $stUp = $conn->prepare("UPDATE registrations SET amount_paid = ?, payment_mode = ?, billing_category = 'Regular', gst_amount = ?, bank = ?, remarks = ?, billing_description = ? WHERE id = ?");
+    $stUp->bind_param("ssssssi", $amount_paid_str, $payment_mode_label, $gst_paid_str, $bank_name, $remarks, $custom_desc_text, $athlete_id);
     $stUp->execute();
     $stUp->close();
 
@@ -133,17 +143,17 @@ try {
 
     $payment_id = 0;
     if ($payment_date_db !== null) {
-        $stHist = $conn->prepare("INSERT INTO payment_history (registration_id, amount_paid, payment_mode, utr_no, payment_date, invoice_id, is_invoice_generated) VALUES (?, ?, ?, ?, ?, ?, 1)");
+        $stHist = $conn->prepare("INSERT INTO payment_history (registration_id, amount_paid, payment_mode, description, utr_no, payment_date, invoice_id, is_invoice_generated) VALUES (?, ?, ?, ?, ?, ?, ?, 1)");
         if ($stHist) {
-            $stHist->bind_param("isssss", $athlete_id, $amount_paid_str, $payment_mode_label, $utr_last4, $payment_date_db, $inv['invoice_id']);
+            $stHist->bind_param("issssss", $athlete_id, $amount_paid_str, $payment_mode_label, $custom_desc_text, $utr_last4, $payment_date_db, $inv['invoice_id']);
             $stHist->execute();
             $payment_id = (int)$conn->insert_id;
             $stHist->close();
         }
     } else {
-        $stHist = $conn->prepare("INSERT INTO payment_history (registration_id, amount_paid, payment_mode, utr_no, payment_date, invoice_id, is_invoice_generated) VALUES (?, ?, ?, ?, NOW(), ?, 1)");
+        $stHist = $conn->prepare("INSERT INTO payment_history (registration_id, amount_paid, payment_mode, description, utr_no, payment_date, invoice_id, is_invoice_generated) VALUES (?, ?, ?, ?, ?, NOW(), ?, 1)");
         if ($stHist) {
-            $stHist->bind_param("issss", $athlete_id, $amount_paid_str, $payment_mode_label, $utr_last4, $inv['invoice_id']);
+            $stHist->bind_param("isssss", $athlete_id, $amount_paid_str, $payment_mode_label, $custom_desc_text, $utr_last4, $inv['invoice_id']);
             $stHist->execute();
             $payment_id = (int)$conn->insert_id;
             $stHist->close();

@@ -261,6 +261,7 @@ function ensure_billing_schema(mysqli $conn)
         registration_id INT NOT NULL,
         amount_paid DECIMAL(10,2) NOT NULL,
         payment_mode VARCHAR(50) NOT NULL,
+        description VARCHAR(255) NULL DEFAULT NULL,
         utr_no VARCHAR(100) NULL,
         payment_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         invoice_id VARCHAR(40) NULL,
@@ -270,6 +271,16 @@ function ensure_billing_schema(mysqli $conn)
         INDEX idx_registration (registration_id),
         INDEX idx_invoice_id (invoice_id)
     )");
+
+    $ph_col = $conn->query("SHOW COLUMNS FROM payment_history LIKE 'description'");
+    if (!$ph_col || $ph_col->num_rows === 0) {
+        $conn->query("ALTER TABLE payment_history ADD COLUMN description VARCHAR(255) NULL DEFAULT NULL AFTER payment_mode");
+    }
+
+    $rg_bdesc = $conn->query("SHOW COLUMNS FROM registrations LIKE 'billing_description'");
+    if (!$rg_bdesc || $rg_bdesc->num_rows === 0) {
+        $conn->query("ALTER TABLE registrations ADD COLUMN billing_description VARCHAR(255) NULL DEFAULT NULL AFTER billing_category");
+    }
 
     // Run migration if any legacy registrations with amount_paid exist and are not in payment_history
     $migration_q = "
@@ -1046,6 +1057,15 @@ function billing_compute_payment(mysqli $conn, array $input)
 
         case 'VIP':
             if ($vip_billing_mode === 'vip_pays') {
+                $vip_desc = 'VIP Custom Charge';
+                if (!empty($treatments)) {
+                    $t_names = array_map(function($t) { return $t['treatment_name']; }, $treatments);
+                    $vip_desc = implode(' / ', $t_names);
+                } elseif (!empty($input['selected_treatment_names'])) {
+                    $vip_desc = trim((string)$input['selected_treatment_names']);
+                } elseif ($package_details) {
+                    $vip_desc = $package_label !== '' ? $package_label : 'Selected Package';
+                }
                 $invoice_payloads[] = [
                     'athlete_id' => $athlete_id,
                     'billed_to' => 'Athlete',
@@ -1054,7 +1074,7 @@ function billing_compute_payment(mysqli $conn, array $input)
                     'number_of_installments' => $opted_for_installment ? $number_of_installments : 1,
                     'status' => 'Generated',
                     'notes' => 'VIP Override - payment applicable.',
-                    'lines' => [['description' => 'VIP Custom Charge', 'amount' => $vip_custom_amount]],
+                    'lines' => [['description' => $vip_desc, 'amount' => $vip_custom_amount]],
                 ];
             } elseif (!$payment_applicable || $vip_billing_mode === 'vip_not_pays') {
                 $invoice_payloads[] = [
@@ -1105,6 +1125,15 @@ function billing_compute_payment(mysqli $conn, array $input)
             $billed_to_label = in_array($category, ['Athlete', 'Visitor', 'Special Athlete'], true) ? $category : 'Athlete';
 
             if ($vip_billing_mode === 'vip_pays') {
+                $vip_desc = 'VIP Custom Charge';
+                if (!empty($treatments)) {
+                    $t_names = array_map(function($t) { return $t['treatment_name']; }, $treatments);
+                    $vip_desc = implode(' / ', $t_names);
+                } elseif (!empty($input['selected_treatment_names'])) {
+                    $vip_desc = trim((string)$input['selected_treatment_names']);
+                } elseif ($package_details) {
+                    $vip_desc = $package_label !== '' ? $package_label : 'Selected Package';
+                }
                 $invoice_payloads[] = [
                     'athlete_id' => $athlete_id,
                     'billed_to' => $billed_to_label,
@@ -1113,7 +1142,7 @@ function billing_compute_payment(mysqli $conn, array $input)
                     'number_of_installments' => $opted_for_installment ? $number_of_installments : 1,
                     'status' => 'Generated',
                     'notes' => 'VIP Override - payment applicable.',
-                    'lines' => [['description' => 'VIP Custom Charge', 'amount' => $vip_custom_amount]],
+                    'lines' => [['description' => $vip_desc, 'amount' => $vip_custom_amount]],
                 ];
                 break;
             } elseif ($vip_billing_mode === 'vip_not_pays') {
@@ -1135,19 +1164,31 @@ function billing_compute_payment(mysqli $conn, array $input)
             if ($package_details) {
                 $amount = $enter_amount_manually ? $manual_amount : $package_amount;
                 $lines[] = ['description' => ($package_label !== '' ? $package_label : 'Selected Package'), 'amount' => $amount];
-            } elseif ($enter_amount_manually) {
-                $amount = $manual_amount;
-                $lines[] = ['description' => 'Manual Adjustment', 'amount' => $amount];
             } else {
-                $amount = $regular_total + (($extra_treatment && $extra_total > 0) ? $extra_total : 0);
-                foreach ($treatments as $t)
-                    $lines[] = ['description' => $t['treatment_name'], 'amount' => (float) ($t['effective_amount'] ?? $t['amount'] ?? 0)];
-                if ($extra_treatment) {
-                    foreach ($extras as $e)
-                        $lines[] = ['description' => 'Extra: ' . $e['treatment_name'], 'amount' => (float) ($e['effective_amount'] ?? $e['amount'] ?? 0)];
-                }
-                if (!$lines)
+                $amount = $enter_amount_manually ? $manual_amount : ($regular_total + (($extra_treatment && $extra_total > 0) ? $extra_total : 0));
+                if (!empty($treatments) || ($extra_treatment && !empty($extras))) {
+                    foreach ($treatments as $t) {
+                        $lines[] = [
+                            'description' => $t['treatment_name'],
+                            'amount' => (float) ($t['effective_amount'] ?? $t['amount'] ?? 0),
+                        ];
+                    }
+                    if ($extra_treatment) {
+                        foreach ($extras as $e) {
+                            $lines[] = [
+                                'description' => 'Extra: ' . $e['treatment_name'],
+                                'amount' => (float) ($e['effective_amount'] ?? $e['amount'] ?? 0),
+                            ];
+                        }
+                    }
+                    if ($enter_amount_manually && count($lines) === 1) {
+                        $lines[0]['amount'] = $manual_amount;
+                    }
+                } elseif (!empty($input['selected_treatment_names'])) {
+                    $lines[] = ['description' => trim((string)$input['selected_treatment_names']), 'amount' => $amount];
+                } else {
                     $lines[] = ['description' => $category . ' Session', 'amount' => $amount];
+                }
             }
 
             if ($discount > 0.0) {
@@ -1231,7 +1272,7 @@ function create_invoice_for_completed_bill(
     string $payment_mode = 'Auto-Paid',
     string $reference = '',
     array $tax_info = [],
-    string $description = 'Physiotherapy / Strength & Conditioning Sessions'
+    string $description = ''
 )
 {
     if ($athlete_id <= 0)
@@ -1245,6 +1286,21 @@ function create_invoice_for_completed_bill(
     if ($ref === '')
         $ref = 'BILL-' . strtoupper(substr(md5(uniqid('', true)), 0, 10));
 
+    $final_desc = trim($description);
+    if ($final_desc === '' || $final_desc === 'Physiotherapy / Strength & Conditioning Sessions' || $final_desc === 'Sports science services') {
+        if (!empty($ath['billing_description'])) {
+            $final_desc = trim((string)$ath['billing_description']);
+        } elseif (!empty($ath['package_selected'])) {
+            $final_desc = trim((string)$ath['package_selected']);
+        } elseif (!empty($ath['visit_purpose'])) {
+            $final_desc = trim((string)$ath['visit_purpose']);
+        } elseif (strtolower($ath['category'] ?? '') === 'intern') {
+            $final_desc = 'Internship Program';
+        } else {
+            $final_desc = 'Sports Science Session';
+        }
+    }
+
     $payload = [
         'athlete_id' => $athlete_id,
         'billed_to' => 'Athlete',
@@ -1257,7 +1313,7 @@ function create_invoice_for_completed_bill(
         'status' => 'Generated',
         'notes' => 'Generated from Completed Bills. Payment mode: ' . $payment_mode . '. Ref: ' . $ref,
         'lines' => [
-            ['description' => $description !== '' ? $description : 'Physiotherapy / Strength & Conditioning Sessions', 'amount' => $amount],
+            ['description' => $final_desc, 'amount' => $amount],
         ],
     ];
 
@@ -1281,5 +1337,97 @@ function upsert_completed_invoice_status(mysqli $conn, int $registration_id, str
     $st->bind_param("isii", $registration_id, $invoice_id, $gen, $mail);
     $st->execute();
     $st->close();
+}
+
+function resolve_real_invoice_description(mysqli $conn, array $inv, string $current_desc, float $rate = 0.0): string
+{
+    $trimmed = trim($current_desc);
+    if ($trimmed !== '' && $trimmed !== 'Physiotherapy / Strength & Conditioning Sessions' && $trimmed !== 'Sports science services') {
+        return $trimmed;
+    }
+    $inv_id = trim((string)($inv['invoice_id'] ?? ''));
+    $ath_id = (int)($inv['athlete_id'] ?? 0);
+
+    // 1. Check payment_history by invoice_id
+    if ($inv_id !== '') {
+        $st = $conn->prepare("SELECT description FROM payment_history WHERE invoice_id = ? AND description IS NOT NULL AND TRIM(description) != '' LIMIT 1");
+        if ($st) {
+            $st->bind_param("s", $inv_id);
+            $st->execute();
+            $row = $st->get_result()->fetch_assoc();
+            $st->close();
+            $d = trim((string)($row['description'] ?? ''));
+            if ($d !== '' && $d !== 'Physiotherapy / Strength & Conditioning Sessions' && $d !== 'Sports science services') {
+                return $d;
+            }
+        }
+    }
+
+    // 2. Check payment_history by registration_id
+    if ($ath_id > 0) {
+        $st = $conn->prepare("SELECT description FROM payment_history WHERE registration_id = ? AND description IS NOT NULL AND TRIM(description) != '' ORDER BY id DESC LIMIT 1");
+        if ($st) {
+            $st->bind_param("i", $ath_id);
+            $st->execute();
+            $row = $st->get_result()->fetch_assoc();
+            $st->close();
+            $d = trim((string)($row['description'] ?? ''));
+            if ($d !== '' && $d !== 'Physiotherapy / Strength & Conditioning Sessions' && $d !== 'Sports science services') {
+                return $d;
+            }
+        }
+    }
+
+    // 3. Check registrations table
+    if ($ath_id > 0) {
+        $st = $conn->prepare("SELECT billing_description, package_selected, visit_purpose FROM registrations WHERE id = ? LIMIT 1");
+        if ($st) {
+            $st->bind_param("i", $ath_id);
+            $st->execute();
+            $row = $st->get_result()->fetch_assoc();
+            $st->close();
+            if ($row) {
+                foreach (['billing_description', 'package_selected', 'visit_purpose'] as $f) {
+                    $d = trim((string)($row[$f] ?? ''));
+                    if ($d !== '' && $d !== 'Physiotherapy / Strength & Conditioning Sessions' && $d !== 'Sports science services') {
+                        return $d;
+                    }
+                }
+            }
+        }
+    }
+
+    // 4. Check appointments service_type
+    if ($ath_id > 0) {
+        $st = $conn->prepare("SELECT service_type FROM appointments WHERE registration_id = ? AND service_type IS NOT NULL AND TRIM(service_type) != '' ORDER BY id DESC LIMIT 1");
+        if ($st) {
+            $st->bind_param("i", $ath_id);
+            $st->execute();
+            $row = $st->get_result()->fetch_assoc();
+            $st->close();
+            $d = trim((string)($row['service_type'] ?? ''));
+            if ($d !== '' && $d !== 'Physiotherapy / Strength & Conditioning Sessions' && $d !== 'Sports science services') {
+                return $d;
+            }
+        }
+    }
+
+    // 5. Check treatment_prices by matching rate
+    if ($rate > 0) {
+        $st = $conn->prepare("SELECT treatment_name FROM treatment_prices WHERE ABS(final_price - ?) < 0.01 OR ABS(price - ?) < 0.01 ORDER BY id DESC LIMIT 1");
+        if ($st) {
+            $st->bind_param("dd", $rate, $rate);
+            $st->execute();
+            $row = $st->get_result()->fetch_assoc();
+            $st->close();
+            $d = trim((string)($row['treatment_name'] ?? ''));
+            if ($d !== '') {
+                return $d;
+            }
+        }
+    }
+
+    $is_intern = stripos((string)($inv['category'] ?? ''), 'intern') !== false;
+    return $is_intern ? 'Internship Program' : 'Sports Science Session';
 }
 

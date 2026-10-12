@@ -119,13 +119,20 @@ $q_completed = $conn->query("SELECT r.id, r.full_name, r.category, p.amount_paid
                                     COALESCE(p.invoice_id, '') AS generated_invoice_id,
                                     COALESCE(p.is_invoice_generated, 0) AS is_invoice_generated,
                                     COALESCE(p.is_mail_sent, 0) AS is_mail_sent,
+                                    COALESCE(NULLIF(TRIM(p.description), ''), NULLIF(TRIM(r.billing_description), ''), NULLIF(TRIM(r.package_selected), ''), NULLIF(TRIM(r.visit_purpose), ''), '') AS payment_description,
                                     p.id AS payment_id
                              FROM payment_history p
                              INNER JOIN registrations r ON r.id = p.registration_id
                              WHERE (r.project_id IS NULL OR r.project_id = 0)
                              ORDER BY p.payment_date DESC, p.id DESC");
 if ($q_completed) {
-    while ($row = $q_completed->fetch_assoc()) $completed_bills_all[] = $row;
+    while ($row = $q_completed->fetch_assoc()) {
+        $p_desc = trim((string)($row['payment_description'] ?? ''));
+        if ($p_desc === 'Physiotherapy / Strength & Conditioning Sessions') {
+            $row['payment_description'] = '';
+        }
+        $completed_bills_all[] = $row;
+    }
 }
 
 $completed_bills = [];
@@ -281,7 +288,7 @@ if ($active_tpl_cfg === null) {
         'company_phone' => '+91 97311 28396',
         'company_gstin' => '29AAAAA0000A1Z5',
         'default_city' => 'Bangalore',
-        'default_description' => 'Physiotherapy / Strength & Conditioning Sessions',
+        'default_description' => 'Sports Science Session',
         'default_hsn' => '9993',
         'default_payment_mode' => 'Online payment',
         'default_cgst_rate' => '5',
@@ -512,7 +519,7 @@ function fmtMoney($n) {
                                     $invoice_id = (string)($b['generated_invoice_id'] ?? '');
                                     $pid = (int)($b['payment_id'] ?? 0);
                                     if (!$is_generated) {
-                                        echo "<td class='py-3'><button type='button' class='billing-invoice-btn px-3 py-1.5 bg-amber-600 hover:bg-amber-500 text-white text-sm rounded-lg border border-amber-600 transition' data-reg-id='" . $rid . "' data-payment-id='" . $pid . "' data-name=\"" . htmlspecialchars($b['full_name'] ?? '', ENT_QUOTES) . "\" data-amount=\"" . htmlspecialchars($amount_raw, ENT_QUOTES) . "\" data-payment-mode=\"" . htmlspecialchars($mode, ENT_QUOTES) . "\" data-category=\"" . htmlspecialchars($cat, ENT_QUOTES) . "\" data-address=\"" . htmlspecialchars($b['address'] ?? '', ENT_QUOTES) . "\" data-city=\"" . htmlspecialchars($b['city'] ?? '', ENT_QUOTES) . "\" data-state=\"" . htmlspecialchars($b['state'] ?? '', ENT_QUOTES) . "\" data-postal=\"" . htmlspecialchars($b['postal_code'] ?? '', ENT_QUOTES) . "\" data-payment-date=\"" . htmlspecialchars($b['reg_date'] ?? '', ENT_QUOTES) . "\">Invoice</button></td>";
+                                        echo "<td class='py-3'><button type='button' class='billing-invoice-btn px-3 py-1.5 bg-amber-600 hover:bg-amber-500 text-white text-sm rounded-lg border border-amber-600 transition' data-reg-id='" . $rid . "' data-payment-id='" . $pid . "' data-name=\"" . htmlspecialchars($b['full_name'] ?? '', ENT_QUOTES) . "\" data-amount=\"" . htmlspecialchars($amount_raw, ENT_QUOTES) . "\" data-payment-mode=\"" . htmlspecialchars($mode, ENT_QUOTES) . "\" data-category=\"" . htmlspecialchars($cat, ENT_QUOTES) . "\" data-address=\"" . htmlspecialchars($b['address'] ?? '', ENT_QUOTES) . "\" data-city=\"" . htmlspecialchars($b['city'] ?? '', ENT_QUOTES) . "\" data-state=\"" . htmlspecialchars($b['state'] ?? '', ENT_QUOTES) . "\" data-postal=\"" . htmlspecialchars($b['postal_code'] ?? '', ENT_QUOTES) . "\" data-payment-date=\"" . htmlspecialchars($b['reg_date'] ?? '', ENT_QUOTES) . "\" data-description=\"" . htmlspecialchars($b['payment_description'] ?? '', ENT_QUOTES) . "\">Invoice</button></td>";
                                     } elseif ($is_mail_sent) {
                                         echo "<td class='py-3'><div class='flex flex-wrap items-center gap-2'><span class='inline-flex items-center px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-sm font-medium'>Mail Sent</span><a href='invoice_print.php?invoice_id=" . urlencode($invoice_id) . "' target='_blank' class='px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm rounded-lg border border-slate-300 transition font-medium'>View</a></div></td>";
                                     } else {
@@ -818,7 +825,7 @@ function fmtMoney($n) {
                             </div>
                             <div>
                                 <label class="block text-xs text-slate-600 mb-1">Description</label>
-                                <input type="text" id="invDesc" class="w-full border border-slate-300 rounded px-3 py-2 text-sm" value="Physiotherapy / Strength & Conditioning Sessions">
+                                <input type="text" id="invDesc" class="w-full border border-slate-300 rounded px-3 py-2 text-sm" value="" placeholder="Service Description">
                             </div>
                             <div class="grid grid-cols-2 gap-3">
                                 <div>
@@ -1486,20 +1493,24 @@ function fmtMoney($n) {
             if (isNaN(amountNum) || amountStr === 'N/A' || amountStr === '') {
                 amountNum = 0;
             }
+            var customDescVal = (p.description || '').trim();
+            if (customDescVal === 'Physiotherapy / Strength & Conditioning Sessions') {
+                customDescVal = '';
+            }
             if (currentInvoiceCategory === 'intern' || currentInvoiceCategory === 'interns') {
-                invDesc.value = p.description || tplIntern.default_description || 'Internship Program';
+                invDesc.value = customDescVal || tplIntern.default_description || 'Internship Program';
                 invHsn.value = tplIntern.default_hsn || '9992';
                 invCgstRate.value = tplIntern.default_cgst_rate || '9';
                 invSgstRate.value = tplIntern.default_sgst_rate || '9';
                 invBankDetails.value = tplIntern.bank_details_text || invBankDetails.value;
             } else if (['athlete', 'visitor', 'special_athlete', 'special athlete'].indexOf(currentInvoiceCategory) >= 0) {
-                invDesc.value = p.description || tplStandard.default_description || 'Physiotherapy / Strength & Conditioning Sessions';
+                invDesc.value = customDescVal || (tplStandard.default_description && tplStandard.default_description !== 'Physiotherapy / Strength & Conditioning Sessions' ? tplStandard.default_description : 'Sports Science Session');
                 invHsn.value = tplStandard.default_hsn || '9993';
                 invCgstRate.value = currentInvoiceGstExempt ? '0' : '9'; // 18% GST (9+9) unless GST was not included
                 invSgstRate.value = currentInvoiceGstExempt ? '0' : '9';
                 invBankDetails.value = tplStandard.bank_details_text || invBankDetails.value;
             } else {
-                invDesc.value = p.description || tplStandard.default_description || 'Physiotherapy / Strength & Conditioning Sessions';
+                invDesc.value = customDescVal || (tplStandard.default_description && tplStandard.default_description !== 'Physiotherapy / Strength & Conditioning Sessions' ? tplStandard.default_description : 'Sports Science Session');
                 invHsn.value = tplStandard.default_hsn || '9993';
                 invCgstRate.value = currentInvoiceGstExempt ? '0' : (tplStandard.default_cgst_rate || '5');
                 invSgstRate.value = currentInvoiceGstExempt ? '0' : (tplStandard.default_sgst_rate || '5');
@@ -1546,7 +1557,8 @@ function fmtMoney($n) {
                 postal_code: btn.getAttribute('data-postal'),
                 amount_paid: btn.getAttribute('data-amount'),
                 payment_mode: btn.getAttribute('data-payment-mode') || 'Auto-Paid',
-                payment_date: btn.getAttribute('data-payment-date')
+                payment_date: btn.getAttribute('data-payment-date'),
+                description: btn.getAttribute('data-description') || ''
             });
             invModal.classList.remove('hidden');
         }
@@ -1726,7 +1738,8 @@ function fmtMoney($n) {
                                   'data-city="' + escHtml(r.city || '') + '" ' +
                                   'data-state="' + escHtml(r.state || '') + '" ' +
                                   'data-postal="' + escHtml(r.postal_code || '') + '" ' +
-                                  'data-payment-date="' + escHtml(r.reg_date || '') + '"' +
+                                  'data-payment-date="' + escHtml(r.reg_date || '') + '" ' +
+                                  'data-description="' + escHtml(r.payment_description || '') + '"' +
                                   '>Invoice</button>';
                 } else if (isMailSent) {
                     actionsHtml = '<div class="flex items-center justify-end gap-2"><span class="text-[10px] text-emerald-600 font-bold">SENT</span><a href="invoice_print.php?invoice_id=' + encodeURIComponent(invoiceId) + '" target="_blank" class="px-2 py-1 bg-slate-100 text-slate-700 text-xs rounded border border-slate-200 hover:bg-slate-200">View</a></div>';

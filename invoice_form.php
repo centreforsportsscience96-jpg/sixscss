@@ -64,7 +64,7 @@ header('Content-Type: text/html; charset=utf-8');
                 <label>CGST % <input type="number" name="cgst_rate" value="5" min="0" max="100" step="0.01"></label>
                 <label>SGST % <input type="number" name="sgst_rate" value="5" min="0" max="100" step="0.01"></label>
             </div>
-            <label>Description <input type="text" name="description" value="Physiotherapy / Strength & Conditioning Sessions" placeholder="Service description"></label>
+            <label>Description <input type="text" name="description" value="Sports Science Session" placeholder="Service description"></label>
             <label>HSN/SAC <input type="text" name="hsn_sac" value="9993" placeholder="e.g. 9993"></label>
         </fieldset>
 

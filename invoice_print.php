@@ -45,6 +45,24 @@ $lr = $ls->get_result();
 while ($lr && ($r = $lr->fetch_assoc())) $lines[] = $r;
 $ls->close();
 
+if ($lines) {
+    foreach ($lines as $k => $ln) {
+        $cur_d = (string)($ln['description'] ?? '');
+        $q = max(1, (int)($ln['qty'] ?? 1));
+        $rate = (float)($ln['amount'] ?? 0);
+        $real_d = resolve_real_invoice_description($conn, $inv, $cur_d, $rate);
+        if ($real_d !== $cur_d) {
+            $lines[$k]['description'] = $real_d;
+            $st_upd = $conn->prepare("UPDATE invoice_lines SET description = ? WHERE invoice_pk = ? AND description = ?");
+            if ($st_upd) {
+                $st_upd->bind_param("sis", $real_d, $pk, $cur_d);
+                $st_upd->execute();
+                $st_upd->close();
+            }
+        }
+    }
+}
+
 function number_to_words_rupees(float $number): string {
     $number = round((float)$number, 2);
     $n = (int)floor($number);
@@ -160,6 +178,9 @@ if ($billed_address === '') $billed_address = 'Bangalore';
 if (preg_match('/Billed Address:\s*([^|]+)/i', $notes, $m)) $billed_address = trim((string)$m[1]);
 $custom_desc = '';
 if (preg_match('/Description:\s*([^|]+)/i', $notes, $m)) $custom_desc = trim((string)$m[1]);
+if ($custom_desc === '' || $custom_desc === 'Physiotherapy / Strength & Conditioning Sessions' || $custom_desc === 'Sports science services') {
+    $custom_desc = resolve_real_invoice_description($conn, $inv, $custom_desc, (float)($inv['total_amount'] ?? 0));
+}
 $custom_qty = 1;
 if (preg_match('/Qty:\s*([0-9]+)/i', $notes, $m)) $custom_qty = max(1, (int)$m[1]);
 $custom_rate = $sum;
@@ -357,7 +378,7 @@ HTML;
     if (!$lines) {
         $amtNum = (float)$inv['total_amount'];
         $amt = number_format($amtNum, 2);
-        $desc = $custom_desc !== '' ? $custom_desc : 'Sports science services';
+        $desc = $custom_desc !== '' ? $custom_desc : resolve_real_invoice_description($conn, $inv, '', $amtNum);
         $qty = $custom_qty > 0 ? $custom_qty : 1;
         $rate = $custom_rate > 0 ? $custom_rate : ($qty > 0 ? ($amtNum / $qty) : $amtNum);
         $item_rows .= '<tr class="text-xs align-top">'

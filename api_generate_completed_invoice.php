@@ -92,6 +92,48 @@ try {
             }
         }
     }
+    // If description is empty or generic, resolve from payment_history or registrations
+    $is_generic_desc = ($description === '' || $description === 'Sports science services' || $description === 'Physiotherapy / Strength & Conditioning Sessions');
+    if ($is_generic_desc) {
+        if ($payment_id > 0) {
+            $st_pd = $conn->prepare("SELECT description FROM payment_history WHERE id = ? LIMIT 1");
+            if ($st_pd) {
+                $st_pd->bind_param("i", $payment_id);
+                $st_pd->execute();
+                $pr = $st_pd->get_result()->fetch_assoc();
+                $st_pd->close();
+                $found_pd = trim((string)($pr['description'] ?? ''));
+                if ($found_pd !== '' && $found_pd !== 'Physiotherapy / Strength & Conditioning Sessions') {
+                    $description = $found_pd;
+                    $is_generic_desc = false;
+                }
+            }
+        }
+        if ($is_generic_desc && $athlete_id > 0) {
+            $st_rd = $conn->prepare("SELECT billing_description, package_selected, visit_purpose FROM registrations WHERE id = ? LIMIT 1");
+            if ($st_rd) {
+                $st_rd->bind_param("i", $athlete_id);
+                $st_rd->execute();
+                $rr = $st_rd->get_result()->fetch_assoc();
+                $st_rd->close();
+                $found_rd = trim((string)($rr['billing_description'] ?? ''));
+                if ($found_rd === '' || $found_rd === 'Physiotherapy / Strength & Conditioning Sessions') {
+                    $found_rd = trim((string)($rr['package_selected'] ?? ''));
+                }
+                if ($found_rd === '' || $found_rd === 'Physiotherapy / Strength & Conditioning Sessions') {
+                    $found_rd = trim((string)($rr['visit_purpose'] ?? ''));
+                }
+                if ($found_rd !== '' && $found_rd !== 'Physiotherapy / Strength & Conditioning Sessions') {
+                    $description = $found_rd;
+                    $is_generic_desc = false;
+                }
+            }
+        }
+        if ($is_generic_desc) {
+            $description = 'Sports Science Session';
+        }
+    }
+
     $conn->begin_transaction();
     $effective_amount = round($qty * $rate, 2);
     if ($effective_amount <= 0) $effective_amount = $amount;
@@ -122,13 +164,14 @@ try {
         }
     }
     if ($payment_id > 0) {
-        $upd = $conn->prepare("UPDATE payment_history SET invoice_id = ?, is_invoice_generated = 1 WHERE id = ?");
+        $upd = $conn->prepare("UPDATE payment_history SET invoice_id = ?, is_invoice_generated = 1, description = COALESCE(NULLIF(description, ''), ?) WHERE id = ?");
         if ($upd) {
-            $upd->bind_param("si", $inv['invoice_id'], $payment_id);
+            $upd->bind_param("ssi", $inv['invoice_id'], $description, $payment_id);
             $upd->execute();
             $upd->close();
         }
     }
+    $conn->query("UPDATE registrations SET billing_description = '" . $conn->real_escape_string($description) . "' WHERE id = $athlete_id AND (billing_description IS NULL OR billing_description = '' OR billing_description = 'Physiotherapy / Strength & Conditioning Sessions')");
     upsert_completed_invoice_status($conn, $athlete_id, (string)$inv['invoice_id']);
     $conn->commit();
     $conn->close();

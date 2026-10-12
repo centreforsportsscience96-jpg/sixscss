@@ -1245,6 +1245,24 @@ $conn->close();
         fd.set('extra_treatment_ids', extraIds.join(','));
         if (!extraCheck.checked) fd.set('extra_treatment', '0');
 
+        var selectedNames = [];
+        var baseItems = byIds(selectedBaseIds);
+        baseItems.forEach(function (item) {
+            if (item && item.treatment_name) selectedNames.push(item.treatment_name);
+        });
+        if (extraCheck && extraCheck.checked) {
+            var extraItems = extraItemsFromSelections(selectedExtraTokens);
+            extraItems.forEach(function (item) {
+                if (item && item.treatment_name) selectedNames.push(item.treatment_name);
+            });
+        }
+        if (currentPackageDetails && (currentPackageDetails.label || currentPackageDetails.selected_package)) {
+            selectedNames.push(String(currentPackageDetails.label || currentPackageDetails.selected_package));
+        }
+        if (selectedNames.length > 0) {
+            fd.set('selected_treatment_names', selectedNames.join(' / '));
+        }
+
         fetch('api_billing_process.php', { method: 'POST', credentials: 'same-origin', body: fd })
             .then(function (r) { return r.json(); })
             .then(function (data) {

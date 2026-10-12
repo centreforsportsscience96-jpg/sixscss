@@ -269,7 +269,7 @@ try {
     
     // Fetch line items for the PDF
     $line_items = [];
-    $lst = $conn->prepare("SELECT description, amount FROM invoice_lines il 
+    $lst = $conn->prepare("SELECT il.description, il.amount, il.invoice_pk FROM invoice_lines il 
                            INNER JOIN invoices i ON i.id = il.invoice_pk 
                            WHERE i.invoice_id = ?");
     if ($lst) {
@@ -277,7 +277,26 @@ try {
         $lst->execute();
         $lres = $lst->get_result();
         while ($lrow = $lres->fetch_assoc()) {
-            $line_items[] = $lrow;
+            $cur_d = (string)($lrow['description'] ?? '');
+            $inv_ctx = [
+                'invoice_id' => $display_invoice_id,
+                'athlete_id' => (int)($row['registration_id'] ?? 0),
+                'category' => (string)($row['category'] ?? '')
+            ];
+            $real_d = resolve_real_invoice_description($conn, $inv_ctx, $cur_d, (float)($lrow['amount'] ?? 0));
+            if ($real_d !== $cur_d) {
+                $lrow['description'] = $real_d;
+                $pk = (int)($lrow['invoice_pk'] ?? 0);
+                if ($pk > 0) {
+                    $st_upd = $conn->prepare("UPDATE invoice_lines SET description = ? WHERE invoice_pk = ? AND description = ?");
+                    if ($st_upd) {
+                        $st_upd->bind_param("sis", $real_d, $pk, $cur_d);
+                        $st_upd->execute();
+                        $st_upd->close();
+                    }
+                }
+            }
+            $line_items[] = ['description' => $lrow['description'], 'amount' => $lrow['amount']];
         }
         $lst->close();
     }

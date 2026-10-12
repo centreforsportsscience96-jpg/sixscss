@@ -131,6 +131,7 @@ try {
         'treatment_ids' => $treatment_ids,
         'extra_treatment_ids' => $extra_treatment_ids,
         'package_details' => $package_details,
+        'selected_treatment_names' => trim((string)($_POST['selected_treatment_names'] ?? '')),
         'include_gst' => $include_gst,
         'discount_amount' => $discount_amount,
         'round_off' => $round_off,
@@ -143,6 +144,48 @@ try {
         if (strcasecmp($bt, 'Athlete') === 0 || strcasecmp($bt, 'Visitor') === 0 || strcasecmp($bt, 'Special Athlete') === 0) {
             $athlete_gst += (float)($p['cgst_amount'] ?? 0) + (float)($p['sgst_amount'] ?? 0);
         }
+    }
+
+    // Resolve what was actually selected in the Billing Module
+    $service_descriptions = [];
+    $athlete_lines = [];
+    foreach ($computed['invoice_payloads'] as $p) {
+        $bt = trim((string)($p['billed_to'] ?? ''));
+        if (in_array(strtolower($bt), ['athlete', 'visitor', 'special athlete'], true)) {
+            foreach ($p['lines'] ?? [] as $ln) {
+                $desc = trim((string)($ln['description'] ?? ''));
+                if ($desc !== '' && $desc !== 'Discount Applied' && stripos($desc, 'Manual Adjustment') === false) {
+                    $service_descriptions[] = $desc;
+                    $athlete_lines[] = $ln;
+                }
+            }
+        }
+    }
+    $selected_services_text = implode(' / ', array_unique($service_descriptions));
+    if ($selected_services_text === '' && !empty($_POST['selected_treatment_names'])) {
+        $selected_services_text = trim((string)$_POST['selected_treatment_names']);
+    }
+    if ($selected_services_text === '' && !empty($package_details['label'])) {
+        $selected_services_text = trim((string)$package_details['label']);
+    }
+    if ($selected_services_text === '') {
+        $stAth = $conn->prepare("SELECT visit_purpose, package_selected, category FROM registrations WHERE id = ? LIMIT 1");
+        if ($stAth) {
+            $stAth->bind_param("i", $athlete_id);
+            $stAth->execute();
+            $arow = $stAth->get_result()->fetch_assoc();
+            $stAth->close();
+            if (!empty($arow['package_selected'])) {
+                $selected_services_text = ucwords(str_replace('_', ' ', $arow['package_selected']));
+            } elseif (!empty($arow['visit_purpose'])) {
+                $selected_services_text = $arow['visit_purpose'];
+            } elseif (strtolower($arow['category'] ?? '') === 'intern') {
+                $selected_services_text = 'Internship Program';
+            }
+        }
+    }
+    if ($selected_services_text === '') {
+        $selected_services_text = 'Sports Science Session';
     }
 
     $resolved_category = strtoupper(trim((string)($computed['preview']['billing_category'] ?? $billing_category)));
@@ -168,7 +211,7 @@ try {
 
     $remarks = trim((string)($_POST['remarks'] ?? ''));
 
-    foreach (['amount_paid', 'payment_mode', 'billing_category', 'gst_amount', 'bank', 'remarks'] as $col) {
+    foreach (['amount_paid', 'payment_mode', 'billing_category', 'gst_amount', 'bank', 'remarks', 'billing_description'] as $col) {
         $cr = $conn->query("SHOW COLUMNS FROM registrations LIKE '" . $conn->real_escape_string($col) . "'");
         if (!$cr || $cr->num_rows === 0) {
             if ($col === 'amount_paid') {
@@ -189,15 +232,23 @@ try {
             if ($col === 'remarks') {
                 $conn->query("ALTER TABLE registrations ADD COLUMN remarks TEXT NULL DEFAULT NULL");
             }
+            if ($col === 'billing_description') {
+                $conn->query("ALTER TABLE registrations ADD COLUMN billing_description VARCHAR(255) NULL DEFAULT NULL AFTER billing_category");
+            }
         }
     }
 
+    $chkPh = $conn->query("SHOW COLUMNS FROM payment_history LIKE 'description'");
+    if (!$chkPh || $chkPh->num_rows === 0) {
+        $conn->query("ALTER TABLE payment_history ADD COLUMN description VARCHAR(255) NULL DEFAULT NULL AFTER payment_mode");
+    }
+
     $billing_category_save = in_array($resolved_category, ['DYES', 'GETHNA', 'VIP', 'Regular', 'Athlete', 'Visitor', 'Special Athlete'], true) ? $resolved_category : 'Regular';
-    $stUp = $conn->prepare("UPDATE registrations SET amount_paid = ?, payment_mode = ?, billing_category = ?, gst_amount = ?, bank = ?, remarks = ? WHERE id = ?");
+    $stUp = $conn->prepare("UPDATE registrations SET amount_paid = ?, payment_mode = ?, billing_category = ?, gst_amount = ?, bank = ?, remarks = ?, billing_description = ? WHERE id = ?");
     if (!$stUp) {
         throw new Exception('Could not update payment status.');
     }
-    $stUp->bind_param("sssdssi", $amount_paid_str, $payment_mode_label, $billing_category_save, $gst_paid_str, $bank_name, $remarks, $athlete_id);
+    $stUp->bind_param("sssdsssi", $amount_paid_str, $payment_mode_label, $billing_category_save, $gst_paid_str, $bank_name, $remarks, $selected_services_text, $athlete_id);
     if (!$stUp->execute()) {
         $stUp->close();
         throw new Exception('Failed to mark payment complete.');
@@ -211,17 +262,17 @@ try {
     }
 
     if ($payment_date_db !== null) {
-        $stHist = $conn->prepare("INSERT INTO payment_history (registration_id, amount_paid, payment_mode, utr_no, payment_date) VALUES (?, ?, ?, ?, ?)");
+        $stHist = $conn->prepare("INSERT INTO payment_history (registration_id, amount_paid, payment_mode, description, utr_no, payment_date) VALUES (?, ?, ?, ?, ?, ?)");
         if ($stHist) {
-            $stHist->bind_param("issss", $athlete_id, $amount_paid_str, $payment_mode_label, $utr_last4, $payment_date_db);
+            $stHist->bind_param("isssss", $athlete_id, $amount_paid_str, $payment_mode_label, $selected_services_text, $utr_last4, $payment_date_db);
             $stHist->execute();
             $payment_id = (int)$conn->insert_id;
             $stHist->close();
         }
     } else {
-        $stHist = $conn->prepare("INSERT INTO payment_history (registration_id, amount_paid, payment_mode, utr_no, payment_date) VALUES (?, ?, ?, ?, NOW())");
+        $stHist = $conn->prepare("INSERT INTO payment_history (registration_id, amount_paid, payment_mode, description, utr_no, payment_date) VALUES (?, ?, ?, ?, ?, NOW())");
         if ($stHist) {
-            $stHist->bind_param("isss", $athlete_id, $amount_paid_str, $payment_mode_label, $utr_last4);
+            $stHist->bind_param("issss", $athlete_id, $amount_paid_str, $payment_mode_label, $selected_services_text, $utr_last4);
             $stHist->execute();
             $payment_id = (int)$conn->insert_id;
             $stHist->close();
@@ -241,6 +292,8 @@ try {
         'postal_code' => '',
         'amount_paid' => $amount_paid_str,
         'payment_mode' => $payment_mode_label,
+        'description' => $selected_services_text,
+        'lines' => $athlete_lines,
         'gst_exempt' => empty($computed['preview']['include_gst']),
         'remarks' => $remarks,
         'payment_date' => $payment_date_db ?: date('Y-m-d H:i:s'),
