@@ -181,7 +181,7 @@ if ($action === 'save_coordinates') {
         if ($ok) {
             echo json_encode([
                 'ok' => true,
-                'message' => 'Geo-fence coordinates saved successfully (100m radius).',
+                'message' => 'Geo-fence coordinates saved successfully (' . $radius . 'm radius).',
                 'id' => $id,
                 'latitude' => $lat,
                 'longitude' => $lng,
