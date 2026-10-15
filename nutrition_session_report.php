@@ -219,7 +219,14 @@ if (!$ok_session) {
 // own/HOD-only, so any specialist picking up this athlete knows what treatment was already given.
 $history = [];
 $selected_report = null;
-$hq = $conn->prepare("SELECT id, specialist_id, department_id, appointment_id, report_payload, created_at, specialist_free_edit_used FROM nutrition_session_reports WHERE athlete_id = ? ORDER BY created_at DESC");
+$hq = $conn->prepare("
+    SELECT n.id, n.specialist_id, n.department_id, n.appointment_id, n.report_payload, n.created_at, n.specialist_free_edit_used,
+           COALESCE(s.full_name, 'Specialist') AS specialist_name
+    FROM nutrition_session_reports n
+    LEFT JOIN staff s ON s.staff_id = n.specialist_id
+    WHERE n.athlete_id = ?
+    ORDER BY n.created_at DESC
+");
 if ($hq) $hq->bind_param("i", $registration_id);
 if ($hq) {
     $hq->execute();
@@ -234,6 +241,7 @@ if ($hq) {
             $selected_report = [
                 'id' => (int)$row['id'],
                 'specialist_id' => (int)($row['specialist_id'] ?? 0),
+                'specialist_name' => (string)($row['specialist_name'] ?? ''),
                 'created_at' => (string)$row['created_at'],
                 'payload' => $p ?: [],
                 'specialist_free_edit_used' => (int)($row['specialist_free_edit_used'] ?? 0),
@@ -243,17 +251,26 @@ if ($hq) {
             'id' => (int)$row['id'],
             'created_at' => (string)$row['created_at'],
             'date_of_assessment' => (string)($p['date_of_assessment'] ?? ''),
+            'specialist_name' => (string)($row['specialist_name'] ?? ''),
+            'specialist_free_edit_used' => (int)($row['specialist_free_edit_used'] ?? 0),
         ];
     }
     $hq->close();
 }
 
+report_edit_ensure_tables($conn);
+report_edit_ensure_specialist_free_edit_column($conn, 'nutrition_session_reports');
+
 $is_edit_mode = $view_report_id > 0 && $selected_report !== null;
 $can_edit = true;
+$pending_edit_request = false;
+$show_request_edit_access = false;
 if ($is_edit_mode) {
     $has_grant = report_edit_has_active_grant($conn, $user_id, 'nutrition_report', $view_report_id);
     $free_used = (int)($selected_report['specialist_free_edit_used'] ?? 0);
     $can_edit = $has_grant || $free_used === 0;
+    $pending_edit_request = report_edit_has_pending_request($conn, $user_id, 'nutrition_report', $view_report_id);
+    $show_request_edit_access = !$can_edit && !$pending_edit_request;
 }
 $existing_payload = $is_edit_mode ? ($selected_report['payload'] ?? []) : [];
 
@@ -324,7 +341,6 @@ $readonly = $is_edit_mode && !$can_edit;
                 line-height: 1.4 !important;
                 -webkit-print-color-adjust: exact !important;
                 print-color-adjust: exact !important;
-                color-adjust: exact !important;
             }
             .no-print, nav, header, footer {
                 display: none !important;
@@ -332,7 +348,7 @@ $readonly = $is_edit_mode && !$can_edit;
             .print-only {
                 display: block !important;
             }
-            .max-w-5xl {
+            .max-w-5xl, .max-w-7xl {
                 max-width: 100% !important;
                 margin: 0 !important;
                 padding: 0 !important;
@@ -396,6 +412,74 @@ $readonly = $is_edit_mode && !$can_edit;
                 background-color: #f8fafc !important;
             }
         }
+
+        /* Sidebar fly-in animations and styling */
+        @keyframes flyInLeft {
+            0% {
+                opacity: 0;
+                transform: translateX(-35px) scale(0.97);
+            }
+            65% {
+                opacity: 0.95;
+                transform: translateX(4px) scale(1.005);
+            }
+            100% {
+                opacity: 1;
+                transform: translateX(0) scale(1);
+            }
+        }
+        @keyframes flyInItem {
+            0% {
+                opacity: 0;
+                transform: translateY(12px);
+            }
+            100% {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        .animate-fly-in {
+            animation: flyInLeft 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+        }
+        .stagger-item {
+            animation: flyInItem 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+        }
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 5px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 999px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 999px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        @media (max-width: 1023px) {
+            #previousReportsSidebar.mobile-open {
+                position: fixed;
+                inset: 0;
+                z-index: 100;
+                background-color: rgba(15, 23, 42, 0.6);
+                backdrop-filter: blur(4px);
+                display: flex;
+                align-items: flex-start;
+                justify-content: flex-start;
+                padding: 1rem;
+            }
+            #previousReportsSidebar.mobile-open .nutrition-sidebar-card {
+                width: 100%;
+                max-width: 340px;
+                max-height: 90vh;
+                animation: flyInLeft 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+            }
+            #previousReportsSidebar:not(.mobile-open) {
+                display: none;
+            }
+        }
     </style>
 <?php
 if ($source === 'scheduler') {
@@ -408,7 +492,7 @@ if ($source === 'scheduler') {
 ?>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased">
-    <div class="max-w-5xl mx-auto p-4 md:p-8">
+    <div class="max-w-7xl mx-auto p-4 md:p-8">
         <!-- Printable Official Report Header Banner -->
         <div class="print-header hidden print:block mb-6 pb-4 border-b-2 border-[#0a192f]">
             <div class="flex items-center justify-between">
@@ -429,30 +513,122 @@ if ($source === 'scheduler') {
                 <h1 class="text-2xl font-black">Nutrition Report</h1>
                 <p class="text-sm text-slate-500"><?php echo htmlspecialchars($athlete_name); ?> · Specialist: <?php echo htmlspecialchars($spec_name); ?></p>
             </div>
-            <div class="flex items-center gap-2">
-                <button type="button" onclick="window.print()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
-                    Print Report
+            <div class="flex items-center flex-wrap gap-2">
+                <button type="button" id="btnToggleSidebar" class="no-print px-3.5 py-2 bg-white border border-slate-200 hover:border-blue-400 hover:bg-blue-50/50 text-[#0a192f] rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition cursor-pointer" title="Toggle Previous Reports Sidebar">
+                    <svg class="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h7"/></svg>
+                    <span>Previous Reports</span>
+                    <span class="bg-blue-100 text-blue-700 text-[10px] px-1.5 py-0.5 rounded-full font-black"><?php echo count($history); ?></span>
                 </button>
-                <a href="<?php echo htmlspecialchars($back_url, ENT_QUOTES, 'UTF-8'); ?>" class="px-4 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-50">&larr; Back</a>
+
+                <?php if ($selected_report !== null && $show_request_edit_access): ?>
+                    <button type="button" id="btnRequestEditAccess" class="no-print px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold shadow-md shadow-amber-600/20 flex items-center gap-1.5 transition transform hover:-translate-y-0.5 cursor-pointer">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+                        Request Edit Access
+                    </button>
+                <?php elseif ($selected_report !== null && $pending_edit_request): ?>
+                    <span class="no-print text-xs font-bold px-3 py-2 rounded-xl bg-amber-50 text-amber-700 border border-amber-200 flex items-center gap-1.5 shadow-sm">
+                        <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span> Edit Access Pending
+                    </span>
+                <?php elseif ($selected_report !== null && $can_edit): ?>
+                    <span class="no-print text-xs font-bold px-3 py-2 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1.5 shadow-sm">
+                        <span class="w-2 h-2 rounded-full bg-emerald-500"></span> Edit Mode Active
+                    </span>
+                <?php endif; ?>
+
+                <button type="button" onclick="openPrintPreview()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition cursor-pointer" title="Open Print Preview">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                    Print Preview
+                </button>
+                <a href="<?php echo htmlspecialchars($back_url, ENT_QUOTES, 'UTF-8'); ?>" class="px-4 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-50 shadow-sm">&larr; Back</a>
             </div>
         </div>
 
-        <?php if (!empty($history)): ?>
-        <div class="section-card no-print">
-            <p class="section-title">Previous Nutrition Reports</p>
-            <div class="flex flex-wrap gap-2">
-                <?php foreach ($history as $h): ?>
-                    <a href="nutrition_session_report.php?registration_id=<?php echo $registration_id; ?>&view_report_id=<?php echo $h['id']; ?>&source=<?php echo htmlspecialchars($source); ?>"
-                        class="px-3 py-1.5 rounded-lg text-xs font-bold border <?php echo $view_report_id === $h['id'] ? 'bg-blue-600 text-white border-blue-600' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'; ?>">
-                        <?php echo htmlspecialchars($h['created_at']); ?><?php echo $h['date_of_assessment'] !== '' ? ' · ' . htmlspecialchars($h['date_of_assessment']) : ''; ?>
-                    </a>
-                <?php endforeach; ?>
-                <a href="nutrition_session_report.php?registration_id=<?php echo $registration_id; ?>&source=<?php echo htmlspecialchars($source); ?>"
-                    class="px-3 py-1.5 rounded-lg text-xs font-bold border <?php echo !$is_edit_mode ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'; ?>">+ New Report</a>
-            </div>
-        </div>
-        <?php endif; ?>
+        <!-- Two-column Layout: Previous Reports Sidebar + Main Assessment Content -->
+        <div class="flex flex-col lg:flex-row gap-6 items-start relative">
+            <!-- Previous Reports Sidebar with Fly-In Animation -->
+            <aside id="previousReportsSidebar" class="no-print w-full lg:w-80 lg:shrink-0 sticky top-4 z-30 transition-all duration-300">
+                <div class="nutrition-sidebar-card bg-white rounded-2xl border border-slate-200/90 shadow-xl shadow-slate-200/40 overflow-hidden animate-fly-in">
+                    <!-- Sidebar Header -->
+                    <div class="p-4 bg-gradient-to-r from-slate-900 via-[#0a192f] to-slate-900 text-white flex items-center justify-between">
+                        <div class="flex items-center gap-2.5">
+                            <div class="w-8 h-8 rounded-xl bg-blue-500/20 border border-blue-400/30 flex items-center justify-center text-blue-400">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                            </div>
+                            <div>
+                                <h2 class="text-sm font-black tracking-wide">Previous Reports</h2>
+                                <p class="text-[10px] text-slate-300 font-medium">History for this athlete</p>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <span class="bg-blue-500/20 text-blue-300 border border-blue-400/30 text-[10px] font-black px-2 py-0.5 rounded-full">
+                                <?php echo count($history); ?>
+                            </span>
+                            <button type="button" id="btnCloseSidebar" class="lg:hidden p-1 text-slate-400 hover:text-white rounded-lg transition" title="Close sidebar">✕</button>
+                        </div>
+                    </div>
+
+                    <!-- New Report Action Button -->
+                    <div class="p-3 bg-slate-50 border-b border-slate-100">
+                        <a href="nutrition_session_report.php?registration_id=<?php echo $registration_id; ?>&source=<?php echo htmlspecialchars($source); ?>"
+                           class="w-full py-2.5 px-3 rounded-xl text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 transition-all shadow-sm <?php echo !$is_edit_mode ? 'bg-emerald-600 text-white ring-2 ring-emerald-600/30' : 'bg-white text-emerald-700 border border-emerald-300 hover:bg-emerald-50'; ?>">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+                            <span>+ New Report</span>
+                        </a>
+                    </div>
+
+                    <!-- Reports List -->
+                    <div class="p-3 space-y-2.5 max-h-[calc(100vh-230px)] lg:max-h-[68vh] overflow-y-auto custom-scrollbar">
+                        <?php if (empty($history)): ?>
+                            <div class="p-6 text-center text-xs text-slate-400">
+                                <svg class="w-10 h-10 mx-auto mb-2 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 13h6m-3-3v6m-9 1V7a2 2 0 012-2h6l2 2h6a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>
+                                No previous reports found.
+                            </div>
+                        <?php else: ?>
+                            <?php foreach ($history as $idx => $h):
+                                $is_active = ($view_report_id === $h['id']);
+                                $rep_date = !empty($h['date_of_assessment']) ? $h['date_of_assessment'] : date('Y-m-d', strtotime($h['created_at']));
+                                $created_date = date('d M Y, h:i A', strtotime($h['created_at']));
+                                $spec_author = !empty($h['specialist_name']) ? $h['specialist_name'] : $spec_name;
+                            ?>
+                            <a href="nutrition_session_report.php?registration_id=<?php echo $registration_id; ?>&view_report_id=<?php echo $h['id']; ?>&source=<?php echo htmlspecialchars($source); ?>"
+                               class="stagger-item block p-3 rounded-xl border transition-all duration-200 group <?php echo $is_active ? 'bg-blue-50/90 border-blue-500 shadow-sm ring-1 ring-blue-500/20' : 'bg-white hover:bg-slate-50 border-slate-200/80 hover:border-blue-300 hover:shadow-sm'; ?>"
+                               style="animation-delay: <?php echo min(500, $idx * 50); ?>ms;">
+                                <div class="flex items-center justify-between mb-1.5">
+                                    <div class="flex items-center gap-1.5">
+                                        <span class="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md <?php echo $is_active ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-700 group-hover:bg-blue-100 group-hover:text-blue-800'; ?>">
+                                            #<?php echo (int)$h['id']; ?>
+                                        </span>
+                                        <span class="text-xs font-bold text-slate-800">
+                                            <?php echo htmlspecialchars($rep_date); ?>
+                                        </span>
+                                    </div>
+                                    <?php if ($is_active): ?>
+                                        <span class="flex items-center gap-1 text-[9px] font-black uppercase tracking-wider bg-blue-600 text-white px-2 py-0.5 rounded-full shadow-xs">
+                                            <span class="w-1.5 h-1.5 rounded-full bg-white animate-pulse"></span> Viewing
+                                        </span>
+                                    <?php endif; ?>
+                                </div>
+                                <div class="text-[10px] text-slate-400 mb-2">
+                                    Recorded: <?php echo $created_date; ?>
+                                </div>
+                                <div class="flex items-center justify-between text-[11px] text-slate-500 pt-2 border-t border-slate-100">
+                                    <div class="flex items-center gap-1 text-slate-600 truncate max-w-[170px]" title="Specialist: <?php echo htmlspecialchars($spec_author); ?>">
+                                        <svg class="w-3 h-3 text-slate-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
+                                        <span class="truncate"><?php echo htmlspecialchars($spec_author); ?></span>
+                                    </div>
+                                    <span class="text-[10px] font-bold text-blue-600 group-hover:translate-x-0.5 transition-transform inline-flex items-center gap-0.5">
+                                        Open &rarr;
+                                    </span>
+                                </div>
+                            </a>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
+                    </div>
+                </div>
+            </aside>
+
+            <!-- Main Content: Forms & Sections -->
+            <main class="order-1 lg:order-2 flex-1 min-w-0 w-full space-y-6">
 
         <!-- ===================== 24-Hour Dietary Recall (client pre-visit form) ===================== -->
         <div class="section-card no-print">
@@ -542,32 +718,64 @@ if ($source === 'scheduler') {
                             $val = nv($existing_payload, $key);
                             $wide = ($type === 'textarea');
                             ?>
-                            <div class="<?php echo $wide ? 'md:col-span-2' : ''; ?> field-group">
-                                <label class="field-label"><?php echo htmlspecialchars($label); ?></label>
-                                <div class="no-print">
-                                    <?php if ($type === 'textarea'): ?>
-                                        <textarea name="f_<?php echo $key; ?>" rows="2" class="field-input" <?php echo $readonly ? 'readonly' : ''; ?>><?php echo $val; ?></textarea>
-                                    <?php elseif ($type === 'select'): ?>
-                                        <select name="f_<?php echo $key; ?>" class="field-input" <?php echo $readonly ? 'disabled' : ''; ?>>
-                                            <?php foreach ($options as $opt): ?>
-                                                <option value="<?php echo htmlspecialchars($opt); ?>" <?php echo ($val === htmlspecialchars($opt)) ? 'selected' : ''; ?>><?php echo $opt === '' ? '— Select —' : htmlspecialchars($opt); ?></option>
-                                            <?php endforeach; ?>
-                                        </select>
-                                    <?php else: ?>
-                                        <input type="<?php echo $type; ?>" name="f_<?php echo $key; ?>" value="<?php echo $val; ?>" class="field-input" <?php echo $readonly ? 'readonly' : ''; ?>>
-                                    <?php endif; ?>
+                            <?php if ($key === 'hei_score'): ?>
+                                <div class="md:col-span-2 p-3 bg-gradient-to-r from-slate-50 via-amber-50/30 to-slate-50 border border-amber-200/80 rounded-2xl mb-2 shadow-xs">
+                                    <div class="flex items-center justify-between mb-2 flex-wrap gap-2">
+                                        <div>
+                                            <label class="field-label mb-0 text-amber-950 font-black text-xs flex items-center gap-1.5">
+                                                <span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
+                                                Healthy Eating Index (HEI) Score (0 to 100)
+                                            </label>
+                                            <p class="text-[11px] text-slate-500 font-medium">Calculates the dietary quality gauge in the one-page report. Adjust freely or click auto-calculate.</p>
+                                        </div>
+                                        <button type="button" onclick="autoCalculateHEIScore()" class="px-3 py-1.5 text-xs font-bold bg-[#0a192f] hover:bg-slate-800 text-white rounded-xl shadow-xs transition flex items-center gap-1.5 cursor-pointer">
+                                            <svg class="w-3.5 h-3.5 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
+                                            <span>Auto-Calculate from Assessment</span>
+                                        </button>
+                                    </div>
+                                    <div class="no-print flex items-center gap-3">
+                                        <input type="number" id="f_hei_score_num" name="f_hei_score" min="0" max="100" value="<?php echo htmlspecialchars((string)($val !== '' ? $val : '')); ?>" placeholder="Auto"
+                                               oninput="syncHEISlider(this.value)"
+                                               class="field-input w-24 text-center font-black text-base border-amber-300 focus:border-amber-500" <?php echo $readonly ? 'readonly' : ''; ?>>
+                                        <input type="range" id="f_hei_score_range" min="0" max="100" value="<?php echo htmlspecialchars((string)($val !== '' ? $val : '74')); ?>"
+                                               oninput="syncHEINum(this.value)"
+                                               class="flex-1 accent-amber-500 cursor-pointer" <?php echo $readonly ? 'disabled' : ''; ?>>
+                                        <div id="hei_rating_badge" class="px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider shrink-0 bg-amber-100 text-amber-800 border border-amber-300">
+                                            Needs Improvement
+                                        </div>
+                                    </div>
+                                    <div class="print-val hidden print:block text-xs font-bold text-[#0a192f]">
+                                        Score: <?php echo ($val !== '') ? htmlspecialchars($val) : 'Dynamic / Calculated'; ?> / 100
+                                    </div>
                                 </div>
-                                <div class="print-val hidden print:block text-xs font-bold text-[#0a192f] border-b border-slate-200 pb-1 pt-0.5">
-                                    <?php echo ($val !== '') ? nl2br(htmlspecialchars($val)) : '<span class="text-slate-400 font-normal italic">—</span>'; ?>
+                            <?php else: ?>
+                                <div class="<?php echo $wide ? 'md:col-span-2' : ''; ?> field-group">
+                                    <label class="field-label"><?php echo htmlspecialchars($label); ?></label>
+                                    <div class="no-print">
+                                        <?php if ($type === 'textarea'): ?>
+                                            <textarea name="f_<?php echo $key; ?>" rows="2" class="field-input" <?php echo $readonly ? 'readonly' : ''; ?>><?php echo $val; ?></textarea>
+                                        <?php elseif ($type === 'select'): ?>
+                                            <select name="f_<?php echo $key; ?>" class="field-input" <?php echo $readonly ? 'disabled' : ''; ?>>
+                                                <?php foreach ($options as $opt): ?>
+                                                    <option value="<?php echo htmlspecialchars($opt); ?>" <?php echo ($val === htmlspecialchars($opt)) ? 'selected' : ''; ?>><?php echo $opt === '' ? '— Select —' : htmlspecialchars($opt); ?></option>
+                                                <?php endforeach; ?>
+                                            </select>
+                                        <?php else: ?>
+                                            <input type="<?php echo $type; ?>" name="f_<?php echo $key; ?>" value="<?php echo $val; ?>" class="field-input" <?php echo $readonly ? 'readonly' : ''; ?>>
+                                        <?php endif; ?>
+                                    </div>
+                                    <div class="print-val hidden print:block text-xs font-bold text-[#0a192f] border-b border-slate-200 pb-1 pt-0.5">
+                                        <?php echo ($val !== '') ? nl2br(htmlspecialchars($val)) : '<span class="text-slate-400 font-normal italic">—</span>'; ?>
+                                    </div>
                                 </div>
-                            </div>
+                            <?php endif; ?>
                         <?php endforeach; ?>
                     </div>
 
                     <?php if ($section['title'] === 'Section C — Medical & Training History'): ?>
                         </div>
                         <div class="section-card">
-                            <p class="section-title">Section D — Anthropometry (ISAK Protocol, Percentile-Referenced)</p>
+                            <p class="section-title">Section D — Anthropometry (ISAK Protocol)</p>
                             <div class="overflow-x-auto custom-scrollbar">
                                 <table class="w-full text-left text-sm min-w-[500px]">
                                     <thead>
@@ -575,7 +783,6 @@ if ($source === 'scheduler') {
                                             <th class="p-2">Measurement</th>
                                             <th class="p-2">Value</th>
                                             <th class="p-2">Units</th>
-                                            <th class="p-2">Percentile / Z-score (WHO/IAP)</th>
                                         </tr>
                                     </thead>
                                     <tbody class="divide-y divide-slate-100">
@@ -583,7 +790,6 @@ if ($source === 'scheduler') {
                                             <?php 
                                             [$rkey, $rlabel, $unit] = $row;
                                             $av = nv($existing_payload, 'anthro_' . $rkey . '_value');
-                                            $ap = nv($existing_payload, 'anthro_' . $rkey . '_percentile');
                                             ?>
                                             <tr>
                                                 <td class="p-2 font-bold text-[#0a192f]"><?php echo htmlspecialchars($rlabel); ?></td>
@@ -592,10 +798,6 @@ if ($source === 'scheduler') {
                                                     <span class="hidden print:inline font-bold text-[#0a192f]"><?php echo $av !== '' ? htmlspecialchars($av) : '—'; ?></span>
                                                 </td>
                                                 <td class="p-2 text-slate-500 font-semibold"><?php echo htmlspecialchars($unit); ?></td>
-                                                <td class="p-2">
-                                                    <span class="no-print"><input type="text" name="f_anthro_<?php echo $rkey; ?>_percentile" value="<?php echo $ap; ?>" class="field-input min-w-[100px] me-2" <?php echo $readonly ? 'readonly' : ''; ?>></span>
-                                                    <span class="hidden print:inline font-semibold text-slate-700"><?php echo $ap !== '' ? htmlspecialchars($ap) : '—'; ?></span>
-                                                </td>
                                             </tr>
                                         <?php endforeach; ?>
                                     </tbody>
@@ -628,17 +830,37 @@ if ($source === 'scheduler') {
                         <?php echo $is_edit_mode ? 'Update Report' : 'Save Report'; ?>
                     </button>
                 <?php endif; ?>
-                <button type="button" onclick="window.print()" class="w-full sm:w-auto px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-black uppercase tracking-widest text-center justify-center flex items-center justify-center gap-2">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
-                    Print Report
+                <button type="button" onclick="openPrintPreview()" class="w-full sm:w-auto px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-black uppercase tracking-widest text-center justify-center flex items-center justify-center gap-2 cursor-pointer shadow-sm" title="Open Print Preview">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                    Print Preview
                 </button>
                 <span id="saveMsg" class="hidden text-sm font-bold text-center sm:text-left"></span>
             </div>
             <?php if ($readonly): ?>
-            <div class="p-4 bg-amber-50 border border-amber-200 rounded-xl text-xs font-bold text-amber-700 mt-3 no-print">This report is locked for editing. Request edit access from IT to make further changes.</div>
+            <div class="p-4 bg-amber-50 border border-amber-200 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs font-bold text-amber-800 mt-4 no-print shadow-sm">
+                <div class="flex items-center gap-2.5">
+                    <svg class="w-5 h-5 text-amber-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                    <div>
+                        <p class="font-extrabold text-amber-900 text-sm">This report is locked for editing.</p>
+                        <p class="text-[11px] font-medium text-amber-700 mt-0.5">
+                            <?php echo $pending_edit_request ? 'Your request for edit access is currently pending IT review.' : 'To make further changes or corrections, request edit access from IT.'; ?>
+                        </p>
+                    </div>
+                </div>
+                <?php if ($show_request_edit_access): ?>
+                    <button type="button" class="btnRequestEditAccessTrigger px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-black uppercase tracking-wider shadow-sm transition shrink-0 cursor-pointer">
+                        Request Edit Access
+                    </button>
+                <?php elseif ($pending_edit_request): ?>
+                    <span class="px-3.5 py-1.5 rounded-xl bg-amber-100 text-amber-800 text-xs font-bold shrink-0">
+                        ⏳ Pending IT Approval
+                    </span>
+                <?php endif; ?>
+            </div>
             <?php endif; ?>
         </form>
-    </div>
+    </main>
+</div>
 
     <script>
         var REGISTRATION_ID = <?php echo (int)$registration_id; ?>;
@@ -782,6 +1004,344 @@ if ($source === 'scheduler') {
                     });
             });
         }
+
+        // ---- Open Print Preview Window ----
+        window.openPrintPreview = function () {
+            var regId = '<?php echo (int)$registration_id; ?>';
+            var form = document.getElementById('nutritionForm');
+            var viewReportId = form && form.edit_report_id ? form.edit_report_id.value : '<?php echo (int)($selected_report['id'] ?? $view_report_id ?? 0); ?>';
+            var source = <?php echo json_encode($source, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+
+            var payload = {};
+            if (form) {
+                new FormData(form).forEach(function (value, key) {
+                    if (key.indexOf('f_') === 0) {
+                        payload[key.substring(2)] = value;
+                    }
+                });
+            }
+
+            // Create temporary hidden form to POST live data and open in a new tab
+            var hiddenForm = document.createElement('form');
+            hiddenForm.method = 'POST';
+            hiddenForm.action = 'nutrition_print_preview.php';
+            hiddenForm.target = '_blank';
+            hiddenForm.style.display = 'none';
+
+            var addField = function (n, v) {
+                var inp = document.createElement('input');
+                inp.type = 'hidden';
+                inp.name = n;
+                inp.value = v;
+                hiddenForm.appendChild(inp);
+            };
+
+            addField('registration_id', regId);
+            if (parseInt(viewReportId, 10) > 0) {
+                addField('report_id', viewReportId);
+            }
+            addField('source', source || 'dashboard');
+            if (Object.keys(payload).length > 0) {
+                addField('preview_payload', JSON.stringify(payload));
+            }
+
+            document.body.appendChild(hiddenForm);
+            hiddenForm.submit();
+            setTimeout(function () {
+                if (hiddenForm.parentNode) {
+                    hiddenForm.parentNode.removeChild(hiddenForm);
+                }
+            }, 1000);
+        };
+
+        function updateHEIBadge(score) {
+            var badge = document.getElementById('hei_rating_badge');
+            if (!badge) return;
+            score = parseInt(score, 10);
+            if (isNaN(score)) {
+                badge.className = 'px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider shrink-0 bg-slate-100 text-slate-600 border border-slate-300';
+                badge.textContent = 'Auto / Dynamic';
+            } else if (score > 80) {
+                badge.className = 'px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider shrink-0 bg-emerald-100 text-emerald-800 border border-emerald-300';
+                badge.textContent = 'Good / Optimal';
+            } else if (score > 50) {
+                badge.className = 'px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider shrink-0 bg-amber-100 text-amber-800 border border-amber-300';
+                badge.textContent = 'Needs Improvement';
+            } else {
+                badge.className = 'px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider shrink-0 bg-rose-100 text-rose-800 border border-rose-300';
+                badge.textContent = 'Needs Attention';
+            }
+        }
+
+        function syncHEISlider(val) {
+            var range = document.getElementById('f_hei_score_range');
+            if (range && val !== '') {
+                range.value = Math.max(0, Math.min(100, parseInt(val, 10) || 0));
+            }
+            updateHEIBadge(val);
+        }
+
+        function syncHEINum(val) {
+            var num = document.getElementById('f_hei_score_num');
+            if (num) {
+                num.value = val;
+            }
+            updateHEIBadge(val);
+        }
+
+        function autoCalculateHEIScore() {
+            var form = document.getElementById('nutritionForm');
+            if (!form) return;
+            var score = 60;
+
+            var getVal = function(name) {
+                var el = form.elements['f_' + name];
+                return el ? (el.value || '').toLowerCase() : '';
+            };
+
+            var diary = getVal('food_diary_notes');
+            var meal = getVal('meal_pattern');
+            if (diary && diary !== '—' && diary !== 'na') score += 8;
+            if (meal && meal !== '—' && meal !== 'na') score += 6;
+
+            var hyd = getVal('hydration_habits');
+            if (hyd.indexOf('l/day') !== -1 || hyd.indexOf('litre') !== -1 || hyd.indexOf('adequate') !== -1 || hyd.indexOf('good') !== -1) {
+                score += 8;
+            } else if (hyd && hyd !== '—' && hyd !== 'na') {
+                score += 4;
+            }
+
+            var prot = getVal('b12_protein');
+            if (prot.indexOf('adequate') !== -1 || prot.indexOf('high') !== -1 || prot.indexOf('good') !== -1) {
+                score += 8;
+            } else if (prot && prot !== '—' && prot !== 'na') {
+                score += 4;
+            }
+
+            var iron = getVal('iron_status');
+            if (iron.indexOf('low') !== -1 || iron.indexOf('deficient') !== -1 || iron.indexOf('borderline') !== -1 || iron.indexOf('anaemia') !== -1) {
+                score -= 8;
+            } else if (iron.indexOf('normal') !== -1 || iron.indexOf('adequate') !== -1) {
+                score += 4;
+            }
+
+            var calc = getVal('calcium_vitamin_d');
+            if (calc.indexOf('low') !== -1 || calc.indexOf('deficient') !== -1 || calc.indexOf('pain') !== -1 || calc.indexOf('fracture') !== -1) {
+                score -= 6;
+            } else if (calc.indexOf('normal') !== -1 || calc.indexOf('adequate') !== -1) {
+                score += 4;
+            }
+
+            score = Math.max(20, Math.min(98, score));
+
+            var num = document.getElementById('f_hei_score_num');
+            var range = document.getElementById('f_hei_score_range');
+            if (num) num.value = score;
+            if (range) range.value = score;
+            updateHEIBadge(score);
+
+            if (typeof showToast === 'function') {
+                showToast('Calculated HEI Score: ' + score + '/100 based on clinical findings', 'success');
+            }
+        }
+
+        // Initialize badge on DOM ready
+        document.addEventListener('DOMContentLoaded', function () {
+            var num = document.getElementById('f_hei_score_num');
+            if (num && num.value) {
+                updateHEIBadge(num.value);
+            }
+        });
+    </script>
+
+    <!-- Modal: Request Edit Access -->
+    <?php if ($view_report_id > 0 && ($show_request_edit_access || $pending_edit_request)): ?>
+    <div id="modalRequestEdit" class="fixed inset-0 z-[100] hidden flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm no-print" aria-modal="true" role="dialog">
+        <div class="relative w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-slate-200 p-6 md:p-8 transform transition-all animate-fly-in">
+            <div class="flex items-center justify-between pb-4 mb-4 border-b border-slate-100">
+                <div class="flex items-center gap-3">
+                    <div class="w-11 h-11 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center text-xl shadow-xs">
+                        🔒
+                    </div>
+                    <div>
+                        <h3 class="text-lg font-black text-slate-900 tracking-tight">Request Edit Access</h3>
+                        <p class="text-xs text-slate-500 font-medium">Nutrition Report #<?php echo (int)$view_report_id; ?> · Athlete: <?php echo htmlspecialchars($athlete_name); ?></p>
+                    </div>
+                </div>
+                <button type="button" id="reqCloseX" class="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 text-lg transition cursor-pointer" title="Close">✕</button>
+            </div>
+            
+            <form id="formRequestEdit" class="space-y-4">
+                <div>
+                    <label for="reqSubject" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+                        Subject <span class="text-red-500">*</span>
+                    </label>
+                    <input type="text" id="reqSubject" maxlength="255" required class="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 outline-none font-semibold text-slate-800 transition" value="Request edit access for Nutrition Report #<?php echo (int)$view_report_id; ?>">
+                </div>
+                <div>
+                    <label for="reqDescription" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+                        Reason for request <span class="text-red-500">*</span>
+                    </label>
+                    <textarea id="reqDescription" rows="4" required class="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 outline-none text-slate-800 transition placeholder-slate-400" placeholder="Please describe why this report needs editing and what changes or additions will be made..."></textarea>
+                    <p class="text-[11px] text-slate-400 mt-1">IT will review this request and grant one-time edit access.</p>
+                </div>
+                
+                <div id="reqErr" class="hidden p-3 rounded-xl bg-red-50 border border-red-200 text-red-600 text-xs font-bold"></div>
+                <div id="reqSuccess" class="hidden p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold"></div>
+
+                <div class="pt-3 flex items-center justify-end gap-3 border-t border-slate-100">
+                    <button type="button" id="reqCancel" class="px-5 py-2.5 rounded-xl border border-slate-200 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer">
+                        Cancel
+                    </button>
+                    <button type="submit" id="reqSubmit" class="px-6 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-black uppercase tracking-wider shadow-lg shadow-amber-600/25 transition flex items-center gap-2 cursor-pointer">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+                        <span>Submit Request</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+    <?php endif; ?>
+
+    <script>
+        // Sidebar Toggle (Desktop & Mobile Drawer)
+        (function() {
+            var btnToggle = document.getElementById('btnToggleSidebar');
+            var btnClose = document.getElementById('btnCloseSidebar');
+            var sidebar = document.getElementById('previousReportsSidebar');
+            if (btnToggle && sidebar) {
+                btnToggle.addEventListener('click', function(e) {
+                    e.stopPropagation();
+                    if (window.innerWidth < 1024) {
+                        sidebar.classList.toggle('mobile-open');
+                    } else {
+                        // Desktop toggle: smoothly hide or re-trigger fly-in
+                        var card = sidebar.querySelector('.nutrition-sidebar-card');
+                        if (sidebar.classList.contains('lg:hidden')) {
+                            sidebar.classList.remove('lg:hidden');
+                            if (card) {
+                                card.classList.remove('animate-fly-in');
+                                void card.offsetWidth;
+                                card.classList.add('animate-fly-in');
+                            }
+                        } else {
+                            sidebar.classList.add('lg:hidden');
+                        }
+                    }
+                });
+            }
+            if (btnClose && sidebar) {
+                btnClose.addEventListener('click', function() {
+                    sidebar.classList.remove('mobile-open');
+                });
+            }
+            if (sidebar) {
+                sidebar.addEventListener('click', function(e) {
+                    if (e.target === sidebar) {
+                        sidebar.classList.remove('mobile-open');
+                    }
+                });
+            }
+        })();
+
+        // Request Edit Access Modal Logic
+        (function() {
+            var modal = document.getElementById('modalRequestEdit');
+            var form = document.getElementById('formRequestEdit');
+            var btnOpen = document.getElementById('btnRequestEditAccess');
+            var triggers = document.querySelectorAll('.btnRequestEditAccessTrigger');
+            var btnCancel = document.getElementById('reqCancel');
+            var btnCloseX = document.getElementById('reqCloseX');
+            var submitBtn = document.getElementById('reqSubmit');
+            var errBox = document.getElementById('reqErr');
+            var successBox = document.getElementById('reqSuccess');
+            var reportId = <?php echo (int)$view_report_id; ?>;
+
+            function openModal() {
+                if (!modal) return;
+                if (errBox) { errBox.textContent = ''; errBox.classList.add('hidden'); }
+                if (successBox) { successBox.textContent = ''; successBox.classList.add('hidden'); }
+                modal.classList.remove('hidden');
+                document.body.classList.add('overflow-hidden');
+                var desc = document.getElementById('reqDescription');
+                if (desc) setTimeout(function() { desc.focus(); }, 100);
+            }
+
+            function closeModal() {
+                if (!modal) return;
+                modal.classList.add('hidden');
+                document.body.classList.remove('overflow-hidden');
+            }
+
+            if (btnOpen) btnOpen.addEventListener('click', openModal);
+            triggers.forEach(function(el) { el.addEventListener('click', openModal); });
+            if (btnCancel) btnCancel.addEventListener('click', closeModal);
+            if (btnCloseX) btnCloseX.addEventListener('click', closeModal);
+            if (modal) {
+                modal.addEventListener('click', function(e) {
+                    if (e.target === modal) closeModal();
+                });
+            }
+
+            if (form) {
+                form.addEventListener('submit', function(e) {
+                    e.preventDefault();
+                    var subj = (document.getElementById('reqSubject').value || '').trim();
+                    var desc = (document.getElementById('reqDescription').value || '').trim();
+
+                    if (!subj) {
+                        if (errBox) { errBox.textContent = 'Please enter a subject.'; errBox.classList.remove('hidden'); }
+                        return;
+                    }
+                    if (!desc) {
+                        if (errBox) { errBox.textContent = 'Please provide a reason for the edit request.'; errBox.classList.remove('hidden'); }
+                        return;
+                    }
+
+                    if (errBox) errBox.classList.add('hidden');
+                    if (submitBtn) {
+                        submitBtn.disabled = true;
+                        submitBtn.innerHTML = '<span>⏳</span> Submitting request…';
+                    }
+
+                    var fd = new FormData();
+                    fd.append('context_type', 'nutrition_report');
+                    fd.append('context_id', String(reportId));
+                    fd.append('subject', subj);
+                    fd.append('description', desc);
+
+                    fetch('api_report_edit_request.php', {
+                        method: 'POST',
+                        body: fd,
+                        credentials: 'same-origin'
+                    })
+                    .then(function(r) { return r.json(); })
+                    .then(function(d) {
+                        if (d && d.ok) {
+                            if (successBox) {
+                                successBox.textContent = '✓ Request submitted successfully! Reloading…';
+                                successBox.classList.remove('hidden');
+                            }
+                            setTimeout(function() {
+                                window.location.reload();
+                            }, 1000);
+                        } else {
+                            throw new Error(d.message || 'Failed to submit request.');
+                        }
+                    })
+                    .catch(function(err) {
+                        if (errBox) {
+                            errBox.textContent = err.message || 'Failed to submit request. Please try again.';
+                            errBox.classList.remove('hidden');
+                        }
+                        if (submitBtn) {
+                            submitBtn.disabled = false;
+                            submitBtn.innerHTML = '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg> <span>Submit Request</span>';
+                        }
+                    });
+                });
+            }
+        })();
     </script>
 </body>
 </html>

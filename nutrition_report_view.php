@@ -132,7 +132,6 @@ $ANTHRO_ROWS = nutrition_report_anthro_rows();
                 line-height: 1.4 !important;
                 -webkit-print-color-adjust: exact !important;
                 print-color-adjust: exact !important;
-                color-adjust: exact !important;
             }
             .no-print, nav, header, footer {
                 display: none !important;
@@ -244,7 +243,7 @@ $ANTHRO_ROWS = nutrition_report_anthro_rows();
             <?php if ($section['title'] === 'Section C — Medical & Training History'): ?>
         </div>
         <div class="section-card">
-            <p class="section-title">Section D — Anthropometry (ISAK Protocol, Percentile-Referenced)</p>
+            <p class="section-title">Section D — Anthropometry (ISAK Protocol)</p>
             <div class="overflow-x-auto">
                 <table class="w-full text-left text-sm">
                     <thead>
@@ -252,7 +251,6 @@ $ANTHRO_ROWS = nutrition_report_anthro_rows();
                             <th class="p-2">Measurement</th>
                             <th class="p-2">Value</th>
                             <th class="p-2">Units</th>
-                            <th class="p-2">Percentile / Z-score</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
@@ -262,7 +260,6 @@ $ANTHRO_ROWS = nutrition_report_anthro_rows();
                                 <td class="p-2 font-bold text-slate-800"><?php echo htmlspecialchars($rlabel); ?></td>
                                 <td class="p-2"><?php echo nrv($payload, 'anthro_' . $rkey . '_value'); ?></td>
                                 <td class="p-2 text-slate-500 font-semibold"><?php echo htmlspecialchars($unit); ?></td>
-                                <td class="p-2"><?php echo nrv($payload, 'anthro_' . $rkey . '_percentile'); ?></td>
                             </tr>
                         <?php endforeach; ?>
                     </tbody>

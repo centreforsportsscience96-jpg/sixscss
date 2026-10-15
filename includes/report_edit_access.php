@@ -211,5 +211,8 @@ function report_edit_context_label(string $context_type, int $context_id): strin
     if ($context_type === 'snc_session_report') {
         return 'Strength & Conditioning report — Report #' . $context_id;
     }
+    if ($context_type === 'nutrition_report') {
+        return 'Nutrition report — Report #' . $context_id;
+    }
     return $context_type . ' #' . $context_id;
 }

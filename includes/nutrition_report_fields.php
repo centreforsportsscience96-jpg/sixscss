@@ -58,6 +58,7 @@ function nutrition_report_form_sections(): array
             'title' => 'Section E — Energy, Macronutrient & Dietary Intake Assessment',
             'fields' => [
                 ['food_diary_notes', '3-day food diary (2 training days + 1 rest day) — weighed/detailed portion estimate, including school/tiffin meals: notes', 'textarea'],
+                ['hei_score', 'Healthy Eating Index (HEI) Score (0 to 100)', 'number'],
                 ['estimated_energy_intake', 'Estimated energy intake (kcal/day) from diary analysis', 'text'],
                 ['eer', 'Estimated Energy Requirement (EER), per ICMR-NIN 2020 RDA by age/sex/PAL, adjusted for training load and growth increment', 'textarea'],
                 ['eee', 'Exercise energy expenditure (EEE) — training load/heart-rate or METs-based estimate where VO2 unavailable', 'textarea'],
