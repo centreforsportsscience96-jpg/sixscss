@@ -160,13 +160,19 @@ if (!empty($use_cfg['bank_accounts']) && is_array($use_cfg['bank_accounts'])) {
 $date_txt = !empty($inv['created_at']) ? date('M j, Y', strtotime((string)$inv['created_at'])) : date('M j, Y');
 $mode = 'Auto-Paid';
 $notes = (string)($inv['notes'] ?? '');
-if (preg_match('/Payment mode:\s*([^\.]+)/i', $notes, $m)) $mode = trim((string)$m[1]);
+if (preg_match('/Payment mode:\s*([^|]+)/i', $notes, $m)) $mode = trim((string)$m[1]);
 $ref = $inv['invoice_id'];
-if (preg_match('/Ref:\s*([A-Za-z0-9\-\_]+)/i', $notes, $m)) $ref = trim((string)$m[1]);
+if (preg_match('/Ref:\s*([^|]+)/i', $notes, $m)) $ref = trim((string)$m[1]);
 $display_invoice_no = (string)$inv['invoice_id'];
 if (preg_match('/Display Invoice No:\s*([^|]+)/i', $notes, $m)) $display_invoice_no = trim((string)$m[1]);
 if (preg_match('/Invoice Date:\s*([^|]+)/i', $notes, $m)) $date_txt = trim((string)$m[1]);
-// Build billed address from registration data
+// Build billed name and address
+$billed_name = !empty($inv['full_name']) ? (string)$inv['full_name'] : '';
+if (preg_match('/Billed Name:\s*([^|]+)/i', $notes, $m) && trim($m[1]) !== '') {
+    $billed_name = trim($m[1]);
+}
+if ($billed_name === '') $billed_name = 'Customer';
+
 $reg_addr = trim((string)($inv['reg_address'] ?? ''));
 $reg_city = trim((string)($inv['reg_city'] ?? ''));
 $reg_state = trim((string)($inv['reg_state'] ?? ''));
@@ -174,8 +180,11 @@ $reg_postal = trim((string)($inv['reg_postal_code'] ?? ''));
 $addr_parts = array_filter([$reg_addr, $reg_city, $reg_state], function($p) { return $p !== ''; });
 $billed_address = implode(', ', $addr_parts);
 if ($reg_postal !== '') $billed_address .= ($billed_address !== '' ? ' - ' : '') . $reg_postal;
+if (preg_match('/Billed Address:\s*([^|]+)/i', $notes, $m)) {
+    $ba = trim((string)$m[1]);
+    if ($ba !== '') $billed_address = $ba;
+}
 if ($billed_address === '') $billed_address = 'Bangalore';
-if (preg_match('/Billed Address:\s*([^|]+)/i', $notes, $m)) $billed_address = trim((string)$m[1]);
 $custom_desc = '';
 if (preg_match('/Description:\s*([^|]+)/i', $notes, $m)) $custom_desc = trim((string)$m[1]);
 if ($custom_desc === '' || $custom_desc === 'Physiotherapy / Strength & Conditioning Sessions' || $custom_desc === 'Sports science services') {
@@ -354,7 +363,7 @@ HTML;
         '{{INVOICE_DATE}}' => htmlspecialchars($date_txt),
         '{{PAYMENT_MODE}}' => htmlspecialchars($mode),
         '{{REFERENCE_NO}}' => htmlspecialchars((string)$ref),
-        '{{BILLED_NAME}}' => htmlspecialchars((string)$inv['full_name']),
+        '{{BILLED_NAME}}' => htmlspecialchars($billed_name),
         '{{BILLED_ADDRESS}}' => htmlspecialchars($billed_address),
         '{{DESC}}' => htmlspecialchars($desc),
         '{{HSN}}' => htmlspecialchars($hsn),
@@ -413,13 +422,29 @@ HTML;
     $conn->close();
     if (trim($template_html) === '') {
         $template_html = "<!DOCTYPE html><html><head><meta charset='UTF-8'><title>Tax Invoice</title></head><body><h2>Tax Invoice</h2><p>Invoice No: {{INVOICE_NO}}</p><p>Date: {{INVOICE_DATE}}</p><p>Billed to: {{BILLED_NAME}}</p><table border='1' cellpadding='6' cellspacing='0'><tr><th>SI</th><th>Description</th><th>Amount</th></tr>{{ITEM_ROWS}}</table><p>Total: {{GRAND_TOTAL}}</p></body></html>";
+    } else {
+        $cgst_rate_label = $stored_gst_rate !== null ? ($stored_gst_rate / 2) : 9;
+        $sgst_rate_label = $stored_gst_rate !== null ? ($stored_gst_rate / 2) : 9;
+        if ($stored_gst_rate !== null && $stored_gst_rate <= 0) {
+            $template_html = str_replace(
+                ['CGST @ 5%', 'SGST @ 5%', '>5%<'],
+                ['CGST (Nil / Exempt)', 'SGST (Nil / Exempt)', '>0%<'],
+                $template_html
+            );
+        } elseif ($stored_gst_rate !== null && $stored_gst_rate > 0) {
+            $template_html = str_replace(
+                ['CGST @ 5%', 'SGST @ 5%', '>5%<'],
+                ['CGST @ ' . $cgst_rate_label . '%', 'SGST @ ' . $sgst_rate_label . '%', '>' . $cgst_rate_label . '%<'],
+                $template_html
+            );
+        }
     }
     $rendered = strtr($template_html, [
         '{{INVOICE_NO}}' => htmlspecialchars($display_invoice_no),
         '{{INVOICE_DATE}}' => htmlspecialchars($date_txt),
         '{{PAYMENT_MODE}}' => htmlspecialchars($mode),
         '{{REFERENCE_NO}}' => htmlspecialchars((string)$ref),
-        '{{BILLED_NAME}}' => htmlspecialchars((string)$inv['full_name']),
+        '{{BILLED_NAME}}' => htmlspecialchars($billed_name),
         '{{BILLED_ADDRESS}}' => htmlspecialchars($billed_address),
         '{{ITEM_ROWS}}' => $item_rows,
         '{{SUBTOTAL}}' => number_format($sum, 2),

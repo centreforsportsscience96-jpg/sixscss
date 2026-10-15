@@ -154,7 +154,8 @@ unset($athlete_history); // cleanup ref
 $completed_bills = [];
 $athlete_history = [];
 foreach ($completed_bills_all as $b) {
-    $key = strtolower(trim($b['full_name'] ?? '')) . '|' . trim($b['phone'] ?? '');
+    $has_phone = trim((string)($b['phone'] ?? '')) !== '';
+    $key = strtolower(trim($b['full_name'] ?? '')) . '|' . ($has_phone ? trim($b['phone']) : 'id_' . $b['id'] . '_' . ($b['payment_id'] ?? 0));
     if (!isset($athlete_history[$key])) {
         $athlete_history[$key] = [];
         $b['payment_count'] = 0;
@@ -192,6 +193,7 @@ $comp_pending_sql = "
     FROM registrations r
     WHERE (r.project_id IS NULL OR r.project_id = 0)
       AND LOWER(TRIM(COALESCE(r.category, ''))) != 'coach'
+      AND COALESCE(r.is_direct_bill, 0) = 0
       AND NOT (
         LOWER(TRIM(COALESCE(r.category, ''))) = 'intern'
         AND EXISTS (SELECT 1 FROM payment_history ph WHERE ph.registration_id = r.id)
@@ -414,7 +416,13 @@ function fmtMoney($n) {
                     <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
                 </button>
             </div>
-            <a href="admin_dashboard.php" class="bg-white hover:bg-slate-50 text-[#0a192f] border border-slate-200 shadow-sm px-5 py-2 rounded-lg font-medium transition">← Back to Dashboard</a>
+            <div class="flex items-center gap-3">
+                <button type="button" class="openCreateBillModalBtn bg-[#005af5] hover:bg-blue-600 text-white font-semibold px-4 py-2 rounded-xl text-sm shadow-sm transition flex items-center gap-1.5 cursor-pointer">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+                    Create a Bill
+                </button>
+                <a href="admin_dashboard.php" class="bg-white hover:bg-slate-50 text-[#0a192f] border border-slate-200 shadow-sm px-5 py-2 rounded-lg font-medium transition">← Back to Dashboard</a>
+            </div>
         </header>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8 flex flex-col">
@@ -537,7 +545,13 @@ function fmtMoney($n) {
             <!-- Pending Bills -->
             <div id="pending-bills-section" class="order-1 mt-8 bg-white/90 backdrop-blur-2xl border border-white/50 p-6 rounded-2xl" data-auto-pay-reg-id="<?php echo $auto_open_pay_id ? (int) $auto_open_pay_id : ''; ?>" data-auto-pay-name="<?php echo htmlspecialchars($auto_open_pay_name, ENT_QUOTES, 'UTF-8'); ?>">
                 <div class="flex flex-wrap items-center justify-between gap-3 border-b border-white/50 pb-2 mb-3">
-                    <h2 class="text-lg font-bold text-[#0a192f]">Complete a Bill</h2>
+                    <div class="flex items-center gap-3">
+                        <h2 class="text-lg font-bold text-[#0a192f]">Complete a Bill</h2>
+                        <button type="button" class="openCreateBillModalBtn bg-[#005af5] hover:bg-blue-600 text-white font-semibold px-3.5 py-1.5 rounded-xl text-xs shadow-sm transition flex items-center gap-1.5 cursor-pointer">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+                            Create a Bill
+                        </button>
+                    </div>
                     <div class="flex flex-wrap items-center gap-3">
                         <label class="flex items-center gap-2 text-sm text-slate-500">
                             <span>Search:</span>
@@ -894,6 +908,184 @@ function fmtMoney($n) {
         </div>
     </div>
 
+    <!-- Create a Bill Modal (Direct/Custom billing e.g. Industrial Visit) -->
+    <div id="createBillModal" class="fixed inset-0 z-[85] hidden overflow-y-auto" aria-modal="true" role="dialog">
+        <div id="createBillBackdrop" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm transition-opacity"></div>
+        <div class="flex min-h-screen items-center justify-center p-4">
+            <div class="relative w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-slate-100 overflow-hidden transform transition-all z-10">
+                <!-- Modal Header -->
+                <div class="px-6 py-4 bg-gradient-to-r from-slate-900 via-[#0a192f] to-slate-900 text-white flex items-center justify-between">
+                    <div>
+                        <h3 class="text-lg font-bold text-white flex items-center gap-2">
+                            <span>🧾</span> Create a Bill
+                        </h3>
+                        <p class="text-xs text-slate-300 mt-0.5">Generate direct bill &amp; tax invoice (e.g. Industrial Visit, Workshops)</p>
+                    </div>
+                    <button type="button" id="closeCreateBillModalBtn" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition cursor-pointer">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                    </button>
+                </div>
+
+                <!-- Modal Form -->
+                <form id="createBillForm" class="p-6 space-y-4">
+                    <div id="createBillError" class="hidden p-3 rounded-xl bg-red-50 border border-red-200 text-red-600 text-xs font-semibold"></div>
+
+                    <!-- Name -->
+                    <div>
+                        <label for="cbName" class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
+                            Name <span class="text-red-500">*</span>
+                        </label>
+                        <input type="text" id="cbName" name="name" required placeholder="e.g. St. Joseph's College / John Doe" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-[#005af5] focus:ring-2 focus:ring-[#005af5]/20 outline-none text-sm transition font-medium text-slate-800 placeholder-slate-400">
+                    </div>
+
+                    <!-- Purpose -->
+                    <div>
+                        <label for="cbPurpose" class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
+                            Purpose <span class="text-red-500">*</span>
+                        </label>
+                        <input type="text" id="cbPurpose" name="purpose" required placeholder="e.g. Industrial Visit / Sports Science Workshop" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-[#005af5] focus:ring-2 focus:ring-[#005af5]/20 outline-none text-sm transition font-medium text-slate-800 placeholder-slate-400">
+                    </div>
+
+                    <!-- Amount -->
+                    <div>
+                        <label for="cbAmount" class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
+                            Amount (₹) <span class="text-red-500">*</span>
+                        </label>
+                        <div class="relative">
+                            <span class="absolute left-3.5 top-2.5 text-slate-500 font-bold">₹</span>
+                            <input type="number" id="cbAmount" name="amount" step="0.01" min="0" required placeholder="0.00" class="w-full pl-8 pr-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-[#005af5] focus:ring-2 focus:ring-[#005af5]/20 outline-none text-base font-bold transition text-slate-800 placeholder-slate-400">
+                        </div>
+                    </div>
+
+                    <!-- Include GST (18%) checkbox -->
+                    <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                        <label class="flex items-center gap-3 cursor-pointer select-none">
+                            <input type="checkbox" id="cbIncludeGst" name="include_gst" value="1" class="w-4 h-4 text-[#005af5] rounded border-slate-300 focus:ring-[#005af5] focus:ring-offset-0 transition cursor-pointer">
+                            <div>
+                                <span class="text-sm font-bold text-slate-800 block">Include GST (18%)</span>
+                                <span class="text-xs text-slate-500">When checked, 18% GST (9% CGST + 9% SGST) will be automatically included into the bill amount</span>
+                            </div>
+                        </label>
+                    </div>
+
+                    <!-- Dynamic Real-time Calculation Breakdown Box -->
+                    <div class="rounded-xl p-3.5 bg-blue-50/70 border border-blue-200/70 text-xs space-y-1.5">
+                        <div class="flex justify-between text-slate-600">
+                            <span>Service / Base Amount:</span>
+                            <span id="cbBreakdownBase" class="font-semibold text-slate-800">₹0.00</span>
+                        </div>
+                        <div class="flex justify-between text-slate-600">
+                            <span>GST (18% - CGST 9% + SGST 9%):</span>
+                            <span id="cbBreakdownGst" class="font-semibold text-slate-800">₹0.00 (Nil / Exempt)</span>
+                        </div>
+                        <div class="flex justify-between text-sm font-bold text-[#0a192f] border-t border-blue-200/70 pt-1.5">
+                            <span>Total Payable Amount:</span>
+                            <span id="cbBreakdownTotal" class="text-base text-blue-700 font-extrabold">₹0.00</span>
+                        </div>
+                    </div>
+
+                    <!-- Address (Optional) -->
+                    <div>
+                        <label for="cbAddress" class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
+                            Address <span class="text-slate-400 font-normal lowercase">(optional)</span>
+                        </label>
+                        <textarea id="cbAddress" name="address" rows="2" placeholder="e.g. 123 MG Road, Bangalore, Karnataka - 560001" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-[#005af5] focus:ring-2 focus:ring-[#005af5]/20 outline-none text-sm transition text-slate-800 placeholder-slate-400"></textarea>
+                    </div>
+
+                    <!-- Email (Optional) -->
+                    <div>
+                        <label for="cbEmail" class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
+                            Email <span class="text-slate-400 font-normal lowercase">(optional - for sending invoice)</span>
+                        </label>
+                        <input type="email" id="cbEmail" name="email" placeholder="e.g. accounts@example.com" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-[#005af5] focus:ring-2 focus:ring-[#005af5]/20 outline-none text-sm transition text-slate-800 placeholder-slate-400">
+                    </div>
+
+                    <!-- Payment Mode & Payment Date -->
+                    <div class="grid grid-cols-2 gap-3 pt-1">
+                        <div>
+                            <label for="cbPaymentMode" class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">Payment Mode</label>
+                            <select id="cbPaymentMode" name="payment_mode" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm outline-none focus:border-[#005af5] font-medium">
+                                <option value="Cash" selected>Cash</option>
+                                <option value="Online">Online / UPI</option>
+                                <option value="Card">Card</option>
+                                <option value="Bank Transfer">Bank Transfer</option>
+                                <option value="Cheque">Cheque</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="cbPaymentDate" class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">Payment Date</label>
+                            <input type="date" id="cbPaymentDate" name="payment_date" value="<?php echo date('Y-m-d'); ?>" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm outline-none focus:border-[#005af5] font-medium">
+                        </div>
+                    </div>
+
+                    <!-- Transaction ID (visible when Online or Card is selected) -->
+                    <div id="cbTransactionWrap" class="hidden">
+                        <label for="cbTransactionId" class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
+                            Transaction ID / Reference <span class="text-red-500">*</span>
+                        </label>
+                        <input type="text" id="cbTransactionId" name="transaction_id" placeholder="e.g. UPI Ref / Txn ID / Card Approval Code" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-[#005af5] focus:ring-2 focus:ring-[#005af5]/20 outline-none text-sm transition text-slate-800 placeholder-slate-400 font-medium">
+                    </div>
+
+                    <!-- Action Buttons -->
+                    <div class="pt-2 flex items-center gap-3">
+                        <button type="button" id="cancelCreateBillBtn" class="flex-1 py-3 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl text-sm transition cursor-pointer">
+                            Cancel
+                        </button>
+                        <button type="submit" id="submitCreateBillBtn" class="flex-[2] py-3 px-4 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl shadow-lg shadow-emerald-600/20 text-sm transition flex items-center justify-center gap-2 cursor-pointer">
+                            <span>✓</span> Complete this bill
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Create Bill Success Modal -->
+    <div id="createBillSuccessModal" class="fixed inset-0 z-[90] hidden overflow-y-auto" aria-modal="true">
+        <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm"></div>
+        <div class="flex min-h-screen items-center justify-center p-4">
+            <div class="relative w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-100 p-6 text-center transform transition-all z-10">
+                <div class="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-4 text-3xl font-bold">
+                    ✓
+                </div>
+                <h3 class="text-xl font-bold text-[#0a192f] mb-1">Bill Completed!</h3>
+                <p class="text-xs text-slate-600 mb-4">Invoice has been successfully generated and recorded in Completed Bills.</p>
+
+                <div class="bg-slate-50 rounded-xl p-4 mb-5 text-left text-xs space-y-2 border border-slate-200">
+                    <div class="flex justify-between">
+                        <span class="text-slate-500 font-medium">Invoice No:</span>
+                        <span id="cbsInvoiceNo" class="font-bold text-[#0a192f]">—</span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-slate-500 font-medium">Billed To:</span>
+                        <span id="cbsBilledTo" class="font-bold text-[#0a192f]">—</span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-slate-500 font-medium">Purpose:</span>
+                        <span id="cbsPurpose" class="font-bold text-[#0a192f]">—</span>
+                    </div>
+                    <div id="cbsTxnRow" class="hidden flex justify-between">
+                        <span class="text-slate-500 font-medium">Transaction ID:</span>
+                        <span id="cbsTxnId" class="font-bold text-[#0a192f]">—</span>
+                    </div>
+                    <div class="flex justify-between border-t border-slate-200 pt-1.5 text-sm">
+                        <span class="text-slate-700 font-bold">Total Amount:</span>
+                        <span id="cbsTotalAmount" class="font-extrabold text-emerald-600">₹0.00</span>
+                    </div>
+                </div>
+
+                <div class="flex flex-col sm:flex-row gap-2.5">
+                    <a id="cbsViewInvoiceBtn" href="#" target="_blank" class="flex-1 py-2.5 px-4 bg-[#005af5] hover:bg-blue-600 text-white font-bold rounded-xl text-sm transition flex items-center justify-center gap-1.5 shadow-sm">
+                        🖨️ View / Print Invoice
+                    </a>
+                    <button type="button" id="cbsDoneBtn" class="flex-1 py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl text-sm transition cursor-pointer">
+                        Done
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <script>
     (function() {
         function filterTable(selectId, searchInputId, rowClass, emptyId, noMatchId) {
@@ -931,6 +1123,232 @@ function fmtMoney($n) {
         }
         if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initFilters);
         else initFilters();
+
+        // --- Create a Bill modal logic ---
+        var createBillModal = document.getElementById('createBillModal');
+        var createBillBackdrop = document.getElementById('createBillBackdrop');
+        var closeCreateBillModalBtn = document.getElementById('closeCreateBillModalBtn');
+        var cancelCreateBillBtn = document.getElementById('cancelCreateBillBtn');
+        var createBillForm = document.getElementById('createBillForm');
+        var cbName = document.getElementById('cbName');
+        var cbPurpose = document.getElementById('cbPurpose');
+        var cbAmount = document.getElementById('cbAmount');
+        var cbIncludeGst = document.getElementById('cbIncludeGst');
+        var cbAddress = document.getElementById('cbAddress');
+        var cbEmail = document.getElementById('cbEmail');
+        var cbPaymentMode = document.getElementById('cbPaymentMode');
+        var cbPaymentDate = document.getElementById('cbPaymentDate');
+        var cbTransactionWrap = document.getElementById('cbTransactionWrap');
+        var cbTransactionId = document.getElementById('cbTransactionId');
+        var cbBreakdownBase = document.getElementById('cbBreakdownBase');
+        var cbBreakdownGst = document.getElementById('cbBreakdownGst');
+        var cbBreakdownTotal = document.getElementById('cbBreakdownTotal');
+        var submitCreateBillBtn = document.getElementById('submitCreateBillBtn');
+        var createBillError = document.getElementById('createBillError');
+
+        var createBillSuccessModal = document.getElementById('createBillSuccessModal');
+        var cbsInvoiceNo = document.getElementById('cbsInvoiceNo');
+        var cbsBilledTo = document.getElementById('cbsBilledTo');
+        var cbsPurpose = document.getElementById('cbsPurpose');
+        var cbsTxnRow = document.getElementById('cbsTxnRow');
+        var cbsTxnId = document.getElementById('cbsTxnId');
+        var cbsTotalAmount = document.getElementById('cbsTotalAmount');
+        var cbsViewInvoiceBtn = document.getElementById('cbsViewInvoiceBtn');
+        var cbsDoneBtn = document.getElementById('cbsDoneBtn');
+
+        function toggleTransactionIdField() {
+            var mode = cbPaymentMode ? cbPaymentMode.value.toLowerCase() : '';
+            var needsTxn = (mode === 'online' || mode === 'card' || mode.indexOf('online') !== -1 || mode.indexOf('card') !== -1 || mode === 'bank transfer');
+            if (cbTransactionWrap) {
+                if (needsTxn) {
+                    cbTransactionWrap.classList.remove('hidden');
+                    if (cbTransactionId) {
+                        cbTransactionId.setAttribute('required', 'required');
+                    }
+                } else {
+                    cbTransactionWrap.classList.add('hidden');
+                    if (cbTransactionId) {
+                        cbTransactionId.removeAttribute('required');
+                        cbTransactionId.value = '';
+                    }
+                }
+            }
+        }
+        if (cbPaymentMode) {
+            cbPaymentMode.addEventListener('change', toggleTransactionIdField);
+            cbPaymentMode.addEventListener('input', toggleTransactionIdField);
+        }
+
+        function openCreateBillModal() {
+            if (createBillError) {
+                createBillError.textContent = '';
+                createBillError.classList.add('hidden');
+            }
+            if (createBillForm) {
+                createBillForm.reset();
+                if (cbPaymentDate) cbPaymentDate.value = new Date().toISOString().split('T')[0];
+            }
+            if (cbTransactionId) cbTransactionId.value = '';
+            toggleTransactionIdField();
+            updateCreateBillCalculations();
+            if (createBillModal) createBillModal.classList.remove('hidden');
+            document.body.classList.add('overflow-hidden');
+            if (cbName) setTimeout(function() { cbName.focus(); }, 100);
+        }
+
+        function closeCreateBillModal() {
+            if (createBillModal) createBillModal.classList.add('hidden');
+            document.body.classList.remove('overflow-hidden');
+        }
+
+        function updateCreateBillCalculations() {
+            var raw = cbAmount ? cbAmount.value : '0';
+            var amt = parseFloat(raw) || 0;
+            var isGst = cbIncludeGst ? cbIncludeGst.checked : false;
+            var gstAmt = 0;
+            var total = amt;
+            if (isGst && amt > 0) {
+                gstAmt = Math.round(amt * 18) / 100;
+                total = Math.round((amt + gstAmt) * 100) / 100;
+            }
+            if (cbBreakdownBase) {
+                cbBreakdownBase.textContent = '₹' + amt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            }
+            if (cbBreakdownGst) {
+                cbBreakdownGst.textContent = isGst 
+                    ? ('₹' + gstAmt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' (18%)')
+                    : '₹0.00 (Nil / Exempt)';
+            }
+            if (cbBreakdownTotal) {
+                cbBreakdownTotal.textContent = '₹' + total.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            }
+        }
+
+        if (cbAmount) cbAmount.addEventListener('input', updateCreateBillCalculations);
+        if (cbIncludeGst) cbIncludeGst.addEventListener('change', updateCreateBillCalculations);
+
+        document.querySelectorAll('.openCreateBillModalBtn').forEach(function(btn) {
+            btn.addEventListener('click', openCreateBillModal);
+        });
+
+        if (closeCreateBillModalBtn) closeCreateBillModalBtn.addEventListener('click', closeCreateBillModal);
+        if (cancelCreateBillBtn) cancelCreateBillBtn.addEventListener('click', closeCreateBillModal);
+        if (createBillBackdrop) createBillBackdrop.addEventListener('click', closeCreateBillModal);
+
+        if (cbsDoneBtn) {
+            cbsDoneBtn.addEventListener('click', function() {
+                if (createBillSuccessModal) createBillSuccessModal.classList.add('hidden');
+                document.body.classList.remove('overflow-hidden');
+                window.location.reload();
+            });
+        }
+
+        if (createBillForm) {
+            createBillForm.addEventListener('submit', function(e) {
+                e.preventDefault();
+                var nameVal = cbName ? cbName.value.trim() : '';
+                var purposeVal = cbPurpose ? cbPurpose.value.trim() : '';
+                var amtVal = cbAmount ? parseFloat(cbAmount.value) : 0;
+                if (!nameVal) {
+                    if (createBillError) {
+                        createBillError.textContent = 'Please enter customer / organization name.';
+                        createBillError.classList.remove('hidden');
+                    }
+                    if (cbName) cbName.focus();
+                    return;
+                }
+                if (!purposeVal) {
+                    if (createBillError) {
+                        createBillError.textContent = 'Please enter billing purpose.';
+                        createBillError.classList.remove('hidden');
+                    }
+                    if (cbPurpose) cbPurpose.focus();
+                    return;
+                }
+                if (isNaN(amtVal) || amtVal <= 0) {
+                    if (createBillError) {
+                        createBillError.textContent = 'Please enter a valid amount greater than zero.';
+                        createBillError.classList.remove('hidden');
+                    }
+                    if (cbAmount) cbAmount.focus();
+                    return;
+                }
+
+                var modeVal = cbPaymentMode ? cbPaymentMode.value.toLowerCase() : '';
+                var needsTxn = (modeVal === 'online' || modeVal === 'card' || modeVal.indexOf('online') !== -1 || modeVal.indexOf('card') !== -1 || modeVal === 'bank transfer');
+                var txnVal = cbTransactionId ? cbTransactionId.value.trim() : '';
+                if (needsTxn && !txnVal) {
+                    if (createBillError) {
+                        createBillError.textContent = 'Please enter the Transaction ID / Reference for ' + (cbPaymentMode ? cbPaymentMode.value : 'this payment mode') + '.';
+                        createBillError.classList.remove('hidden');
+                    }
+                    if (cbTransactionId) cbTransactionId.focus();
+                    return;
+                }
+
+                if (createBillError) createBillError.classList.add('hidden');
+                if (submitCreateBillBtn) {
+                    submitCreateBillBtn.disabled = true;
+                    submitCreateBillBtn.innerHTML = '<span class="inline-block animate-spin mr-2">⏳</span> Completing bill &amp; generating invoice...';
+                }
+
+                var fd = new FormData(createBillForm);
+                fetch('api_create_direct_bill.php', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    body: fd
+                })
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    if (!data.ok) {
+                        throw new Error(data.message || 'Failed to complete bill.');
+                    }
+                    closeCreateBillModal();
+
+                    if (cbsInvoiceNo) cbsInvoiceNo.textContent = data.invoice_id || '—';
+                    if (cbsBilledTo) cbsBilledTo.textContent = data.billed_to || nameVal;
+                    if (cbsPurpose) cbsPurpose.textContent = data.purpose || purposeVal;
+                    if (data.transaction_id && cbsTxnRow && cbsTxnId) {
+                        cbsTxnRow.classList.remove('hidden');
+                        cbsTxnId.textContent = data.transaction_id;
+                    } else if (cbsTxnRow) {
+                        cbsTxnRow.classList.add('hidden');
+                    }
+                    if (cbsTotalAmount) cbsTotalAmount.textContent = data.formatted_total || ('₹' + (parseFloat(data.total_amount) || 0).toFixed(2));
+                    if (cbsViewInvoiceBtn) {
+                        cbsViewInvoiceBtn.href = data.print_url || ('invoice_print.php?invoice_id=' + encodeURIComponent(data.invoice_id));
+                    }
+
+                    // Try opening print preview tab
+                    try {
+                        if (data.print_url) {
+                            window.open(data.print_url, '_blank', 'noopener,noreferrer');
+                        }
+                    } catch (e2) {}
+
+                    if (createBillSuccessModal) {
+                        createBillSuccessModal.classList.remove('hidden');
+                        document.body.classList.add('overflow-hidden');
+                    } else {
+                        window.location.reload();
+                    }
+                })
+                .catch(function(err) {
+                    if (createBillError) {
+                        createBillError.textContent = err.message || 'An unexpected error occurred.';
+                        createBillError.classList.remove('hidden');
+                    } else {
+                        alert(err.message || 'Failed to complete bill.');
+                    }
+                })
+                .finally(function() {
+                    if (submitCreateBillBtn) {
+                        submitCreateBillBtn.disabled = false;
+                        submitCreateBillBtn.innerHTML = '<span>✓</span> Complete this bill';
+                    }
+                });
+            });
+        }
 
         // --- Payment Receipt modal ---
         function numberToWordsRupees(n) {

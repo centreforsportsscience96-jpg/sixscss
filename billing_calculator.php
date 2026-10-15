@@ -139,6 +139,11 @@ function ensure_billing_schema(mysqli $conn)
         $conn->query("ALTER TABLE registrations ADD COLUMN remarks TEXT NULL");
     }
 
+    $idb_col = $conn->query("SHOW COLUMNS FROM registrations LIKE 'is_direct_bill'");
+    if (!$idb_col || $idb_col->num_rows === 0) {
+        $conn->query("ALTER TABLE registrations ADD COLUMN is_direct_bill TINYINT(1) NOT NULL DEFAULT 0");
+    }
+
     $conn->query("CREATE TABLE IF NOT EXISTS billing_category_mappings (
         id INT AUTO_INCREMENT PRIMARY KEY,
         billing_category VARCHAR(32) NOT NULL,
