@@ -332,7 +332,8 @@ if ($my_patients && $my_patients->num_rows > 0) {
 // Build an assignment map from appointment_requests to use as the source of truth for filtering
 $assignment_truth = [];
 $ar_tbl_check = $conn->query("SHOW TABLES LIKE 'appointment_requests'");
-if ($ar_tbl_check && $ar_tbl_check->num_rows > 0) {
+$ar_tbl_exists = ($ar_tbl_check && $ar_tbl_check->num_rows > 0);
+if ($ar_tbl_exists) {
     $at_res = $conn->query("SELECT registration_id, requested_date, slot_start_time, assigned_staff_id FROM appointment_requests WHERE LOWER(TRIM(status)) IN ('pending', 'assigned', 'auto_assigned', 'booked', 'scheduled')");
     if ($at_res) {
         while ($at_row = $at_res->fetch_assoc()) {
@@ -884,7 +885,7 @@ if ($kpi_staff_id > 0) {
                     continue;
 
                 // Only skip if explicitly reassigned to a different specialist
-                if ($ar_tbl_exists) {
+                if (!empty($ar_tbl_exists)) {
                     $check_time_apd = date('H:i', $ts_apd);
                     $check_key_apd = (int)$row_apd['reg_id'] . '|' . date('Y-m-d', $ts_apd) . '|' . $check_time_apd;
                     if (isset($assignment_truth[$check_key_apd]) && (int)$assignment_truth[$check_key_apd] > 0 && (int)$assignment_truth[$check_key_apd] !== (int)$kpi_staff_id) {
@@ -1937,6 +1938,25 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
             animation: tabAuroraShift 8s ease-in-out infinite alternate;
             pointer-events: none;
         }
+
+        /* Specialist Dashboard Header - Gradient Off-White Background */
+        .specialist-header {
+            background: linear-gradient(135deg, #ffffff 0%, #f8fafc 45%, #eef2f6 100%) !important;
+            border-bottom: 1px solid rgba(203, 213, 225, 0.8) !important;
+            box-shadow: 0 4px 20px -4px rgba(15, 23, 42, 0.05) !important;
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+        }
+        .specialist-header::after {
+            content: '';
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            height: 1px;
+            background: linear-gradient(90deg, rgba(0, 90, 245, 0.08) 0%, rgba(203, 213, 225, 0.6) 50%, rgba(139, 92, 246, 0.08) 100%);
+            pointer-events: none;
+        }
     </style>
 </head>
 
@@ -1959,7 +1979,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
 
     <main class="flex-1 flex flex-col overflow-hidden min-w-0 bg-white/40">
         <!-- Header -->
-        <header class="h-[100px] min-h-[100px] bg-white/90 backdrop-blur-2xl shadow-sm border-b border-white/50 z-10 relative px-6 flex justify-between items-center shrink-0">
+        <header class="h-[100px] min-h-[100px] specialist-header bg-gradient-to-r from-white via-slate-50 to-[#eef2f6] backdrop-blur-2xl shadow-sm border-b border-slate-200/80 z-10 relative px-6 flex justify-between items-center shrink-0" style="background: linear-gradient(135deg, #ffffff 0%, #f8fafc 45%, #eef2f6 100%); border-bottom: 1px solid rgba(203, 213, 225, 0.8);">
             <div class="flex items-center gap-4">
                 <button id="mobile-menu-btn"
                     class="md:hidden mr-2 text-slate-500 hover:text-blue-600 transition-colors focus:outline-none">
