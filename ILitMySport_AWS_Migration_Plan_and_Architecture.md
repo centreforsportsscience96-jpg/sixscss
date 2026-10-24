@@ -77,7 +77,7 @@ A rigorous audit of the ILitMySport codebase (360+ files) was performed to ident
 
 ### Detailed Architecture Breakdown by Tier
 - **1. Networking & VPC Infrastructure:** Dedicated VPC (`10.0.0.0/16`) spanning 2 Availability Zones. Public subnets host ALB and NAT Gateways. Private Application subnets host ECS Fargate containers. Isolated Data subnets host RDS MySQL and ElastiCache Redis clusters.
-- **2. Compute Tier (AWS ECS Fargate):** Dockerized Nginx 1.25 + PHP-FPM 8.2 containers. Target Tracking Auto Scaling dynamically adds/removes tasks based on CPU (>70%) and active connection metrics.
+- **2. Compute Tier (AWS ECS Fargate):** Dockerized Nginx 1.25 + PHP-FPM 8.3 containers. Target Tracking Auto Scaling dynamically adds/removes tasks based on CPU (>70%) and active connection metrics.
 - **3. Database Tier (Amazon RDS for MySQL):** Engine: MySQL 8.0 Multi-AZ deployment. Primary master node with synchronous replication to Standby node in secondary AZ. Automated daily snapshots, point-in-time recovery (PITR) up to 35 days, and storage auto-scaling up to 1 TB.
 - **4. Caching & Session Tier (Amazon ElastiCache Redis):** Managed Redis cluster running in Private Data Subnets. Provides sub-millisecond session state lookup for PHP sessions and frequent database queries.
 - **5. Object Storage & CDN Tier (Amazon S3 + CloudFront):** S3 bucket `ilitmysport-media-prod` with SSE-S3 AES-256 encryption. CloudFront CDN distributes cached assets globally with low latency.
