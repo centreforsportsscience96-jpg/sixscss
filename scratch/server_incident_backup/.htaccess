@@ -1,0 +1,11 @@
+# 9WOLF landing-page router
+# Put this file in public_html together with compact.html
+
+Options -Indexes
+RewriteEngine On
+
+# Do not rewrite the landing page itself
+RewriteCond %{REQUEST_URI} !^/compact\.html$ [NC]
+
+# Show wolf.html for every URL/path/file on this domain
+RewriteRule ^.*$ /compact.html [L]

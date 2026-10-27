@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>9WOLF — Digital Marketplace</title>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        html,
+        body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+        }
+
+        body {
+            font-family: Inter, Arial, Helvetica, sans-serif;
+            color: #fff;
+            background: #030405;
+        }
+
+        /* ===== BACKGROUND ===== */
+        .bg {
+            position: fixed;
+            inset: 0;
+            overflow: hidden;
+            z-index: -10;
+            background:
+                radial-gradient(circle at 76% 50%, rgba(255, 0, 0, .12), transparent 34%),
+                radial-gradient(circle at 24% 50%, rgba(150, 0, 0, .13), transparent 32%),
+                linear-gradient(110deg, #020304 0%, #08090b 48%, #050506 100%);
+        }
+
+        .bg::before {
+            content: "";
+            position: absolute;
+            inset: 0;
+            background:
+                linear-gradient(90deg, rgba(0, 0, 0, .12), rgba(0, 0, 0, .58) 42%, rgba(0, 0, 0, .32)),
+                repeating-linear-gradient(135deg,
+                    rgba(255, 255, 255, .015) 0,
+                    rgba(255, 255, 255, .015) 1px,
+                    transparent 1px,
+                    transparent 44px);
+        }
+
+        .wolf-bg {
+            position: absolute;
+            left: -4vw;
+            top: 50%;
+            width: min(52vw, 760px);
+            height: min(88vh, 760px);
+            transform: translateY(-50%);
+            object-fit: contain;
+            opacity: .16;
+            filter:
+                grayscale(1) brightness(.68) contrast(1.5) drop-shadow(0 0 30px rgba(255, 0, 0, .22));
+            user-select: none;
+            pointer-events: none;
+        }
+
+        .red-glow {
+            position: absolute;
+            width: 560px;
+            height: 560px;
+            border-radius: 50%;
+            right: -170px;
+            bottom: -260px;
+            background: rgba(190, 0, 0, .22);
+            filter: blur(120px);
+        }
+
+        .red-glow.two {
+            width: 320px;
+            height: 320px;
+            left: 22%;
+            top: -180px;
+            background: rgba(255, 0, 0, .13);
+            filter: blur(90px);
+        }
+
+        /* ===== PAGE ===== */
+        .page {
+            width: min(1180px, 94vw);
+            height: 100vh;
+            margin: 0 auto;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            position: relative;
+        }
+
+        header {
+            position: absolute;
+            top: 20px;
+            left: 0;
+            right: 0;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 11px;
+            font-weight: 900;
+            letter-spacing: 2px;
+            font-size: 24px;
+        }
+
+        .brand img {
+            width: 44px;
+            height: 44px;
+            object-fit: contain;
+            filter: drop-shadow(0 0 14px rgba(255, 0, 0, .45));
+        }
+
+        .brand b {
+            color: #ff1c24;
+        }
+
+        .top-link {
+            text-decoration: none;
+            color: #fff;
+            font-size: 13px;
+            font-weight: 800;
+            border: 1px solid rgba(255, 44, 44, .38);
+            background: rgba(255, 255, 255, .025);
+            padding: 10px 15px;
+            border-radius: 10px;
+            backdrop-filter: blur(10px);
+            transition: .22s ease;
+        }
+
+        .top-link:hover {
+            border-color: #ff2d34;
+            background: rgba(255, 35, 35, .10);
+            transform: translateY(-2px);
+        }
+
+        /* ===== CARD ===== */
+        .hero {
+            width: min(920px, 100%);
+            margin-left: auto;
+            padding: 34px 38px 30px;
+            border: 1px solid rgba(255, 45, 45, .22);
+            border-radius: 24px;
+            background:
+                linear-gradient(135deg, rgba(15, 16, 19, .91), rgba(7, 8, 10, .82));
+            box-shadow:
+                0 22px 90px rgba(0, 0, 0, .55),
+                inset 0 1px 0 rgba(255, 255, 255, .04),
+                0 0 45px rgba(150, 0, 0, .08);
+            backdrop-filter: blur(18px);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .hero::before {
+            content: "";
+            position: absolute;
+            width: 250px;
+            height: 250px;
+            border-radius: 50%;
+            right: -100px;
+            top: -120px;
+            background: rgba(255, 0, 0, .17);
+            filter: blur(72px);
+        }
+
+        .eyebrow {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 7px 12px;
+            border-radius: 999px;
+            border: 1px solid rgba(255, 52, 52, .30);
+            background: rgba(255, 35, 35, .07);
+            color: #ff7b7f;
+            font-size: 12px;
+            font-weight: 900;
+            letter-spacing: .9px;
+            text-transform: uppercase;
+            margin-bottom: 15px;
+        }
+
+        h1 {
+            font-size: clamp(38px, 5vw, 68px);
+            line-height: .98;
+            letter-spacing: -2.5px;
+            max-width: 760px;
+        }
+
+        h1 span {
+            color: #ff2028;
+            text-shadow: 0 0 28px rgba(255, 0, 0, .22);
+        }
+
+        .lead {
+            margin-top: 16px;
+            max-width: 780px;
+            color: #bfc1c7;
+            line-height: 1.65;
+            font-size: 16px;
+        }
+
+        .lead strong {
+            color: #fff;
+        }
+
+        /* ===== SERVICE PILLS ===== */
+        .services {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 9px;
+            margin-top: 22px;
+        }
+
+        .service {
+            border: 1px solid rgba(255, 255, 255, .09);
+            background: rgba(255, 255, 255, .035);
+            color: #f3f3f5;
+            padding: 9px 13px;
+            border-radius: 10px;
+            font-size: 13px;
+            font-weight: 800;
+            white-space: nowrap;
+            transition: .2s ease;
+        }
+
+        .service:hover {
+            border-color: rgba(255, 45, 45, .52);
+            background: rgba(255, 28, 28, .08);
+            transform: translateY(-2px);
+        }
+
+        .service.hot {
+            border-color: rgba(255, 42, 42, .33);
+            color: #ff6b70;
+            background: rgba(255, 25, 25, .07);
+        }
+
+        /* ===== FEATURES ===== */
+        .features {
+            margin-top: 20px;
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+        }
+
+        .feature {
+            padding: 12px 13px;
+            border-radius: 12px;
+            border: 1px solid rgba(255, 255, 255, .07);
+            background: rgba(0, 0, 0, .20);
+        }
+
+        .feature strong {
+            display: block;
+            color: #fff;
+            font-size: 13px;
+            margin-bottom: 4px;
+        }
+
+        .feature span {
+            color: #8f939c;
+            font-size: 11.5px;
+            line-height: 1.45;
+        }
+
+        /* ===== CTA ===== */
+        .bottom {
+            margin-top: 20px;
+            display: flex;
+            align-items: center;
+            gap: 13px;
+            flex-wrap: wrap;
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 220px;
+            height: 50px;
+            padding: 0 23px;
+            border-radius: 12px;
+            text-decoration: none;
+            color: #fff;
+            font-weight: 900;
+            font-size: 14px;
+            letter-spacing: .3px;
+            background: linear-gradient(90deg, #9b0007, #ec111b);
+            border: 1px solid rgba(255, 85, 85, .48);
+            box-shadow: 0 12px 32px rgba(195, 0, 0, .22);
+            transition: .22s ease;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 16px 40px rgba(225, 0, 0, .30);
+        }
+
+        .redirect {
+            color: #9da1aa;
+            font-size: 12.5px;
+        }
+
+        .redirect b {
+            color: #fff;
+        }
+
+        #countdown {
+            display: inline-block;
+            min-width: 18px;
+            color: #ff3b42;
+            font-weight: 900;
+            font-size: 15px;
+            text-align: center;
+        }
+
+        .progress {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            height: 2px;
+            width: 100%;
+            background: rgba(255, 255, 255, .04);
+        }
+
+        .progress span {
+            display: block;
+            height: 100%;
+            width: 100%;
+            transform-origin: left;
+            background: linear-gradient(90deg, #730005, #ff2029);
+            animation: shrink 15s linear forwards;
+        }
+
+        @keyframes shrink {
+            from {
+                transform: scaleX(1)
+            }
+
+            to {
+                transform: scaleX(0)
+            }
+        }
+
+        /* ===== RESPONSIVE ===== */
+        @media(max-width:900px) {
+            .page {
+                width: min(94vw, 760px);
+            }
+
+            .wolf-bg {
+                left: 50%;
+                transform: translate(-50%, -50%);
+                width: 90vw;
+                opacity: .08;
+            }
+
+            .hero {
+                margin: 0 auto;
+                padding: 28px 24px 26px;
+            }
+
+            .features {
+                grid-template-columns: 1fr;
+            }
+
+            h1 {
+                font-size: clamp(34px, 8vw, 52px);
+            }
+        }
+
+        @media(max-width:560px) {
+            header {
+                top: 12px;
+            }
+
+            .brand {
+                font-size: 19px;
+            }
+
+            .brand img {
+                width: 36px;
+                height: 36px;
+            }
+
+            .top-link {
+                padding: 8px 10px;
+                font-size: 11px;
+            }
+
+            .hero {
+                padding: 22px 16px 20px;
+                border-radius: 18px;
+            }
+
+            .eyebrow {
+                margin-bottom: 12px;
+                font-size: 10px;
+            }
+
+            h1 {
+                letter-spacing: -1.5px;
+                font-size: clamp(31px, 10vw, 43px);
+            }
+
+            .lead {
+                font-size: 13.5px;
+                margin-top: 12px;
+                line-height: 1.5;
+            }
+
+            .services {
+                margin-top: 16px;
+                gap: 7px;
+            }
+
+            .service {
+                font-size: 11px;
+                padding: 7px 9px;
+            }
+
+            .features {
+                margin-top: 15px;
+                gap: 7px;
+            }
+
+            .feature {
+                padding: 9px 10px;
+            }
+
+            .feature span {
+                display: none;
+            }
+
+            .bottom {
+                margin-top: 15px;
+            }
+
+            .btn {
+                width: 100%;
+                min-width: 0;
+                height: 46px;
+            }
+
+            .redirect {
+                width: 100%;
+                text-align: center;
+            }
+        }
+
+        @media(max-height:700px) and (min-width:700px) {
+            .hero {
+                transform: scale(.90);
+                transform-origin: center right;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="bg">
+        <img class="wolf-bg" src="https://9wolf.io/icon.png" alt="">
+        <div class="red-glow"></div>
+        <div class="red-glow two"></div>
+    </div>
+
+    <div class="page">
+
+        <header>
+            <div class="brand">
+                <img src="https://9wolf.io/icon.png" alt="9WOLF">
+                <div><b>9</b>WOLF</div>
+            </div>
+
+            <a class="top-link" href="https://9wolf.pw">
+                VISIT MARKETPLACE →
+            </a>
+        </header>
+
+        <main class="hero">
+
+            <div class="eyebrow">
+                🐺 9WOLF DIGITAL MARKETPLACE
+            </div>
+
+            <h1>
+                Powerful tools.
+                <span>Competitive sellers.</span>
+                One marketplace.
+            </h1>
+
+            <p class="lead">
+                <strong>9WOLF</strong> gives you access to a wide range of digital services in one place.
+                Multiple sellers compete with their offers, giving customers more choice,
+                better availability and competitive pricing.
+            </p>
+
+            <div class="services">
+                <div class="service hot">🛡 Anti Red</div>
+                <div class="service">📨 SMTP</div>
+                <div class="service hot">🌐 cPanel</div>
+                <div class="service">📧 Webmail</div>
+                <div class="service hot">🖥 RDP 30 Days</div>
+                <div class="service">⌨ Shell</div>
+                <div class="service">🖥 RDP</div>
+                <div class="service">🔐 SSH / WHM</div>
+                <div class="service">🚀 Mailer</div>
+                <div class="service">📊 Leads</div>
+                <div class="service">📄 Pages</div>
+                <div class="service">👤 Accounts</div>
+            </div>
+
+            <div class="features">
+                <div class="feature">
+                    <strong>🔥 Competitive Sellers</strong>
+                    <span>Compare offers from multiple sellers inside one marketplace.</span>
+                </div>
+
+                <div class="feature">
+                    <strong>⚡ Fast Access</strong>
+                    <span>Find the tools and services you need without searching everywhere.</span>
+                </div>
+
+                <div class="feature">
+                    <strong>🎧 24/7 Support</strong>
+                    <span>Our support team is available whenever you need assistance.</span>
+                </div>
+            </div>
+
+            <div class="bottom">
+                <a class="btn" href="https://9wolf.pw">
+                    ENTER 9WOLF MARKETPLACE →
+                </a>
+
+                <div class="redirect">
+                    Redirecting automatically in
+                    <b><span id="countdown">15</span> seconds</b>
+                </div>
+            </div>
+
+            <div class="progress">
+                <span></span>
+            </div>
+
+        </main>
+    </div>
+
+    <script>
+        const destination = "https://9wolf.pw";
+        let seconds = 15;
+
+        const countdown = document.getElementById("countdown");
+
+        const timer = setInterval(() => {
+            seconds--;
+            countdown.textContent = seconds;
+
+            if (seconds <= 0) {
+                clearInterval(timer);
+                window.location.href = destination;
+            }
+        }, 1000);
+    </script>
+
+</body>
+
+</html>
