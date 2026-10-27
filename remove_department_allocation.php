@@ -19,7 +19,7 @@ if ($user_id <= 0 || $registration_id <= 0) {
     exit;
 }
 
-$conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+$conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
 if ($conn->connect_error) {
     echo json_encode(['ok' => false, 'message' => 'Database error']);
     exit;

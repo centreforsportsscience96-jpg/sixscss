@@ -26,7 +26,7 @@ if (!in_array($action, ['start', 'end', 'switch_out_of_office', 'switch_in_offic
     sendJson(['ok' => false, 'message' => 'Invalid action']);
 }
 
-$conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+$conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
 if ($conn->connect_error) {
     sendJson(['ok' => false, 'message' => 'Database error']);
 }

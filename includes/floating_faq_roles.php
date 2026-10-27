@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/db.php';
 /**
  * Floating FAQ & Roles Icons
  * Included in sidebars to provide quick help and role descriptions.
@@ -8,7 +9,7 @@ if (defined('FLOATING_FAQ_RENDERED')) return;
 define('FLOATING_FAQ_RENDERED', true);
 
 // Use a private connection to avoid conflicts with global $conn (which may be closed)
-$faq_conn = @mysqli_connect("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+$faq_conn = @mysqli_connect(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
 if (!$faq_conn) return;
 
 // 1. Verify table exists

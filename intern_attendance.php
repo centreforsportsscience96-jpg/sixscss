@@ -38,7 +38,7 @@ $days_attended = 0;
 $total_attendance_days = 24;
 
 {
-    $conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+    $conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
     if (!$conn->connect_error) {
         $conn->query("SET time_zone = '+05:30'");
         $tbl = $conn->query("SHOW TABLES LIKE 'intern_self_attendance'");

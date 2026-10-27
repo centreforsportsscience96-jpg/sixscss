@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/db.php';
 /**
  * Global IT Support Header
  * Usage:
@@ -27,7 +28,7 @@ if (!empty($_SESSION['user_id'])) {
         }
         
         if (!$active_conn) {
-            $local_conn = @new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+            $local_conn = @new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
             if ($local_conn && !$local_conn->connect_error) {
                 $active_conn = $local_conn;
             }

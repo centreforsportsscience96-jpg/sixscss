@@ -24,7 +24,7 @@ if ($registration_id <= 0 || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) || !in_
     sendJson(['ok' => false, 'message' => 'Invalid parameters']);
 }
 
-$conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+$conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
 if ($conn->connect_error) {
     sendJson(['ok' => false, 'message' => 'Database error']);
 }

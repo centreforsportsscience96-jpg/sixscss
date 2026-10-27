@@ -14,7 +14,7 @@ if ($user_id <= 0) {
 }
 $requested_registration_id = isset($_GET['registration_id']) ? (int)$_GET['registration_id'] : 0;
 
-$conn = new mysqli('localhost', 'ilitmysport_admin', 'CSSsixs@123', 'ilitmysport_sportdb');
+$conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
 if ($conn->connect_error) {
     echo json_encode([]);
     exit;

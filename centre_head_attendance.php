@@ -18,10 +18,10 @@ if (!isset($_SESSION['is_logged_in']) || !rbac_has_centre_head_dashboard()) {
 $user_id = (int) ($_SESSION['user_id'] ?? 0);
 $today = date('Y-m-d');
 
-$servername = "localhost";
-$username = "ilitmysport_admin";
-$password = "CSSsixs@123";
-$dbname = "ilitmysport_sportdb";
+$servername = DB_HOST;
+$username = DB_USER;
+$password = DB_PASS;
+$dbname = DB_NAME;
 $today_log = [];
 $lunch_already_used_today = false;
 $conn = new mysqli($servername, $username, $password, $dbname);

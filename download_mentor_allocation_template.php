@@ -15,7 +15,7 @@ $role = $_SESSION['role'] ?? '';
 $is_super_admin = ($role === 'Super Admin');
 $has_coordinator_permission = false;
 if ($user_id > 0 && !$is_super_admin) {
-    $conn_check = new mysqli('localhost', 'ilitmysport_admin', 'CSSsixs@123', 'ilitmysport_sportdb');
+    $conn_check = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
     if (!$conn_check->connect_error) {
         $p = $conn_check->query("SELECT 1 FROM user_permissions up INNER JOIN permissions p ON p.id = up.permission_id WHERE up.user_id = " . $user_id . " AND p.name = 'internship_coordinator' LIMIT 1");
         if ($p && $p->num_rows > 0) {
@@ -86,7 +86,7 @@ $rows = [[
     '29th-30th June',
 ]];
 
-$conn = new mysqli('localhost', 'ilitmysport_admin', 'CSSsixs@123', 'ilitmysport_sportdb');
+$conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
 if (!$conn->connect_error) {
     $conn->set_charset('utf8mb4');
     $cr_cert = $conn->query("SHOW COLUMNS FROM registrations LIKE 'certificate_issued'");

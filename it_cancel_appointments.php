@@ -13,7 +13,7 @@ if (!in_array($filter_status, ['scheduled', 'cancelled', 'all'], true)) {
 $filter_from = trim((string)($_GET['from'] ?? ''));
 $filter_to = trim((string)($_GET['to'] ?? ''));
 
-$conn = new mysqli('localhost', 'ilitmysport_admin', 'CSSsixs@123', 'ilitmysport_sportdb');
+$conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
 if ($conn->connect_error) {
     die('Database connection failed.');
 }

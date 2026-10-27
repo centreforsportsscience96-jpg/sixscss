@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/config/db.php';
 /**
  * Public API: returns list of public registration form customized fields and options.
  * No auth required so register.html can load it dynamically.
@@ -6,10 +7,10 @@
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-cache, no-store, must-revalidate');
 
-$servername = "localhost";
-$username = "ilitmysport_admin";
-$password = "CSSsixs@123";
-$dbname = "ilitmysport_sportdb";
+$servername = DB_HOST;
+$username = DB_USER;
+$password = DB_PASS;
+$dbname = DB_NAME;
 
 $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) {

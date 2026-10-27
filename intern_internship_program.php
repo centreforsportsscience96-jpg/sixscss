@@ -33,7 +33,7 @@ $feedback_section_open = (
     $feedback_flash === 'ok' ||
     in_array($feedback_flash, ['required', 'invalid', 'error', 'already', 'closed', 'denied'], true)
 );
-$conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+$conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
 if (!$conn->connect_error) {
     $conn->set_charset('utf8mb4');
     require_once __DIR__ . '/includes/internship_holidays_helper.php';

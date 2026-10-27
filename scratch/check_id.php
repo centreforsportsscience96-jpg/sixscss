@@ -1,8 +1,9 @@
 <?php
-$servername = "localhost";
-$username = "ilitmysport_admin";
-$password = "CSSsixs@123";
-$dbname = "ilitmysport_sportdb";
+require_once dirname(__DIR__) . '/config/db.php';
+$servername = DB_HOST;
+$username = DB_USER;
+$password = DB_PASS;
+$dbname = DB_NAME;
 
 $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) {

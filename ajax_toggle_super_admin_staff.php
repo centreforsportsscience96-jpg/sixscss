@@ -7,7 +7,7 @@ if (!isset($_SESSION['is_logged_in'])) {
     exit;
 }
 
-$conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+$conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
 if ($conn->connect_error) {
     echo json_encode(['ok' => false, 'error' => 'Database connection failed']);
     exit;

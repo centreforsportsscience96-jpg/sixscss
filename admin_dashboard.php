@@ -57,13 +57,13 @@ $can_revoke_stopped_session = in_array($active_role, ['IT Support', 'Super Admin
 
 // 2. DATABASE CONNECTION (Update these if needed)
 
-$servername = "localhost";
+$servername = DB_HOST;
 
-$username = "ilitmysport_admin";
+$username = DB_USER;
 
-$password = "CSSsixs@123";
+$password = DB_PASS;
 
-$dbname = "ilitmysport_sportdb";
+$dbname = DB_NAME;
 
 
 

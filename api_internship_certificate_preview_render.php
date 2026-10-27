@@ -13,7 +13,7 @@ $user_id = (int)($_SESSION['user_id'] ?? 0);
 $role = $_SESSION['role'] ?? '';
 $ok_role = ($role === 'Super Admin');
 if (!$ok_role && $user_id > 0) {
-    $c = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+    $c = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
     if (!$c->connect_error) {
         $p = $c->query("SELECT 1 FROM user_permissions up INNER JOIN permissions perm ON perm.id = up.permission_id WHERE up.user_id = $user_id AND perm.name = 'internship_coordinator' LIMIT 1");
         if ($p && $p->num_rows > 0) {
@@ -40,7 +40,7 @@ if ($reg_id <= 0) {
     exit;
 }
 
-$conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+$conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
 if ($conn->connect_error) {
     http_response_code(500);
     echo '<p>Database error</p>';

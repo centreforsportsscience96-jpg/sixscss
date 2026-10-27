@@ -14,7 +14,7 @@ $user_id = (int)($_SESSION['user_id'] ?? 0);
 $role = $_SESSION['role'] ?? '';
 $ok_role = ($role === 'Super Admin');
 if (!$ok_role && $user_id > 0) {
-    $c = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+    $c = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
     if (!$c->connect_error) {
         $p = $c->query("SELECT 1 FROM user_permissions up INNER JOIN permissions perm ON perm.id = up.permission_id WHERE up.user_id = $user_id AND perm.name = 'internship_coordinator' LIMIT 1");
         if ($p && $p->num_rows > 0)
@@ -32,7 +32,7 @@ $reg_id = (int)($_POST['registration_id'] ?? 0);
 if ($reg_id <= 0)
     cert_send_err('Invalid registration');
 
-$conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+$conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
 if ($conn->connect_error)
     cert_send_err('Database error');
 
@@ -151,7 +151,7 @@ if (!$sent) {
     exit;
 }
 
-$conn2 = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+$conn2 = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
 if (!$conn2->connect_error) {
     $upd = $conn2->prepare("UPDATE registrations SET certificate_issued = 1, certificate_issued_at = NOW() WHERE id = ?");
     $upd->bind_param("i", $reg_id);

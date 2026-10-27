@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/db.php';
 /**
  * Global Admin Sidebar
  * Usage: $nav_active = 'dashboard'; include 'includes/admin_sidebar.php';
@@ -29,7 +30,7 @@ if (!isset($admin_has_internship_coordinator)) {
             }
         }
         if (!$sidebar_db) {
-            $sidebar_db = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+            $sidebar_db = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
             $should_close = true;
         }
 
@@ -84,7 +85,7 @@ if (!isset($admin_has_internship_coordinator)) {
             $show_admin_my_attendance = false;
         } elseif ($active_role === 'Super Admin') {
             try {
-                $sb_conn_adm = new mysqli('localhost', 'ilitmysport_admin', 'CSSsixs@123', 'ilitmysport_sportdb');
+                $sb_conn_adm = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
                 if (!$sb_conn_adm->connect_error) {
                     require_once __DIR__ . '/attendance_deadline_helpers.php';
                     $show_admin_my_attendance = attendance_is_super_admin_enabled($sb_conn_adm);

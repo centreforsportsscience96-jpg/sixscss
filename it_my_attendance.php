@@ -24,7 +24,7 @@ $is_national_holiday_today = false;
 $national_holiday_rows = [];
 $declared_holiday_rows = [];
 
-$conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+$conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
 if (!$conn->connect_error) {
     $conn->query("SET time_zone = '+05:30'");
     $holidayYear = (int)date('Y');

@@ -1,0 +1,25 @@
+# Buffer all PHP output from the very start of each request so that a stray
+# BOM or whitespace before a PHP opening tag can never break header()/session
+# calls with "headers already sent" warnings.
+<IfModule mod_php.c>
+    php_value output_buffering On
+</IfModule>
+<IfModule mod_php7.c>
+    php_value output_buffering On
+</IfModule>
+<IfModule mod_php8.c>
+    php_value output_buffering On
+</IfModule>
+
+# Block public access to .env and sensitive dot files
+<FilesMatch "^\.env">
+    Order allow,deny
+    Deny from all
+</FilesMatch>
+<IfModule mod_authz_core.c>
+    <FilesMatch "^\.env">
+        Require all denied
+    </FilesMatch>
+</IfModule>
+
+DirectoryIndex index.html index.php

@@ -52,7 +52,7 @@ if (mb_strlen($intensity) > 80) {
     $intensity = mb_substr($intensity, 0, 80);
 }
 
-$conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+$conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
 if ($conn->connect_error) {
     snc_json(['ok' => false, 'message' => 'Database error.']);
 }

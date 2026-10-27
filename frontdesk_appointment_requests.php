@@ -15,7 +15,7 @@ if (!rbac_user_is_admin_equivalent($effective) && !in_array($effective, ['Super 
 
 // Use $db (not $conn): admin_sidebar.php uses global $conn and may run queries on it.
 // Closing or leaving a dead mysqli in $conn before including the sidebar causes a fatal error and a blank page.
-$db = new mysqli('localhost', 'ilitmysport_admin', 'CSSsixs@123', 'ilitmysport_sportdb');
+$db = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
 if ($db->connect_error) {
     die('Database connection failed.');
 }

@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/db.php';
 /**
  * Shared IT Control sidebar.
  * Usage: Set $it_nav_active and optionally $it_on_dashboard before including.
@@ -17,7 +18,7 @@ if (!isset($it_skip_request_count) && isset($_SESSION['is_logged_in'])) {
     $it_role_sidebar = function_exists('rbac_session_effective_role') ? rbac_session_effective_role() : (string)($_SESSION['role'] ?? '');
     if ($it_role_sidebar === 'IT Support' || $it_role_sidebar === 'Super Admin') {
         require_once __DIR__ . '/report_edit_access.php';
-        $it_count_conn = new mysqli('localhost', 'ilitmysport_admin', 'CSSsixs@123', 'ilitmysport_sportdb');
+        $it_count_conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
         if (!$it_count_conn->connect_error) {
             $it_count_conn->set_charset('utf8mb4');
             $it_pending_report_requests = report_edit_count_pending_it($it_count_conn);

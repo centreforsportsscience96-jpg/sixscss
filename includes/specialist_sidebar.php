@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/db.php';
 /**
  * Specialist Sidebar Component
  * Usage: <?php $nav_active = 'dashboard'; include __DIR__ . '/includes/specialist_sidebar.php'; ?>
@@ -51,7 +52,7 @@ if (empty($specialist_display_dept_name) && isset($_SESSION['user_id']) && (int)
 
     if (!$db_conn_alive) {
         try {
-            $db_conn = @new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+            $db_conn = @new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
             if ($db_conn && !$db_conn->connect_error) {
                 $should_close_tmp = true;
             } else {

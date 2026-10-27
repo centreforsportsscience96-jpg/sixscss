@@ -15,10 +15,10 @@ if (!rbac_user_is_admin_equivalent($effective) && !in_array($effective, ['Super 
     exit;
 }
 
-$servername = 'localhost';
-$db_user = 'ilitmysport_admin';
-$db_pass = 'CSSsixs@123';
-$dbname = 'ilitmysport_sportdb';
+$servername = DB_HOST;
+$db_user = DB_USER;
+$db_pass = DB_PASS;
+$dbname = DB_NAME;
 $conn = new mysqli($servername, $db_user, $db_pass, $dbname);
 if ($conn->connect_error) {
     die('Database Connection Failed.');

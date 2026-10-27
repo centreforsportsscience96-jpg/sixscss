@@ -15,7 +15,7 @@ $staff_id = 0;
 $user_departments = [];
 $today = date('Y-m-d');
 
-$conn = new mysqli('localhost', 'ilitmysport_admin', 'CSSsixs@123', 'ilitmysport_sportdb');
+$conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
 if ($conn->connect_error) {
     die('Database connection failed.');
 }

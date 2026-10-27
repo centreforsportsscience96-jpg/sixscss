@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/config/db.php';
 /**
  * Billing & Invoice core module.
  * Shared by Front Desk (admin_billing.php) and IT control (it_billing.php).
@@ -6,7 +7,7 @@
 
 function billing_db_connect()
 {
-    $conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+    $conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
     if ($conn->connect_error) {
         throw new Exception("Database connection failed.");
     }

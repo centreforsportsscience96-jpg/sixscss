@@ -1,14 +1,15 @@
 <?php
+require_once __DIR__ . '/config/db.php';
 /**
  * Cron script for staff attendance: mark Absent (9:30 rule) and auto end-of-day (7:00 PM rule).
  * Run via cron (e.g. at 9:30 AM and 7:00 PM IST). No user input; uses current date only.
  */
 date_default_timezone_set('Asia/Kolkata');
 
-$servername = "localhost";
-$username = "ilitmysport_admin";
-$password = "CSSsixs@123";
-$dbname = "ilitmysport_sportdb";
+$servername = DB_HOST;
+$username = DB_USER;
+$password = DB_PASS;
+$dbname = DB_NAME;
 
 $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) {

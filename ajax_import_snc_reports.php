@@ -324,7 +324,7 @@ if (!is_array($rows) || count($rows) === 0) {
     snc_import_json(['ok' => false, 'message' => 'No rows found in import file.']);
 }
 
-$conn = new mysqli('localhost', 'ilitmysport_admin', 'CSSsixs@123', 'ilitmysport_sportdb');
+$conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
 if ($conn->connect_error) {
     snc_import_json(['ok' => false, 'message' => 'Database error.']);
 }

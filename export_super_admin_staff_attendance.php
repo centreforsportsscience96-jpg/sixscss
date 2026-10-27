@@ -12,7 +12,7 @@ if (!isset($_SESSION['is_logged_in']) || !in_array(rbac_session_effective_role()
 
 $date_filter = isset($_GET['date']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GET['date']) ? $_GET['date'] : date('Y-m-d');
 
-$conn = new mysqli('localhost', 'ilitmysport_admin', 'CSSsixs@123', 'ilitmysport_sportdb');
+$conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
 if ($conn->connect_error) {
     header('HTTP/1.1 500 Internal Server Error');
     exit('Database error');

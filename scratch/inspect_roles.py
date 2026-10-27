@@ -4,7 +4,7 @@ try:
     conn = mysql.connector.connect(
         host="localhost",
         user="ilitmysport_admin",
-        password="CSSsixs@123",
+        password=os.getenv("DB_PASS", ""),
         database="ilitmysport_sportdb"
     )
     cursor = conn.cursor(dictionary=True)

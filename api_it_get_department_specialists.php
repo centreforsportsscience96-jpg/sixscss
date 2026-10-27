@@ -25,7 +25,7 @@ if (!in_array($role, $allowed, true) && !in_array($effective, $allowed, true)) {
 $department_id = (int)($_GET['department_id'] ?? $_POST['department_id'] ?? 0);
 $appointment_id = (int)($_GET['appointment_id'] ?? $_POST['appointment_id'] ?? 0);
 
-$conn = @new mysqli('localhost', 'ilitmysport_admin', 'CSSsixs@123', 'ilitmysport_sportdb');
+$conn = @new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
 if ($conn->connect_error) {
     if (ob_get_length()) ob_end_clean();
     echo json_encode(['ok' => false, 'message' => 'Database connection failed']);

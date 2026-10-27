@@ -7,7 +7,7 @@ if (!isset($_SESSION['is_logged_in']) || !rbac_user_is_specialist_equivalent()) 
 $case_id = (int)($_GET['case_id'] ?? 0);
 if ($case_id <= 0) { header("Location: specialist_dashboard.php#specialist"); exit; }
 
-$conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+$conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
 if ($conn->connect_error) { die("Database error"); }
 $conn->set_charset('utf8mb4');
 biomech_ensure_tables($conn);

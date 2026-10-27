@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/config/db.php';
 /**
  * Daily Cron Script: Send Attendance reminders at 9:00 AM and 9:15 AM IST.
  * Roles targeted: Specialist, Admin (Frontdesk), IT Support.
@@ -6,10 +7,10 @@
 
 date_default_timezone_set('Asia/Kolkata');
 
-$servername = "localhost";
-$username = "ilitmysport_admin";
-$password = "CSSsixs@123";
-$dbname = "ilitmysport_sportdb";
+$servername = DB_HOST;
+$username = DB_USER;
+$password = DB_PASS;
+$dbname = DB_NAME;
 
 $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) {

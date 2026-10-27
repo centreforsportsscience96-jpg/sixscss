@@ -6,7 +6,7 @@ $role = $_SESSION['role'] ?? '';
 $is_super = ($role === 'Super Admin');
 $has_coord = false;
 if ($user_id > 0 && !$is_super) {
-    $cx = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+    $cx = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
     if (!$cx->connect_error) {
         $p = $cx->query("SELECT 1 FROM user_permissions up INNER JOIN permissions perm ON perm.id = up.permission_id WHERE up.user_id = $user_id AND perm.name = 'internship_coordinator' LIMIT 1");
         if ($p && $p->num_rows > 0) $has_coord = true;
@@ -27,7 +27,7 @@ if (isset($_GET['return_batch']) && preg_match('/^\d{4}-\d{2}$/', (string)$_GET[
 $return_after_send_url = 'internship_coordinator.php' . ($return_batch !== '' ? '?batch=' . rawurlencode($return_batch) : '');
 $back_url = 'internship_coordinator.php' . ($return_batch !== '' ? '?batch=' . rawurlencode($return_batch) : '');
 
-$conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+$conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
 if ($conn->connect_error) die('Database error');
 
 $cr = $conn->query("SHOW COLUMNS FROM registrations LIKE 'certificate_issued'");

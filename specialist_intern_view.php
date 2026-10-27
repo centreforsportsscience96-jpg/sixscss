@@ -15,10 +15,10 @@ $intern = null;
 $intern_user = null;
 
 if ($id > 0) {
-    $servername = "localhost";
-    $username = "ilitmysport_admin";
-    $password = "CSSsixs@123";
-    $dbname = "ilitmysport_sportdb";
+    $servername = DB_HOST;
+    $username = DB_USER;
+    $password = DB_PASS;
+    $dbname = DB_NAME;
     $conn = new mysqli($servername, $username, $password, $dbname);
     if (!$conn->connect_error) {
         $stmt = $conn->prepare("SELECT * FROM registrations WHERE id = ? AND LOWER(TRIM(COALESCE(category,''))) = 'intern'");

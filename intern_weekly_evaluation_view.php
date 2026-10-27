@@ -32,7 +32,7 @@ if (!isset($allowed_types[$type]) || $id <= 0) {
 $table = $tables[$type];
 $title = $allowed_types[$type];
 
-$conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+$conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
 if ($conn->connect_error) {
     header("Location: intern_internship_program.php");
     exit;

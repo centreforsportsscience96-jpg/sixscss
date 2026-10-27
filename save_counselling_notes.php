@@ -23,10 +23,10 @@ if ($registration_id <= 0 || !$note_date || !preg_match('/^\d{4}-\d{2}-\d{2}$/',
     sendJson(['ok' => false, 'message' => 'Invalid registration or date']);
 }
 
-$servername = "localhost";
-$username = "ilitmysport_admin";
-$password = "CSSsixs@123";
-$dbname = "ilitmysport_sportdb";
+$servername = DB_HOST;
+$username = DB_USER;
+$password = DB_PASS;
+$dbname = DB_NAME;
 $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) {
     sendJson(['ok' => false, 'message' => 'Database error']);

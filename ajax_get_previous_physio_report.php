@@ -37,7 +37,7 @@ $requested_department_id = (int)($in['department_id'] ?? 0);
 $appointment_id = (int)($in['appointment_id'] ?? 0);
 $staff_id = (int)($_SESSION['staff_id'] ?? 0);
 
-$conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+$conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
 if ($conn->connect_error) {
     echo json_encode(['success' => false, 'message' => 'Database connection failed']);
     exit;

@@ -12,7 +12,7 @@ function nrc_json(array $payload): void
     exit;
 }
 
-$conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+$conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
 if ($conn->connect_error) {
     nrc_json(['ok' => false, 'message' => 'Database error.']);
 }

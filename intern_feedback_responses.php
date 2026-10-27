@@ -43,7 +43,7 @@ if ($role === 'Super Admin') {
 
 
 
-$conn = new mysqli('localhost', 'ilitmysport_admin', 'CSSsixs@123', 'ilitmysport_sportdb');
+$conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
 
 if ($conn->connect_error) {
 
@@ -171,7 +171,7 @@ $has_internship_coordinator_permission = false;
 if ((rbac_user_is_specialist_equivalent($role) || $effective_role === 'Admin' || $role === 'Super Admin') && isset($_SESSION['user_id'])) {
     $perm_uid = (int)($_SESSION['user_id'] ?? 0);
     if ($perm_uid > 0) {
-        $conn_perm = new mysqli('localhost', 'ilitmysport_admin', 'CSSsixs@123', 'ilitmysport_sportdb');
+        $conn_perm = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
         if (!$conn_perm->connect_error) {
             $perm_res = $conn_perm->query("SELECT p.name FROM user_permissions up INNER JOIN permissions p ON p.id = up.permission_id WHERE up.user_id = " . $perm_uid);
             if ($perm_res) {

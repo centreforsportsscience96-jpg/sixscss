@@ -7,7 +7,7 @@ for port in [3306, 3307, 3308, 3309]:
             host='localhost',
             port=port,
             user='ilitmysport_admin',
-            password='CSSsixs@123',
+            password=os.getenv('DB_PASS', ''),
             database='ilitmysport_sportdb'
         )
         cursor = conn.cursor(dictionary=True)

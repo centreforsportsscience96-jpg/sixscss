@@ -29,7 +29,7 @@ ini_set('memory_limit', '512M');
 
 try {
     $rows = $payload['rows'];
-    $conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+    $conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
     if ($conn->connect_error) {
         sendJson(['ok' => false, 'message' => 'Database error: ' . $conn->connect_error]);
     }

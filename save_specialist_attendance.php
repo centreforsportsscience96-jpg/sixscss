@@ -11,7 +11,7 @@ function sendJson(array $data) {
 }
 
 // Set the MySQL session to Indian Standard Time offset
-$conn_init = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+$conn_init = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
 if (!$conn_init->connect_error) {
     $conn_init->query("SET time_zone = '+05:30'");
     $conn_init->close();
@@ -38,10 +38,10 @@ if (!in_array($action, ['start', 'end', 'switch_out_of_office', 'switch_in_offic
     sendJson(['ok' => false, 'message' => 'Invalid action']);
 }
 
-$servername = "localhost";
-$username = "ilitmysport_admin";
-$password = "CSSsixs@123";
-$dbname = "ilitmysport_sportdb";
+$servername = DB_HOST;
+$username = DB_USER;
+$password = DB_PASS;
+$dbname = DB_NAME;
 $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) {
     sendJson(['ok' => false, 'message' => 'Database error']);

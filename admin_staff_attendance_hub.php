@@ -15,7 +15,7 @@ if (!$staff_hub_allowed) {
     exit;
 }
 
-$conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+$conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
 if ($conn->connect_error) {
     die("Database connection failed.");
 }
@@ -274,7 +274,7 @@ $workingDays = [];
 $monthStart = date('Y-m-01', strtotime($date_filter));
 $monthEnd = $date_filter;
 
-$wdConn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+$wdConn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
 if (!$wdConn->connect_error) {
     $wdConn->query("SET time_zone = '+05:30'");
 

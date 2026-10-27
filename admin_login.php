@@ -10,7 +10,7 @@ $is_ajax = !empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTT
  */
 function login_attempts_conn(): ?mysqli
 {
-    $c = @new mysqli('localhost', 'ilitmysport_admin', 'CSSsixs@123', 'ilitmysport_sportdb');
+    $c = @new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
     if ($c->connect_error) {
         return null;
     }
@@ -124,7 +124,12 @@ function login_clear_attempts(string $identifier): void
     $conn->close();
 }
 
-function login_fail($msg, $is_ajax, $identifier = null) {
+/**
+ * @param string $msg
+ * @param bool $is_ajax
+ * @param string|null $identifier
+ */
+function login_fail(string $msg, bool $is_ajax, ?string $identifier = null): void {
     if ($identifier !== null) {
         login_record_failed_attempt($identifier);
     }
@@ -137,7 +142,12 @@ function login_fail($msg, $is_ajax, $identifier = null) {
     exit;
 }
 
-function login_success($url, $is_ajax, $identifier = null) {
+/**
+ * @param string $url
+ * @param bool $is_ajax
+ * @param string|null $identifier
+ */
+function login_success(string $url, bool $is_ajax, ?string $identifier = null): void {
     if ($identifier !== null) {
         login_clear_attempts($identifier);
     }
@@ -171,7 +181,7 @@ if ($lockout_remaining > 0) {
 // this app's own DB credentials, granting full admin access to anyone who read the source.
 if ($role === 'Super Admin' || $role === 'Director') {
     $logged_in = false;
-    $conn_sa = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+    $conn_sa = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
     if (!$conn_sa->connect_error) {
         if ($login_username !== '') {
             $has_suspended_sa = false;
@@ -217,7 +227,7 @@ if ($role === 'Super Admin' || $role === 'Director') {
 // College/Company: internship coordinator (coord_email) only. Shared password in app_settings.
 // Coach: credentials are created only after IT onboard; login uses the users table (same as Athlete).
 if ($role === 'College/Company' && $login_username !== '') {
-    $conn_cc = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+    $conn_cc = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
     if (!$conn_cc->connect_error) {
         $has_coach_access_active = false;
         $cac = $conn_cc->query("SHOW COLUMNS FROM registrations LIKE 'coach_access_active'");
@@ -318,10 +328,10 @@ if ($role === 'College/Company') {
 }
 
 // All other roles: check users table (username + role + password)
-$servername = "localhost";
-$db_user = "ilitmysport_admin";
-$db_pass = "CSSsixs@123";
-$dbname = "ilitmysport_sportdb";
+$servername = DB_HOST;
+$db_user = DB_USER;
+$db_pass = DB_PASS;
+$dbname = DB_NAME;
 $conn = new mysqli($servername, $db_user, $db_pass, $dbname);
 
 if ($conn->connect_error) {

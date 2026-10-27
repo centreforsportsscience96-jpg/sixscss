@@ -41,7 +41,7 @@ if ($new !== $confirm) {
     change_my_password_json(['ok' => false, 'message' => 'New password and confirmation do not match']);
 }
 
-$conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+$conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
 if ($conn->connect_error) {
     change_my_password_json(['ok' => false, 'message' => 'Database error']);
 }

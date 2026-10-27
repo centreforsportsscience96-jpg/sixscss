@@ -1,0 +1,14 @@
+# Environment variables & secrets
+.env
+.env.*
+!.env.example
+
+# IDE configurations containing sensitive connection info
+.vscode/sftp.json
+.vscode/*
+!.vscode/settings.json
+
+# Session storage & temporary files
+.sessions/
+scratch/
+*.log

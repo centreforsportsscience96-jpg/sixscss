@@ -36,7 +36,7 @@ if ($case_id <= 0 || $upload_id <= 0) {
     biomech_ai_json_response(false, ['message' => 'Invalid extraction request.']);
 }
 
-$conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+$conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
 if ($conn->connect_error) {
     biomech_ai_json_response(false, ['message' => 'Database connection failed.']);
 }

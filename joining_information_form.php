@@ -1,12 +1,13 @@
 <?php
+require_once __DIR__ . '/config/db.php';
 // Section visibility is controlled from IT Control Panel (joining_form_settings).
 $section_1_enabled = true;
 $section_2_enabled = true;
 $conn = null;
-$servername = "localhost";
-$username = "ilitmysport_admin";
-$password = "CSSsixs@123";
-$dbname = "ilitmysport_sportdb";
+$servername = DB_HOST;
+$username = DB_USER;
+$password = DB_PASS;
+$dbname = DB_NAME;
 $conn = @new mysqli($servername, $username, $password, $dbname);
 if (!$conn->connect_error) {
     $t = $conn->query("SELECT setting_key, setting_value FROM joining_form_settings WHERE setting_key IN ('section_1_enabled','section_2_enabled')");

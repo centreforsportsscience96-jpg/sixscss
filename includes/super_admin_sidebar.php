@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/db.php';
 /**
  * Global Super Admin Sidebar
  * Usage: $nav_active = 'dashboard'; include 'includes/super_admin_sidebar.php';
@@ -14,7 +15,7 @@ require_once __DIR__ . '/attendance_deadline_helpers.php';
 $show_super_admin_my_attendance = false;
 if ($sidebar_role === 'Super Admin') {
     try {
-        $sb_conn_sa = new mysqli('localhost', 'ilitmysport_admin', 'CSSsixs@123', 'ilitmysport_sportdb');
+        $sb_conn_sa = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
         if (!$sb_conn_sa->connect_error) {
             $show_super_admin_my_attendance = attendance_is_super_admin_enabled($sb_conn_sa);
             $sb_conn_sa->close();
@@ -24,7 +25,7 @@ if ($sidebar_role === 'Super Admin') {
 
 $pending_leaves_count = 0;
 try {
-    $sb_conn = new mysqli('localhost', 'ilitmysport_admin', 'CSSsixs@123', 'ilitmysport_sportdb');
+    $sb_conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
     if (!$sb_conn->connect_error) {
         $res = $sb_conn->query("SELECT COUNT(*) as cnt FROM consultant_leave_applications WHERE status = 'pending'");
         if ($res && $row = $res->fetch_assoc()) {

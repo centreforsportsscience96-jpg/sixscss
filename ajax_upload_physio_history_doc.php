@@ -27,7 +27,7 @@ if (!isset($_FILES['file']) || !is_array($_FILES['file']) || (int) ($_FILES['fil
 
 $user_id = (int) ($_SESSION['user_id'] ?? 0);
 
-$conn = new mysqli('localhost', 'ilitmysport_admin', 'CSSsixs@123', 'ilitmysport_sportdb');
+$conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
 if ($conn->connect_error) {
     echo json_encode(['success' => false, 'message' => 'Database error']);
     exit;

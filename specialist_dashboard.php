@@ -28,10 +28,10 @@ $super_user_hod_departments = [];
 // Specialists can always access the dashboard; attendance is not required for access.
 // My Attendance page still shows status (including "marked absent" if they failed to mark in time).
 
-$servername = "localhost";
-$username = "ilitmysport_admin";
-$password = "CSSsixs@123";
-$dbname = "ilitmysport_sportdb";
+$servername = DB_HOST;
+$username = DB_USER;
+$password = DB_PASS;
+$dbname = DB_NAME;
 $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) {
     die("Database Connection Failed.");

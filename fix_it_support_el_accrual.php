@@ -23,7 +23,7 @@ date_default_timezone_set('Asia/Kolkata');
 
 require_once __DIR__ . '/includes/leave_policy_settings.php';
 
-$conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+$conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
 if ($conn->connect_error) {
     die("DB connection failed.");
 }

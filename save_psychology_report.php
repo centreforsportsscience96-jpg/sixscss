@@ -35,7 +35,7 @@ if (!is_array($decoded)) {
     psych_json(['ok' => false, 'message' => 'Invalid report payload.']);
 }
 
-$conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+$conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
 if ($conn->connect_error) {
     psych_json(['ok' => false, 'message' => 'Database error.']);
 }

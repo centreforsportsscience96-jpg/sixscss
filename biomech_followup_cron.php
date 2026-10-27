@@ -1,6 +1,7 @@
 <?php
+require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/includes/biomech_module.php';
-$conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+$conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
 if ($conn->connect_error) {
     http_response_code(500);
     echo "DB error";

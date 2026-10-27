@@ -21,7 +21,7 @@ $user_id = (int)($_SESSION['user_id'] ?? 0);
 /** When true (e.g. iframe on Centre Head dashboard), hide side nav for a cleaner embed. */
 $scheduler_embed = isset($_GET['embed']) && (string) $_GET['embed'] === '1';
 
-$conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+$conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
 if (!$conn->connect_error) {
     $conn->query("CREATE TABLE IF NOT EXISTS appointments (id INT AUTO_INCREMENT PRIMARY KEY, registration_id INT NOT NULL, staff_id INT NOT NULL, department_id INT NOT NULL, service_type VARCHAR(100) NULL, resource_id INT NULL, start_time DATETIME NOT NULL, end_time DATETIME NOT NULL, status ENUM('Scheduled', 'Completed', 'Cancelled', 'No-Show') NOT NULL DEFAULT 'Scheduled', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, KEY idx_staff (staff_id), KEY idx_department (department_id), KEY idx_resource (resource_id), KEY idx_start (start_time))");
     $conn->query("CREATE TABLE IF NOT EXISTS resources (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(80) NOT NULL, display_label VARCHAR(120) NOT NULL, department_id INT NULL, UNIQUE KEY uk_name (name))");
@@ -81,7 +81,7 @@ $is_specialist = in_array($active_role, ['Specialist', 'Department Head'], true)
 $meeting_departments = [];
 $meeting_staff_users = [];
 if ($can_scheduler_meeting_tabs) {
-    $conn_meet = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+    $conn_meet = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
     if (!$conn_meet->connect_error) {
         $dr = $conn_meet->query("SELECT id, name FROM departments ORDER BY name");
         if ($dr) {

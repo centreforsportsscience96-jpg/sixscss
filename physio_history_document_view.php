@@ -26,7 +26,7 @@ $role = trim((string) ($_SESSION['role'] ?? ''));
 $user_id = (int) ($_SESSION['user_id'] ?? 0);
 $athlete_mode = in_array($role, ['Athlete', 'Visitor'], true);
 
-$conn = new mysqli('localhost', 'ilitmysport_admin', 'CSSsixs@123', 'ilitmysport_sportdb');
+$conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
 if ($conn->connect_error) {
     http_response_code(500);
     echo 'Database error';

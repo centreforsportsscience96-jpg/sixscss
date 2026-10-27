@@ -27,7 +27,7 @@ $role = $_SESSION['role'] ?? '';
 $user_id = (int)($_SESSION['user_id'] ?? 0);
 $can_edit = in_array($role, ['Super Admin', 'Admin', 'Frontdesk', 'IT Support'], true);
 if (!$can_edit && (rbac_user_is_specialist_equivalent($role) || $role === 'Department Head')) {
-    $conn0 = new mysqli('localhost', 'ilitmysport_admin', 'CSSsixs@123', 'ilitmysport_sportdb');
+    $conn0 = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
     if (!$conn0->connect_error) {
         $hod = $conn0->query("SHOW COLUMNS FROM users LIKE 'is_hod'")->num_rows > 0;
         $stmt = $conn0->prepare('SELECT u.is_hod FROM users u WHERE u.id = ? LIMIT 1');
@@ -48,7 +48,7 @@ if (!$can_edit) {
     exit;
 }
 
-$conn = new mysqli('localhost', 'ilitmysport_admin', 'CSSsixs@123', 'ilitmysport_sportdb');
+$conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
 if ($conn->connect_error) {
     echo json_encode(['ok' => false, 'status' => 'Rejected', 'message' => 'Database error']);
     exit;

@@ -16,7 +16,7 @@ $role = $_SESSION['role'] ?? '';
 $is_super_admin = ($role === 'Super Admin');
 $has_coordinator_permission = false;
 if ($user_id > 0 && !$is_super_admin) {
-    $conn_p = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+    $conn_p = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
     if (!$conn_p->connect_error) {
         $p = $conn_p->query("SELECT 1 FROM user_permissions up INNER JOIN permissions perm ON perm.id = up.permission_id WHERE up.user_id = " . $user_id . " AND perm.name = 'internship_coordinator' LIMIT 1");
         if ($p && $p->num_rows > 0) $has_coordinator_permission = true;
@@ -36,10 +36,10 @@ if ($registration_id <= 0) {
     json_response(['ok' => false, 'message' => 'Invalid registration ID']);
 }
 
-$servername = "localhost";
-$username = "ilitmysport_admin";
-$password = "CSSsixs@123";
-$dbname = "ilitmysport_sportdb";
+$servername = DB_HOST;
+$username = DB_USER;
+$password = DB_PASS;
+$dbname = DB_NAME;
 $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) {
     json_response(['ok' => false, 'message' => 'Database error']);

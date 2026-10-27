@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/db.php';
 /**
  * Specialist Header User Profile Component
  * Renders Notification Bell, Full User Name & Department, and Profile Avatar Icon
@@ -32,7 +33,7 @@ if (empty($display_user_name) && isset($_SESSION['user_id']) && (int)$_SESSION['
     
     if (!$is_alive) {
         try {
-            $db_conn = @new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+            $db_conn = @new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
             if ($db_conn && !$db_conn->connect_error) {
                 $created_tmp = true;
             } else {

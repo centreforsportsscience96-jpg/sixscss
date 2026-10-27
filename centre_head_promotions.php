@@ -7,7 +7,7 @@ if (!isset($_SESSION['is_logged_in']) || !rbac_has_centre_head_dashboard()) {
     exit;
 }
 
-$conn = new mysqli('localhost', 'ilitmysport_admin', 'CSSsixs@123', 'ilitmysport_sportdb');
+$conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
 if ($conn->connect_error) {
     die('Database connection failed.');
 }

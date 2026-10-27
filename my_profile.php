@@ -22,10 +22,10 @@ $role_label = $role;
 $can_edit = ($user_id > 0 && $role !== 'Coach');
 $registration_id_for_view = 0;
 
-$servername = "localhost";
-$username = "ilitmysport_admin";
-$password = "CSSsixs@123";
-$dbname = "ilitmysport_sportdb";
+$servername = DB_HOST;
+$username = DB_USER;
+$password = DB_PASS;
+$dbname = DB_NAME;
 $conn = new mysqli($servername, $username, $password, $dbname);
 
 $conn->query("CREATE TABLE IF NOT EXISTS user_profiles (

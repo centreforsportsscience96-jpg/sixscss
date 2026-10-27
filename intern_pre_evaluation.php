@@ -15,7 +15,7 @@ if ($reg_id <= 0) {
 
 $err = [];
 $data = null;
-$cx = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+$cx = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
 if (!$cx->connect_error) {
     $data = internship_assessment_get($cx, 'pre_evaluation');
 } else {

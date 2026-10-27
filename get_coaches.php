@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/config/db.php';
 /**
  * Public API: returns list of registered coaches for register.html.
  * No auth required so the athlete registration form can populate coach details.
@@ -6,7 +7,7 @@
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: public, max-age=60');
 
-$conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+$conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
 if ($conn->connect_error) {
     echo json_encode(['coaches' => []]);
     exit;

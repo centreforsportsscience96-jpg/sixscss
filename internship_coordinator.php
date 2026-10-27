@@ -17,7 +17,7 @@ $role = $_SESSION['role'] ?? '';
 $is_super_admin = ($role === 'Super Admin');
 $has_coordinator_permission = false;
 if ($user_id > 0 && !$is_super_admin) {
-    $conn_check = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+    $conn_check = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
     if (!$conn_check->connect_error) {
         $p = $conn_check->query("SELECT 1 FROM user_permissions up INNER JOIN permissions p ON p.id = up.permission_id WHERE up.user_id = " . $user_id . " AND p.name = 'internship_coordinator' LIMIT 1");
         if ($p && $p->num_rows > 0) $has_coordinator_permission = true;
@@ -30,10 +30,10 @@ if (!$is_super_admin && !$has_coordinator_permission) {
     exit;
 }
 
-$servername = "localhost";
-$username = "ilitmysport_admin";
-$password = "CSSsixs@123";
-$dbname = "ilitmysport_sportdb";
+$servername = DB_HOST;
+$username = DB_USER;
+$password = DB_PASS;
+$dbname = DB_NAME;
 $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) { die("Database connection failed."); }
 $conn->set_charset('utf8mb4');

@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/config/db.php';
 declare(strict_types=1);
 
 function pick_assoc(array $source, array $keys, string $default = ''): string
@@ -146,7 +147,7 @@ function normalize_exercises($raw): array
     return $rows;
 }
 
-$conn = new mysqli('localhost', 'ilitmysport_admin', 'CSSsixs@123', 'ilitmysport_sportdb');
+$conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
 if ($conn->connect_error) {
     fwrite(STDERR, "Database connection failed.\n");
     exit(1);

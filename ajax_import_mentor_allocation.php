@@ -32,7 +32,7 @@ function mentor_import_authorized(): bool
         return false;
     }
 
-    $conn_check = new mysqli('localhost', 'ilitmysport_admin', 'CSSsixs@123', 'ilitmysport_sportdb');
+    $conn_check = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
     if ($conn_check->connect_error) {
         return false;
     }
@@ -390,7 +390,7 @@ if ($header_index < 0 || $name_col < 0) {
     mentor_import_json(['ok' => false, 'message' => 'Could not find a header row with Intern Name and date-block columns.']);
 }
 
-$conn = new mysqli('localhost', 'ilitmysport_admin', 'CSSsixs@123', 'ilitmysport_sportdb');
+$conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
 if ($conn->connect_error) {
     mentor_import_json(['ok' => false, 'message' => 'Database error']);
 }

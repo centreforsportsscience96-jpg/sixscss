@@ -1,8 +1,9 @@
 <?php
+require_once __DIR__ . '/db.php';
 date_default_timezone_set('Asia/Kolkata');
 
 function attendance_get_db_connection() {
-    $conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+    $conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
     if ($conn->connect_error) {
         return null;
     }

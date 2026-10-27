@@ -20,10 +20,10 @@ if ($reg_id <= 0 || $user_id <= 0) {
 }
 
 $profile = [];
-$servername = "localhost";
-$username = "ilitmysport_admin";
-$password = "CSSsixs@123";
-$dbname = "ilitmysport_sportdb";
+$servername = DB_HOST;
+$username = DB_USER;
+$password = DB_PASS;
+$dbname = DB_NAME;
 $conn = new mysqli($servername, $username, $password, $dbname);
 if (!$conn->connect_error) {
     $stmt = $conn->prepare("SELECT full_name, email, phone, dob, gender, address, college, course_type, degree_year, state, postal_code FROM registrations WHERE id = ? AND LOWER(TRIM(COALESCE(category,''))) = 'intern'");

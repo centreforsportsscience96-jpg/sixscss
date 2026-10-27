@@ -15,7 +15,7 @@ if (!isset($_SESSION['is_logged_in']) || (!in_array($role, $allowed, true) && !i
 
 $q = trim((string)($_GET['q'] ?? ''));
 
-$conn = @new mysqli('localhost', 'ilitmysport_admin', 'CSSsixs@123', 'ilitmysport_sportdb');
+$conn = @new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
 if ($conn->connect_error) {
     if (ob_get_length()) ob_end_clean();
     echo json_encode(['ok' => false, 'clients' => [], 'message' => 'Database error']);

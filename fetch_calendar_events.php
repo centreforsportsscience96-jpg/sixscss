@@ -28,10 +28,10 @@ $filter_staff_id = isset($_GET['staff_id']) ? (int)$_GET['staff_id'] : null;
 $filter_department_id = isset($_GET['department_id']) ? (int)$_GET['department_id'] : null;
 $filter_resource_id = isset($_GET['resource_id']) ? (int)$_GET['resource_id'] : null;
 
-$servername = "localhost";
-$username = "ilitmysport_admin";
-$password = "CSSsixs@123";
-$dbname = "ilitmysport_sportdb";
+$servername = DB_HOST;
+$username = DB_USER;
+$password = DB_PASS;
+$dbname = DB_NAME;
 $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) {
     echo json_encode([]);

@@ -4,7 +4,7 @@ require_once __DIR__ . '/includes/session_init.php';
 rbac_require_it_console_access();
 
 $user_id = (int)($_SESSION['user_id'] ?? 0);
-$conn = new mysqli('localhost', 'ilitmysport_admin', 'CSSsixs@123', 'ilitmysport_sportdb');
+$conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
 if ($conn->connect_error) {
     die('Database connection failed.');
 }

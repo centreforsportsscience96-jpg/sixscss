@@ -130,7 +130,7 @@ if ($isCli) {
     }
 }
 
-$conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+$conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
 if ($conn->connect_error) {
     $msg = "Database connection failed.";
     if ($isCli) {

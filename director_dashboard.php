@@ -8,10 +8,10 @@ rbac_require_director_dashboard();
 $page_role_label = 'Director';
 $director_projects_href = 'director_projects.php?v=' . (is_file(__DIR__ . '/director_projects.php') ? (string) filemtime(__DIR__ . '/director_projects.php') : '1');
 
-$servername = "localhost";
-$username = "ilitmysport_admin";
-$password = "CSSsixs@123";
-$dbname = "ilitmysport_sportdb";
+$servername = DB_HOST;
+$username = DB_USER;
+$password = DB_PASS;
+$dbname = DB_NAME;
 
 $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) { die("Database Connection Failed."); }

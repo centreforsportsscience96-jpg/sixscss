@@ -180,10 +180,10 @@ function specialist_scheduler_page_resolve_hod_context(mysqli $conn, int $user_i
 }
 
 if ($user_id > 0) {
-    $servername = "localhost";
-    $username = "ilitmysport_admin";
-    $password = "CSSsixs@123";
-    $dbname = "ilitmysport_sportdb";
+    $servername = DB_HOST;
+    $username = DB_USER;
+    $password = DB_PASS;
+    $dbname = DB_NAME;
     $conn = new mysqli($servername, $username, $password, $dbname);
     if (!$conn->connect_error) {
         $perm_res = $conn->query("SELECT p.name FROM user_permissions up INNER JOIN permissions p ON p.id = up.permission_id WHERE up.user_id = $user_id");

@@ -8,10 +8,10 @@ if (!isset($_SESSION['is_admin'])) {
 }
 
 // 2. Database Connection
-$servername = "localhost";
-$username = "ilitmysport_admin"; 
-$password = "CSSsixs@123"; // <--- PASTE YOUR DB PASSWORD HERE
-$dbname = "ilitmysport_sportdb";
+$servername = DB_HOST;
+$username = DB_USER; 
+$password = DB_PASS; // <--- PASTE YOUR DB PASSWORD HERE
+$dbname = DB_NAME;
 
 $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) die("Connection failed: " . $conn->connect_error);

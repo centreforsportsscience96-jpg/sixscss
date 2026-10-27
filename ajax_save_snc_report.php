@@ -86,7 +86,7 @@ if ($duration_mins < 1 || $duration_mins > 360) {
     snc_json(['ok' => false, 'message' => 'Duration should be between 1 and 360 minutes.']);
 }
 
-$conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+$conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
 if ($conn->connect_error) {
     snc_json(['ok' => false, 'message' => 'Database error.']);
 }

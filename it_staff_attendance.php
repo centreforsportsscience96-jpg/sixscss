@@ -93,7 +93,7 @@ if (!function_exists('clean_staff_display_name')) {
     }
 }
 
-$conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+$conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
 if ($conn->connect_error) {
     die("Database connection failed.");
 }
@@ -387,7 +387,7 @@ $workingDays = [];
 $monthStart = date('Y-m-01', strtotime($date_filter));
 $monthEnd = $date_filter; // up to the selected date (inclusive)
 
-$conn2 = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+$conn2 = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
 if (!$conn2->connect_error) {
     $conn2->query("SET time_zone = '+05:30'");
 

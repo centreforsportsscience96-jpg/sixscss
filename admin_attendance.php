@@ -25,7 +25,7 @@ if (!isset($_SESSION['is_logged_in']) || !in_array($active_role, ['Admin', 'Fron
 }
 
 if ($is_super_admin) {
-    $conn_sa_chk = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+    $conn_sa_chk = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
     if (!$conn_sa_chk->connect_error) {
         $sa_enabled = attendance_is_super_admin_enabled($conn_sa_chk);
         $conn_sa_chk->close();
@@ -47,7 +47,7 @@ $is_national_holiday_today = false;
 $national_holiday_rows = [];
 $declared_holiday_rows = [];
 
-$conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+$conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
 if (!$conn->connect_error) {
     $conn->query("SET time_zone = '+05:30'");
     $holidayYear = (int)date('Y');

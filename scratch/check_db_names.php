@@ -1,5 +1,6 @@
 <?php
-$conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+require_once dirname(__DIR__) . '/config/db.php';
+$conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
 if ($conn->connect_error) {
     die("Connect error: " . $conn->connect_error);
 }

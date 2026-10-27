@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/db.php';
 /**
  * Global Director Sidebar
  * Usage: $nav_active = 'dashboard'; include 'includes/director_sidebar.php';
@@ -10,7 +11,7 @@ $director_projects_href = 'director_projects.php?v=' . (is_file(__DIR__ . '/../d
 
 $pending_leaves_count = 0;
 try {
-    $sb_conn = new mysqli('localhost', 'ilitmysport_admin', 'CSSsixs@123', 'ilitmysport_sportdb');
+    $sb_conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
     if (!$sb_conn->connect_error) {
         $res = $sb_conn->query("SELECT COUNT(*) as cnt FROM consultant_leave_applications WHERE status = 'pending'");
         if ($res && $row = $res->fetch_assoc()) {

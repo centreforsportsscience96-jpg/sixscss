@@ -33,10 +33,10 @@ $filter_staff_request = isset($_GET['filter_staff_id']) ? (int) $_GET['filter_st
 $is_super_user_specialist_view = false;
 $requested_hod_department_id = (int)($_GET['hod_department_id'] ?? ($_SESSION['active_hod_dept_id'] ?? 0));
 
-$servername = "localhost";
-$username = "ilitmysport_admin";
-$password = "CSSsixs@123";
-$dbname = "ilitmysport_sportdb";
+$servername = DB_HOST;
+$username = DB_USER;
+$password = DB_PASS;
+$dbname = DB_NAME;
 
 $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) {

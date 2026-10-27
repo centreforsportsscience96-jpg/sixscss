@@ -16,10 +16,10 @@ $active_role = $role;
 $is_it_access = in_array($role, ['IT Support', 'Super Admin'], true);
 $nav_active = 'interns';
 $has_internship_coordinator_permission = false;
-$servername = "localhost";
-$username = "ilitmysport_admin";
-$password = "CSSsixs@123";
-$dbname = "ilitmysport_sportdb";
+$servername = DB_HOST;
+$username = DB_USER;
+$password = DB_PASS;
+$dbname = DB_NAME;
 $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) { die("Database Connection Failed."); }
 $conn->set_charset('utf8mb4');

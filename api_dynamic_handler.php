@@ -9,10 +9,10 @@ if (!rbac_session_has_it_console_access() && !rbac_has_centre_head_dashboard() &
 }
 
 // DB Connection
-$servername = "localhost";
-$username = "ilitmysport_admin";
-$password = "CSSsixs@123";
-$dbname = "ilitmysport_sportdb";
+$servername = DB_HOST;
+$username = DB_USER;
+$password = DB_PASS;
+$dbname = DB_NAME;
 $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) {
     header('Content-Type: application/json');

@@ -18,7 +18,7 @@ if ($reg_id <= 0) {
 $download = isset($_GET['download']) && $_GET['download'] !== '' && $_GET['download'] !== '0';
 $embed = isset($_GET['embed']) && $_GET['embed'] === '1';
 
-$conn = new mysqli('localhost', 'ilitmysport_admin', 'CSSsixs@123', 'ilitmysport_sportdb');
+$conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
 if ($conn->connect_error) {
     http_response_code(500);
     echo 'Service temporarily unavailable.';

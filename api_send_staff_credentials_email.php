@@ -84,7 +84,7 @@ function joining_form_login_tile_instructions($db_role) {
     return 'Open the login page and select the account type that matches your role, then sign in with the credentials below.';
 }
 
-$conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+$conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
 if ($conn->connect_error) {
     echo json_encode(['ok' => false, 'error' => 'Database connection failed']);
     exit;

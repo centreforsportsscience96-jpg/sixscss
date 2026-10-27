@@ -6,10 +6,10 @@ require_once __DIR__ . '/includes/leave_policy_settings.php';
 require_once __DIR__ . '/includes/national_holidays.php';
 require_once __DIR__ . '/includes/office_locations.php';
 
-$servername = "localhost";
-$username = "ilitmysport_admin";
-$password = "CSSsixs@123";
-$dbname = "ilitmysport_sportdb";
+$servername = DB_HOST;
+$username = DB_USER;
+$password = DB_PASS;
+$dbname = DB_NAME;
 $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) {
     die("Database connection failed.");

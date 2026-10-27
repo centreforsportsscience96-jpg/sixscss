@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/db.php';
 // Leave buttons and Apply for Leave / Unscheduled Leave modals for Specialist/Admin/IT Support.
 // Set $leave_apply_role before include: 'Specialist' | 'Admin' | 'IT Support'
 $leave_apply_role = isset($leave_apply_role) ? $leave_apply_role : 'Specialist';
@@ -48,7 +49,7 @@ $is_admin_attendance_page = basename((string)($_SERVER['SCRIPT_NAME'] ?? '')) ==
 $is_frontdesk_leave = ($leave_role_norm === 'frontdesk' || strpos($leave_role_norm, 'frontdesk') !== false || strpos($session_role_norm, 'frontdesk') !== false || strpos($session_role_norm, 'front desk') !== false || $is_admin_attendance_page);
 $handover_member_label = $is_frontdesk_leave ? 'Staff Member' : 'Department Member';
 
-$conn_leave_ui = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+$conn_leave_ui = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
 if (!$conn_leave_ui->connect_error) {
     require_once __DIR__ . '/leave_policy_settings.php';
     leave_policy_ensure_quota_table($conn_leave_ui);
