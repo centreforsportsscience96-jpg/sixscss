@@ -22,6 +22,13 @@ if (!$table_check || mysqli_num_rows($table_check) === 0) {
 $current_role = $active_role ?? $_SESSION['role'] ?? 'Front Desk';
 $current_role_trimmed = trim((string)$current_role);
 
+// Exclude Admin and Frontdesk from floating FAQ and roles icons
+$current_role_lower = strtolower($current_role_trimmed);
+if (in_array($current_role_lower, ['admin', 'front desk', 'frontdesk', 'admin/frontdesk', 'front desk/admin', 'admin / front desk'], true)) {
+    mysqli_close($faq_conn);
+    return;
+}
+
 // 2. Mapping logic
 $is_admin_staff = false;
 $admin_identifiers = ['Admin', 'Front', 'Desk', 'Counsellor', 'Reception', 'Billing', 'Staff', 'IT Support', 'Director', 'Head', 'Support', 'Frontdesk'];
