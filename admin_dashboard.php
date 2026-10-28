@@ -1285,8 +1285,8 @@ if ($dept_list && $dept_list->num_rows > 0) {
 
 
         <header
-
-            class="bg-transparent z-20 relative flex-shrink-0 p-4 md:p-6 pl-[max(1rem,env(safe-area-inset-left))] flex justify-between items-center">
+            class="bg-gradient-to-r from-white via-slate-50 to-[#eef2f6] backdrop-blur-2xl shadow-sm border-b border-slate-200/80 z-20 relative flex-shrink-0 p-4 md:p-6 pl-[max(1rem,env(safe-area-inset-left))] flex justify-between items-center"
+            style="background: linear-gradient(135deg, #ffffff 0%, #f8fafc 45%, #eef2f6 100%); border-bottom: 1px solid rgba(203, 213, 225, 0.8);">
 
             <button type="button" id="mobile-menu-btn"
 
@@ -1386,9 +1386,8 @@ if ($dept_list && $dept_list->num_rows > 0) {
 
         </header>
 
-
-
-        <div class="flex-1 overflow-y-auto p-6 md:p-8">
+        <div class="relative flex-1 min-h-0 overflow-hidden flex flex-col">
+            <div id="dashboardMainArea" class="flex-1 overflow-y-auto p-6 md:p-8 custom-scrollbar">
 
 
 
@@ -2897,9 +2896,177 @@ if ($dept_list && $dept_list->num_rows > 0) {
 
 
 
+            </div>
+            <!-- /#dashboardMainArea -->
+
+            <!-- Registration Details Full Screen Window -->
+            <div id="registrationDetailsModal" class="absolute inset-0 z-30 hidden overflow-y-auto bg-gradient-to-br from-[#f8fafc] via-[#edf3f8] to-[#e0eaf5] p-4 md:p-6 lg:p-8 custom-scrollbar" aria-modal="true">
+                <div class="max-w-7xl mx-auto bg-white rounded-2xl shadow-sm border border-slate-200/80 p-6 md:p-8 flex flex-col min-h-full">
+                    <!-- Top Bar -->
+                    <div class="flex items-center justify-between border-b border-slate-100 pb-4 mb-6 gap-4">
+                        <div class="flex items-center gap-3">
+                            <button type="button" onclick="closeRegistrationDetailsModal()"
+                                class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition shadow-sm">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
+                                Back to Dashboard
+                            </button>
+                            <h3 class="text-xl md:text-2xl font-bold leading-6 text-[#0a192f]" id="regDetailsTitle">
+                                Registration Details
+                            </h3>
+                        </div>
+                        <button type="button" onclick="closeRegistrationDetailsModal()"
+                            class="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-400 hover:text-slate-600 flex items-center justify-center transition"
+                            title="Close">
+                            <span class="sr-only">Close</span>
+                            <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                        </button>
+                    </div>
+
+                    <!-- Dynamic Details Content -->
+                    <div id="regDetailsContent" class="space-y-6 flex-1">
+                        <div class="animate-pulse flex space-y-4 flex-col">
+                            <div class="h-4 bg-slate-200 rounded w-3/4"></div>
+                            <div class="h-4 bg-slate-200 rounded"></div>
+                            <div class="h-4 bg-slate-200 rounded w-5/6"></div>
+                        </div>
+                    </div>
+
+                    <!-- Custom Package Fields Container -->
+                    <div id="customPackageFields" class="hidden mt-4 p-4 bg-slate-100 rounded-xl border border-slate-200 space-y-3">
+                        <h5 class="text-xs font-black text-slate-500 uppercase tracking-wider">Custom Package Options</h5>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                            <div>
+                                <label class="block text-xs font-bold text-slate-500 mb-1">Package Name</label>
+                                <input type="text" id="customPkgName" class="w-full rounded-lg border-slate-200 bg-white px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500 text-xs font-semibold" placeholder="e.g. Special Rehab Package">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-500 mb-1">Total Number of Sessions</label>
+                                <input type="number" id="customPkgSessions" class="w-full rounded-lg border-slate-200 bg-white px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500 text-xs font-semibold" value="10" min="1">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-500 mb-1">Total Number of Months</label>
+                                <select id="customPkgMonths" class="w-full rounded-lg border-slate-200 bg-white px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500 text-xs font-semibold">
+                                    <?php for ($m = 1; $m <= 12; $m++): ?>
+                                        <option value="<?php echo $m; ?>"><?php echo $m; ?> Month<?php echo $m > 1 ? 's' : ''; ?></option>
+                                    <?php endfor; ?>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-500 mb-1">Package Start Date</label>
+                                <input type="date" id="customPkgStartDate" class="w-full rounded-lg border-slate-200 bg-white px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500 text-xs font-semibold">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-500 mb-1">Package Amount (Rs.)</label>
+                                <input type="number" id="customPkgAmount" step="0.01" class="w-full rounded-lg border-slate-200 bg-white px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500 text-xs font-semibold" placeholder="e.g. 5000">
+                            </div>
+                        </div>
+                        <div class="text-xs text-slate-500 font-medium">
+                            Package End Month/Date: <span id="customPkgEndDateLabel" class="font-bold text-slate-700">—</span>
+                        </div>
+                    </div>
+
+                    <!-- Footer Actions Section -->
+                    <div class="mt-8 pt-6 border-t border-slate-200 flex flex-col md:flex-row md:items-start justify-between gap-4">
+                        <div class="flex-1 w-full space-y-3">
+                            <div class="flex flex-col sm:flex-row items-center gap-2">
+                                <select id="assignPackageSelect"
+                                    class="block w-full rounded-lg border-0 py-2 px-3 text-slate-900 shadow-sm ring-1 ring-inset ring-slate-300 focus:ring-2 focus:ring-inset focus:ring-blue-600 sm:text-sm">
+                                    <option value="">— Select Package —</option>
+                                    <?php foreach ($all_packages as $pkg): ?>
+                                        <?php
+                                            $pkg_sessions = 0;
+                                            if (!empty($pkg['duration_info'])) {
+                                                $pkg_sessions = patient_package_extract_sessions($pkg['duration_info']);
+                                            }
+                                            $pkg_price = number_format((float)($pkg['price'] ?? 0), 0);
+                                            $pkg_label = htmlspecialchars($pkg['display_name'] ?? $pkg['name']);
+                                            if ($pkg['name'] !== 'custom_package') {
+                                                $pkg_label .= ' — ' . $pkg_sessions . ' Sessions — Rs.' . $pkg_price;
+                                            }
+                                        ?>
+                                        <option value="<?php echo (int) $pkg['id']; ?>"
+                                            data-name="<?php echo htmlspecialchars($pkg['name']); ?>"
+                                            data-sessions="<?php echo $pkg_sessions; ?>"
+                                            data-price="<?php echo (float)($pkg['price'] ?? 0); ?>"
+                                            data-duration="<?php echo htmlspecialchars($pkg['duration_info'] ?? ''); ?>">
+                                            <?php echo $pkg_label; ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                                <button type="button" onclick="assignPackageFromDetails()"
+                                    class="inline-flex w-full justify-center rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-500 sm:w-auto transition whitespace-nowrap">
+                                    Assign Package
+                                </button>
+                            </div>
+
+                            <div id="packageConfigFields" class="hidden p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
+                                <h5 class="text-xs font-black text-slate-500 uppercase tracking-wider">Package Configuration</h5>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-sm">
+                                    <div>
+                                        <label class="block text-xs font-bold text-slate-500 mb-1">Sessions Start Date</label>
+                                        <input type="date" id="pkgCfgStartDate" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500 text-xs font-semibold">
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-bold text-slate-500 mb-1">Duration (Months)</label>
+                                        <select id="pkgCfgMonths" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500 text-xs font-semibold">
+                                            <?php for ($m = 1; $m <= 12; $m++): ?>
+                                                <option value="<?php echo $m; ?>"><?php echo $m; ?> Month<?php echo $m > 1 ? 's' : ''; ?></option>
+                                            <?php endfor; ?>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-bold text-slate-500 mb-1">Discount (%)</label>
+                                        <input type="number" id="pkgCfgDiscount" min="0" max="100" step="0.01" value="0" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500 text-xs font-semibold" placeholder="0">
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-bold text-slate-500 mb-1">Total Sessions</label>
+                                        <input type="number" id="pkgCfgSessions" min="1" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500 text-xs font-semibold">
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-bold text-slate-500 mb-1">Base Amount (Rs.)</label>
+                                        <input type="number" id="pkgCfgBaseAmount" step="0.01" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500 text-xs font-semibold bg-slate-100" readonly>
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-bold text-slate-500 mb-1">Final Amount (Rs.) <span class="text-green-600">Auto</span></label>
+                                        <input type="number" id="pkgCfgFinalAmount" step="0.01" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500 text-xs font-bold text-green-700">
+                                    </div>
+                                    <div class="sm:col-span-2">
+                                        <div class="text-xs text-slate-500 font-medium mt-1">
+                                            Package End Date: <span id="pkgCfgEndDateLabel" class="font-bold text-slate-700">—</span>
+                                        </div>
+                                    </div>
+                                    <div class="sm:col-span-2 flex items-center gap-4 pt-1 border-t border-slate-200 mt-1">
+                                        <label class="inline-flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
+                                            <input type="checkbox" id="pkgCfgOptInstallment" class="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                                            Opt for Installments?
+                                        </label>
+                                        <div id="pkgCfgInstallmentWrap" class="hidden flex items-center gap-2">
+                                            <label class="text-xs font-bold text-slate-500 whitespace-nowrap">No. of Installments:</label>
+                                            <input type="number" id="pkgCfgTotalInstallments" min="2" max="24" value="3" class="w-20 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 outline-none focus:ring-2 focus:ring-blue-500 text-xs font-semibold">
+                                        </div>
+                                    </div>
+                                </div>
+                                <input type="hidden" id="pkgCfgEditId" value="0">
+                            </div>
+                        </div>
+
+                        <div class="flex items-center gap-3 shrink-0">
+                            <button type="button" id="markVipBtn" onclick="toggleVipStatus()"
+                                class="inline-flex justify-center rounded-lg px-4 py-2 text-sm font-semibold text-white shadow-sm transition bg-amber-500 hover:bg-amber-600">
+                                Mark as VIP
+                            </button>
+                            <button type="button" onclick="closeRegistrationDetailsModal()"
+                                class="inline-flex justify-center rounded-lg bg-white px-4 py-2 text-sm font-semibold text-slate-900 shadow-sm ring-1 ring-inset ring-slate-300 hover:bg-slate-50 transition">
+                                Close
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
         </div>
-
-
+        <!-- /.relative flex-1 min-h-0 overflow-hidden -->
 
         <div id="scheduleModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true">
 
@@ -3338,262 +3505,6 @@ if ($dept_list && $dept_list->num_rows > 0) {
                             class="px-4 py-2 rounded-lg bg-indigo-600 text-white hover:bg-indigo-500 transition disabled:opacity-50 disabled:cursor-not-allowed"
 
                             disabled>Assign</button>
-
-                    </div>
-
-                </div>
-
-            </div>
-
-        </div>
-
-
-
-        <div id="registrationDetailsModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true">
-
-            <div class="flex min-h-full items-center justify-center p-4 text-center sm:p-0">
-
-                <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm transition-opacity"
-
-                    onclick="closeRegistrationDetailsModal()"></div>
-
-                <div
-
-                    class="relative transform overflow-hidden rounded-2xl bg-white text-left shadow-xl transition-all sm:my-8 sm:w-full sm:max-w-3xl">
-
-                    <div class="bg-white px-4 pb-4 pt-5 sm:p-6 sm:pb-4">
-
-                        <div class="sm:flex sm:items-start">
-
-                            <div class="mt-3 text-center sm:ml-4 sm:mt-0 sm:text-left w-full">
-
-                                <div class="flex justify-between items-center border-b border-slate-100 pb-3 mb-4">
-
-                                    <h3 class="text-xl font-bold leading-6 text-[#0a192f]" id="regDetailsTitle">
-
-                                        Registration Details</h3>
-
-                                    <button type="button" onclick="closeRegistrationDetailsModal()"
-
-                                        class="text-slate-400 hover:text-slate-500">
-
-                                        <span class="sr-only">Close</span>
-
-                                        <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke-width="1.5"
-
-                                            stroke="currentColor">
-
-                                            <path stroke-linecap="round" stroke-linejoin="round"
-
-                                                d="M6 18L18 6M6 6l12 12" />
-
-                                        </svg>
-
-                                    </button>
-
-                                </div>
-
-                                <div id="regDetailsContent"
-
-                                    class="mt-2 space-y-6 max-h-[60vh] overflow-y-auto pr-2 custom-scrollbar">
-
-                                    <!-- Dynamic Content -->
-
-                                    <div class="animate-pulse flex space-y-4 flex-col">
-
-                                        <div class="h-4 bg-slate-200 rounded w-3/4"></div>
-
-                                        <div class="h-4 bg-slate-200 rounded"></div>
-
-                                        <div class="h-4 bg-slate-200 rounded w-5/6"></div>
-
-                                    </div>
-
-                                </div>
-
-                                
-
-                                <!-- Custom Package Fields Container -->
-
-                                <div id="customPackageFields" class="hidden mt-4 p-4 bg-slate-100 rounded-xl border border-slate-200 space-y-3">
-
-                                    <h5 class="text-xs font-black text-slate-500 uppercase tracking-wider">Custom Package Options</h5>
-
-                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
-
-                                        <div>
-
-                                            <label class="block text-xs font-bold text-slate-500 mb-1">Package Name</label>
-
-                                            <input type="text" id="customPkgName" class="w-full rounded-lg border-slate-200 bg-white px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500 text-xs font-semibold" placeholder="e.g. Special Rehab Package">
-
-                                        </div>
-
-                                        <div>
-
-                                            <label class="block text-xs font-bold text-slate-500 mb-1">Total Number of Sessions</label>
-
-                                            <input type="number" id="customPkgSessions" class="w-full rounded-lg border-slate-200 bg-white px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500 text-xs font-semibold" value="10" min="1">
-
-                                        </div>
-
-                                        <div>
-
-                                            <label class="block text-xs font-bold text-slate-500 mb-1">Total Number of Months</label>
-
-                                            <select id="customPkgMonths" class="w-full rounded-lg border-slate-200 bg-white px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500 text-xs font-semibold">
-
-                                                <?php for ($m = 1; $m <= 12; $m++): ?>
-
-                                                    <option value="<?php echo $m; ?>"><?php echo $m; ?> Month<?php echo $m > 1 ? 's' : ''; ?></option>
-
-                                                <?php endfor; ?>
-
-                                            </select>
-
-                                        </div>
-
-                                        <div>
-
-                                            <label class="block text-xs font-bold text-slate-500 mb-1">Package Start Date</label>
-
-                                            <input type="date" id="customPkgStartDate" class="w-full rounded-lg border-slate-200 bg-white px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500 text-xs font-semibold">
-
-                                        </div>
-
-                                        <div>
-
-                                            <label class="block text-xs font-bold text-slate-500 mb-1">Package Amount (Rs.)</label>
-
-                                            <input type="number" id="customPkgAmount" step="0.01" class="w-full rounded-lg border-slate-200 bg-white px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500 text-xs font-semibold" placeholder="e.g. 5000">
-
-                                        </div>
-
-                                    </div>
-
-                                    <div class="text-xs text-slate-500 font-medium">
-
-                                        Package End Month/Date: <span id="customPkgEndDateLabel" class="font-bold text-slate-700">—</span>
-
-                                    </div>
-
-                                </div>
-
-                            </div>
-
-                        </div>
-
-                    </div>
-
-                    <div class="bg-slate-50 px-4 py-3 sm:flex sm:flex-row-reverse sm:items-start sm:px-6 gap-2">
-
-                        <button type="button" onclick="closeRegistrationDetailsModal()"
-
-                            class="mt-3 inline-flex w-full justify-center rounded-lg bg-white px-3 py-2 text-sm font-semibold text-slate-900 shadow-sm ring-1 ring-inset ring-slate-300 hover:bg-slate-50 sm:mt-0 sm:w-auto transition">Close</button>
-
-
-
-                        <!-- Mark as VIP Button -->
-
-                        <button type="button" id="markVipBtn" onclick="toggleVipStatus()"
-
-                            class="mt-3 sm:mt-0 inline-flex w-full justify-center rounded-lg px-3 py-2 text-sm font-semibold text-white shadow-sm sm:w-auto transition bg-amber-500 hover:bg-amber-600">
-
-                            Mark as VIP
-
-                        </button>
-
-
-
-                        <!-- Assign Package Section -->
-
-                        <div class="flex flex-col gap-3 mt-3 sm:mt-0 w-full">
-
-                            <div class="flex flex-col sm:flex-row items-center gap-2">
-
-                                <select id="assignPackageSelect"
-
-                                    class="block w-full rounded-lg border-0 py-1.5 text-slate-900 shadow-sm ring-1 ring-inset ring-slate-300 focus:ring-2 focus:ring-inset focus:ring-blue-600 sm:text-sm sm:leading-6">
-
-                                    <option value="">— Select Package —</option>
-
-                                    <?php foreach ($all_packages as $pkg): ?>
-                                        <?php
-                                            $pkg_sessions = 0;
-                                            if (!empty($pkg['duration_info'])) {
-                                                $pkg_sessions = patient_package_extract_sessions($pkg['duration_info']);
-                                            }
-                                            $pkg_price = number_format((float)($pkg['price'] ?? 0), 0);
-                                            $pkg_label = htmlspecialchars($pkg['display_name'] ?? $pkg['name']);
-                                            if ($pkg['name'] !== 'custom_package') {
-                                                $pkg_label .= ' — ' . $pkg_sessions . ' Sessions — Rs.' . $pkg_price;
-                                            }
-                                        ?>
-
-                                        <option value="<?php echo (int) $pkg['id']; ?>"
-                                            data-name="<?php echo htmlspecialchars($pkg['name']); ?>"
-                                            data-sessions="<?php echo $pkg_sessions; ?>"
-                                            data-price="<?php echo (float)($pkg['price'] ?? 0); ?>"
-                                            data-duration="<?php echo htmlspecialchars($pkg['duration_info'] ?? ''); ?>">
-                                            <?php echo $pkg_label; ?>
-                                        </option>
-
-                                    <?php endforeach; ?>
-
-                                </select>
-
-                                <button type="button" onclick="assignPackageFromDetails()"
-
-                                    class="inline-flex w-full justify-center rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-500 sm:w-auto transition whitespace-nowrap">
-
-                                    Assign Package
-
-                            </button>
-
-                            </div>
-
-                            <!-- Package Configuration Fields (shown after selecting any package) -->
-                            <div id="packageConfigFields" class="hidden p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
-                                <h5 class="text-xs font-black text-slate-500 uppercase tracking-wider">Package Configuration</h5>
-                                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-sm">
-                                    <div>
-                                        <label class="block text-xs font-bold text-slate-500 mb-1">Sessions Start Date</label>
-                                        <input type="date" id="pkgCfgStartDate" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500 text-xs font-semibold">
-                                    </div>
-                                    <div>
-                                        <label class="block text-xs font-bold text-slate-500 mb-1">Duration (Months)</label>
-                                        <select id="pkgCfgMonths" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500 text-xs font-semibold">
-                                            <?php for ($m = 1; $m <= 12; $m++): ?>
-                                                <option value="<?php echo $m; ?>"><?php echo $m; ?> Month<?php echo $m > 1 ? 's' : ''; ?></option>
-                                            <?php endfor; ?>
-                                        </select>
-                                    </div>
-                                    <div>
-                                        <label class="block text-xs font-bold text-slate-500 mb-1">Discount (%)</label>
-                                        <input type="number" id="pkgCfgDiscount" min="0" max="100" step="0.01" value="0" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500 text-xs font-semibold" placeholder="0">
-                                    </div>
-                                    <div>
-                                        <label class="block text-xs font-bold text-slate-500 mb-1">Total Sessions</label>
-                                        <input type="number" id="pkgCfgSessions" min="1" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500 text-xs font-semibold">
-                                    </div>
-                                    <div>
-                                        <label class="block text-xs font-bold text-slate-500 mb-1">Base Amount (Rs.)</label>
-                                        <input type="number" id="pkgCfgBaseAmount" step="0.01" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500 text-xs font-semibold bg-slate-100" readonly>
-                                    </div>
-                                    <div>
-                                        <label class="block text-xs font-bold text-slate-500 mb-1">Final Amount (Rs.) <span class="text-green-600">Auto</span></label>
-                                        <input type="number" id="pkgCfgFinalAmount" step="0.01" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500 text-xs font-bold text-green-700">
-                                    </div>
-                                    <div class="sm:col-span-2">
-                                        <div class="text-xs text-slate-500 font-medium mt-1">
-                                            Package End Date: <span id="pkgCfgEndDateLabel" class="font-bold text-slate-700">—</span>
-                                        </div>
-                                    </div>
-                                </div>
-                                <input type="hidden" id="pkgCfgEditId" value="0">
-                            </div>
-
-                        </div>
 
                     </div>
 
@@ -7691,6 +7602,8 @@ if ($dept_list && $dept_list->num_rows > 0) {
 
                                                                 <th class="pb-2 text-center">Price</th>
 
+                                                                <th class="pb-2 text-center">Installments</th>
+
                                                                 <th class="pb-2 text-center">Validity</th>
 
                                                                 <th class="pb-2 text-right">Actions</th>
@@ -7713,7 +7626,53 @@ if ($dept_list && $dept_list->num_rows > 0) {
 
                                             var price = parseFloat(pkg.package_amount || 0).toFixed(2);
 
-                                            
+                                            var isInst = parseInt(pkg.is_installment || '0', 10) === 1 || parseInt(pkg.total_installments || '1', 10) > 1;
+                                            var totalInst = Math.max(1, parseInt(pkg.total_installments || '1', 10));
+                                            var compInst = Math.max(0, parseInt(pkg.completed_installments || '0', 10));
+
+                                            var instBadge = '';
+                                            if (isInst) {
+                                                if (compInst >= totalInst) {
+                                                    instBadge = `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                                        <svg class="w-3.5 h-3.5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+                                                        ${compInst}/${totalInst} Paid
+                                                    </span>`;
+                                                } else {
+                                                    instBadge = `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200 shadow-sm" title="${compInst} of ${totalInst} installments completed">
+                                                        <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+                                                        ${compInst}/${totalInst}
+                                                    </span>`;
+                                                }
+                                            } else {
+                                                instBadge = `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium text-slate-400 bg-slate-50 border border-slate-200">—</span>`;
+                                            }
+
+                                            var payBtn = '';
+                                            if (isInst) {
+                                                if (compInst < totalInst) {
+                                                    var nextPart = compInst + 1;
+                                                    payBtn = `
+                                                        <a href="billing.php?pay=${currentRegDetailsId}&package_id=${pkg.id}" class="inline-flex items-center gap-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg px-2.5 py-1 text-xs font-bold transition shadow-sm" title="Pay installment ${nextPart} of ${totalInst}">
+                                                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
+                                                            Pay (${nextPart}/${totalInst})
+                                                        </a>
+                                                    `;
+                                                } else {
+                                                    payBtn = `
+                                                        <span class="inline-flex items-center gap-1 text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1 text-xs font-bold">
+                                                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+                                                            Paid
+                                                        </span>
+                                                    `;
+                                                }
+                                            } else {
+                                                payBtn = `
+                                                    <a href="billing.php?pay=${currentRegDetailsId}&package_id=${pkg.id}" class="inline-flex items-center gap-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg px-2.5 py-1 text-xs font-bold transition shadow-sm" title="Pay for this package">
+                                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
+                                                        Pay
+                                                    </a>
+                                                `;
+                                            }
 
                                             pkgsHtml += `
 
@@ -7725,14 +7684,14 @@ if ($dept_list && $dept_list->num_rows > 0) {
 
                                                     <td class="py-2.5 text-center font-bold text-slate-700">Rs. ${price}</td>
 
+                                                    <td class="py-2.5 text-center">${instBadge}</td>
+
                                                     <td class="py-2.5 text-center text-xs text-slate-500 font-medium">${start} to ${end}</td>
 
-                                                    <td class="py-2.5 text-right space-x-1">
-
-                                                        <button type="button" onclick='editAssignedPackage(${JSON.stringify(pkg)})' class="bg-blue-50 hover:bg-blue-100 text-blue-600 rounded-lg px-2 py-1 text-xs font-bold transition">Edit</button>
-
-                                                        <button type="button" onclick="removeAssignedPackage(${pkg.id}, event)" class="bg-red-50 hover:bg-red-100 text-red-600 rounded-lg px-2 py-1 text-xs font-bold transition">Delete</button>
-
+                                                    <td class="py-2.5 text-right space-x-1.5 whitespace-nowrap">
+                                                        <button type="button" onclick='editAssignedPackage(${JSON.stringify(pkg)})' class="bg-blue-50 hover:bg-blue-100 text-blue-600 rounded-lg px-2.5 py-1 text-xs font-bold transition">Edit</button>
+                                                        ${payBtn}
+                                                        <button type="button" onclick="removeAssignedPackage(${pkg.id}, event)" class="bg-red-50 hover:bg-red-100 text-red-600 rounded-lg px-2.5 py-1 text-xs font-bold transition">Delete</button>
                                                     </td>
 
                                                 </tr>
@@ -7937,6 +7896,15 @@ if ($dept_list && $dept_list->num_rows > 0) {
 
                     }
 
+                    document.addEventListener('keydown', function (e) {
+                        if (e.key === 'Escape') {
+                            var rModal = document.getElementById('registrationDetailsModal');
+                            if (rModal && !rModal.classList.contains('hidden')) {
+                                closeRegistrationDetailsModal();
+                            }
+                        }
+                    });
+
 
 
                     function updateVipButtonUI() {
@@ -8041,6 +8009,14 @@ if ($dept_list && $dept_list->num_rows > 0) {
                         document.getElementById('pkgCfgDiscount').value = discount.toFixed(2);
                         document.getElementById('pkgCfgFinalAmount').value = actualAmount.toFixed(2);
                         
+                        var optInstCheck = document.getElementById('pkgCfgOptInstallment');
+                        var optInstWrap = document.getElementById('pkgCfgInstallmentWrap');
+                        var totalInstInput = document.getElementById('pkgCfgTotalInstallments');
+                        var isInst = parseInt(pkg.is_installment || '0', 10) === 1 || parseInt(pkg.total_installments || '1', 10) > 1;
+                        if (optInstCheck) optInstCheck.checked = isInst;
+                        if (optInstWrap) optInstWrap.classList.toggle('hidden', !isInst);
+                        if (totalInstInput) totalInstInput.value = pkg.total_installments || '3';
+
                         // Update end date label
                         updatePkgCfgEndDate();
                         
@@ -8166,6 +8142,16 @@ if ($dept_list && $dept_list->num_rows > 0) {
                             payload.custom_total_months = cfgMonths;
                             if (!isNaN(cfgSessions) && cfgSessions > 0) payload.total_sessions = cfgSessions;
                             if (!isNaN(cfgFinalAmount) && cfgFinalAmount >= 0) payload.package_amount = cfgFinalAmount;
+
+                            var optInstCheck = document.getElementById('pkgCfgOptInstallment');
+                            var totalInstInput = document.getElementById('pkgCfgTotalInstallments');
+                            if (optInstCheck && optInstCheck.checked) {
+                                payload.is_installment = 1;
+                                payload.total_installments = parseInt(totalInstInput ? totalInstInput.value : '3', 10) || 3;
+                            } else {
+                                payload.is_installment = 0;
+                                payload.total_installments = 1;
+                            }
                         }
 
 
@@ -8508,6 +8494,13 @@ if ($dept_list && $dept_list->num_rows > 0) {
 
 
 
+                        var optInstEl = document.getElementById('pkgCfgOptInstallment');
+                        var optInstWrapEl = document.getElementById('pkgCfgInstallmentWrap');
+                        if (optInstEl && optInstWrapEl) {
+                            optInstEl.addEventListener('change', function () {
+                                optInstWrapEl.classList.toggle('hidden', !optInstEl.checked);
+                            });
+                        }
                         var assignPkgSelect = document.getElementById('assignPackageSelect');
 
                         var customFields = document.getElementById('customPackageFields');

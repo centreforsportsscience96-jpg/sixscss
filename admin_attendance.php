@@ -230,7 +230,7 @@ $end_ts = null;
     <main class="flex-1 flex flex-col overflow-hidden min-w-0 bg-white/40">
 
         <!-- Header -->
-        <header class="bg-transparent z-10 relative p-6 flex justify-between items-center">
+        <header class="bg-gradient-to-r from-white via-slate-50 to-[#eef2f6] backdrop-blur-2xl shadow-sm border-b border-slate-200/80 z-10 relative p-6 flex justify-between items-center" style="background: linear-gradient(135deg, #ffffff 0%, #f8fafc 45%, #eef2f6 100%); border-bottom: 1px solid rgba(203, 213, 225, 0.8);">
             <div class="flex items-center">
                 <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-blue-600 transition-colors focus:outline-none">
                     <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>

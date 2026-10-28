@@ -26,6 +26,8 @@ $conn->set_charset('utf8mb4');
 $conn->query("SET time_zone = '+05:30'");
 
 require_once __DIR__ . '/includes/patient_package_helpers.php';
+require_once __DIR__ . '/billing_calculator.php';
+if (function_exists('ensure_user_packages_installment_columns')) { ensure_user_packages_installment_columns($conn); }
 
 /**
  * Safely compute package expiration date without PHP DateTime month overflow bugs.
@@ -312,18 +314,21 @@ if ($action === 'get') {
         }
     }
 
+    $is_installment = !empty($data['is_installment']) ? 1 : 0;
+    $total_installments = max(1, (int)($data['total_installments'] ?? 1));
+
     $saved = false;
     if ($user_package_id > 0) {
-        $stmt = $conn->prepare("UPDATE user_packages SET package_id = ?, total_sessions = ?, completed_sessions = ?, remaining_sessions = ?, custom_package_name = ?, custom_total_months = ?, package_start_date = ?, package_end_date = ?, package_amount = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?");
+        $stmt = $conn->prepare("UPDATE user_packages SET package_id = ?, total_sessions = ?, completed_sessions = ?, remaining_sessions = ?, custom_package_name = ?, custom_total_months = ?, package_start_date = ?, package_end_date = ?, package_amount = ?, is_installment = ?, total_installments = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?");
         if ($stmt) {
-            $stmt->bind_param("iiiisissdi", $package_id, $total_packages_sessions, $completed_sessions, $remaining_sessions, $custom_package_name, $custom_total_months, $package_start_date, $package_end_date, $package_amount, $user_package_id);
+            $stmt->bind_param("iiiisissdiii", $package_id, $total_packages_sessions, $completed_sessions, $remaining_sessions, $custom_package_name, $custom_total_months, $package_start_date, $package_end_date, $package_amount, $is_installment, $total_installments, $user_package_id);
             $saved = $stmt->execute();
             $stmt->close();
         }
     } else {
-        $stmt = $conn->prepare("INSERT INTO user_packages (registration_id, package_id, total_sessions, completed_sessions, remaining_sessions, custom_package_name, custom_total_months, package_start_date, package_end_date, package_amount) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        $stmt = $conn->prepare("INSERT INTO user_packages (registration_id, package_id, total_sessions, completed_sessions, remaining_sessions, custom_package_name, custom_total_months, package_start_date, package_end_date, package_amount, is_installment, total_installments, completed_installments) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)");
         if ($stmt) {
-            $stmt->bind_param("iiiiisissd", $registration_id, $package_id, $total_packages_sessions, $completed_sessions, $remaining_sessions, $custom_package_name, $custom_total_months, $package_start_date, $package_end_date, $package_amount);
+            $stmt->bind_param("iiiiisissdii", $registration_id, $package_id, $total_packages_sessions, $completed_sessions, $remaining_sessions, $custom_package_name, $custom_total_months, $package_start_date, $package_end_date, $package_amount, $is_installment, $total_installments);
             $saved = $stmt->execute();
             if ($saved) {
                 $user_package_id = (int)$conn->insert_id;

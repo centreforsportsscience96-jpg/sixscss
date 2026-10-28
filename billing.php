@@ -234,6 +234,19 @@ if (isset($_GET['pay']) && preg_match('/^\d+$/', trim((string) $_GET['pay']))) {
             break;
         }
     }
+    if ($auto_open_pay_id === 0) {
+        $st = $conn->prepare("SELECT id, full_name FROM registrations WHERE id = ? LIMIT 1");
+        if ($st) {
+            $st->bind_param("i", $want_pay);
+            $st->execute();
+            $res = $st->get_result();
+            if ($res && ($r = $res->fetch_assoc())) {
+                $auto_open_pay_id = (int)$r['id'];
+                $auto_open_pay_name = (string)$r['full_name'];
+            }
+            $st->close();
+        }
+    }
 }
 
 $admin_user_id = (int)($_SESSION['user_id'] ?? 0);
@@ -391,7 +404,7 @@ function fmtMoney($n) {
     ?>
 
     <main class="flex-1 flex flex-col overflow-hidden">
-<header class="bg-transparent z-10 relative p-6 flex justify-between items-center">
+<header class="bg-gradient-to-r from-white via-slate-50 to-[#eef2f6] backdrop-blur-2xl shadow-sm border-b border-slate-200/80 z-10 relative p-6 flex justify-between items-center" style="background: linear-gradient(135deg, #ffffff 0%, #f8fafc 45%, #eef2f6 100%); border-bottom: 1px solid rgba(203, 213, 225, 0.8);">
             <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-[#005af5] focus:outline-none">
                 <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
@@ -1448,7 +1461,9 @@ function fmtMoney($n) {
             var now = Date.now();
             if (now < inlineBillingPayDebounceUntil) return;
             inlineBillingPayDebounceUntil = now + 400;
-            var url = 'admin_billing.php?athlete_id=' + encodeURIComponent(rid) + '&embed=1&_nc=' + now;
+            var qParams = new URLSearchParams(window.location.search);
+            var pkgParam = qParams.get('package_id') || qParams.get('user_package_id') || '';
+            var url = 'admin_billing.php?athlete_id=' + encodeURIComponent(rid) + (pkgParam ? '&user_package_id=' + encodeURIComponent(pkgParam) : '') + '&embed=1&_nc=' + now;
             var hidden = inlineBillingWindow.classList.contains('hidden');
             if (!hidden && inlineBillingOpenRid === rid) {
                 return;

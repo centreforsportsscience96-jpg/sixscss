@@ -19,6 +19,7 @@ $conn = billing_db_connect();
 ensure_billing_schema($conn);
 
 $preselected_athlete_id = isset($_GET['athlete_id']) ? (int)$_GET['athlete_id'] : 0;
+$preselected_user_package_id = isset($_GET['user_package_id']) ? (int)$_GET['user_package_id'] : (isset($_GET['package_id']) ? (int)$_GET['package_id'] : 0);
 
 $departments_map = [];
 $dept_res = $conn->query("SELECT id, name FROM departments");
@@ -232,6 +233,7 @@ $conn->close();
                 <div>
                     <label class="block text-sm font-semibold mb-2">Athlete Name</label>
                     <input type="hidden" id="athlete_id" name="athlete_id" required value="<?php echo (int)$preselected_athlete_id; ?>">
+                    <input type="hidden" id="user_package_id" name="user_package_id" value="<?php echo (int)$preselected_user_package_id; ?>">
                     <input type="text" id="athlete_name_display" readonly class="w-full bg-slate-100 border border-slate-300 rounded-lg px-3 py-2 text-slate-700" value="<?php echo $preselected_athlete_id > 0 ? ('Registration #' . (int)$preselected_athlete_id) : ''; ?>">
                 </div>
 
@@ -332,6 +334,7 @@ $conn->close();
                     <div id="installmentWrap" class="hidden mt-2">
                         <label class="block text-sm mb-1">Select No. of Installments</label>
                         <input type="number" min="2" max="24" value="2" id="number_of_installments" name="number_of_installments" class="w-40 bg-white border border-slate-300 rounded-lg px-3 py-2">
+                        <div id="installmentStatusNotice" class="hidden mt-2 p-2.5 rounded-lg text-xs font-semibold"></div>
                     </div>
                 </div>
 
@@ -779,12 +782,35 @@ $conn->close();
     // Keeps the always-visible Amount field synced to the live computed total from the selected
     // treatments/package. Called from renderSplitPreview() on every relevant change, but skipped
     // while the operator has the field focused so it never fights a manual edit in progress.
+    function updateInstallmentStatusNotice() {
+        var noticeEl = document.getElementById('installmentStatusNotice');
+        if (!noticeEl) return;
+        if (!installmentCheck || !installmentCheck.checked) {
+            noticeEl.classList.add('hidden');
+            return;
+        }
+        var totalInst = Math.max(1, parseInt(document.getElementById('number_of_installments').value || '2', 10));
+        var compInst = currentPackageDetails ? Math.max(0, parseInt(currentPackageDetails.completed_installments || '0', 10)) : 0;
+        var nextInst = compInst + 1;
+        noticeEl.className = 'mt-2 p-2.5 rounded-lg text-xs font-semibold bg-amber-50 border border-amber-200 text-amber-900 flex items-center justify-between';
+        noticeEl.innerHTML = '<span>Installment Plan: <b>' + compInst + '/' + totalInst + ' completed</b></span>' +
+            '<span class="bg-amber-200 text-amber-900 px-2 py-0.5 rounded text-[11px] font-bold">Paying Installment ' + nextInst + ' of ' + totalInst + '</span>';
+        noticeEl.classList.remove('hidden');
+    }
+
     function syncManualAmountWrap() {
         if (!manualAmountInput) return;
         var baseItems = byIds(selectedBaseIds);
         var extraItems = extraItemsFromSelections(selectedExtraTokens);
         var pkgAmt = currentPackageDetails ? Number(currentPackageDetails.amount || 0) : 0;
         var currentTotal = pkgAmt > 0 ? pkgAmt : (sum(baseItems) + (extraCheck.checked ? sum(extraItems) : 0));
+        
+        var installments = (installmentCheck && installmentCheck.checked)
+            ? Math.max(1, parseInt(document.getElementById('number_of_installments').value || '1', 10))
+            : 1;
+        if (installments > 1 && pkgAmt > 0) {
+            currentTotal = pkgAmt / installments;
+        }
         manualAmountInput.value = currentTotal.toFixed(2);
     }
 
@@ -978,8 +1004,23 @@ $conn->close();
             billingCategoryHidden.value = currentCategory;
             renderPanels(currentCategory, 0);
 
-            // Refresh the Amount field for the newly-applied package (e.g. a custom package with
-            // amount 0 needs the operator to fill it in themselves).
+            if (currentPackageDetails.user_package_id) {
+                var upIdInput = document.getElementById('user_package_id');
+                if (upIdInput) upIdInput.value = currentPackageDetails.user_package_id;
+            }
+
+            var isPkgInst = parseInt(currentPackageDetails.is_installment || '0', 10) === 1 || parseInt(currentPackageDetails.total_installments || '1', 10) > 1;
+            var compInst = Math.max(0, parseInt(currentPackageDetails.completed_installments || '0', 10));
+            var totalInst = Math.max(1, parseInt(currentPackageDetails.total_installments || '1', 10));
+
+            if (isPkgInst && compInst < totalInst) {
+                installmentCheck.checked = true;
+                installmentWrap.classList.remove('hidden');
+                document.getElementById('number_of_installments').value = totalInst;
+            }
+            updateInstallmentStatusNotice();
+
+            // Refresh the Amount field for the newly-applied package
             syncManualAmountWrap();
         }
     }
@@ -1097,7 +1138,9 @@ $conn->close();
         var id = parseInt(athleteSel.value || '0', 10);
         if (!id) return;
         saveMsg.textContent = 'Loading category...';
-        fetch('api_billing_context.php?athlete_id=' + encodeURIComponent(String(id)), { credentials: 'same-origin' })
+        var upId = <?php echo (int)$preselected_user_package_id; ?>;
+        var ctxUrl = 'api_billing_context.php?athlete_id=' + encodeURIComponent(String(id)) + (upId > 0 ? '&user_package_id=' + upId : '');
+        fetch(ctxUrl, { credentials: 'same-origin' })
             .then(function (r) { return r.json(); })
             .then(function (data) {
                 if (!data.ok) throw new Error(data.message || 'Failed to load context');
@@ -1193,6 +1236,8 @@ $conn->close();
     if (installmentCheck) {
         installmentCheck.addEventListener('change', function () {
             installmentWrap.classList.toggle('hidden', !installmentCheck.checked);
+            updateInstallmentStatusNotice();
+            syncManualAmountWrap();
             renderSplitPreview();
         });
     }
@@ -1224,7 +1269,11 @@ $conn->close();
         modulePaymentMode.addEventListener('change', syncModulePaymentMode);
         syncModulePaymentMode();
     }
-    document.getElementById('number_of_installments').addEventListener('input', renderSplitPreview);
+    document.getElementById('number_of_installments').addEventListener('input', function() {
+        updateInstallmentStatusNotice();
+        syncManualAmountWrap();
+        renderSplitPreview();
+    });
 
     document.getElementById('billingForm').addEventListener('submit', function (e) {
         e.preventDefault();
@@ -1239,6 +1288,9 @@ $conn->close();
             }
         }
         var fd = new FormData(e.target);
+        if (currentPackageDetails && currentPackageDetails.user_package_id) {
+            fd.set('user_package_id', String(currentPackageDetails.user_package_id));
+        }
         var ids = selectedBaseIds.slice();
         var extraIds = selectedExtraTokens.slice();
         fd.set('treatment_ids', ids.join(','));

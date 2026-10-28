@@ -25,7 +25,8 @@ try {
     $suggestedBaseIds = suggested_base_treatment_ids_from_visit_purpose($conn, $ath['visit_purpose'] ?? '');
     $catSuggestedIds = get_category_suggested_treatment_ids($conn, $category);
     $suggestedBaseIds = array_values(array_unique(array_merge($suggestedBaseIds, $catSuggestedIds)));
-    $packageDetails = get_counselling_selected_package($conn, $athlete_id);
+    $user_package_id = (int)($_GET['user_package_id'] ?? $_GET['package_id'] ?? 0);
+    $packageDetails = get_counselling_selected_package($conn, $athlete_id, $user_package_id);
 
     $has_col = function($name) use ($conn) {
         $db_res = $conn->query("SELECT DATABASE() AS d");
