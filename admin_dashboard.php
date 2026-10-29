@@ -5080,22 +5080,31 @@ if ($dept_list && $dept_list->num_rows > 0) {
                             bBtn.textContent = 'Booking Video Call...';
 
                             fetch('book_appointment.php', { method: 'POST', body: fd, credentials: 'same-origin' })
-                                .then(function (r) { return r.json(); })
+                                .then(function (r) {
+                                    return r.text().then(function (t) {
+                                        try {
+                                            return JSON.parse(t);
+                                        } catch (e) {
+                                            console.error('Server response:', t);
+                                            return { ok: false, message: t || 'Invalid server response' };
+                                        }
+                                    });
+                                })
                                 .then(function (data) {
                                     bBtn.disabled = false;
                                     bBtn.textContent = 'Book Video Call';
-                                    if (data.ok) {
+                                    if (data && data.ok) {
                                         alert(data.message || 'Video call appointment booked successfully! Meeting link sent to athlete.');
                                         closeScheduleModal();
                                         window.location.reload();
                                     } else {
-                                        alert(data.message || 'Booking failed.');
+                                        alert((data && data.message) ? data.message : 'Booking failed.');
                                     }
                                 })
-                                .catch(function () {
+                                .catch(function (err) {
                                     bBtn.disabled = false;
                                     bBtn.textContent = 'Book Video Call';
-                                    alert('Request failed.');
+                                    alert((err && err.message) ? err.message : 'Request failed.');
                                 });
                             return;
                         }
@@ -6798,7 +6807,16 @@ if ($dept_list && $dept_list->num_rows > 0) {
                             baBtn.textContent = 'Booking Video Call...';
 
                             fetch('book_appointment.php', { method: 'POST', body: fd, credentials: 'same-origin' })
-                                .then(function (r) { return r.json(); })
+                                .then(function (r) {
+                                    return r.text().then(function (t) {
+                                        try {
+                                            return JSON.parse(t);
+                                        } catch (e) {
+                                            console.error('Server response:', t);
+                                            return { ok: false, message: t || 'Invalid server response' };
+                                        }
+                                    });
+                                })
                                 .then(function (data) {
                                     baBtn.disabled = false;
                                     baBtn.textContent = 'Book Video Call';
@@ -6810,10 +6828,10 @@ if ($dept_list && $dept_list->num_rows > 0) {
                                         alert((data && data.message) ? data.message : 'Booking failed.');
                                     }
                                 })
-                                .catch(function () {
+                                .catch(function (err) {
                                     baBtn.disabled = false;
                                     baBtn.textContent = 'Book Video Call';
-                                    alert('Request failed.');
+                                    alert((err && err.message) ? err.message : 'Request failed.');
                                 });
                             return;
                         }

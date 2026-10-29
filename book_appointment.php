@@ -708,7 +708,7 @@ try {
         echo json_encode(['ok' => false, 'message' => 'Update failed']);
         exit;
     }
-    $stmt->bind_param("issiisssi", $staff_id, $appointment_date, $appointment_time, $dept_id, $appointment_type, $meeting_platform, $meeting_link, $registration_id);
+    $stmt->bind_param("ississsi", $staff_id, $appointment_date, $appointment_time, $dept_id, $appointment_type, $meeting_platform, $meeting_link, $registration_id);
     $exec_ok = $stmt->execute();
     $affected = $stmt->affected_rows;
     $stmt->close();
