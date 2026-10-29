@@ -155,9 +155,11 @@ switch ($action) {
             exit;
         }
 
+        @set_time_limit(180);
+
         $staff_id = (int)($_POST['staff_id'] ?? 0);
         $dept_id = (int)($_POST['department_id'] ?? 0);
-        $slot_date = trim($_POST['slot_date'] ?? '');
+        $date_mode = trim($_POST['date_mode'] ?? 'everyday');
         $start_time = trim($_POST['start_time'] ?? '');
         $end_time = trim($_POST['end_time'] ?? '');
         $platform = trim($_POST['platform'] ?? 'Google Meet');
@@ -165,15 +167,66 @@ switch ($action) {
         $duration_minutes = (int)($_POST['duration_minutes'] ?? 30);
         $is_bulk = (string)($_POST['is_bulk'] ?? '') === '1';
 
-        if ($staff_id <= 0 || $slot_date === '' || $start_time === '' || $end_time === '') {
-            echo json_encode(['ok' => false, 'message' => 'Please provide Specialist, Date, Start Time, and End Time.']);
+        if ($staff_id <= 0 || $start_time === '' || $end_time === '') {
+            echo json_encode(['ok' => false, 'message' => 'Please select Specialist, Start Time, and End Time.']);
             exit;
         }
 
-        // Validate date
-        $d_ts = strtotime($slot_date);
-        if (!$d_ts || date('Y-m-d', $d_ts) !== $slot_date) {
-            echo json_encode(['ok' => false, 'message' => 'Invalid slot date.']);
+        // Build target dates array according to chosen Date Mode:
+        // 1. Apply for everyday
+        // 2. Apply for custom date range
+        $target_dates = [];
+        if ($date_mode === 'everyday') {
+            $start_date = trim($_POST['start_date'] ?? $_POST['slot_date'] ?? date('Y-m-d'));
+            $repeat_days = (int)($_POST['repeat_days'] ?? 30);
+            if ($repeat_days < 1) $repeat_days = 1;
+            if ($repeat_days > 365) $repeat_days = 365;
+
+            $s_ts = strtotime($start_date);
+            if (!$s_ts) {
+                echo json_encode(['ok' => false, 'message' => 'Invalid start date provided for everyday schedule.']);
+                exit;
+            }
+            for ($i = 0; $i < $repeat_days; $i++) {
+                $target_dates[] = date('Y-m-d', strtotime("+{$i} days", $s_ts));
+            }
+        } elseif ($date_mode === 'custom_range') {
+            $start_date = trim($_POST['start_date'] ?? $_POST['slot_date'] ?? date('Y-m-d'));
+            $end_date = trim($_POST['end_date'] ?? $start_date);
+            $days_raw = $_POST['days_of_week'] ?? '';
+            $days_filter = is_array($days_raw) ? $days_raw : array_filter(array_map('trim', explode(',', (string)$days_raw)));
+
+            $s_ts = strtotime($start_date);
+            $e_ts = strtotime($end_date);
+            if (!$s_ts || !$e_ts) {
+                echo json_encode(['ok' => false, 'message' => 'Invalid date range provided.']);
+                exit;
+            }
+            if ($e_ts < $s_ts) {
+                $e_ts = $s_ts;
+            }
+
+            $cur_ts = $s_ts;
+            $count = 0;
+            $max_days = 365;
+            while ($cur_ts <= $e_ts && $count < $max_days) {
+                $day_abbr = date('D', $cur_ts); // Mon, Tue, Wed, Thu, Fri, Sat, Sun
+                if (empty($days_filter) || in_array($day_abbr, $days_filter, true)) {
+                    $target_dates[] = date('Y-m-d', $cur_ts);
+                }
+                $cur_ts = strtotime('+1 day', $cur_ts);
+                $count++;
+            }
+        } else {
+            // Fallback for single date
+            $slot_date = trim($_POST['slot_date'] ?? $_POST['start_date'] ?? '');
+            if ($slot_date !== '' && strtotime($slot_date)) {
+                $target_dates[] = $slot_date;
+            }
+        }
+
+        if (empty($target_dates)) {
+            echo json_encode(['ok' => false, 'message' => 'No valid dates were matched for this schedule.']);
             exit;
         }
 
@@ -193,43 +246,35 @@ switch ($action) {
             $platform = 'Google Meet';
         }
 
-        $start_ts = strtotime($slot_date . ' ' . $start_time);
-        $end_ts = strtotime($slot_date . ' ' . $end_time);
+        $dummy_start = strtotime('2000-01-01 ' . $start_time);
+        $dummy_end = strtotime('2000-01-01 ' . $end_time);
 
-        if (!$start_ts || !$end_ts || $end_ts <= $start_ts) {
+        if (!$dummy_start || !$dummy_end || $dummy_end <= $dummy_start) {
             echo json_encode(['ok' => false, 'message' => 'End Time must be after Start Time.']);
             exit;
         }
 
-        // Build list of slots to insert
-        $slots_to_add = [];
+        // Build list of time chunks (e.g. 10:00-10:30, 10:30-11:00 or single slot)
+        $time_chunks = [];
         if ($is_bulk && $duration_minutes >= 10) {
-            $cur_ts = $start_ts;
-            while ($cur_ts + ($duration_minutes * 60) <= $end_ts) {
-                $s_time = date('H:i:00', $cur_ts);
-                $e_time = date('H:i:00', $cur_ts + ($duration_minutes * 60));
-                
-                $link = ($meeting_link !== '') ? $meeting_link : generate_meeting_link($platform);
-
-                $slots_to_add[] = [
+            $cur_t = $dummy_start;
+            while ($cur_t + ($duration_minutes * 60) <= $dummy_end) {
+                $s_time = date('H:i:00', $cur_t);
+                $e_time = date('H:i:00', $cur_t + ($duration_minutes * 60));
+                $time_chunks[] = [
                     'start' => $s_time,
-                    'end' => $e_time,
-                    'link' => $link
+                    'end' => $e_time
                 ];
-                $cur_ts += ($duration_minutes * 60);
+                $cur_t += ($duration_minutes * 60);
             }
         } else {
-            $s_time = date('H:i:00', $start_ts);
-            $e_time = date('H:i:00', $end_ts);
-            $link = ($meeting_link !== '') ? $meeting_link : generate_meeting_link($platform);
-            $slots_to_add[] = [
-                'start' => $s_time,
-                'end' => $e_time,
-                'link' => $link
+            $time_chunks[] = [
+                'start' => date('H:i:00', $dummy_start),
+                'end' => date('H:i:00', $dummy_end)
             ];
         }
 
-        if (empty($slots_to_add)) {
+        if (empty($time_chunks)) {
             echo json_encode(['ok' => false, 'message' => 'No valid slots could be generated with the given time range and duration.']);
             exit;
         }
@@ -237,48 +282,63 @@ switch ($action) {
         $inserted = 0;
         $skipped_conflicts = 0;
 
-        foreach ($slots_to_add as $slot_item) {
-            $s_t = $slot_item['start'];
-            $e_t = $slot_item['end'];
-            $m_link = $slot_item['link'];
+        $chk = $conn->prepare("SELECT id FROM specialist_video_call_slots 
+                              WHERE staff_id = ? AND slot_date = ? AND is_active = 1
+                                AND ((start_time < ? AND end_time > ?) OR (start_time = ?)) LIMIT 1");
 
-            // Check collision with existing video call slots
-            $chk = $conn->prepare("SELECT id FROM specialist_video_call_slots 
-                                  WHERE staff_id = ? AND slot_date = ? AND is_active = 1
-                                    AND ((start_time < ? AND end_time > ?) OR (start_time = ?)) LIMIT 1");
-            if ($chk) {
-                $chk->bind_param('issss', $staff_id, $slot_date, $e_t, $s_t, $s_t);
-                $chk->execute();
-                $collision = $chk->get_result()->fetch_assoc();
-                $chk->close();
+        $ins = $conn->prepare("INSERT INTO specialist_video_call_slots (staff_id, department_id, slot_date, start_time, end_time, platform, meeting_link, is_active)
+                               VALUES (?, ?, ?, ?, ?, ?, ?, 1)");
 
-                if ($collision) {
-                    $skipped_conflicts++;
-                    continue;
+        foreach ($target_dates as $cur_date) {
+            foreach ($time_chunks as $chunk) {
+                $s_t = $chunk['start'];
+                $e_t = $chunk['end'];
+
+                // If meeting link is entered by IT, use it; if blank, generate fresh unique link per slot
+                $m_link = ($meeting_link !== '') ? $meeting_link : generate_meeting_link($platform);
+
+                // Check collision
+                if ($chk) {
+                    $chk->bind_param('issss', $staff_id, $cur_date, $e_t, $s_t, $s_t);
+                    $chk->execute();
+                    $collision = $chk->get_result()->fetch_assoc();
+                    if ($collision) {
+                        $skipped_conflicts++;
+                        continue;
+                    }
                 }
-            }
 
-            $ins = $conn->prepare("INSERT INTO specialist_video_call_slots (staff_id, department_id, slot_date, start_time, end_time, platform, meeting_link, is_active)
-                                   VALUES (?, ?, ?, ?, ?, ?, ?, 1)");
-            if ($ins) {
-                $ins->bind_param('iisssss', $staff_id, $dept_id, $slot_date, $s_t, $e_t, $platform, $m_link);
-                if ($ins->execute()) {
-                    $inserted++;
+                // Insert slot
+                if ($ins) {
+                    $ins->bind_param('iisssss', $staff_id, $dept_id, $cur_date, $s_t, $e_t, $platform, $m_link);
+                    if ($ins->execute()) {
+                        $inserted++;
+                    }
                 }
-                $ins->close();
             }
         }
+
+        if ($chk) $chk->close();
+        if ($ins) $ins->close();
 
         if ($inserted === 0 && $skipped_conflicts > 0) {
             echo json_encode(['ok' => false, 'message' => "All {$skipped_conflicts} slot(s) conflict with existing slots for this specialist."]);
             exit;
         }
 
-        $msg = "Successfully added {$inserted} video call slot(s).";
+        $date_count = count($target_dates);
+        $chunks_per_day = count($time_chunks);
+        $msg = "Successfully added {$inserted} video call slot(s) across {$date_count} day(s).";
         if ($skipped_conflicts > 0) {
             $msg .= " ({$skipped_conflicts} conflicting slot(s) skipped)";
         }
-        echo json_encode(['ok' => true, 'message' => $msg, 'inserted_count' => $inserted]);
+        echo json_encode([
+            'ok' => true,
+            'message' => $msg,
+            'inserted_count' => $inserted,
+            'date_count' => $date_count,
+            'slots_per_day' => $chunks_per_day
+        ]);
         break;
 
     // 4. List all slots with filters for IT Management

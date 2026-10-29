@@ -154,7 +154,7 @@ $it_header_subtitle = 'Configure and manage available video call appointment slo
                     <form id="createSlotForm" onsubmit="handleCreateSlots(event)" class="p-6 space-y-5">
                         <input type="hidden" id="formMode" value="single">
 
-                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <!-- Department -->
                             <div>
                                 <label class="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1.5">Department</label>
@@ -178,11 +178,117 @@ $it_header_subtitle = 'Configure and manage available video call appointment slo
                                     <?php endforeach; ?>
                                 </select>
                             </div>
+                        </div>
 
-                            <!-- Date -->
-                            <div>
-                                <label class="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1.5">Date <span class="text-red-500">*</span></label>
-                                <input type="date" id="slotDate" required value="<?php echo date('Y-m-d'); ?>" min="<?php echo date('Y-m-d'); ?>" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-800 focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none transition">
+                        <!-- Date Scheduling Configuration Section -->
+                        <div class="bg-gradient-to-br from-blue-50/70 via-indigo-50/40 to-slate-50/80 border border-blue-100/90 rounded-2xl p-4 sm:p-5 shadow-xs space-y-4">
+                            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 border-b border-blue-100/80">
+                                <div>
+                                    <label class="block text-xs font-black uppercase tracking-wider text-slate-800 flex items-center gap-1.5">
+                                        <span>📅</span> Date Scheduling Option <span class="text-red-500">*</span>
+                                    </label>
+                                    <p class="text-[11px] font-medium text-slate-500 mt-0.5">Choose between daily repetition or a custom date range for these slots.</p>
+                                </div>
+                                
+                                <!-- Toggle Buttons for the 2 Date Options -->
+                                <input type="hidden" id="dateMode" value="everyday">
+                                <div class="inline-flex p-1 bg-white border border-slate-200 rounded-xl shadow-xs text-xs font-bold">
+                                    <button type="button" id="btnDateModeEveryday" onclick="setDateMode('everyday')" class="px-3.5 py-1.5 rounded-lg bg-[#005af5] text-white shadow-sm transition flex items-center gap-1.5 font-bold">
+                                        <span>🔁</span> 1. Apply for Everyday
+                                    </button>
+                                    <button type="button" id="btnDateModeCustom" onclick="setDateMode('custom_range')" class="px-3.5 py-1.5 rounded-lg text-slate-600 hover:text-blue-600 transition flex items-center gap-1.5 font-bold">
+                                        <span>📆</span> 2. Apply for Custom Date Range
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Option 1: Apply for Everyday -->
+                            <div id="sectionDateEveryday" class="space-y-3">
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    <div>
+                                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                                            Start From Date <span class="text-red-500">*</span>
+                                        </label>
+                                        <input type="date" id="everydayStartDate" value="<?php echo date('Y-m-d'); ?>" min="<?php echo date('Y-m-d'); ?>" onchange="updateDateSummary()" class="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-800 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none transition">
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                                            Repeat Period <span class="text-red-500">*</span>
+                                        </label>
+                                        <select id="everydayDuration" onchange="updateDateSummary()" class="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-800 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none transition">
+                                            <option value="7">Next 7 Days (1 Week)</option>
+                                            <option value="14">Next 14 Days (2 Weeks)</option>
+                                            <option value="30" selected>Next 30 Days (1 Month)</option>
+                                            <option value="60">Next 60 Days (2 Months)</option>
+                                            <option value="90">Next 90 Days (3 Months)</option>
+                                            <option value="180">Next 180 Days (6 Months)</option>
+                                            <option value="365">Next 365 Days (1 Year)</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div class="flex items-center gap-2 text-xs font-semibold text-blue-900 bg-white/90 border border-blue-200/80 rounded-xl px-3.5 py-2.5">
+                                    <span>ℹ️</span>
+                                    <span id="everydaySummary">Slots will be generated daily for the next 30 days starting from today.</span>
+                                </div>
+                            </div>
+
+                            <!-- Option 2: Apply for Custom Date Range -->
+                            <div id="sectionDateCustom" class="space-y-3 hidden">
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    <div>
+                                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                                            From Date <span class="text-red-500">*</span>
+                                        </label>
+                                        <input type="date" id="customStartDate" value="<?php echo date('Y-m-d'); ?>" min="<?php echo date('Y-m-d'); ?>" onchange="onCustomStartDateChange()" class="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-800 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none transition">
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                                            To Date <span class="text-red-500">*</span>
+                                        </label>
+                                        <input type="date" id="customEndDate" value="<?php echo date('Y-m-d'); ?>" min="<?php echo date('Y-m-d'); ?>" onchange="updateDateSummary()" class="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-800 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none transition">
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <div class="flex items-center justify-between mb-1.5">
+                                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+                                            Days of Week
+                                        </label>
+                                        <div class="flex items-center gap-2 text-[11px] font-bold">
+                                            <button type="button" onclick="setAllCustomDays(true)" class="text-blue-600 hover:underline">Select All</button>
+                                            <span class="text-slate-300">|</span>
+                                            <button type="button" onclick="setWeekdaysOnly()" class="text-blue-600 hover:underline">Weekdays Only</button>
+                                        </div>
+                                    </div>
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <label class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-700 cursor-pointer hover:bg-slate-50 transition">
+                                            <input type="checkbox" name="customDays" value="Mon" checked onchange="updateDateSummary()" class="rounded text-blue-600 focus:ring-0"> Mon
+                                        </label>
+                                        <label class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-700 cursor-pointer hover:bg-slate-50 transition">
+                                            <input type="checkbox" name="customDays" value="Tue" checked onchange="updateDateSummary()" class="rounded text-blue-600 focus:ring-0"> Tue
+                                        </label>
+                                        <label class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-700 cursor-pointer hover:bg-slate-50 transition">
+                                            <input type="checkbox" name="customDays" value="Wed" checked onchange="updateDateSummary()" class="rounded text-blue-600 focus:ring-0"> Wed
+                                        </label>
+                                        <label class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-700 cursor-pointer hover:bg-slate-50 transition">
+                                            <input type="checkbox" name="customDays" value="Thu" checked onchange="updateDateSummary()" class="rounded text-blue-600 focus:ring-0"> Thu
+                                        </label>
+                                        <label class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-700 cursor-pointer hover:bg-slate-50 transition">
+                                            <input type="checkbox" name="customDays" value="Fri" checked onchange="updateDateSummary()" class="rounded text-blue-600 focus:ring-0"> Fri
+                                        </label>
+                                        <label class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-700 cursor-pointer hover:bg-slate-50 transition">
+                                            <input type="checkbox" name="customDays" value="Sat" checked onchange="updateDateSummary()" class="rounded text-blue-600 focus:ring-0"> Sat
+                                        </label>
+                                        <label class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-700 cursor-pointer hover:bg-slate-50 transition">
+                                            <input type="checkbox" name="customDays" value="Sun" checked onchange="updateDateSummary()" class="rounded text-blue-600 focus:ring-0"> Sun
+                                        </label>
+                                    </div>
+                                </div>
+
+                                <div class="flex items-center gap-2 text-xs font-semibold text-blue-900 bg-white/90 border border-blue-200/80 rounded-xl px-3.5 py-2.5">
+                                    <span>ℹ️</span>
+                                    <span id="customSummary">Slots will be created for the selected dates.</span>
+                                </div>
                             </div>
                         </div>
 
@@ -322,12 +428,119 @@ $it_header_subtitle = 'Configure and manage available video call appointment slo
     </main>
 
     <script>
-        document.addEventListener('DOMContentLoaded', function() {
+                document.addEventListener('DOMContentLoaded', function() {
             onDeptChange();
             onFilterDeptChange();
             generateNewLink();
+            updateDateSummary();
             loadSlotsTable();
         });
+
+        function setDateMode(mode) {
+            const inputMode = document.getElementById('dateMode');
+            const btnEveryday = document.getElementById('btnDateModeEveryday');
+            const btnCustom = document.getElementById('btnDateModeCustom');
+            const secEveryday = document.getElementById('sectionDateEveryday');
+            const secCustom = document.getElementById('sectionDateCustom');
+
+            if (mode === 'custom_range') {
+                inputMode.value = 'custom_range';
+                btnCustom.className = 'px-3.5 py-1.5 rounded-lg bg-[#005af5] text-white shadow-sm transition flex items-center gap-1.5 font-bold';
+                btnEveryday.className = 'px-3.5 py-1.5 rounded-lg text-slate-600 hover:text-blue-600 transition flex items-center gap-1.5 font-bold';
+                secEveryday.classList.add('hidden');
+                secCustom.classList.remove('hidden');
+            } else {
+                inputMode.value = 'everyday';
+                btnEveryday.className = 'px-3.5 py-1.5 rounded-lg bg-[#005af5] text-white shadow-sm transition flex items-center gap-1.5 font-bold';
+                btnCustom.className = 'px-3.5 py-1.5 rounded-lg text-slate-600 hover:text-blue-600 transition flex items-center gap-1.5 font-bold';
+                secEveryday.classList.remove('hidden');
+                secCustom.classList.add('hidden');
+            }
+            updateDateSummary();
+        }
+
+        function onCustomStartDateChange() {
+            const startInput = document.getElementById('customStartDate');
+            const endInput = document.getElementById('customEndDate');
+            if (startInput.value) {
+                endInput.min = startInput.value;
+                if (!endInput.value || endInput.value < startInput.value) {
+                    endInput.value = startInput.value;
+                }
+            }
+            updateDateSummary();
+        }
+
+        function setAllCustomDays(checked) {
+            document.querySelectorAll('input[name="customDays"]').forEach(cb => { cb.checked = checked; });
+            updateDateSummary();
+        }
+
+        function setWeekdaysOnly() {
+            const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
+            document.querySelectorAll('input[name="customDays"]').forEach(cb => {
+                cb.checked = weekdays.includes(cb.value);
+            });
+            updateDateSummary();
+        }
+
+        function formatDateStr(d) {
+            const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+            return d.getDate() + ' ' + months[d.getMonth()] + ' ' + d.getFullYear();
+        }
+
+        function updateDateSummary() {
+            const mode = document.getElementById('dateMode').value;
+            if (mode === 'everyday') {
+                const startVal = document.getElementById('everydayStartDate').value;
+                const durationVal = parseInt(document.getElementById('everydayDuration').value, 10) || 30;
+                const summary = document.getElementById('everydaySummary');
+                if (!startVal) {
+                    summary.textContent = 'Please choose a start date.';
+                    return;
+                }
+                const sDate = new Date(startVal + 'T00:00:00');
+                const eDate = new Date(sDate.getTime() + (durationVal - 1) * 86400000);
+                summary.textContent = `Slots will be generated every single day from ${formatDateStr(sDate)} to ${formatDateStr(eDate)} (${durationVal} days total).`;
+            } else {
+                const startVal = document.getElementById('customStartDate').value;
+                const endVal = document.getElementById('customEndDate').value;
+                const summary = document.getElementById('customSummary');
+                if (!startVal || !endVal) {
+                    summary.textContent = 'Please choose both from and to dates.';
+                    return;
+                }
+                const sDate = new Date(startVal + 'T00:00:00');
+                const eDate = new Date(endVal + 'T00:00:00');
+                if (eDate < sDate) {
+                    summary.textContent = 'End date cannot be earlier than start date.';
+                    return;
+                }
+
+                const checkedDays = Array.from(document.querySelectorAll('input[name="customDays"]:checked')).map(cb => cb.value);
+                if (checkedDays.length === 0) {
+                    summary.textContent = '⚠️ Please select at least one day of the week.';
+                    return;
+                }
+
+                const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+                let count = 0;
+                let cur = new Date(sDate.getTime());
+                while (cur <= eDate) {
+                    const dayName = dayNames[cur.getDay()];
+                    if (checkedDays.includes(dayName)) {
+                        count++;
+                    }
+                    cur.setDate(cur.getDate() + 1);
+                }
+
+                if (startVal === endVal) {
+                    summary.textContent = `Slots will be generated for 1 day: ${formatDateStr(sDate)}.`;
+                } else {
+                    summary.textContent = `Slots will be generated for ${count} day(s) between ${formatDateStr(sDate)} and ${formatDateStr(eDate)} on selected weekdays (${checkedDays.join(', ')}).`;
+                }
+            }
+        }
 
         function showAlert(msg, type = 'success') {
             const box = document.getElementById('alertBox');
@@ -457,9 +670,24 @@ $it_header_subtitle = 'Configure and manage available video call appointment slo
             window.open(link, '_blank');
         }
 
-        function handleCreateSlots(e) {
+                function handleCreateSlots(e) {
             e.preventDefault();
             hideAlert();
+
+            const specId = document.getElementById('slotSpecialist').value;
+            if (!specId) {
+                showAlert('Please select a Specialist (Meeting Host).', 'error');
+                return;
+            }
+
+            const dateMode = document.getElementById('dateMode').value;
+            if (dateMode === 'custom_range') {
+                const checkedDays = Array.from(document.querySelectorAll('input[name="customDays"]:checked')).map(cb => cb.value);
+                if (checkedDays.length === 0) {
+                    showAlert('Please select at least one day of the week for the custom date range.', 'error');
+                    return;
+                }
+            }
 
             const btn = document.getElementById('btnSubmitSlots');
             btn.disabled = true;
@@ -467,13 +695,29 @@ $it_header_subtitle = 'Configure and manage available video call appointment slo
 
             const fd = new FormData();
             fd.append('action', 'create_slots');
-            fd.append('staff_id', document.getElementById('slotSpecialist').value);
+            fd.append('staff_id', specId);
             fd.append('department_id', document.getElementById('slotDept').value);
-            fd.append('slot_date', document.getElementById('slotDate').value);
+            fd.append('date_mode', dateMode);
+
+            if (dateMode === 'everyday') {
+                const sDate = document.getElementById('everydayStartDate').value;
+                fd.append('start_date', sDate);
+                fd.append('slot_date', sDate);
+                fd.append('repeat_days', document.getElementById('everydayDuration').value);
+            } else {
+                const sDate = document.getElementById('customStartDate').value;
+                const eDate = document.getElementById('customEndDate').value;
+                const checkedDays = Array.from(document.querySelectorAll('input[name="customDays"]:checked')).map(cb => cb.value);
+                fd.append('start_date', sDate);
+                fd.append('slot_date', sDate);
+                fd.append('end_date', eDate);
+                fd.append('days_of_week', checkedDays.join(','));
+            }
+
             fd.append('start_time', document.getElementById('slotStartTime').value);
             fd.append('end_time', document.getElementById('slotEndTime').value);
             fd.append('platform', document.getElementById('slotPlatform').value);
-            fd.append('meeting_link', document.getElementById('slotMeetingLink').value);
+            fd.append('meeting_link', document.getElementById('slotMeetingLink').value.trim());
             
             const isBulk = document.getElementById('formMode').value === 'bulk';
             fd.append('is_bulk', isBulk ? '1' : '0');
@@ -491,7 +735,6 @@ $it_header_subtitle = 'Configure and manage available video call appointment slo
                 btn.innerHTML = '<span>➕</span> Save Video Call Slot(s)';
                 if (data.ok) {
                     showAlert(data.message || 'Slots created successfully!', 'success');
-                    generateNewLink();
                     loadSlotsTable();
                     refreshKpis();
                 } else {
