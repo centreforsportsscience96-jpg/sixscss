@@ -168,7 +168,7 @@ $it_header_subtitle = 'Configure and manage available video call appointment slo
 
                             <!-- Specialist -->
                             <div>
-                                <label class="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1.5">Specialist <span class="text-red-500">*</span></label>
+                                <label class="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1.5">Specialist (Meeting Host) <span class="text-red-500">*</span></label>
                                 <select id="slotSpecialist" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-800 focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none transition">
                                     <option value="">— Select Specialist —</option>
                                     <?php foreach ($specialists as $s): ?>
@@ -570,7 +570,7 @@ $it_header_subtitle = 'Configure and manage available video call appointment slo
                         html += `
                             <tr class="hover:bg-slate-50/50 transition">
                                 <td class="p-4">
-                                    <div class="font-bold text-slate-900">${escapeHtml(s.specialist_name)}</div>
+                                    <div class="font-bold text-slate-900">${escapeHtml(s.specialist_name)} <span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-black bg-indigo-50 text-indigo-700 border border-indigo-200">👑 Host</span></div>
                                     <div class="text-xs text-slate-500 font-medium">${escapeHtml(s.department_name || 'General')}</div>
                                 </td>
                                 <td class="p-4">

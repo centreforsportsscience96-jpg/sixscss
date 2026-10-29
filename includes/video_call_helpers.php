@@ -116,6 +116,26 @@ function generate_meeting_link(string $platform): string
 }
 
 /**
+ * Resolve the meeting host launch URL for the specialist.
+ * For Zoom, converts /j/ (join) to /s/ (start as host).
+ * For Google Meet, provides direct room URL for host sign-in.
+ */
+function video_call_get_host_link(string $meeting_link, string $platform = ''): string
+{
+    $link = trim($meeting_link);
+    if ($link === '') {
+        return '';
+    }
+    $platform = strtolower(trim($platform));
+    if (strpos($platform, 'zoom') !== false || strpos($link, 'zoom.us') !== false) {
+        if (strpos($link, 'zoom.us/j/') !== false) {
+            return str_replace('zoom.us/j/', 'zoom.us/s/', $link);
+        }
+    }
+    return $link;
+}
+
+/**
  * Retrieve available (unbooked and active) video call slots for a specialist on a date.
  */
 function video_call_get_available_slots(mysqli $conn, int $staff_id, string $slot_date, int $dept_id = 0): array
@@ -268,8 +288,8 @@ function send_video_call_appointment_booked_mail(
             <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 18px 20px; margin: 20px 0;">
                 <table style="width: 100%; border-collapse: collapse; font-size: 14px; color: #1e293b;">
                     <tr>
-                        <td style="padding: 6px 0; color: #64748b; width: 35%;">Specialist:</td>
-                        <td style="padding: 6px 0; font-weight: 700;">' . htmlspecialchars($specialist_name, ENT_QUOTES, 'UTF-8') . ($specialist_dept ? ' (' . htmlspecialchars($specialist_dept, ENT_QUOTES, 'UTF-8') . ')' : '') . '</td>
+                        <td style="padding: 6px 0; color: #64748b; width: 35%;">Host & Specialist:</td>
+                        <td style="padding: 6px 0; font-weight: 700;">' . htmlspecialchars($specialist_name, ENT_QUOTES, 'UTF-8') . ($specialist_dept ? ' (' . htmlspecialchars($specialist_dept, ENT_QUOTES, 'UTF-8') . ')' : '') . ' <span style="display:inline-block; margin-left:6px; font-size:11px; color:#1e40af; background:#dbeafe; padding:2px 8px; border-radius:9999px; font-weight:bold;">👑 Meeting Host</span></td>
                     </tr>
                     <tr>
                         <td style="padding: 6px 0; color: #64748b;">Date:</td>
@@ -297,11 +317,11 @@ function send_video_call_appointment_booked_mail(
             </div>
 
             <div style="background: #fffbeb; border-left: 4px solid #f59e0b; padding: 12px 16px; border-radius: 4px; margin-top: 24px;">
-                <p style="margin: 0; font-size: 12px; color: #92400e; line-height: 1.5;">
+                <p style="margin: 0; font-size: 12px; color: #92400e; line-height: 1.6;">
                     💡 <strong>Tips for your consultation:</strong><br>
-                    • Please join the meeting 2-3 minutes before the scheduled time.<br>
-                    • Ensure your camera, microphone, and internet connection are working properly.<br>
-                    • Be in a quiet, well-lit environment for optimal communication.
+                    • Your specialist, <strong>' . htmlspecialchars($specialist_name, ENT_QUOTES, 'UTF-8') . '</strong>, is the <strong>Host</strong> of this meeting and will start the session and admit you from the waiting room.<br>
+                    • Please click the button above 2-3 minutes before the scheduled time.<br>
+                    • Ensure your camera, microphone, and internet connection are working properly.
                 </p>
             </div>
 
@@ -316,3 +336,130 @@ function send_video_call_appointment_booked_mail(
     return send_ilitmysport_mail($athlete_email, $subject, $body, 'info', []);
 }
 
+/**
+ * Send specialist confirmation email stating they are the Host of the video appointment.
+ */
+function send_video_call_specialist_host_mail(mysqli $conn, int $registration_id, int $staff_id, string $appointment_date, string $appointment_time, string $platform, string $meeting_link): bool
+{
+    if ($registration_id <= 0 || $staff_id <= 0) {
+        return false;
+    }
+
+    $specialist_name = 'Specialist';
+    $specialist_email = '';
+    $st = $conn->prepare('SELECT COALESCE(NULLIF(TRIM(s.full_name), \'\'), \'Specialist\'), 
+                                 COALESCE(NULLIF(TRIM(u.username), \'\'), \'\'),
+                                 COALESCE(d.name, \'\') 
+                          FROM staff s 
+                          INNER JOIN users u ON u.id = s.user_id 
+                          LEFT JOIN departments d ON d.id = u.department_id 
+                          WHERE s.staff_id = ? LIMIT 1');
+    if ($st) {
+        $st->bind_param('i', $staff_id);
+        if ($st->execute()) {
+            $st->bind_result($sn, $se, $sd);
+            if ($st->fetch()) {
+                $specialist_name = trim((string)$sn);
+                $specialist_email = trim((string)$se);
+            }
+        }
+        $st->close();
+    }
+
+    if ($specialist_email === '' || !filter_var($specialist_email, FILTER_VALIDATE_EMAIL)) {
+        return false;
+    }
+
+    $athlete_name = 'Athlete';
+    $athlete_phone = '';
+    $reg = $conn->prepare('SELECT full_name, phone FROM registrations WHERE id = ? LIMIT 1');
+    if ($reg) {
+        $reg->bind_param('i', $registration_id);
+        if ($reg->execute()) {
+            $reg->bind_result($n, $p);
+            if ($reg->fetch()) {
+                $athlete_name = trim((string)($n ?? 'Athlete'));
+                $athlete_phone = trim((string)($p ?? ''));
+            }
+        }
+        $reg->close();
+    }
+
+    $date_fmt = $appointment_date;
+    $tsd = strtotime($appointment_date);
+    if ($tsd) $date_fmt = date('l, d M Y', $tsd);
+    $time_fmt = $appointment_time;
+    $tst = strtotime('2000-01-01 ' . $appointment_time);
+    if ($tst) $time_fmt = date('g:i A', $tst);
+
+    $host_link = video_call_get_host_link($meeting_link, $platform);
+    $platform_label = $platform !== '' ? $platform : 'Google Meet';
+    $subject = '👑 You are the Host: Video Call Appointment with ' . $athlete_name . ' on ' . $date_fmt;
+    $button_color = (strpos(strtolower($platform_label), 'zoom') !== false) ? '#2D8CFF' : '#005af5';
+
+    $body = '
+    <div style="font-family: \'Segoe UI\', Roboto, Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);">
+        <div style="background: linear-gradient(135deg, #1e3a8a 0%, #312e81 100%); padding: 24px 28px; color: #ffffff;">
+            <p style="margin: 0; font-size: 11px; text-transform: uppercase; letter-spacing: 2px; color: #93c5fd; font-weight: 700;">Sports Science Engine — Specialist Portal</p>
+            <h1 style="margin: 6px 0 0 0; font-size: 22px; font-weight: 800; color: #ffffff;">👑 You are Meeting Host</h1>
+        </div>
+        <div style="padding: 28px;">
+            <p style="font-size: 15px; color: #334155; margin-top: 0;">Dear <strong>' . htmlspecialchars($specialist_name, ENT_QUOTES, 'UTF-8') . '</strong>,</p>
+            <p style="font-size: 14px; color: #475569; line-height: 1.6;">
+                A <strong>Video Call Appointment</strong> has been confirmed with you as the designated <strong>Meeting Host</strong>. Below are your session details and host link.
+            </p>
+            
+            <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 18px 20px; margin: 20px 0;">
+                <table style="width: 100%; border-collapse: collapse; font-size: 14px; color: #1e293b;">
+                    <tr>
+                        <td style="padding: 6px 0; color: #64748b; width: 35%;">Athlete / Patient:</td>
+                        <td style="padding: 6px 0; font-weight: 700;">' . htmlspecialchars($athlete_name, ENT_QUOTES, 'UTF-8') . ($athlete_phone ? ' (' . htmlspecialchars($athlete_phone, ENT_QUOTES, 'UTF-8') . ')' : '') . '</td>
+                    </tr>
+                    <tr>
+                        <td style="padding: 6px 0; color: #64748b;">Your Role:</td>
+                        <td style="padding: 6px 0; font-weight: 700; color: #1e40af;">👑 Meeting Host (Admit Athlete)</td>
+                    </tr>
+                    <tr>
+                        <td style="padding: 6px 0; color: #64748b;">Date:</td>
+                        <td style="padding: 6px 0; font-weight: 700;">' . htmlspecialchars($date_fmt, ENT_QUOTES, 'UTF-8') . '</td>
+                    </tr>
+                    <tr>
+                        <td style="padding: 6px 0; color: #64748b;">Time:</td>
+                        <td style="padding: 6px 0; font-weight: 700;">' . htmlspecialchars($time_fmt, ENT_QUOTES, 'UTF-8') . ' (IST)</td>
+                    </tr>
+                    <tr>
+                        <td style="padding: 6px 0; color: #64748b;">Platform:</td>
+                        <td style="padding: 6px 0; font-weight: 700;">' . htmlspecialchars($platform_label, ENT_QUOTES, 'UTF-8') . '</td>
+                    </tr>
+                </table>
+            </div>
+
+            <div style="text-align: center; margin: 30px 0;">
+                <a href="' . htmlspecialchars($host_link, ENT_QUOTES, 'UTF-8') . '" target="_blank" style="display: inline-block; background-color: ' . $button_color . '; color: #ffffff; text-decoration: none; padding: 14px 32px; font-size: 15px; font-weight: 700; border-radius: 8px; box-shadow: 0 4px 10px rgba(0, 90, 245, 0.3);">
+                    👑 Start Meeting as Host
+                </a>
+                <p style="font-size: 12px; color: #64748b; margin-top: 10px; word-break: break-all;">
+                    Host Link: <br>
+                    <a href="' . htmlspecialchars($host_link, ENT_QUOTES, 'UTF-8') . '" style="color: #005af5;">' . htmlspecialchars($host_link, ENT_QUOTES, 'UTF-8') . '</a>
+                </p>
+            </div>
+
+            <div style="background: #eff6ff; border-left: 4px solid #3b82f6; padding: 12px 16px; border-radius: 4px; margin-top: 24px;">
+                <p style="margin: 0; font-size: 12px; color: #1e40af; line-height: 1.5;">
+                    💡 <strong>Host Instructions:</strong><br>
+                    • As the Host, please start the session 2-3 minutes early.<br>
+                    • Admit the athlete when they enter the waiting room.<br>
+                    • You can also start the meeting directly from your Specialist Dashboard.
+                </p>
+            </div>
+
+            <p style="font-size: 13px; color: #64748b; margin-top: 28px; border-top: 1px solid #f1f5f9; padding-top: 16px;">
+                Regards,<br>
+                <strong>Sports Science Team</strong><br>
+                ILitMySport
+            </p>
+        </div>
+    </div>';
+
+    return send_ilitmysport_mail($specialist_email, $subject, $body, 'info', []);
+}

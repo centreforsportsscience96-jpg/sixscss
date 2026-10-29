@@ -1050,6 +1050,7 @@ function render_specialist_patient_row(array $item, mysqli $conn, $staff_id, str
         $p_icon = (stripos($row_platform, 'zoom') !== false) ? '🟦' : '📹';
         $p_label = !empty($row_platform) ? $row_platform : 'Google Meet';
         $badge_html .= "<span class='inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-blue-100 text-blue-700 border border-blue-200 shadow-xs mr-1.5 mb-1'>{$p_icon} Video Call ({$p_label})</span> ";
+        $badge_html .= "<span class='inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-indigo-100 text-indigo-700 border border-indigo-200 shadow-xs mr-1.5 mb-1' title='You are the Meeting Host'>👑 Meeting Host</span> ";
     }
     $is_today = (date('Y-m-d', $start_ts) === date('Y-m-d'));
 
@@ -1131,7 +1132,8 @@ function render_specialist_patient_row(array $item, mysqli $conn, $staff_id, str
     echo "<td class='p-4 text-right'>";
     echo "<div class='flex flex-col sm:flex-row items-end sm:items-center justify-end gap-2.5'>";
     if ($row_is_video && !empty($row_meeting_link)) {
-        echo "<a href='" . htmlspecialchars($row_meeting_link, ENT_QUOTES, 'UTF-8') . "' target='_blank' rel='noopener noreferrer' class='inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold transition shadow-sm whitespace-nowrap' onclick='event.stopPropagation();'>📹 Join Call</a>";
+        $host_launch_url = video_call_get_host_link($row_meeting_link, $row_platform);
+        echo "<a href='" . htmlspecialchars($host_launch_url, ENT_QUOTES, 'UTF-8') . "' target='_blank' rel='noopener noreferrer' class='inline-flex items-center gap-1.5 px-3 py-1.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-lg text-xs font-bold transition shadow-sm whitespace-nowrap' title='You are the Meeting Host' onclick='event.stopPropagation();'>👑 Start Meeting (Host)</a>";
     }
     if (!$kpi_completed && $is_today) {
         echo "<span class='session-countdown hidden text-xs font-mono font-bold bg-slate-50 text-slate-600 px-2.5 py-1 rounded border border-slate-200'></span>";
@@ -2879,6 +2881,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                                                 <span><?php echo htmlspecialchars((string) ($row['full_name'] ?? $row['patient_name'] ?? '—')); ?></span>
                                                 <?php if ($item_is_video): ?>
                                                     <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-700 border border-blue-200">📹 Video Call</span>
+                                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-indigo-100 text-indigo-700 border border-indigo-200" title="You are the Meeting Host">👑 Host</span>
                                                 <?php endif; ?>
                                             </div>
                                         </td>
@@ -2891,9 +2894,10 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                                         <td class="p-3 text-right">
                                             <div class="flex items-center justify-end gap-2">
                                                 <?php if ($item_is_video && !empty($item_meeting_link)): ?>
-                                                    <a href="<?php echo htmlspecialchars($item_meeting_link, ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener noreferrer"
-                                                        class="inline-flex items-center gap-1 px-2.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold transition shadow-sm whitespace-nowrap">
-                                                        📹 Join
+                                                    <?php $host_item_url = video_call_get_host_link($item_meeting_link, (string)($row['meeting_platform'] ?? '')); ?>
+                                                    <a href="<?php echo htmlspecialchars($host_item_url, ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener noreferrer"
+                                                        class="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-lg text-xs font-bold transition shadow-sm whitespace-nowrap" title="You are the Meeting Host">
+                                                        👑 Start as Host
                                                     </a>
                                                 <?php endif; ?>
                                                 <?php if ($show_cancel): ?>

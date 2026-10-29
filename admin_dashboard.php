@@ -3269,6 +3269,10 @@ if ($dept_list && $dept_list->num_rows > 0) {
                                     <span id="scheduleVideoPlatformBadge" class="px-2 py-0.5 rounded text-xs font-bold bg-blue-100 text-blue-700">Google Meet</span>
                                 </div>
                                 <div class="text-sm font-bold text-slate-800" id="scheduleVideoTimeLabel">10:00 AM - 10:30 AM</div>
+                                <div class="text-xs font-semibold text-indigo-700 flex items-center gap-1.5" id="scheduleVideoHostWrap">
+                                    <span class="px-2 py-0.5 rounded text-[10px] font-black bg-indigo-100 text-indigo-800 border border-indigo-200">👑 Meeting Host:</span>
+                                    <span id="scheduleVideoHostLabel" class="font-bold">Specialist</span>
+                                </div>
 
                                 <div>
                                     <label class="block text-xs font-bold text-slate-600 mb-1">Athlete Email for Meeting Link <span class="text-red-500">*</span></label>
@@ -3847,6 +3851,10 @@ if ($dept_list && $dept_list->num_rows > 0) {
                                     <span id="bookAgainVideoPlatformBadge" class="px-2 py-0.5 rounded text-xs font-bold bg-blue-100 text-blue-700">Google Meet</span>
                                 </div>
                                 <div class="text-sm font-bold text-slate-800" id="bookAgainVideoTimeLabel">10:00 AM - 10:30 AM</div>
+                                <div class="text-xs font-semibold text-indigo-700 flex items-center gap-1.5" id="bookAgainVideoHostWrap">
+                                    <span class="px-2 py-0.5 rounded text-[10px] font-black bg-indigo-100 text-indigo-800 border border-indigo-200">👑 Meeting Host:</span>
+                                    <span id="bookAgainVideoHostLabel" class="font-bold">Specialist</span>
+                                </div>
 
                                 <div>
                                     <label class="block text-xs font-bold text-slate-600 mb-1">Athlete Email for Meeting Link <span class="text-red-500">*</span></label>
@@ -4465,7 +4473,9 @@ if ($dept_list && $dept_list->num_rows > 0) {
                                             if (preview) {
                                                 preview.classList.remove('hidden');
                                                 document.getElementById('scheduleVideoPlatformBadge').textContent = slot.platform || 'Google Meet';
-                                                document.getElementById('scheduleVideoTimeLabel').textContent = (slot.specialist_name ? slot.specialist_name + ' • ' : '') + slot.formatted_time;
+                                                document.getElementById('scheduleVideoTimeLabel').textContent = slot.formatted_time;
+                                                var hostLbl = document.getElementById('scheduleVideoHostLabel');
+                                                if (hostLbl) hostLbl.textContent = slot.specialist_name || 'Assigned Specialist';
                                             }
                                             if (bookBtn) bookBtn.disabled = false;
                                         };
@@ -4617,7 +4627,9 @@ if ($dept_list && $dept_list->num_rows > 0) {
                                             if (preview) {
                                                 preview.classList.remove('hidden');
                                                 document.getElementById('bookAgainVideoPlatformBadge').textContent = slot.platform || 'Google Meet';
-                                                document.getElementById('bookAgainVideoTimeLabel').textContent = (slot.specialist_name ? slot.specialist_name + ' • ' : '') + slot.formatted_time;
+                                                document.getElementById('bookAgainVideoTimeLabel').textContent = slot.formatted_time;
+                                                var baHostLbl = document.getElementById('bookAgainVideoHostLabel');
+                                                if (baHostLbl) baHostLbl.textContent = slot.specialist_name || 'Assigned Specialist';
                                             }
                                             if (bookBtn) bookBtn.disabled = false;
                                         };

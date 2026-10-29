@@ -888,6 +888,7 @@ workspace_clear_dept_allocation_notifications($conn, $registration_id);
 workspace_notify_allotted_to_specialist($conn, $registration_id, $staff_id, $appointment_date, $appointment_time);
 if ($appointment_type === 'video_call') {
     send_video_call_appointment_booked_mail($conn, $registration_id, $staff_id, $appointment_date, $appointment_time, $meeting_platform, $meeting_link);
+    send_video_call_specialist_host_mail($conn, $registration_id, $staff_id, $appointment_date, $appointment_time, $meeting_platform, $meeting_link);
 } else {
     send_appointment_booked_mail($conn, $registration_id, $staff_id, $appointment_date, $appointment_time);
 }
