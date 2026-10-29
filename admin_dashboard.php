@@ -1374,13 +1374,26 @@ if ($dept_list && $dept_list->num_rows > 0) {
 
                 </div>
 
-                <a href="register.html?source=frontdesk" target="_blank"
+                <div class="flex items-center gap-3 md:gap-4">
+                    <a href="register.html?source=frontdesk" target="_blank"
+                        class="bg-blue-600 hover:bg-blue-700 text-white px-4 md:px-5 py-2 rounded-xl font-bold shadow-md shadow-blue-500/20 transition flex items-center gap-2 text-xs md:text-sm">
+                        <span>+ New Registration</span>
+                    </a>
 
-                    class="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 rounded-lg font-bold shadow-lg transition flex items-center gap-2">
-
-                    <span>+ New Registration</span>
-
-                </a>
+                    <a href="my_profile.php" class="hidden sm:flex items-center gap-3 pl-3 md:pl-4 border-l border-slate-200 hover:opacity-85 transition group" title="View Profile">
+                        <div class="text-right">
+                            <p class="text-xs font-bold text-slate-800 group-hover:text-blue-600 transition leading-tight">
+                                <?php echo htmlspecialchars($admin_display_name ?? 'Admin'); ?>
+                            </p>
+                            <p class="text-[9px] uppercase font-bold text-slate-400 tracking-wider">
+                                <?php echo htmlspecialchars($display_role ?? 'Front Desk'); ?>
+                            </p>
+                        </div>
+                        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white font-black flex items-center justify-center text-xs shadow-sm group-hover:scale-105 transition flex-shrink-0">
+                            <?php echo htmlspecialchars(strtoupper(substr($admin_display_name ?? 'A', 0, 1))); ?>
+                        </div>
+                    </a>
+                </div>
 
             </div>
 

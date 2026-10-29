@@ -212,6 +212,39 @@ if ($role === 'Super Admin' || $role === 'Director') {
                     $_SESSION['is_admin'] = true;
                     $_SESSION['user_id'] = $user_sa['id'];
                     $_SESSION['login_username'] = $login_username;
+
+                    // Resolve full_name for Super Admin / Director
+                    $uid_sa = (int) $user_sa['id'];
+                    $login_full_name_sa = '';
+                    $stf_chk_sa = $conn_sa->query("SELECT full_name FROM staff WHERE user_id = {$uid_sa} LIMIT 1");
+                    if ($stf_chk_sa && ($stf_row = $stf_chk_sa->fetch_assoc())) {
+                        $fn = trim((string)($stf_row['full_name'] ?? ''));
+                        if ($fn !== '' && strpos($fn, '@') === false) {
+                            $login_full_name_sa = $fn;
+                        }
+                    }
+                    if ($login_full_name_sa === '') {
+                        $up_chk_sa = $conn_sa->query("SELECT full_name FROM user_profiles WHERE user_id = {$uid_sa} LIMIT 1");
+                        if ($up_chk_sa && ($up_row = $up_chk_sa->fetch_assoc())) {
+                            $fn = trim((string)($up_row['full_name'] ?? ''));
+                            if ($fn !== '' && strpos($fn, '@') === false) {
+                                $login_full_name_sa = $fn;
+                            }
+                        }
+                    }
+                    if ($login_full_name_sa === '') {
+                        $u_chk_sa = $conn_sa->query("SELECT full_name FROM users WHERE id = {$uid_sa} LIMIT 1");
+                        if ($u_chk_sa && ($u_row = $u_chk_sa->fetch_assoc())) {
+                            $fn = trim((string)($u_row['full_name'] ?? ''));
+                            if ($fn !== '' && strpos($fn, '@') === false) {
+                                $login_full_name_sa = $fn;
+                            }
+                        }
+                    }
+                    if ($login_full_name_sa !== '') {
+                        $_SESSION['full_name'] = $login_full_name_sa;
+                    }
+
                     $logged_in = true;
                 }
             }
