@@ -51,7 +51,7 @@ switch ($action) {
         $dept_name = trim($_GET['department_name'] ?? $_POST['department_name'] ?? '');
 
         // Role exclusion filter: never include administrative/management accounts
-        $role_filter = "AND (u.active IS NULL OR u.active = 1) AND LOWER(TRIM(u.role)) NOT IN ('athlete', 'visitor', 'intern', 'super admin', 'super user', 'director', 'admin', 'it support', 'centre head', 'accountant')";
+        $role_filter = "AND (u.active IS NULL OR u.active = 1) AND COALESCE(u.suspended, 0) = 0 AND LOWER(TRIM(u.role)) NOT IN ('athlete', 'visitor', 'intern', 'super admin', 'super user', 'director', 'admin', 'it support', 'centre head', 'accountant')";
 
         $specialists = [];
         if ($dept_id > 0) {

@@ -31,6 +31,7 @@ $s_res = $conn->query("
     LEFT JOIN user_department_mapping udm ON udm.user_id = u.id
     LEFT JOIN departments d ON (d.id = udm.department_id OR d.id = u.department_id)
     WHERE (u.active IS NULL OR u.active = 1)
+      AND COALESCE(u.suspended, 0) = 0
       AND LOWER(TRIM(u.role)) NOT IN ('athlete', 'visitor', 'intern', 'super admin', 'super user', 'director', 'admin', 'it support', 'centre head', 'accountant')
     GROUP BY s.staff_id
     ORDER BY s.full_name ASC
