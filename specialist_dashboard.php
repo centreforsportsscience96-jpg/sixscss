@@ -5,6 +5,7 @@ error_reporting(E_ALL);
 date_default_timezone_set('Asia/Kolkata');
 require_once __DIR__ . '/includes/session_init.php';
 require_once __DIR__ . '/includes/department_session_helpers.php';
+require_once __DIR__ . '/includes/video_call_helpers.php';
 
 // Handle active HOD department switching
 if (isset($_GET['active_hod_dept_id'])) {
@@ -37,6 +38,7 @@ if ($conn->connect_error) {
     die("Database Connection Failed.");
 }
 dept_session_backfill_existing_departments($conn);
+ensure_video_call_schema($conn);
 
 // Resolve staff_id and HOD status for this Specialist
 $staff_id = null;
@@ -869,7 +871,10 @@ if ($kpi_staff_id > 0) {
     if ($check_ap && $check_ap->num_rows > 0) {
         $st_ap_direct = $conn->prepare("
             SELECT a.id, a.registration_id, a.department_id, a.start_time, a.status, r.full_name, r.id AS reg_id, r.category, r.sport_type, r.visit_purpose,
-                   d_app.name AS booked_department_name
+                   d_app.name AS booked_department_name,
+                   COALESCE(a.appointment_type, r.appointment_type, 'regular') AS appointment_type,
+                   COALESCE(a.meeting_platform, r.meeting_platform, 'Google Meet') AS meeting_platform,
+                   COALESCE(a.meeting_link, r.meeting_link, '') AS meeting_link
             FROM appointments a
             INNER JOIN registrations r ON r.id = a.registration_id
             LEFT JOIN departments d_app ON d_app.id = a.department_id
@@ -938,7 +943,10 @@ if ($kpi_staff_id > 0) {
                         'category' => $row_apd['category'],
                         'sport_type' => $row_apd['sport_type'],
                         'visit_purpose' => $row_apd['visit_purpose'],
-                        'booked_department_name' => $row_apd['booked_department_name']
+                        'booked_department_name' => $row_apd['booked_department_name'],
+                        'appointment_type' => $row_apd['appointment_type'],
+                        'meeting_platform' => $row_apd['meeting_platform'],
+                        'meeting_link' => $row_apd['meeting_link']
                     ],
                     'start_ts' => $ts_apd,
                     'effective_end_ts' => $end_ts_apd,
@@ -1028,8 +1036,21 @@ function render_specialist_patient_row(array $item, mysqli $conn, $staff_id, str
     $now = time();
 
 
+    // Video Call check
+    $row_is_video = (
+        strtolower(trim((string)($row['appointment_type'] ?? ''))) === 'video_call'
+        || !empty($row['meeting_link'])
+    );
+    $row_platform = trim((string)($row['meeting_platform'] ?? 'Google Meet'));
+    $row_meeting_link = trim((string)($row['meeting_link'] ?? ''));
+
     // Badges logic
     $badge_html = '';
+    if ($row_is_video) {
+        $p_icon = (stripos($row_platform, 'zoom') !== false) ? '🟦' : '📹';
+        $p_label = !empty($row_platform) ? $row_platform : 'Google Meet';
+        $badge_html .= "<span class='inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-blue-100 text-blue-700 border border-blue-200 shadow-xs mr-1.5 mb-1'>{$p_icon} Video Call ({$p_label})</span> ";
+    }
     $is_today = (date('Y-m-d', $start_ts) === date('Y-m-d'));
 
     if ($is_today && !$kpi_completed) {
@@ -1108,7 +1129,10 @@ function render_specialist_patient_row(array $item, mysqli $conn, $staff_id, str
     echo "<td class='p-4 text-blue-400 font-medium' data-label='Assigned To'>" . htmlspecialchars($row['specialist_name'] ?? '—') . "</td>";
     echo "<td class='p-4 text-slate-600' data-label='Session time'><span class='bg-slate-50 px-2 py-1 rounded text-xs font-medium'>" . specialist_dashboard_session_time_label($row) . "</span></td>";
     echo "<td class='p-4 text-right'>";
-    echo "<div class='flex flex-col sm:flex-row items-end sm:items-center justify-end gap-3'>";
+    echo "<div class='flex flex-col sm:flex-row items-end sm:items-center justify-end gap-2.5'>";
+    if ($row_is_video && !empty($row_meeting_link)) {
+        echo "<a href='" . htmlspecialchars($row_meeting_link, ENT_QUOTES, 'UTF-8') . "' target='_blank' rel='noopener noreferrer' class='inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold transition shadow-sm whitespace-nowrap' onclick='event.stopPropagation();'>📹 Join Call</a>";
+    }
     if (!$kpi_completed && $is_today) {
         echo "<span class='session-countdown hidden text-xs font-mono font-bold bg-slate-50 text-slate-600 px-2.5 py-1 rounded border border-slate-200'></span>";
         echo "<button type='button' class='btn-stop-session hidden px-3 py-1.5 bg-red-50 text-red-600 rounded border border-red-200 text-xs font-bold hover:bg-red-100 transition shadow-sm' onclick='event.stopPropagation(); stopSession($reg_id, this)'>Stop</button>";
@@ -2842,9 +2866,21 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                                     $status_label = $kpi_completed ? 'Appointment Completed' : 'Appointment Booked';
                                     $status_class = $kpi_completed ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' : 'bg-slate-100 text-slate-700 border border-slate-200';
                                     ?>
+                                    <?php
+                                    $item_is_video = (
+                                        strtolower(trim((string)($row['appointment_type'] ?? ''))) === 'video_call'
+                                        || !empty($row['meeting_link'])
+                                    );
+                                    $item_meeting_link = trim((string)($row['meeting_link'] ?? ''));
+                                    ?>
                                     <tr>
                                         <td class="p-3 font-medium text-slate-800">
-                                            <?php echo htmlspecialchars((string) ($row['full_name'] ?? $row['patient_name'] ?? '—')); ?>
+                                            <div class="flex items-center gap-2 flex-wrap">
+                                                <span><?php echo htmlspecialchars((string) ($row['full_name'] ?? $row['patient_name'] ?? '—')); ?></span>
+                                                <?php if ($item_is_video): ?>
+                                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-700 border border-blue-200">📹 Video Call</span>
+                                                <?php endif; ?>
+                                            </div>
                                         </td>
                                         <td class="p-3 text-slate-600">
                                             <?php echo specialist_dashboard_session_time_label($row); ?>
@@ -2853,15 +2889,23 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                                                 class="inline-flex px-2 py-0.5 rounded-md text-xs font-medium <?php echo $status_class; ?>"><?php echo htmlspecialchars($status_label); ?></span>
                                         </td>
                                         <td class="p-3 text-right">
-                                            <?php if ($show_cancel): ?>
-                                                <button type="button"
-                                                    class="appointments-kpi-cancel-btn inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-semibold disabled:opacity-50"
-                                                    data-registration-id="<?php echo $rid; ?>">
-                                                    Cancel
-                                                </button>
-                                            <?php else: ?>
-                                                <span class="text-slate-400 text-xs">—</span>
-                                            <?php endif; ?>
+                                            <div class="flex items-center justify-end gap-2">
+                                                <?php if ($item_is_video && !empty($item_meeting_link)): ?>
+                                                    <a href="<?php echo htmlspecialchars($item_meeting_link, ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener noreferrer"
+                                                        class="inline-flex items-center gap-1 px-2.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold transition shadow-sm whitespace-nowrap">
+                                                        📹 Join
+                                                    </a>
+                                                <?php endif; ?>
+                                                <?php if ($show_cancel): ?>
+                                                    <button type="button"
+                                                        class="appointments-kpi-cancel-btn inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-semibold disabled:opacity-50"
+                                                        data-registration-id="<?php echo $rid; ?>">
+                                                        Cancel
+                                                    </button>
+                                                <?php else: ?>
+                                                    <span class="text-slate-400 text-xs">—</span>
+                                                <?php endif; ?>
+                                            </div>
                                         </td>
                                     </tr>
                                 <?php endforeach; ?>

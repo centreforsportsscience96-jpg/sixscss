@@ -3092,7 +3092,23 @@ if ($dept_list && $dept_list->num_rows > 0) {
 
                     </div>
 
+                    <!-- Appointment Type Tabs -->
+                    <div class="px-6 pt-3 pb-0 border-b border-slate-200 bg-slate-50/50">
+                        <div class="flex gap-2">
+                            <button type="button" id="tabScheduleRegular" onclick="switchScheduleTab('regular')"
+                                class="pb-2.5 px-3.5 text-xs uppercase tracking-wider font-extrabold border-b-2 border-blue-600 text-blue-600 transition flex items-center gap-1.5">
+                                <span>🏢</span> Regular Appointments
+                            </button>
+                            <button type="button" id="tabScheduleVideoCall" onclick="switchScheduleTab('video_call')"
+                                class="pb-2.5 px-3.5 text-xs uppercase tracking-wider font-extrabold border-b-2 border-transparent text-slate-500 hover:text-blue-600 transition flex items-center gap-1.5">
+                                <span>📹</span> Video Call Appointments
+                            </button>
+                        </div>
+                    </div>
+
                     <div class="p-6 space-y-4">
+                        <!-- Regular Appointments Tab Content -->
+                        <div id="scheduleRegularSection" class="space-y-4">
 
                         <div>
 
@@ -3206,6 +3222,62 @@ if ($dept_list && $dept_list->num_rows > 0) {
 
                         </div>
 
+                    </div>
+                        <!-- Video Call Appointments Tab Content -->
+                        <div id="scheduleVideoSection" class="space-y-4 hidden">
+                            <div>
+                                <label class="block text-sm font-medium text-slate-500 mb-2">Select Department</label>
+                                <select id="scheduleVideoDept" onchange="onScheduleVideoDeptChange()"
+                                    class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none">
+                                    <option value="">— All / Any Department —</option>
+                                    <option value="Specialists">Specialists</option>
+                                    <option value="Physiotherapy">Physiotherapy</option>
+                                    <option value="Biomechanics">Biomechanics</option>
+                                    <option value="S and C">S and C</option>
+                                    <option value="Physiology">Physiology</option>
+                                    <option value="Psychology">Psychology</option>
+                                    <option value="Nutrition">Nutrition</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label class="block text-sm font-medium text-slate-500 mb-2">Select Specialist <span class="text-red-500">*</span></label>
+                                <select id="scheduleVideoStaff" onchange="loadScheduleVideoSlots()"
+                                    class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none">
+                                    <option value="">— Choose Specialist —</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label class="block text-sm font-medium text-slate-500 mb-2">Appointment Date <span class="text-red-500">*</span></label>
+                                <input type="date" id="scheduleVideoDate" value="<?php echo date('Y-m-d'); ?>" min="<?php echo date('Y-m-d'); ?>"
+                                    onchange="loadScheduleVideoSlots()"
+                                    class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none">
+                            </div>
+
+                            <div>
+                                <label class="block text-sm font-medium text-slate-500 mb-2">Available Video Call Slots</label>
+                                <div id="scheduleVideoSlots" class="flex flex-wrap gap-2 max-h-48 overflow-y-auto rounded-lg border border-slate-300 p-2.5 bg-slate-50 shadow-inner">
+                                    <p class="text-xs text-slate-400 p-2">Select a specialist and date to view available video call slots.</p>
+                                </div>
+                                <p id="scheduleVideoSlotsNone" class="text-slate-500 text-xs mt-2 hidden">No video call slots configured or available for this specialist on the selected date.</p>
+                            </div>
+
+                            <div id="scheduleVideoPreviewWrap" class="hidden p-4 rounded-xl bg-blue-50/70 border border-blue-200 space-y-3">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-xs font-bold text-slate-600 uppercase tracking-wider">Selected Video Slot</span>
+                                    <span id="scheduleVideoPlatformBadge" class="px-2 py-0.5 rounded text-xs font-bold bg-blue-100 text-blue-700">Google Meet</span>
+                                </div>
+                                <div class="text-sm font-bold text-slate-800" id="scheduleVideoTimeLabel">10:00 AM - 10:30 AM</div>
+
+                                <div>
+                                    <label class="block text-xs font-bold text-slate-600 mb-1">Athlete Email for Meeting Link <span class="text-red-500">*</span></label>
+                                    <input type="email" id="scheduleVideoEmail" placeholder="athlete@example.com"
+                                        class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm text-[#0a192f] shadow-sm focus:border-blue-500 outline-none">
+                                    <p class="text-[11px] text-slate-500 mt-1">The Google Meet / Zoom meeting link will be automatically sent to this address.</p>
+                                </div>
+                            </div>
+                        </div>
                     </div>
 
                     <div class="p-6 border-t border-white/50 flex justify-end gap-2">
@@ -3582,7 +3654,23 @@ if ($dept_list && $dept_list->num_rows > 0) {
 
                     </div>
 
+                    <!-- Appointment Type Tabs -->
+                    <div class="px-6 pt-3 pb-0 border-b border-slate-200 bg-slate-50/50">
+                        <div class="flex gap-2">
+                            <button type="button" id="tabBookAgainRegular" onclick="switchBookAgainTab('regular')"
+                                class="pb-2.5 px-3.5 text-xs uppercase tracking-wider font-extrabold border-b-2 border-blue-600 text-blue-600 transition flex items-center gap-1.5">
+                                <span>🏢</span> Regular Appointments
+                            </button>
+                            <button type="button" id="tabBookAgainVideoCall" onclick="switchBookAgainTab('video_call')"
+                                class="pb-2.5 px-3.5 text-xs uppercase tracking-wider font-extrabold border-b-2 border-transparent text-slate-500 hover:text-blue-600 transition flex items-center gap-1.5">
+                                <span>📹</span> Video Call Appointments
+                            </button>
+                        </div>
+                    </div>
+
                     <div class="p-6 space-y-4">
+                        <!-- Regular Book Again Section -->
+                        <div id="bookAgainRegularSection" class="space-y-4">
 
                         <div>
 
@@ -3714,6 +3802,60 @@ if ($dept_list && $dept_list->num_rows > 0) {
 
                         </div>
 
+                    </div>
+                        <!-- Video Call Book Again Section -->
+                        <div id="bookAgainVideoSection" class="space-y-4 hidden">
+                            <div>
+                                <label class="block text-sm font-medium text-slate-500 mb-2">Department</label>
+                                <select id="bookAgainVideoDept" onchange="onBookAgainVideoDeptChange()"
+                                    class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none">
+                                    <option value="">— All / Any Department —</option>
+                                    <?php foreach ($dept_options as $d): ?>
+                                        <option value="<?php echo htmlspecialchars($d['name'], ENT_QUOTES); ?>" data-department-id="<?php echo (int) ($d['id'] ?? 0); ?>">
+                                            <?php echo htmlspecialchars($d['name']); ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label class="block text-sm font-medium text-slate-500 mb-2">Specialist <span class="text-red-500">*</span></label>
+                                <select id="bookAgainVideoStaff" onchange="loadBookAgainVideoSlots()"
+                                    class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none">
+                                    <option value="">— Choose Specialist —</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label class="block text-sm font-medium text-slate-500 mb-2">Date <span class="text-red-500">*</span></label>
+                                <input type="date" id="bookAgainVideoDate" value="<?php echo date('Y-m-d'); ?>" min="<?php echo date('Y-m-d'); ?>"
+                                    onchange="loadBookAgainVideoSlots()"
+                                    class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none">
+                            </div>
+
+                            <div>
+                                <label class="block text-sm font-medium text-slate-500 mb-2">Available Video Call Slots</label>
+                                <div id="bookAgainVideoSlots" class="flex flex-wrap gap-2 max-h-48 overflow-y-auto rounded-lg border border-slate-300 p-2.5 bg-slate-50 shadow-inner">
+                                    <p class="text-xs text-slate-400 p-2">Select specialist and date to view available slots.</p>
+                                </div>
+                                <p id="bookAgainVideoSlotsNone" class="text-slate-500 text-xs mt-2 hidden">No available video call slots for the selected date.</p>
+                            </div>
+
+                            <div id="bookAgainVideoPreviewWrap" class="hidden p-4 rounded-xl bg-blue-50/70 border border-blue-200 space-y-3">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-xs font-bold text-slate-600 uppercase tracking-wider">Selected Video Slot</span>
+                                    <span id="bookAgainVideoPlatformBadge" class="px-2 py-0.5 rounded text-xs font-bold bg-blue-100 text-blue-700">Google Meet</span>
+                                </div>
+                                <div class="text-sm font-bold text-slate-800" id="bookAgainVideoTimeLabel">10:00 AM - 10:30 AM</div>
+
+                                <div>
+                                    <label class="block text-xs font-bold text-slate-600 mb-1">Athlete Email for Meeting Link <span class="text-red-500">*</span></label>
+                                    <input type="email" id="bookAgainVideoEmail" placeholder="athlete@example.com"
+                                        class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm text-[#0a192f] shadow-sm focus:border-blue-500 outline-none">
+                                    <p class="text-[11px] text-slate-500 mt-1">The meeting link will be emailed to this address.</p>
+                                </div>
+                            </div>
+                        </div>
                     </div>
 
                     <div class="p-6 border-t border-white/50 flex justify-end gap-2">
@@ -4171,7 +4313,330 @@ if ($dept_list && $dept_list->num_rows > 0) {
 
                     // Schedule Appointment Functions
 
+                    
+                    // --- VIDEO CALL APPOINTMENTS SUPPORT (Front Desk) ---
+                    var scheduleActiveTab = 'regular';
+                    var selectedScheduleVideoSlot = null;
+                    var bookAgainActiveTab = 'regular';
+                    var selectedBookAgainVideoSlot = null;
+
+                    function fetchAthleteEmailForModal(regId, targetInputId) {
+                        if (!regId || regId <= 0) return;
+                        var inp = document.getElementById(targetInputId);
+                        if (!inp) return;
+                        fetch('ajax_get_registration_details.php?registration_id=' + encodeURIComponent(regId))
+                            .then(function(r) { return r.json(); })
+                            .then(function(d) {
+                                if (d && d.success && d.registration && d.registration.email) {
+                                    inp.value = d.registration.email;
+                                }
+                            })
+                            .catch(function() {});
+                    }
+
+                    function switchScheduleTab(tab) {
+                        scheduleActiveTab = tab;
+                        var tabReg = document.getElementById('tabScheduleRegular');
+                        var tabVid = document.getElementById('tabScheduleVideoCall');
+                        var secReg = document.getElementById('scheduleRegularSection');
+                        var secVid = document.getElementById('scheduleVideoSection');
+                        var bookBtn = document.getElementById('bookBtn');
+
+                        if (tab === 'video_call') {
+                            if (tabVid) {
+                                tabVid.classList.add('border-blue-600', 'text-blue-600');
+                                tabVid.classList.remove('border-transparent', 'text-slate-500');
+                            }
+                            if (tabReg) {
+                                tabReg.classList.remove('border-blue-600', 'text-blue-600');
+                                tabReg.classList.add('border-transparent', 'text-slate-500');
+                            }
+                            if (secReg) secReg.classList.add('hidden');
+                            if (secVid) secVid.classList.remove('hidden');
+
+                            if (bookBtn) {
+                                bookBtn.textContent = 'Book Video Call';
+                                bookBtn.disabled = !selectedScheduleVideoSlot;
+                            }
+
+                            loadScheduleVideoSpecialists();
+                            fetchAthleteEmailForModal(scheduleRegId, 'scheduleVideoEmail');
+                        } else {
+                            if (tabReg) {
+                                tabReg.classList.add('border-blue-600', 'text-blue-600');
+                                tabReg.classList.remove('border-transparent', 'text-slate-500');
+                            }
+                            if (tabVid) {
+                                tabVid.classList.remove('border-blue-600', 'text-blue-600');
+                                tabVid.classList.add('border-transparent', 'text-slate-500');
+                            }
+                            if (secReg) secReg.classList.remove('hidden');
+                            if (secVid) secVid.classList.add('hidden');
+
+                            if (bookBtn) bookBtn.textContent = 'Book';
+                            if (typeof updateScheduleBookButtonState === 'function') updateScheduleBookButtonState();
+                        }
+                    }
+
+                    function onScheduleVideoDeptChange() {
+                        loadScheduleVideoSpecialists();
+                    }
+
+                    function loadScheduleVideoSpecialists() {
+                        var dept = document.getElementById('scheduleVideoDept') ? document.getElementById('scheduleVideoDept').value : '';
+                        var select = document.getElementById('scheduleVideoStaff');
+                        if (!select) return;
+
+                        var curVal = select.value;
+                        select.innerHTML = '<option value="">Loading specialists...</option>';
+
+                        var url = 'ajax_video_call_slots.php?action=get_specialists';
+                        if (dept && dept !== 'Specialists') {
+                            url += '&department_name=' + encodeURIComponent(dept);
+                        }
+
+                        fetch(url)
+                            .then(function(r) { return r.json(); })
+                            .then(function(d) {
+                                select.innerHTML = '<option value="">— Choose Specialist —</option>';
+                                if (d.ok && d.specialists && d.specialists.length > 0) {
+                                    d.specialists.forEach(function(s) {
+                                        var opt = document.createElement('option');
+                                        opt.value = s.staff_id;
+                                        opt.textContent = s.full_name + (s.department_name ? ' (' + s.department_name + ')' : '');
+                                        select.appendChild(opt);
+                                    });
+                                    if (curVal) select.value = curVal;
+                                }
+                                loadScheduleVideoSlots();
+                            })
+                            .catch(function() {
+                                select.innerHTML = '<option value="">— Choose Specialist —</option>';
+                            });
+                    }
+
+                    function loadScheduleVideoSlots() {
+                        var staffSelect = document.getElementById('scheduleVideoStaff');
+                        var staffId = staffSelect ? parseInt(staffSelect.value, 10) : 0;
+                        var dateInput = document.getElementById('scheduleVideoDate');
+                        var date = dateInput ? dateInput.value : '';
+                        var container = document.getElementById('scheduleVideoSlots');
+                        var noneP = document.getElementById('scheduleVideoSlotsNone');
+                        var preview = document.getElementById('scheduleVideoPreviewWrap');
+                        var bookBtn = document.getElementById('bookBtn');
+
+                        selectedScheduleVideoSlot = null;
+                        if (preview) preview.classList.add('hidden');
+                        if (noneP) noneP.classList.add('hidden');
+                        if (scheduleActiveTab === 'video_call' && bookBtn) bookBtn.disabled = true;
+
+                        if (!container) return;
+
+                        if (staffId <= 0 || !date) {
+                            container.innerHTML = '<p class="text-xs text-slate-400 p-2">Select a specialist and date to view available video call slots.</p>';
+                            return;
+                        }
+
+                        container.innerHTML = '<p class="text-xs text-slate-400 p-2">Loading available slots...</p>';
+
+                        fetch('ajax_video_call_slots.php?action=get_available_slots&staff_id=' + staffId + '&date=' + encodeURIComponent(date))
+                            .then(function(r) { return r.json(); })
+                            .then(function(d) {
+                                container.innerHTML = '';
+                                if (d.ok && d.slots && d.slots.length > 0) {
+                                    d.slots.forEach(function(slot) {
+                                        var btn = document.createElement('button');
+                                        btn.type = 'button';
+                                        btn.className = 'video-slot-pill px-3 py-2 rounded-lg border border-slate-300 hover:border-blue-500 hover:bg-blue-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition';
+                                        
+                                        var icon = (slot.platform && slot.platform.toLowerCase().indexOf('zoom') !== -1) ? '🟦' : '📹';
+                                        btn.innerHTML = '<span>' + icon + '</span> <span>' + slot.formatted_time + '</span>';
+                                        
+                                        btn.onclick = function() {
+                                            container.querySelectorAll('.video-slot-pill').forEach(function(b) {
+                                                b.classList.remove('border-blue-600', 'bg-blue-100', 'text-blue-900', 'ring-2', 'ring-blue-300');
+                                                b.classList.add('border-slate-300', 'text-slate-700');
+                                            });
+                                            this.classList.remove('border-slate-300', 'text-slate-700');
+                                            this.classList.add('border-blue-600', 'bg-blue-100', 'text-blue-900', 'ring-2', 'ring-blue-300');
+                                            
+                                            selectedScheduleVideoSlot = slot;
+                                            
+                                            if (preview) {
+                                                preview.classList.remove('hidden');
+                                                document.getElementById('scheduleVideoPlatformBadge').textContent = slot.platform || 'Google Meet';
+                                                document.getElementById('scheduleVideoTimeLabel').textContent = (slot.specialist_name ? slot.specialist_name + ' • ' : '') + slot.formatted_time;
+                                            }
+                                            if (bookBtn) bookBtn.disabled = false;
+                                        };
+                                        container.appendChild(btn);
+                                    });
+                                } else {
+                                    if (noneP) noneP.classList.remove('hidden');
+                                    container.innerHTML = '<p class="text-xs text-slate-400 p-2">No available video call slots found.</p>';
+                                }
+                            })
+                            .catch(function(err) {
+                                container.innerHTML = '<p class="text-xs text-red-400 p-2">Error loading slots.</p>';
+                            });
+                    }
+
+                    // Book Again Video Call Support
+                    function switchBookAgainTab(tab) {
+                        bookAgainActiveTab = tab;
+                        var tabReg = document.getElementById('tabBookAgainRegular');
+                        var tabVid = document.getElementById('tabBookAgainVideoCall');
+                        var secReg = document.getElementById('bookAgainRegularSection');
+                        var secVid = document.getElementById('bookAgainVideoSection');
+                        var bookBtn = document.getElementById('bookAgainBtn');
+
+                        if (tab === 'video_call') {
+                            if (tabVid) {
+                                tabVid.classList.add('border-blue-600', 'text-blue-600');
+                                tabVid.classList.remove('border-transparent', 'text-slate-500');
+                            }
+                            if (tabReg) {
+                                tabReg.classList.remove('border-blue-600', 'text-blue-600');
+                                tabReg.classList.add('border-transparent', 'text-slate-500');
+                            }
+                            if (secReg) secReg.classList.add('hidden');
+                            if (secVid) secVid.classList.remove('hidden');
+
+                            if (bookBtn) {
+                                bookBtn.textContent = 'Book Video Call';
+                                bookBtn.disabled = !selectedBookAgainVideoSlot;
+                            }
+
+                            loadBookAgainVideoSpecialists();
+                            fetchAthleteEmailForModal(bookAgainRegId, 'bookAgainVideoEmail');
+                        } else {
+                            if (tabReg) {
+                                tabReg.classList.add('border-blue-600', 'text-blue-600');
+                                tabReg.classList.remove('border-transparent', 'text-slate-500');
+                            }
+                            if (tabVid) {
+                                tabVid.classList.remove('border-blue-600', 'text-blue-600');
+                                tabVid.classList.add('border-transparent', 'text-slate-500');
+                            }
+                            if (secReg) secReg.classList.remove('hidden');
+                            if (secVid) secVid.classList.add('hidden');
+
+                            if (bookBtn) {
+                                bookBtn.textContent = 'Book Appointment';
+                                var timeInput = document.getElementById('bookAgainTime');
+                                bookBtn.disabled = !(timeInput && timeInput.value && bookAgainStaffId > 0);
+                            }
+                        }
+                    }
+
+                    function onBookAgainVideoDeptChange() {
+                        loadBookAgainVideoSpecialists();
+                    }
+
+                    function loadBookAgainVideoSpecialists() {
+                        var dept = document.getElementById('bookAgainVideoDept') ? document.getElementById('bookAgainVideoDept').value : '';
+                        var select = document.getElementById('bookAgainVideoStaff');
+                        if (!select) return;
+
+                        var curVal = select.value;
+                        select.innerHTML = '<option value="">Loading specialists...</option>';
+
+                        var url = 'ajax_video_call_slots.php?action=get_specialists';
+                        if (dept) {
+                            url += '&department_name=' + encodeURIComponent(dept);
+                        }
+
+                        fetch(url)
+                            .then(function(r) { return r.json(); })
+                            .then(function(d) {
+                                select.innerHTML = '<option value="">— Choose Specialist —</option>';
+                                if (d.ok && d.specialists && d.specialists.length > 0) {
+                                    d.specialists.forEach(function(s) {
+                                        var opt = document.createElement('option');
+                                        opt.value = s.staff_id;
+                                        opt.textContent = s.full_name + (s.department_name ? ' (' + s.department_name + ')' : '');
+                                        select.appendChild(opt);
+                                    });
+                                    if (curVal) select.value = curVal;
+                                    if (!curVal && bookAgainStaffId > 0) select.value = bookAgainStaffId;
+                                }
+                                loadBookAgainVideoSlots();
+                            })
+                            .catch(function() {
+                                select.innerHTML = '<option value="">— Choose Specialist —</option>';
+                            });
+                    }
+
+                    function loadBookAgainVideoSlots() {
+                        var staffSelect = document.getElementById('bookAgainVideoStaff');
+                        var staffId = staffSelect ? parseInt(staffSelect.value, 10) : 0;
+                        var dateInput = document.getElementById('bookAgainVideoDate');
+                        var date = dateInput ? dateInput.value : '';
+                        var container = document.getElementById('bookAgainVideoSlots');
+                        var noneP = document.getElementById('bookAgainVideoSlotsNone');
+                        var preview = document.getElementById('bookAgainVideoPreviewWrap');
+                        var bookBtn = document.getElementById('bookAgainBtn');
+
+                        selectedBookAgainVideoSlot = null;
+                        if (preview) preview.classList.add('hidden');
+                        if (noneP) noneP.classList.add('hidden');
+                        if (bookAgainActiveTab === 'video_call' && bookBtn) bookBtn.disabled = true;
+
+                        if (!container) return;
+
+                        if (staffId <= 0 || !date) {
+                            container.innerHTML = '<p class="text-xs text-slate-400 p-2">Select specialist and date to view available slots.</p>';
+                            return;
+                        }
+
+                        container.innerHTML = '<p class="text-xs text-slate-400 p-2">Loading available slots...</p>';
+
+                        fetch('ajax_video_call_slots.php?action=get_available_slots&staff_id=' + staffId + '&date=' + encodeURIComponent(date))
+                            .then(function(r) { return r.json(); })
+                            .then(function(d) {
+                                container.innerHTML = '';
+                                if (d.ok && d.slots && d.slots.length > 0) {
+                                    d.slots.forEach(function(slot) {
+                                        var btn = document.createElement('button');
+                                        btn.type = 'button';
+                                        btn.className = 'ba-video-slot-pill px-3 py-2 rounded-lg border border-slate-300 hover:border-blue-500 hover:bg-blue-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition';
+                                        
+                                        var icon = (slot.platform && slot.platform.toLowerCase().indexOf('zoom') !== -1) ? '🟦' : '📹';
+                                        btn.innerHTML = '<span>' + icon + '</span> <span>' + slot.formatted_time + '</span>';
+                                        
+                                        btn.onclick = function() {
+                                            container.querySelectorAll('.ba-video-slot-pill').forEach(function(b) {
+                                                b.classList.remove('border-blue-600', 'bg-blue-100', 'text-blue-900', 'ring-2', 'ring-blue-300');
+                                                b.classList.add('border-slate-300', 'text-slate-700');
+                                            });
+                                            this.classList.remove('border-slate-300', 'text-slate-700');
+                                            this.classList.add('border-blue-600', 'bg-blue-100', 'text-blue-900', 'ring-2', 'ring-blue-300');
+                                            
+                                            selectedBookAgainVideoSlot = slot;
+                                            
+                                            if (preview) {
+                                                preview.classList.remove('hidden');
+                                                document.getElementById('bookAgainVideoPlatformBadge').textContent = slot.platform || 'Google Meet';
+                                                document.getElementById('bookAgainVideoTimeLabel').textContent = (slot.specialist_name ? slot.specialist_name + ' • ' : '') + slot.formatted_time;
+                                            }
+                                            if (bookBtn) bookBtn.disabled = false;
+                                        };
+                                        container.appendChild(btn);
+                                    });
+                                } else {
+                                    if (noneP) noneP.classList.remove('hidden');
+                                    container.innerHTML = '<p class="text-xs text-slate-400 p-2">No available video call slots found.</p>';
+                                }
+                            })
+                            .catch(function(err) {
+                                container.innerHTML = '<p class="text-xs text-red-400 p-2">Error loading slots.</p>';
+                            });
+                    }
+
                     function openScheduleModal(regId, regName) {
+                        scheduleActiveTab = 'regular';
+                        selectedScheduleVideoSlot = null;
+                        if (typeof switchScheduleTab === 'function') switchScheduleTab('regular');
 
                         scheduleRegId = regId;
 
@@ -4588,6 +5053,50 @@ if ($dept_list && $dept_list->num_rows > 0) {
 
 
                     function bookAppointment() {
+
+                        if (scheduleActiveTab === 'video_call') {
+                            if (scheduleRegId <= 0 || !selectedScheduleVideoSlot) {
+                                alert('Please select an available video call slot.');
+                                return;
+                            }
+                            var athleteEmail = document.getElementById('scheduleVideoEmail') ? document.getElementById('scheduleVideoEmail').value.trim() : '';
+
+                            var fd = new FormData();
+                            fd.append('registration_id', scheduleRegId);
+                            fd.append('appointment_type', 'video_call');
+                            fd.append('slot_id', selectedScheduleVideoSlot.id);
+                            fd.append('staff_id', selectedScheduleVideoSlot.staff_id);
+                            fd.append('department_id', selectedScheduleVideoSlot.department_id || 0);
+                            fd.append('appointment_date', selectedScheduleVideoSlot.slot_date);
+                            fd.append('appointment_time', selectedScheduleVideoSlot.start_time);
+                            fd.append('meeting_platform', selectedScheduleVideoSlot.platform || 'Google Meet');
+                            fd.append('meeting_link', selectedScheduleVideoSlot.meeting_link || '');
+                            fd.append('athlete_email', athleteEmail);
+
+                            var bBtn = document.getElementById('bookBtn');
+                            bBtn.disabled = true;
+                            bBtn.textContent = 'Booking Video Call...';
+
+                            fetch('book_appointment.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                                .then(function (r) { return r.json(); })
+                                .then(function (data) {
+                                    bBtn.disabled = false;
+                                    bBtn.textContent = 'Book Video Call';
+                                    if (data.ok) {
+                                        alert(data.message || 'Video call appointment booked successfully! Meeting link sent to athlete.');
+                                        closeScheduleModal();
+                                        window.location.reload();
+                                    } else {
+                                        alert(data.message || 'Booking failed.');
+                                    }
+                                })
+                                .catch(function () {
+                                    bBtn.disabled = false;
+                                    bBtn.textContent = 'Book Video Call';
+                                    alert('Request failed.');
+                                });
+                            return;
+                        }
 
                         if (scheduleRegId <= 0 || scheduleStaffId <= 0 || !scheduleTime) return;
 
@@ -5982,6 +6491,9 @@ if ($dept_list && $dept_list->num_rows > 0) {
 
 
                     function openBookAgainModal(regId, regName, defaultDepartment, assignedStaffId, assignedStaffName) {
+                        bookAgainActiveTab = 'regular';
+                        selectedBookAgainVideoSlot = null;
+                        if (typeof switchBookAgainTab === 'function') switchBookAgainTab('regular');
 
                         bookAgainRegId = parseInt(regId, 10) || 0;
 
@@ -6257,6 +6769,50 @@ if ($dept_list && $dept_list->num_rows > 0) {
                     }
 
                     function submitBookAgain() {
+
+                        if (bookAgainActiveTab === 'video_call') {
+                            if (bookAgainRegId <= 0 || !selectedBookAgainVideoSlot) {
+                                alert('Please select an available video call slot.');
+                                return;
+                            }
+                            var athleteEmail = document.getElementById('bookAgainVideoEmail') ? document.getElementById('bookAgainVideoEmail').value.trim() : '';
+
+                            var fd = new FormData();
+                            fd.append('registration_id', bookAgainRegId);
+                            fd.append('appointment_type', 'video_call');
+                            fd.append('slot_id', selectedBookAgainVideoSlot.id);
+                            fd.append('staff_id', selectedBookAgainVideoSlot.staff_id);
+                            fd.append('department_id', selectedBookAgainVideoSlot.department_id || 0);
+                            fd.append('appointment_date', selectedBookAgainVideoSlot.slot_date);
+                            fd.append('appointment_time', selectedBookAgainVideoSlot.start_time);
+                            fd.append('meeting_platform', selectedBookAgainVideoSlot.platform || 'Google Meet');
+                            fd.append('meeting_link', selectedBookAgainVideoSlot.meeting_link || '');
+                            fd.append('athlete_email', athleteEmail);
+
+                            var baBtn = document.getElementById('bookAgainBtn');
+                            baBtn.disabled = true;
+                            baBtn.textContent = 'Booking Video Call...';
+
+                            fetch('book_appointment.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                                .then(function (r) { return r.json(); })
+                                .then(function (data) {
+                                    baBtn.disabled = false;
+                                    baBtn.textContent = 'Book Video Call';
+                                    if (data && data.ok) {
+                                        alert(data.message || 'Video call appointment booked successfully! Meeting link sent to athlete.');
+                                        closeBookAgainModal();
+                                        window.location.reload();
+                                    } else {
+                                        alert((data && data.message) ? data.message : 'Booking failed.');
+                                    }
+                                })
+                                .catch(function () {
+                                    baBtn.disabled = false;
+                                    baBtn.textContent = 'Book Video Call';
+                                    alert('Request failed.');
+                                });
+                            return;
+                        }
 
                         var dept = document.getElementById('bookAgainDepartment').value;
 

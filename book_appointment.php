@@ -4,6 +4,7 @@ require_once __DIR__ . '/includes/scheduling_hod_override.php';
 require_once __DIR__ . '/includes/appointment_mail_helper.php';
 require_once __DIR__ . '/includes/scheduling_buffer_rules.php';
 require_once __DIR__ . '/includes/department_session_helpers.php';
+require_once __DIR__ . '/includes/video_call_helpers.php';
 header('Content-Type: application/json; charset=utf-8');
 
 if (!isset($_SESSION['is_logged_in'])) {
@@ -27,6 +28,11 @@ $allow_group_double_booking = (string)($_POST['allow_group_double_booking'] ?? '
 $group_session_id = (int)($_POST['group_session_id'] ?? 0);
 $group_name = trim((string)($_POST['group_name'] ?? ''));
 $specialist_self_book = (string)($_POST['specialist_self_book'] ?? '') === '1';
+$appointment_type = strtolower(trim((string)($_POST['appointment_type'] ?? 'regular')));
+$video_call_slot_id = (int)($_POST['slot_id'] ?? 0);
+$meeting_platform = trim((string)($_POST['meeting_platform'] ?? 'Google Meet'));
+$meeting_link = trim((string)($_POST['meeting_link'] ?? ''));
+$athlete_email_input = trim((string)($_POST['athlete_email'] ?? ''));
 $session_role = strtolower(trim((string)($_SESSION['role'] ?? '')));
 $can_express_bypass_package = $is_express_booking && in_array($session_role, ['frontdesk', 'front desk', 'admin', 'super admin', 'director', 'it support', 'centre head'], true);
 if ($registration_id <= 0 || $staff_id <= 0 || $appointment_date === '' || $appointment_time === '') {
@@ -48,6 +54,44 @@ $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) {
     echo json_encode(['ok' => false, 'message' => 'Database error']);
     exit;
+}
+$conn->set_charset('utf8mb4');
+ensure_video_call_schema($conn);
+
+if ($appointment_type === 'video_call' && $video_call_slot_id > 0) {
+    $slot_q = $conn->prepare("SELECT staff_id, department_id, slot_date, start_time, platform, meeting_link, is_booked, is_active FROM specialist_video_call_slots WHERE id = ? LIMIT 1");
+    if ($slot_q) {
+        $slot_q->bind_param('i', $video_call_slot_id);
+        $slot_q->execute();
+        $slot_row = $slot_q->get_result()->fetch_assoc();
+        $slot_q->close();
+
+        if (!$slot_row) {
+            $conn->close();
+            echo json_encode(['ok' => false, 'message' => 'Selected video call slot not found.']);
+            exit;
+        }
+        if ((int)$slot_row['is_active'] !== 1) {
+            $conn->close();
+            echo json_encode(['ok' => false, 'message' => 'Selected video call slot is no longer active.']);
+            exit;
+        }
+        if ((int)$slot_row['is_booked'] === 1) {
+            $conn->close();
+            echo json_encode(['ok' => false, 'message' => 'Selected video call slot has already been booked. Please choose another slot.']);
+            exit;
+        }
+
+        if ($staff_id <= 0) $staff_id = (int)$slot_row['staff_id'];
+        if ($requested_department_id <= 0) $requested_department_id = (int)$slot_row['department_id'];
+        if ($appointment_date === '') $appointment_date = (string)$slot_row['slot_date'];
+        if ($appointment_time === '') $appointment_time = (string)$slot_row['start_time'];
+        if ($meeting_platform === '') $meeting_platform = (string)$slot_row['platform'];
+        if ($meeting_link === '') $meeting_link = (string)$slot_row['meeting_link'];
+    }
+}
+if ($appointment_type === 'video_call' && $meeting_link === '') {
+    $meeting_link = generate_meeting_link($meeting_platform);
 }
 
 $registration_billing_category = 'Regular';
@@ -610,14 +654,39 @@ try {
         }
     }
 
-    $stmt = $conn->prepare("UPDATE registrations SET allotted_staff_id = ?, appointment_status = 'Allotted', appointment_date = ?, appointment_time = ?, allotted_department_id = ? WHERE id = ?");
+    if ($appointment_type === 'video_call' && $video_call_slot_id > 0) {
+        $book_slot_stmt = $conn->prepare("UPDATE specialist_video_call_slots SET is_booked = 1, booked_registration_id = ? WHERE id = ? AND is_booked = 0 AND is_active = 1");
+        if ($book_slot_stmt) {
+            $book_slot_stmt->bind_param('ii', $registration_id, $video_call_slot_id);
+            $book_slot_stmt->execute();
+            $slot_affected = $book_slot_stmt->affected_rows;
+            $book_slot_stmt->close();
+            if ($slot_affected <= 0) {
+                $conn->rollback();
+                $conn->close();
+                echo json_encode(['ok' => false, 'message' => 'Selected video call slot was just booked by another user. Please choose another slot.']);
+                exit;
+            }
+        }
+    }
+
+    if ($athlete_email_input !== '' && filter_var($athlete_email_input, FILTER_VALIDATE_EMAIL)) {
+        $up_e = $conn->prepare("UPDATE registrations SET email = ? WHERE id = ?");
+        if ($up_e) {
+            $up_e->bind_param('si', $athlete_email_input, $registration_id);
+            $up_e->execute();
+            $up_e->close();
+        }
+    }
+
+    $stmt = $conn->prepare("UPDATE registrations SET allotted_staff_id = ?, appointment_status = 'Allotted', appointment_date = ?, appointment_time = ?, allotted_department_id = ?, appointment_type = ?, meeting_platform = ?, meeting_link = ? WHERE id = ?");
     if (!$stmt) {
         $conn->rollback();
         $conn->close();
         echo json_encode(['ok' => false, 'message' => 'Update failed']);
         exit;
     }
-    $stmt->bind_param("issii", $staff_id, $appointment_date, $appointment_time, $dept_id, $registration_id);
+    $stmt->bind_param("issiisssi", $staff_id, $appointment_date, $appointment_time, $dept_id, $appointment_type, $meeting_platform, $meeting_link, $registration_id);
     $exec_ok = $stmt->execute();
     $affected = $stmt->affected_rows;
     $stmt->close();
@@ -710,19 +779,20 @@ try {
         $has_group_cols = in_array('group_session_id', $existingCols, true) || in_array('group_name', $existingCols, true);
     }
 
+    $alloc_session_type = ($appointment_type === 'video_call') ? 'video_call' : 'regular';
     if ($has_group_cols) {
         $gid = ($group_session_id > 0) ? $group_session_id : null;
         $gname = ($group_name !== '') ? $group_name : null;
-        $ins = $conn->prepare("INSERT INTO session_allocations (registration_id, staff_id, department_id, session_type, scheduled_date, scheduled_time, status, group_session_id, group_name) VALUES (?, ?, ?, 'regular', ?, ?, 'scheduled', ?, ?)");
+        $ins = $conn->prepare("INSERT INTO session_allocations (registration_id, staff_id, department_id, session_type, scheduled_date, scheduled_time, status, group_session_id, group_name, appointment_type, meeting_platform, meeting_link) VALUES (?, ?, ?, ?, ?, ?, 'scheduled', ?, ?, ?, ?, ?)");
         if ($ins) {
-            $ins->bind_param("iiissis", $registration_id, $staff_id, $dept_id, $appointment_date, $appointment_time, $gid, $gname);
+            $ins->bind_param("iiisssissss", $registration_id, $staff_id, $dept_id, $alloc_session_type, $appointment_date, $appointment_time, $gid, $gname, $appointment_type, $meeting_platform, $meeting_link);
             $ins->execute();
             $ins->close();
         }
     } else {
-        $ins = $conn->prepare("INSERT INTO session_allocations (registration_id, staff_id, department_id, session_type, scheduled_date, scheduled_time, status) VALUES (?, ?, ?, 'regular', ?, ?, 'scheduled')");
+        $ins = $conn->prepare("INSERT INTO session_allocations (registration_id, staff_id, department_id, session_type, scheduled_date, scheduled_time, status, appointment_type, meeting_platform, meeting_link) VALUES (?, ?, ?, ?, ?, ?, 'scheduled', ?, ?, ?)");
         if ($ins) {
-            $ins->bind_param("iiiss", $registration_id, $staff_id, $dept_id, $appointment_date, $appointment_time);
+            $ins->bind_param("iiissssss", $registration_id, $staff_id, $dept_id, $alloc_session_type, $appointment_date, $appointment_time, $appointment_type, $meeting_platform, $meeting_link);
             $ins->execute();
             $ins->close();
         }
@@ -753,7 +823,7 @@ try {
 
     // Normalize booking history: every valid booking must have an appointments row.
     if ($dept_id > 0) {
-        dept_session_ensure_appointment_record(
+        $apt_id_created = dept_session_ensure_appointment_record(
             $conn,
             $registration_id,
             $staff_id,
@@ -763,6 +833,14 @@ try {
             $appointment_end_time,
             $staff_dept
         );
+        if ($appointment_type === 'video_call') {
+            $up_apt = $conn->prepare("UPDATE appointments SET appointment_type = ?, meeting_platform = ?, meeting_link = ? WHERE registration_id = ? AND staff_id = ? AND DATE(start_time) = ?");
+            if ($up_apt) {
+                $up_apt->bind_param('sssiis', $appointment_type, $meeting_platform, $meeting_link, $registration_id, $staff_id, $appointment_date);
+                $up_apt->execute();
+                $up_apt->close();
+            }
+        }
     }
 
     if ($group_session_id > 0) {
@@ -786,7 +864,11 @@ try {
 require_once __DIR__ . '/includes/workspace_notifications.php';
 workspace_clear_dept_allocation_notifications($conn, $registration_id);
 workspace_notify_allotted_to_specialist($conn, $registration_id, $staff_id, $appointment_date, $appointment_time);
-send_appointment_booked_mail($conn, $registration_id, $staff_id, $appointment_date, $appointment_time);
+if ($appointment_type === 'video_call') {
+    send_video_call_appointment_booked_mail($conn, $registration_id, $staff_id, $appointment_date, $appointment_time, $meeting_platform, $meeting_link);
+} else {
+    send_appointment_booked_mail($conn, $registration_id, $staff_id, $appointment_date, $appointment_time);
+}
 
 // DYES Session Counter: tracks sessions actually booked for DYES clients (not bills completed —
 // one DYES package bill can cover many sessions, so the counter increments per booking here, and
@@ -798,7 +880,9 @@ if ($registration_billing_category === 'DYES') {
 }
 
 $conn->close();
-$final_message = 'Appointment booked successfully';
+$final_message = ($appointment_type === 'video_call')
+    ? 'Video call appointment booked successfully! Meeting link sent to athlete.'
+    : 'Appointment booked successfully';
 if ($package_expired_notice !== '') {
     $final_message .= '. ' . $package_expired_notice;
 }
