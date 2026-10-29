@@ -388,6 +388,54 @@ function ensure_billing_schema(mysqli $conn)
     if (!$idx || $idx->num_rows === 0) {
         $conn->query("CREATE INDEX idx_billing_queue ON appointments (status, billing_status, registration_id, department_id, start_time)");
     }
+
+    ensure_user_packages_installment_columns($conn);
+}
+
+function ensure_user_packages_installment_columns(mysqli $conn): void
+{
+    static $done = false;
+    if ($done) return;
+    $done = true;
+    try {
+        $conn->query("CREATE TABLE IF NOT EXISTS user_packages (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            registration_id INT NOT NULL,
+            package_id INT NOT NULL,
+            total_sessions INT NOT NULL DEFAULT 0,
+            completed_sessions INT NOT NULL DEFAULT 0,
+            remaining_sessions INT NOT NULL DEFAULT 0,
+            custom_package_name VARCHAR(150) NULL DEFAULT NULL,
+            custom_total_months INT NOT NULL DEFAULT 1,
+            package_start_date DATE NULL DEFAULT NULL,
+            package_end_date DATE NULL DEFAULT NULL,
+            package_amount DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+            is_installment TINYINT(1) NOT NULL DEFAULT 0,
+            total_installments INT NOT NULL DEFAULT 1,
+            completed_installments INT NOT NULL DEFAULT 0,
+            assigned_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            INDEX idx_reg_id (registration_id),
+            INDEX idx_pkg_id (package_id)
+        )");
+
+        $up_inst = $conn->query("SHOW COLUMNS FROM user_packages LIKE 'is_installment'");
+        if (!$up_inst || $up_inst->num_rows === 0) {
+            $conn->query("ALTER TABLE user_packages ADD COLUMN is_installment TINYINT(1) NOT NULL DEFAULT 0");
+            $conn->query("ALTER TABLE user_packages ADD COLUMN total_installments INT NOT NULL DEFAULT 1");
+            $conn->query("ALTER TABLE user_packages ADD COLUMN completed_installments INT NOT NULL DEFAULT 0");
+        }
+        $ph_up = $conn->query("SHOW COLUMNS FROM payment_history LIKE 'user_package_id'");
+        if (!$ph_up || $ph_up->num_rows === 0) {
+            $conn->query("ALTER TABLE payment_history ADD COLUMN user_package_id INT NULL DEFAULT NULL AFTER registration_id");
+            $conn->query("ALTER TABLE payment_history ADD COLUMN installment_number INT NULL DEFAULT NULL AFTER user_package_id");
+        }
+        $inv_up = $conn->query("SHOW COLUMNS FROM invoices LIKE 'user_package_id'");
+        if (!$inv_up || $inv_up->num_rows === 0) {
+            $conn->query("ALTER TABLE invoices ADD COLUMN user_package_id INT NULL DEFAULT NULL AFTER athlete_id");
+            $conn->query("ALTER TABLE invoices ADD COLUMN installment_number INT NULL DEFAULT NULL AFTER number_of_installments");
+        }
+    } catch (Throwable $e) {}
 }
 
 function fetch_athlete_row(mysqli $conn, int $athlete_id)
@@ -428,13 +476,15 @@ function is_vip_from_counselling(mysqli $conn, int $athlete_id)
  * Fetch latest package selection from counselling notes and resolve amount/label.
  * @return array{selected_package:string,label:string,amount:float}|null
  */
-function get_counselling_selected_package(mysqli $conn, int $athlete_id)
+function get_counselling_selected_package(mysqli $conn, int $athlete_id, int $user_package_id = 0)
 {
+    ensure_user_packages_installment_columns($conn);
+    $where_pkg = ($user_package_id > 0) ? " AND up.id = " . (int)$user_package_id : "";
     // Priority 1: Check user_packages (IT-assigned or synced packages)
-    $stPkg = $conn->prepare("SELECT up.package_id, p.name, p.display_name, p.price, up.total_sessions, up.custom_package_name, up.package_amount 
+    $stPkg = $conn->prepare("SELECT up.id AS user_package_id, up.package_id, p.name, p.display_name, p.price, up.total_sessions, up.custom_package_name, up.package_amount, up.is_installment, up.total_installments, up.completed_installments 
                              FROM user_packages up 
                              INNER JOIN packages p ON p.id = up.package_id 
-                             WHERE up.registration_id = ? 
+                             WHERE up.registration_id = ?" . $where_pkg . " 
                              ORDER BY up.id DESC LIMIT 1");
     if ($stPkg) {
         $stPkg->bind_param("i", $athlete_id);
@@ -455,9 +505,13 @@ function get_counselling_selected_package(mysqli $conn, int $athlete_id)
             
             $stPkg->close();
             return [
+                'user_package_id' => (int)($rowPkg['user_package_id'] ?? 0),
                 'selected_package' => $pkg_slug,
                 'label' => $label,
                 'amount' => max(0.0, $amount),
+                'is_installment' => (int)($rowPkg['is_installment'] ?? 0),
+                'total_installments' => max(1, (int)($rowPkg['total_installments'] ?? 1)),
+                'completed_installments' => max(0, (int)($rowPkg['completed_installments'] ?? 0)),
             ];
         }
         $stPkg->close();
@@ -474,64 +528,35 @@ function get_counselling_selected_package(mysqli $conn, int $athlete_id)
     $st->close();
     if (!$row || empty($row['form_data']))
         return null;
-    $decoded = json_decode((string) $row['form_data'], true);
-    if (!is_array($decoded))
+    $data = json_decode((string) $row['form_data'], true);
+    if (!is_array($data) || empty($data['selected_package']))
         return null;
-
-    $pkg = trim((string) ($decoded['selected_package'] ?? ''));
-    if ($pkg === '')
+    $pkg_slug = trim((string) $data['selected_package']);
+    if ($pkg_slug === '')
         return null;
-
-    if ($pkg === 'Custom_Package') {
-        $cn = trim((string) ($decoded['custom_package_name'] ?? ''));
-
-        return [
-            'selected_package' => $pkg,
-            'label' => $cn !== '' ? $cn : 'Custom package',
-            'amount' => 0.0,
-        ];
-    }
-
-    $label = str_replace('_', ' ', $pkg);
-    $amount = 0.0;
-
-    $p = $conn->prepare("SELECT display_name, price FROM packages WHERE name = ? LIMIT 1");
-    if ($p) {
-        $p->bind_param("s", $pkg);
-        $p->execute();
-        $pr = $p->get_result();
-        if ($pr && ($prow = $pr->fetch_assoc())) {
-            $label = trim((string) ($prow['display_name'] ?? '')) ?: $label;
-            $amount = (float) ($prow['price'] ?? 0);
+    $price = get_package_price_by_slug($conn, $pkg_slug);
+    $label = str_replace('_', ' ', $pkg_slug);
+    $st2 = $conn->prepare("SELECT display_name, price FROM packages WHERE name = ? LIMIT 1");
+    if ($st2) {
+        $st2->bind_param("s", $pkg_slug);
+        $st2->execute();
+        $r2 = $st2->get_result();
+        if ($r2 && ($prow = $r2->fetch_assoc())) {
+            if (!empty($prow['display_name']))
+                $label = trim((string) $prow['display_name']);
+            if (isset($prow['price']))
+                $price = (float) $prow['price'];
         }
-        $p->close();
+        $st2->close();
     }
-
-    // Fallback in case packages table does not have this slug.
-    if ($amount <= 0) {
-        $fallback = [
-            'Physio_Consultation' => 1000.0,
-            'Follow_up_Physio' => 800.0,
-            'Rehab_1Week' => 5500.0,
-            'Rehab_15Day' => 11500.0,
-            'Rehab_1Month' => 21000.0,
-            'Biomechanics_Assessment' => 5000.0,
-            'Psychology_Testing' => 2000.0,
-            'SNC_1Day' => 1000.0,
-            'SNC_1Month' => 15000.0,
-            'SNC_3Month' => 45000.0,
-            'SNC_6Month' => 90000.0,
-            'Integrated_Performance' => 20000.0,
-            'Massage_1000_Per_Session' => 1000.0,
-        ];
-        if (isset($fallback[$pkg]))
-            $amount = (float) $fallback[$pkg];
-    }
-
     return [
-        'selected_package' => $pkg,
+        'user_package_id' => 0,
+        'selected_package' => $pkg_slug,
         'label' => $label,
-        'amount' => max(0.0, $amount),
+        'amount' => max(0.0, $price),
+        'is_installment' => 0,
+        'total_installments' => 1,
+        'completed_installments' => 0,
     ];
 }
 

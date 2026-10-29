@@ -102,6 +102,7 @@ try {
     $extra_treatment_ids = parse_extra_selections($_POST['extra_treatment_ids'] ?? []);
 
     $conn = billing_db_connect();
+    ensure_user_packages_installment_columns($conn);
     $conn->begin_transaction();
     $detected_category = detect_billing_category($conn, $athlete_id);
     $posted_category_upper = strtoupper($billing_category);
@@ -115,7 +116,23 @@ try {
     } else {
         $billing_category = $detected_category;
     }
-    $package_details = get_counselling_selected_package($conn, $athlete_id);
+    $user_package_id = (int)($_POST['user_package_id'] ?? 0);
+    $package_details = get_counselling_selected_package($conn, $athlete_id, $user_package_id);
+    if ($user_package_id <= 0 && !empty($package_details['user_package_id'])) {
+        $user_package_id = (int)$package_details['user_package_id'];
+    }
+    if ($user_package_id <= 0) {
+        $stFindUp = $conn->prepare("SELECT id FROM user_packages WHERE registration_id = ? ORDER BY id DESC LIMIT 1");
+        if ($stFindUp) {
+            $stFindUp->bind_param("i", $athlete_id);
+            $stFindUp->execute();
+            $resFindUp = $stFindUp->get_result();
+            if ($resFindUp && ($rUp = $resFindUp->fetch_assoc())) {
+                $user_package_id = (int)$rUp['id'];
+            }
+            $stFindUp->close();
+        }
+    }
     $computed = billing_compute_payment($conn, [
         'athlete_id' => $athlete_id,
         'billing_category' => $billing_category,
@@ -194,10 +211,45 @@ try {
 
     $bank_name = trim((string)($_POST['bank'] ?? ''));
 
-    if ($resolved_category === 'VIP' && !$payment_applicable) {
+    $installment_num = null;
+    $target_total_inst = max(1, $number_of_installments);
+    if ($opted_for_installment) {
+        $curr_comp_inst = 0;
+        if ($user_package_id > 0) {
+            $stCur = $conn->prepare("SELECT completed_installments FROM user_packages WHERE id = ? LIMIT 1");
+            if ($stCur) {
+                $stCur->bind_param("i", $user_package_id);
+                $stCur->execute();
+                $rCur = $stCur->get_result()->fetch_assoc();
+                if ($rCur) {
+                    $curr_comp_inst = (int)($rCur['completed_installments'] ?? 0);
+                }
+                $stCur->close();
+            }
+        }
+        $installment_num = min($target_total_inst, $curr_comp_inst + 1);
+
+        if ($user_package_id > 0) {
+            $stUpPkg = $conn->prepare("UPDATE user_packages SET is_installment = 1, total_installments = ?, completed_installments = ? WHERE id = ?");
+            if ($stUpPkg) {
+                $stUpPkg->bind_param("iii", $target_total_inst, $installment_num, $user_package_id);
+                $stUpPkg->execute();
+                $stUpPkg->close();
+            }
+        }
+
+        $payment_mode_label = 'Installment (' . $installment_num . '/' . $target_total_inst . ')';
+        $mode_norm = strtolower($module_payment_mode);
+        if ($mode_norm === 'online' && preg_match('/^\d{4}$/', $utr_last4)) {
+            $payment_mode_label .= ' - Online (UTR ' . $utr_last4 . ')';
+        } elseif ($module_payment_mode !== '' && $mode_norm !== 'paid') {
+            $payment_mode_label .= ' - ' . $module_payment_mode;
+        }
+        if (strpos($selected_services_text, 'Installment') === false) {
+            $selected_services_text .= ' (Installment ' . $installment_num . '/' . $target_total_inst . ')';
+        }
+    } elseif ($resolved_category === 'VIP' && !$payment_applicable) {
         $payment_mode_label = 'VIP - Payment Not Applicable';
-    } elseif ($opted_for_installment) {
-        $payment_mode_label = 'Installment plan';
     } else {
         $mode_norm = strtolower($module_payment_mode);
         if ($mode_norm === 'online' && preg_match('/^\d{4}$/', $utr_last4)) {
@@ -206,6 +258,10 @@ try {
             $payment_mode_label = $module_payment_mode;
         } else {
             $payment_mode_label = 'Paid';
+        }
+        // If package was paid in full without installments
+        if ($user_package_id > 0 && !empty($package_details['amount'])) {
+            $conn->query("UPDATE user_packages SET completed_installments = total_installments WHERE id = " . (int)$user_package_id);
         }
     }
 
@@ -261,18 +317,21 @@ try {
         $payment_date_db = $payment_date . ' ' . date('H:i:s');
     }
 
+    $up_id_param = ($user_package_id > 0) ? $user_package_id : null;
+    $inst_num_param = $installment_num;
+
     if ($payment_date_db !== null) {
-        $stHist = $conn->prepare("INSERT INTO payment_history (registration_id, amount_paid, payment_mode, description, utr_no, payment_date) VALUES (?, ?, ?, ?, ?, ?)");
+        $stHist = $conn->prepare("INSERT INTO payment_history (registration_id, user_package_id, installment_number, amount_paid, payment_mode, description, utr_no, payment_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
         if ($stHist) {
-            $stHist->bind_param("isssss", $athlete_id, $amount_paid_str, $payment_mode_label, $selected_services_text, $utr_last4, $payment_date_db);
+            $stHist->bind_param("iiisssss", $athlete_id, $up_id_param, $inst_num_param, $amount_paid_str, $payment_mode_label, $selected_services_text, $utr_last4, $payment_date_db);
             $stHist->execute();
             $payment_id = (int)$conn->insert_id;
             $stHist->close();
         }
     } else {
-        $stHist = $conn->prepare("INSERT INTO payment_history (registration_id, amount_paid, payment_mode, description, utr_no, payment_date) VALUES (?, ?, ?, ?, ?, NOW())");
+        $stHist = $conn->prepare("INSERT INTO payment_history (registration_id, user_package_id, installment_number, amount_paid, payment_mode, description, utr_no, payment_date) VALUES (?, ?, ?, ?, ?, ?, ?, NOW())");
         if ($stHist) {
-            $stHist->bind_param("issss", $athlete_id, $amount_paid_str, $payment_mode_label, $selected_services_text, $utr_last4);
+            $stHist->bind_param("iiissss", $athlete_id, $up_id_param, $inst_num_param, $amount_paid_str, $payment_mode_label, $selected_services_text, $utr_last4);
             $stHist->execute();
             $payment_id = (int)$conn->insert_id;
             $stHist->close();

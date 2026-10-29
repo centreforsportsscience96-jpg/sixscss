@@ -62,6 +62,9 @@ $package_end_date = '';
 $package_amount = '0.00';
 
 
+require_once __DIR__ . '/billing_calculator.php';
+ensure_user_packages_installment_columns($conn);
+
 $assigned_packages = [];
 $stmt = $conn->prepare("
     SELECT 
@@ -75,6 +78,9 @@ $stmt = $conn->prepare("
         up.package_start_date, 
         up.package_end_date, 
         up.package_amount,
+        up.is_installment,
+        up.total_installments,
+        up.completed_installments,
         p.name AS package_name,
         p.display_name AS package_display_name
     FROM user_packages up
@@ -87,6 +93,21 @@ if ($stmt) {
     $stmt->execute();
     $res = $stmt->get_result();
     while ($row = $res->fetch_assoc()) {
+        $row['is_installment'] = (int)($row['is_installment'] ?? 0);
+        $row['total_installments'] = max(1, (int)($row['total_installments'] ?? 1));
+        $row['completed_installments'] = max(0, (int)($row['completed_installments'] ?? 0));
+
+        // Backwards compatibility for historic records:
+        if ($row['is_installment'] === 0) {
+            $chkInv = $conn->query("SELECT number_of_installments FROM invoices WHERE athlete_id = " . (int)$registration_id . " AND installment_plan = 1 ORDER BY id DESC LIMIT 1");
+            if ($chkInv && ($invRow = $chkInv->fetch_assoc())) {
+                $row['is_installment'] = 1;
+                $row['total_installments'] = max(1, (int)($invRow['number_of_installments'] ?? 1));
+                $cntPh = $conn->query("SELECT COUNT(*) AS cnt FROM payment_history WHERE registration_id = " . (int)$registration_id . " AND (payment_mode LIKE '%Installment%' OR description LIKE '%Installment%')");
+                $phRow = $cntPh ? $cntPh->fetch_assoc() : null;
+                $row['completed_installments'] = $phRow ? (int)$phRow['cnt'] : 0;
+            }
+        }
         $assigned_packages[] = $row;
     }
     $stmt->close();

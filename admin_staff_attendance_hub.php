@@ -404,7 +404,7 @@ foreach ($personMap as $pKey => $data) {
 
     <main class="flex-1 flex flex-col overflow-hidden">
         <header
-            class="bg-transparent z-10 relative p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            class="bg-gradient-to-r from-white via-slate-50 to-[#eef2f6] backdrop-blur-2xl shadow-sm border-b border-slate-200/80 z-10 relative p-6 flex flex-col md:flex-row md:items-center justify-between gap-4" style="background: linear-gradient(135deg, #ffffff 0%, #f8fafc 45%, #eef2f6 100%); border-bottom: 1px solid rgba(203, 213, 225, 0.8);">
             <div class="flex items-center">
                 <button id="mobile-menu-btn"
                     class="md:hidden mr-4 text-slate-500 hover:text-[#005af5] focus:outline-none">
