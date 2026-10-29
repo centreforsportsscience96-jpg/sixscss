@@ -58,8 +58,9 @@ if ($conn->connect_error) {
 $conn->set_charset('utf8mb4');
 ensure_video_call_schema($conn);
 
+$slot_end_time = '';
 if ($appointment_type === 'video_call' && $video_call_slot_id > 0) {
-    $slot_q = $conn->prepare("SELECT staff_id, department_id, slot_date, start_time, platform, meeting_link, is_booked, is_active FROM specialist_video_call_slots WHERE id = ? LIMIT 1");
+    $slot_q = $conn->prepare("SELECT staff_id, department_id, slot_date, start_time, end_time, platform, meeting_link, is_booked, is_active FROM specialist_video_call_slots WHERE id = ? LIMIT 1");
     if ($slot_q) {
         $slot_q->bind_param('i', $video_call_slot_id);
         $slot_q->execute();
@@ -86,6 +87,7 @@ if ($appointment_type === 'video_call' && $video_call_slot_id > 0) {
         if ($requested_department_id <= 0) $requested_department_id = (int)$slot_row['department_id'];
         if ($appointment_date === '') $appointment_date = (string)$slot_row['slot_date'];
         if ($appointment_time === '') $appointment_time = (string)$slot_row['start_time'];
+        if (!empty($slot_row['end_time'])) $slot_end_time = (string)$slot_row['end_time'];
         if ($meeting_platform === '') $meeting_platform = (string)$slot_row['platform'];
         if ($meeting_link === '') $meeting_link = (string)$slot_row['meeting_link'];
     }
@@ -252,26 +254,42 @@ if (!$is_privileged_role) {
 $is_hod = scheduling_user_is_department_hod($conn, $booking_user_id);
 $hod_ok = $is_privileged_role || $is_hod || rbac_has_centre_head_dashboard();
 
+$is_video_call = ($appointment_type === 'video_call' || $video_call_slot_id > 0);
 $slot_date = date('Y-m-d', $scheduled_ts);
 $today = date('Y-m-d');
 $is_backdated = ($slot_date < $today);
 $allow_backdated = $is_privileged_role;
-if ($slot_date === $today && !($override_same_day_deadline && $hod_ok)) {
-    $deadline_ts = $scheduled_ts - (BOOKING_SAME_DAY_DEADLINE_MINS_BEFORE_START * 60);
-    if (time() > $deadline_ts) {
+
+if (!$is_video_call) {
+    if ($slot_date === $today && !($override_same_day_deadline && $hod_ok)) {
+        $deadline_ts = $scheduled_ts - (BOOKING_SAME_DAY_DEADLINE_MINS_BEFORE_START * 60);
+        if (time() > $deadline_ts) {
+            $conn->close();
+            echo json_encode([
+                'ok' => false,
+                'message' => 'Same-day booking for this slot has closed. You must book on or before ' . date('g:i A', $deadline_ts) . ' for a session starting at ' . date('g:i A', $scheduled_ts) . '. Use “Unlock closed slots” if appropriate.'
+            ]);
+            exit;
+        }
+    }
+
+    if (($scheduled_ts - time()) < (20 * 60)) {
+        if (!($override_lead && $hod_ok) && !($is_backdated && $allow_backdated)) {
+            $conn->close();
+            echo json_encode(['ok' => false, 'message' => 'Booking is closed for this slot. Please book at least 20 minutes before session start. HOD: use “override” with your HOD login if appropriate.']);
+            exit;
+        }
+    }
+} else {
+    // For video call appointments: slot is explicitly pre-configured by IT.
+    // Ensure the slot date is not in the past, and on today it hasn't already ended.
+    $v_end_ts = !empty($slot_end_time) ? strtotime($appointment_date . ' ' . $slot_end_time) : ($scheduled_ts + 1800);
+    if ($slot_date < $today || ($slot_date === $today && time() > $v_end_ts)) {
         $conn->close();
         echo json_encode([
             'ok' => false,
-            'message' => 'Same-day booking for this slot has closed. You must book on or before ' . date('g:i A', $deadline_ts) . ' for a session starting at ' . date('g:i A', $scheduled_ts) . '. Use “Unlock closed slots” if appropriate.'
+            'message' => 'This video call appointment slot has already ended. Please select an upcoming slot.'
         ]);
-        exit;
-    }
-}
-
-if (($scheduled_ts - time()) < (20 * 60)) {
-    if (!($override_lead && $hod_ok) && !($is_backdated && $allow_backdated)) {
-        $conn->close();
-        echo json_encode(['ok' => false, 'message' => 'Booking is closed for this slot. Please book at least 20 minutes before session start. HOD: use “override” with your HOD login if appropriate.']);
         exit;
     }
 }
@@ -470,6 +488,10 @@ if ($derived_dur !== null && $derived_dur > 0) {
 }
 $end_time_ts = $scheduled_ts + ($duration_mins * 60);
 $appointment_end_time = date('H:i:s', $end_time_ts);
+if ($is_video_call && !empty($slot_end_time)) {
+    $appointment_end_time = $slot_end_time;
+    $end_time_ts = strtotime($appointment_date . ' ' . $appointment_end_time);
+}
 $slot_start_dt = $appointment_date . ' ' . $appointment_time;
 $slot_end_dt = date('Y-m-d H:i:s', $end_time_ts);
 

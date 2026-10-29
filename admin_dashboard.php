@@ -5072,6 +5072,8 @@ if ($dept_list && $dept_list->num_rows > 0) {
                             fd.append('meeting_platform', selectedScheduleVideoSlot.platform || 'Google Meet');
                             fd.append('meeting_link', selectedScheduleVideoSlot.meeting_link || '');
                             fd.append('athlete_email', athleteEmail);
+                            fd.append('override_booking_lead_time', '1');
+                            fd.append('override_same_day_deadline', '1');
 
                             var bBtn = document.getElementById('bookBtn');
                             bBtn.disabled = true;
@@ -6788,6 +6790,8 @@ if ($dept_list && $dept_list->num_rows > 0) {
                             fd.append('meeting_platform', selectedBookAgainVideoSlot.platform || 'Google Meet');
                             fd.append('meeting_link', selectedBookAgainVideoSlot.meeting_link || '');
                             fd.append('athlete_email', athleteEmail);
+                            fd.append('override_booking_lead_time', '1');
+                            fd.append('override_same_day_deadline', '1');
 
                             var baBtn = document.getElementById('bookAgainBtn');
                             baBtn.disabled = true;
