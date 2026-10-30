@@ -3278,7 +3278,7 @@ if ($dept_list && $dept_list->num_rows > 0) {
                                     <label class="block text-xs font-bold text-slate-600 mb-1">Athlete Email for Meeting Link <span class="text-red-500">*</span></label>
                                     <input type="email" id="scheduleVideoEmail" placeholder="athlete@example.com"
                                         class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm text-[#0a192f] shadow-sm focus:border-blue-500 outline-none">
-                                    <p class="text-[11px] text-slate-500 mt-1">The Google Meet / Zoom meeting link will be automatically sent to this address.</p>
+                                    <p class="text-[11px] text-slate-500 mt-1">The Google Meet meeting link will be automatically sent to this address.</p>
                                 </div>
                             </div>
                         </div>

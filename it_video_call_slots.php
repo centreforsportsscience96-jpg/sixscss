@@ -70,7 +70,7 @@ if ($kpi_res && ($row = $kpi_res->fetch_assoc())) {
 
 $it_nav_active = 'video_call_slots';
 $it_header_title = 'Video Call Slots Management';
-$it_header_subtitle = 'Configure and manage available video call appointment slots for specialists, including Google Meet & Zoom meeting links.';
+$it_header_subtitle = 'Configure and manage available video call appointment slots for specialists, including Google Meet meeting links.';
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -322,7 +322,6 @@ $it_header_subtitle = 'Configure and manage available video call appointment slo
                                 <label class="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1.5">Platform <span class="text-red-500">*</span></label>
                                 <select id="slotPlatform" onchange="onPlatformChange()" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-800 focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none transition">
                                     <option value="Google Meet" selected>Google Meet</option>
-                                    <option value="Zoom">Zoom</option>
                                 </select>
                             </div>
                         </div>
