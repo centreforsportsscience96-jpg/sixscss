@@ -53,7 +53,22 @@ try {
                     <?php echo htmlspecialchars($sidebar_label); ?></p>
             </div>
         </div>
-        
+        <?php
+        $sa_display_name = function_exists('rbac_session_display_name') ? rbac_session_display_name() : (trim((string)($_SESSION['full_name'] ?? $_SESSION['login_username'] ?? $sidebar_role)));
+        ?>
+        <a href="my_profile.php" class="mt-4 flex items-center gap-3 bg-white/80 hover:bg-white p-2.5 rounded-2xl border border-slate-200/60 shadow-xs transition group" title="View Profile">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white font-black flex items-center justify-center text-sm shadow-sm group-hover:scale-105 transition flex-shrink-0">
+                <?php echo htmlspecialchars(strtoupper(substr($sa_display_name !== '' ? $sa_display_name : 'S', 0, 1))); ?>
+            </div>
+            <div class="min-w-0 flex-1">
+                <p class="text-xs font-black text-slate-800 truncate group-hover:text-blue-600 transition" title="<?php echo htmlspecialchars($sa_display_name); ?>">
+                    <?php echo htmlspecialchars($sa_display_name); ?>
+                </p>
+                <p class="text-[10px] font-bold text-blue-600 uppercase tracking-wider truncate">
+                    <?php echo htmlspecialchars($sidebar_role); ?>
+                </p>
+            </div>
+        </a>
     </div>
 
 
