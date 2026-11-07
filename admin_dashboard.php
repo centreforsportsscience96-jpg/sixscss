@@ -394,22 +394,26 @@ if ($pkgs_res) {
 }
 
 $all_active_specialists = [];
-$spec_res = $conn->query(
-    "SELECT DISTINCT s.staff_id, s.full_name,
-            GROUP_CONCAT(DISTINCT d.name ORDER BY d.name SEPARATOR ', ') AS dept_names
-     FROM staff s
-     LEFT JOIN staff_departments sd ON sd.staff_id = s.staff_id
-     LEFT JOIN departments d ON (d.id = sd.department_id OR d.id = s.department_id)
-     LEFT JOIN users u ON s.user_id = u.id
-     WHERE COALESCE(u.suspended, 0) = 0
-       AND (u.role IS NULL OR LOWER(u.role) NOT IN ('super admin', 'director', 'admin', 'it support', 'centre head', 'super user', 'accountant'))
-     GROUP BY s.staff_id
-     ORDER BY s.full_name ASC"
-);
-if ($spec_res) {
-    while ($srow = $spec_res->fetch_assoc()) {
-        $all_active_specialists[] = $srow;
+try {
+    $spec_res = $conn->query(
+        "SELECT DISTINCT s.staff_id, s.full_name,
+                GROUP_CONCAT(DISTINCT d.name ORDER BY d.name SEPARATOR ', ') AS dept_names
+         FROM staff s
+         INNER JOIN users u ON u.id = s.user_id
+         LEFT JOIN user_department_mapping udm ON udm.user_id = u.id
+         LEFT JOIN departments d ON (d.id = udm.department_id OR d.id = u.department_id)
+         WHERE COALESCE(u.suspended, 0) = 0
+           AND LOWER(TRIM(u.role)) NOT IN ('super admin', 'director', 'admin', 'it support', 'centre head', 'super user', 'accountant')
+         GROUP BY s.staff_id
+         ORDER BY s.full_name ASC"
+    );
+    if ($spec_res) {
+        while ($srow = $spec_res->fetch_assoc()) {
+            $all_active_specialists[] = $srow;
+        }
     }
+} catch (Throwable $e) {
+    error_log('Failed to load active specialists in admin_dashboard: ' . $e->getMessage());
 }
 
 
