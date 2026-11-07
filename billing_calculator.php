@@ -424,6 +424,10 @@ function ensure_user_packages_installment_columns(mysqli $conn): void
             $conn->query("ALTER TABLE user_packages ADD COLUMN is_installment TINYINT(1) NOT NULL DEFAULT 0");
             $conn->query("ALTER TABLE user_packages ADD COLUMN total_installments INT NOT NULL DEFAULT 1");
             $conn->query("ALTER TABLE user_packages ADD COLUMN completed_installments INT NOT NULL DEFAULT 0");
+        }
+        $up_staff = $conn->query("SHOW COLUMNS FROM user_packages LIKE 'staff_id'");
+        if (!$up_staff || $up_staff->num_rows === 0) {
+            $conn->query("ALTER TABLE user_packages ADD COLUMN staff_id INT NULL DEFAULT NULL AFTER package_id, ADD INDEX idx_up_staff (staff_id)");
         }
         $ph_up = $conn->query("SHOW COLUMNS FROM payment_history LIKE 'user_package_id'");
         if (!$ph_up || $ph_up->num_rows === 0) {

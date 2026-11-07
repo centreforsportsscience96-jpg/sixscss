@@ -78,13 +78,16 @@ $stmt = $conn->prepare("
         up.package_start_date, 
         up.package_end_date, 
         up.package_amount,
+        up.staff_id,
         up.is_installment,
         up.total_installments,
         up.completed_installments,
         p.name AS package_name,
-        p.display_name AS package_display_name
+        p.display_name AS package_display_name,
+        s.full_name AS specialist_name
     FROM user_packages up
     INNER JOIN packages p ON p.id = up.package_id
+    LEFT JOIN staff s ON s.staff_id = up.staff_id
     WHERE up.registration_id = ?
     ORDER BY up.id DESC
 ");

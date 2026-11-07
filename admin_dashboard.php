@@ -393,6 +393,25 @@ if ($pkgs_res) {
 
 }
 
+$all_active_specialists = [];
+$spec_res = $conn->query(
+    "SELECT DISTINCT s.staff_id, s.full_name,
+            GROUP_CONCAT(DISTINCT d.name ORDER BY d.name SEPARATOR ', ') AS dept_names
+     FROM staff s
+     LEFT JOIN staff_departments sd ON sd.staff_id = s.staff_id
+     LEFT JOIN departments d ON (d.id = sd.department_id OR d.id = s.department_id)
+     LEFT JOIN users u ON s.user_id = u.id
+     WHERE COALESCE(u.suspended, 0) = 0
+       AND (u.role IS NULL OR LOWER(u.role) NOT IN ('super admin', 'director', 'admin', 'it support', 'centre head', 'super user', 'accountant'))
+     GROUP BY s.staff_id
+     ORDER BY s.full_name ASC"
+);
+if ($spec_res) {
+    while ($srow = $spec_res->fetch_assoc()) {
+        $all_active_specialists[] = $srow;
+    }
+}
+
 
 
 $batch_counts = [];
@@ -2974,6 +2993,17 @@ if ($dept_list && $dept_list->num_rows > 0) {
                                 <label class="block text-xs font-bold text-slate-500 mb-1">Package Amount (Rs.)</label>
                                 <input type="number" id="customPkgAmount" step="0.01" class="w-full rounded-lg border-slate-200 bg-white px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500 text-xs font-semibold" placeholder="e.g. 5000">
                             </div>
+                            <div class="sm:col-span-2">
+                                <label class="block text-xs font-bold text-slate-500 mb-1">Assign Specialist (Credits revenue to specialist)</label>
+                                <select id="customPkgStaffId" class="w-full rounded-lg border-slate-200 bg-white px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500 text-xs font-semibold">
+                                    <option value="">— Select Specialist —</option>
+                                    <?php foreach ($all_active_specialists as $sp): ?>
+                                        <option value="<?php echo (int)$sp['staff_id']; ?>">
+                                            <?php echo htmlspecialchars($sp['full_name'] . (!empty($sp['dept_names']) ? ' (' . $sp['dept_names'] . ')' : '')); ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
                         </div>
                         <div class="text-xs text-slate-500 font-medium">
                             Package End Month/Date: <span id="customPkgEndDateLabel" class="font-bold text-slate-700">—</span>
@@ -3044,6 +3074,17 @@ if ($dept_list && $dept_list->num_rows > 0) {
                                     <div>
                                         <label class="block text-xs font-bold text-slate-500 mb-1">Final Amount (Rs.) <span class="text-green-600">Auto</span></label>
                                         <input type="number" id="pkgCfgFinalAmount" step="0.01" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500 text-xs font-bold text-green-700">
+                                    </div>
+                                    <div class="sm:col-span-2">
+                                        <label class="block text-xs font-bold text-slate-500 mb-1">Assign Specialist (Credits revenue to specialist)</label>
+                                        <select id="pkgCfgStaffId" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500 text-xs font-semibold">
+                                            <option value="">— Select Specialist —</option>
+                                            <?php foreach ($all_active_specialists as $sp): ?>
+                                                <option value="<?php echo (int)$sp['staff_id']; ?>">
+                                                    <?php echo htmlspecialchars($sp['full_name'] . (!empty($sp['dept_names']) ? ' (' . $sp['dept_names'] . ')' : '')); ?>
+                                                </option>
+                                            <?php endforeach; ?>
+                                        </select>
                                     </div>
                                     <div class="sm:col-span-2">
                                         <div class="text-xs text-slate-500 font-medium mt-1">
@@ -8179,6 +8220,12 @@ if ($dept_list && $dept_list->num_rows > 0) {
 
                                     document.getElementById('pkgCfgEditId').value = '0';
 
+                                    var defaultStaff = (reg && reg.allotted_staff_id) ? String(reg.allotted_staff_id) : '';
+                                    var customStaffEl = document.getElementById('customPkgStaffId');
+                                    if (customStaffEl) customStaffEl.value = defaultStaff;
+                                    var pkgStaffEl = document.getElementById('pkgCfgStaffId');
+                                    if (pkgStaffEl) pkgStaffEl.value = defaultStaff;
+
 
 
                                     var pkgsHtml = '';
@@ -8200,6 +8247,8 @@ if ($dept_list && $dept_list->num_rows > 0) {
                                                             <tr class="text-left text-xs font-bold text-slate-400 uppercase">
 
                                                                 <th class="pb-2">Package Name</th>
+
+                                                                <th class="pb-2 text-center">Specialist</th>
 
                                                                 <th class="pb-2 text-center">Sessions (Total/Comp/Rem)</th>
 
@@ -8282,6 +8331,8 @@ if ($dept_list && $dept_list->num_rows > 0) {
                                                 <tr class="text-slate-700">
 
                                                     <td class="py-2.5 font-bold text-[#0a192f]">${pName}</td>
+
+                                                    <td class="py-2.5 text-center text-xs font-semibold text-slate-700">${pkg.specialist_name ? escapeHtml(pkg.specialist_name) : '<span class="text-slate-400 italic">Unassigned</span>'}</td>
 
                                                     <td class="py-2.5 text-center font-semibold text-slate-600">${pkg.total_sessions} / <span class="text-blue-600">${pkg.completed_sessions}</span> / <span class="text-green-600">${pkg.remaining_sessions}</span></td>
 
@@ -8620,6 +8671,9 @@ if ($dept_list && $dept_list->num_rows > 0) {
                         if (optInstWrap) optInstWrap.classList.toggle('hidden', !isInst);
                         if (totalInstInput) totalInstInput.value = pkg.total_installments || '3';
 
+                        var pkgStaffEl = document.getElementById('pkgCfgStaffId');
+                        if (pkgStaffEl) pkgStaffEl.value = (pkg.staff_id && pkg.staff_id > 0) ? String(pkg.staff_id) : '';
+
                         // Update end date label
                         updatePkgCfgEndDate();
                         
@@ -8731,6 +8785,11 @@ if ($dept_list && $dept_list->num_rows > 0) {
 
                             payload.package_amount = customPkgAmount;
 
+                            var customStaff = document.getElementById('customPkgStaffId') ? parseInt(document.getElementById('customPkgStaffId').value, 10) : 0;
+                            if (!isNaN(customStaff) && customStaff > 0) {
+                                payload.staff_id = customStaff;
+                            }
+
                         }
 
                         // Apply package config fields for non-custom packages
@@ -8754,6 +8813,11 @@ if ($dept_list && $dept_list->num_rows > 0) {
                             } else {
                                 payload.is_installment = 0;
                                 payload.total_installments = 1;
+                            }
+
+                            var cfgStaff = document.getElementById('pkgCfgStaffId') ? parseInt(document.getElementById('pkgCfgStaffId').value, 10) : 0;
+                            if (!isNaN(cfgStaff) && cfgStaff > 0) {
+                                payload.staff_id = cfgStaff;
                             }
                         }
 

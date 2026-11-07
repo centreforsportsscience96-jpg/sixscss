@@ -90,6 +90,10 @@ try {
     $chk_ts = $conn->query("SHOW COLUMNS FROM user_packages LIKE 'total_sessions'");
     if (!$chk_ts || $chk_ts->num_rows === 0) {
         $conn->query("ALTER TABLE user_packages ADD COLUMN total_sessions INT NOT NULL DEFAULT 0 AFTER package_id");
+    }
+    $chk_st = $conn->query("SHOW COLUMNS FROM user_packages LIKE 'staff_id'");
+    if (!$chk_st || $chk_st->num_rows === 0) {
+        $conn->query("ALTER TABLE user_packages ADD COLUMN staff_id INT NULL DEFAULT NULL AFTER package_id, ADD INDEX idx_up_staff (staff_id)");
     }
 
     $chk_cust = $conn->query("SELECT id FROM packages WHERE name = 'custom_package' LIMIT 1");

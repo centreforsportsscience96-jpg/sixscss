@@ -141,6 +141,45 @@ if (!is_array($inputData)) {
 }
 $action = $_GET['action'] ?? $_POST['action'] ?? ($inputData['action'] ?? '');
 
+// ── ASSIGN SPECIALIST TO PACKAGE ACTION ─────────────────────────────
+if ($action === 'assign_specialist') {
+    $user_package_id = isset($_POST['user_package_id']) ? (int)$_POST['user_package_id'] : (int)($inputData['user_package_id'] ?? 0);
+    $staff_id = isset($_POST['staff_id']) ? (int)$_POST['staff_id'] : (int)($inputData['staff_id'] ?? 0);
+
+    if ($user_package_id <= 0) {
+        echo json_encode(['success' => false, 'message' => 'Invalid or missing package ID.']);
+        exit;
+    }
+
+    $staff_param = ($staff_id > 0) ? $staff_id : null;
+    $stmt = $conn->prepare("UPDATE user_packages SET staff_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?");
+    if ($stmt) {
+        $stmt->bind_param("ii", $staff_param, $user_package_id);
+        $ok = $stmt->execute();
+        $stmt->close();
+        if ($ok) {
+            $spec_name = 'Unassigned';
+            if ($staff_id > 0) {
+                $st_name = $conn->query("SELECT full_name FROM staff WHERE staff_id = {$staff_id} LIMIT 1");
+                if ($st_name && ($r_n = $st_name->fetch_assoc())) {
+                    $spec_name = $r_n['full_name'];
+                }
+                // Also sync to registrations.allotted_staff_id if currently empty
+                $conn->query("UPDATE registrations r INNER JOIN user_packages up ON up.registration_id = r.id SET r.allotted_staff_id = {$staff_id} WHERE up.id = {$user_package_id} AND (r.allotted_staff_id IS NULL OR r.allotted_staff_id = 0)");
+            }
+            echo json_encode([
+                'success' => true,
+                'message' => 'Specialist assigned successfully.',
+                'staff_id' => $staff_id,
+                'specialist_name' => $spec_name
+            ]);
+            exit;
+        }
+    }
+    echo json_encode(['success' => false, 'message' => 'Failed to assign specialist to package.']);
+    exit;
+}
+
 // ── GET ACTION ────────────────────────────────────────────────────────
 if ($action === 'get') {
     $registration_id = isset($_GET['registration_id']) ? (int)$_GET['registration_id'] : (int)($inputData['registration_id'] ?? 0);
@@ -153,11 +192,13 @@ if ($action === 'get') {
     patient_package_sync_user_package($conn, $registration_id);
 
     $stmt = $conn->prepare("
-        SELECT up.id AS user_package_id, up.package_id, up.total_sessions, up.completed_sessions, up.remaining_sessions,
+        SELECT up.id AS user_package_id, up.package_id, up.staff_id, up.total_sessions, up.completed_sessions, up.remaining_sessions,
                up.custom_package_name, up.custom_total_months, up.package_start_date, up.package_end_date, up.package_amount,
-               p.name AS package_name, p.display_name AS package_display_name
+               p.name AS package_name, p.display_name AS package_display_name,
+               s.full_name AS specialist_name
         FROM user_packages up
         LEFT JOIN packages p ON p.id = up.package_id
+        LEFT JOIN staff s ON s.staff_id = up.staff_id
         WHERE up.registration_id = ?
         ORDER BY up.id DESC
         LIMIT 1
@@ -177,6 +218,8 @@ if ($action === 'get') {
                 'package_display_name' => $row['package_display_name'] ?? ($row['package_name'] ?? ''),
                 'custom_package_name' => $row['custom_package_name'],
                 'total_sessions' => (int)$row['total_sessions'],
+                'staff_id' => (int)($row['staff_id'] ?? 0),
+                'specialist_name' => $row['specialist_name'] ?? '',
                 'completed_sessions' => (int)$row['completed_sessions'],
                 'remaining_sessions' => (int)$row['remaining_sessions'],
                 'custom_total_months' => (int)($row['custom_total_months'] ?? 1),
@@ -317,18 +360,31 @@ if ($action === 'get') {
     $is_installment = !empty($data['is_installment']) ? 1 : 0;
     $total_installments = max(1, (int)($data['total_installments'] ?? 1));
 
+    $staff_id = isset($data['staff_id']) ? (int)$data['staff_id'] : 0;
+    if ($staff_id <= 0) {
+        $st_reg = $conn->prepare("SELECT allotted_staff_id, counsellor_staff_id FROM registrations WHERE id = ? LIMIT 1");
+        if ($st_reg) {
+            $st_reg->bind_param("i", $registration_id);
+            $st_reg->execute();
+            $r_st = $st_reg->get_result()->fetch_assoc();
+            $st_reg->close();
+            $staff_id = (int)($r_st['allotted_staff_id'] ?? $r_st['counsellor_staff_id'] ?? 0);
+        }
+    }
+    $staff_id_param = ($staff_id > 0) ? $staff_id : null;
+
     $saved = false;
     if ($user_package_id > 0) {
-        $stmt = $conn->prepare("UPDATE user_packages SET package_id = ?, total_sessions = ?, completed_sessions = ?, remaining_sessions = ?, custom_package_name = ?, custom_total_months = ?, package_start_date = ?, package_end_date = ?, package_amount = ?, is_installment = ?, total_installments = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?");
+        $stmt = $conn->prepare("UPDATE user_packages SET package_id = ?, staff_id = ?, total_sessions = ?, completed_sessions = ?, remaining_sessions = ?, custom_package_name = ?, custom_total_months = ?, package_start_date = ?, package_end_date = ?, package_amount = ?, is_installment = ?, total_installments = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?");
         if ($stmt) {
-            $stmt->bind_param("iiiisissdiii", $package_id, $total_packages_sessions, $completed_sessions, $remaining_sessions, $custom_package_name, $custom_total_months, $package_start_date, $package_end_date, $package_amount, $is_installment, $total_installments, $user_package_id);
+            $stmt->bind_param("iiiiisissdiii", $package_id, $staff_id_param, $total_packages_sessions, $completed_sessions, $remaining_sessions, $custom_package_name, $custom_total_months, $package_start_date, $package_end_date, $package_amount, $is_installment, $total_installments, $user_package_id);
             $saved = $stmt->execute();
             $stmt->close();
         }
     } else {
-        $stmt = $conn->prepare("INSERT INTO user_packages (registration_id, package_id, total_sessions, completed_sessions, remaining_sessions, custom_package_name, custom_total_months, package_start_date, package_end_date, package_amount, is_installment, total_installments, completed_installments) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)");
+        $stmt = $conn->prepare("INSERT INTO user_packages (registration_id, package_id, staff_id, total_sessions, completed_sessions, remaining_sessions, custom_package_name, custom_total_months, package_start_date, package_end_date, package_amount, is_installment, total_installments, completed_installments) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)");
         if ($stmt) {
-            $stmt->bind_param("iiiiisissdii", $registration_id, $package_id, $total_packages_sessions, $completed_sessions, $remaining_sessions, $custom_package_name, $custom_total_months, $package_start_date, $package_end_date, $package_amount, $is_installment, $total_installments);
+            $stmt->bind_param("iiiiiisissdii", $registration_id, $package_id, $staff_id_param, $total_packages_sessions, $completed_sessions, $remaining_sessions, $custom_package_name, $custom_total_months, $package_start_date, $package_end_date, $package_amount, $is_installment, $total_installments);
             $saved = $stmt->execute();
             if ($saved) {
                 $user_package_id = (int)$conn->insert_id;

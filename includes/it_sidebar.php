@@ -163,6 +163,7 @@ function it_nav_tab(string $label, string $tab_id, bool $is_active, string $icon
         <?php it_nav_link('Dynamic Ingestion', 'dynamic_data_ingestion.php', $it_nav_active === 'dynamic_ingestion', '📊'); ?>
         <?php it_nav_link('Forms', 'it_joining_form.php', $it_nav_active === 'joining_form', '📋'); ?>
         <?php it_nav_link('Billing', 'it_billing.php', $it_nav_active === 'it_billing', '💰'); ?>
+        <?php it_nav_link('Revenue', 'it_revenue.php', $it_nav_active === 'it_revenue', '💵'); ?>
         <?php it_nav_link('Attendance Registry', 'it_attendance.php', $it_nav_active === 'attendance', '📅'); ?>
         <?php it_nav_link('Leave Management', 'it_leave_management.php', $it_nav_active === 'leave_management', '🗓️'); ?>
         <?php it_nav_link('Payroll', 'it_payroll.php', $it_nav_active === 'payroll', '💵'); ?>
