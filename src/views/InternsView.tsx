@@ -1,7 +1,31 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { GraduationCap, Users, Calendar, Award, Building, BookOpen, CheckCircle, Clock, Plus, Search, Filter } from 'lucide-react';
-import { DEMO_STAFF } from '../lib/supabase';
+import { 
+  GraduationCap, 
+  Users, 
+  Calendar, 
+  Award, 
+  Building, 
+  BookOpen, 
+  CheckCircle, 
+  Clock, 
+  Plus, 
+  Search, 
+  Filter, 
+  Printer, 
+  Download, 
+  RotateCw, 
+  Star,
+  FileCheck,
+  ShieldCheck,
+  X
+} from 'lucide-react';
+import { 
+  DEMO_STAFF, 
+  DEMO_INTERN_MENTORS, 
+  DEMO_WEEKLY_EVALUATIONS 
+} from '../lib/supabase';
+import { InternMentorAssignment, InternWeeklyEvaluation } from '../types';
 
 interface Intern {
   id: number;
@@ -31,9 +55,53 @@ const DEMO_INTERNS: Intern[] = [
 export const InternsView: React.FC = () => {
   const { role } = useAuth();
   const [interns, setInterns] = useState<Intern[]>(DEMO_INTERNS);
-  const [activeSubTab, setActiveSubTab] = useState<'roster' | 'mentors' | 'assessments' | 'colleges'>('roster');
+  const [mentors, setMentors] = useState<InternMentorAssignment[]>(DEMO_INTERN_MENTORS);
+  const [evaluations, setEvaluations] = useState<InternWeeklyEvaluation[]>(DEMO_WEEKLY_EVALUATIONS);
+  const [activeSubTab, setActiveSubTab] = useState<'roster' | 'mentors' | 'evaluations' | 'certificate' | 'rules'>('roster');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedBatch, setSelectedBatch] = useState('All');
+  
+  // Certificate Preview Modal
+  const [certIntern, setCertIntern] = useState<Intern | null>(null);
+
+  // Enroll Modal
+  const [showEnrollModal, setShowEnrollModal] = useState(false);
+  const [enrollForm, setEnrollForm] = useState({
+    name: '',
+    email: '',
+    phone: '',
+    college: 'Hosmat College of Physiotherapy',
+    batch: 'Batch 2026-B',
+    department: 'Physiotherapy',
+    mentor: 'Dr. Arunkumar',
+    duration_months: 6
+  });
+
+  const handleEnroll = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!enrollForm.name) return;
+
+    const newId = interns.length + 1;
+    const newIntern: Intern = {
+      id: newId,
+      intern_id: `INT-2026-0${newId}`,
+      name: enrollForm.name,
+      email: enrollForm.email || `${enrollForm.name.toLowerCase().replace(/\s+/g, '')}@sixscss.com`,
+      phone: enrollForm.phone || '+91 98000 00000',
+      college: enrollForm.college,
+      batch: enrollForm.batch,
+      assigned_mentor: enrollForm.mentor,
+      department: enrollForm.department,
+      duration_months: Number(enrollForm.duration_months),
+      start_date: new Date().toISOString().split('T')[0],
+      attendance_pct: 100,
+      assessment_score: 85,
+      status: 'Active'
+    };
+
+    setInterns([...interns, newIntern]);
+    setShowEnrollModal(false);
+  };
 
   const filteredInterns = interns.filter(i => {
     const matchesSearch = i.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -43,6 +111,17 @@ export const InternsView: React.FC = () => {
     return matchesSearch && matchesBatch;
   });
 
+  const exportMentorsCSV = () => {
+    const headers = 'ID,Intern,Mentor,Department,Rotation Start,Rotation End,Status\n';
+    const rows = mentors.map(m => `${m.id},"${m.intern_name}","${m.mentor_name}","${m.department}",${m.rotation_start},${m.rotation_end},${m.status}`).join('\n');
+    const blob = new Blob([headers + rows], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `CSS_Mentor_Rotation_Schedule.csv`;
+    a.click();
+  };
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -50,20 +129,22 @@ export const InternsView: React.FC = () => {
         <div>
           <div className="flex items-center gap-2">
             <GraduationCap className="w-6 h-6 text-blue-600" />
-            <h2 className="text-xl font-bold text-slate-900">Internship Management & Learning Hub</h2>
+            <h2 className="text-xl font-extrabold text-slate-900 tracking-tight">Internship Management & Learning Hub</h2>
           </div>
-          <p className="text-xs text-slate-500">
-            Monitor clinical intern batches, mentor rotation, competency evaluations, and college credentials.
+          <p className="text-2xs text-slate-500 mt-0.5">
+            Monitor clinical intern batches, specialist mentor rotations, weekly competency evaluations, and issue graduation certificates
           </p>
         </div>
-        {['Super Admin', 'Director', 'Centre Head', 'Intern Coordinator'].includes(role) && (
-          <button className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-2 shadow-sm">
-            <Plus className="w-4 h-4" /> Enroll New Intern
-          </button>
-        )}
+
+        <button
+          onClick={() => setShowEnrollModal(true)}
+          className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm"
+        >
+          <Plus className="w-4 h-4" /> Enroll New Intern
+        </button>
       </div>
 
-      {/* KPI Cards */}
+      {/* KPI Overview */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs">
           <div className="flex items-center justify-between">
@@ -73,18 +154,18 @@ export const InternsView: React.FC = () => {
             </div>
           </div>
           <p className="text-2xl font-black text-slate-900 mt-2">{interns.filter(i => i.status === 'Active').length}</p>
-          <p className="text-3xs text-slate-400 mt-1">Across 4 departments</p>
+          <p className="text-3xs text-slate-400 mt-1">Across 4 sports departments</p>
         </div>
 
         <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs">
           <div className="flex items-center justify-between">
-            <span className="text-2xs font-bold uppercase tracking-wider text-slate-500">Partner Colleges</span>
+            <span className="text-2xs font-bold uppercase tracking-wider text-slate-500">Affiliated Colleges</span>
             <div className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold">
               <Building className="w-4 h-4" />
             </div>
           </div>
-          <p className="text-2xl font-black text-slate-900 mt-2">6 Colleges</p>
-          <p className="text-3xs text-slate-400 mt-1">Physiotherapy & Sports Med</p>
+          <p className="text-2xl font-black text-slate-900 mt-2">5 Universities</p>
+          <p className="text-3xs text-slate-400 mt-1">Hosmat, Ramaiah, Manipal, KMC</p>
         </div>
 
         <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs">
@@ -95,133 +176,204 @@ export const InternsView: React.FC = () => {
             </div>
           </div>
           <p className="text-2xl font-black text-emerald-600 mt-2">93.4%</p>
-          <p className="text-3xs text-slate-400 mt-1">Biometric verified</p>
+          <p className="text-3xs text-slate-400 mt-1">Biometric verified requirement: 85%</p>
         </div>
 
         <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs">
           <div className="flex items-center justify-between">
-            <span className="text-2xs font-bold uppercase tracking-wider text-slate-500">Avg Evaluation</span>
+            <span className="text-2xs font-bold uppercase tracking-wider text-slate-500">Graduation Certified</span>
             <div className="w-8 h-8 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center font-bold">
               <Award className="w-4 h-4" />
             </div>
           </div>
-          <p className="text-2xl font-black text-purple-600 mt-2">87.2 / 100</p>
-          <p className="text-3xs text-slate-400 mt-1">Case study & bedside viva</p>
+          <p className="text-2xl font-black text-purple-600 mt-2">
+            {interns.filter(i => i.status === 'Completed').length} Certified
+          </p>
+          <p className="text-3xs text-slate-400 mt-1">Official certificate issued</p>
         </div>
       </div>
 
-      {/* Sub Tabs */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 border-b border-slate-200 pb-3">
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => setActiveSubTab('roster')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition ${
-              activeSubTab === 'roster'
-                ? 'bg-blue-600 text-white shadow-sm'
-                : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-            }`}
-          >
-            Intern Roster
-          </button>
-          <button
-            onClick={() => setActiveSubTab('mentors')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition ${
-              activeSubTab === 'mentors'
-                ? 'bg-blue-600 text-white shadow-sm'
-                : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-            }`}
-          >
-            Mentor Assignments
-          </button>
-          <button
-            onClick={() => setActiveSubTab('assessments')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition ${
-              activeSubTab === 'assessments'
-                ? 'bg-blue-600 text-white shadow-sm'
-                : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-            }`}
-          >
-            Assessments & Grading
-          </button>
-          <button
-            onClick={() => setActiveSubTab('colleges')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition ${
-              activeSubTab === 'colleges'
-                ? 'bg-blue-600 text-white shadow-sm'
-                : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-            }`}
-          >
-            Affiliated Colleges
-          </button>
-        </div>
+      {/* Tabs */}
+      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
+        <button
+          onClick={() => setActiveSubTab('roster')}
+          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
+            activeSubTab === 'roster'
+              ? 'bg-blue-600 text-white shadow-sm'
+              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+          }`}
+        >
+          <Users className="w-4 h-4" />
+          Intern Roster & Batches ({interns.length})
+        </button>
 
-        <div className="flex items-center gap-3 w-full sm:w-auto">
-          <div className="relative flex-1 sm:w-64">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-            <input
-              type="text"
-              placeholder="Search intern, college..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs outline-none focus:border-blue-600"
-            />
-          </div>
-          <select
-            value={selectedBatch}
-            onChange={(e) => setSelectedBatch(e.target.value)}
-            className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs outline-none text-slate-700 font-semibold"
-          >
-            <option value="All">All Batches</option>
-            <option value="Batch 2026-A">Batch 2026-A</option>
-            <option value="Batch 2026-B">Batch 2026-B</option>
-            <option value="Batch 2025-C">Batch 2025-C</option>
-          </select>
-        </div>
+        <button
+          onClick={() => setActiveSubTab('mentors')}
+          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
+            activeSubTab === 'mentors'
+              ? 'bg-blue-600 text-white shadow-sm'
+              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+          }`}
+        >
+          <RotateCw className="w-4 h-4" />
+          Mentor Rotation Matrix ({mentors.length})
+        </button>
+
+        <button
+          onClick={() => setActiveSubTab('evaluations')}
+          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
+            activeSubTab === 'evaluations'
+              ? 'bg-blue-600 text-white shadow-sm'
+              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+          }`}
+        >
+          <FileCheck className="w-4 h-4" />
+          Weekly Competency Reviews ({evaluations.length})
+        </button>
+
+        <button
+          onClick={() => setActiveSubTab('certificate')}
+          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
+            activeSubTab === 'certificate'
+              ? 'bg-blue-600 text-white shadow-sm'
+              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+          }`}
+        >
+          <Award className="w-4 h-4" />
+          Certificate Issuer & Preview
+        </button>
+
+        <button
+          onClick={() => setActiveSubTab('rules')}
+          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
+            activeSubTab === 'rules'
+              ? 'bg-blue-600 text-white shadow-sm'
+              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+          }`}
+        >
+          <BookOpen className="w-4 h-4" />
+          Clinical Guidelines & FAQ
+        </button>
       </div>
 
-      {/* Content Rendering Based on SubTab */}
+      {/* ------------------------------------------------------------- */}
+      {/* SUB-TAB 1: ROSTER & BATCHES */}
+      {/* ------------------------------------------------------------- */}
       {activeSubTab === 'roster' && (
         <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+          <div className="p-4 border-b border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div className="relative w-full sm:w-72">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+              <input
+                type="text"
+                placeholder="Search intern, college..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full text-xs pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none"
+              />
+            </div>
+
+            <div className="flex items-center gap-2 w-full sm:w-auto">
+              <span className="text-2xs font-bold text-slate-400 uppercase">Batch:</span>
+              <select
+                value={selectedBatch}
+                onChange={(e) => setSelectedBatch(e.target.value)}
+                className="text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 font-bold text-slate-700 outline-none"
+              >
+                <option value="All">All Batches</option>
+                <option value="Batch 2026-A">Batch 2026-A</option>
+                <option value="Batch 2026-B">Batch 2026-B</option>
+                <option value="Batch 2025-C">Batch 2025-C</option>
+              </select>
+            </div>
+          </div>
+
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 text-slate-500 font-semibold border-b border-slate-200">
               <tr>
-                <th className="px-5 py-3.5">Intern Name</th>
-                <th className="px-5 py-3.5">Batch</th>
-                <th className="px-5 py-3.5">College / Institution</th>
+                <th className="px-5 py-3.5">Intern ID</th>
+                <th className="px-5 py-3.5">Name</th>
+                <th className="px-5 py-3.5">Affiliated College</th>
+                <th className="px-5 py-3.5">Posting / Dept</th>
                 <th className="px-5 py-3.5">Assigned Mentor</th>
                 <th className="px-5 py-3.5">Attendance</th>
-                <th className="px-5 py-3.5">Evaluation</th>
+                <th className="px-5 py-3.5">Clinical Score</th>
+                <th className="px-5 py-3.5">Status</th>
+                <th className="px-5 py-3.5 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {filteredInterns.map(i => (
+                <tr key={i.id} className="hover:bg-slate-50/50">
+                  <td className="px-5 py-3.5 font-mono font-bold text-blue-600">{i.intern_id}</td>
+                  <td className="px-5 py-3.5 font-bold text-slate-900">{i.name}</td>
+                  <td className="px-5 py-3.5 text-slate-600">{i.college}</td>
+                  <td className="px-5 py-3.5 font-semibold text-slate-800">{i.department}</td>
+                  <td className="px-5 py-3.5 text-slate-700">{i.assigned_mentor}</td>
+                  <td className="px-5 py-3.5 font-mono font-bold text-emerald-600">{i.attendance_pct}%</td>
+                  <td className="px-5 py-3.5 font-mono font-bold text-slate-900">{i.assessment_score}/100</td>
+                  <td className="px-5 py-3.5">
+                    <span className={`px-2 py-0.5 rounded text-3xs font-extrabold ${
+                      i.status === 'Active' ? 'bg-emerald-100 text-emerald-800' :
+                      i.status === 'Completed' ? 'bg-purple-100 text-purple-800' :
+                      'bg-amber-100 text-amber-800'
+                    }`}>
+                      {i.status}
+                    </span>
+                  </td>
+                  <td className="px-5 py-3.5 text-right">
+                    <button
+                      onClick={() => setCertIntern(i)}
+                      className="px-2.5 py-1 bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-600 font-bold rounded-lg text-2xs transition inline-flex items-center gap-1"
+                    >
+                      <Award className="w-3 h-3" /> Certificate
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* SUB-TAB 2: MENTOR ROTATIONS */}
+      {/* ------------------------------------------------------------- */}
+      {activeSubTab === 'mentors' && (
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden p-5 space-y-4">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div>
+              <h3 className="font-extrabold text-sm text-slate-900">Intern Mentor Assignment & Clinical Rotation Schedule</h3>
+              <p className="text-3xs text-slate-400">Pair clinical interns with senior specialists across physiotherapy, S&C, and biomechanics</p>
+            </div>
+            <button
+              onClick={exportMentorsCSV}
+              className="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5"
+            >
+              <Download className="w-3.5 h-3.5" /> Export Schedule CSV
+            </button>
+          </div>
+
+          <table className="w-full text-left text-xs border border-slate-200 rounded-xl overflow-hidden">
+            <thead className="bg-slate-50 text-slate-500 font-semibold border-b border-slate-200">
+              <tr>
+                <th className="px-5 py-3.5">Intern Name</th>
+                <th className="px-5 py-3.5">Clinical Specialist Mentor</th>
+                <th className="px-5 py-3.5">Assigned Department</th>
+                <th className="px-5 py-3.5">Rotation Window</th>
                 <th className="px-5 py-3.5">Status</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {filteredInterns.map((intern) => (
-                <tr key={intern.id} className="hover:bg-slate-50/80 transition">
-                  <td className="px-5 py-3.5 font-bold text-slate-900 flex items-center gap-2.5">
-                    <div className="w-7 h-7 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center font-bold text-2xs">
-                      {intern.name.charAt(0)}
-                    </div>
-                    <div>
-                      <p>{intern.name}</p>
-                      <p className="text-3xs text-slate-400 font-mono">{intern.intern_id}</p>
-                    </div>
-                  </td>
-                  <td className="px-5 py-3.5 font-semibold text-slate-700">{intern.batch}</td>
-                  <td className="px-5 py-3.5 text-slate-600 max-w-xs truncate">{intern.college}</td>
-                  <td className="px-5 py-3.5 font-medium text-blue-700">{intern.assigned_mentor}</td>
+              {mentors.map(m => (
+                <tr key={m.id} className="hover:bg-slate-50/50">
+                  <td className="px-5 py-3.5 font-bold text-slate-900">{m.intern_name}</td>
+                  <td className="px-5 py-3.5 font-bold text-blue-600">{m.mentor_name}</td>
+                  <td className="px-5 py-3.5 text-slate-700">{m.department}</td>
+                  <td className="px-5 py-3.5 font-mono text-slate-600">{m.rotation_start} to {m.rotation_end}</td>
                   <td className="px-5 py-3.5">
-                    <span className="font-bold text-slate-800">{intern.attendance_pct}%</span>
-                  </td>
-                  <td className="px-5 py-3.5">
-                    <span className="font-bold text-slate-800">{intern.assessment_score} / 100</span>
-                  </td>
-                  <td className="px-5 py-3.5">
-                    <span className={`px-2.5 py-1 rounded-full text-3xs font-bold ${
-                      intern.status === 'Active'
-                        ? 'bg-blue-100 text-blue-800'
-                        : 'bg-emerald-100 text-emerald-800'
-                    }`}>
-                      {intern.status}
+                    <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 text-3xs font-bold rounded">
+                      {m.status}
                     </span>
                   </td>
                 </tr>
@@ -231,83 +383,281 @@ export const InternsView: React.FC = () => {
         </div>
       )}
 
-      {activeSubTab === 'mentors' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {DEMO_STAFF.map((staff) => (
-            <div key={staff.id} className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="font-bold text-slate-900 text-sm">{staff.full_name}</h3>
-                <span className="px-2 py-0.5 rounded-full text-3xs font-bold bg-blue-100 text-blue-800">
-                  Mentor
-                </span>
-              </div>
-              <p className="text-2xs text-slate-500">{staff.department_name}</p>
-              <div className="pt-3 border-t border-slate-100 text-2xs space-y-1.5">
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Mentees Mapped:</span>
-                  <span className="font-bold text-slate-800">
-                    {interns.filter(i => i.assigned_mentor === staff.full_name).length} Interns
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Contact:</span>
-                  <span className="text-slate-600">{staff.email}</span>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {activeSubTab === 'assessments' && (
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs space-y-4">
+      {/* ------------------------------------------------------------- */}
+      {/* SUB-TAB 3: WEEKLY COMPETENCY EVALUATIONS */}
+      {/* ------------------------------------------------------------- */}
+      {activeSubTab === 'evaluations' && (
+        <div className="space-y-4">
           <div className="flex items-center justify-between">
-            <h3 className="font-bold text-slate-900 text-sm">Clinical Competency Assessments</h3>
-            <button className="px-3 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-bold">
-              + New Evaluation Scorecard
-            </button>
+            <h3 className="font-extrabold text-sm text-slate-900">Weekly Clinical Competency Evaluation Rubric</h3>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-            <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
-              <p className="font-bold text-slate-800">Module 1: Subjective History & Assessment</p>
-              <p className="text-2xs text-slate-500 mt-1">Passing standard: 75% • Weightage: 25%</p>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {evaluations.map(ev => (
+              <div key={ev.id} className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-2xs font-extrabold text-blue-600">Week {ev.week_number} Review</span>
+                  <span className="text-3xs text-slate-400">{ev.date}</span>
+                </div>
+
+                <div>
+                  <h4 className="font-extrabold text-slate-900 text-base">{ev.intern_name}</h4>
+                  <p className="text-xs text-slate-600">Evaluating Specialist: <span className="font-bold text-slate-800">{ev.mentor_name}</span></p>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 p-3 bg-slate-50 rounded-xl border border-slate-200 text-center text-xs">
+                  <div>
+                    <span className="text-3xs uppercase font-extrabold text-slate-400">Clinical Skills</span>
+                    <p className="font-black text-slate-900 mt-0.5">{ev.clinical_score} / 5</p>
+                  </div>
+                  <div>
+                    <span className="text-3xs uppercase font-extrabold text-slate-400">Professionalism</span>
+                    <p className="font-black text-slate-900 mt-0.5">{ev.professionalism_score} / 5</p>
+                  </div>
+                  <div>
+                    <span className="text-3xs uppercase font-extrabold text-slate-400">Documentation</span>
+                    <p className="font-black text-slate-900 mt-0.5">{ev.documentation_score} / 5</p>
+                  </div>
+                </div>
+
+                <div>
+                  <span className="text-2xs font-bold text-slate-500 uppercase">Mentor Feedback & Coaching Cues:</span>
+                  <p className="text-xs text-slate-700 italic mt-1 bg-blue-50/50 p-2.5 rounded-xl border border-blue-100">
+                    "{ev.feedback}"
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* SUB-TAB 4: CERTIFICATE ISSUER */}
+      {/* ------------------------------------------------------------- */}
+      {activeSubTab === 'certificate' && (
+        <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-4">
+          <div className="border-b border-slate-100 pb-3">
+            <h3 className="font-extrabold text-sm text-slate-900">Official Internship Completion Certificate Generation</h3>
+            <p className="text-3xs text-slate-400">Certificates are issued to interns who have maintained ≥85% biometric attendance and passed clinical assessments</p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {interns.map(intern => (
+              <div key={intern.id} className="p-4 bg-slate-50 rounded-2xl border border-slate-200 flex items-center justify-between">
+                <div>
+                  <p className="font-extrabold text-slate-900 text-sm">{intern.name}</p>
+                  <p className="text-3xs text-slate-500">{intern.college} • {intern.batch}</p>
+                  <p className="text-2xs text-emerald-600 font-bold mt-1">Score: {intern.assessment_score}% • Attendance: {intern.attendance_pct}%</p>
+                </div>
+                <button
+                  onClick={() => setCertIntern(intern)}
+                  className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5"
+                >
+                  <Award className="w-3.5 h-3.5" /> Render Certificate
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* SUB-TAB 5: CLINICAL RULES & GUIDELINES */}
+      {/* ------------------------------------------------------------- */}
+      {activeSubTab === 'rules' && (
+        <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-4">
+          <h3 className="font-extrabold text-sm text-slate-900 border-b border-slate-100 pb-3">
+            Clinical Internship Guidelines, Dress Code & Regulations
+          </h3>
+
+          <div className="space-y-3 text-xs text-slate-700">
+            <div className="p-3 bg-blue-50/60 rounded-xl border border-blue-200 space-y-1">
+              <span className="font-bold text-blue-900">1. Attendance & Shift Punctuality</span>
+              <p className="text-2xs text-blue-800">
+                Interns must maintain a mandatory minimum of 85% attendance across all clinical postings. Shifts begin at 08:30 AM sharp. Late punches beyond 09:00 AM incur half-day deductions.
+              </p>
             </div>
-            <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
-              <p className="font-bold text-slate-800">Module 2: ROM, MMT & Special Ortho Tests</p>
-              <p className="text-2xs text-slate-500 mt-1">Passing standard: 80% • Weightage: 35%</p>
+
+            <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-1">
+              <span className="font-bold text-slate-900">2. Clinical Uniform & Identification</span>
+              <p className="text-2xs text-slate-600">
+                Navy blue hospital scrubs or CSS white clinical coat with official photo ID badge visible at all times within clinical bays and gym facilities.
+              </p>
             </div>
-            <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
-              <p className="font-bold text-slate-800">Module 3: Clinical Reasoning & Ethics</p>
-              <p className="text-2xs text-slate-500 mt-1">Passing standard: 80% • Weightage: 40%</p>
+
+            <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-1">
+              <span className="font-bold text-slate-900">3. Patient Confidentiality & Medical Records</span>
+              <p className="text-2xs text-slate-600">
+                All athlete medical imaging, SOAP notes, and physiological tests are strictly protected by medical confidentiality. No unauthorized photography or external transmission of testee data.
+              </p>
             </div>
           </div>
         </div>
       )}
 
-      {activeSubTab === 'colleges' && (
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs space-y-4">
-          <h3 className="font-bold text-slate-900 text-sm">Affiliated Colleges & Institutions</h3>
-          <div className="divide-y divide-slate-100 text-xs">
-            <div className="py-3 flex justify-between items-center">
-              <div>
-                <p className="font-bold text-slate-800">Hosmat College of Physiotherapy</p>
-                <p className="text-2xs text-slate-500">MOU Active • 10 Seats per batch • Coordinator: Dr. Sharan</p>
-              </div>
-              <span className="px-2.5 py-1 rounded-full text-3xs font-bold bg-emerald-100 text-emerald-800">Active MOU</span>
+      {/* ------------------------------------------------------------- */}
+      {/* MODAL 1: ENROLL INTERN */}
+      {/* ------------------------------------------------------------- */}
+      {showEnrollModal && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4 animate-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
+                <GraduationCap className="w-4 h-4 text-blue-600" />
+                Enroll Clinical Intern
+              </h3>
+              <button onClick={() => setShowEnrollModal(false)} className="text-slate-400 hover:text-slate-600">
+                <X className="w-5 h-5" />
+              </button>
             </div>
-            <div className="py-3 flex justify-between items-center">
+
+            <form onSubmit={handleEnroll} className="space-y-3 text-xs">
               <div>
-                <p className="font-bold text-slate-800">Ramaiah College of Physiotherapy</p>
-                <p className="text-2xs text-slate-500">MOU Active • 8 Seats per batch • Coordinator: Dr. Geetha</p>
+                <label className="block text-2xs font-bold text-slate-600 mb-1">Full Name</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Intern Name"
+                  value={enrollForm.name}
+                  onChange={(e) => setEnrollForm({ ...enrollForm, name: e.target.value })}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold"
+                />
               </div>
-              <span className="px-2.5 py-1 rounded-full text-3xs font-bold bg-emerald-100 text-emerald-800">Active MOU</span>
+
+              <div>
+                <label className="block text-2xs font-bold text-slate-600 mb-1">College / University</label>
+                <input
+                  type="text"
+                  required
+                  value={enrollForm.college}
+                  onChange={(e) => setEnrollForm({ ...enrollForm, college: e.target.value })}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1">Batch</label>
+                  <select
+                    value={enrollForm.batch}
+                    onChange={(e) => setEnrollForm({ ...enrollForm, batch: e.target.value })}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
+                  >
+                    <option value="Batch 2026-A">Batch 2026-A</option>
+                    <option value="Batch 2026-B">Batch 2026-B</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1">Department</label>
+                  <select
+                    value={enrollForm.department}
+                    onChange={(e) => setEnrollForm({ ...enrollForm, department: e.target.value })}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold"
+                  >
+                    <option value="Physiotherapy">Physiotherapy</option>
+                    <option value="Biomechanics">Biomechanics</option>
+                    <option value="Strength & Conditioning">S&C</option>
+                    <option value="Sports Nutrition">Sports Nutrition</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-2xs font-bold text-slate-600 mb-1">Assigned Mentor</label>
+                <select
+                  value={enrollForm.mentor}
+                  onChange={(e) => setEnrollForm({ ...enrollForm, mentor: e.target.value })}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold"
+                >
+                  {DEMO_STAFF.map(s => (
+                    <option key={s.id} value={s.full_name}>{s.full_name} ({s.designation})</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowEnrollModal(false)}
+                  className="px-4 py-2 bg-slate-100 text-slate-700 text-xs font-bold rounded-xl"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-blue-600 text-white text-xs font-bold rounded-xl hover:bg-blue-700 shadow-sm"
+                >
+                  Confirm Enrollment
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* MODAL 2: CERTIFICATE PREVIEW */}
+      {/* ------------------------------------------------------------- */}
+      {certIntern && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-2xl w-full p-8 shadow-2xl space-y-6">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+              <span className="text-2xs font-bold uppercase tracking-wider text-slate-400">Official Credential Preview</span>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => window.print()}
+                  className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5"
+                >
+                  <Printer className="w-3.5 h-3.5" /> Print Certificate
+                </button>
+                <button onClick={() => setCertIntern(null)} className="text-slate-400 hover:text-slate-600">
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
             </div>
-            <div className="py-3 flex justify-between items-center">
-              <div>
-                <p className="font-bold text-slate-800">Manipal College of Health Professions</p>
-                <p className="text-2xs text-slate-500">MOU Active • 6 Seats per batch • Coordinator: Dr. Vinod</p>
+
+            {/* Certificate Canvas */}
+            <div className="border-8 border-double border-blue-900/40 p-8 rounded-2xl text-center space-y-4 bg-gradient-to-b from-amber-50/30 to-white">
+              <div className="flex justify-center mb-2">
+                <Award className="w-12 h-12 text-blue-700" />
               </div>
-              <span className="px-2.5 py-1 rounded-full text-3xs font-bold bg-emerald-100 text-emerald-800">Active MOU</span>
+
+              <h2 className="text-2xl font-black text-slate-900 tracking-tight font-serif">
+                CENTRE FOR SPORTS SCIENCE (SIXS)
+              </h2>
+              <p className="text-3xs uppercase tracking-widest text-slate-500 font-bold">
+                Certificate of Clinical Internship & Sports Science Training
+              </p>
+
+              <div className="py-2">
+                <p className="text-xs text-slate-500">This is proudly presented to</p>
+                <h3 className="text-2xl font-black text-blue-900 underline decoration-blue-300 underline-offset-8 mt-1 font-serif">
+                  {certIntern.name}
+                </h3>
+              </div>
+
+              <p className="text-xs text-slate-700 leading-relaxed max-w-lg mx-auto">
+                for successfully completing the rigorous <span className="font-bold">{certIntern.duration_months}-Month Clinical Fellowship in Sports {certIntern.department}</span> at the Centre for Sports Science, having demonstrated excellence in musculoskeletal assessment, athletic load monitoring, and evidence-based rehabilitation protocols with a cumulative evaluation score of <span className="font-bold text-slate-900">{certIntern.assessment_score}%</span>.
+              </p>
+
+              <div className="pt-8 flex justify-between items-end text-xs">
+                <div className="text-center">
+                  <div className="w-32 border-b border-slate-400 mb-1 mx-auto" />
+                  <p className="font-bold text-slate-800">{certIntern.assigned_mentor}</p>
+                  <p className="text-3xs text-slate-400">Clinical Supervisor</p>
+                </div>
+
+                <div className="w-16 h-16 rounded-full border-4 border-double border-amber-600/60 flex items-center justify-center text-3xs font-black text-amber-700 uppercase">
+                  SEAL
+                </div>
+
+                <div className="text-center">
+                  <div className="w-32 border-b border-slate-400 mb-1 mx-auto" />
+                  <p className="font-bold text-slate-800">Dr. Rajesh</p>
+                  <p className="text-3xs text-slate-400">Executive Centre Head</p>
+                </div>
+              </div>
             </div>
           </div>
         </div>

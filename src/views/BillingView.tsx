@@ -1,6 +1,15 @@
 import React, { useState } from 'react';
-import { Invoice } from '../types';
-import { DEMO_INVOICES, DEMO_ATHLETES, DEMO_PACKAGES, supabase, isSupabaseConfigured } from '../lib/supabase';
+import { Invoice, TreatmentPrice, PackageItem, PatientPackage, ExpenditureRecord } from '../types';
+import { 
+  DEMO_INVOICES, 
+  DEMO_ATHLETES, 
+  DEMO_PACKAGES, 
+  DEMO_PATIENT_PACKAGES,
+  DEMO_TREATMENT_PRICES,
+  DEMO_EXPENDITURES,
+  supabase, 
+  isSupabaseConfigured 
+} from '../lib/supabase';
 import { 
   ReceiptText, 
   Plus, 
@@ -11,26 +20,69 @@ import {
   Printer, 
   X, 
   IndianRupee,
-  FileCheck
+  FileCheck,
+  Package,
+  Wallet,
+  Building,
+  Tag,
+  Download,
+  AlertTriangle,
+  CreditCard
 } from 'lucide-react';
 
 export const BillingView: React.FC = () => {
+  const [activeMainTab, setActiveMainTab] = useState<'invoices' | 'prices' | 'packages' | 'expenses' | 'sponsorships'>('invoices');
+  
+  // Invoices State
   const [invoices, setInvoices] = useState<Invoice[]>(DEMO_INVOICES);
   const [statusFilter, setStatusFilter] = useState('All');
   const [search, setSearch] = useState('');
-  const [showModal, setShowModal] = useState(false);
+  const [showCreateModal, setShowCreateModal] = useState(false);
   const [viewInvoice, setViewInvoice] = useState<Invoice | null>(null);
 
-  // New Invoice Form
+  // Treatment Prices State
+  const [treatmentPrices, setTreatmentPrices] = useState<TreatmentPrice[]>(DEMO_TREATMENT_PRICES);
+  const [showPriceModal, setShowPriceModal] = useState(false);
+  const [newPriceForm, setNewPriceForm] = useState({
+    treatment_code: '',
+    treatment_name: '',
+    amount: '',
+    department_id: 1,
+    is_extra: false
+  });
+
+  // Packages State
+  const [patientPackages, setPatientPackages] = useState<PatientPackage[]>(DEMO_PATIENT_PACKAGES);
+  const [showAssignPkgModal, setShowAssignPkgModal] = useState(false);
+  const [assignPkgForm, setAssignPkgForm] = useState({
+    athlete_id: DEMO_ATHLETES[0].id,
+    package_id: DEMO_PACKAGES[0].id
+  });
+
+  // Expenditures State
+  const [expenses, setExpenses] = useState<ExpenditureRecord[]>(DEMO_EXPENDITURES);
+  const [showExpenseModal, setShowExpenseModal] = useState(false);
+  const [expenseForm, setExpenseForm] = useState({
+    expense_date: new Date().toISOString().split('T')[0],
+    category: 'Medical Consumables' as ExpenditureRecord['category'],
+    description: '',
+    vendor: '',
+    amount: '',
+    payment_mode: 'UPI',
+    authorized_by: 'Centre Head'
+  });
+
+  // Invoice Create Form
   const [formData, setFormData] = useState({
     athlete_id: DEMO_ATHLETES[0].id,
     billed_to: DEMO_ATHLETES[0].full_name,
-    treatment_desc: DEMO_PACKAGES[0].display_name,
-    amount: DEMO_PACKAGES[0].price,
+    treatment_code: DEMO_TREATMENT_PRICES[0].treatment_code,
+    amount: DEMO_TREATMENT_PRICES[0].amount,
     discount: 0,
     payment_mode: 'UPI',
-    payment_status: 'Paid' as 'Paid' | 'Pending',
-    installment_plan: false
+    payment_status: 'Paid' as 'Paid' | 'Pending' | 'Partially Paid',
+    installment_plan: false,
+    installments: 1
   });
 
   const handleCreateInvoice = async (e: React.FormEvent) => {
@@ -39,6 +91,7 @@ export const BillingView: React.FC = () => {
     const total = Number(formData.amount);
     const disc = Number(formData.discount);
     const finalAmt = Math.max(0, total - disc);
+    const balanceDue = formData.installment_plan ? Math.round(finalAmt * 0.5) : 0;
 
     const newInvId = `INV-2026-${1040 + invoices.length + 1}`;
     const newInvoice: Invoice = {
@@ -53,10 +106,12 @@ export const BillingView: React.FC = () => {
       payment_status: formData.payment_status,
       payment_mode: formData.payment_mode,
       installment_plan: formData.installment_plan,
+      number_of_installments: formData.installment_plan ? Number(formData.installments) : 1,
+      balance_due: balanceDue,
       created_at: new Date().toISOString().split('T')[0],
       lines: [
         {
-          description: formData.treatment_desc,
+          description: formData.treatment_code,
           quantity: 1,
           unit_price: total,
           total: total
@@ -73,122 +128,321 @@ export const BillingView: React.FC = () => {
     }
 
     setInvoices([newInvoice, ...invoices]);
-    setShowModal(false);
+    setShowCreateModal(false);
   };
 
-  const filtered = invoices.filter(inv => {
+  const handleAddTreatmentPrice = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newPriceForm.treatment_code || !newPriceForm.treatment_name) return;
+
+    const newPrice: TreatmentPrice = {
+      id: treatmentPrices.length + 1,
+      treatment_code: newPriceForm.treatment_code.toUpperCase(),
+      treatment_name: newPriceForm.treatment_name,
+      amount: Number(newPriceForm.amount) || 1000,
+      department_id: Number(newPriceForm.department_id),
+      department_name: 'Physiotherapy',
+      is_extra_treatment: newPriceForm.is_extra,
+      is_active: true
+    };
+
+    setTreatmentPrices([...treatmentPrices, newPrice]);
+    setShowPriceModal(false);
+    setNewPriceForm({ treatment_code: '', treatment_name: '', amount: '', department_id: 1, is_extra: false });
+  };
+
+  const handleAssignPackage = (e: React.FormEvent) => {
+    e.preventDefault();
+    const athlete = DEMO_ATHLETES.find(a => a.id === Number(assignPkgForm.athlete_id)) || DEMO_ATHLETES[0];
+    const pkg = DEMO_PACKAGES.find(p => p.id === Number(assignPkgForm.package_id)) || DEMO_PACKAGES[0];
+
+    const newPkg: PatientPackage = {
+      id: patientPackages.length + 1,
+      registration_id: athlete.id,
+      athlete_name: athlete.full_name,
+      package_id: pkg.id,
+      package_name: pkg.display_name,
+      total_sessions: pkg.total_sessions,
+      sessions_completed: 0,
+      status: 'Active',
+      expiry_date: '2027-01-31'
+    };
+
+    setPatientPackages([newPkg, ...patientPackages]);
+    setShowAssignPkgModal(false);
+    alert(`Assigned package ${pkg.display_name} to ${athlete.full_name}!`);
+  };
+
+  const handleAddExpense = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!expenseForm.description || !expenseForm.amount) return;
+
+    const newExp: ExpenditureRecord = {
+      id: expenses.length + 1,
+      expense_date: expenseForm.expense_date,
+      category: expenseForm.category,
+      description: expenseForm.description,
+      vendor: expenseForm.vendor || 'Local Vendor',
+      amount: Number(expenseForm.amount),
+      payment_mode: expenseForm.payment_mode,
+      authorized_by: expenseForm.authorized_by
+    };
+
+    setExpenses([newExp, ...expenses]);
+    setShowExpenseModal(false);
+    setExpenseForm({
+      expense_date: new Date().toISOString().split('T')[0],
+      category: 'Medical Consumables',
+      description: '',
+      vendor: '',
+      amount: '',
+      payment_mode: 'UPI',
+      authorized_by: 'Centre Head'
+    });
+  };
+
+  const exportExpensesCSV = () => {
+    const headers = 'ID,Date,Category,Description,Vendor,Amount,Payment Mode,Authorized By\n';
+    const rows = expenses.map(e => `${e.id},${e.expense_date},"${e.category}","${e.description}","${e.vendor}",${e.amount},${e.payment_mode},"${e.authorized_by}"`).join('\n');
+    const blob = new Blob([headers + rows], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `CSS_Expenditures_${new Date().toISOString().split('T')[0]}.csv`;
+    a.click();
+  };
+
+  const filteredInvoices = invoices.filter(inv => {
     const matchSearch = inv.athlete_name.toLowerCase().includes(search.toLowerCase()) || inv.invoice_id.toLowerCase().includes(search.toLowerCase());
     const matchStatus = statusFilter === 'All' || inv.payment_status === statusFilter;
     return matchSearch && matchStatus;
   });
 
+  const totalRevenue = invoices.reduce((sum, i) => sum + i.final_amount, 0);
+  const totalPaid = invoices.filter(i => i.payment_status === 'Paid').reduce((sum, i) => sum + i.final_amount, 0);
+  const totalPending = invoices.filter(i => i.payment_status !== 'Paid').reduce((sum, i) => sum + i.final_amount, 0);
+  const totalExpenses = expenses.reduce((sum, e) => sum + e.amount, 0);
+
   return (
     <div className="space-y-6">
+      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2">
             <ReceiptText className="w-5 h-5 text-blue-600" />
-            Billing, Invoices & Package Finance
+            Billing, Package Ledger & Clinic Financials
           </h1>
           <p className="text-2xs text-slate-500 mt-0.5">
-            Manage treatment fees, multi-session packages, DYES sponsorships, and tax invoices
+            Manage treatment fee tariffs, tax invoices, package allocations, DYES government subsidies, and operating expenditures
           </p>
         </div>
 
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setShowCreateModal(true)}
+            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-sm transition flex items-center gap-1.5"
+          >
+            <Plus className="w-4 h-4" />
+            Create Tax Invoice
+          </button>
+        </div>
+      </div>
+
+      {/* KPI Financial Overview Strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs">
+          <div className="flex items-center justify-between">
+            <span className="text-2xs font-bold uppercase tracking-wider text-slate-500">Gross Billed</span>
+            <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold">
+              ₹
+            </div>
+          </div>
+          <p className="text-2xl font-black text-slate-900 mt-2">₹{totalRevenue.toLocaleString()}</p>
+          <p className="text-3xs text-slate-400 mt-1">{invoices.length} Invoices generated</p>
+        </div>
+
+        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs">
+          <div className="flex items-center justify-between">
+            <span className="text-2xs font-bold uppercase tracking-wider text-slate-500">Total Collected</span>
+            <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">
+              <CheckCircle className="w-4 h-4" />
+            </div>
+          </div>
+          <p className="text-2xl font-black text-emerald-600 mt-2">₹{totalPaid.toLocaleString()}</p>
+          <p className="text-3xs text-slate-400 mt-1">UPI, Net Banking, Cards</p>
+        </div>
+
+        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs">
+          <div className="flex items-center justify-between">
+            <span className="text-2xs font-bold uppercase tracking-wider text-slate-500">Receivables / Due</span>
+            <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center font-bold">
+              <Clock className="w-4 h-4" />
+            </div>
+          </div>
+          <p className="text-2xl font-black text-amber-600 mt-2">₹{totalPending.toLocaleString()}</p>
+          <p className="text-3xs text-slate-400 mt-1">Installments & pending bills</p>
+        </div>
+
+        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs">
+          <div className="flex items-center justify-between">
+            <span className="text-2xs font-bold uppercase tracking-wider text-slate-500">Clinic Expenditures</span>
+            <div className="w-8 h-8 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center font-bold">
+              <Wallet className="w-4 h-4" />
+            </div>
+          </div>
+          <p className="text-2xl font-black text-purple-600 mt-2">₹{totalExpenses.toLocaleString()}</p>
+          <p className="text-3xs text-slate-400 mt-1">{expenses.length} Authorized vouchers</p>
+        </div>
+      </div>
+
+      {/* Main Tabs Navigation */}
+      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
         <button
-          onClick={() => setShowModal(true)}
-          className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-sm transition flex items-center gap-1.5"
+          onClick={() => setActiveMainTab('invoices')}
+          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
+            activeMainTab === 'invoices'
+              ? 'bg-blue-600 text-white shadow-sm'
+              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+          }`}
         >
-          <Plus className="w-4 h-4" />
-          Generate Invoice
+          <ReceiptText className="w-4 h-4" />
+          Invoices & Billing Ledger ({invoices.length})
+        </button>
+
+        <button
+          onClick={() => setActiveMainTab('prices')}
+          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
+            activeMainTab === 'prices'
+              ? 'bg-blue-600 text-white shadow-sm'
+              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+          }`}
+        >
+          <Tag className="w-4 h-4" />
+          Treatment Prices Catalog ({treatmentPrices.length})
+        </button>
+
+        <button
+          onClick={() => setActiveMainTab('packages')}
+          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
+            activeMainTab === 'packages'
+              ? 'bg-blue-600 text-white shadow-sm'
+              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+          }`}
+        >
+          <Package className="w-4 h-4" />
+          Package Allocations ({patientPackages.length})
+        </button>
+
+        <button
+          onClick={() => setActiveMainTab('expenses')}
+          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
+            activeMainTab === 'expenses'
+              ? 'bg-blue-600 text-white shadow-sm'
+              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+          }`}
+        >
+          <Wallet className="w-4 h-4" />
+          Operating Expenditures ({expenses.length})
+        </button>
+
+        <button
+          onClick={() => setActiveMainTab('sponsorships')}
+          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
+            activeMainTab === 'sponsorships'
+              ? 'bg-blue-600 text-white shadow-sm'
+              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+          }`}
+        >
+          <Building className="w-4 h-4" />
+          DYES & Government Subsidies
         </button>
       </div>
 
-      {/* Search & Filter */}
-      <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs flex flex-col sm:flex-row gap-3 items-center justify-between">
-        <div className="relative w-full sm:w-80">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            placeholder="Search invoice number or athlete..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
-        </div>
+      {/* ------------------------------------------------------------- */}
+      {/* SUB-VIEW 1: INVOICES & BILLING LEDGER */}
+      {/* ------------------------------------------------------------- */}
+      {activeMainTab === 'invoices' && (
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+          {/* Controls */}
+          <div className="p-4 border-b border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div className="relative w-full sm:w-72">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+              <input
+                type="text"
+                placeholder="Search invoice or patient..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="w-full text-xs pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none"
+              />
+            </div>
 
-        <div className="flex items-center gap-2">
-          <Filter className="w-3.5 h-3.5 text-slate-400" />
-          <span className="text-2xs font-semibold text-slate-500">Status:</span>
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-800 font-medium focus:ring-2 focus:ring-blue-500"
-          >
-            <option value="All">All Statuses</option>
-            <option value="Paid">Paid</option>
-            <option value="Pending">Pending</option>
-            <option value="Partially Paid">Partially Paid</option>
-          </select>
-        </div>
-      </div>
+            <div className="flex items-center gap-2 w-full sm:w-auto">
+              <span className="text-2xs font-bold text-slate-400 uppercase">Status:</span>
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                className="text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 font-bold text-slate-700 outline-none"
+              >
+                <option value="All">All Invoices</option>
+                <option value="Paid">Paid</option>
+                <option value="Partially Paid">Partially Paid</option>
+                <option value="Pending">Pending</option>
+              </select>
+            </div>
+          </div>
 
-      {/* Invoices Table */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 overflow-hidden shadow-2xs">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="bg-slate-50/80 border-b border-slate-200/80 text-3xs font-bold text-slate-500 uppercase tracking-wider">
-                <th className="px-4 py-3">Invoice No</th>
-                <th className="px-4 py-3">Athlete / Payer</th>
-                <th className="px-4 py-3">Date</th>
-                <th className="px-4 py-3">Amount</th>
-                <th className="px-4 py-3">Payment Mode</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3 text-right">Receipt</th>
+          {/* Table */}
+          <table className="w-full text-left text-xs">
+            <thead className="bg-slate-50 text-slate-500 font-semibold border-b border-slate-200">
+              <tr>
+                <th className="px-5 py-3.5">Invoice #</th>
+                <th className="px-5 py-3.5">Billed To / Athlete</th>
+                <th className="px-5 py-3.5">Treatment / Package</th>
+                <th className="px-5 py-3.5">Amount</th>
+                <th className="px-5 py-3.5">Status</th>
+                <th className="px-5 py-3.5">Mode</th>
+                <th className="px-5 py-3.5">Date</th>
+                <th className="px-5 py-3.5 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 text-xs">
-              {filtered.map((inv) => (
-                <tr key={inv.id} className="hover:bg-slate-50/60 transition">
-                  <td className="px-4 py-3 font-mono font-bold text-blue-600 text-2xs">
-                    {inv.invoice_id}
-                  </td>
-                  <td className="px-4 py-3 font-bold text-slate-900">
-                    {inv.athlete_name}
-                    {inv.billed_to !== inv.athlete_name && (
-                      <span className="block text-3xs font-normal text-slate-400">Billed to: {inv.billed_to}</span>
+            <tbody className="divide-y divide-slate-100">
+              {filteredInvoices.map((inv) => (
+                <tr key={inv.id} className="hover:bg-slate-50/50 transition">
+                  <td className="px-5 py-3.5 font-mono font-bold text-blue-600">{inv.invoice_id}</td>
+                  <td className="px-5 py-3.5 font-bold text-slate-800">{inv.athlete_name}</td>
+                  <td className="px-5 py-3.5 text-slate-600">
+                    {inv.lines && inv.lines[0] ? inv.lines[0].description : 'Consultation'}
+                    {inv.installment_plan && (
+                      <span className="ml-2 px-1.5 py-0.5 bg-purple-50 text-purple-700 text-3xs font-bold rounded">
+                        Installments
+                      </span>
                     )}
                   </td>
-                  <td className="px-4 py-3 text-slate-600 text-2xs">
-                    {inv.created_at}
-                  </td>
-                  <td className="px-4 py-3 font-bold text-slate-900">
+                  <td className="px-5 py-3.5 font-extrabold text-slate-900">
                     ₹{inv.final_amount.toLocaleString()}
                     {inv.discount_amount > 0 && (
-                      <span className="block text-3xs text-emerald-600 font-normal">Disc: ₹{inv.discount_amount}</span>
+                      <span className="text-3xs text-emerald-600 block font-normal">
+                        -₹{inv.discount_amount} disc
+                      </span>
                     )}
                   </td>
-                  <td className="px-4 py-3 text-slate-700">
-                    {inv.payment_mode}
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className={`px-2.5 py-0.5 rounded-full text-3xs font-bold ${
-                      inv.payment_status === 'Paid'
-                        ? 'bg-emerald-100 text-emerald-800'
-                        : inv.payment_status === 'Pending'
-                        ? 'bg-amber-100 text-amber-800'
-                        : 'bg-blue-100 text-blue-800'
+                  <td className="px-5 py-3.5">
+                    <span className={`px-2.5 py-1 rounded-lg text-3xs font-bold ${
+                      inv.payment_status === 'Paid' ? 'bg-emerald-100 text-emerald-800' :
+                      inv.payment_status === 'Partially Paid' ? 'bg-purple-100 text-purple-800' :
+                      'bg-amber-100 text-amber-800'
                     }`}>
                       {inv.payment_status}
                     </span>
                   </td>
-                  <td className="px-4 py-3 text-right">
+                  <td className="px-5 py-3.5 text-slate-600">{inv.payment_mode}</td>
+                  <td className="px-5 py-3.5 text-slate-500">{inv.created_at}</td>
+                  <td className="px-5 py-3.5 text-right">
                     <button
                       onClick={() => setViewInvoice(inv)}
-                      className="px-2.5 py-1 text-2xs font-semibold text-blue-600 hover:bg-blue-50 rounded-lg transition inline-flex items-center gap-1"
+                      className="px-2.5 py-1 bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-600 font-bold rounded-lg text-2xs transition inline-flex items-center gap-1"
                     >
-                      <Printer className="w-3 h-3" /> Print Receipt
+                      <Printer className="w-3 h-3" /> View Tax Invoice
                     </button>
                   </td>
                 </tr>
@@ -196,33 +450,256 @@ export const BillingView: React.FC = () => {
             </tbody>
           </table>
         </div>
-      </div>
+      )}
 
-      {/* Invoice Generator Modal */}
-      {showModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
-              <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+      {/* ------------------------------------------------------------- */}
+      {/* SUB-VIEW 2: TREATMENT PRICES MASTER CATALOG */}
+      {/* ------------------------------------------------------------- */}
+      {activeMainTab === 'prices' && (
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden space-y-4 p-5">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div>
+              <h3 className="font-extrabold text-sm text-slate-900">Treatment Fee Tariffs & Clinical Service Pricing</h3>
+              <p className="text-3xs text-slate-400">Master tariff table referenced during frontdesk billing & consultation invoicing</p>
+            </div>
+            <button
+              onClick={() => setShowPriceModal(true)}
+              className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1"
+            >
+              <Plus className="w-3.5 h-3.5" /> Add Treatment Item
+            </button>
+          </div>
+
+          <table className="w-full text-left text-xs border border-slate-200 rounded-xl overflow-hidden">
+            <thead className="bg-slate-50 text-slate-500 font-semibold border-b border-slate-200">
+              <tr>
+                <th className="px-5 py-3.5">Code</th>
+                <th className="px-5 py-3.5">Treatment / Diagnostic Service</th>
+                <th className="px-5 py-3.5">Department</th>
+                <th className="px-5 py-3.5">Tariff (INR)</th>
+                <th className="px-5 py-3.5">Service Type</th>
+                <th className="px-5 py-3.5">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {treatmentPrices.map(tp => (
+                <tr key={tp.id} className="hover:bg-slate-50/50">
+                  <td className="px-5 py-3.5 font-mono font-bold text-slate-800">{tp.treatment_code}</td>
+                  <td className="px-5 py-3.5 font-bold text-slate-900">{tp.treatment_name}</td>
+                  <td className="px-5 py-3.5 text-slate-600">{tp.department_name}</td>
+                  <td className="px-5 py-3.5 font-black text-blue-600">₹{tp.amount.toLocaleString()}.00</td>
+                  <td className="px-5 py-3.5">
+                    {tp.is_extra_treatment ? (
+                      <span className="px-2 py-0.5 bg-amber-50 text-amber-700 font-bold rounded text-3xs border border-amber-200">
+                        Add-on Modality
+                      </span>
+                    ) : (
+                      <span className="px-2 py-0.5 bg-blue-50 text-blue-700 font-bold rounded text-3xs">
+                        Primary Consultation
+                      </span>
+                    )}
+                  </td>
+                  <td className="px-5 py-3.5">
+                    <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 font-bold rounded text-3xs">
+                      Active
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* SUB-VIEW 3: PACKAGE ALLOCATIONS */}
+      {/* ------------------------------------------------------------- */}
+      {activeMainTab === 'packages' && (
+        <div className="space-y-6">
+          <div className="flex items-center justify-between">
+            <h3 className="font-extrabold text-sm text-slate-900">Patient Package Subscriptions & Sessions Left</h3>
+            <button
+              onClick={() => setShowAssignPkgModal(true)}
+              className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1"
+            >
+              <Plus className="w-3.5 h-3.5" /> Assign Package to Patient
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {patientPackages.map(pkg => {
+              const remaining = pkg.total_sessions - pkg.sessions_completed;
+              const pct = Math.round((pkg.sessions_completed / pkg.total_sessions) * 100);
+              return (
+                <div key={pkg.id} className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-2xs font-black uppercase text-blue-600">Active Package</span>
+                    <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 font-bold rounded text-3xs">
+                      {pkg.status}
+                    </span>
+                  </div>
+                  <h4 className="font-black text-slate-900 text-sm">{pkg.package_name}</h4>
+                  <p className="text-xs font-bold text-slate-700">Patient: {pkg.athlete_name}</p>
+
+                  <div className="space-y-1">
+                    <div className="flex justify-between text-2xs font-bold text-slate-500">
+                      <span>{pkg.sessions_completed} Completed</span>
+                      <span>{remaining} Remaining</span>
+                    </div>
+                    <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
+                      <div className="bg-blue-600 h-full rounded-full transition-all" style={{ width: `${pct}%` }} />
+                    </div>
+                  </div>
+
+                  <div className="pt-2 border-t border-slate-100 flex justify-between items-center text-3xs text-slate-400">
+                    <span>Expires: {pkg.expiry_date}</span>
+                    <button
+                      onClick={() => alert(`Package ${pkg.package_name} renewed for ${pkg.athlete_name}. +${pkg.total_sessions} sessions added.`)}
+                      className="text-blue-600 hover:underline font-bold"
+                    >
+                      Renew Package
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* SUB-VIEW 4: OPERATING EXPENDITURES */}
+      {/* ------------------------------------------------------------- */}
+      {activeMainTab === 'expenses' && (
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden space-y-4 p-5">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div>
+              <h3 className="font-extrabold text-sm text-slate-900">Clinic Operational Expenditures & Petty Cash Ledger</h3>
+              <p className="text-3xs text-slate-400">Consumables, biomechanics hardware maintenance, office utilities, and team travel</p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={exportExpensesCSV}
+                className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition flex items-center gap-1"
+              >
+                <Download className="w-3.5 h-3.5" /> Export CSV
+              </button>
+              <button
+                onClick={() => setShowExpenseModal(true)}
+                className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1"
+              >
+                <Plus className="w-3.5 h-3.5" /> Log Expenditure
+              </button>
+            </div>
+          </div>
+
+          <table className="w-full text-left text-xs border border-slate-200 rounded-xl overflow-hidden">
+            <thead className="bg-slate-50 text-slate-500 font-semibold border-b border-slate-200">
+              <tr>
+                <th className="px-5 py-3.5">Date</th>
+                <th className="px-5 py-3.5">Category</th>
+                <th className="px-5 py-3.5">Description</th>
+                <th className="px-5 py-3.5">Vendor</th>
+                <th className="px-5 py-3.5">Amount (INR)</th>
+                <th className="px-5 py-3.5">Mode</th>
+                <th className="px-5 py-3.5">Authorized By</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {expenses.map(e => (
+                <tr key={e.id} className="hover:bg-slate-50/50">
+                  <td className="px-5 py-3.5 font-mono text-slate-600">{e.expense_date}</td>
+                  <td className="px-5 py-3.5">
+                    <span className="px-2 py-0.5 bg-purple-50 text-purple-700 font-bold rounded text-3xs">
+                      {e.category}
+                    </span>
+                  </td>
+                  <td className="px-5 py-3.5 font-bold text-slate-900">{e.description}</td>
+                  <td className="px-5 py-3.5 text-slate-700">{e.vendor}</td>
+                  <td className="px-5 py-3.5 font-black text-rose-600">₹{e.amount.toLocaleString()}</td>
+                  <td className="px-5 py-3.5 text-slate-600">{e.payment_mode}</td>
+                  <td className="px-5 py-3.5 text-slate-500">{e.authorized_by}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* SUB-VIEW 5: DYES & GOVERNMENT SPONSORSHIPS */}
+      {/* ------------------------------------------------------------- */}
+      {activeMainTab === 'sponsorships' && (
+        <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-6">
+          <div className="border-b border-slate-100 pb-3">
+            <h3 className="font-extrabold text-sm text-slate-900">Government & Institutional Sponsorship Tracking</h3>
+            <p className="text-3xs text-slate-400">Department of Youth Empowerment and Sports (DYES) Karnataka & GETHNA Concessions</p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="p-5 bg-gradient-to-br from-amber-50 to-orange-50/50 rounded-2xl border border-amber-200 space-y-2">
+              <span className="text-2xs font-black uppercase tracking-wider text-amber-800">DYES State Sponsorship</span>
+              <p className="text-sm font-extrabold text-slate-900">100% Subsidized High Performance Support</p>
+              <p className="text-xs text-slate-600">
+                Covers state-ranked and national-level athletes representing Karnataka. Invoices are billed directly to DYES quarterly batch ledger.
+              </p>
+              <div className="pt-2 flex justify-between items-center text-xs font-bold text-amber-900">
+                <span>Active Sponsored Athletes: 14</span>
+                <button
+                  onClick={() => alert('DYES Quarterly Reimbursement Ledger generated and exported.')}
+                  className="px-3 py-1 bg-amber-600 text-white rounded-lg text-2xs hover:bg-amber-700 transition"
+                >
+                  Download DYES Ledger
+                </button>
+              </div>
+            </div>
+
+            <div className="p-5 bg-gradient-to-br from-blue-50 to-indigo-50/50 rounded-2xl border border-blue-200 space-y-2">
+              <span className="text-2xs font-black uppercase tracking-wider text-blue-800">GETHNA University Scheme</span>
+              <p className="text-sm font-extrabold text-slate-900">50% Collegiate Concession</p>
+              <p className="text-xs text-slate-600">
+                Special discounted rehabilitation tariff for affiliated university and inter-collegiate athletes.
+              </p>
+              <div className="pt-2 flex justify-between items-center text-xs font-bold text-blue-900">
+                <span>Active Enrolled Students: 28</span>
+                <button
+                  onClick={() => alert('GETHNA verification certificate template opened.')}
+                  className="px-3 py-1 bg-blue-600 text-white rounded-lg text-2xs hover:bg-blue-700 transition"
+                >
+                  Verify Student ID
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* MODAL 1: CREATE TAX INVOICE */}
+      {/* ------------------------------------------------------------- */}
+      {showCreateModal && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4 animate-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
                 <ReceiptText className="w-4 h-4 text-blue-600" />
-                Generate New Tax Invoice
+                Generate New Official Tax Invoice
               </h3>
-              <button onClick={() => setShowModal(false)} className="text-slate-400 hover:text-slate-600">
+              <button onClick={() => setShowCreateModal(false)} className="text-slate-400 hover:text-slate-600">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <form onSubmit={handleCreateInvoice} className="space-y-4 text-xs">
               <div>
-                <label className="block text-slate-600 font-semibold mb-1">Select Athlete *</label>
+                <label className="block text-2xs font-bold text-slate-600 mb-1">Select Athlete / Client</label>
                 <select
                   value={formData.athlete_id}
                   onChange={(e) => {
-                    const aid = Number(e.target.value);
-                    const ath = DEMO_ATHLETES.find(a => a.id === aid);
-                    setFormData({ ...formData, athlete_id: aid, billed_to: ath?.full_name || '' });
+                    const ath = DEMO_ATHLETES.find(a => a.id === Number(e.target.value));
+                    setFormData({ ...formData, athlete_id: Number(e.target.value), billed_to: ath ? ath.full_name : '' });
                   }}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
                 >
                   {DEMO_ATHLETES.map(a => (
                     <option key={a.id} value={a.id}>{a.full_name} ({a.athlete_uid})</option>
@@ -231,100 +708,105 @@ export const BillingView: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-slate-600 font-semibold mb-1">Billed To (Organization / Name)</label>
-                <input
-                  type="text"
-                  value={formData.billed_to}
-                  onChange={(e) => setFormData({ ...formData, billed_to: e.target.value })}
-                  placeholder="Athlete Name, DYES, or Corporate Sponsor"
-                  className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-slate-600 font-semibold mb-1">Treatment / Package Description *</label>
-                <input
-                  type="text"
-                  required
-                  value={formData.treatment_desc}
-                  onChange={(e) => setFormData({ ...formData, treatment_desc: e.target.value })}
-                  placeholder="e.g. 10-Session Physio Rehab Package"
-                  className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none"
-                />
+                <label className="block text-2xs font-bold text-slate-600 mb-1">Treatment / Package Item</label>
+                <select
+                  value={formData.treatment_code}
+                  onChange={(e) => {
+                    const priceItem = treatmentPrices.find(t => t.treatment_code === e.target.value);
+                    setFormData({
+                      ...formData,
+                      treatment_code: e.target.value,
+                      amount: priceItem ? priceItem.amount : 1500
+                    });
+                  }}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
+                >
+                  {treatmentPrices.map(t => (
+                    <option key={t.id} value={t.treatment_code}>
+                      {t.treatment_name} (₹{t.amount})
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-slate-600 font-semibold mb-1">Total Fee (₹) *</label>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1">Base Amount (₹)</label>
                   <input
                     type="number"
-                    required
                     value={formData.amount}
                     onChange={(e) => setFormData({ ...formData, amount: Number(e.target.value) })}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none font-bold"
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold"
                   />
                 </div>
-
                 <div>
-                  <label className="block text-slate-600 font-semibold mb-1">Discount (₹)</label>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1">Discount (₹)</label>
                   <input
                     type="number"
                     value={formData.discount}
                     onChange={(e) => setFormData({ ...formData, discount: Number(e.target.value) })}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-emerald-600 font-bold"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-slate-600 font-semibold mb-1">Payment Method</label>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1">Payment Mode</label>
                   <select
                     value={formData.payment_mode}
                     onChange={(e) => setFormData({ ...formData, payment_mode: e.target.value })}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
                   >
-                    <option value="UPI">UPI / GPay / PhonePe</option>
-                    <option value="Credit Card">Credit / Debit Card</option>
+                    <option value="UPI">UPI (GooglePay / PhonePe)</option>
+                    <option value="Credit Card">Credit Card</option>
+                    <option value="Debit Card">Debit Card</option>
                     <option value="Net Banking">Net Banking</option>
                     <option value="Cash">Cash</option>
-                    <option value="Government Sponsored">Government Sponsored (DYES)</option>
+                    <option value="DYES Sponsored">DYES Government Voucher</option>
                   </select>
                 </div>
 
                 <div>
-                  <label className="block text-slate-600 font-semibold mb-1">Payment Status</label>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1">Payment Status</label>
                   <select
                     value={formData.payment_status}
                     onChange={(e) => setFormData({ ...formData, payment_status: e.target.value as any })}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold"
                   >
-                    <option value="Paid">Paid in Full</option>
-                    <option value="Pending">Payment Pending</option>
+                    <option value="Paid">Paid (Full)</option>
+                    <option value="Partially Paid">Partially Paid</option>
+                    <option value="Pending">Pending</option>
                   </select>
                 </div>
               </div>
 
-              <div className="p-3 bg-slate-50 rounded-xl flex items-center justify-between text-xs">
-                <span className="font-semibold text-slate-600">Net Payable Amount:</span>
-                <span className="text-base font-extrabold text-blue-600">
-                  ₹{Math.max(0, formData.amount - formData.discount).toLocaleString()}
-                </span>
+              <div className="flex items-center gap-2 p-3 bg-slate-50 rounded-xl border border-slate-200">
+                <input
+                  type="checkbox"
+                  id="inst_plan"
+                  checked={formData.installment_plan}
+                  onChange={(e) => setFormData({ ...formData, installment_plan: e.target.checked })}
+                  className="rounded text-blue-600 accent-blue-600"
+                />
+                <label htmlFor="inst_plan" className="text-2xs font-bold text-slate-700">
+                  Enable Multi-Stage Installment Plan (e.g. 50% advance, balance post-treatment)
+                </label>
               </div>
 
-              <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
+              <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setShowModal(false)}
-                  className="px-4 py-2 border border-slate-200 text-slate-600 rounded-xl hover:bg-slate-50 font-semibold"
+                  onClick={() => setShowCreateModal(false)}
+                  className="px-4 py-2 bg-slate-100 text-slate-700 text-xs font-bold rounded-xl"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold shadow-sm"
+                  className="px-4 py-2 bg-blue-600 text-white text-xs font-bold rounded-xl hover:bg-blue-700 shadow-sm"
                 >
-                  Create Invoice
+                  Generate Invoice
                 </button>
               </div>
             </form>
@@ -332,78 +814,365 @@ export const BillingView: React.FC = () => {
         </div>
       )}
 
-      {/* Invoice Printable Receipt Modal */}
+      {/* ------------------------------------------------------------- */}
+      {/* MODAL 2: PRINTABLE OFFICIAL TAX INVOICE PREVIEW */}
+      {/* ------------------------------------------------------------- */}
       {viewInvoice && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-8 shadow-2xl border border-slate-200">
-            <div className="flex justify-between items-start border-b border-slate-100 pb-4">
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-2xl w-full p-8 shadow-2xl space-y-6">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-4">
               <div>
-                <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center font-black text-sm">
-                    CSS
-                  </div>
-                  <div>
-                    <h3 className="font-extrabold text-slate-900 text-sm">Centre for Sports Science</h3>
-                    <p className="text-3xs text-slate-400">SIXS High Performance Network</p>
-                  </div>
-                </div>
+                <h2 className="text-lg font-black text-slate-900">CENTRE FOR SPORTS SCIENCE (SIXS)</h2>
+                <p className="text-2xs font-semibold text-slate-500 uppercase tracking-widest">
+                  Official GST Tax Invoice / Receipt
+                </p>
               </div>
-              <div className="text-right">
-                <span className="text-xs font-mono font-bold text-blue-600">{viewInvoice.invoice_id}</span>
-                <p className="text-3xs text-slate-400">Date: {viewInvoice.created_at}</p>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => window.print()}
+                  className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5"
+                >
+                  <Printer className="w-3.5 h-3.5" /> Print Tax Invoice
+                </button>
+                <button onClick={() => setViewInvoice(null)} className="text-slate-400 hover:text-slate-600">
+                  <X className="w-5 h-5" />
+                </button>
               </div>
             </div>
 
-            <div className="py-4 space-y-4 text-xs">
-              <div className="bg-slate-50 p-3.5 rounded-xl">
-                <span className="text-3xs uppercase tracking-wider font-bold text-slate-400">Billed Athlete</span>
-                <p className="font-bold text-slate-900 text-sm mt-0.5">{viewInvoice.athlete_name}</p>
-                <p className="text-2xs text-slate-500">Payer: {viewInvoice.billed_to}</p>
+            <div className="grid grid-cols-2 gap-4 text-xs">
+              <div>
+                <span className="text-3xs uppercase font-bold text-slate-400">Clinic Information</span>
+                <p className="font-bold text-slate-800">Centre for Sports Science</p>
+                <p className="text-slate-500">Karnataka Sports Authority Complex</p>
+                <p className="text-slate-500">GSTIN: 29AAAAA0000A1Z5 • SAC: 999312</p>
               </div>
+              <div className="text-right">
+                <span className="text-3xs uppercase font-bold text-slate-400">Invoice Details</span>
+                <p className="font-mono font-bold text-blue-600">{viewInvoice.invoice_id}</p>
+                <p className="text-slate-500">Date: {viewInvoice.created_at}</p>
+                <p className="font-bold text-slate-800">Billed To: {viewInvoice.billed_to}</p>
+              </div>
+            </div>
 
-              <div className="border border-slate-100 rounded-xl overflow-hidden">
-                <div className="bg-slate-50/80 px-3 py-2 text-3xs font-bold text-slate-500 uppercase flex justify-between">
-                  <span>Description</span>
-                  <span>Amount</span>
-                </div>
-                <div className="p-3 flex justify-between text-xs font-medium text-slate-800">
-                  <span>{viewInvoice.lines?.[0]?.description || 'Sports Science Package / Consultation'}</span>
+            <table className="w-full text-left text-xs border border-slate-200 rounded-xl overflow-hidden">
+              <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
+                <tr>
+                  <th className="p-3">Description</th>
+                  <th className="p-3 text-center">Qty</th>
+                  <th className="p-3 text-right">Unit Price</th>
+                  <th className="p-3 text-right">Total</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {viewInvoice.lines && viewInvoice.lines.map((line, idx) => (
+                  <tr key={idx}>
+                    <td className="p-3 font-bold text-slate-800">{line.description}</td>
+                    <td className="p-3 text-center">{line.quantity}</td>
+                    <td className="p-3 text-right font-mono">₹{line.unit_price.toLocaleString()}</td>
+                    <td className="p-3 text-right font-mono font-bold">₹{line.total.toLocaleString()}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+            <div className="flex justify-end text-xs">
+              <div className="w-64 space-y-1.5 text-right">
+                <div className="flex justify-between text-slate-500">
+                  <span>Subtotal:</span>
                   <span>₹{viewInvoice.total_amount.toLocaleString()}</span>
                 </div>
                 {viewInvoice.discount_amount > 0 && (
-                  <div className="px-3 pb-2 flex justify-between text-2xs text-emerald-600">
-                    <span>Discount</span>
-                    <span>- ₹{viewInvoice.discount_amount.toLocaleString()}</span>
+                  <div className="flex justify-between text-emerald-600 font-bold">
+                    <span>Discount:</span>
+                    <span>-₹{viewInvoice.discount_amount.toLocaleString()}</span>
                   </div>
                 )}
-                <div className="bg-blue-50/50 p-3 border-t border-slate-100 flex justify-between font-bold text-slate-900">
-                  <span>Total Amount Paid</span>
-                  <span className="text-blue-600 text-sm">₹{viewInvoice.final_amount.toLocaleString()}</span>
+                <div className="flex justify-between text-slate-900 font-black text-sm border-t border-slate-200 pt-2">
+                  <span>Final Total:</span>
+                  <span>₹{viewInvoice.final_amount.toLocaleString()}</span>
+                </div>
+                <div className="flex justify-between text-3xs font-semibold text-slate-400">
+                  <span>Payment Mode:</span>
+                  <span>{viewInvoice.payment_mode}</span>
+                </div>
+                <div className="flex justify-between text-3xs font-semibold text-slate-400">
+                  <span>Payment Status:</span>
+                  <span className="font-bold text-emerald-600">{viewInvoice.payment_status}</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="pt-6 border-t border-slate-200 flex justify-between items-end text-xs">
+              <div>
+                <p className="text-3xs text-slate-400 font-mono">This is a computer generated tax invoice. No signature required.</p>
+              </div>
+              <div className="text-right">
+                <div className="w-32 border-b border-slate-400 mb-1" />
+                <p className="font-bold text-slate-900">Authorized Accounts Signatory</p>
+                <p className="text-3xs text-slate-400">Centre for Sports Science</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* MODAL 3: ADD TREATMENT ITEM */}
+      {/* ------------------------------------------------------------- */}
+      {showPriceModal && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4 animate-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
+                <Tag className="w-4 h-4 text-blue-600" />
+                Add Treatment Fee Item
+              </h3>
+              <button onClick={() => setShowPriceModal(false)} className="text-slate-400 hover:text-slate-600">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleAddTreatmentPrice} className="space-y-3 text-xs">
+              <div>
+                <label className="block text-2xs font-bold text-slate-600 mb-1">Treatment Code (e.g. DRY_NEEDLE)</label>
+                <input
+                  type="text"
+                  required
+                  value={newPriceForm.treatment_code}
+                  onChange={(e) => setNewPriceForm({ ...newPriceForm, treatment_code: e.target.value })}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono uppercase"
+                />
+              </div>
+
+              <div>
+                <label className="block text-2xs font-bold text-slate-600 mb-1">Treatment Description</label>
+                <input
+                  type="text"
+                  required
+                  value={newPriceForm.treatment_name}
+                  onChange={(e) => setNewPriceForm({ ...newPriceForm, treatment_name: e.target.value })}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold"
+                />
+              </div>
+
+              <div>
+                <label className="block text-2xs font-bold text-slate-600 mb-1">Tariff Amount (₹)</label>
+                <input
+                  type="number"
+                  required
+                  value={newPriceForm.amount}
+                  onChange={(e) => setNewPriceForm({ ...newPriceForm, amount: e.target.value })}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-blue-600"
+                />
+              </div>
+
+              <div className="flex items-center gap-2 p-3 bg-slate-50 rounded-xl">
+                <input
+                  type="checkbox"
+                  id="is_extra"
+                  checked={newPriceForm.is_extra}
+                  onChange={(e) => setNewPriceForm({ ...newPriceForm, is_extra: e.target.checked })}
+                  className="rounded text-blue-600 accent-blue-600"
+                />
+                <label htmlFor="is_extra" className="text-2xs font-bold text-slate-700">
+                  Mark as Clinical Add-on Modality
+                </label>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowPriceModal(false)}
+                  className="px-4 py-2 bg-slate-100 text-slate-700 text-xs font-bold rounded-xl"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-blue-600 text-white text-xs font-bold rounded-xl hover:bg-blue-700"
+                >
+                  Save Tariff
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* MODAL 4: LOG EXPENDITURE */}
+      {/* ------------------------------------------------------------- */}
+      {showExpenseModal && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4 animate-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
+                <Wallet className="w-4 h-4 text-purple-600" />
+                Record Clinic Operational Expenditure
+              </h3>
+              <button onClick={() => setShowExpenseModal(false)} className="text-slate-400 hover:text-slate-600">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleAddExpense} className="space-y-3 text-xs">
+              <div>
+                <label className="block text-2xs font-bold text-slate-600 mb-1">Expense Category</label>
+                <select
+                  value={expenseForm.category}
+                  onChange={(e) => setExpenseForm({ ...expenseForm, category: e.target.value as any })}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
+                >
+                  <option value="Medical Consumables">Medical Consumables (Tapes, Needles)</option>
+                  <option value="Gym Maintenance">Gym & Biomechanics Hardware</option>
+                  <option value="Office Supplies">Office & Printing Supplies</option>
+                  <option value="Travel & Camp">Travel & Athletic Camp Duty</option>
+                  <option value="Refreshments & Utilities">Refreshments & Utilities</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-2xs font-bold text-slate-600 mb-1">Description</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. 20 Rolls Kinesiology sports tape"
+                  value={expenseForm.description}
+                  onChange={(e) => setExpenseForm({ ...expenseForm, description: e.target.value })}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1">Vendor / Payee</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Vendor Name"
+                    value={expenseForm.vendor}
+                    onChange={(e) => setExpenseForm({ ...expenseForm, vendor: e.target.value })}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1">Amount (₹)</label>
+                  <input
+                    type="number"
+                    required
+                    placeholder="Amount in INR"
+                    value={expenseForm.amount}
+                    onChange={(e) => setExpenseForm({ ...expenseForm, amount: e.target.value })}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-rose-600"
+                  />
                 </div>
               </div>
 
-              <div className="flex justify-between items-center text-2xs text-slate-500 pt-2">
-                <span>Payment Mode: <strong>{viewInvoice.payment_mode}</strong></span>
-                <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 rounded-full font-bold">
-                  {viewInvoice.payment_status}
-                </span>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1">Payment Mode</label>
+                  <select
+                    value={expenseForm.payment_mode}
+                    onChange={(e) => setExpenseForm({ ...expenseForm, payment_mode: e.target.value })}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
+                  >
+                    <option value="UPI">UPI</option>
+                    <option value="Company Card">Company Card</option>
+                    <option value="Bank Transfer">Bank Transfer</option>
+                    <option value="Petty Cash">Petty Cash</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1">Authorized By</label>
+                  <input
+                    type="text"
+                    value={expenseForm.authorized_by}
+                    onChange={(e) => setExpenseForm({ ...expenseForm, authorized_by: e.target.value })}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold"
+                  />
+                </div>
               </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowExpenseModal(false)}
+                  className="px-4 py-2 bg-slate-100 text-slate-700 text-xs font-bold rounded-xl"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-purple-600 text-white text-xs font-bold rounded-xl hover:bg-purple-700 shadow-sm"
+                >
+                  Save Expenditure
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* MODAL 5: ASSIGN PACKAGE */}
+      {/* ------------------------------------------------------------- */}
+      {showAssignPkgModal && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4 animate-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
+                <Package className="w-4 h-4 text-blue-600" />
+                Assign Package to Patient
+              </h3>
+              <button onClick={() => setShowAssignPkgModal(false)} className="text-slate-400 hover:text-slate-600">
+                <X className="w-5 h-5" />
+              </button>
             </div>
 
-            <div className="pt-4 border-t border-slate-100 flex justify-end gap-2">
-              <button
-                onClick={() => setViewInvoice(null)}
-                className="px-4 py-2 border border-slate-200 text-slate-600 rounded-xl text-xs font-semibold hover:bg-slate-50"
-              >
-                Close
-              </button>
-              <button
-                onClick={() => window.print()}
-                className="px-4 py-2 bg-blue-600 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm"
-              >
-                <Printer className="w-3.5 h-3.5" /> Print
-              </button>
-            </div>
+            <form onSubmit={handleAssignPackage} className="space-y-3 text-xs">
+              <div>
+                <label className="block text-2xs font-bold text-slate-600 mb-1">Select Patient</label>
+                <select
+                  value={assignPkgForm.athlete_id}
+                  onChange={(e) => setAssignPkgForm({ ...assignPkgForm, athlete_id: Number(e.target.value) })}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
+                >
+                  {DEMO_ATHLETES.map(a => (
+                    <option key={a.id} value={a.id}>{a.full_name} ({a.athlete_uid})</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-2xs font-bold text-slate-600 mb-1">Select Care Package</label>
+                <select
+                  value={assignPkgForm.package_id}
+                  onChange={(e) => setAssignPkgForm({ ...assignPkgForm, package_id: Number(e.target.value) })}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
+                >
+                  {DEMO_PACKAGES.map(p => (
+                    <option key={p.id} value={p.id}>{p.display_name} - {p.total_sessions} Sessions (₹{p.price})</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAssignPkgModal(false)}
+                  className="px-4 py-2 bg-slate-100 text-slate-700 text-xs font-bold rounded-xl"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-blue-600 text-white text-xs font-bold rounded-xl hover:bg-blue-700"
+                >
+                  Confirm Allocation
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

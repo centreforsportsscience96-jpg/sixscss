@@ -7,6 +7,7 @@ export type UserRole =
   | 'Accountant'
   | 'Intern Coordinator'
   | 'Interns'
+  | 'Coach'
   | 'Athlete'
   | 'IT Support';
 
@@ -64,6 +65,8 @@ export interface AthleteRegistration {
   coach_phone?: string;
   payment_mode?: string;
   created_at: string;
+  vip_flag?: boolean;
+  medical_history_docs?: { name: string; url: string; date: string; type: string }[];
 }
 
 export interface SessionAllocation {
@@ -82,8 +85,22 @@ export interface SessionAllocation {
   appointment_type: 'In-Person' | 'Online';
   meeting_platform?: string;
   meeting_link?: string;
+  resource_name?: string;
   status: 'scheduled' | 'in_progress' | 'completed' | 'cancelled';
   notes?: string;
+}
+
+export interface GroupSession {
+  id: number;
+  title: string;
+  department_name: string;
+  coach_name: string;
+  scheduled_date: string;
+  scheduled_time: string;
+  location: string;
+  athletes: string[];
+  max_capacity: number;
+  status: 'Scheduled' | 'Completed' | 'Cancelled';
 }
 
 export interface Invoice {
@@ -98,6 +115,8 @@ export interface Invoice {
   payment_status: 'Paid' | 'Pending' | 'Partially Paid' | 'Cancelled';
   payment_mode: string;
   installment_plan: boolean;
+  number_of_installments?: number;
+  balance_due?: number;
   notes?: string;
   created_at: string;
   lines?: InvoiceLine[];
@@ -109,6 +128,17 @@ export interface InvoiceLine {
   quantity: number;
   unit_price: number;
   total: number;
+}
+
+export interface TreatmentPrice {
+  id: number;
+  treatment_code: string;
+  treatment_name: string;
+  amount: number;
+  department_id: number;
+  department_name: string;
+  is_extra_treatment: boolean;
+  is_active: boolean;
 }
 
 export interface PackageItem {
@@ -134,25 +164,162 @@ export interface PatientPackage {
   expiry_date: string;
 }
 
+export interface ExpenditureRecord {
+  id: number;
+  expense_date: string;
+  category: 'Medical Consumables' | 'Gym Maintenance' | 'Office Supplies' | 'Travel & Camp' | 'Refreshments & Utilities';
+  description: string;
+  vendor: string;
+  amount: number;
+  payment_mode: string;
+  authorized_by: string;
+}
+
 export interface LeaveRequest {
   id: number;
   staff_id: number;
   staff_name: string;
+  department?: string;
   start_date: string;
   end_date: string;
   leave_type: string;
   reason: string;
   status: 'Pending' | 'Approved' | 'Rejected';
+  reviewer_notes?: string;
   created_at: string;
+}
+
+export interface TransferRequest {
+  id: number;
+  athlete_name: string;
+  from_specialist: string;
+  to_specialist: string;
+  reason: string;
+  status: 'Pending' | 'Approved' | 'Rejected';
+  created_at: string;
+}
+
+export interface CrossDepartmentMeeting {
+  id: number;
+  title: string;
+  meeting_at: string;
+  location: string;
+  departments: string[];
+  notes: string;
+  host_name: string;
+}
+
+export interface PromotionRecord {
+  id: number;
+  staff_id: number;
+  staff_name: string;
+  current_designation: string;
+  proposed_designation: string;
+  current_salary: number;
+  proposed_salary: number;
+  reason: string;
+  status: 'Pending' | 'Approved' | 'Rejected';
+  date: string;
 }
 
 export interface StaffAttendanceRecord {
   id: number;
   staff_id: number;
   staff_name: string;
+  department_name?: string;
   date: string;
   clock_in: string | null;
   clock_out: string | null;
-  status: 'Present' | 'Absent' | 'Half-day' | 'Late';
+  status: 'Present' | 'Absent' | 'Half-day' | 'Late' | 'On Duty';
   total_hours: number;
+  lunch_override?: boolean;
+}
+
+export interface StaffHoliday {
+  id: number;
+  holiday_date: string;
+  holiday_name: string;
+  holiday_type: 'National' | 'Festival' | 'Centre Mandatory';
+}
+
+export interface InternMentorAssignment {
+  id: number;
+  intern_id: number;
+  intern_name: string;
+  mentor_id: number;
+  mentor_name: string;
+  department: string;
+  rotation_start: string;
+  rotation_end: string;
+  status: 'Active' | 'Completed';
+}
+
+export interface InternWeeklyEvaluation {
+  id: number;
+  intern_id: number;
+  intern_name: string;
+  week_number: number;
+  mentor_name: string;
+  clinical_score: number; // 1-5
+  professionalism_score: number; // 1-5
+  documentation_score: number; // 1-5
+  feedback: string;
+  date: string;
+}
+
+export interface NutritionDietaryRecall {
+  id: number;
+  athlete_id: number;
+  athlete_name: string;
+  date: string;
+  breakfast: string;
+  mid_morning: string;
+  lunch: string;
+  evening_snack: string;
+  dinner: string;
+  post_dinner: string;
+  hydration_liters: number;
+  target_calories: number;
+  target_protein_g: number;
+  target_carbs_g: number;
+  target_fat_g: number;
+  supplements: string;
+}
+
+export interface PsychologySessionReport {
+  id: number;
+  athlete_id: number;
+  athlete_name: string;
+  date: string;
+  mental_state: string;
+  arousal_level: number; // 1-10
+  anxiety_index: number; // 1-10
+  stress_score: number; // 1-10
+  cognitive_drills: string;
+  biofeedback_notes: string;
+  competition_mindset: string;
+}
+
+export interface ITTicket {
+  id: number;
+  ticket_code: string;
+  requested_by: string;
+  department: string;
+  category: 'Hardware/Printer' | 'Software/Bug' | 'Account Lockout' | 'Network' | 'Data Correction';
+  priority: 'Low' | 'Medium' | 'High' | 'Urgent';
+  subject: string;
+  description: string;
+  status: 'Open' | 'In Progress' | 'Resolved';
+  created_at: string;
+}
+
+export interface ReportUnlockRequest {
+  id: number;
+  report_code: string;
+  athlete_name: string;
+  specialist_name: string;
+  department: string;
+  reason: string;
+  status: 'Pending' | 'Granted' | 'Rejected';
+  requested_at: string;
 }

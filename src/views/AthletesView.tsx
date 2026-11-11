@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { AthleteRegistration } from '../types';
-import { DEMO_ATHLETES, supabase, isSupabaseConfigured } from '../lib/supabase';
+import { DEMO_ATHLETES, DEMO_PACKAGES, supabase, isSupabaseConfigured } from '../lib/supabase';
 import { 
   Users, 
   Search, 
@@ -13,7 +13,14 @@ import {
   Download,
   Phone,
   Mail,
-  Award
+  Award,
+  Star,
+  FileText,
+  Upload,
+  Package,
+  Activity,
+  Heart,
+  ShieldCheck
 } from 'lucide-react';
 
 export const AthletesView: React.FC = () => {
@@ -22,6 +29,10 @@ export const AthletesView: React.FC = () => {
   const [categoryFilter, setCategoryFilter] = useState('All');
   const [showModal, setShowModal] = useState(false);
   const [selectedAthlete, setSelectedAthlete] = useState<AthleteRegistration | null>(null);
+  
+  // Document Upload Modal
+  const [showDocModal, setShowDocModal] = useState(false);
+  const [docForm, setDocForm] = useState({ name: '', type: 'Radiology / MRI', date: new Date().toISOString().split('T')[0] });
 
   // Form State for new registration
   const [formData, setFormData] = useState({
@@ -34,6 +45,7 @@ export const AthletesView: React.FC = () => {
     billing_category: 'Regular',
     sport_type: '',
     blood_group: 'O+',
+    dominant_side: 'Right',
     current_role: '',
     visit_purpose: '',
     coach_name: '',
@@ -62,15 +74,16 @@ export const AthletesView: React.FC = () => {
       billing_category: formData.billing_category as any,
       sport_type: formData.sport_type || 'General Athletics',
       blood_group: formData.blood_group,
+      dominant_side: formData.dominant_side,
       current_role: formData.current_role,
       visit_purpose: formData.visit_purpose,
       coach_name: formData.coach_name,
       coach_phone: formData.coach_phone,
       payment_mode: formData.payment_mode,
-      created_at: new Date().toISOString().split('T')[0]
+      created_at: new Date().toISOString().split('T')[0],
+      vip_flag: formData.billing_category === 'VIP'
     };
 
-    // If Supabase is connected, insert into live PostgreSQL database
     if (isSupabaseConfigured) {
       try {
         await supabase.from('registrations').insert([newRecord]);
@@ -91,6 +104,7 @@ export const AthletesView: React.FC = () => {
       billing_category: 'Regular',
       sport_type: '',
       blood_group: 'O+',
+      dominant_side: 'Right',
       current_role: '',
       visit_purpose: '',
       coach_name: '',
@@ -99,146 +113,386 @@ export const AthletesView: React.FC = () => {
     });
   };
 
-  const filtered = athletes.filter(a => {
-    const matchesSearch = 
-      a.full_name.toLowerCase().includes(search.toLowerCase()) ||
-      a.athlete_uid.toLowerCase().includes(search.toLowerCase()) ||
-      a.sport_type.toLowerCase().includes(search.toLowerCase()) ||
-      a.phone.includes(search);
-    const matchesCategory = categoryFilter === 'All' || a.category === categoryFilter;
-    return matchesSearch && matchesCategory;
+  const toggleVIP = (id: number) => {
+    setAthletes(athletes.map(a => a.id === id ? { ...a, vip_flag: !a.vip_flag } : a));
+    if (selectedAthlete && selectedAthlete.id === id) {
+      setSelectedAthlete({ ...selectedAthlete, vip_flag: !selectedAthlete.vip_flag });
+    }
+  };
+
+  const handleAddDocument = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedAthlete || !docForm.name) return;
+
+    const newDoc = {
+      name: docForm.name,
+      url: '#',
+      date: docForm.date,
+      type: docForm.type
+    };
+
+    const updatedAthletes = athletes.map(a => {
+      if (a.id === selectedAthlete.id) {
+        const existingDocs = a.medical_history_docs || [];
+        return { ...a, medical_history_docs: [...existingDocs, newDoc] };
+      }
+      return a;
+    });
+
+    setAthletes(updatedAthletes);
+    setSelectedAthlete({
+      ...selectedAthlete,
+      medical_history_docs: [...(selectedAthlete.medical_history_docs || []), newDoc]
+    });
+    setShowDocModal(false);
+    setDocForm({ name: '', type: 'Radiology / MRI', date: new Date().toISOString().split('T')[0] });
+  };
+
+  const exportAthletesCSV = () => {
+    const headers = 'UID,Name,DOB,Gender,Phone,Email,Category,Billing Category,Sport,Blood Group,Dominant Side,Coach,Payment Mode,Date\n';
+    const rows = athletes.map(a => `"${a.athlete_uid}","${a.full_name}",${a.dob},${a.gender},"${a.phone}","${a.email}","${a.category}","${a.billing_category}","${a.sport_type}","${a.blood_group || '-'}","${a.dominant_side || '-'}","${a.coach_name || '-'}","${a.payment_mode || '-'}",${a.created_at}`).join('\n');
+    const blob = new Blob([headers + rows], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `CSS_Athletes_Roster_${new Date().toISOString().split('T')[0]}.csv`;
+    a.click();
+  };
+
+  const filteredAthletes = athletes.filter(a => {
+    const matchSearch = a.full_name.toLowerCase().includes(search.toLowerCase()) ||
+                        a.athlete_uid.toLowerCase().includes(search.toLowerCase()) ||
+                        a.sport_type.toLowerCase().includes(search.toLowerCase()) ||
+                        a.phone.includes(search);
+    const matchCategory = categoryFilter === 'All' || a.category === categoryFilter || (categoryFilter === 'VIP' && a.vip_flag);
+    return matchSearch && matchCategory;
   });
 
   return (
     <div className="space-y-6">
-      {/* Header bar */}
+      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2">
             <Users className="w-5 h-5 text-blue-600" />
-            Athlete Registry & Registrations
+            Athletes, Visitors & Patient Registrations
           </h1>
           <p className="text-2xs text-slate-500 mt-0.5">
-            Directory of registered athletes, visitors, DYES scholars, and patient files
+            Maintain sports performance profiles, medical imaging archives, DYES sponsorships, and VIP flags
           </p>
         </div>
 
         <div className="flex items-center gap-2">
           <button
+            onClick={exportAthletesCSV}
+            className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Export CSV
+          </button>
+          <button
             onClick={() => setShowModal(true)}
             className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-sm transition flex items-center gap-1.5"
           >
             <UserPlus className="w-4 h-4" />
-            New Registration
+            Register Athlete
           </button>
         </div>
       </div>
 
-      {/* Filter and Search controls */}
-      <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs flex flex-col sm:flex-row gap-3 items-center justify-between">
+      {/* Filter and Search Bar */}
+      <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs flex flex-col sm:flex-row items-center justify-between gap-4">
         <div className="relative w-full sm:w-80">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
           <input
             type="text"
-            placeholder="Search by name, UID, sport, or phone..."
+            placeholder="Search by name, sport, UID, phone..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="w-full text-xs pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none"
           />
         </div>
 
-        <div className="flex items-center gap-2 w-full sm:w-auto">
-          <Filter className="w-3.5 h-3.5 text-slate-400" />
-          <span className="text-2xs font-semibold text-slate-500">Category:</span>
-          <select
-            value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value)}
-            className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-blue-500"
-          >
-            <option value="All">All Categories ({athletes.length})</option>
-            <option value="Athlete">Athletes</option>
-            <option value="Visitor">Visitors</option>
-            <option value="DYES">DYES Government</option>
-            <option value="VIP">VIP</option>
-          </select>
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+          <span className="text-2xs font-bold text-slate-400 uppercase tracking-wider">Category:</span>
+          {['All', 'Athlete', 'Visitor', 'VIP', 'DYES'].map(cat => (
+            <button
+              key={cat}
+              onClick={() => setCategoryFilter(cat)}
+              className={`px-3 py-1.5 rounded-xl text-2xs font-bold transition ${
+                categoryFilter === cat
+                  ? 'bg-blue-600 text-white shadow-2xs'
+                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+              }`}
+            >
+              {cat}
+            </button>
+          ))}
         </div>
       </div>
 
       {/* Athletes Table */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 overflow-hidden shadow-2xs">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="bg-slate-50/80 border-b border-slate-200/80 text-3xs font-bold text-slate-500 uppercase tracking-wider">
-                <th className="px-4 py-3">UID</th>
-                <th className="px-4 py-3">Athlete Name</th>
-                <th className="px-4 py-3">Sport / Discipline</th>
-                <th className="px-4 py-3">Category</th>
-                <th className="px-4 py-3">Contact</th>
-                <th className="px-4 py-3">Coach / Referral</th>
-                <th className="px-4 py-3 text-right">Actions</th>
+      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+        <table className="w-full text-left text-xs">
+          <thead className="bg-slate-50 text-slate-500 font-semibold border-b border-slate-200">
+            <tr>
+              <th className="px-5 py-3.5">Athlete UID</th>
+              <th className="px-5 py-3.5">Full Name</th>
+              <th className="px-5 py-3.5">Sport / Discipline</th>
+              <th className="px-5 py-3.5">Category</th>
+              <th className="px-5 py-3.5">Contact</th>
+              <th className="px-5 py-3.5">Coach</th>
+              <th className="px-5 py-3.5">VIP Status</th>
+              <th className="px-5 py-3.5 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {filteredAthletes.map(ath => (
+              <tr key={ath.id} className="hover:bg-slate-50/50 transition">
+                <td className="px-5 py-3.5 font-mono font-bold text-blue-600">{ath.athlete_uid}</td>
+                <td className="px-5 py-3.5 font-bold text-slate-900">{ath.full_name}</td>
+                <td className="px-5 py-3.5 text-slate-700">{ath.sport_type}</td>
+                <td className="px-5 py-3.5">
+                  <span className={`px-2 py-0.5 rounded text-3xs font-extrabold ${
+                    ath.billing_category === 'DYES' ? 'bg-amber-100 text-amber-800' :
+                    ath.billing_category === 'VIP' ? 'bg-purple-100 text-purple-800' :
+                    'bg-slate-100 text-slate-700'
+                  }`}>
+                    {ath.billing_category}
+                  </span>
+                </td>
+                <td className="px-5 py-3.5 font-mono text-slate-600">{ath.phone}</td>
+                <td className="px-5 py-3.5 text-slate-600">{ath.coach_name || '-'}</td>
+                <td className="px-5 py-3.5">
+                  <button
+                    onClick={() => toggleVIP(ath.id)}
+                    className={`px-2 py-0.5 rounded text-3xs font-bold transition flex items-center gap-1 ${
+                      ath.vip_flag
+                        ? 'bg-purple-100 text-purple-800 border border-purple-200'
+                        : 'bg-slate-100 text-slate-400 hover:text-purple-600'
+                    }`}
+                  >
+                    <Star className="w-3 h-3 fill-current" />
+                    {ath.vip_flag ? 'VIP Active' : 'Normal'}
+                  </button>
+                </td>
+                <td className="px-5 py-3.5 text-right">
+                  <button
+                    onClick={() => setSelectedAthlete(ath)}
+                    className="px-3 py-1 bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-600 font-bold rounded-lg text-2xs transition inline-flex items-center gap-1"
+                  >
+                    <Eye className="w-3 h-3" /> View Dossier
+                  </button>
+                </td>
               </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 text-xs">
-              {filtered.map((athlete) => (
-                <tr key={athlete.id} className="hover:bg-slate-50/60 transition">
-                  <td className="px-4 py-3 font-mono font-bold text-blue-600 text-2xs">
-                    {athlete.athlete_uid}
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="font-bold text-slate-900">{athlete.full_name}</div>
-                    <div className="text-3xs text-slate-400">{athlete.gender} • {athlete.dob}</div>
-                  </td>
-                  <td className="px-4 py-3 font-medium text-slate-800">
-                    {athlete.sport_type}
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className={`px-2 py-0.5 rounded-full text-3xs font-bold ${
-                      athlete.category === 'DYES' 
-                        ? 'bg-purple-100 text-purple-700'
-                        : athlete.category === 'VIP'
-                        ? 'bg-amber-100 text-amber-700'
-                        : 'bg-blue-100 text-blue-700'
-                    }`}>
-                      {athlete.category}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="text-slate-800 flex items-center gap-1">
-                      <Phone className="w-3 h-3 text-slate-400" /> {athlete.phone}
-                    </div>
-                    {athlete.email && (
-                      <div className="text-3xs text-slate-400 flex items-center gap-1">
-                        <Mail className="w-3 h-3 text-slate-400" /> {athlete.email}
-                      </div>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-slate-600 text-2xs">
-                    {athlete.coach_name || 'Direct / Walk-In'}
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <button
-                      onClick={() => setSelectedAthlete(athlete)}
-                      className="px-2.5 py-1 text-2xs font-semibold text-blue-600 hover:bg-blue-50 rounded-lg transition inline-flex items-center gap-1"
-                    >
-                      <Eye className="w-3 h-3" /> View Profile
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+            ))}
+          </tbody>
+        </table>
       </div>
 
-      {/* Athlete Registration Modal */}
+      {/* ------------------------------------------------------------- */}
+      {/* DRAWER / MODAL: ATHLETE DOSSIER & MEDICAL ARCHIVE */}
+      {/* ------------------------------------------------------------- */}
+      {selectedAthlete && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl space-y-6">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-blue-100 text-blue-700 flex items-center justify-center font-black text-sm">
+                  {selectedAthlete.full_name[0]}
+                </div>
+                <div>
+                  <h3 className="font-extrabold text-base text-slate-900 flex items-center gap-2">
+                    {selectedAthlete.full_name}
+                    {selectedAthlete.vip_flag && (
+                      <span className="px-2 py-0.5 bg-purple-100 text-purple-800 text-3xs font-black rounded-lg">
+                        ★ VIP
+                      </span>
+                    )}
+                  </h3>
+                  <p className="text-3xs font-mono text-slate-400">{selectedAthlete.athlete_uid} • {selectedAthlete.sport_type}</p>
+                </div>
+              </div>
+              <button onClick={() => setSelectedAthlete(null)} className="text-slate-400 hover:text-slate-600">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Demographics Details Grid */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-4 bg-slate-50 rounded-2xl border border-slate-200 text-xs">
+              <div>
+                <span className="text-3xs font-bold uppercase text-slate-400">Date of Birth</span>
+                <p className="font-bold text-slate-800">{selectedAthlete.dob}</p>
+              </div>
+              <div>
+                <span className="text-3xs font-bold uppercase text-slate-400">Blood Group</span>
+                <p className="font-bold text-slate-800">{selectedAthlete.blood_group || 'O+'}</p>
+              </div>
+              <div>
+                <span className="text-3xs font-bold uppercase text-slate-400">Dominant Side</span>
+                <p className="font-bold text-slate-800">{selectedAthlete.dominant_side || 'Right'}</p>
+              </div>
+              <div>
+                <span className="text-3xs font-bold uppercase text-slate-400">Billing Category</span>
+                <p className="font-bold text-blue-600">{selectedAthlete.billing_category}</p>
+              </div>
+              <div>
+                <span className="text-3xs font-bold uppercase text-slate-400">Phone</span>
+                <p className="font-mono text-slate-800">{selectedAthlete.phone}</p>
+              </div>
+              <div>
+                <span className="text-3xs font-bold uppercase text-slate-400">Coach Contact</span>
+                <p className="text-slate-800">{selectedAthlete.coach_name || 'Direct Entry'}</p>
+              </div>
+              <div className="col-span-2">
+                <span className="text-3xs font-bold uppercase text-slate-400">Visit Purpose</span>
+                <p className="text-slate-700 italic">{selectedAthlete.visit_purpose || 'Athletic performance & screening'}</p>
+              </div>
+            </div>
+
+            {/* Medical History & Radiology Documents Section */}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h4 className="font-extrabold text-xs uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+                  <FileText className="w-4 h-4 text-blue-600" />
+                  Medical Records & Imaging Archive
+                </h4>
+                <button
+                  onClick={() => setShowDocModal(true)}
+                  className="px-2.5 py-1 bg-blue-50 text-blue-700 font-bold rounded-lg text-2xs hover:bg-blue-100 transition flex items-center gap-1"
+                >
+                  <Upload className="w-3 h-3" /> Upload Document
+                </button>
+              </div>
+
+              {selectedAthlete.medical_history_docs && selectedAthlete.medical_history_docs.length > 0 ? (
+                <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
+                  {selectedAthlete.medical_history_docs.map((doc, idx) => (
+                    <div key={idx} className="p-3 bg-white flex items-center justify-between text-xs hover:bg-slate-50">
+                      <div>
+                        <p className="font-bold text-slate-900">{doc.name}</p>
+                        <p className="text-3xs text-slate-400">{doc.type} • Uploaded {doc.date}</p>
+                      </div>
+                      <button
+                        onClick={() => alert(`Viewing document: ${doc.name}`)}
+                        className="px-2.5 py-1 bg-slate-100 text-slate-700 font-bold rounded text-3xs hover:bg-slate-200"
+                      >
+                        Open Scan
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 text-center text-xs text-slate-400">
+                  No medical imaging or investigation reports uploaded yet.
+                </div>
+              )}
+            </div>
+
+            {/* Footer Action Strip */}
+            <div className="pt-4 border-t border-slate-200 flex flex-wrap justify-between items-center gap-2">
+              <button
+                onClick={() => toggleVIP(selectedAthlete.id)}
+                className="px-3 py-1.5 bg-purple-50 text-purple-700 rounded-xl text-xs font-bold hover:bg-purple-100 transition flex items-center gap-1"
+              >
+                <Star className="w-3.5 h-3.5" />
+                {selectedAthlete.vip_flag ? 'Remove VIP Flag' : 'Mark as VIP Patient'}
+              </button>
+
+              <button
+                onClick={() => {
+                  alert(`Direct consultation slot triggered for ${selectedAthlete.full_name}.`);
+                  setSelectedAthlete(null);
+                }}
+                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition shadow-sm"
+              >
+                Book Appointment
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* MODAL: DOCUMENT UPLOAD */}
+      {/* ------------------------------------------------------------- */}
+      {showDocModal && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="font-extrabold text-sm text-slate-900">Upload Medical Document / Scan</h3>
+              <button onClick={() => setShowDocModal(false)} className="text-slate-400 hover:text-slate-600">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleAddDocument} className="space-y-3 text-xs">
+              <div>
+                <label className="block text-2xs font-bold text-slate-600 mb-1">Document Title / Finding</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Right Knee MRI 3T Report"
+                  value={docForm.name}
+                  onChange={(e) => setDocForm({ ...docForm, name: e.target.value })}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold"
+                />
+              </div>
+
+              <div>
+                <label className="block text-2xs font-bold text-slate-600 mb-1">Document Type</label>
+                <select
+                  value={docForm.type}
+                  onChange={(e) => setDocForm({ ...docForm, type: e.target.value })}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
+                >
+                  <option value="Radiology / MRI">Radiology (MRI / X-Ray / CT)</option>
+                  <option value="Laboratory">Biochemical Blood Profile</option>
+                  <option value="Surgical Record">Operative Discharge Summary</option>
+                  <option value="External Referral">External Physician Prescription</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-2xs font-bold text-slate-600 mb-1">Scan Date</label>
+                <input
+                  type="date"
+                  value={docForm.date}
+                  onChange={(e) => setDocForm({ ...docForm, date: e.target.value })}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowDocModal(false)}
+                  className="px-4 py-2 bg-slate-100 text-slate-700 text-xs font-bold rounded-xl"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-blue-600 text-white text-xs font-bold rounded-xl hover:bg-blue-700"
+                >
+                  Attach to Patient Record
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* MODAL: REGISTER ATHLETE */}
+      {/* ------------------------------------------------------------- */}
       {showModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl border border-slate-200 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
-              <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl space-y-4 animate-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
                 <UserPlus className="w-4 h-4 text-blue-600" />
-                Register New Athlete
+                Register New Athlete / Patient
               </h3>
               <button onClick={() => setShowModal(false)} className="text-slate-400 hover:text-slate-600">
                 <X className="w-5 h-5" />
@@ -246,47 +500,47 @@ export const AthletesView: React.FC = () => {
             </div>
 
             <form onSubmit={handleRegister} className="space-y-4 text-xs">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-slate-600 font-semibold mb-1">Full Name *</label>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1">Full Legal Name</label>
                   <input
                     type="text"
                     required
+                    placeholder="Athlete Full Name"
                     value={formData.full_name}
                     onChange={(e) => setFormData({ ...formData, full_name: e.target.value })}
-                    placeholder="Athlete full name"
-                    className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold"
                   />
                 </div>
                 <div>
-                  <label className="block text-slate-600 font-semibold mb-1">Phone Number *</label>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1">Phone Number</label>
                   <input
                     type="text"
                     required
+                    placeholder="+91 98..."
                     value={formData.phone}
                     onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                    placeholder="+91 98765 43210"
-                    className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono"
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-slate-600 font-semibold mb-1">Date of Birth</label>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1">DOB</label>
                   <input
                     type="date"
                     value={formData.dob}
                     onChange={(e) => setFormData({ ...formData, dob: e.target.value })}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
                   />
                 </div>
                 <div>
-                  <label className="block text-slate-600 font-semibold mb-1">Gender</label>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1">Gender</label>
                   <select
                     value={formData.gender}
                     onChange={(e) => setFormData({ ...formData, gender: e.target.value })}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
                   >
                     <option value="Male">Male</option>
                     <option value="Female">Female</option>
@@ -294,11 +548,11 @@ export const AthletesView: React.FC = () => {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-slate-600 font-semibold mb-1">Blood Group</label>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1">Blood Group</label>
                   <select
                     value={formData.blood_group}
                     onChange={(e) => setFormData({ ...formData, blood_group: e.target.value })}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold"
                   >
                     <option value="A+">A+</option>
                     <option value="A-">A-</option>
@@ -312,132 +566,85 @@ export const AthletesView: React.FC = () => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-slate-600 font-semibold mb-1">Sport / Discipline *</label>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1">Sport / Discipline</label>
                   <input
                     type="text"
                     required
+                    placeholder="e.g. Cricket (Fast Bowler)"
                     value={formData.sport_type}
                     onChange={(e) => setFormData({ ...formData, sport_type: e.target.value })}
-                    placeholder="e.g. Cricket, Athletics, Badminton"
-                    className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold"
                   />
                 </div>
                 <div>
-                  <label className="block text-slate-600 font-semibold mb-1">Category</label>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1">Billing Category</label>
                   <select
-                    value={formData.category}
-                    onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                    value={formData.billing_category}
+                    onChange={(e) => setFormData({ ...formData, billing_category: e.target.value })}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold"
                   >
-                    <option value="Athlete">Athlete</option>
-                    <option value="Visitor">Visitor</option>
-                    <option value="DYES">DYES Government</option>
-                    <option value="VIP">VIP</option>
+                    <option value="Regular">Regular (Full Tariff)</option>
+                    <option value="DYES">DYES Government Sponsored</option>
+                    <option value="GETHNA">GETHNA University Concession</option>
+                    <option value="VIP">VIP Corporate / Elite</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1">Coach Name</label>
+                  <input
+                    type="text"
+                    placeholder="Coach Name"
+                    value={formData.coach_name}
+                    onChange={(e) => setFormData({ ...formData, coach_name: e.target.value })}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1">Dominant Side</label>
+                  <select
+                    value={formData.dominant_side}
+                    onChange={(e) => setFormData({ ...formData, dominant_side: e.target.value })}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
+                  >
+                    <option value="Right">Right Handed / Footed</option>
+                    <option value="Left">Left Handed / Footed</option>
+                    <option value="Ambidextrous">Ambidextrous</option>
                   </select>
                 </div>
               </div>
 
               <div>
-                <label className="block text-slate-600 font-semibold mb-1">Visit Purpose / Clinical Complaint</label>
+                <label className="block text-2xs font-bold text-slate-600 mb-1">Visit Purpose / Clinical Notes</label>
                 <textarea
                   rows={2}
+                  placeholder="Primary reason for sports assessment..."
                   value={formData.visit_purpose}
                   onChange={(e) => setFormData({ ...formData, visit_purpose: e.target.value })}
-                  placeholder="Primary complaint or goal (e.g. ACL rehabilitation, VO2 max test)"
-                  className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-slate-600 font-semibold mb-1">Coach Name</label>
-                  <input
-                    type="text"
-                    value={formData.coach_name}
-                    onChange={(e) => setFormData({ ...formData, coach_name: e.target.value })}
-                    placeholder="Coach or academy"
-                    className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-slate-600 font-semibold mb-1">Payment Mode</label>
-                  <select
-                    value={formData.payment_mode}
-                    onChange={(e) => setFormData({ ...formData, payment_mode: e.target.value })}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none"
-                  >
-                    <option value="UPI">UPI / GPay / PhonePe</option>
-                    <option value="Credit Card">Credit / Debit Card</option>
-                    <option value="Net Banking">Net Banking</option>
-                    <option value="Cash">Cash</option>
-                    <option value="DYES Sponsored">DYES Sponsored</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
+              <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setShowModal(false)}
-                  className="px-4 py-2 border border-slate-200 text-slate-600 rounded-xl hover:bg-slate-50 font-semibold"
+                  className="px-4 py-2 bg-slate-100 text-slate-700 text-xs font-bold rounded-xl"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold shadow-sm"
+                  className="px-4 py-2 bg-blue-600 text-white text-xs font-bold rounded-xl hover:bg-blue-700 shadow-sm"
                 >
-                  Save Registration
+                  Register Patient
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
-
-      {/* Selected Athlete Profile Modal */}
-      {selectedAthlete && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
-              <div>
-                <span className="text-3xs font-mono font-bold text-blue-600 uppercase">{selectedAthlete.athlete_uid}</span>
-                <h3 className="text-lg font-bold text-slate-900">{selectedAthlete.full_name}</h3>
-              </div>
-              <button onClick={() => setSelectedAthlete(null)} className="text-slate-400 hover:text-slate-600">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="space-y-3 text-xs">
-              <div className="grid grid-cols-2 gap-2 bg-slate-50 p-3 rounded-xl">
-                <div><span className="text-slate-400">Sport:</span> <strong className="text-slate-800">{selectedAthlete.sport_type}</strong></div>
-                <div><span className="text-slate-400">Category:</span> <strong className="text-slate-800">{selectedAthlete.category}</strong></div>
-                <div><span className="text-slate-400">Blood Group:</span> <strong className="text-slate-800">{selectedAthlete.blood_group || 'N/A'}</strong></div>
-                <div><span className="text-slate-400">Phone:</span> <strong className="text-slate-800">{selectedAthlete.phone}</strong></div>
-              </div>
-
-              <div>
-                <p className="text-2xs font-semibold text-slate-500 uppercase">Primary Complaint / Goal</p>
-                <p className="mt-1 p-2.5 rounded-lg bg-blue-50/50 text-slate-700">{selectedAthlete.visit_purpose || 'General assessment'}</p>
-              </div>
-
-              <div>
-                <p className="text-2xs font-semibold text-slate-500 uppercase">Coach & Referral</p>
-                <p className="mt-1 text-slate-700">{selectedAthlete.coach_name ? `${selectedAthlete.coach_name} (${selectedAthlete.coach_phone || 'No phone'})` : 'Self / Walk-in'}</p>
-              </div>
-            </div>
-
-            <div className="mt-5 pt-3 border-t border-slate-100 flex justify-end">
-              <button
-                onClick={() => setSelectedAthlete(null)}
-                className="px-4 py-2 bg-blue-600 text-white rounded-xl text-xs font-semibold"
-              >
-                Close
-              </button>
-            </div>
           </div>
         </div>
       )}

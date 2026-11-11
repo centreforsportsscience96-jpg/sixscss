@@ -1,14 +1,65 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { Clock, UserCheck, CheckCircle2, AlertCircle, Calendar, Search, Filter } from 'lucide-react';
-import { DEMO_STAFF, DEMO_ATHLETES } from '../lib/supabase';
+import { 
+  Clock, 
+  UserCheck, 
+  CheckCircle2, 
+  AlertCircle, 
+  Calendar, 
+  Search, 
+  Filter, 
+  Download, 
+  Plus, 
+  Coffee, 
+  GraduationCap, 
+  Building,
+  UserX,
+  X
+} from 'lucide-react';
+import { 
+  DEMO_STAFF, 
+  DEMO_ATHLETES, 
+  DEMO_ATTENDANCE, 
+  DEMO_HOLIDAYS, 
+  DEMO_SESSIONS 
+} from '../lib/supabase';
+import { StaffAttendanceRecord, StaffHoliday } from '../types';
 
 export const AttendanceView: React.FC = () => {
   const { role, user } = useAuth();
   const [selectedDate, setSelectedDate] = useState('2026-11-11');
-  const [activeTab, setActiveTab] = useState<'staff' | 'athletes'>('staff');
-  const [clockedIn, setClockedIn] = useState(false);
-  const [clockInTime, setClockInTime] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<'staff' | 'athletes' | 'interns' | 'holidays'>('staff');
+  
+  // Clock in widget
+  const [clockedIn, setClockedIn] = useState(true);
+  const [clockInTime, setClockInTime] = useState<string | null>('08:55 AM');
+  
+  // Staff records
+  const [staffRecords, setStaffRecords] = useState<StaffAttendanceRecord[]>(DEMO_ATTENDANCE);
+  const [holidays, setHolidays] = useState<StaffHoliday[]>(DEMO_HOLIDAYS);
+  const [showAddHolidayModal, setShowAddHolidayModal] = useState(false);
+  const [holidayForm, setHolidayForm] = useState({
+    date: '2026-11-14',
+    name: 'Children\'s Day Special Camp',
+    type: 'Centre Mandatory' as StaffHoliday['holiday_type']
+  });
+
+  // Intern records
+  const [internAttendance, setInternAttendance] = useState([
+    { id: 1, name: 'Kavya S.', college: 'Hosmat College of PT', dept: 'Physiotherapy', clockIn: '08:45 AM', clockOut: null, status: 'Present', attendancePct: 94 },
+    { id: 2, name: 'Nikhil Gowda', college: 'Ramaiah College of PT', dept: 'Biomechanics', clockIn: '08:50 AM', clockOut: null, status: 'Present', attendancePct: 91 },
+    { id: 3, name: 'Pooja Hegde', college: 'KMC Mangalore', dept: 'Strength & Conditioning', clockIn: '09:05 AM', clockOut: null, status: 'Late', attendancePct: 96 },
+    { id: 4, name: 'Aditya Rao', college: 'Padmashree Inst', dept: 'Sports Nutrition', clockIn: null, clockOut: null, status: 'Leave (Approved)', attendancePct: 88 },
+  ]);
+
+  // Athlete arrivals
+  const [athleteCheckIns, setAthleteCheckIns] = useState(
+    DEMO_SESSIONS.map(s => ({
+      ...s,
+      arrived: s.status === 'in_progress' || s.status === 'completed',
+      arrivalTime: s.status === 'in_progress' ? '09:50 AM' : null
+    }))
+  );
 
   const handleClockIn = () => {
     const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -20,36 +71,92 @@ export const AttendanceView: React.FC = () => {
     setClockedIn(false);
   };
 
+  const toggleLunchOverride = (staffId: number) => {
+    setStaffRecords(staffRecords.map(s => 
+      s.staff_id === staffId ? { ...s, lunch_override: !s.lunch_override } : s
+    ));
+  };
+
+  const changeDutyStatus = (staffId: number, newStatus: StaffAttendanceRecord['status']) => {
+    setStaffRecords(staffRecords.map(s =>
+      s.staff_id === staffId ? { ...s, status: newStatus } : s
+    ));
+  };
+
+  const toggleAthleteArrival = (sessionId: number) => {
+    setAthleteCheckIns(athleteCheckIns.map(a =>
+      a.id === sessionId ? { 
+        ...a, 
+        arrived: !a.arrived, 
+        arrivalTime: !a.arrived ? new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : null 
+      } : a
+    ));
+  };
+
+  const handleAddHoliday = (e: React.FormEvent) => {
+    e.preventDefault();
+    const newHol: StaffHoliday = {
+      id: holidays.length + 1,
+      holiday_date: holidayForm.date,
+      holiday_name: holidayForm.name,
+      holiday_type: holidayForm.type
+    };
+    setHolidays([...holidays, newHol]);
+    setShowAddHolidayModal(false);
+  };
+
+  const exportStaffAttendanceCSV = () => {
+    const headers = 'Staff ID,Name,Department,Date,Clock In,Clock Out,Status,Total Hours,Lunch Override\n';
+    const rows = staffRecords.map(s => `${s.staff_id},"${s.staff_name}","${s.department_name || 'Sports Science'}",${s.date},${s.clock_in || '-'},${s.clock_out || '-'},${s.status},${s.total_hours},${s.lunch_override ? 'YES' : 'NO'}`).join('\n');
+    const blob = new Blob([headers + rows], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `CSS_Staff_Attendance_${selectedDate}.csv`;
+    a.click();
+  };
+
+  const exportInternAttendanceCSV = () => {
+    const headers = 'ID,Name,College,Department,Clock In,Clock Out,Status,Attendance Pct\n';
+    const rows = internAttendance.map(i => `${i.id},"${i.name}","${i.college}","${i.dept}",${i.clockIn || '-'},${i.clockOut || '-'},${i.status},${i.attendancePct}%`).join('\n');
+    const blob = new Blob([headers + rows], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `CSS_Intern_Attendance_${selectedDate}.csv`;
+    a.click();
+  };
+
   return (
     <div className="space-y-6">
       {/* Top Banner / Clock In Widget */}
-      <div className="bg-gradient-to-r from-blue-600 to-indigo-700 rounded-2xl p-6 text-white shadow-md flex flex-col md:flex-row items-center justify-between gap-4">
+      <div className="bg-gradient-to-r from-blue-700 via-blue-600 to-indigo-700 rounded-3xl p-6 text-white shadow-xl flex flex-col md:flex-row items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 mb-1">
             <Clock className="w-5 h-5 text-blue-200" />
-            <h2 className="text-xl font-bold">Biometric & Daily Attendance Hub</h2>
+            <h2 className="text-xl font-extrabold tracking-tight">Biometric & Duty Attendance Hub</h2>
           </div>
-          <p className="text-sm text-blue-100">
-            Record staff duty shifts, specialist clinic hours, and athlete training session presence.
+          <p className="text-xs text-blue-100 max-w-xl">
+            Record specialist clinic duty shifts, lunch breaks, intern punches, and athlete appointment arrivals.
           </p>
         </div>
 
-        <div className="flex items-center gap-3 bg-white/10 backdrop-blur-md p-3 rounded-xl border border-white/20">
+        <div className="flex items-center gap-4 bg-white/10 backdrop-blur-md p-3.5 rounded-2xl border border-white/20">
           <div>
-            <p className="text-2xs uppercase tracking-wider text-blue-200 font-semibold">Your Status Today</p>
-            <p className="text-sm font-bold">{clockedIn ? `Clocked In at ${clockInTime}` : 'Not Clocked In'}</p>
+            <p className="text-3xs uppercase tracking-wider text-blue-200 font-extrabold">My Duty Status</p>
+            <p className="text-sm font-black">{clockedIn ? `Clocked In (${clockInTime})` : 'Not Clocked In'}</p>
           </div>
           {clockedIn ? (
             <button
               onClick={handleClockOut}
-              className="px-4 py-2 bg-rose-500 hover:bg-rose-600 text-white rounded-lg text-xs font-bold transition shadow-sm"
+              className="px-4 py-2 bg-rose-500 hover:bg-rose-600 text-white rounded-xl text-xs font-bold transition shadow-sm"
             >
               Clock Out
             </button>
           ) : (
             <button
               onClick={handleClockIn}
-              className="px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg text-xs font-bold transition shadow-sm"
+              className="px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl text-xs font-bold transition shadow-sm"
             >
               Clock In Now
             </button>
@@ -57,125 +164,385 @@ export const AttendanceView: React.FC = () => {
         </div>
       </div>
 
-      {/* Tabs and Filters */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 border-b border-slate-200 pb-4">
-        <div className="flex items-center gap-2">
+      {/* Tabs and Date Bar */}
+      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 border-b border-slate-200 pb-3">
+        <div className="flex flex-wrap gap-2">
           <button
             onClick={() => setActiveTab('staff')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition ${
+            className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
               activeTab === 'staff'
                 ? 'bg-blue-600 text-white shadow-sm'
                 : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
             }`}
           >
-            Staff & Specialists ({DEMO_STAFF.length})
+            <UserCheck className="w-4 h-4" />
+            Specialists & Staff ({staffRecords.length})
           </button>
+
           <button
             onClick={() => setActiveTab('athletes')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition ${
+            className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
               activeTab === 'athletes'
                 ? 'bg-blue-600 text-white shadow-sm'
                 : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
             }`}
           >
-            Athletes & Interns ({DEMO_ATHLETES.length})
+            <Calendar className="w-4 h-4" />
+            Patient Session Check-Ins ({athleteCheckIns.length})
+          </button>
+
+          <button
+            onClick={() => setActiveTab('interns')}
+            className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
+              activeTab === 'interns'
+                ? 'bg-blue-600 text-white shadow-sm'
+                : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+            }`}
+          >
+            <GraduationCap className="w-4 h-4" />
+            Clinical Intern Punches ({internAttendance.length})
+          </button>
+
+          <button
+            onClick={() => setActiveTab('holidays')}
+            className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
+              activeTab === 'holidays'
+                ? 'bg-blue-600 text-white shadow-sm'
+                : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+            }`}
+          >
+            <Building className="w-4 h-4" />
+            Official Holiday Calendar ({holidays.length})
           </button>
         </div>
 
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2 bg-white border border-slate-200 px-3 py-1.5 rounded-xl text-xs">
-            <Calendar className="w-4 h-4 text-slate-400" />
-            <input
-              type="date"
-              value={selectedDate}
-              onChange={(e) => setSelectedDate(e.target.value)}
-              className="outline-none text-slate-700 font-medium"
-            />
-          </div>
+        <div className="flex items-center gap-2 bg-white border border-slate-200 px-3 py-1.5 rounded-xl text-xs shadow-2xs">
+          <Calendar className="w-4 h-4 text-slate-400" />
+          <input
+            type="date"
+            value={selectedDate}
+            onChange={(e) => setSelectedDate(e.target.value)}
+            className="outline-none text-slate-700 font-bold"
+          />
         </div>
       </div>
 
-      {/* Table Section */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-        {activeTab === 'staff' ? (
+      {/* ------------------------------------------------------------- */}
+      {/* TAB 1: STAFF & SPECIALISTS ATTENDANCE */}
+      {/* ------------------------------------------------------------- */}
+      {activeTab === 'staff' && (
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+          <div className="p-4 border-b border-slate-100 flex items-center justify-between">
+            <h3 className="font-extrabold text-sm text-slate-900">Specialist Duty Rosters & Daily Shift Records</h3>
+            <button
+              onClick={exportStaffAttendanceCSV}
+              className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5"
+            >
+              <Download className="w-3.5 h-3.5" /> Export Staff Attendance CSV
+            </button>
+          </div>
+
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 text-slate-500 font-semibold border-b border-slate-200">
               <tr>
                 <th className="px-5 py-3.5">Staff Member</th>
                 <th className="px-5 py-3.5">Department</th>
-                <th className="px-5 py-3.5">Designation</th>
                 <th className="px-5 py-3.5">Clock In</th>
-                <th className="px-5 py-3.5">Clock Out</th>
-                <th className="px-5 py-3.5">Status</th>
+                <th className="px-5 py-3.5">Duty Status</th>
+                <th className="px-5 py-3.5">Shift Hours</th>
+                <th className="px-5 py-3.5">Lunch Break Override</th>
+                <th className="px-5 py-3.5 text-right">Quick Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {DEMO_STAFF.map((staff, idx) => (
-                <tr key={staff.id} className="hover:bg-slate-50/80 transition">
-                  <td className="px-5 py-3.5 font-bold text-slate-900 flex items-center gap-2.5">
-                    <div className="w-7 h-7 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center font-bold text-2xs">
-                      {staff.full_name.charAt(0)}
-                    </div>
-                    <div>
-                      <p>{staff.full_name}</p>
-                      <p className="text-3xs text-slate-400 font-mono">{staff.staff_id}</p>
-                    </div>
-                  </td>
-                  <td className="px-5 py-3.5 text-slate-600">{staff.department_name}</td>
-                  <td className="px-5 py-3.5 text-slate-600">{staff.designation}</td>
-                  <td className="px-5 py-3.5 font-mono text-slate-700">09:00 AM</td>
-                  <td className="px-5 py-3.5 font-mono text-slate-500">—</td>
+              {staffRecords.map(rec => (
+                <tr key={rec.id} className="hover:bg-slate-50/50">
+                  <td className="px-5 py-3.5 font-bold text-slate-900">{rec.staff_name}</td>
+                  <td className="px-5 py-3.5 text-slate-600">{rec.department_name || 'Physiotherapy'}</td>
+                  <td className="px-5 py-3.5 font-mono text-slate-700">{rec.clock_in || '-'}</td>
                   <td className="px-5 py-3.5">
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-3xs font-bold bg-emerald-100 text-emerald-800">
-                      <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                      Present
+                    <span className={`px-2.5 py-1 rounded-lg text-3xs font-extrabold ${
+                      rec.status === 'Present' ? 'bg-emerald-100 text-emerald-800' :
+                      rec.status === 'On Duty' ? 'bg-blue-100 text-blue-800' :
+                      rec.status === 'Late' ? 'bg-amber-100 text-amber-800' :
+                      'bg-rose-100 text-rose-800'
+                    }`}>
+                      {rec.status}
                     </span>
+                  </td>
+                  <td className="px-5 py-3.5 font-mono font-bold text-slate-800">{rec.total_hours} hrs</td>
+                  <td className="px-5 py-3.5">
+                    <button
+                      onClick={() => toggleLunchOverride(rec.staff_id)}
+                      className={`px-2.5 py-1 rounded-lg text-3xs font-bold transition flex items-center gap-1 ${
+                        rec.lunch_override 
+                          ? 'bg-purple-100 text-purple-800 border border-purple-200' 
+                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      }`}
+                    >
+                      <Coffee className="w-3 h-3" />
+                      {rec.lunch_override ? 'Exempt / Active Duty' : 'Standard 45m'}
+                    </button>
+                  </td>
+                  <td className="px-5 py-3.5 text-right">
+                    <select
+                      value={rec.status}
+                      onChange={(e) => changeDutyStatus(rec.staff_id, e.target.value as any)}
+                      className="text-2xs bg-slate-50 border border-slate-200 rounded-lg p-1 font-bold text-slate-700"
+                    >
+                      <option value="Present">Present</option>
+                      <option value="On Duty">On Duty (Camp)</option>
+                      <option value="Late">Late</option>
+                      <option value="Half-day">Half-day</option>
+                      <option value="Absent">Absent</option>
+                    </select>
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
-        ) : (
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* TAB 2: ATHLETE & PATIENT SESSION CHECK-IN */}
+      {/* ------------------------------------------------------------- */}
+      {activeTab === 'athletes' && (
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+          <div className="p-4 border-b border-slate-100 flex items-center justify-between">
+            <h3 className="font-extrabold text-sm text-slate-900">Today's Scheduled Consultations & Arrival Register</h3>
+            <span className="text-2xs font-bold text-slate-400">
+              {athleteCheckIns.filter(a => a.arrived).length} of {athleteCheckIns.length} Arrived
+            </span>
+          </div>
+
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 text-slate-500 font-semibold border-b border-slate-200">
               <tr>
-                <th className="px-5 py-3.5">Athlete / Intern</th>
-                <th className="px-5 py-3.5">Category</th>
-                <th className="px-5 py-3.5">Sport / Specialty</th>
-                <th className="px-5 py-3.5">Scheduled Department</th>
-                <th className="px-5 py-3.5">Status</th>
+                <th className="px-5 py-3.5">Athlete / Patient</th>
+                <th className="px-5 py-3.5">Department</th>
+                <th className="px-5 py-3.5">Specialist</th>
+                <th className="px-5 py-3.5">Slot Time</th>
+                <th className="px-5 py-3.5">Arrival Timestamp</th>
+                <th className="px-5 py-3.5">Session Status</th>
+                <th className="px-5 py-3.5 text-right">Frontdesk Check-in</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {DEMO_ATHLETES.map((athlete) => (
-                <tr key={athlete.id} className="hover:bg-slate-50/80 transition">
-                  <td className="px-5 py-3.5 font-bold text-slate-900 flex items-center gap-2.5">
-                    <div className="w-7 h-7 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold text-2xs">
-                      {athlete.full_name.charAt(0)}
-                    </div>
-                    <div>
-                      <p>{athlete.full_name}</p>
-                      <p className="text-3xs text-slate-400 font-mono">{athlete.athlete_uid}</p>
-                    </div>
+              {athleteCheckIns.map(item => (
+                <tr key={item.id} className="hover:bg-slate-50/50">
+                  <td className="px-5 py-3.5">
+                    <p className="font-bold text-slate-900">{item.athlete_name}</p>
+                    <p className="text-3xs text-slate-400 font-mono">{item.athlete_uid}</p>
+                  </td>
+                  <td className="px-5 py-3.5 text-slate-600">{item.department_name}</td>
+                  <td className="px-5 py-3.5 font-bold text-slate-800">{item.specialist_name}</td>
+                  <td className="px-5 py-3.5 font-mono text-slate-700">{item.scheduled_time}</td>
+                  <td className="px-5 py-3.5 font-mono text-emerald-600 font-bold">
+                    {item.arrivalTime || 'Awaiting Arrival'}
                   </td>
                   <td className="px-5 py-3.5">
-                    <span className="px-2 py-0.5 rounded-full text-3xs font-bold bg-slate-100 text-slate-700">
-                      {athlete.category}
+                    <span className={`px-2 py-0.5 rounded text-3xs font-bold ${
+                      item.status === 'in_progress' ? 'bg-emerald-100 text-emerald-800 animate-pulse' :
+                      item.status === 'completed' ? 'bg-blue-100 text-blue-800' :
+                      'bg-slate-100 text-slate-600'
+                    }`}>
+                      {item.status}
                     </span>
                   </td>
-                  <td className="px-5 py-3.5 text-slate-600">{athlete.sport_type}</td>
-                  <td className="px-5 py-3.5 text-slate-600">Physiotherapy & Rehab</td>
-                  <td className="px-5 py-3.5">
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-3xs font-bold bg-blue-100 text-blue-800">
-                      Attended Session
-                    </span>
+                  <td className="px-5 py-3.5 text-right">
+                    <button
+                      onClick={() => toggleAthleteArrival(item.id)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${
+                        item.arrived
+                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                          : 'bg-blue-600 text-white hover:bg-blue-700 shadow-xs'
+                      }`}
+                    >
+                      {item.arrived ? '✓ Check-in Confirmed' : 'Mark Arrived'}
+                    </button>
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
-        )}
-      </div>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* TAB 3: INTERN ATTENDANCE & BIOMETRIC LOG */}
+      {/* ------------------------------------------------------------- */}
+      {activeTab === 'interns' && (
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+          <div className="p-4 border-b border-slate-100 flex items-center justify-between">
+            <div>
+              <h3 className="font-extrabold text-sm text-slate-900">Clinical Intern Daily Biometric Attendance</h3>
+              <p className="text-3xs text-slate-400">Internship certification requires minimum 85% attendance across clinical postings</p>
+            </div>
+            <button
+              onClick={exportInternAttendanceCSV}
+              className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5"
+            >
+              <Download className="w-3.5 h-3.5" /> Export Intern Attendance CSV
+            </button>
+          </div>
+
+          <table className="w-full text-left text-xs">
+            <thead className="bg-slate-50 text-slate-500 font-semibold border-b border-slate-200">
+              <tr>
+                <th className="px-5 py-3.5">Intern Name</th>
+                <th className="px-5 py-3.5">Affiliated College</th>
+                <th className="px-5 py-3.5">Clinical Posting</th>
+                <th className="px-5 py-3.5">Punch In</th>
+                <th className="px-5 py-3.5">Status</th>
+                <th className="px-5 py-3.5">Cumulative Attendance</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {internAttendance.map(intern => (
+                <tr key={intern.id} className="hover:bg-slate-50/50">
+                  <td className="px-5 py-3.5 font-bold text-slate-900">{intern.name}</td>
+                  <td className="px-5 py-3.5 text-slate-600">{intern.college}</td>
+                  <td className="px-5 py-3.5 font-bold text-blue-600">{intern.dept}</td>
+                  <td className="px-5 py-3.5 font-mono text-slate-700">{intern.clockIn || '-'}</td>
+                  <td className="px-5 py-3.5">
+                    <span className={`px-2.5 py-1 rounded-lg text-3xs font-extrabold ${
+                      intern.status === 'Present' ? 'bg-emerald-100 text-emerald-800' :
+                      intern.status === 'Late' ? 'bg-amber-100 text-amber-800' :
+                      'bg-purple-100 text-purple-800'
+                    }`}>
+                      {intern.status}
+                    </span>
+                  </td>
+                  <td className="px-5 py-3.5">
+                    <div className="flex items-center gap-2">
+                      <span className={`font-black font-mono ${
+                        intern.attendancePct >= 90 ? 'text-emerald-600' :
+                        intern.attendancePct >= 85 ? 'text-blue-600' :
+                        'text-rose-600'
+                      }`}>
+                        {intern.attendancePct}%
+                      </span>
+                      {intern.attendancePct < 85 && (
+                        <span className="px-1.5 py-0.5 bg-rose-50 text-rose-700 text-3xs font-bold rounded border border-rose-200">
+                          Below Min Criteria
+                        </span>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* TAB 4: OFFICIAL HOLIDAY CALENDAR */}
+      {/* ------------------------------------------------------------- */}
+      {activeTab === 'holidays' && (
+        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-4">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div>
+              <h3 className="font-extrabold text-sm text-slate-900">Centre Official Holiday Calendar</h3>
+              <p className="text-3xs text-slate-400">Scheduled clinical closures, state gazetted holidays, and national festivals</p>
+            </div>
+            {['Admin', 'Super Admin', 'Director', 'Centre Head'].includes(role) && (
+              <button
+                onClick={() => setShowAddHolidayModal(true)}
+                className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5"
+              >
+                <Plus className="w-3.5 h-3.5" /> Add Official Holiday
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+            {holidays.map(hol => (
+              <div key={hol.id} className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-1">
+                <span className="text-3xs uppercase font-extrabold text-blue-600">{hol.holiday_type}</span>
+                <h4 className="font-bold text-slate-900 text-sm">{hol.holiday_name}</h4>
+                <p className="text-xs font-mono text-slate-500 flex items-center gap-1">
+                  <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                  {hol.holiday_date}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* MODAL: ADD HOLIDAY */}
+      {/* ------------------------------------------------------------- */}
+      {showAddHolidayModal && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4 animate-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
+                <Calendar className="w-4 h-4 text-blue-600" />
+                Add Centre Official Holiday
+              </h3>
+              <button onClick={() => setShowAddHolidayModal(false)} className="text-slate-400 hover:text-slate-600">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleAddHoliday} className="space-y-3 text-xs">
+              <div>
+                <label className="block text-2xs font-bold text-slate-600 mb-1">Holiday Name</label>
+                <input
+                  type="text"
+                  required
+                  value={holidayForm.name}
+                  onChange={(e) => setHolidayForm({ ...holidayForm, name: e.target.value })}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold"
+                />
+              </div>
+
+              <div>
+                <label className="block text-2xs font-bold text-slate-600 mb-1">Date</label>
+                <input
+                  type="date"
+                  required
+                  value={holidayForm.date}
+                  onChange={(e) => setHolidayForm({ ...holidayForm, date: e.target.value })}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono"
+                />
+              </div>
+
+              <div>
+                <label className="block text-2xs font-bold text-slate-600 mb-1">Holiday Classification</label>
+                <select
+                  value={holidayForm.type}
+                  onChange={(e) => setHolidayForm({ ...holidayForm, type: e.target.value as any })}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
+                >
+                  <option value="Centre Mandatory">Centre Mandatory Closure</option>
+                  <option value="National">National Holiday</option>
+                  <option value="Festival">Festival Holiday</option>
+                </select>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAddHolidayModal(false)}
+                  className="px-4 py-2 bg-slate-100 text-slate-700 text-xs font-bold rounded-xl"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-blue-600 text-white text-xs font-bold rounded-xl hover:bg-blue-700"
+                >
+                  Save Holiday
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
