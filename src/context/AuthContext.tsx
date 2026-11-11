@@ -9,6 +9,8 @@ interface AuthContextType {
   activeBranch: Branch;
   setActiveBranch: (branch: Branch) => void;
   branchesList: Branch[];
+  branches: Branch[];
+  addBranch: (branch: Branch) => void;
   isSupabaseConnected: boolean;
   login: (email: string, role?: UserRole) => void;
   logout: () => void;
@@ -48,12 +50,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return saved ? JSON.parse(saved) : DEFAULT_USER;
   });
 
-  const [branchesList] = useState<Branch[]>(DEMO_BRANCHES);
+  const [branchesList, setBranchesList] = useState<Branch[]>(DEMO_BRANCHES);
   const [activeBranch, setActiveBranch] = useState<Branch>(() => {
     const savedBranchId = localStorage.getItem('sixs_branch_id');
     const found = DEMO_BRANCHES.find(b => b.id === Number(savedBranchId));
     return found || DEMO_BRANCHES[0];
   });
+
+  const addBranch = (branch: Branch) => {
+    setBranchesList(prev => [branch, ...prev]);
+  };
 
   const [role, setRoleState] = useState<UserRole>(() => {
     return user?.role || 'Admin';
@@ -129,6 +135,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         activeBranch,
         setActiveBranch,
         branchesList,
+        branches: branchesList,
+        addBranch,
         isSupabaseConnected,
         login,
         logout,

@@ -108,7 +108,7 @@ export const TicketsView: React.FC = () => {
       t.subject.toLowerCase().includes(search.toLowerCase()) ||
       t.ticket_number.toLowerCase().includes(search.toLowerCase()) ||
       t.submitted_by.toLowerCase().includes(search.toLowerCase());
-    const matchesBranch = activeBranch.id === 'ALL' || t.branch_name === activeBranch.name;
+    const matchesBranch = !activeBranch || activeBranch.id === 0 || t.branch_name === activeBranch.name;
     
     if (activeTab === 'open') {
       return matchesSearch && matchesBranch && (t.status === 'Open' || t.status === 'In Progress');
@@ -117,7 +117,7 @@ export const TicketsView: React.FC = () => {
       return matchesSearch && matchesBranch && (t.status === 'Resolved' || t.status === 'Closed');
     }
     // my_tickets
-    return matchesSearch && matchesBranch && t.submitted_by.toLowerCase().includes(user?.name.toLowerCase() || '');
+    return matchesSearch && matchesBranch && t.submitted_by.toLowerCase().includes((user?.full_name || user?.name || '').toLowerCase());
   });
 
   const handleCreateTicket = (e: React.FormEvent) => {
@@ -129,9 +129,9 @@ export const TicketsView: React.FC = () => {
       category: newTicket.category,
       priority: newTicket.priority,
       status: 'Open',
-      submitted_by: user?.name || 'Staff User',
+      submitted_by: user?.full_name || user?.name || 'Staff User',
       user_role: role,
-      branch_name: activeBranch.id === 'ALL' ? 'Bangalore Central Hub' : activeBranch.name,
+      branch_name: activeBranch?.name || 'Bengaluru - Main High Performance Centre',
       description: newTicket.description,
       created_at: new Date().toISOString().replace('T', ' ').substring(0, 16),
     };
@@ -490,3 +490,4 @@ export const TicketsView: React.FC = () => {
     </div>
   );
 };
+

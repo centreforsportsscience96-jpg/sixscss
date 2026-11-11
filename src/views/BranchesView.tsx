@@ -41,12 +41,14 @@ export const BranchesView: React.FC = () => {
   const handleCreateBranch = (e: React.FormEvent) => {
     e.preventDefault();
     const branch: Branch = {
-      id: `BR-${Date.now().toString().slice(-4)}`,
+      id: Date.now(),
+      branch_code: newBranch.code.toUpperCase(),
       code: newBranch.code.toUpperCase(),
       name: newBranch.name,
       city: newBranch.city,
       state: newBranch.state,
       address: newBranch.address,
+      contact_person: 'Facility Lead',
       phone: newBranch.phone,
       email: newBranch.email,
       is_active: true,
@@ -186,7 +188,7 @@ export const BranchesView: React.FC = () => {
 
                 <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
                   <span className="text-2xs text-slate-500">
-                    Staff: <b>{staffAssignments.filter((s) => s.branch_id === b.id).length} specialists</b>
+                    Staff: <b>{staffAssignments.filter((s) => s.branch_id === b.branch_code).length} specialists</b>
                   </span>
                   <button
                     onClick={() => setActiveBranch(b)}
@@ -237,8 +239,8 @@ export const BranchesView: React.FC = () => {
                         className="px-3 py-1.5 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 bg-white"
                       >
                         {branches.map((b) => (
-                          <option key={b.id} value={b.id}>
-                            {b.name} ({b.code})
+                          <option key={b.id} value={b.branch_code}>
+                            {b.name} ({b.branch_code})
                           </option>
                         ))}
                       </select>
@@ -373,3 +375,4 @@ export const BranchesView: React.FC = () => {
     </div>
   );
 };
+

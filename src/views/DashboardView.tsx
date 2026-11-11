@@ -236,7 +236,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
             <span>Node: {activeBranch.name}</span>
           </div>
           <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight">
-            Welcome back, {user?.name || 'Team Member'}
+            Welcome back, {user?.full_name || user?.name || 'Team Member'}
           </h1>
           <p className="mt-2 text-blue-100 text-xs md:text-sm leading-relaxed">
             All clinical and sports science systems running with full high performance capability on Supabase PostgreSQL.
@@ -391,9 +391,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
                           {ath.category}
                         </span>
                       </td>
-                      <td className="py-3 px-4 text-slate-600 font-semibold">{ath.sport}</td>
+                      <td className="py-3 px-4 text-slate-600 font-semibold">{ath.sport || ath.sport_type}</td>
                       <td className="py-3 px-4 text-slate-700">{ath.assigned_specialist || 'Pending Allocation'}</td>
-                      <td className="py-3 px-4 font-bold text-emerald-700">₹{ath.amount_paid.toLocaleString()}</td>
+                      <td className="py-3 px-4 font-bold text-emerald-700">₹{(ath.amount_paid || 1500).toLocaleString()}</td>
                       <td className="py-3 px-4">
                         <span className={`px-2 py-0.5 rounded-full text-3xs font-bold uppercase ${
                           ath.counselling_completed ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'

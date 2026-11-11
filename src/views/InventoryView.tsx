@@ -39,7 +39,7 @@ const DEMO_ITEMS: InventoryItem[] = [
     min_reorder_level: 15,
     unit: 'Rolls',
     unit_price: 650,
-    branch_name: 'Bangalore Central Hub',
+    branch_name: 'Bengaluru - Main High Performance Centre',
     last_updated: '2026-11-10 14:30',
   },
   {
@@ -52,7 +52,7 @@ const DEMO_ITEMS: InventoryItem[] = [
     min_reorder_level: 20,
     unit: 'Boxes',
     unit_price: 1200,
-    branch_name: 'Bangalore Central Hub',
+    branch_name: 'Bengaluru - Main High Performance Centre',
     last_updated: '2026-11-09 11:20',
   },
   {
@@ -65,7 +65,7 @@ const DEMO_ITEMS: InventoryItem[] = [
     min_reorder_level: 10,
     unit: 'Units',
     unit_price: 850,
-    branch_name: 'Bangalore Central Hub',
+    branch_name: 'Bengaluru - Main High Performance Centre',
     last_updated: '2026-11-08 16:45',
   },
   {
@@ -78,7 +78,7 @@ const DEMO_ITEMS: InventoryItem[] = [
     min_reorder_level: 1,
     unit: 'Pairs',
     unit_price: 350000,
-    branch_name: 'Bangalore Central Hub',
+    branch_name: 'Bengaluru - Main High Performance Centre',
     last_updated: '2026-11-01 10:00',
   },
   {
@@ -91,7 +91,7 @@ const DEMO_ITEMS: InventoryItem[] = [
     min_reorder_level: 12,
     unit: 'Tubs',
     unit_price: 3200,
-    branch_name: 'Chennai Sports Arena Annex',
+    branch_name: 'Chennai - Sports Science Annex',
     last_updated: '2026-11-10 09:15',
   },
   {
@@ -104,7 +104,7 @@ const DEMO_ITEMS: InventoryItem[] = [
     min_reorder_level: 2,
     unit: 'Sets',
     unit_price: 18500,
-    branch_name: 'Mysore High Performance Academy',
+    branch_name: 'Mysuru - High Performance Academy',
     last_updated: '2026-10-28 15:30',
   },
 ];
@@ -134,7 +134,7 @@ export const InventoryView: React.FC = () => {
       item.name.toLowerCase().includes(search.toLowerCase()) ||
       item.item_code.toLowerCase().includes(search.toLowerCase());
     const matchesDept = selectedDept === 'All' || item.department === selectedDept;
-    const matchesBranch = activeBranch.id === 'ALL' || item.branch_name === activeBranch.name;
+    const matchesBranch = !activeBranch || activeBranch.id === 0 || item.branch_name === activeBranch.name;
     return matchesSearch && matchesDept && matchesBranch;
   });
 
@@ -146,7 +146,7 @@ export const InventoryView: React.FC = () => {
     const created: InventoryItem = {
       id: Date.now(),
       ...newItem,
-      branch_name: activeBranch.id === 'ALL' ? 'Bangalore Central Hub' : activeBranch.name,
+      branch_name: activeBranch?.name || 'Bengaluru - Main High Performance Centre',
       last_updated: new Date().toISOString().replace('T', ' ').substring(0, 16),
     };
     setItems([created, ...items]);
@@ -255,7 +255,7 @@ export const InventoryView: React.FC = () => {
           <div>
             <p className="text-3xs uppercase font-bold text-slate-400 tracking-wider">Branch Inventory Scope</p>
             <p className="text-sm font-black text-slate-800 mt-1 truncate" title={activeBranch.name}>
-              {activeBranch.id === 'ALL' ? 'All Regional Branches' : activeBranch.name}
+              {activeBranch.name}
             </p>
             <p className="text-2xs text-emerald-600 font-semibold mt-0.5">Synchronized via Supabase</p>
           </div>
@@ -646,3 +646,4 @@ export const InventoryView: React.FC = () => {
     </div>
   );
 };
+

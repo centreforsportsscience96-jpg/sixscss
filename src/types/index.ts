@@ -14,6 +14,7 @@ export type UserRole =
 export interface Branch {
   id: number;
   branch_code: string;
+  code?: string;
   name: string;
   city: string;
   state: string;
@@ -46,6 +47,7 @@ export interface UserProfile {
   id: string;
   email: string;
   full_name: string;
+  name?: string;
   role: UserRole;
   phone?: string;
   avatar_url?: string;
@@ -93,6 +95,11 @@ export interface AthleteRegistration {
   category: 'Athlete' | 'Visitor' | 'Intern' | 'VIP' | 'DYES' | 'GETHNA';
   billing_category: 'Regular' | 'DYES' | 'GETHNA' | 'VIP';
   sport_type: string;
+  sport?: string;
+  assigned_specialist?: string;
+  amount_paid?: number;
+  counselling_completed?: boolean;
+  counselling_status?: string;
   blood_group?: string;
   dominant_side?: string;
   current_role?: string;

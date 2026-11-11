@@ -42,11 +42,11 @@ export const ProfileView: React.FC = () => {
       <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white font-black text-2xl flex items-center justify-center shadow-md shadow-blue-500/20">
-            {user?.name?.charAt(0) || 'U'}
+            {(user?.full_name || user?.name || 'Staff').charAt(0)}
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-xl font-black text-slate-800 tracking-tight">{user?.name || 'Staff User'}</h1>
+              <h1 className="text-xl font-black text-slate-800 tracking-tight">{user?.full_name || user?.name || 'Staff User'}</h1>
               <span className="px-2.5 py-0.5 rounded-full text-3xs font-black uppercase tracking-wider bg-blue-100 text-blue-700">
                 {role}
               </span>
@@ -125,7 +125,7 @@ export const ProfileView: React.FC = () => {
                 <label className="text-3xs uppercase font-bold text-slate-400">Full Name</label>
                 <div className="mt-1 flex items-center gap-2 p-3 bg-slate-50 rounded-xl border border-slate-200">
                   <User className="w-4 h-4 text-slate-400" />
-                  <span className="text-xs font-bold text-slate-800">{user?.name}</span>
+                  <span className="text-xs font-bold text-slate-800">{user?.full_name || user?.name}</span>
                 </div>
               </div>
 
@@ -189,7 +189,7 @@ export const ProfileView: React.FC = () => {
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {branches.map((b) => {
-              const isAssigned = user?.branch_id === b.id || (user?.branch_id === 'BLR-CENTRAL' && b.id === 'BLR-CENTRAL');
+              const isAssigned = user?.branch_id === b.id || (user?.branch_name === b.name);
               const isCurrentActive = activeBranch.id === b.id;
               return (
                 <div
@@ -202,7 +202,7 @@ export const ProfileView: React.FC = () => {
                 >
                   <div className="flex items-center justify-between">
                     <span className="font-mono text-3xs font-black uppercase text-blue-700 bg-blue-100 px-2 py-0.5 rounded-md">
-                      {b.code}
+                      {b.branch_code || b.code}
                     </span>
                     {isAssigned && (
                       <span className="text-3xs font-black uppercase text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
@@ -321,3 +321,4 @@ export const ProfileView: React.FC = () => {
     </div>
   );
 };
+

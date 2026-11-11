@@ -82,7 +82,7 @@ export const MessagesView: React.FC = () => {
     e.preventDefault();
     const newMsg: Message = {
       id: Date.now(),
-      sender: user?.name || 'Staff User',
+      sender: user?.full_name || user?.name || 'Staff User',
       sender_role: role,
       recipient,
       subject,
@@ -477,3 +477,4 @@ export const MessagesView: React.FC = () => {
     </div>
   );
 };
+

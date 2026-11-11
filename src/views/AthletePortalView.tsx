@@ -67,11 +67,11 @@ export const AthletePortalView: React.FC = () => {
       <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white font-black text-2xl flex items-center justify-center shadow-md shadow-blue-500/20">
-            {user?.name?.charAt(0) || 'A'}
+            {(user?.full_name || user?.name || 'Arjun Patel').charAt(0)}
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-xl font-black text-slate-800 tracking-tight">{user?.name || 'Arjun Patel'}</h1>
+              <h1 className="text-xl font-black text-slate-800 tracking-tight">{user?.full_name || user?.name || 'Arjun Patel'}</h1>
               <span className="px-2.5 py-0.5 rounded-full text-3xs font-black uppercase tracking-wider bg-blue-100 text-blue-700">
                 Registered Athlete
               </span>
@@ -328,3 +328,4 @@ export const AthletePortalView: React.FC = () => {
     </div>
   );
 };
+

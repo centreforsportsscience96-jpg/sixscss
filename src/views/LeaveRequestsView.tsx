@@ -91,7 +91,7 @@ export const LeaveRequestsView: React.FC = () => {
     e.preventDefault();
     const created: LeaveApplication = {
       id: Date.now(),
-      staff_name: user?.name || 'Staff User',
+      staff_name: user?.full_name || user?.name || 'Staff User',
       department: role === 'Specialist' ? 'Physiotherapy' : 'Administration',
       leave_type: leaveType,
       start_date: startDate,
@@ -100,7 +100,7 @@ export const LeaveRequestsView: React.FC = () => {
       reason,
       status: 'Pending',
       substitute_staff: substitute,
-      branch_name: activeBranch.id === 'ALL' ? 'Bangalore Central Hub' : activeBranch.name,
+      branch_name: activeBranch?.name || 'Bengaluru - Main High Performance Centre',
       applied_at: new Date().toISOString().replace('T', ' ').substring(0, 16),
     };
     setLeaves([created, ...leaves]);
@@ -389,3 +389,4 @@ export const LeaveRequestsView: React.FC = () => {
     </div>
   );
 };
+
