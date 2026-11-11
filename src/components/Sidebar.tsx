@@ -26,12 +26,15 @@ import {
   Video,
   Award,
   Layers,
-  ArrowRightLeft
+  ArrowRightLeft,
+  LogOut
 } from 'lucide-react';
 
 interface SidebarProps {
   currentTab: string;
   onSelectTab: (tab: string) => void;
+  mobileOpen?: boolean;
+  onCloseMobile?: () => void;
 }
 
 interface NavItem {
@@ -43,8 +46,8 @@ interface NavItem {
   section?: string;
 }
 
-export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab }) => {
-  const { user, role, activeBranch } = useAuth();
+export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, mobileOpen, onCloseMobile }) => {
+  const { user, role, activeBranch, logout } = useAuth();
 
   const getRoleNavItems = (): { sections: { title?: string; items: NavItem[] }[] } => {
     switch (role) {
@@ -299,40 +302,57 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab }) => 
   };
 
   const navConfig = getRoleNavItems();
+  const displayName = user?.full_name || user?.name || 'Admin';
+  const displayRole = role === 'Admin' ? 'Admin / Front Desk' : role;
+  const initial = displayName.charAt(0).toUpperCase();
 
   return (
-    <aside className="w-64 bg-white border-r border-slate-200/80 flex flex-col shrink-0 min-h-[calc(100vh-61px)]">
-      {/* Brand & Role Header badge */}
-      <div className="p-4 border-b border-slate-100 bg-slate-50/50">
-        <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-blue-600 text-white font-black text-sm flex items-center justify-center shadow-xs">
-            ⚡
+    <aside
+      className={`w-64 bg-[#f4f7fb] md:bg-white/80 md:backdrop-blur-2xl border-r border-slate-200/80 shadow-xl md:shadow-xs z-50 fixed inset-y-0 left-0 transform transition-transform duration-300 ease-in-out md:relative md:translate-x-0 flex flex-col flex-shrink-0 min-h-0 overflow-hidden text-[#0a192f] ${
+        mobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
+      }`}
+    >
+      {/* Brand & Role Header (Matching legacy admin_sidebar.php lines 57-74) */}
+      <div className="p-5 border-b border-white/60 bg-white/40 shrink-0">
+        <div className="text-lg font-black tracking-wider flex items-center gap-2 text-[#0a192f]">
+          <span className="text-blue-500 text-2xl">⚡</span> Sports Science Engine
+        </div>
+        <div
+          onClick={() => {
+            onSelectTab('profile');
+            if (onCloseMobile) onCloseMobile();
+          }}
+          className="mt-3.5 flex items-center gap-3 bg-white/90 hover:bg-white p-2.5 rounded-2xl border border-slate-200/60 shadow-2xs transition group cursor-pointer"
+          title="View Profile"
+        >
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white font-black flex items-center justify-center text-sm shadow-sm group-hover:scale-105 transition flex-shrink-0">
+            {initial}
           </div>
           <div className="min-w-0 flex-1">
-            <p className="text-xs font-black text-slate-900 tracking-tight leading-none truncate">
-              Sports Science Engine
+            <p className="text-xs font-black text-slate-800 truncate group-hover:text-blue-600 transition">
+              {displayName}
             </p>
-            <p className="text-3xs font-bold text-blue-600 uppercase tracking-wider mt-1 truncate">
-              {role}
+            <p className="text-[10px] font-bold text-blue-600 uppercase tracking-wider truncate">
+              {displayRole}
             </p>
           </div>
         </div>
 
         {/* Current Branch indicator */}
-        <div className="mt-2.5 px-2.5 py-1 rounded-lg bg-white border border-slate-200/80 text-3xs text-slate-600 flex items-center justify-between">
-          <span className="text-slate-400 font-medium">Node:</span>
-          <span className="font-bold text-slate-800 truncate max-w-[120px]" title={activeBranch.name}>
-            {activeBranch.name}
+        <div className="mt-2.5 px-3 py-1.5 rounded-xl bg-white/70 border border-slate-200/60 text-[10px] text-slate-700 flex items-center justify-between shadow-2xs">
+          <span className="text-slate-400 font-semibold uppercase tracking-wider text-[9px]">Node:</span>
+          <span className="font-extrabold text-[#005af5] truncate max-w-[120px]" title={activeBranch.name}>
+            {activeBranch.name.split('-')[0].trim()}
           </span>
         </div>
       </div>
 
-      {/* Nav List */}
-      <div className="p-3 flex-1 space-y-4 overflow-y-auto custom-scrollbar">
+      {/* Nav List with custom scrollbar */}
+      <nav className="p-3.5 space-y-1.5 flex-1 min-h-0 overflow-y-auto custom-scrollbar">
         {navConfig.sections.map((section, sIdx) => (
-          <div key={sIdx} className="space-y-1">
+          <div key={sIdx} className="space-y-1 mb-3">
             {section.title && (
-              <p className="px-3 text-3xs font-black uppercase tracking-wider text-slate-400 mb-1.5">
+              <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] px-4 mt-3 mb-1.5">
                 {section.title}
               </p>
             )}
@@ -342,22 +362,25 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab }) => 
               return (
                 <button
                   key={item.id}
-                  onClick={() => onSelectTab(item.id)}
-                  className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition ${
+                  onClick={() => {
+                    onSelectTab(item.id);
+                    if (onCloseMobile) onCloseMobile();
+                  }}
+                  className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all text-xs font-semibold ${
                     isActive
-                      ? 'bg-blue-600 text-white shadow-sm shadow-blue-500/20'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
+                      ? 'bg-blue-100 text-[#005af5] font-bold shadow-sm shadow-blue-500/10'
+                      : 'text-slate-600 hover:text-[#005af5] hover:bg-white'
                   }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : 'text-slate-400'}`} />
+                    <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-[#005af5]' : 'text-slate-400'}`} />
                     <span className="truncate">{item.label}</span>
                   </div>
 
                   {item.badge !== undefined && (
                     <span
-                      className={`min-w-[18px] h-[18px] px-1.5 rounded-full text-white text-3xs font-black flex items-center justify-center shrink-0 ${
-                        isActive ? 'bg-white/30 text-white' : item.badgeColor || 'bg-red-500'
+                      className={`min-w-[18px] h-[18px] px-1 rounded-full text-white text-[10px] font-bold flex items-center justify-center shrink-0 ${
+                        item.badgeColor || 'bg-red-600'
                       }`}
                     >
                       {item.badge}
@@ -368,14 +391,17 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab }) => 
             })}
           </div>
         ))}
-      </div>
+      </nav>
 
-      {/* Footer Info */}
-      <div className="p-3 border-t border-slate-100 bg-slate-50/50">
-        <div className="text-3xs text-slate-400 flex items-center justify-between font-mono">
-          <span>Role: {role}</span>
-          <span>v2.4.0</span>
-        </div>
+      {/* Footer with authentic Legacy Logout button (admin_sidebar.php line 157) */}
+      <div className="p-4 border-t border-white/60 bg-white/40 shrink-0">
+        <button
+          onClick={logout}
+          className="flex items-center justify-center gap-2 w-full text-center px-4 py-2.5 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/20 rounded-xl transition-all font-bold text-xs uppercase tracking-widest shadow-2xs"
+        >
+          <LogOut className="w-3.5 h-3.5" />
+          <span>Logout</span>
+        </button>
       </div>
     </aside>
   );

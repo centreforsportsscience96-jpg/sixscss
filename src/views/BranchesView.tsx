@@ -96,55 +96,57 @@ export const BranchesView: React.FC = () => {
         </button>
       </div>
 
-      {/* Tabs */}
-      <div className="flex border-b border-slate-200 bg-white rounded-t-2xl px-4 pt-3 overflow-x-auto gap-2">
-        <button
-          onClick={() => setActiveTab('network')}
-          className={`px-4 py-2.5 text-xs font-bold border-b-2 transition flex items-center gap-2 ${
-            activeTab === 'network'
-              ? 'border-blue-600 text-blue-600'
-              : 'border-transparent text-slate-500 hover:text-slate-800'
-          }`}
-        >
-          <Building2 className="w-4 h-4" />
-          <span>Branch Network ({branches.length})</span>
-        </button>
+      {/* Tabs (Legacy PHP Style) */}
+      <div>
+        <div className="inline-flex bg-white/90 backdrop-blur-2xl border border-white/50 rounded-xl p-1 gap-1 shadow-xs">
+          <button
+            onClick={() => setActiveTab('network')}
+            className={`px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition flex items-center gap-1.5 ${
+              activeTab === 'network'
+                ? 'bg-[#005af5] text-white shadow-sm'
+                : 'text-slate-600 hover:text-[#005af5] hover:bg-white/80'
+            }`}
+          >
+            <Building2 className="w-3.5 h-3.5" />
+            <span>Network ({branches.length})</span>
+          </button>
 
-        <button
-          onClick={() => setActiveTab('assignments')}
-          className={`px-4 py-2.5 text-xs font-bold border-b-2 transition flex items-center gap-2 ${
-            activeTab === 'assignments'
-              ? 'border-blue-600 text-blue-600'
-              : 'border-transparent text-slate-500 hover:text-slate-800'
-          }`}
-        >
-          <Users className="w-4 h-4" />
-          <span>User Branch Assignments</span>
-        </button>
+          <button
+            onClick={() => setActiveTab('assignments')}
+            className={`px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition flex items-center gap-1.5 ${
+              activeTab === 'assignments'
+                ? 'bg-[#005af5] text-white shadow-sm'
+                : 'text-slate-600 hover:text-[#005af5] hover:bg-white/80'
+            }`}
+          >
+            <Users className="w-3.5 h-3.5" />
+            <span>Staff Assignments ({staffAssignments.length})</span>
+          </button>
 
-        <button
-          onClick={() => setActiveTab('add')}
-          className={`px-4 py-2.5 text-xs font-bold border-b-2 transition flex items-center gap-2 ${
-            activeTab === 'add'
-              ? 'border-blue-600 text-blue-600'
-              : 'border-transparent text-slate-500 hover:text-slate-800'
-          }`}
-        >
-          <Plus className="w-4 h-4" />
-          <span>Add Regional Branch</span>
-        </button>
+          <button
+            onClick={() => setActiveTab('transfers')}
+            className={`px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition flex items-center gap-1.5 ${
+              activeTab === 'transfers'
+                ? 'bg-[#005af5] text-white shadow-sm'
+                : 'text-slate-600 hover:text-[#005af5] hover:bg-white/80'
+            }`}
+          >
+            <ArrowRightLeft className="w-3.5 h-3.5" />
+            <span>Inter-Branch Transfers</span>
+          </button>
 
-        <button
-          onClick={() => setActiveTab('transfers')}
-          className={`px-4 py-2.5 text-xs font-bold border-b-2 transition flex items-center gap-2 ${
-            activeTab === 'transfers'
-              ? 'border-blue-600 text-blue-600'
-              : 'border-transparent text-slate-500 hover:text-slate-800'
-          }`}
-        >
-          <ArrowRightLeft className="w-4 h-4" />
-          <span>Inter-Branch Transfers</span>
-        </button>
+          <button
+            onClick={() => setActiveTab('add')}
+            className={`px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition flex items-center gap-1.5 ${
+              activeTab === 'add'
+                ? 'bg-[#005af5] text-white shadow-sm'
+                : 'text-slate-600 hover:text-[#005af5] hover:bg-white/80'
+            }`}
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Add Branch</span>
+          </button>
+        </div>
       </div>
 
       {/* Tab 1: Network */}

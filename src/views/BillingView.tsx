@@ -248,121 +248,123 @@ export const BillingView: React.FC = () => {
         </div>
       </div>
 
-      {/* KPI Financial Overview Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs">
-          <div className="flex items-center justify-between">
-            <span className="text-2xs font-bold uppercase tracking-wider text-slate-500">Gross Billed</span>
-            <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold">
-              ₹
-            </div>
+      {/* KPI Financial Overview Strip (Legacy PHP Style) */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+        <div className="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl flex items-center justify-between">
+          <div>
+            <p className="text-slate-500 text-sm font-semibold uppercase tracking-wider">Gross Billed</p>
+            <p className="text-3xl font-extrabold text-[#0a192f] mt-1">₹{totalRevenue.toLocaleString()}</p>
+            <p className="text-[10px] text-slate-400 mt-1">{invoices.length} Invoices generated</p>
           </div>
-          <p className="text-2xl font-black text-slate-900 mt-2">₹{totalRevenue.toLocaleString()}</p>
-          <p className="text-3xs text-slate-400 mt-1">{invoices.length} Invoices generated</p>
+          <div className="w-12 h-12 rounded-full bg-blue-500/20 text-[#005af5] flex items-center justify-center font-bold text-xl select-none">
+            ₹
+          </div>
         </div>
 
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs">
-          <div className="flex items-center justify-between">
-            <span className="text-2xs font-bold uppercase tracking-wider text-slate-500">Total Collected</span>
-            <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">
-              <CheckCircle className="w-4 h-4" />
-            </div>
+        <div className="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl flex items-center justify-between">
+          <div>
+            <p className="text-slate-500 text-sm font-semibold uppercase tracking-wider">Total Collected</p>
+            <p className="text-3xl font-extrabold text-emerald-600 mt-1">₹{totalPaid.toLocaleString()}</p>
+            <p className="text-[10px] text-slate-400 mt-1">UPI, Net Banking, Cards</p>
           </div>
-          <p className="text-2xl font-black text-emerald-600 mt-2">₹{totalPaid.toLocaleString()}</p>
-          <p className="text-3xs text-slate-400 mt-1">UPI, Net Banking, Cards</p>
+          <div className="w-12 h-12 rounded-full bg-emerald-500/20 text-emerald-600 flex items-center justify-center font-bold text-xl select-none">
+            ✓
+          </div>
         </div>
 
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs">
-          <div className="flex items-center justify-between">
-            <span className="text-2xs font-bold uppercase tracking-wider text-slate-500">Receivables / Due</span>
-            <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center font-bold">
-              <Clock className="w-4 h-4" />
-            </div>
+        <div className="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl flex items-center justify-between">
+          <div>
+            <p className="text-slate-500 text-sm font-semibold uppercase tracking-wider">Receivables / Due</p>
+            <p className="text-3xl font-extrabold text-amber-600 mt-1">₹{totalPending.toLocaleString()}</p>
+            <p className="text-[10px] text-slate-400 mt-1">Installments & pending</p>
           </div>
-          <p className="text-2xl font-black text-amber-600 mt-2">₹{totalPending.toLocaleString()}</p>
-          <p className="text-3xs text-slate-400 mt-1">Installments & pending bills</p>
+          <div className="w-12 h-12 rounded-full bg-amber-500/20 text-amber-600 flex items-center justify-center font-bold text-xl select-none">
+            ⏳
+          </div>
         </div>
 
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs">
-          <div className="flex items-center justify-between">
-            <span className="text-2xs font-bold uppercase tracking-wider text-slate-500">Clinic Expenditures</span>
-            <div className="w-8 h-8 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center font-bold">
-              <Wallet className="w-4 h-4" />
-            </div>
+        <div className="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl flex items-center justify-between">
+          <div>
+            <p className="text-slate-500 text-sm font-semibold uppercase tracking-wider">Clinic Expenses</p>
+            <p className="text-3xl font-extrabold text-purple-600 mt-1">₹{totalExpenses.toLocaleString()}</p>
+            <p className="text-[10px] text-slate-400 mt-1">{expenses.length} Authorized vouchers</p>
           </div>
-          <p className="text-2xl font-black text-purple-600 mt-2">₹{totalExpenses.toLocaleString()}</p>
-          <p className="text-3xs text-slate-400 mt-1">{expenses.length} Authorized vouchers</p>
+          <div className="w-12 h-12 rounded-full bg-purple-500/20 text-purple-600 flex items-center justify-center font-bold text-xl select-none">
+            💼
+          </div>
         </div>
       </div>
 
-      {/* Main Tabs Navigation */}
-      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
-        <button
-          onClick={() => setActiveMainTab('invoices')}
-          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
-            activeMainTab === 'invoices'
-              ? 'bg-blue-600 text-white shadow-sm'
-              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-          }`}
-        >
-          <ReceiptText className="w-4 h-4" />
-          Invoices & Billing Ledger ({invoices.length})
-        </button>
+      {/* Main Tabs Navigation (Legacy PHP Style) */}
+      <div>
+        <div className="inline-flex bg-white/90 backdrop-blur-2xl border border-white/50 rounded-xl p-1 gap-1 shadow-xs">
+          <button
+            onClick={() => setActiveMainTab('invoices')}
+            className={`px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition flex items-center gap-1.5 ${
+              activeMainTab === 'invoices'
+                ? 'bg-[#005af5] text-white shadow-sm'
+                : 'text-slate-600 hover:text-[#005af5] hover:bg-white/80'
+            }`}
+          >
+            <ReceiptText className="w-3.5 h-3.5" />
+            Tax Invoices ({invoices.length})
+          </button>
 
-        <button
-          onClick={() => setActiveMainTab('prices')}
-          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
-            activeMainTab === 'prices'
-              ? 'bg-blue-600 text-white shadow-sm'
-              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-          }`}
-        >
-          <Tag className="w-4 h-4" />
-          Treatment Prices Catalog ({treatmentPrices.length})
-        </button>
+          <button
+            onClick={() => setActiveMainTab('packages')}
+            className={`px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition flex items-center gap-1.5 ${
+              activeMainTab === 'packages'
+                ? 'bg-[#005af5] text-white shadow-sm'
+                : 'text-slate-600 hover:text-[#005af5] hover:bg-white/80'
+            }`}
+          >
+            <Package className="w-3.5 h-3.5" />
+            Patient Packages ({patientPackages.length})
+          </button>
 
-        <button
-          onClick={() => setActiveMainTab('packages')}
-          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
-            activeMainTab === 'packages'
-              ? 'bg-blue-600 text-white shadow-sm'
-              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-          }`}
-        >
-          <Package className="w-4 h-4" />
-          Package Allocations ({patientPackages.length})
-        </button>
+          <button
+            onClick={() => setActiveMainTab('prices')}
+            className={`px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition flex items-center gap-1.5 ${
+              activeMainTab === 'prices'
+                ? 'bg-[#005af5] text-white shadow-sm'
+                : 'text-slate-600 hover:text-[#005af5] hover:bg-white/80'
+            }`}
+          >
+            <Tag className="w-3.5 h-3.5" />
+            Tariff Master ({treatmentPrices.length})
+          </button>
 
-        <button
-          onClick={() => setActiveMainTab('expenses')}
-          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
-            activeMainTab === 'expenses'
-              ? 'bg-blue-600 text-white shadow-sm'
-              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-          }`}
-        >
-          <Wallet className="w-4 h-4" />
-          Operating Expenditures ({expenses.length})
-        </button>
+          <button
+            onClick={() => setActiveMainTab('expenses')}
+            className={`px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition flex items-center gap-1.5 ${
+              activeMainTab === 'expenses'
+                ? 'bg-[#005af5] text-white shadow-sm'
+                : 'text-slate-600 hover:text-[#005af5] hover:bg-white/80'
+            }`}
+          >
+            <Wallet className="w-3.5 h-3.5" />
+            Operating Expenses ({expenses.length})
+          </button>
 
-        <button
-          onClick={() => setActiveMainTab('sponsorships')}
-          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
-            activeMainTab === 'sponsorships'
-              ? 'bg-blue-600 text-white shadow-sm'
-              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-          }`}
-        >
-          <Building className="w-4 h-4" />
-          DYES & Government Subsidies
-        </button>
+          <button
+            onClick={() => setActiveMainTab('sponsorships')}
+            className={`px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition flex items-center gap-1.5 ${
+              activeMainTab === 'sponsorships'
+                ? 'bg-[#005af5] text-white shadow-sm'
+                : 'text-slate-600 hover:text-[#005af5] hover:bg-white/80'
+            }`}
+          >
+            <Building className="w-3.5 h-3.5" />
+            DYES Subsidies
+          </button>
+        </div>
       </div>
 
       {/* ------------------------------------------------------------- */}
       {/* SUB-VIEW 1: INVOICES & BILLING LEDGER */}
       {/* ------------------------------------------------------------- */}
       {activeMainTab === 'invoices' && (
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+        <div className="bg-white/90 backdrop-blur-2xl rounded-2xl border border-white/50 shadow-sm overflow-hidden">
           {/* Controls */}
           <div className="p-4 border-b border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4">
             <div className="relative w-full sm:w-72">

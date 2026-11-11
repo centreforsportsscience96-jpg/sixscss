@@ -216,104 +216,106 @@ export const InventoryView: React.FC = () => {
         </div>
       </div>
 
-      {/* Metric Counters Banner */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs flex items-center justify-between">
+      {/* Metric Counters Banner (Legacy PHP Style) */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+        <div className="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl flex items-center justify-between">
           <div>
-            <p className="text-3xs uppercase font-bold text-slate-400 tracking-wider">Total SKUs Tracked</p>
-            <p className="text-2xl font-black text-slate-800 mt-1">{items.length}</p>
-            <p className="text-2xs text-slate-500 mt-0.5">Across all 5 departments</p>
+            <p className="text-slate-500 text-sm font-semibold uppercase tracking-wider">Total SKUs Tracked</p>
+            <p className="text-3xl font-extrabold text-[#0a192f] mt-1">{items.length}</p>
+            <p className="text-[10px] text-slate-400 mt-1">Across 5 departments</p>
           </div>
-          <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-            <Boxes className="w-5 h-5" />
+          <div className="w-12 h-12 rounded-full bg-blue-500/20 text-[#005af5] flex items-center justify-center font-bold text-xl select-none">
+            📦
           </div>
         </div>
 
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs flex items-center justify-between">
+        <div className="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl flex items-center justify-between">
           <div>
-            <p className="text-3xs uppercase font-bold text-slate-400 tracking-wider">Out of Stock</p>
-            <p className="text-2xl font-black text-red-600 mt-1">{outOfStockItems.length}</p>
-            <p className="text-2xs text-red-500 font-semibold mt-0.5">Immediate reorder required</p>
+            <p className="text-slate-500 text-sm font-semibold uppercase tracking-wider">Out of Stock</p>
+            <p className="text-3xl font-extrabold text-red-600 mt-1">{outOfStockItems.length}</p>
+            <p className="text-[10px] text-red-500 font-semibold mt-1">Immediate reorder</p>
           </div>
-          <div className="w-10 h-10 rounded-xl bg-red-50 text-red-600 flex items-center justify-center">
-            <AlertTriangle className="w-5 h-5" />
+          <div className="w-12 h-12 rounded-full bg-red-500/20 text-red-600 flex items-center justify-center font-bold text-xl select-none">
+            ⚠️
           </div>
         </div>
 
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs flex items-center justify-between">
+        <div className="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl flex items-center justify-between">
           <div>
-            <p className="text-3xs uppercase font-bold text-slate-400 tracking-wider">Low Stock Warnings</p>
-            <p className="text-2xl font-black text-amber-600 mt-1">{lowStockItems.length}</p>
-            <p className="text-2xs text-amber-600 font-semibold mt-0.5">Below safe reorder levels</p>
+            <p className="text-slate-500 text-sm font-semibold uppercase tracking-wider">Low Stock Warnings</p>
+            <p className="text-3xl font-extrabold text-amber-600 mt-1">{lowStockItems.length}</p>
+            <p className="text-[10px] text-amber-600 font-semibold mt-1">Below minimum level</p>
           </div>
-          <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
-            <AlertTriangle className="w-5 h-5" />
+          <div className="w-12 h-12 rounded-full bg-amber-500/20 text-amber-600 flex items-center justify-center font-bold text-xl select-none">
+            🔔
           </div>
         </div>
 
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs flex items-center justify-between">
+        <div className="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl flex items-center justify-between">
           <div>
-            <p className="text-3xs uppercase font-bold text-slate-400 tracking-wider">Branch Inventory Scope</p>
-            <p className="text-sm font-black text-slate-800 mt-1 truncate" title={activeBranch.name}>
-              {activeBranch.name}
+            <p className="text-slate-500 text-sm font-semibold uppercase tracking-wider">Branch Scope</p>
+            <p className="text-lg font-black text-[#0a192f] mt-1 truncate max-w-[140px]" title={activeBranch.name}>
+              {activeBranch.name.split('-')[0].trim()}
             </p>
-            <p className="text-2xs text-emerald-600 font-semibold mt-0.5">Synchronized via Supabase</p>
+            <p className="text-[10px] text-emerald-600 font-semibold mt-1">Synchronized</p>
           </div>
-          <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-            <Building2 className="w-5 h-5" />
+          <div className="w-12 h-12 rounded-full bg-emerald-500/20 text-emerald-600 flex items-center justify-center font-bold text-xl select-none">
+            🏢
           </div>
         </div>
       </div>
 
-      {/* Sub-Tabs Navigation */}
-      <div className="flex border-b border-slate-200 bg-white rounded-t-2xl px-4 pt-3 overflow-x-auto gap-2">
-        <button
-          onClick={() => setActiveTab('catalog')}
-          className={`px-4 py-2.5 text-xs font-bold border-b-2 transition flex items-center gap-2 ${
-            activeTab === 'catalog'
-              ? 'border-blue-600 text-blue-600'
-              : 'border-transparent text-slate-500 hover:text-slate-800'
-          }`}
-        >
-          <Boxes className="w-4 h-4" />
-          <span>Inventory Items Catalog</span>
-        </button>
+      {/* Sub-Tabs Navigation (Legacy PHP Style) */}
+      <div>
+        <div className="inline-flex bg-white/90 backdrop-blur-2xl border border-white/50 rounded-xl p-1 gap-1 shadow-xs">
+          <button
+            onClick={() => setActiveTab('catalog')}
+            className={`px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition flex items-center gap-1.5 ${
+              activeTab === 'catalog'
+                ? 'bg-[#005af5] text-white shadow-sm'
+                : 'text-slate-600 hover:text-[#005af5] hover:bg-white/80'
+            }`}
+          >
+            <Boxes className="w-3.5 h-3.5" />
+            <span>Items Catalog</span>
+          </button>
 
-        <button
-          onClick={() => setActiveTab('stock_movement')}
-          className={`px-4 py-2.5 text-xs font-bold border-b-2 transition flex items-center gap-2 ${
-            activeTab === 'stock_movement'
-              ? 'border-blue-600 text-blue-600'
-              : 'border-transparent text-slate-500 hover:text-slate-800'
-          }`}
-        >
-          <ArrowDownLeft className="w-4 h-4" />
-          <span>Stock In / Out Movement</span>
-        </button>
+          <button
+            onClick={() => setActiveTab('stock_movement')}
+            className={`px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition flex items-center gap-1.5 ${
+              activeTab === 'stock_movement'
+                ? 'bg-[#005af5] text-white shadow-sm'
+                : 'text-slate-600 hover:text-[#005af5] hover:bg-white/80'
+            }`}
+          >
+            <ArrowDownLeft className="w-3.5 h-3.5" />
+            <span>Stock In / Out</span>
+          </button>
 
-        <button
-          onClick={() => setActiveTab('allocations')}
-          className={`px-4 py-2.5 text-xs font-bold border-b-2 transition flex items-center gap-2 ${
-            activeTab === 'allocations'
-              ? 'border-blue-600 text-blue-600'
-              : 'border-transparent text-slate-500 hover:text-slate-800'
-          }`}
-        >
-          <ArrowUpRight className="w-4 h-4" />
-          <span>Department Disbursements</span>
-        </button>
+          <button
+            onClick={() => setActiveTab('allocations')}
+            className={`px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition flex items-center gap-1.5 ${
+              activeTab === 'allocations'
+                ? 'bg-[#005af5] text-white shadow-sm'
+                : 'text-slate-600 hover:text-[#005af5] hover:bg-white/80'
+            }`}
+          >
+            <ArrowUpRight className="w-3.5 h-3.5" />
+            <span>Disbursements</span>
+          </button>
 
-        <button
-          onClick={() => setActiveTab('low_stock')}
-          className={`px-4 py-2.5 text-xs font-bold border-b-2 transition flex items-center gap-2 ${
-            activeTab === 'low_stock'
-              ? 'border-red-600 text-red-600'
-              : 'border-transparent text-slate-500 hover:text-slate-800'
-          }`}
-        >
-          <AlertTriangle className="w-4 h-4" />
-          <span>Out of Stock Alerts ({outOfStockItems.length})</span>
-        </button>
+          <button
+            onClick={() => setActiveTab('low_stock')}
+            className={`px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition flex items-center gap-1.5 ${
+              activeTab === 'low_stock'
+                ? 'bg-red-600 text-white shadow-sm'
+                : 'text-slate-600 hover:text-red-600 hover:bg-white/80'
+            }`}
+          >
+            <AlertTriangle className="w-3.5 h-3.5" />
+            <span>Out of Stock ({outOfStockItems.length})</span>
+          </button>
+        </div>
       </div>
 
       {/* Tab 1: Catalog */}

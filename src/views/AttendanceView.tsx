@@ -164,59 +164,59 @@ export const AttendanceView: React.FC = () => {
         </div>
       </div>
 
-      {/* Tabs and Date Bar */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 border-b border-slate-200 pb-3">
-        <div className="flex flex-wrap gap-2">
+      {/* Tabs and Date Bar (Legacy PHP Style) */}
+      <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div className="inline-flex bg-white/90 backdrop-blur-2xl border border-white/50 rounded-xl p-1 gap-1 shadow-xs">
           <button
             onClick={() => setActiveTab('staff')}
-            className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
+            className={`px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition flex items-center gap-1.5 ${
               activeTab === 'staff'
-                ? 'bg-blue-600 text-white shadow-sm'
-                : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+                ? 'bg-[#005af5] text-white shadow-sm'
+                : 'text-slate-600 hover:text-[#005af5] hover:bg-white/80'
             }`}
           >
-            <UserCheck className="w-4 h-4" />
-            Specialists & Staff ({staffRecords.length})
+            <UserCheck className="w-3.5 h-3.5" />
+            Specialists ({staffRecords.length})
           </button>
 
           <button
             onClick={() => setActiveTab('athletes')}
-            className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
+            className={`px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition flex items-center gap-1.5 ${
               activeTab === 'athletes'
-                ? 'bg-blue-600 text-white shadow-sm'
-                : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+                ? 'bg-[#005af5] text-white shadow-sm'
+                : 'text-slate-600 hover:text-[#005af5] hover:bg-white/80'
             }`}
           >
-            <Calendar className="w-4 h-4" />
-            Patient Session Check-Ins ({athleteCheckIns.length})
+            <Calendar className="w-3.5 h-3.5" />
+            Patient Check-Ins ({athleteCheckIns.length})
           </button>
 
           <button
             onClick={() => setActiveTab('interns')}
-            className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
+            className={`px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition flex items-center gap-1.5 ${
               activeTab === 'interns'
-                ? 'bg-blue-600 text-white shadow-sm'
-                : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+                ? 'bg-[#005af5] text-white shadow-sm'
+                : 'text-slate-600 hover:text-[#005af5] hover:bg-white/80'
             }`}
           >
-            <GraduationCap className="w-4 h-4" />
-            Clinical Intern Punches ({internAttendance.length})
+            <GraduationCap className="w-3.5 h-3.5" />
+            Intern Punches ({internAttendance.length})
           </button>
 
           <button
             onClick={() => setActiveTab('holidays')}
-            className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
+            className={`px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition flex items-center gap-1.5 ${
               activeTab === 'holidays'
-                ? 'bg-blue-600 text-white shadow-sm'
-                : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+                ? 'bg-[#005af5] text-white shadow-sm'
+                : 'text-slate-600 hover:text-[#005af5] hover:bg-white/80'
             }`}
           >
-            <Building className="w-4 h-4" />
-            Official Holiday Calendar ({holidays.length})
+            <Building className="w-3.5 h-3.5" />
+            Holidays ({holidays.length})
           </button>
         </div>
 
-        <div className="flex items-center gap-2 bg-white border border-slate-200 px-3 py-1.5 rounded-xl text-xs shadow-2xs">
+        <div className="flex items-center gap-2 bg-white/90 backdrop-blur-2xl border border-white/50 px-3 py-1.5 rounded-xl text-xs shadow-xs">
           <Calendar className="w-4 h-4 text-slate-400" />
           <input
             type="date"

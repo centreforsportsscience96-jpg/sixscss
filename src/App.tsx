@@ -27,6 +27,7 @@ import { BranchesView } from './views/BranchesView';
 const MainLayout: React.FC = () => {
   const { role } = useAuth();
   const [currentTab, setCurrentTab] = useState<string>('dashboard');
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState<boolean>(false);
 
   // Set default view on role switch
   useEffect(() => {
@@ -133,17 +134,44 @@ const MainLayout: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col font-sans antialiased">
-      <Header />
-      <SupabaseBanner />
-      <div className="flex-1 flex overflow-hidden">
-        <Sidebar currentTab={currentTab} onSelectTab={setCurrentTab} />
-        <main className="flex-1 overflow-y-auto p-4 md:p-8 bg-slate-50/50">
-          <div className="max-w-7xl mx-auto">
+    <div className="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
+      {/* Decorative ambient background blobs identical to legacy PHP admin_dashboard.php */}
+      <div className="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0" />
+      <div className="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0" />
+
+      {/* Mobile backdrop */}
+      {mobileSidebarOpen && (
+        <div
+          onClick={() => setMobileSidebarOpen(false)}
+          className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 md:hidden"
+        />
+      )}
+
+      {/* Sidebar with mobile toggle support */}
+      <Sidebar
+        currentTab={currentTab}
+        onSelectTab={(tab) => {
+          setCurrentTab(tab);
+          setMobileSidebarOpen(false);
+        }}
+        mobileOpen={mobileSidebarOpen}
+        onCloseMobile={() => setMobileSidebarOpen(false)}
+      />
+
+      {/* Main viewport area */}
+      <main className="flex-1 flex flex-col overflow-hidden relative z-10 min-w-0">
+        <Header
+          currentTab={currentTab}
+          onToggleSidebar={() => setMobileSidebarOpen(!mobileSidebarOpen)}
+          onNavigate={setCurrentTab}
+        />
+        <SupabaseBanner />
+        <div id="dashboardMainArea" className="flex-1 overflow-y-auto p-4 md:p-8 custom-scrollbar">
+          <div className="max-w-7xl mx-auto space-y-6">
             {renderContent()}
           </div>
-        </main>
-      </div>
+        </div>
+      </main>
     </div>
   );
 };

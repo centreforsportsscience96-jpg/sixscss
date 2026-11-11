@@ -24,7 +24,8 @@ import {
   RotateCcw,
   Search,
   Check,
-  X
+  X,
+  ChevronDown
 } from 'lucide-react';
 import { 
   DEMO_ATHLETES, 
@@ -47,11 +48,25 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
 
   const [activeFrontdeskTab, setActiveFrontdeskTab] = useState<'walkins' | 'groups' | 'reschedule'>('walkins');
   const [searchTerm, setSearchTerm] = useState('');
+  const [showPackagesPanel, setShowPackagesPanel] = useState(false);
+  const [userPackageSearch, setUserPackageSearch] = useState('');
+  const [expandedPkgUserId, setExpandedPkgUserId] = useState<number | null>(null);
 
-  const totalAthletes = DEMO_ATHLETES.length;
+  const athleteCount = DEMO_ATHLETES.filter(a => a.category === 'Athlete' || (!a.category && (a as any).role !== 'Intern')).length;
+  const internCount = DEMO_ATHLETES.filter(a => a.category === 'Intern' || (a as any).role === 'Intern').length || 4;
+  const visitorCount = DEMO_ATHLETES.filter(a => a.category === 'Visitor').length || 2;
+  const packageCount = DEMO_PATIENT_PACKAGES.length;
+
   const todaySessions = DEMO_SESSIONS.filter(s => s.scheduled_date === '2026-11-11').length;
   const activeSessions = DEMO_SESSIONS.filter(s => s.status === 'in_progress').length;
   const totalRevenue = DEMO_INVOICES.reduce((acc, curr) => acc + curr.final_amount, 0);
+
+  // Demo clusters for interns matching legacy admin_dashboard.php lines 1850-1920
+  const internClusters = [
+    { cluster: 1, count: 28, capacity: 50 },
+    { cluster: 2, count: 18, capacity: 50 },
+    { cluster: 3, count: 14, capacity: 50 },
+  ];
 
   // Demo Reschedule Requests Queue (matching reschedule_queue_ensure_table in legacy admin_dashboard.php)
   const [rescheduleQueue, setRescheduleQueue] = useState([
@@ -246,174 +261,351 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
         </div>
       </div>
 
-      {/* KPI Stats Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs hover:shadow-md transition">
-          <div className="flex items-center justify-between">
-            <span className="text-2xs font-bold uppercase tracking-wider text-slate-500">Total Registered</span>
-            <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-              <Users className="w-4 h-4" />
-            </div>
+      {/* 4 Legacy KPI Stats Cards (admin_dashboard.php lines 1432-1520) */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+        <div className="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl flex items-center justify-between">
+          <div>
+            <p className="text-slate-500 text-sm font-semibold uppercase tracking-wider">Total Athletes</p>
+            <p className="text-3xl font-extrabold text-[#0a192f] mt-1">{athleteCount}</p>
           </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-2xl font-extrabold text-slate-900">{totalAthletes}</span>
-            <span className="text-2xs font-semibold text-emerald-600 flex items-center">
-              <ArrowUpRight className="w-3 h-3" /> +12% this month
-            </span>
+          <div className="w-12 h-12 rounded-full bg-blue-500/20 flex items-center justify-center text-blue-500 text-2xl select-none">
+            🏃
           </div>
-          <p className="mt-1 text-3xs text-slate-400">Athletes, visitors & interns</p>
         </div>
 
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs hover:shadow-md transition">
-          <div className="flex items-center justify-between">
-            <span className="text-2xs font-bold uppercase tracking-wider text-slate-500">Today's Sessions</span>
-            <div className="w-9 h-9 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
-              <Calendar className="w-4 h-4" />
-            </div>
+        <div className="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl flex items-center justify-between">
+          <div>
+            <p className="text-slate-500 text-sm font-semibold uppercase tracking-wider">Total Interns</p>
+            <p className="text-3xl font-extrabold text-[#0a192f] mt-1">{internCount}</p>
           </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-2xl font-extrabold text-slate-900">{todaySessions}</span>
-            <span className="text-2xs font-semibold text-purple-600">
-              {activeSessions} In Progress
-            </span>
+          <div className="w-12 h-12 rounded-full bg-yellow-500/20 flex items-center justify-center text-yellow-500 text-2xl select-none">
+            🎓
           </div>
-          <p className="mt-1 text-3xs text-slate-400">Across 6 sports departments</p>
         </div>
 
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs hover:shadow-md transition">
-          <div className="flex items-center justify-between">
-            <span className="text-2xs font-bold uppercase tracking-wider text-slate-500">Monthly Billing</span>
-            <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-              <ReceiptText className="w-4 h-4" />
-            </div>
+        <div className="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl flex items-center justify-between">
+          <div>
+            <p className="text-slate-500 text-sm font-semibold uppercase tracking-wider">Total Visitors</p>
+            <p className="text-3xl font-extrabold text-[#0a192f] mt-1">{visitorCount}</p>
           </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-2xl font-extrabold text-slate-900">₹{totalRevenue.toLocaleString()}</span>
-            <span className="text-2xs font-semibold text-emerald-600">92% Collected</span>
+          <div className="w-12 h-12 rounded-full bg-green-500/20 flex items-center justify-center text-green-500 text-2xl select-none">
+            👁️
           </div>
-          <p className="mt-1 text-3xs text-slate-400">Packages, consultations & DYES</p>
         </div>
 
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs hover:shadow-md transition">
-          <div className="flex items-center justify-between">
-            <span className="text-2xs font-bold uppercase tracking-wider text-slate-500">Duty Attendance</span>
-            <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
-              <Clock className="w-4 h-4" />
-            </div>
+        <div
+          id="kpi-packages-card"
+          onClick={() => setShowPackagesPanel(!showPackagesPanel)}
+          className="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl flex items-center justify-between cursor-pointer hover:shadow-md transition group"
+          title="Click to toggle user packages breakdown"
+        >
+          <div>
+            <p className="text-slate-500 text-sm font-semibold uppercase tracking-wider group-hover:text-purple-600 transition">
+              Packages
+            </p>
+            <p className="text-3xl font-extrabold text-[#0a192f] mt-1">{packageCount}</p>
           </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-2xl font-extrabold text-slate-900">100%</span>
-            <span className="text-2xs font-semibold text-emerald-600">All Specialists In</span>
+          <div className="w-12 h-12 rounded-full bg-purple-500/20 flex items-center justify-center text-purple-500 text-2xl select-none group-hover:scale-110 transition">
+            📦
           </div>
-          <p className="mt-1 text-3xs text-slate-400">Biometric verified duty status</p>
         </div>
       </div>
 
-      {/* Frontdesk Tabs (Matching Legacy PHP admin_dashboard.php lines 1930+) */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-        <div className="p-4 border-b border-slate-200 bg-slate-50/50 flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex bg-slate-200/70 p-1 rounded-xl gap-1">
-            <button
-              onClick={() => setActiveFrontdeskTab('walkins')}
-              className={`px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition ${
-                activeFrontdeskTab === 'walkins'
-                  ? 'bg-blue-600 text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Recent Walk-ins & Registrations
-            </button>
+      {/* Packages List Panel (admin_dashboard.php lines 1526-1780) */}
+      {showPackagesPanel && (
+        <div className="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl fade-in space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-slate-200/60 pb-4 gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-8 h-8 bg-purple-50 text-purple-600 rounded-lg flex items-center justify-center text-sm shadow-xs border border-purple-100">
+                📦
+              </div>
+              <div>
+                <h2 className="text-sm font-black uppercase tracking-widest text-[#0a192f]">User Packages</h2>
+                <p className="text-[11px] text-slate-500 font-medium">Click a user's name to view package history</p>
+              </div>
+            </div>
 
-            <button
-              onClick={() => setActiveFrontdeskTab('groups')}
-              className={`px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition ${
-                activeFrontdeskTab === 'groups'
-                  ? 'bg-blue-600 text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Group Sessions
-            </button>
-
-            <button
-              onClick={() => setActiveFrontdeskTab('reschedule')}
-              className={`px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition flex items-center gap-1.5 ${
-                activeFrontdeskTab === 'reschedule'
-                  ? 'bg-blue-600 text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <span>Reschedule Queue</span>
-              {rescheduleQueue.filter(r => r.status === 'Pending').length > 0 && (
-                <span className="px-1.5 py-0.5 rounded-full bg-red-500 text-white text-3xs font-black">
-                  {rescheduleQueue.filter(r => r.status === 'Pending').length}
-                </span>
-              )}
-            </button>
+            <div className="flex items-center gap-3">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+                <input
+                  type="text"
+                  placeholder="Search user name..."
+                  value={userPackageSearch}
+                  onChange={(e) => setUserPackageSearch(e.target.value)}
+                  className="w-48 sm:w-64 pl-8 pr-3 py-1.5 text-xs bg-white/80 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 transition"
+                />
+              </div>
+              <button
+                onClick={() => setShowPackagesPanel(false)}
+                className="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100 transition"
+              >
+                ✕
+              </button>
+            </div>
           </div>
 
-          <div className="relative w-full sm:w-64">
-            <Search className="w-3.5 h-3.5 absolute left-3 top-3 text-slate-400" />
-            <input
-              type="text"
-              placeholder="Search in view..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-            />
+          <div className="overflow-x-auto max-h-[480px] overflow-y-auto rounded-xl border border-slate-200/70 shadow-inner bg-white/30 custom-scrollbar">
+            <table className="w-full text-left border-collapse text-sm">
+              <thead className="sticky top-0 bg-slate-50/95 backdrop-blur-md z-10 shadow-2xs border-b border-slate-200">
+                <tr className="text-slate-500 text-xs uppercase tracking-wider">
+                  <th className="p-4 font-bold">Name</th>
+                  <th className="p-4 font-bold">Package</th>
+                  <th className="p-4 font-bold text-center">Total</th>
+                  <th className="p-4 font-bold text-center">Completed</th>
+                  <th className="p-4 font-bold text-center">Remaining</th>
+                  <th className="p-4 font-bold text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {DEMO_PATIENT_PACKAGES.filter(p => p.athlete_name.toLowerCase().includes(userPackageSearch.toLowerCase())).map((pkg) => {
+                  const remaining = pkg.total_sessions - pkg.sessions_completed;
+                  const isDone = remaining <= 0;
+                  const isExpanded = expandedPkgUserId === pkg.id;
+                  return (
+                    <React.Fragment key={pkg.id}>
+                      <tr
+                        onClick={() => setExpandedPkgUserId(isExpanded ? null : pkg.id)}
+                        className="hover:bg-purple-50/40 transition cursor-pointer group"
+                      >
+                        <td className="p-4 font-bold text-[#0a192f]">
+                          <div className="flex items-center gap-2">
+                            <span className="group-hover:text-purple-600 transition flex items-center gap-1.5">
+                              {pkg.athlete_name}
+                              <ChevronDown className={`w-3.5 h-3.5 text-slate-400 group-hover:text-purple-600 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
+                            </span>
+                          </div>
+                        </td>
+                        <td className="p-4 text-slate-600 font-medium">{pkg.package_name}</td>
+                        <td className="p-4 text-center font-bold text-slate-500">{pkg.total_sessions}</td>
+                        <td className="p-4 text-center font-bold text-blue-600">{pkg.sessions_completed}</td>
+                        <td className={`p-4 text-center font-bold ${isDone ? 'text-red-500' : 'text-green-600'}`}>{remaining}</td>
+                        <td className="p-4 text-right" onClick={(e) => e.stopPropagation()}>
+                          {isDone ? (
+                            <button
+                              onClick={() => alert(`Renew package for ${pkg.athlete_name}`)}
+                              className="bg-blue-600 hover:bg-blue-700 text-white text-xs px-3 py-1.5 rounded-lg font-bold shadow-xs transition"
+                            >
+                              Renew
+                            </button>
+                          ) : (
+                            <span className="text-[10px] uppercase font-black text-slate-400 tracking-wider">Active</span>
+                          )}
+                        </td>
+                      </tr>
+                      {isExpanded && (
+                        <tr className="bg-slate-50/90 border-b border-slate-200/80">
+                          <td colSpan={6} className="p-4 pl-8">
+                            <div className="bg-white p-4 rounded-xl border border-slate-200/80 shadow-xs space-y-2">
+                              <p className="text-xs font-bold uppercase tracking-wider text-slate-500">📜 Package Allocation Record</p>
+                              <p className="text-xs text-slate-700">Assigned: <b>{(pkg as any).assigned_at || (pkg as any).start_date || '2026-11-01'}</b> | Status: <b>{pkg.status}</b></p>
+                              <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
+                                <div className="bg-purple-600 h-full" style={{ width: `${(pkg.sessions_completed / pkg.total_sessions) * 100}%` }} />
+                              </div>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </React.Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Intern Clusters Panel (admin_dashboard.php lines 1850-1920) */}
+      <div className="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl">
+        <div className="flex items-center justify-between border-b border-white/50 pb-4 mb-4">
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 bg-blue-50 text-blue-600 rounded-lg flex items-center justify-center text-sm shadow-xs border border-blue-100">
+              🎓
+            </div>
+            <h2 className="text-sm font-black uppercase tracking-widest text-[#0a192f]">Intern Clusters</h2>
           </div>
         </div>
 
-        {/* Sub-tab 1: Walk-ins */}
+        <div className="flex flex-wrap gap-4" id="intern-batch-list-container">
+          {internClusters.map((batch) => {
+            const pct = Math.min(100, (batch.count / batch.capacity) * 100);
+            const color = batch.count >= batch.capacity ? 'text-red-500' : (batch.count > 40 ? 'text-amber-500' : 'text-blue-600');
+            return (
+              <div
+                key={batch.cluster}
+                className="bg-white/60 border border-white/50 rounded-xl p-4 shadow-2xs min-w-[160px] flex-1 md:flex-none"
+              >
+                <div className="flex justify-between items-center mb-2">
+                  <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider">
+                    Cluster {batch.cluster}
+                  </span>
+                  <span className={`text-[10px] font-bold ${color}`}>
+                    {batch.count}/{batch.capacity}
+                  </span>
+                </div>
+                <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
+                  <div className="h-full bg-blue-500 rounded-full transition-all" style={{ width: `${pct}%` }} />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Frontdesk Tabs (Matching Legacy PHP admin_dashboard.php lines 1928-1960) */}
+      <div>
+        <div className="inline-flex bg-white/90 backdrop-blur-2xl border border-white/50 rounded-xl p-1 gap-1 shadow-xs">
+          <button
+            type="button"
+            onClick={() => setActiveFrontdeskTab('walkins')}
+            className={`px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition ${
+              activeFrontdeskTab === 'walkins'
+                ? 'bg-[#005af5] text-white shadow-sm'
+                : 'text-slate-600 hover:text-[#005af5] hover:bg-white/80'
+            }`}
+          >
+            Recent Walk-ins & Registrations
+            <span className="ml-2 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold">
+              2
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveFrontdeskTab('groups')}
+            className={`px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition ${
+              activeFrontdeskTab === 'groups'
+                ? 'bg-[#005af5] text-white shadow-sm'
+                : 'text-slate-600 hover:text-[#005af5] hover:bg-white/80'
+            }`}
+          >
+            Group Sessions
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveFrontdeskTab('reschedule')}
+            className={`px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition flex items-center gap-1.5 ${
+              activeFrontdeskTab === 'reschedule'
+                ? 'bg-[#005af5] text-white shadow-sm'
+                : 'text-slate-600 hover:text-[#005af5] hover:bg-white/80'
+            }`}
+          >
+            <span>Reschedule</span>
+            {rescheduleQueue.filter(r => r.status === 'Pending').length > 0 && (
+              <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold">
+                {rescheduleQueue.filter(r => r.status === 'Pending').length}
+              </span>
+            )}
+          </button>
+        </div>
+      </div>
+
+      {/* Frontdesk Panel (Matching Legacy PHP admin_dashboard.php lines 1964-2035) */}
+      <div className="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
+        <div className="p-5 border-b border-white/50 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <h2 className="text-lg font-bold text-[#0a192f]">
+              {activeFrontdeskTab === 'walkins' && 'Recent Walk-ins & Registrations'}
+              {activeFrontdeskTab === 'groups' && 'High Performance Group Sessions'}
+              {activeFrontdeskTab === 'reschedule' && 'Reschedule Queue'}
+            </h2>
+            <div className="relative group">
+              <Search className="h-4 w-4 text-slate-400 absolute left-3 top-2.5" />
+              <input
+                type="text"
+                placeholder="Search by name, sport, or ID..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="pl-9 pr-4 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none transition-all w-64 md:w-80"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Sub-tab 1: Walk-ins (Matching legacy admin_dashboard.php lines 2008-2035) */}
         {activeFrontdeskTab === 'walkins' && (
-          <div className="p-5">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs border-collapse">
-                <thead>
-                  <tr className="bg-slate-50 text-slate-500 font-bold border-b border-slate-200">
-                    <th className="py-3 px-4">UID / Code</th>
-                    <th className="py-3 px-4">Full Name</th>
-                    <th className="py-3 px-4">Category</th>
-                    <th className="py-3 px-4">Sport / Discipline</th>
-                    <th className="py-3 px-4">Assigned Specialist</th>
-                    <th className="py-3 px-4">Amount Paid</th>
-                    <th className="py-3 px-4">Counselling Status</th>
-                    <th className="py-3 px-4">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {DEMO_ATHLETES.filter(a => a.full_name.toLowerCase().includes(searchTerm.toLowerCase())).map((ath) => (
-                    <tr key={ath.id} className="hover:bg-slate-50/60 transition">
-                      <td className="py-3 px-4 font-mono font-bold text-slate-600">{ath.athlete_uid}</td>
-                      <td className="py-3 px-4 font-bold text-slate-800">{ath.full_name}</td>
-                      <td className="py-3 px-4">
-                        <span className="px-2 py-0.5 rounded-full text-3xs font-black uppercase tracking-wider bg-slate-100 text-slate-700">
-                          {ath.category}
-                        </span>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-slate-50/70 text-slate-500 font-semibold backdrop-blur-sm border-b border-slate-200 uppercase tracking-wider text-[11px]">
+                  <th className="py-3 px-4">Name</th>
+                  <th className="py-3 px-4">Category</th>
+                  <th className="py-3 px-4">Purpose / Sport</th>
+                  <th className="py-3 px-4">Contact</th>
+                  <th className="py-3 px-4">Date Registered</th>
+                  <th className="py-3 px-4">Day & Slot</th>
+                  <th className="py-3 px-4">Referred to</th>
+                  <th className="py-3 px-4">Notes & Remarks</th>
+                  <th className="py-3 px-4 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-sm">
+                {DEMO_ATHLETES.filter(a => a.full_name.toLowerCase().includes(searchTerm.toLowerCase())).map((ath, idx) => {
+                  const historyText = (ath as any).medical_history || ath.medical_history_docs || '';
+                  const isUrgent = idx === 0 || historyText.toLowerCase().includes('acute');
+                  return (
+                    <tr
+                      key={ath.id}
+                      className={`hover:bg-blue-50/40 transition text-xs ${isUrgent ? 'urgent-glow' : ''}`}
+                    >
+                      <td className="py-3 px-4 font-bold text-[#0a192f]">
+                        <div className="flex items-center gap-2">
+                          <span>{ath.full_name}</span>
+                          {isUrgent && (
+                            <span className="glass-badge">URGENT</span>
+                          )}
+                        </div>
+                        <p className="text-[10px] font-mono text-slate-400 font-normal">{ath.athlete_uid}</p>
                       </td>
-                      <td className="py-3 px-4 text-slate-600 font-semibold">{ath.sport || ath.sport_type}</td>
-                      <td className="py-3 px-4 text-slate-700">{ath.assigned_specialist || 'Pending Allocation'}</td>
-                      <td className="py-3 px-4 font-bold text-emerald-700">₹{(ath.amount_paid || 1500).toLocaleString()}</td>
                       <td className="py-3 px-4">
-                        <span className={`px-2 py-0.5 rounded-full text-3xs font-bold uppercase ${
-                          ath.counselling_completed ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider ${
+                          ath.category === 'Athlete' ? 'bg-blue-100 text-blue-800' :
+                          ath.category === 'Intern' ? 'bg-yellow-100 text-yellow-800' :
+                          'bg-emerald-100 text-emerald-800'
                         }`}>
-                          {ath.counselling_completed ? 'Completed' : 'Intake Needed'}
+                          {ath.category || 'Athlete'}
                         </span>
                       </td>
-                      <td className="py-3 px-4">
-                        <button
-                          onClick={() => navigate('clinical')}
-                          className="px-2.5 py-1 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded-lg text-3xs font-bold transition"
-                        >
-                          View Profile
-                        </button>
+                      <td className="py-3 px-4 text-slate-700 font-medium">
+                        {ath.sport || ath.sport_type || 'General Conditioning'}
+                      </td>
+                      <td className="py-3 px-4 font-mono text-slate-600">
+                        {ath.phone || '+91 98765 43210'}
+                      </td>
+                      <td className="py-3 px-4 text-slate-600">
+                        11 Nov 2026
+                      </td>
+                      <td className="py-3 px-4 font-bold text-slate-800">
+                        11:30 AM
+                      </td>
+                      <td className="py-3 px-4 text-blue-700 font-medium">
+                        {ath.assigned_specialist || 'Dr. Sarah Jenkins (Physio)'}
+                      </td>
+                      <td className="py-3 px-4 text-slate-500 italic max-w-xs truncate" title={historyText || 'Routine assessment'}>
+                        {historyText || 'Routine biomechanical assessment'}
+                      </td>
+                      <td className="py-3 px-4 text-right">
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            onClick={() => navigate('clinical')}
+                            className="bg-blue-600 hover:bg-blue-700 text-white text-[11px] px-2.5 py-1 rounded-lg font-bold shadow-xs transition"
+                          >
+                            Open
+                          </button>
+                          <button
+                            onClick={() => navigate('billing')}
+                            className="bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] px-2.5 py-1 rounded-lg font-bold shadow-xs transition"
+                          >
+                            Bill
+                          </button>
+                        </div>
                       </td>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         )}
 
@@ -529,15 +721,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
       {/* Main Split Content: Active Consultations & Clinical Governance */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Left Column: Today's Session Queue */}
-        <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+        <div className="lg:col-span-2 bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
           <div className="p-5 border-b border-slate-100 flex items-center justify-between">
             <div>
-              <h2 className="font-extrabold text-sm text-slate-900">Today's Scheduled Consultations</h2>
+              <h2 className="font-extrabold text-sm text-[#0a192f]">Today's Scheduled Consultations</h2>
               <p className="text-3xs text-slate-400">Live feed of patient sessions in progress across clinical bays</p>
             </div>
             <button
               onClick={() => navigate('appointments')}
-              className="text-xs font-bold text-blue-600 hover:text-blue-700 transition"
+              className="text-xs font-bold text-[#005af5] hover:underline transition"
             >
               View Full Schedule →
             </button>
@@ -583,17 +775,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
         {/* Right Column: Governance Alerts & Active Subscriptions */}
         <div className="space-y-6">
           {/* Active Packages Widget */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-5 space-y-3">
+          <div className="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl p-5 space-y-3">
             <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-              <h3 className="font-extrabold text-sm text-slate-900">Active Multi-Session Care</h3>
-              <button onClick={() => navigate('billing')} className="text-3xs font-bold text-blue-600 hover:underline">
+              <h3 className="font-extrabold text-sm text-[#0a192f]">Active Multi-Session Care</h3>
+              <button onClick={() => navigate('billing')} className="text-3xs font-bold text-[#005af5] hover:underline">
                 View All
               </button>
             </div>
 
             <div className="space-y-2.5">
               {DEMO_PATIENT_PACKAGES.map(pkg => (
-                <div key={pkg.id} className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs space-y-1">
+                <div key={pkg.id} className="p-3 bg-white/70 rounded-xl border border-slate-200/80 text-xs space-y-1 shadow-2xs">
                   <div className="flex justify-between items-center">
                     <span className="font-bold text-slate-900">{pkg.athlete_name}</span>
                     <span className="text-3xs font-extrabold text-blue-600 font-mono">
@@ -607,9 +799,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
           </div>
 
           {/* Pending Governance Approvals */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-5 space-y-3">
+          <div className="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl p-5 space-y-3">
             <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-              <h3 className="font-extrabold text-sm text-slate-900">Clinical Governance Alerts</h3>
+              <h3 className="font-extrabold text-sm text-[#0a192f]">Clinical Governance Alerts</h3>
               <span className="w-2 h-2 rounded-full bg-amber-500" />
             </div>
 

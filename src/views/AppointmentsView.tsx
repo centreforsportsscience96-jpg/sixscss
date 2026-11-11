@@ -210,55 +210,57 @@ export const AppointmentsView: React.FC = () => {
         </div>
       </div>
 
-      {/* Navigation Sub-Tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
-        <button
-          onClick={() => setActiveTab('individual')}
-          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
-            activeTab === 'individual'
-              ? 'bg-blue-600 text-white shadow-sm'
-              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-          }`}
-        >
-          <Calendar className="w-4 h-4" />
-          Individual Appointments ({sessions.length})
-        </button>
+      {/* Navigation Sub-Tabs (Legacy PHP style) */}
+      <div>
+        <div className="inline-flex bg-white/90 backdrop-blur-2xl border border-white/50 rounded-xl p-1 gap-1 shadow-xs">
+          <button
+            onClick={() => setActiveTab('individual')}
+            className={`px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition flex items-center gap-2 ${
+              activeTab === 'individual'
+                ? 'bg-[#005af5] text-white shadow-sm'
+                : 'text-slate-600 hover:text-[#005af5] hover:bg-white/80'
+            }`}
+          >
+            <Calendar className="w-3.5 h-3.5" />
+            Individual ({sessions.length})
+          </button>
 
-        <button
-          onClick={() => setActiveTab('group')}
-          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
-            activeTab === 'group'
-              ? 'bg-blue-600 text-white shadow-sm'
-              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-          }`}
-        >
-          <Users className="w-4 h-4" />
-          Squad Group Sessions ({groupSessions.length})
-        </button>
+          <button
+            onClick={() => setActiveTab('group')}
+            className={`px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition flex items-center gap-2 ${
+              activeTab === 'group'
+                ? 'bg-[#005af5] text-white shadow-sm'
+                : 'text-slate-600 hover:text-[#005af5] hover:bg-white/80'
+            }`}
+          >
+            <Users className="w-3.5 h-3.5" />
+            Squad Groups ({groupSessions.length})
+          </button>
 
-        <button
-          onClick={() => setActiveTab('requests')}
-          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
-            activeTab === 'requests'
-              ? 'bg-blue-600 text-white shadow-sm'
-              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-          }`}
-        >
-          <AlertCircle className="w-4 h-4" />
-          Frontdesk Booking Queue ({pendingRequests.length} Pending)
-        </button>
+          <button
+            onClick={() => setActiveTab('requests')}
+            className={`px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition flex items-center gap-2 ${
+              activeTab === 'requests'
+                ? 'bg-[#005af5] text-white shadow-sm'
+                : 'text-slate-600 hover:text-[#005af5] hover:bg-white/80'
+            }`}
+          >
+            <AlertCircle className="w-3.5 h-3.5" />
+            Booking Queue ({pendingRequests.length})
+          </button>
 
-        <button
-          onClick={() => setActiveTab('telehealth')}
-          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
-            activeTab === 'telehealth'
-              ? 'bg-blue-600 text-white shadow-sm'
-              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-          }`}
-        >
-          <Video className="w-4 h-4" />
-          Telehealth Video Rooms
-        </button>
+          <button
+            onClick={() => setActiveTab('telehealth')}
+            className={`px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition flex items-center gap-2 ${
+              activeTab === 'telehealth'
+                ? 'bg-[#005af5] text-white shadow-sm'
+                : 'text-slate-600 hover:text-[#005af5] hover:bg-white/80'
+            }`}
+          >
+            <Video className="w-3.5 h-3.5" />
+            Telehealth Slots
+          </button>
+        </div>
       </div>
 
       {/* ------------------------------------------------------------- */}
@@ -267,7 +269,7 @@ export const AppointmentsView: React.FC = () => {
       {activeTab === 'individual' && (
         <div className="space-y-4">
           {/* Filters Bar */}
-          <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs flex flex-wrap items-center justify-between gap-4">
+          <div className="bg-white/90 backdrop-blur-2xl p-4 rounded-2xl border border-white/50 shadow-sm flex flex-wrap items-center justify-between gap-4">
             <div className="flex flex-wrap items-center gap-3">
               <div className="flex items-center gap-1.5 text-xs text-slate-500 font-bold uppercase">
                 <Filter className="w-3.5 h-3.5" />
