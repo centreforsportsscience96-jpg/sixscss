@@ -23,3 +23,4 @@
             // Server might be static or offline
         });
 })();
+

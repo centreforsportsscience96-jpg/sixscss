@@ -103,8 +103,8 @@ export const checkDatabaseConnection = async () => {
 
     try {
         if (supabase) {
-            const { error } = await supabase.from('users').select('id').limit(1);
-            status.supabaseApi = !error;
+            const { data, error } = await supabase.from('departments').select('id').limit(1);
+            status.supabaseApi = !error && Boolean(data);
         }
     } catch (e) {
         status.supabaseApi = false;

@@ -12,6 +12,9 @@ import { BillingView } from './views/BillingView';
 import { AttendanceView } from './views/AttendanceView';
 import { ManagementView } from './views/ManagementView';
 import { DatabaseView } from './views/DatabaseView';
+import { InternsView } from './views/InternsView';
+import { CoachView } from './views/CoachView';
+import { ITControlView } from './views/ITControlView';
 
 const MainLayout: React.FC = () => {
   const [currentTab, setCurrentTab] = useState<string>('dashboard');
@@ -20,7 +23,7 @@ const MainLayout: React.FC = () => {
   const renderContent = () => {
     switch (currentTab) {
       case 'dashboard':
-        return <DashboardView onSelectTab={setCurrentTab} />;
+        return <DashboardView onSelectTab={setCurrentTab} onNavigate={setCurrentTab} />;
       case 'athletes':
         return <AthletesView />;
       case 'appointments':
@@ -31,12 +34,18 @@ const MainLayout: React.FC = () => {
         return <BillingView />;
       case 'attendance':
         return <AttendanceView />;
+      case 'interns':
+        return <InternsView />;
+      case 'coach':
+        return <CoachView />;
       case 'management':
         return <ManagementView />;
+      case 'it_control':
+        return <ITControlView />;
       case 'database':
         return <DatabaseView />;
       default:
-        return <DashboardView onSelectTab={setCurrentTab} />;
+        return <DashboardView onSelectTab={setCurrentTab} onNavigate={setCurrentTab} />;
     }
   };
 

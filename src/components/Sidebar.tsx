@@ -9,9 +9,9 @@ import {
   Clock,
   Building2,
   Database,
-  FileSpreadsheet,
-  Settings,
-  HelpCircle
+  GraduationCap,
+  Target,
+  ShieldCheck
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -23,37 +23,59 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab }) => 
   const { role } = useAuth();
 
   const getNavItems = () => {
-    const baseItems = [
+    const items = [
       { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     ];
 
-    if (['Admin', 'Super Admin', 'Director', 'Centre Head', 'Specialist', 'Intern Coordinator'].includes(role)) {
-      baseItems.push({ id: 'athletes', label: 'Athletes & Registrations', icon: Users });
+    // Athletes & Registrations
+    if (['Admin', 'Super Admin', 'Director', 'Centre Head', 'Specialist', 'Intern Coordinator', 'Accountant'].includes(role)) {
+      items.push({ id: 'athletes', label: 'Athletes & Registrations', icon: Users });
     }
 
+    // Appointments & Schedule
     if (['Admin', 'Super Admin', 'Director', 'Centre Head', 'Specialist', 'Athlete'].includes(role)) {
-      baseItems.push({ id: 'appointments', label: 'Appointments & Schedule', icon: Calendar });
+      items.push({ id: 'appointments', label: 'Appointments & Schedule', icon: Calendar });
     }
 
+    // Clinical Workspace & SOAP Notes
     if (['Specialist', 'Centre Head', 'Super Admin', 'Director', 'Athlete'].includes(role)) {
-      baseItems.push({ id: 'clinical', label: 'Clinical Workspace & SOAP', icon: Stethoscope });
+      items.push({ id: 'clinical', label: 'Clinical Workspace & SOAP', icon: Stethoscope });
     }
 
+    // Billing & Invoicing
     if (['Admin', 'Accountant', 'Super Admin', 'Director'].includes(role)) {
-      baseItems.push({ id: 'billing', label: 'Billing & Invoicing', icon: ReceiptText });
+      items.push({ id: 'billing', label: 'Billing & Invoicing', icon: ReceiptText });
     }
 
-    if (['Admin', 'Centre Head', 'Specialist', 'Intern Coordinator', 'Interns', 'Super Admin'].includes(role)) {
-      baseItems.push({ id: 'attendance', label: 'Attendance & Clock-In', icon: Clock });
+    // Attendance Hub
+    if (['Admin', 'Centre Head', 'Specialist', 'Intern Coordinator', 'Interns', 'Super Admin', 'IT Support'].includes(role)) {
+      items.push({ id: 'attendance', label: 'Attendance Hub', icon: Clock });
     }
 
-    if (['Centre Head', 'Super Admin', 'Director', 'IT Support'].includes(role)) {
-      baseItems.push({ id: 'management', label: 'Department Management', icon: Building2 });
+    // Interns & Learning Hub (Intern Coordinator & Interns)
+    if (['Intern Coordinator', 'Interns', 'Super Admin', 'Director', 'Centre Head'].includes(role)) {
+      items.push({ id: 'interns', label: 'Interns & Mentor Hub', icon: GraduationCap });
     }
 
-    baseItems.push({ id: 'database', label: 'Supabase Data & SQL', icon: Database });
+    // Coach & Squad Performance
+    if (['Coach', 'Super Admin', 'Director'].includes(role)) {
+      items.push({ id: 'coach', label: 'Squad & Injury Status', icon: Target });
+    }
 
-    return baseItems;
+    // Department Governance (Centre Head & Executives)
+    if (['Centre Head', 'Super Admin', 'Director'].includes(role)) {
+      items.push({ id: 'management', label: 'Centre Head Governance', icon: Building2 });
+    }
+
+    // IT Control Panel & Security Console
+    if (['IT Support', 'Super Admin'].includes(role)) {
+      items.push({ id: 'it_control', label: 'IT Security & Matrix', icon: ShieldCheck });
+    }
+
+    // Supabase Cloud Hub
+    items.push({ id: 'database', label: 'Supabase Cloud Hub', icon: Database });
+
+    return items;
   };
 
   const navItems = getNavItems();
