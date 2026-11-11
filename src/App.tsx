@@ -23,7 +23,7 @@ const MainLayout: React.FC = () => {
   const renderContent = () => {
     switch (currentTab) {
       case 'dashboard':
-        return <DashboardView onSelectTab={setCurrentTab} onNavigate={setCurrentTab} />;
+        return <DashboardView onNavigate={setCurrentTab} />;
       case 'athletes':
         return <AthletesView />;
       case 'appointments':
@@ -45,7 +45,7 @@ const MainLayout: React.FC = () => {
       case 'database':
         return <DatabaseView />;
       default:
-        return <DashboardView onSelectTab={setCurrentTab} onNavigate={setCurrentTab} />;
+        return <DashboardView onNavigate={setCurrentTab} />;
     }
   };
 

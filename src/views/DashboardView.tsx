@@ -16,11 +16,13 @@ import {
 import { DEMO_ATHLETES, DEMO_SESSIONS, DEMO_INVOICES, DEMO_DEPARTMENTS } from '../lib/supabase';
 
 interface DashboardViewProps {
-  onNavigate: (tab: string) => void;
+  onNavigate?: (tab: string) => void;
+  onSelectTab?: (tab: string) => void;
 }
 
-export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
+export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSelectTab }) => {
   const { user, role } = useAuth();
+  const navigate = onNavigate || onSelectTab || (() => {});
 
   const totalAthletes = DEMO_ATHLETES.length;
   const todaySessions = DEMO_SESSIONS.filter(s => s.scheduled_date === '2026-11-11').length;
@@ -45,21 +47,21 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
 
           <div className="flex flex-wrap gap-3 mt-5">
             <button
-              onClick={() => onNavigate('athletes')}
+              onClick={() => navigate('athletes')}
               className="px-4 py-2 bg-white text-blue-700 hover:bg-blue-50 rounded-xl font-bold text-xs shadow-md transition flex items-center gap-1.5"
             >
               <UserPlus className="w-3.5 h-3.5" />
               Register New Athlete
             </button>
             <button
-              onClick={() => onNavigate('appointments')}
+              onClick={() => navigate('appointments')}
               className="px-4 py-2 bg-blue-800/80 hover:bg-blue-800 text-white border border-white/20 rounded-xl font-bold text-xs shadow-sm transition flex items-center gap-1.5"
             >
               <Calendar className="w-3.5 h-3.5" />
               Book Appointment
             </button>
             <button
-              onClick={() => onNavigate('clinical')}
+              onClick={() => navigate('clinical')}
               className="px-4 py-2 bg-blue-800/80 hover:bg-blue-800 text-white border border-white/20 rounded-xl font-bold text-xs shadow-sm transition flex items-center gap-1.5"
             >
               <Activity className="w-3.5 h-3.5" />
@@ -142,7 +144,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
               <p className="text-3xs text-slate-500">Live scheduling & patient intake tracking</p>
             </div>
             <button
-              onClick={() => onNavigate('appointments')}
+              onClick={() => navigate('appointments')}
               className="text-xs font-semibold text-blue-600 hover:text-blue-700 flex items-center gap-1"
             >
               View Full Calendar <ArrowUpRight className="w-3.5 h-3.5" />
@@ -181,7 +183,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
                     {session.status.replace('_', ' ')}
                   </span>
                   <button
-                    onClick={() => onNavigate('clinical')}
+                    onClick={() => navigate('clinical')}
                     className="px-2.5 py-1 text-2xs font-semibold text-blue-600 hover:bg-blue-50 rounded-lg transition"
                   >
                     View Notes
