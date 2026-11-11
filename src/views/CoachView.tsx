@@ -32,13 +32,7 @@ interface SquadPlayer {
   readinessScore: number; // 1-100
 }
 
-const DEMO_SQUAD: SquadPlayer[] = [
-  { id: 1, name: 'Rohan Sharma', sport: 'Cricket', position: 'Fast Bowler', status: 'Modified Protocol', recentTest: 'Lumbar Spine ROM 70%', physioStatus: 'In Rehab - Lumbar Ext restricted', lastSessionDate: '2026-11-11', hamstringAsymmetry: 12.4, readinessScore: 68 },
-  { id: 2, name: 'Ananya Verma', sport: 'Badminton', position: 'Singles', status: 'Modified Protocol', recentTest: 'Jump Symmetry 82%', physioStatus: 'ACL Phase-3 Dynamic landing', lastSessionDate: '2026-11-11', hamstringAsymmetry: 14.1, readinessScore: 72 },
-  { id: 3, name: 'Karthik Raja', sport: 'Athletics', position: '100m Sprint', status: 'Fit to Train', recentTest: 'Hamstring Peak Torque 240Nm', physioStatus: 'Cleared for high-speed sprint', lastSessionDate: '2026-11-10', hamstringAsymmetry: 4.2, readinessScore: 94 },
-  { id: 4, name: 'Meera Nair', sport: 'Swimming', position: 'Freestyle', status: 'Fit to Train', recentTest: 'Shoulder Internal Rotation 65°', physioStatus: 'Cleared - maintain dry needling recovery', lastSessionDate: '2026-11-08', hamstringAsymmetry: 3.8, readinessScore: 91 },
-  { id: 5, name: 'Siddharth M.', sport: 'Tennis', position: 'Singles', status: 'Medical Hold', recentTest: 'Wrist Tendinopathy Grade-2', physioStatus: 'Under medical review - no racquet drills', lastSessionDate: '2026-11-05', hamstringAsymmetry: 6.5, readinessScore: 45 }
-];
+const DEMO_SQUAD: SquadPlayer[] = [];
 
 export const CoachView: React.FC = () => {
   const { user, role } = useAuth();
@@ -192,29 +186,38 @@ export const CoachView: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {filteredSquad.map(player => (
-                <tr key={player.id} className="hover:bg-slate-50/50">
-                  <td className="px-5 py-3.5 font-bold text-slate-900">{player.name}</td>
-                  <td className="px-5 py-3.5 text-slate-600">{player.sport} • {player.position}</td>
-                  <td className="px-5 py-3.5">
-                    <span className={`px-2.5 py-1 rounded-lg text-3xs font-extrabold ${
-                      player.status === 'Fit to Train' ? 'bg-emerald-100 text-emerald-800' :
-                      player.status === 'Modified Protocol' ? 'bg-amber-100 text-amber-800' :
-                      'bg-rose-100 text-rose-800'
-                    }`}>
-                      {player.status}
-                    </span>
+              {filteredSquad.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-5 py-8 text-center text-slate-400">
+                    <Users className="w-8 h-8 mx-auto mb-2 opacity-40" />
+                    <p className="font-semibold text-xs">No squad players found</p>
                   </td>
-                  <td className="px-5 py-3.5 font-mono font-bold">
-                    <span className={player.readinessScore > 80 ? 'text-emerald-600' : player.readinessScore > 60 ? 'text-amber-600' : 'text-rose-600'}>
-                      {player.readinessScore}%
-                    </span>
-                  </td>
-                  <td className="px-5 py-3.5 font-mono text-slate-700">{player.recentTest}</td>
-                  <td className="px-5 py-3.5 text-slate-600 max-w-xs">{player.physioStatus}</td>
-                  <td className="px-5 py-3.5 text-right font-mono text-slate-500">{player.lastSessionDate}</td>
                 </tr>
-              ))}
+              ) : (
+                filteredSquad.map(player => (
+                  <tr key={player.id} className="hover:bg-slate-50/50">
+                    <td className="px-5 py-3.5 font-bold text-slate-900">{player.name}</td>
+                    <td className="px-5 py-3.5 text-slate-600">{player.sport} • {player.position}</td>
+                    <td className="px-5 py-3.5">
+                      <span className={`px-2.5 py-1 rounded-lg text-3xs font-extrabold ${
+                        player.status === 'Fit to Train' ? 'bg-emerald-100 text-emerald-800' :
+                        player.status === 'Modified Protocol' ? 'bg-amber-100 text-amber-800' :
+                        'bg-rose-100 text-rose-800'
+                      }`}>
+                        {player.status}
+                      </span>
+                    </td>
+                    <td className="px-5 py-3.5 font-mono font-bold">
+                      <span className={player.readinessScore > 80 ? 'text-emerald-600' : player.readinessScore > 60 ? 'text-amber-600' : 'text-rose-600'}>
+                        {player.readinessScore}%
+                      </span>
+                    </td>
+                    <td className="px-5 py-3.5 font-mono text-slate-700">{player.recentTest}</td>
+                    <td className="px-5 py-3.5 text-slate-600 max-w-xs">{player.physioStatus}</td>
+                    <td className="px-5 py-3.5 text-right font-mono text-slate-500">{player.lastSessionDate}</td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
@@ -230,35 +233,42 @@ export const CoachView: React.FC = () => {
             <p className="text-3xs text-slate-400">Asymmetry exceeding 10% between limbs is flagged for elevated hamstring strain risk</p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {squad.map(player => (
-              <div key={player.id} className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-slate-900 text-sm">{player.name}</span>
-                  <span className={`px-2 py-0.5 rounded text-3xs font-extrabold ${
-                    player.hamstringAsymmetry > 10 ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800'
-                  }`}>
-                    {player.hamstringAsymmetry > 10 ? 'Risk Alert' : 'Normal'}
-                  </span>
+          {squad.length === 0 ? (
+            <div className="p-8 text-center bg-slate-50/50 rounded-xl border border-dashed border-slate-200">
+              <TrendingUp className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+              <p className="text-xs font-semibold text-slate-500">No squad asymmetry or strength profile data available</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {squad.map(player => (
+                <div key={player.id} className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-slate-900 text-sm">{player.name}</span>
+                    <span className={`px-2 py-0.5 rounded text-3xs font-extrabold ${
+                      player.hamstringAsymmetry > 10 ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800'
+                    }`}>
+                      {player.hamstringAsymmetry > 10 ? 'Risk Alert' : 'Normal'}
+                    </span>
+                  </div>
+                  <div className="flex justify-between text-2xs font-semibold text-slate-500">
+                    <span>Asymmetry Index</span>
+                    <span className="font-mono font-bold text-slate-800">{player.hamstringAsymmetry}%</span>
+                  </div>
+                  <div className="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
+                    <div
+                      className={`h-full rounded-full ${player.hamstringAsymmetry > 10 ? 'bg-rose-500' : 'bg-emerald-500'}`}
+                      style={{ width: `${Math.min(player.hamstringAsymmetry * 5, 100)}%` }}
+                    />
+                  </div>
+                  <p className="text-3xs text-slate-400">
+                    {player.hamstringAsymmetry > 10
+                      ? 'Target unilateral eccentrics and single-leg Romanian deadlifts.'
+                      : 'Bilateral strength balance within high-performance threshold.'}
+                  </p>
                 </div>
-                <div className="flex justify-between text-2xs font-semibold text-slate-500">
-                  <span>Asymmetry Index</span>
-                  <span className="font-mono font-bold text-slate-800">{player.hamstringAsymmetry}%</span>
-                </div>
-                <div className="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
-                  <div
-                    className={`h-full rounded-full ${player.hamstringAsymmetry > 10 ? 'bg-rose-500' : 'bg-emerald-500'}`}
-                    style={{ width: `${Math.min(player.hamstringAsymmetry * 5, 100)}%` }}
-                  />
-                </div>
-                <p className="text-3xs text-slate-400">
-                  {player.hamstringAsymmetry > 10
-                    ? 'Target unilateral eccentrics and single-leg Romanian deadlifts.'
-                    : 'Bilateral strength balance within high-performance threshold.'}
-                </p>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 

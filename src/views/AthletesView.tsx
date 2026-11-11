@@ -247,7 +247,16 @@ export const AthletesView: React.FC = () => {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {filteredAthletes.map(ath => (
+            {filteredAthletes.length === 0 ? (
+              <tr>
+                <td colSpan={8} className="py-12 text-center text-slate-400">
+                  <Users className="w-8 h-8 text-slate-300 stroke-[1.5] mx-auto mb-2" />
+                  <p className="text-sm font-semibold text-slate-600">No athletes registered yet</p>
+                  <p className="text-xs text-slate-400 mt-0.5">Click "+ Register Athlete" above to add your first athlete to the roster.</p>
+                </td>
+              </tr>
+            ) : (
+              filteredAthletes.map(ath => (
               <tr key={ath.id} className="hover:bg-slate-50/50 transition">
                 <td className="px-5 py-3.5 font-mono font-bold text-blue-600">{ath.athlete_uid}</td>
                 <td className="px-5 py-3.5 font-bold text-slate-900">{ath.full_name}</td>
@@ -285,7 +294,7 @@ export const AthletesView: React.FC = () => {
                   </button>
                 </td>
               </tr>
-            ))}
+            )))}
           </tbody>
         </table>
       </div>

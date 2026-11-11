@@ -27,7 +27,7 @@ import {
 } from 'lucide-react';
 
 export const ClinicalWorkspaceView: React.FC = () => {
-  const [selectedAthleteId, setSelectedAthleteId] = useState(DEMO_ATHLETES[0].id);
+  const [selectedAthleteId, setSelectedAthleteId] = useState(DEMO_ATHLETES[0]?.id || 0);
   const [activeTab, setActiveTab] = useState<'physio' | 'snc' | 'nutrition' | 'psychology' | 'biomech'>('physio');
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [showReportPreview, setShowReportPreview] = useState(false);
@@ -160,12 +160,14 @@ export const ClinicalWorkspaceView: React.FC = () => {
 
   // Multi-department referral trigger
   const handleReferral = (toDept: string) => {
+    if (!athlete) return;
     alert(`Referral generated: ${athlete.full_name} referred to ${toDept}. Notification dispatched to Department HOD.`);
   };
 
-  const athlete = DEMO_ATHLETES.find(a => a.id === selectedAthleteId) || DEMO_ATHLETES[0];
+  const athlete = DEMO_ATHLETES.find(a => a.id === selectedAthleteId);
 
   const handleSaveReport = async () => {
+    if (!athlete) return;
     if (isSupabaseConfigured) {
       try {
         if (activeTab === 'physio') {
@@ -194,6 +196,22 @@ export const ClinicalWorkspaceView: React.FC = () => {
     setSavedSuccess(true);
     setTimeout(() => setSavedSuccess(false), 3000);
   };
+
+  if (!athlete) {
+    return (
+      <div className="bg-white rounded-3xl p-12 border border-slate-200/80 shadow-xs text-center space-y-4 max-w-xl mx-auto my-12">
+        <div className="w-16 h-16 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center mx-auto">
+          <Stethoscope className="w-8 h-8" />
+        </div>
+        <div>
+          <h3 className="text-lg font-bold text-slate-900">No Patient Selected</h3>
+          <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
+            No athlete records currently exist in the system. Register a new patient in the front desk or registry to open their clinical workspace and SOAP charts.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">

@@ -30,68 +30,7 @@ interface AMSAthlete {
   clearance_status: 'Full Training' | 'Modified Drills' | 'Restricted Rehab';
 }
 
-const DEMO_AMS_ATHLETES: AMSAthlete[] = [
-  {
-    id: 1,
-    athlete_code: 'ATH-2026-001',
-    name: 'Rohan Sharma',
-    sport: 'Cricket (Fast Bowling)',
-    age: 23,
-    readiness_score: 92,
-    acute_chronic_workload_ratio: 1.05,
-    wellness_rating: 8.5,
-    injury_risk: 'Low',
-    last_assessment: '2026-11-09',
-    cmj_height_cm: 48.5,
-    asymmetry_pct: 4.2,
-    clearance_status: 'Full Training',
-  },
-  {
-    id: 2,
-    athlete_code: 'ATH-2026-002',
-    name: 'Ananya Verma',
-    sport: 'Badminton (Singles)',
-    age: 20,
-    readiness_score: 68,
-    acute_chronic_workload_ratio: 1.42,
-    wellness_rating: 6.0,
-    injury_risk: 'Moderate',
-    last_assessment: '2026-11-08',
-    cmj_height_cm: 36.0,
-    asymmetry_pct: 9.8,
-    clearance_status: 'Modified Drills',
-  },
-  {
-    id: 3,
-    athlete_code: 'ATH-2026-003',
-    name: 'Vikramaditya Roy',
-    sport: 'Track & Field (Long Jump)',
-    age: 25,
-    readiness_score: 52,
-    acute_chronic_workload_ratio: 1.65,
-    wellness_rating: 4.8,
-    injury_risk: 'High',
-    last_assessment: '2026-11-07',
-    cmj_height_cm: 54.2,
-    asymmetry_pct: 14.5,
-    clearance_status: 'Restricted Rehab',
-  },
-  {
-    id: 4,
-    athlete_code: 'ATH-2026-004',
-    name: 'Devika Nair',
-    sport: 'Swimming (Freestyle)',
-    age: 19,
-    readiness_score: 88,
-    acute_chronic_workload_ratio: 0.98,
-    wellness_rating: 8.0,
-    injury_risk: 'Low',
-    last_assessment: '2026-11-10',
-    cmj_height_cm: 39.5,
-    asymmetry_pct: 3.1,
-    clearance_status: 'Full Training',
-  },
-];
+const DEMO_AMS_ATHLETES: AMSAthlete[] = [];
 
 export const AMSView: React.FC = () => {
   const { activeBranch } = useAuth();
@@ -99,6 +38,13 @@ export const AMSView: React.FC = () => {
   const [athletes] = useState<AMSAthlete[]>(DEMO_AMS_ATHLETES);
   const [search, setSearch] = useState('');
   const [selectedSport, setSelectedSport] = useState<string>('All');
+
+  const avgReadiness = athletes.length > 0 
+    ? (athletes.reduce((s, a) => s + a.readiness_score, 0) / athletes.length).toFixed(1) + '%' 
+    : '0.0%';
+  const highFatigueCount = athletes.filter(a => a.acute_chronic_workload_ratio > 1.5).length;
+  const modifiedCount = athletes.filter(a => a.clearance_status === 'Modified Drills').length;
+  const fullClearedCount = athletes.filter(a => a.clearance_status === 'Full Training').length;
 
   const filtered = athletes.filter((a) => {
     const matchesSearch =
@@ -140,7 +86,7 @@ export const AMSView: React.FC = () => {
         <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs flex items-center justify-between">
           <div>
             <p className="text-3xs uppercase font-bold text-slate-400 tracking-wider">Squad Avg Readiness</p>
-            <p className="text-2xl font-black text-blue-600 mt-1">75.0%</p>
+            <p className="text-2xl font-black text-blue-600 mt-1">{avgReadiness}</p>
             <p className="text-2xs text-slate-500 mt-0.5">Optimal training state</p>
           </div>
           <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
@@ -151,7 +97,7 @@ export const AMSView: React.FC = () => {
         <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs flex items-center justify-between">
           <div>
             <p className="text-3xs uppercase font-bold text-slate-400 tracking-wider">High Fatigue Spike</p>
-            <p className="text-2xl font-black text-red-600 mt-1">1 Athlete</p>
+            <p className="text-2xl font-black text-red-600 mt-1">{highFatigueCount} Athletes</p>
             <p className="text-2xs text-red-500 font-semibold mt-0.5">ACWR &gt; 1.5 danger zone</p>
           </div>
           <div className="w-10 h-10 rounded-xl bg-red-50 text-red-600 flex items-center justify-center">
@@ -162,7 +108,7 @@ export const AMSView: React.FC = () => {
         <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs flex items-center justify-between">
           <div>
             <p className="text-3xs uppercase font-bold text-slate-400 tracking-wider">Modified Drills</p>
-            <p className="text-2xl font-black text-amber-600 mt-1">1 Athlete</p>
+            <p className="text-2xl font-black text-amber-600 mt-1">{modifiedCount} Athletes</p>
             <p className="text-2xs text-amber-600 font-semibold mt-0.5">Under rehab protocol</p>
           </div>
           <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
@@ -173,7 +119,7 @@ export const AMSView: React.FC = () => {
         <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs flex items-center justify-between">
           <div>
             <p className="text-3xs uppercase font-bold text-slate-400 tracking-wider">Full Training Cleared</p>
-            <p className="text-2xl font-black text-emerald-600 mt-1">2 Athletes</p>
+            <p className="text-2xl font-black text-emerald-600 mt-1">{fullClearedCount} Athletes</p>
             <p className="text-2xs text-emerald-600 font-semibold mt-0.5">Full match readiness</p>
           </div>
           <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
@@ -279,61 +225,70 @@ export const AMSView: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filtered.map((a) => (
-                  <tr key={a.id} className="hover:bg-slate-50/60 transition">
-                    <td className="py-3 px-4">
-                      <p className="font-bold text-slate-800">{a.name}</p>
-                      <p className="text-3xs font-mono text-slate-400">{a.athlete_code}</p>
+                {filtered.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="py-8 text-center text-slate-400">
+                      <Activity className="w-8 h-8 mx-auto mb-2 opacity-40" />
+                      <p className="font-semibold text-xs">No athlete monitoring telemetry records available</p>
                     </td>
-                    <td className="py-3 px-4 text-slate-700 font-semibold">{a.sport}</td>
-                    <td className="py-3 px-4">
-                      <div className="flex items-center gap-2">
-                        <span className="font-black text-slate-800">{a.readiness_score}%</span>
-                        <div className="w-16 h-2 rounded-full bg-slate-100 overflow-hidden">
-                          <div
-                            className={`h-full ${
-                              a.readiness_score >= 80
-                                ? 'bg-emerald-500'
-                                : a.readiness_score >= 60
-                                ? 'bg-amber-500'
-                                : 'bg-red-500'
-                            }`}
-                            style={{ width: `${a.readiness_score}%` }}
-                          ></div>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="py-3 px-4 font-black">
-                      <span
-                        className={
-                          a.acute_chronic_workload_ratio > 1.5
-                            ? 'text-red-600'
-                            : a.acute_chronic_workload_ratio >= 1.3
-                            ? 'text-amber-600'
-                            : 'text-emerald-600'
-                        }
-                      >
-                        {a.acute_chronic_workload_ratio}
-                      </span>
-                    </td>
-                    <td className="py-3 px-4 font-semibold text-slate-700">{a.wellness_rating} / 10</td>
-                    <td className="py-3 px-4">
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-3xs font-black uppercase ${
-                          a.injury_risk === 'High'
-                            ? 'bg-red-100 text-red-700'
-                            : a.injury_risk === 'Moderate'
-                            ? 'bg-amber-100 text-amber-700'
-                            : 'bg-emerald-100 text-emerald-700'
-                        }`}
-                      >
-                        {a.injury_risk}
-                      </span>
-                    </td>
-                    <td className="py-3 px-4 font-semibold text-slate-800">{a.clearance_status}</td>
-                    <td className="py-3 px-4 text-slate-400 font-mono text-3xs">{a.last_assessment}</td>
                   </tr>
-                ))}
+                ) : (
+                  filtered.map((a) => (
+                    <tr key={a.id} className="hover:bg-slate-50/60 transition">
+                      <td className="py-3 px-4">
+                        <p className="font-bold text-slate-800">{a.name}</p>
+                        <p className="text-3xs font-mono text-slate-400">{a.athlete_code}</p>
+                      </td>
+                      <td className="py-3 px-4 text-slate-700 font-semibold">{a.sport}</td>
+                      <td className="py-3 px-4">
+                        <div className="flex items-center gap-2">
+                          <span className="font-black text-slate-800">{a.readiness_score}%</span>
+                          <div className="w-16 h-2 rounded-full bg-slate-100 overflow-hidden">
+                            <div
+                              className={`h-full ${
+                                a.readiness_score >= 80
+                                  ? 'bg-emerald-500'
+                                  : a.readiness_score >= 60
+                                  ? 'bg-amber-500'
+                                  : 'bg-red-500'
+                              }`}
+                              style={{ width: `${a.readiness_score}%` }}
+                            ></div>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="py-3 px-4 font-black">
+                        <span
+                          className={
+                            a.acute_chronic_workload_ratio > 1.5
+                              ? 'text-red-600'
+                              : a.acute_chronic_workload_ratio >= 1.3
+                              ? 'text-amber-600'
+                              : 'text-emerald-600'
+                          }
+                        >
+                          {a.acute_chronic_workload_ratio}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 font-semibold text-slate-700">{a.wellness_rating} / 10</td>
+                      <td className="py-3 px-4">
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-3xs font-black uppercase ${
+                            a.injury_risk === 'High'
+                              ? 'bg-red-100 text-red-700'
+                              : a.injury_risk === 'Moderate'
+                              ? 'bg-amber-100 text-amber-700'
+                              : 'bg-emerald-100 text-emerald-700'
+                          }`}
+                        >
+                          {a.injury_risk}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 font-semibold text-slate-800">{a.clearance_status}</td>
+                      <td className="py-3 px-4 text-slate-400 font-mono text-3xs">{a.last_assessment}</td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
@@ -344,32 +299,39 @@ export const AMSView: React.FC = () => {
       {activeTab === 'biometrics' && (
         <div className="bg-white rounded-b-2xl border border-t-0 border-slate-200/80 shadow-xs p-6 space-y-4">
           <h3 className="text-sm font-bold text-slate-800">Biomechanical Force Plate & Asymmetry Assessment</h3>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {athletes.map((a) => (
-              <div key={a.id} className="p-4 rounded-xl border border-slate-200/70 bg-slate-50/50 space-y-3">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h4 className="text-xs font-bold text-slate-800">{a.name}</h4>
-                    <p className="text-2xs text-slate-500">{a.sport}</p>
+          {athletes.length === 0 ? (
+            <div className="p-8 text-center bg-slate-50/50 rounded-xl border border-dashed border-slate-200">
+              <TrendingUp className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+              <p className="text-xs font-semibold text-slate-500">No biomechanical force plate data logged</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {athletes.map((a) => (
+                <div key={a.id} className="p-4 rounded-xl border border-slate-200/70 bg-slate-50/50 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h4 className="text-xs font-bold text-slate-800">{a.name}</h4>
+                      <p className="text-2xs text-slate-500">{a.sport}</p>
+                    </div>
+                    <span className="font-mono text-3xs font-bold text-slate-500">{a.athlete_code}</span>
                   </div>
-                  <span className="font-mono text-3xs font-bold text-slate-500">{a.athlete_code}</span>
-                </div>
 
-                <div className="grid grid-cols-2 gap-2 text-2xs pt-2 border-t border-slate-200">
-                  <div className="p-2.5 bg-white rounded-lg border border-slate-200">
-                    <p className="text-slate-400 font-bold uppercase text-3xs">CMJ Jump Height</p>
-                    <p className="text-base font-black text-blue-600 mt-0.5">{a.cmj_height_cm} cm</p>
-                  </div>
-                  <div className="p-2.5 bg-white rounded-lg border border-slate-200">
-                    <p className="text-slate-400 font-bold uppercase text-3xs">Left/Right Asymmetry</p>
-                    <p className={`text-base font-black mt-0.5 ${a.asymmetry_pct > 10 ? 'text-red-600' : 'text-emerald-600'}`}>
-                      {a.asymmetry_pct}%
-                    </p>
+                  <div className="grid grid-cols-2 gap-2 text-2xs pt-2 border-t border-slate-200">
+                    <div className="p-2.5 bg-white rounded-lg border border-slate-200">
+                      <p className="text-slate-400 font-bold uppercase text-3xs">CMJ Jump Height</p>
+                      <p className="text-base font-black text-blue-600 mt-0.5">{a.cmj_height_cm} cm</p>
+                    </div>
+                    <div className="p-2.5 bg-white rounded-lg border border-slate-200">
+                      <p className="text-slate-400 font-bold uppercase text-3xs">Left/Right Asymmetry</p>
+                      <p className={`text-base font-black mt-0.5 ${a.asymmetry_pct > 10 ? 'text-red-600' : 'text-emerald-600'}`}>
+                        {a.asymmetry_pct}%
+                      </p>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -377,24 +339,31 @@ export const AMSView: React.FC = () => {
       {activeTab === 'clearance' && (
         <div className="bg-white rounded-b-2xl border border-t-0 border-slate-200/80 shadow-xs p-6 space-y-4">
           <h3 className="text-sm font-bold text-slate-800">Multidisciplinary Medical Clearances</h3>
-          <div className="space-y-3">
-            {athletes.map((a) => (
-              <div key={a.id} className="p-4 rounded-xl border border-slate-200/70 flex items-center justify-between">
-                <div>
-                  <h4 className="text-xs font-bold text-slate-800">{a.name} ({a.sport})</h4>
-                  <p className="text-2xs text-slate-500">
-                    Status: <b className="text-slate-800">{a.clearance_status}</b> · Signed by Dr. Sarah Jenkins (Physiotherapy HOD)
-                  </p>
+          {athletes.length === 0 ? (
+            <div className="p-8 text-center bg-slate-50/50 rounded-xl border border-dashed border-slate-200">
+              <CheckCircle2 className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+              <p className="text-xs font-semibold text-slate-500">No medical clearance records pending</p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {athletes.map((a) => (
+                <div key={a.id} className="p-4 rounded-xl border border-slate-200/70 flex items-center justify-between">
+                  <div>
+                    <h4 className="text-xs font-bold text-slate-800">{a.name} ({a.sport})</h4>
+                    <p className="text-2xs text-slate-500">
+                      Status: <b className="text-slate-800">{a.clearance_status}</b> · Signed by Dr. Sarah Jenkins (Physiotherapy HOD)
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => alert(`Medical clearance protocol opened for ${a.name}`)}
+                    className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                  >
+                    Review Clearance
+                  </button>
                 </div>
-                <button
-                  onClick={() => alert(`Medical clearance protocol opened for ${a.name}`)}
-                  className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50"
-                >
-                  Review Clearance
-                </button>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 

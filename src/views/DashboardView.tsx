@@ -53,70 +53,26 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
   const [expandedPkgUserId, setExpandedPkgUserId] = useState<number | null>(null);
 
   const athleteCount = DEMO_ATHLETES.filter(a => a.category === 'Athlete' || (!a.category && (a as any).role !== 'Intern')).length;
-  const internCount = DEMO_ATHLETES.filter(a => a.category === 'Intern' || (a as any).role === 'Intern').length || 4;
-  const visitorCount = DEMO_ATHLETES.filter(a => a.category === 'Visitor').length || 2;
+  const internCount = DEMO_ATHLETES.filter(a => a.category === 'Intern' || (a as any).role === 'Intern').length;
+  const visitorCount = DEMO_ATHLETES.filter(a => a.category === 'Visitor').length;
   const packageCount = DEMO_PATIENT_PACKAGES.length;
 
   const todaySessions = DEMO_SESSIONS.filter(s => s.scheduled_date === '2026-11-11').length;
   const activeSessions = DEMO_SESSIONS.filter(s => s.status === 'in_progress').length;
   const totalRevenue = DEMO_INVOICES.reduce((acc, curr) => acc + curr.final_amount, 0);
 
-  // Demo clusters for interns matching legacy admin_dashboard.php lines 1850-1920
+  // Clusters for interns matching legacy admin_dashboard.php lines 1850-1920
   const internClusters = [
-    { cluster: 1, count: 28, capacity: 50 },
-    { cluster: 2, count: 18, capacity: 50 },
-    { cluster: 3, count: 14, capacity: 50 },
+    { cluster: 1, count: 0, capacity: 50 },
+    { cluster: 2, count: 0, capacity: 50 },
+    { cluster: 3, count: 0, capacity: 50 },
   ];
 
-  // Demo Reschedule Requests Queue (matching reschedule_queue_ensure_table in legacy admin_dashboard.php)
-  const [rescheduleQueue, setRescheduleQueue] = useState([
-    {
-      id: 1,
-      athlete_name: 'Vikramaditya Roy',
-      sport: 'Track & Field',
-      department: 'Physiotherapy',
-      specialist: 'Dr. Sarah Jenkins',
-      original_slot: '2026-11-11 11:30 AM',
-      requested_slot: '2026-11-12 02:00 PM',
-      reason: 'State team sprint trials conflict',
-      status: 'Pending',
-    },
-    {
-      id: 2,
-      athlete_name: 'Ananya Verma',
-      sport: 'Badminton',
-      department: 'Strength & Conditioning',
-      specialist: 'Marcus Vance',
-      original_slot: '2026-11-11 03:00 PM',
-      requested_slot: '2026-11-13 10:00 AM',
-      reason: 'Academic exam at college',
-      status: 'Pending',
-    },
-  ]);
+  // Reschedule Requests Queue (matching reschedule_queue_ensure_table in legacy admin_dashboard.php)
+  const [rescheduleQueue, setRescheduleQueue] = useState<any[]>([]);
 
-  // Demo Group Sessions (matching group_sessions in legacy admin_dashboard.php)
-  const demoGroupSessions = [
-    {
-      id: 1,
-      name: 'Elite Fast Bowlers Core & Lumbar Stabilization',
-      sport: 'Cricket',
-      coach_specialist: 'Marcus Vance (S&C)',
-      time: '07:00 AM - 08:30 AM',
-      enrolled: 8,
-      capacity: 10,
-      location: 'High Performance Gym 1',
-    },
-    {
-      id: 2,
-      name: 'Badminton Footwork Deceleration & Knee Mechanics',
-      sport: 'Badminton',
-      coach_specialist: 'Dr. Sarah Jenkins & Marcus Vance',
-      time: '04:00 PM - 05:30 PM',
-      enrolled: 6,
-      capacity: 8,
-      location: 'Indoor Conditioning Hall',
-    },
-  ];
+  // Group Sessions
+  const [demoGroupSessions] = useState<any[]>(DEMO_GROUP_SESSIONS);
 
   // Role-specific action buttons and subheadings
   const renderRoleActions = () => {
@@ -465,9 +421,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
             }`}
           >
             Recent Walk-ins & Registrations
-            <span className="ml-2 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold">
-              2
-            </span>
+            {DEMO_ATHLETES.length > 0 && (
+              <span className="ml-2 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold">
+                {DEMO_ATHLETES.length}
+              </span>
+            )}
           </button>
 
           <button
@@ -541,71 +499,81 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-sm">
-                {DEMO_ATHLETES.filter(a => (a.full_name || '').toLowerCase().includes(searchTerm.toLowerCase())).map((ath, idx) => {
-                  const historyText = typeof (ath as any).medical_history === 'string'
-                    ? (ath as any).medical_history
-                    : (ath.visit_purpose || (Array.isArray(ath.medical_history_docs) ? ath.medical_history_docs.map(d => d.name).join(', ') : ''));
-                  const isUrgent = idx === 0 || (typeof historyText === 'string' && historyText.toLowerCase().includes('acute'));
-                  return (
-                    <tr
-                      key={ath.id}
-                      className={`hover:bg-blue-50/40 transition text-xs ${isUrgent ? 'urgent-glow' : ''}`}
-                    >
-                      <td className="py-3 px-4 font-bold text-[#0a192f]">
-                        <div className="flex items-center gap-2">
-                          <span>{ath.full_name}</span>
-                          {isUrgent && (
-                            <span className="glass-badge">URGENT</span>
-                          )}
-                        </div>
-                        <p className="text-[10px] font-mono text-slate-400 font-normal">{ath.athlete_uid}</p>
-                      </td>
-                      <td className="py-3 px-4">
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider ${
-                          ath.category === 'Athlete' ? 'bg-blue-100 text-blue-800' :
-                          ath.category === 'Intern' ? 'bg-yellow-100 text-yellow-800' :
-                          'bg-emerald-100 text-emerald-800'
-                        }`}>
-                          {ath.category || 'Athlete'}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4 text-slate-700 font-medium">
-                        {ath.sport || ath.sport_type || 'General Conditioning'}
-                      </td>
-                      <td className="py-3 px-4 font-mono text-slate-600">
-                        {ath.phone || '+91 98765 43210'}
-                      </td>
-                      <td className="py-3 px-4 text-slate-600">
-                        11 Nov 2026
-                      </td>
-                      <td className="py-3 px-4 font-bold text-slate-800">
-                        11:30 AM
-                      </td>
-                      <td className="py-3 px-4 text-blue-700 font-medium">
-                        {ath.assigned_specialist || 'Dr. Sarah Jenkins (Physio)'}
-                      </td>
-                      <td className="py-3 px-4 text-slate-500 italic max-w-xs truncate" title={historyText || 'Routine assessment'}>
-                        {historyText || 'Routine biomechanical assessment'}
-                      </td>
-                      <td className="py-3 px-4 text-right">
-                        <div className="inline-flex items-center gap-1.5">
-                          <button
-                            onClick={() => navigate('clinical')}
-                            className="bg-blue-600 hover:bg-blue-700 text-white text-[11px] px-2.5 py-1 rounded-lg font-bold shadow-xs transition"
-                          >
-                            Open
-                          </button>
-                          <button
-                            onClick={() => navigate('billing')}
-                            className="bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] px-2.5 py-1 rounded-lg font-bold shadow-xs transition"
-                          >
-                            Bill
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
+                {DEMO_ATHLETES.filter(a => (a.full_name || '').toLowerCase().includes(searchTerm.toLowerCase())).length === 0 ? (
+                  <tr>
+                    <td colSpan={9} className="py-12 text-center text-slate-400">
+                      <Users className="w-8 h-8 text-slate-300 stroke-[1.5] mx-auto mb-2" />
+                      <p className="text-xs font-semibold text-slate-600">No walk-ins or registrations recorded</p>
+                      <p className="text-3xs text-slate-400 mt-0.5">Click "+ New Registration" above to register an athlete or visitor.</p>
+                    </td>
+                  </tr>
+                ) : (
+                  DEMO_ATHLETES.filter(a => (a.full_name || '').toLowerCase().includes(searchTerm.toLowerCase())).map((ath, idx) => {
+                    const historyText = typeof (ath as any).medical_history === 'string'
+                      ? (ath as any).medical_history
+                      : (ath.visit_purpose || (Array.isArray(ath.medical_history_docs) ? ath.medical_history_docs.map(d => d.name).join(', ') : ''));
+                    const isUrgent = idx === 0 || (typeof historyText === 'string' && historyText.toLowerCase().includes('acute'));
+                    return (
+                      <tr
+                        key={ath.id}
+                        className={`hover:bg-blue-50/40 transition text-xs ${isUrgent ? 'urgent-glow' : ''}`}
+                      >
+                        <td className="py-3 px-4 font-bold text-[#0a192f]">
+                          <div className="flex items-center gap-2">
+                            <span>{ath.full_name}</span>
+                            {isUrgent && (
+                              <span className="glass-badge">URGENT</span>
+                            )}
+                          </div>
+                          <p className="text-[10px] font-mono text-slate-400 font-normal">{ath.athlete_uid}</p>
+                        </td>
+                        <td className="py-3 px-4">
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider ${
+                            ath.category === 'Athlete' ? 'bg-blue-100 text-blue-800' :
+                            ath.category === 'Intern' ? 'bg-yellow-100 text-yellow-800' :
+                            'bg-emerald-100 text-emerald-800'
+                          }`}>
+                            {ath.category || 'Athlete'}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-slate-700 font-medium">
+                          {ath.sport || ath.sport_type || 'General Conditioning'}
+                        </td>
+                        <td className="py-3 px-4 font-mono text-slate-600">
+                          {ath.phone || '+91 98765 43210'}
+                        </td>
+                        <td className="py-3 px-4 text-slate-600">
+                          11 Nov 2026
+                        </td>
+                        <td className="py-3 px-4 font-bold text-slate-800">
+                          11:30 AM
+                        </td>
+                        <td className="py-3 px-4 text-blue-700 font-medium">
+                          {ath.assigned_specialist || 'Dr. Sarah Jenkins (Physio)'}
+                        </td>
+                        <td className="py-3 px-4 text-slate-500 italic max-w-xs truncate" title={historyText || 'Routine assessment'}>
+                          {historyText || 'Routine biomechanical assessment'}
+                        </td>
+                        <td className="py-3 px-4 text-right">
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              onClick={() => navigate('clinical')}
+                              className="bg-blue-600 hover:bg-blue-700 text-white text-[11px] px-2.5 py-1 rounded-lg font-bold shadow-xs transition"
+                            >
+                              Open
+                            </button>
+                            <button
+                              onClick={() => navigate('billing')}
+                              className="bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] px-2.5 py-1 rounded-lg font-bold shadow-xs transition"
+                            >
+                              Bill
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
               </tbody>
             </table>
           </div>
@@ -628,26 +596,34 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {demoGroupSessions.map((group) => (
-                <div key={group.id} className="p-4 rounded-xl border border-slate-200/80 bg-slate-50/50 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-3xs font-bold text-blue-700 bg-blue-50 px-2.5 py-1 rounded-md border border-blue-200">
-                      {group.sport}
-                    </span>
-                    <span className="text-xs font-bold text-slate-600">
-                      {group.enrolled}/{group.capacity} Athletes
-                    </span>
-                  </div>
-                  <div>
-                    <h4 className="text-xs font-bold text-slate-900">{group.name}</h4>
-                    <p className="text-2xs text-slate-500 mt-0.5">Trainer: <b>{group.coach_specialist}</b></p>
-                  </div>
-                  <div className="pt-2 border-t border-slate-200 flex items-center justify-between text-2xs text-slate-600">
-                    <span>{group.time}</span>
-                    <span className="font-semibold text-slate-700">{group.location}</span>
-                  </div>
+              {demoGroupSessions.length === 0 ? (
+                <div className="col-span-2 py-10 text-center text-slate-400 bg-slate-50/50 rounded-2xl border border-slate-200/60">
+                  <Users className="w-8 h-8 text-slate-300 stroke-[1.5] mx-auto mb-2" />
+                  <p className="text-xs font-semibold text-slate-600">No active group conditioning sessions</p>
+                  <p className="text-3xs text-slate-400 mt-0.5">Click "+ Create Group Session" to schedule group drills.</p>
                 </div>
-              ))}
+              ) : (
+                demoGroupSessions.map((group) => (
+                  <div key={group.id} className="p-4 rounded-xl border border-slate-200/80 bg-slate-50/50 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono text-3xs font-bold text-blue-700 bg-blue-50 px-2.5 py-1 rounded-md border border-blue-200">
+                        {group.sport}
+                      </span>
+                      <span className="text-xs font-bold text-slate-600">
+                        {group.enrolled}/{group.capacity} Athletes
+                      </span>
+                    </div>
+                    <div>
+                      <h4 className="text-xs font-bold text-slate-900">{group.name}</h4>
+                      <p className="text-2xs text-slate-500 mt-0.5">Trainer: <b>{group.coach_specialist}</b></p>
+                    </div>
+                    <div className="pt-2 border-t border-slate-200 flex items-center justify-between text-2xs text-slate-600">
+                      <span>{group.time}</span>
+                      <span className="font-semibold text-slate-700">{group.location}</span>
+                    </div>
+                  </div>
+                ))
+              )}
             </div>
           </div>
         )}
@@ -670,49 +646,57 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {rescheduleQueue.map((item) => (
-                    <tr key={item.id} className="hover:bg-slate-50/60 transition">
-                      <td className="py-3 px-4 font-bold text-slate-800">
-                        {item.athlete_name}
-                        <p className="text-3xs text-slate-400 font-normal">{item.sport}</p>
-                      </td>
-                      <td className="py-3 px-4 text-slate-700">
-                        {item.department}
-                        <p className="text-3xs text-slate-400 font-normal">{item.specialist}</p>
-                      </td>
-                      <td className="py-3 px-4 font-mono text-slate-500 line-through">{item.original_slot}</td>
-                      <td className="py-3 px-4 font-mono font-bold text-blue-700">{item.requested_slot}</td>
-                      <td className="py-3 px-4 text-slate-600 italic">"{item.reason}"</td>
-                      <td className="py-3 px-4">
-                        <span className={`px-2 py-0.5 rounded-full text-3xs font-black uppercase ${
-                          item.status === 'Approved' ? 'bg-emerald-100 text-emerald-800' :
-                          item.status === 'Rejected' ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-800'
-                        }`}>
-                          {item.status}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4">
-                        {item.status === 'Pending' ? (
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              onClick={() => handleApproveReschedule(item.id)}
-                              className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-3xs font-bold flex items-center gap-1 transition"
-                            >
-                              <Check className="w-3 h-3" /> Approve
-                            </button>
-                            <button
-                              onClick={() => handleRejectReschedule(item.id)}
-                              className="px-2.5 py-1 border border-red-200 text-red-600 hover:bg-red-50 rounded-lg text-3xs font-bold flex items-center gap-1 transition"
-                            >
-                              <X className="w-3 h-3" /> Reject
-                            </button>
-                          </div>
-                        ) : (
-                          <span className="text-3xs text-slate-400 font-bold">Processed</span>
-                        )}
+                  {rescheduleQueue.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="py-8 text-center text-slate-400">
+                        No pending reschedule requests.
                       </td>
                     </tr>
-                  ))}
+                  ) : (
+                    rescheduleQueue.map((item) => (
+                      <tr key={item.id} className="hover:bg-slate-50/60 transition">
+                        <td className="py-3 px-4 font-bold text-slate-800">
+                          {item.athlete_name}
+                          <p className="text-3xs text-slate-400 font-normal">{item.sport}</p>
+                        </td>
+                        <td className="py-3 px-4 text-slate-700">
+                          {item.department}
+                          <p className="text-3xs text-slate-400 font-normal">{item.specialist}</p>
+                        </td>
+                        <td className="py-3 px-4 font-mono text-slate-500 line-through">{item.original_slot}</td>
+                        <td className="py-3 px-4 font-mono font-bold text-blue-700">{item.requested_slot}</td>
+                        <td className="py-3 px-4 text-slate-600 italic">"{item.reason}"</td>
+                        <td className="py-3 px-4">
+                          <span className={`px-2 py-0.5 rounded-full text-3xs font-black uppercase ${
+                            item.status === 'Approved' ? 'bg-emerald-100 text-emerald-800' :
+                            item.status === 'Rejected' ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-800'
+                          }`}>
+                            {item.status}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4">
+                          {item.status === 'Pending' ? (
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                onClick={() => handleApproveReschedule(item.id)}
+                                className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-3xs font-bold flex items-center gap-1 transition"
+                              >
+                                <Check className="w-3 h-3" /> Approve
+                              </button>
+                              <button
+                                onClick={() => handleRejectReschedule(item.id)}
+                                className="px-2.5 py-1 border border-red-200 text-red-600 hover:bg-red-50 rounded-lg text-3xs font-bold flex items-center gap-1 transition"
+                              >
+                                <X className="w-3 h-3" /> Reject
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="text-3xs text-slate-400 font-bold">Processed</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
@@ -738,39 +722,47 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
           </div>
 
           <div className="divide-y divide-slate-100">
-            {DEMO_SESSIONS.slice(0, 4).map((session) => (
-              <div key={session.id} className="p-4 hover:bg-slate-50/70 transition flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold text-xs ${
-                    session.status === 'in_progress' ? 'bg-emerald-100 text-emerald-700 animate-pulse' : 'bg-slate-100 text-slate-600'
-                  }`}>
-                    {session.scheduled_time ? session.scheduled_time.split(' ')[0] : '10:00'}
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-slate-900 text-xs">{session.athlete_name}</h3>
-                    <p className="text-3xs text-slate-400 font-mono">
-                      {session.athlete_uid} • {session.department_name} ({session.specialist_name})
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-3">
-                  <span className={`px-2.5 py-1 rounded-lg text-3xs font-extrabold ${
-                    session.status === 'in_progress' ? 'bg-emerald-100 text-emerald-800' :
-                    session.status === 'completed' ? 'bg-blue-100 text-blue-800' :
-                    'bg-slate-100 text-slate-600'
-                  }`}>
-                    {session.status.replace('_', ' ')}
-                  </span>
-                  <button
-                    onClick={() => navigate('clinical')}
-                    className="px-2.5 py-1 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded-lg text-2xs font-bold transition"
-                  >
-                    Open SOAP
-                  </button>
-                </div>
+            {DEMO_SESSIONS.length === 0 ? (
+              <div className="p-8 text-center text-slate-400">
+                <Calendar className="w-8 h-8 text-slate-300 stroke-[1.5] mx-auto mb-2" />
+                <p className="text-xs font-semibold text-slate-600">No consultations scheduled for today</p>
+                <p className="text-3xs text-slate-400 mt-0.5">Scheduled sessions will appear here as appointments are booked.</p>
               </div>
-            ))}
+            ) : (
+              DEMO_SESSIONS.slice(0, 4).map((session) => (
+                <div key={session.id} className="p-4 hover:bg-slate-50/70 transition flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold text-xs ${
+                      session.status === 'in_progress' ? 'bg-emerald-100 text-emerald-700 animate-pulse' : 'bg-slate-100 text-slate-600'
+                    }`}>
+                      {session.scheduled_time ? session.scheduled_time.split(' ')[0] : '10:00'}
+                    </div>
+                    <div>
+                      <h3 className="font-bold text-slate-900 text-xs">{session.athlete_name}</h3>
+                      <p className="text-3xs text-slate-400 font-mono">
+                        {session.athlete_uid} • {session.department_name} ({session.specialist_name})
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                    <span className={`px-2.5 py-1 rounded-lg text-3xs font-extrabold ${
+                      session.status === 'in_progress' ? 'bg-emerald-100 text-emerald-800' :
+                      session.status === 'completed' ? 'bg-blue-100 text-blue-800' :
+                      'bg-slate-100 text-slate-600'
+                    }`}>
+                      {session.status.replace('_', ' ')}
+                    </span>
+                    <button
+                      onClick={() => navigate('clinical')}
+                      className="px-2.5 py-1 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded-lg text-2xs font-bold transition"
+                    >
+                      Open SOAP
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
           </div>
         </div>
 
@@ -786,17 +778,25 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
             </div>
 
             <div className="space-y-2.5">
-              {DEMO_PATIENT_PACKAGES.map(pkg => (
-                <div key={pkg.id} className="p-3 bg-white/70 rounded-xl border border-slate-200/80 text-xs space-y-1 shadow-2xs">
-                  <div className="flex justify-between items-center">
-                    <span className="font-bold text-slate-900">{pkg.athlete_name}</span>
-                    <span className="text-3xs font-extrabold text-blue-600 font-mono">
-                      {pkg.sessions_completed}/{pkg.total_sessions} Used
-                    </span>
-                  </div>
-                  <p className="text-3xs text-slate-500">{pkg.package_name}</p>
+              {DEMO_PATIENT_PACKAGES.length === 0 ? (
+                <div className="p-6 text-center text-slate-400">
+                  <Package className="w-6 h-6 text-slate-300 stroke-[1.5] mx-auto mb-1.5" />
+                  <p className="text-xs font-semibold text-slate-600">No active care packages</p>
+                  <p className="text-3xs text-slate-400 mt-0.5">Assign packages to athletes from the Billing module.</p>
                 </div>
-              ))}
+              ) : (
+                DEMO_PATIENT_PACKAGES.map(pkg => (
+                  <div key={pkg.id} className="p-3 bg-white/70 rounded-xl border border-slate-200/80 text-xs space-y-1 shadow-2xs">
+                    <div className="flex justify-between items-center">
+                      <span className="font-bold text-slate-900">{pkg.athlete_name}</span>
+                      <span className="text-3xs font-extrabold text-blue-600 font-mono">
+                        {pkg.sessions_completed}/{pkg.total_sessions} Used
+                      </span>
+                    </div>
+                    <p className="text-3xs text-slate-500">{pkg.package_name}</p>
+                  </div>
+                ))
+              )}
             </div>
           </div>
 
@@ -807,27 +807,38 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
               <span className="w-2 h-2 rounded-full bg-amber-500" />
             </div>
 
-            <div className="space-y-2 text-xs">
-              <div className="p-2.5 bg-amber-50/70 border border-amber-200 rounded-xl flex items-start gap-2">
-                <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                <div>
-                  <p className="font-bold text-amber-900 text-2xs">Pending Leave Request</p>
-                  <p className="text-3xs text-amber-700 mt-0.5">
-                    {DEMO_LEAVE_REQUESTS[1].staff_name} applied for Casual Leave ({DEMO_LEAVE_REQUESTS[1].start_date}).
-                  </p>
-                </div>
+            {DEMO_LEAVE_REQUESTS.length > 0 || DEMO_TRANSFERS.length > 0 ? (
+              <div className="space-y-2 text-xs">
+                {DEMO_LEAVE_REQUESTS.map(req => (
+                  <div key={req.id} className="p-2.5 bg-amber-50/70 border border-amber-200 rounded-xl flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                    <div>
+                      <p className="font-bold text-amber-900 text-2xs">Pending Leave Request</p>
+                      <p className="text-3xs text-amber-700 mt-0.5">
+                        {req.staff_name} applied for {req.leave_type} ({req.start_date}).
+                      </p>
+                    </div>
+                  </div>
+                ))}
+                {DEMO_TRANSFERS.map(t => (
+                  <div key={t.id} className="p-2.5 bg-blue-50/70 border border-blue-200 rounded-xl flex items-start gap-2">
+                    <Activity className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+                    <div>
+                      <p className="font-bold text-blue-900 text-2xs">Patient Transfer Pending</p>
+                      <p className="text-3xs text-blue-700 mt-0.5">
+                        {t.athlete_name}: {t.from_specialist} → {t.to_specialist}.
+                      </p>
+                    </div>
+                  </div>
+                ))}
               </div>
-
-              <div className="p-2.5 bg-blue-50/70 border border-blue-200 rounded-xl flex items-start gap-2">
-                <Activity className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
-                <div>
-                  <p className="font-bold text-blue-900 text-2xs">Patient Transfer Pending</p>
-                  <p className="text-3xs text-blue-700 mt-0.5">
-                    {DEMO_TRANSFERS[0].athlete_name}: {DEMO_TRANSFERS[0].from_specialist} → {DEMO_TRANSFERS[0].to_specialist}.
-                  </p>
-                </div>
+            ) : (
+              <div className="p-4 text-center text-slate-400">
+                <CheckCircle className="w-5 h-5 text-emerald-500 mx-auto mb-1" />
+                <p className="text-xs font-semibold text-slate-600">All systems clear</p>
+                <p className="text-3xs text-slate-400 mt-0.5">No pending clinical governance alerts or approvals.</p>
               </div>
-            </div>
+            )}
           </div>
         </div>
       </div>

@@ -55,8 +55,8 @@ export const BillingView: React.FC = () => {
   const [patientPackages, setPatientPackages] = useState<PatientPackage[]>(DEMO_PATIENT_PACKAGES);
   const [showAssignPkgModal, setShowAssignPkgModal] = useState(false);
   const [assignPkgForm, setAssignPkgForm] = useState({
-    athlete_id: DEMO_ATHLETES[0].id,
-    package_id: DEMO_PACKAGES[0].id
+    athlete_id: DEMO_ATHLETES[0]?.id || 0,
+    package_id: DEMO_PACKAGES[0]?.id || 0
   });
 
   // Expenditures State
@@ -74,10 +74,10 @@ export const BillingView: React.FC = () => {
 
   // Invoice Create Form
   const [formData, setFormData] = useState({
-    athlete_id: DEMO_ATHLETES[0].id,
-    billed_to: DEMO_ATHLETES[0].full_name,
-    treatment_code: DEMO_TREATMENT_PRICES[0].treatment_code,
-    amount: DEMO_TREATMENT_PRICES[0].amount,
+    athlete_id: DEMO_ATHLETES[0]?.id || 0,
+    billed_to: DEMO_ATHLETES[0]?.full_name || '',
+    treatment_code: DEMO_TREATMENT_PRICES[0]?.treatment_code || '',
+    amount: DEMO_TREATMENT_PRICES[0]?.amount || 0,
     discount: 0,
     payment_mode: 'UPI',
     payment_status: 'Paid' as 'Paid' | 'Pending' | 'Partially Paid',
@@ -87,7 +87,10 @@ export const BillingView: React.FC = () => {
 
   const handleCreateInvoice = async (e: React.FormEvent) => {
     e.preventDefault();
-    const athlete = DEMO_ATHLETES.find(a => a.id === Number(formData.athlete_id)) || DEMO_ATHLETES[0];
+    const athlete = DEMO_ATHLETES.find(a => a.id === Number(formData.athlete_id)) || {
+      id: 0,
+      full_name: formData.billed_to || 'General Patient'
+    };
     const total = Number(formData.amount);
     const disc = Number(formData.discount);
     const finalAmt = Math.max(0, total - disc);
@@ -153,8 +156,12 @@ export const BillingView: React.FC = () => {
 
   const handleAssignPackage = (e: React.FormEvent) => {
     e.preventDefault();
-    const athlete = DEMO_ATHLETES.find(a => a.id === Number(assignPkgForm.athlete_id)) || DEMO_ATHLETES[0];
+    const athlete = DEMO_ATHLETES.find(a => a.id === Number(assignPkgForm.athlete_id));
     const pkg = DEMO_PACKAGES.find(p => p.id === Number(assignPkgForm.package_id)) || DEMO_PACKAGES[0];
+    if (!athlete || !pkg) {
+      alert('Please register an athlete first before assigning packages.');
+      return;
+    }
 
     const newPkg: PatientPackage = {
       id: patientPackages.length + 1,
@@ -408,47 +415,57 @@ export const BillingView: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {filteredInvoices.map((inv) => (
-                <tr key={inv.id} className="hover:bg-slate-50/50 transition">
-                  <td className="px-5 py-3.5 font-mono font-bold text-blue-600">{inv.invoice_id}</td>
-                  <td className="px-5 py-3.5 font-bold text-slate-800">{inv.athlete_name}</td>
-                  <td className="px-5 py-3.5 text-slate-600">
-                    {inv.lines && inv.lines[0] ? inv.lines[0].description : 'Consultation'}
-                    {inv.installment_plan && (
-                      <span className="ml-2 px-1.5 py-0.5 bg-purple-50 text-purple-700 text-3xs font-bold rounded">
-                        Installments
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-5 py-3.5 font-extrabold text-slate-900">
-                    ₹{inv.final_amount.toLocaleString()}
-                    {inv.discount_amount > 0 && (
-                      <span className="text-3xs text-emerald-600 block font-normal">
-                        -₹{inv.discount_amount} disc
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-5 py-3.5">
-                    <span className={`px-2.5 py-1 rounded-lg text-3xs font-bold ${
-                      inv.payment_status === 'Paid' ? 'bg-emerald-100 text-emerald-800' :
-                      inv.payment_status === 'Partially Paid' ? 'bg-purple-100 text-purple-800' :
-                      'bg-amber-100 text-amber-800'
-                    }`}>
-                      {inv.payment_status}
-                    </span>
-                  </td>
-                  <td className="px-5 py-3.5 text-slate-600">{inv.payment_mode}</td>
-                  <td className="px-5 py-3.5 text-slate-500">{inv.created_at}</td>
-                  <td className="px-5 py-3.5 text-right">
-                    <button
-                      onClick={() => setViewInvoice(inv)}
-                      className="px-2.5 py-1 bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-600 font-bold rounded-lg text-2xs transition inline-flex items-center gap-1"
-                    >
-                      <Printer className="w-3 h-3" /> View Tax Invoice
-                    </button>
+              {filteredInvoices.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="py-12 text-center text-slate-400">
+                    <ReceiptText className="w-8 h-8 text-slate-300 stroke-[1.5] mx-auto mb-2" />
+                    <p className="text-sm font-semibold text-slate-600">No invoices generated yet</p>
+                    <p className="text-xs text-slate-400 mt-0.5">Click "+ Create Tax Invoice" above to bill an athlete or sponsor.</p>
                   </td>
                 </tr>
-              ))}
+              ) : (
+                filteredInvoices.map((inv) => (
+                  <tr key={inv.id} className="hover:bg-slate-50/50 transition">
+                    <td className="px-5 py-3.5 font-mono font-bold text-blue-600">{inv.invoice_id}</td>
+                    <td className="px-5 py-3.5 font-bold text-slate-800">{inv.athlete_name}</td>
+                    <td className="px-5 py-3.5 text-slate-600">
+                      {inv.lines && inv.lines[0] ? inv.lines[0].description : 'Consultation'}
+                      {inv.installment_plan && (
+                        <span className="ml-2 px-1.5 py-0.5 bg-purple-50 text-purple-700 text-3xs font-bold rounded">
+                          Installments
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-5 py-3.5 font-extrabold text-slate-900">
+                      ₹{inv.final_amount.toLocaleString()}
+                      {inv.discount_amount > 0 && (
+                        <span className="text-3xs text-emerald-600 block font-normal">
+                          -₹{inv.discount_amount} disc
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-5 py-3.5">
+                      <span className={`px-2.5 py-1 rounded-lg text-3xs font-bold ${
+                        inv.payment_status === 'Paid' ? 'bg-emerald-100 text-emerald-800' :
+                        inv.payment_status === 'Partially Paid' ? 'bg-purple-100 text-purple-800' :
+                        'bg-amber-100 text-amber-800'
+                      }`}>
+                        {inv.payment_status}
+                      </span>
+                    </td>
+                    <td className="px-5 py-3.5 text-slate-600">{inv.payment_mode}</td>
+                    <td className="px-5 py-3.5 text-slate-500">{inv.created_at}</td>
+                    <td className="px-5 py-3.5 text-right">
+                      <button
+                        onClick={() => setViewInvoice(inv)}
+                        className="px-2.5 py-1 bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-600 font-bold rounded-lg text-2xs transition inline-flex items-center gap-1"
+                      >
+                        <Printer className="w-3 h-3" /> View Tax Invoice
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
@@ -529,42 +546,50 @@ export const BillingView: React.FC = () => {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {patientPackages.map(pkg => {
-              const remaining = pkg.total_sessions - pkg.sessions_completed;
-              const pct = Math.round((pkg.sessions_completed / pkg.total_sessions) * 100);
-              return (
-                <div key={pkg.id} className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-2xs font-black uppercase text-blue-600">Active Package</span>
-                    <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 font-bold rounded text-3xs">
-                      {pkg.status}
-                    </span>
-                  </div>
-                  <h4 className="font-black text-slate-900 text-sm">{pkg.package_name}</h4>
-                  <p className="text-xs font-bold text-slate-700">Patient: {pkg.athlete_name}</p>
-
-                  <div className="space-y-1">
-                    <div className="flex justify-between text-2xs font-bold text-slate-500">
-                      <span>{pkg.sessions_completed} Completed</span>
-                      <span>{remaining} Remaining</span>
+            {patientPackages.length === 0 ? (
+              <div className="col-span-full p-8 text-center text-slate-400 bg-white rounded-2xl border border-slate-200/80">
+                <Package className="w-8 h-8 text-slate-300 stroke-[1.5] mx-auto mb-2" />
+                <p className="text-xs font-semibold text-slate-600">No patient package subscriptions active</p>
+                <p className="text-3xs text-slate-400 mt-0.5">Click "+ Assign Package" to link multi-session care to an athlete.</p>
+              </div>
+            ) : (
+              patientPackages.map(pkg => {
+                const remaining = pkg.total_sessions - pkg.sessions_completed;
+                const pct = Math.round((pkg.sessions_completed / pkg.total_sessions) * 100);
+                return (
+                  <div key={pkg.id} className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-2xs font-black uppercase text-blue-600">Active Package</span>
+                      <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 font-bold rounded text-3xs">
+                        {pkg.status}
+                      </span>
                     </div>
-                    <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
-                      <div className="bg-blue-600 h-full rounded-full transition-all" style={{ width: `${pct}%` }} />
+                    <h4 className="font-black text-slate-900 text-sm">{pkg.package_name}</h4>
+                    <p className="text-xs font-bold text-slate-700">Patient: {pkg.athlete_name}</p>
+
+                    <div className="space-y-1">
+                      <div className="flex justify-between text-2xs font-bold text-slate-500">
+                        <span>{pkg.sessions_completed} Completed</span>
+                        <span>{remaining} Remaining</span>
+                      </div>
+                      <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
+                        <div className="bg-blue-600 h-full rounded-full transition-all" style={{ width: `${pct}%` }} />
+                      </div>
+                    </div>
+
+                    <div className="pt-2 border-t border-slate-100 flex justify-between items-center text-3xs text-slate-400">
+                      <span>Expires: {pkg.expiry_date}</span>
+                      <button
+                        onClick={() => alert(`Package ${pkg.package_name} renewed for ${pkg.athlete_name}. +${pkg.total_sessions} sessions added.`)}
+                        className="text-blue-600 hover:underline font-bold"
+                      >
+                        Renew Package
+                      </button>
                     </div>
                   </div>
-
-                  <div className="pt-2 border-t border-slate-100 flex justify-between items-center text-3xs text-slate-400">
-                    <span>Expires: {pkg.expiry_date}</span>
-                    <button
-                      onClick={() => alert(`Package ${pkg.package_name} renewed for ${pkg.athlete_name}. +${pkg.total_sessions} sessions added.`)}
-                      className="text-blue-600 hover:underline font-bold"
-                    >
-                      Renew Package
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
+                );
+              })
+            )}
           </div>
         </div>
       )}
@@ -608,21 +633,31 @@ export const BillingView: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {expenses.map(e => (
-                <tr key={e.id} className="hover:bg-slate-50/50">
-                  <td className="px-5 py-3.5 font-mono text-slate-600">{e.expense_date}</td>
-                  <td className="px-5 py-3.5">
-                    <span className="px-2 py-0.5 bg-purple-50 text-purple-700 font-bold rounded text-3xs">
-                      {e.category}
-                    </span>
+              {expenses.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="py-12 text-center text-slate-400">
+                    <Wallet className="w-8 h-8 text-slate-300 stroke-[1.5] mx-auto mb-2" />
+                    <p className="text-sm font-semibold text-slate-600">No operating expenditures logged</p>
+                    <p className="text-xs text-slate-400 mt-0.5">Click "+ Log Expenditure" above to record department expenses.</p>
                   </td>
-                  <td className="px-5 py-3.5 font-bold text-slate-900">{e.description}</td>
-                  <td className="px-5 py-3.5 text-slate-700">{e.vendor}</td>
-                  <td className="px-5 py-3.5 font-black text-rose-600">₹{e.amount.toLocaleString()}</td>
-                  <td className="px-5 py-3.5 text-slate-600">{e.payment_mode}</td>
-                  <td className="px-5 py-3.5 text-slate-500">{e.authorized_by}</td>
                 </tr>
-              ))}
+              ) : (
+                expenses.map(e => (
+                  <tr key={e.id} className="hover:bg-slate-50/50">
+                    <td className="px-5 py-3.5 font-mono text-slate-600">{e.expense_date}</td>
+                    <td className="px-5 py-3.5">
+                      <span className="px-2 py-0.5 bg-purple-50 text-purple-700 font-bold rounded text-3xs">
+                        {e.category}
+                      </span>
+                    </td>
+                    <td className="px-5 py-3.5 font-bold text-slate-900">{e.description}</td>
+                    <td className="px-5 py-3.5 text-slate-700">{e.vendor}</td>
+                    <td className="px-5 py-3.5 font-black text-rose-600">₹{e.amount.toLocaleString()}</td>
+                    <td className="px-5 py-3.5 text-slate-600">{e.payment_mode}</td>
+                    <td className="px-5 py-3.5 text-slate-500">{e.authorized_by}</td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
@@ -703,9 +738,13 @@ export const BillingView: React.FC = () => {
                   }}
                   className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
                 >
-                  {DEMO_ATHLETES.map(a => (
-                    <option key={a.id} value={a.id}>{a.full_name} ({a.athlete_uid})</option>
-                  ))}
+                  {DEMO_ATHLETES.length === 0 ? (
+                    <option value="0">No registered athletes — register athlete first</option>
+                  ) : (
+                    DEMO_ATHLETES.map(a => (
+                      <option key={a.id} value={a.id}>{a.full_name} ({a.athlete_uid})</option>
+                    ))
+                  )}
                 </select>
               </div>
 
@@ -1140,9 +1179,13 @@ export const BillingView: React.FC = () => {
                   onChange={(e) => setAssignPkgForm({ ...assignPkgForm, athlete_id: Number(e.target.value) })}
                   className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
                 >
-                  {DEMO_ATHLETES.map(a => (
-                    <option key={a.id} value={a.id}>{a.full_name} ({a.athlete_uid})</option>
-                  ))}
+                  {DEMO_ATHLETES.length === 0 ? (
+                    <option value="0">No registered athletes — register athlete first</option>
+                  ) : (
+                    DEMO_ATHLETES.map(a => (
+                      <option key={a.id} value={a.id}>{a.full_name} ({a.athlete_uid})</option>
+                    ))
+                  )}
                 </select>
               </div>
 

@@ -13,6 +13,7 @@ import {
   ShieldCheck
 } from 'lucide-react';
 import { Branch } from '../types';
+import { DEMO_STAFF } from '../lib/supabase';
 
 export const BranchesView: React.FC = () => {
   const { branches, addBranch, activeBranch, setActiveBranch } = useAuth();
@@ -28,13 +29,15 @@ export const BranchesView: React.FC = () => {
     email: '',
   });
 
-  const [staffAssignments, setStaffAssignments] = useState([
-    { id: 1, name: 'Dr. Sarah Jenkins', role: 'Specialist (Physio HOD)', email: 'sarah.jenkins@centreforsportsscience.org', branch_id: 'BLR-CENTRAL' },
-    { id: 2, name: 'Marcus Vance', role: 'Specialist (S&C HOD)', email: 'marcus.vance@centreforsportsscience.org', branch_id: 'BLR-CENTRAL' },
-    { id: 3, name: 'Dr. Rahul Verma', role: 'Specialist (Physio)', email: 'rahul.verma@centreforsportsscience.org', branch_id: 'CHN-ANNEX' },
-    { id: 4, name: 'Vikram Seth', role: 'Specialist (Biomechanics)', email: 'vikram.seth@centreforsportsscience.org', branch_id: 'BLR-CENTRAL' },
-    { id: 5, name: 'Pooja Hegde', role: 'Specialist (Nutrition)', email: 'pooja.hegde@centreforsportsscience.org', branch_id: 'MYS-ACAD' },
-  ]);
+  const [staffAssignments, setStaffAssignments] = useState(
+    DEMO_STAFF.map((s) => ({
+      id: s.id,
+      name: s.full_name,
+      role: s.designation,
+      email: s.email,
+      branch_id: 'BLR-CENTRAL',
+    }))
+  );
 
   const [isAddedSuccess, setIsAddedSuccess] = useState(false);
 
@@ -229,31 +232,40 @@ export const BranchesView: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {staffAssignments.map((staff) => (
-                  <tr key={staff.id} className="hover:bg-slate-50/60 transition">
-                    <td className="py-3 px-4 font-bold text-slate-800">{staff.name}</td>
-                    <td className="py-3 px-4 text-slate-600">{staff.role}</td>
-                    <td className="py-3 px-4 text-slate-500 font-mono text-2xs">{staff.email}</td>
-                    <td className="py-3 px-4">
-                      <select
-                        value={staff.branch_id}
-                        onChange={(e) => handleAssignBranch(staff.id, e.target.value)}
-                        className="px-3 py-1.5 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 bg-white"
-                      >
-                        {branches.map((b) => (
-                          <option key={b.id} value={b.branch_code}>
-                            {b.name} ({b.branch_code})
-                          </option>
-                        ))}
-                      </select>
-                    </td>
-                    <td className="py-3 px-4">
-                      <span className="text-emerald-600 font-bold text-3xs flex items-center gap-1">
-                        <CheckCircle2 className="w-3.5 h-3.5" /> Assigned
-                      </span>
+                {staffAssignments.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="py-8 text-center text-slate-400">
+                      <Users className="w-8 h-8 mx-auto mb-2 opacity-40" />
+                      <p className="font-semibold text-xs">No specialists currently listed for branch allocation</p>
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  staffAssignments.map((staff) => (
+                    <tr key={staff.id} className="hover:bg-slate-50/60 transition">
+                      <td className="py-3 px-4 font-bold text-slate-800">{staff.name}</td>
+                      <td className="py-3 px-4 text-slate-600">{staff.role}</td>
+                      <td className="py-3 px-4 text-slate-500 font-mono text-2xs">{staff.email}</td>
+                      <td className="py-3 px-4">
+                        <select
+                          value={staff.branch_id}
+                          onChange={(e) => handleAssignBranch(staff.id, e.target.value)}
+                          className="px-3 py-1.5 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 bg-white"
+                        >
+                          {branches.map((b) => (
+                            <option key={b.id} value={b.branch_code}>
+                              {b.name} ({b.branch_code})
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td className="py-3 px-4">
+                        <span className="text-emerald-600 font-bold text-3xs flex items-center gap-1">
+                          <CheckCircle2 className="w-3.5 h-3.5" /> Assigned
+                        </span>
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>

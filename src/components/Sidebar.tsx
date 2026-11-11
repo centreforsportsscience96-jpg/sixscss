@@ -57,9 +57,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, mobil
             {
               items: [
                 { id: 'dashboard', label: 'Dashboard Hub', icon: LayoutDashboard },
-                { id: 'athletes', label: 'Book Appointment / Registrations', icon: Users, badge: 3, badgeColor: 'bg-red-500' },
+                { id: 'athletes', label: 'Book Appointment / Registrations', icon: Users },
                 { id: 'attendance', label: 'Staff Presence Hub', icon: Clock },
-                { id: 'messages', label: 'Messages & Notifications', icon: Mail, badge: 1, badgeColor: 'bg-blue-600' },
+                { id: 'messages', label: 'Messages & Notifications', icon: Mail },
                 { id: 'my_attendance', label: 'My Attendance', icon: Clock },
                 { id: 'leave_requests', label: 'Leave Requests', icon: CalendarDays },
                 { id: 'profile', label: 'My Profile', icon: User },
@@ -110,7 +110,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, mobil
                 { id: 'management', label: 'Centre Head Dashboard', icon: Building2 },
                 { id: 'attendance', label: 'Specialist Attendance', icon: Clock },
                 { id: 'appointments', label: 'Central Scheduler', icon: Calendar },
-                { id: 'leave_requests', label: 'Leave Requests', icon: CalendarDays, badge: 2, badgeColor: 'bg-rose-500' },
+                { id: 'leave_requests', label: 'Leave Requests', icon: CalendarDays },
                 { id: 'promotions', label: 'Staff Promotions', icon: Award },
                 { id: 'transfers', label: 'Patient Transfers', icon: ArrowRightLeft },
                 { id: 'meetings', label: 'Case Conferences', icon: Users },
@@ -134,7 +134,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, mobil
                 { id: 'attendance', label: 'Staff Attendance', icon: Clock },
                 { id: 'profile', label: 'My Profile', icon: User },
                 { id: 'appointments', label: 'Master Scheduler', icon: Calendar },
-                { id: 'leave_requests', label: 'Leave Requests', icon: CalendarDays, badge: 2, badgeColor: 'bg-rose-500' },
+                { id: 'leave_requests', label: 'Leave Requests', icon: CalendarDays },
                 { id: 'messages', label: 'Messages', icon: Mail },
               ],
             },
@@ -250,14 +250,14 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, mobil
               items: [
                 { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
                 { id: 'analytics', label: 'Analytics', icon: TrendingUp },
-                { id: 'it_tickets', label: 'Tickets Raised', icon: Ticket, badge: 2, badgeColor: 'bg-red-500' },
+                { id: 'it_tickets', label: 'Tickets Raised', icon: Ticket },
               ],
             },
             {
               title: 'Communications',
               items: [
                 { id: 'messages', label: 'Messages', icon: Mail },
-                { id: 'it_requests', label: 'Report Unlock Requests', icon: ShieldCheck, badge: 1, badgeColor: 'bg-amber-500' },
+                { id: 'it_requests', label: 'Report Unlock Requests', icon: ShieldCheck },
               ],
             },
             {

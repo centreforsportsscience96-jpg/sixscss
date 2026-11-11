@@ -44,13 +44,7 @@ interface Intern {
   status: 'Active' | 'Completed' | 'Pending Evaluation';
 }
 
-const DEMO_INTERNS: Intern[] = [
-  { id: 1, intern_id: 'INT-2026-01', name: 'Kavya S.', email: 'kavya.int@sixscss.com', phone: '+91 98450 11223', college: 'Hosmat College of Physiotherapy', batch: 'Batch 2026-A', assigned_mentor: 'Dr. Arunkumar', department: 'Physiotherapy', duration_months: 6, start_date: '2026-06-01', attendance_pct: 94, assessment_score: 88, status: 'Active' },
-  { id: 2, intern_id: 'INT-2026-02', name: 'Nikhil Gowda', email: 'nikhil.int@sixscss.com', phone: '+91 98450 22334', college: 'Ramaiah College of Physiotherapy', batch: 'Batch 2026-A', assigned_mentor: 'Dr. Rajesh', department: 'Biomechanics', duration_months: 6, start_date: '2026-06-01', attendance_pct: 91, assessment_score: 82, status: 'Active' },
-  { id: 3, intern_id: 'INT-2026-03', name: 'Pooja Hegde', email: 'pooja.int@sixscss.com', phone: '+91 98450 33445', college: 'KMC Mangalore (Sports Medicine)', batch: 'Batch 2026-B', assigned_mentor: 'Coach Vikram', department: 'Strength & Conditioning', duration_months: 3, start_date: '2026-09-01', attendance_pct: 96, assessment_score: 92, status: 'Active' },
-  { id: 4, intern_id: 'INT-2026-04', name: 'Aditya Rao', email: 'aditya.int@sixscss.com', phone: '+91 98450 44556', college: 'Padmashree Institute of Clinical Research', batch: 'Batch 2026-B', assigned_mentor: 'Dr. Sneha', department: 'Sports Nutrition', duration_months: 3, start_date: '2026-09-01', attendance_pct: 88, assessment_score: 79, status: 'Active' },
-  { id: 5, intern_id: 'INT-2026-05', name: 'Snehal Patil', email: 'snehal.int@sixscss.com', phone: '+91 98450 55667', college: 'Manipal College of Health Professions', batch: 'Batch 2025-C', assigned_mentor: 'Dr. Arunkumar', department: 'Physiotherapy', duration_months: 6, start_date: '2025-11-01', attendance_pct: 98, assessment_score: 95, status: 'Completed' }
-];
+const DEMO_INTERNS: Intern[] = [];
 
 export const InternsView: React.FC = () => {
   const { role } = useAuth();
@@ -60,6 +54,11 @@ export const InternsView: React.FC = () => {
   const [activeSubTab, setActiveSubTab] = useState<'roster' | 'mentors' | 'evaluations' | 'certificate' | 'rules'>('roster');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedBatch, setSelectedBatch] = useState('All');
+  
+  const collegeCount = new Set(interns.map(i => i.college)).size;
+  const avgAttendance = interns.length > 0 
+    ? (interns.reduce((s, i) => s + i.attendance_pct, 0) / interns.length).toFixed(1) + '%' 
+    : '0.0%';
   
   // Certificate Preview Modal
   const [certIntern, setCertIntern] = useState<Intern | null>(null);
@@ -164,8 +163,8 @@ export const InternsView: React.FC = () => {
               <Building className="w-4 h-4" />
             </div>
           </div>
-          <p className="text-2xl font-black text-slate-900 mt-2">5 Universities</p>
-          <p className="text-3xs text-slate-400 mt-1">Hosmat, Ramaiah, Manipal, KMC</p>
+          <p className="text-2xl font-black text-slate-900 mt-2">{collegeCount} Universities</p>
+          <p className="text-3xs text-slate-400 mt-1">Accredited university partners</p>
         </div>
 
         <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs">
@@ -175,7 +174,7 @@ export const InternsView: React.FC = () => {
               <Clock className="w-4 h-4" />
             </div>
           </div>
-          <p className="text-2xl font-black text-emerald-600 mt-2">93.4%</p>
+          <p className="text-2xl font-black text-emerald-600 mt-2">{avgAttendance}</p>
           <p className="text-3xs text-slate-400 mt-1">Biometric verified requirement: 85%</p>
         </div>
 
@@ -303,34 +302,43 @@ export const InternsView: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {filteredInterns.map(i => (
-                <tr key={i.id} className="hover:bg-slate-50/50">
-                  <td className="px-5 py-3.5 font-mono font-bold text-blue-600">{i.intern_id}</td>
-                  <td className="px-5 py-3.5 font-bold text-slate-900">{i.name}</td>
-                  <td className="px-5 py-3.5 text-slate-600">{i.college}</td>
-                  <td className="px-5 py-3.5 font-semibold text-slate-800">{i.department}</td>
-                  <td className="px-5 py-3.5 text-slate-700">{i.assigned_mentor}</td>
-                  <td className="px-5 py-3.5 font-mono font-bold text-emerald-600">{i.attendance_pct}%</td>
-                  <td className="px-5 py-3.5 font-mono font-bold text-slate-900">{i.assessment_score}/100</td>
-                  <td className="px-5 py-3.5">
-                    <span className={`px-2 py-0.5 rounded text-3xs font-extrabold ${
-                      i.status === 'Active' ? 'bg-emerald-100 text-emerald-800' :
-                      i.status === 'Completed' ? 'bg-purple-100 text-purple-800' :
-                      'bg-amber-100 text-amber-800'
-                    }`}>
-                      {i.status}
-                    </span>
-                  </td>
-                  <td className="px-5 py-3.5 text-right">
-                    <button
-                      onClick={() => setCertIntern(i)}
-                      className="px-2.5 py-1 bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-600 font-bold rounded-lg text-2xs transition inline-flex items-center gap-1"
-                    >
-                      <Award className="w-3 h-3" /> Certificate
-                    </button>
+              {filteredInterns.length === 0 ? (
+                <tr>
+                  <td colSpan={9} className="px-5 py-8 text-center text-slate-400">
+                    <GraduationCap className="w-8 h-8 mx-auto mb-2 opacity-40" />
+                    <p className="font-semibold text-xs">No interns currently registered</p>
                   </td>
                 </tr>
-              ))}
+              ) : (
+                filteredInterns.map(i => (
+                  <tr key={i.id} className="hover:bg-slate-50/50">
+                    <td className="px-5 py-3.5 font-mono font-bold text-blue-600">{i.intern_id}</td>
+                    <td className="px-5 py-3.5 font-bold text-slate-900">{i.name}</td>
+                    <td className="px-5 py-3.5 text-slate-600">{i.college}</td>
+                    <td className="px-5 py-3.5 font-semibold text-slate-800">{i.department}</td>
+                    <td className="px-5 py-3.5 text-slate-700">{i.assigned_mentor}</td>
+                    <td className="px-5 py-3.5 font-mono font-bold text-emerald-600">{i.attendance_pct}%</td>
+                    <td className="px-5 py-3.5 font-mono font-bold text-slate-900">{i.assessment_score}/100</td>
+                    <td className="px-5 py-3.5">
+                      <span className={`px-2 py-0.5 rounded text-3xs font-extrabold ${
+                        i.status === 'Active' ? 'bg-emerald-100 text-emerald-800' :
+                        i.status === 'Completed' ? 'bg-purple-100 text-purple-800' :
+                        'bg-amber-100 text-amber-800'
+                      }`}>
+                        {i.status}
+                      </span>
+                    </td>
+                    <td className="px-5 py-3.5 text-right">
+                      <button
+                        onClick={() => setCertIntern(i)}
+                        className="px-2.5 py-1 bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-600 font-bold rounded-lg text-2xs transition inline-flex items-center gap-1"
+                      >
+                        <Award className="w-3 h-3" /> Certificate
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
@@ -365,19 +373,28 @@ export const InternsView: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {mentors.map(m => (
-                <tr key={m.id} className="hover:bg-slate-50/50">
-                  <td className="px-5 py-3.5 font-bold text-slate-900">{m.intern_name}</td>
-                  <td className="px-5 py-3.5 font-bold text-blue-600">{m.mentor_name}</td>
-                  <td className="px-5 py-3.5 text-slate-700">{m.department}</td>
-                  <td className="px-5 py-3.5 font-mono text-slate-600">{m.rotation_start} to {m.rotation_end}</td>
-                  <td className="px-5 py-3.5">
-                    <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 text-3xs font-bold rounded">
-                      {m.status}
-                    </span>
+              {mentors.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="px-5 py-8 text-center text-slate-400">
+                    <Users className="w-8 h-8 mx-auto mb-2 opacity-40" />
+                    <p className="font-semibold text-xs">No mentor rotation assignments active</p>
                   </td>
                 </tr>
-              ))}
+              ) : (
+                mentors.map(m => (
+                  <tr key={m.id} className="hover:bg-slate-50/50">
+                    <td className="px-5 py-3.5 font-bold text-slate-900">{m.intern_name}</td>
+                    <td className="px-5 py-3.5 font-bold text-blue-600">{m.mentor_name}</td>
+                    <td className="px-5 py-3.5 text-slate-700">{m.department}</td>
+                    <td className="px-5 py-3.5 font-mono text-slate-600">{m.rotation_start} to {m.rotation_end}</td>
+                    <td className="px-5 py-3.5">
+                      <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 text-3xs font-bold rounded">
+                        {m.status}
+                      </span>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
@@ -392,43 +409,50 @@ export const InternsView: React.FC = () => {
             <h3 className="font-extrabold text-sm text-slate-900">Weekly Clinical Competency Evaluation Rubric</h3>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {evaluations.map(ev => (
-              <div key={ev.id} className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-2xs font-extrabold text-blue-600">Week {ev.week_number} Review</span>
-                  <span className="text-3xs text-slate-400">{ev.date}</span>
-                </div>
-
-                <div>
-                  <h4 className="font-extrabold text-slate-900 text-base">{ev.intern_name}</h4>
-                  <p className="text-xs text-slate-600">Evaluating Specialist: <span className="font-bold text-slate-800">{ev.mentor_name}</span></p>
-                </div>
-
-                <div className="grid grid-cols-3 gap-2 p-3 bg-slate-50 rounded-xl border border-slate-200 text-center text-xs">
-                  <div>
-                    <span className="text-3xs uppercase font-extrabold text-slate-400">Clinical Skills</span>
-                    <p className="font-black text-slate-900 mt-0.5">{ev.clinical_score} / 5</p>
+          {evaluations.length === 0 ? (
+            <div className="p-8 text-center bg-slate-50/50 rounded-xl border border-dashed border-slate-200">
+              <FileCheck className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+              <p className="text-xs font-semibold text-slate-500">No weekly evaluations logged</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {evaluations.map(ev => (
+                <div key={ev.id} className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono text-2xs font-extrabold text-blue-600">Week {ev.week_number} Review</span>
+                    <span className="text-3xs text-slate-400">{ev.date}</span>
                   </div>
-                  <div>
-                    <span className="text-3xs uppercase font-extrabold text-slate-400">Professionalism</span>
-                    <p className="font-black text-slate-900 mt-0.5">{ev.professionalism_score} / 5</p>
-                  </div>
-                  <div>
-                    <span className="text-3xs uppercase font-extrabold text-slate-400">Documentation</span>
-                    <p className="font-black text-slate-900 mt-0.5">{ev.documentation_score} / 5</p>
-                  </div>
-                </div>
 
-                <div>
-                  <span className="text-2xs font-bold text-slate-500 uppercase">Mentor Feedback & Coaching Cues:</span>
-                  <p className="text-xs text-slate-700 italic mt-1 bg-blue-50/50 p-2.5 rounded-xl border border-blue-100">
-                    "{ev.feedback}"
-                  </p>
+                  <div>
+                    <h4 className="font-extrabold text-slate-900 text-base">{ev.intern_name}</h4>
+                    <p className="text-xs text-slate-600">Evaluating Specialist: <span className="font-bold text-slate-800">{ev.mentor_name}</span></p>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 p-3 bg-slate-50 rounded-xl border border-slate-200 text-center text-xs">
+                    <div>
+                      <span className="text-3xs uppercase font-extrabold text-slate-400">Clinical Skills</span>
+                      <p className="font-black text-slate-900 mt-0.5">{ev.clinical_score} / 5</p>
+                    </div>
+                    <div>
+                      <span className="text-3xs uppercase font-extrabold text-slate-400">Professionalism</span>
+                      <p className="font-black text-slate-900 mt-0.5">{ev.professionalism_score} / 5</p>
+                    </div>
+                    <div>
+                      <span className="text-3xs uppercase font-extrabold text-slate-400">Documentation</span>
+                      <p className="font-black text-slate-900 mt-0.5">{ev.documentation_score} / 5</p>
+                    </div>
+                  </div>
+
+                  <div>
+                    <span className="text-2xs font-bold text-slate-500 uppercase">Mentor Feedback & Coaching Cues:</span>
+                    <p className="text-xs text-slate-700 italic mt-1 bg-blue-50/50 p-2.5 rounded-xl border border-blue-100">
+                      "{ev.feedback}"
+                    </p>
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -442,23 +466,30 @@ export const InternsView: React.FC = () => {
             <p className="text-3xs text-slate-400">Certificates are issued to interns who have maintained ≥85% biometric attendance and passed clinical assessments</p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {interns.map(intern => (
-              <div key={intern.id} className="p-4 bg-slate-50 rounded-2xl border border-slate-200 flex items-center justify-between">
-                <div>
-                  <p className="font-extrabold text-slate-900 text-sm">{intern.name}</p>
-                  <p className="text-3xs text-slate-500">{intern.college} • {intern.batch}</p>
-                  <p className="text-2xs text-emerald-600 font-bold mt-1">Score: {intern.assessment_score}% • Attendance: {intern.attendance_pct}%</p>
+          {interns.length === 0 ? (
+            <div className="p-8 text-center bg-slate-50/50 rounded-xl border border-dashed border-slate-200">
+              <Award className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+              <p className="text-xs font-semibold text-slate-500">No intern certificate records found</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {interns.map(intern => (
+                <div key={intern.id} className="p-4 bg-slate-50 rounded-2xl border border-slate-200 flex items-center justify-between">
+                  <div>
+                    <p className="font-extrabold text-slate-900 text-sm">{intern.name}</p>
+                    <p className="text-3xs text-slate-500">{intern.college} • {intern.batch}</p>
+                    <p className="text-2xs text-emerald-600 font-bold mt-1">Score: {intern.assessment_score}% • Attendance: {intern.attendance_pct}%</p>
+                  </div>
+                  <button
+                    onClick={() => setCertIntern(intern)}
+                    className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5"
+                  >
+                    <Award className="w-3.5 h-3.5" /> Render Certificate
+                  </button>
                 </div>
-                <button
-                  onClick={() => setCertIntern(intern)}
-                  className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5"
-                >
-                  <Award className="w-3.5 h-3.5" /> Render Certificate
-                </button>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 

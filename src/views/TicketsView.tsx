@@ -30,62 +30,7 @@ interface ITTicket {
   resolved_at?: string;
 }
 
-const DEMO_TICKETS: ITTicket[] = [
-  {
-    id: 1,
-    ticket_number: 'TCK-2026-089',
-    subject: 'Force Plate Bluetooth sync dropout in Biomechanics Lab',
-    category: 'Hardware',
-    priority: 'Urgent',
-    status: 'Open',
-    submitted_by: 'Vikram Seth',
-    user_role: 'Specialist',
-    branch_name: 'Bangalore Central Hub',
-    description: 'The right dual force plate repeatedly loses sync with the telemetry receiver during live countermovement jump assessments.',
-    created_at: '2026-11-10 11:20',
-  },
-  {
-    id: 2,
-    ticket_number: 'TCK-2026-088',
-    subject: 'Request Unlock for Signed Physio SOAP Report #SOAP-2026-042',
-    category: 'Report Unlock',
-    priority: 'High',
-    status: 'In Progress',
-    submitted_by: 'Dr. Sarah Jenkins',
-    user_role: 'Specialist',
-    branch_name: 'Bangalore Central Hub',
-    description: 'Post-operative ROM measurement entered with minor typo (105 deg instead of 115 deg). Need 1-hour edit window.',
-    created_at: '2026-11-10 09:45',
-  },
-  {
-    id: 3,
-    ticket_number: 'TCK-2026-085',
-    subject: 'Front Desk Thermal Receipt Printer Driver Update',
-    category: 'Hardware',
-    priority: 'Medium',
-    status: 'Resolved',
-    submitted_by: 'Front Desk Admin',
-    user_role: 'Admin',
-    branch_name: 'Bangalore Central Hub',
-    description: 'Paper feed stutter during high volume athlete check-in.',
-    resolution_remarks: 'Updated ESC/POS firmware and replaced USB high-speed cable.',
-    created_at: '2026-11-09 15:30',
-    resolved_at: '2026-11-09 17:10',
-  },
-  {
-    id: 4,
-    ticket_number: 'TCK-2026-081',
-    subject: 'Telehealth WebRTC room audio echo on Safari iOS',
-    category: 'Software',
-    priority: 'Medium',
-    status: 'Open',
-    submitted_by: 'Marcus Vance',
-    user_role: 'Specialist',
-    branch_name: 'Chennai Sports Arena Annex',
-    description: 'Athletes joining consultation room via iPhone report audio feedback loop unless headphones are plugged in.',
-    created_at: '2026-11-08 14:00',
-  },
-];
+const DEMO_TICKETS: ITTicket[] = [];
 
 export const TicketsView: React.FC = () => {
   const { user, role, activeBranch } = useAuth();

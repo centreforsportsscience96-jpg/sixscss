@@ -28,86 +28,7 @@ interface InventoryItem {
   last_updated: string;
 }
 
-const DEMO_ITEMS: InventoryItem[] = [
-  {
-    id: 1,
-    item_code: 'MED-KT-001',
-    name: 'Kinesiology Tape (Black 5cm x 5m)',
-    category: 'Consumable',
-    department: 'Physiotherapy',
-    current_stock: 45,
-    min_reorder_level: 15,
-    unit: 'Rolls',
-    unit_price: 650,
-    branch_name: 'Bengaluru - Main High Performance Centre',
-    last_updated: '2026-11-10 14:30',
-  },
-  {
-    id: 2,
-    item_code: 'MED-DRY-002',
-    name: 'Dry Needling Needles (0.30 x 60mm)',
-    category: 'Consumable',
-    department: 'Physiotherapy',
-    current_stock: 0,
-    min_reorder_level: 20,
-    unit: 'Boxes',
-    unit_price: 1200,
-    branch_name: 'Bengaluru - Main High Performance Centre',
-    last_updated: '2026-11-09 11:20',
-  },
-  {
-    id: 3,
-    item_code: 'SNC-BAND-003',
-    name: 'Resistance Loop Bands (Heavy / Blue)',
-    category: 'Equipment',
-    department: 'Strength & Conditioning',
-    current_stock: 18,
-    min_reorder_level: 10,
-    unit: 'Units',
-    unit_price: 850,
-    branch_name: 'Bengaluru - Main High Performance Centre',
-    last_updated: '2026-11-08 16:45',
-  },
-  {
-    id: 4,
-    item_code: 'BIO-FORCE-004',
-    name: 'Wireless Dual Force Plate Sensor Feet',
-    category: 'Diagnostic',
-    department: 'Biomechanics',
-    current_stock: 2,
-    min_reorder_level: 1,
-    unit: 'Pairs',
-    unit_price: 350000,
-    branch_name: 'Bengaluru - Main High Performance Centre',
-    last_updated: '2026-11-01 10:00',
-  },
-  {
-    id: 5,
-    item_code: 'NUT-WHEY-005',
-    name: 'Whey Protein Isolate (Unflavored 1kg)',
-    category: 'Consumable',
-    department: 'Nutrition',
-    current_stock: 6,
-    min_reorder_level: 12,
-    unit: 'Tubs',
-    unit_price: 3200,
-    branch_name: 'Chennai - Sports Science Annex',
-    last_updated: '2026-11-10 09:15',
-  },
-  {
-    id: 6,
-    item_code: 'PSY-EEG-006',
-    name: 'Neurofeedback EEG Electrodes Set',
-    category: 'Diagnostic',
-    department: 'Psychology',
-    current_stock: 4,
-    min_reorder_level: 2,
-    unit: 'Sets',
-    unit_price: 18500,
-    branch_name: 'Mysuru - High Performance Academy',
-    last_updated: '2026-10-28 15:30',
-  },
-];
+const DEMO_ITEMS: InventoryItem[] = [];
 
 export const InventoryView: React.FC = () => {
   const { role, activeBranch } = useAuth();
@@ -366,43 +287,53 @@ export const InventoryView: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filteredItems.map((item) => {
-                  const isOut = item.current_stock === 0;
-                  const isLow = !isOut && item.current_stock <= item.min_reorder_level;
-                  return (
-                    <tr key={item.id} className="hover:bg-slate-50/60 transition">
-                      <td className="py-3 px-4 font-mono font-bold text-slate-600">{item.item_code}</td>
-                      <td className="py-3 px-4 font-bold text-slate-800">{item.name}</td>
-                      <td className="py-3 px-4">
-                        <span className="px-2 py-0.5 rounded-full text-3xs font-black uppercase tracking-wider bg-slate-100 text-slate-700">
-                          {item.category}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4 text-slate-600 font-semibold">{item.department}</td>
-                      <td className="py-3 px-4 font-black text-slate-800">
-                        {item.current_stock} {item.unit}
-                      </td>
-                      <td className="py-3 px-4 text-slate-500">{item.min_reorder_level} {item.unit}</td>
-                      <td className="py-3 px-4 font-semibold text-slate-700">₹{item.unit_price.toLocaleString('en-IN')}</td>
-                      <td className="py-3 px-4 text-slate-500 truncate max-w-[140px]">{item.branch_name}</td>
-                      <td className="py-3 px-4">
-                        {isOut ? (
-                          <span className="px-2 py-0.5 rounded-full text-3xs font-black uppercase tracking-wider bg-red-100 text-red-600">
-                            Out of Stock
+                {filteredItems.length === 0 ? (
+                  <tr>
+                    <td colSpan={9} className="py-12 text-center text-slate-400">
+                      <Package className="w-8 h-8 text-slate-300 stroke-[1.5] mx-auto mb-2" />
+                      <p className="text-sm font-semibold text-slate-600">No inventory items in stock</p>
+                      <p className="text-xs text-slate-400 mt-0.5">Click "+ Add Inventory Item" above to register clinical consumables or equipment.</p>
+                    </td>
+                  </tr>
+                ) : (
+                  filteredItems.map((item) => {
+                    const isOut = item.current_stock === 0;
+                    const isLow = !isOut && item.current_stock <= item.min_reorder_level;
+                    return (
+                      <tr key={item.id} className="hover:bg-slate-50/60 transition">
+                        <td className="py-3 px-4 font-mono font-bold text-slate-600">{item.item_code}</td>
+                        <td className="py-3 px-4 font-bold text-slate-800">{item.name}</td>
+                        <td className="py-3 px-4">
+                          <span className="px-2 py-0.5 rounded-full text-3xs font-black uppercase tracking-wider bg-slate-100 text-slate-700">
+                            {item.category}
                           </span>
-                        ) : isLow ? (
-                          <span className="px-2 py-0.5 rounded-full text-3xs font-black uppercase tracking-wider bg-amber-100 text-amber-700">
-                            Low Stock
-                          </span>
-                        ) : (
-                          <span className="px-2 py-0.5 rounded-full text-3xs font-black uppercase tracking-wider bg-emerald-100 text-emerald-700">
-                            In Stock
-                          </span>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
+                        </td>
+                        <td className="py-3 px-4 text-slate-600 font-semibold">{item.department}</td>
+                        <td className="py-3 px-4 font-black text-slate-800">
+                          {item.current_stock} {item.unit}
+                        </td>
+                        <td className="py-3 px-4 text-slate-500">{item.min_reorder_level} {item.unit}</td>
+                        <td className="py-3 px-4 font-semibold text-slate-700">₹{item.unit_price.toLocaleString('en-IN')}</td>
+                        <td className="py-3 px-4 text-slate-500 truncate max-w-[140px]">{item.branch_name}</td>
+                        <td className="py-3 px-4">
+                          {isOut ? (
+                            <span className="px-2 py-0.5 rounded-full text-3xs font-black uppercase tracking-wider bg-red-100 text-red-600">
+                              Out of Stock
+                            </span>
+                          ) : isLow ? (
+                            <span className="px-2 py-0.5 rounded-full text-3xs font-black uppercase tracking-wider bg-amber-100 text-amber-700">
+                              Low Stock
+                            </span>
+                          ) : (
+                            <span className="px-2 py-0.5 rounded-full text-3xs font-black uppercase tracking-wider bg-emerald-100 text-emerald-700">
+                              In Stock
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
               </tbody>
             </table>
           </div>
@@ -417,28 +348,11 @@ export const InventoryView: React.FC = () => {
             <span className="text-2xs text-slate-400">Past 30 Days Audit Log</span>
           </div>
           <div className="space-y-3">
-            {[
-              { type: 'IN', item: 'Kinesiology Tape (5cm x 5m)', qty: '+50 Rolls', vendor: 'MedSupply India Pvt Ltd', by: 'Front Desk Admin', date: '2026-11-09 10:15' },
-              { type: 'OUT', item: 'Dry Needling Needles', qty: '-5 Boxes', vendor: 'Issued to Dr. Meera (Physio OPD)', by: 'Front Desk Admin', date: '2026-11-08 14:00' },
-              { type: 'IN', item: 'Resistance Loop Bands', qty: '+20 Units', vendor: 'Decathlon Pro Logistics', by: 'Front Desk Admin', date: '2026-11-07 11:30' },
-              { type: 'OUT', item: 'Whey Protein Isolate', qty: '-2 Tubs', vendor: 'Disbursed to Athlete Squad 1', by: 'Nutrition HOD', date: '2026-11-06 17:20' },
-            ].map((log, idx) => (
-              <div key={idx} className="p-4 rounded-xl border border-slate-200/70 flex items-center justify-between hover:bg-slate-50 transition">
-                <div className="flex items-center gap-3">
-                  <span className={`p-2 rounded-xl text-xs font-black ${log.type === 'IN' ? 'bg-emerald-100 text-emerald-700' : 'bg-blue-100 text-blue-700'}`}>
-                    {log.type === 'IN' ? <ArrowDownLeft className="w-4 h-4" /> : <ArrowUpRight className="w-4 h-4" />}
-                  </span>
-                  <div>
-                    <p className="text-xs font-bold text-slate-800">{log.item}</p>
-                    <p className="text-2xs text-slate-500">{log.vendor} · Logged by {log.by}</p>
-                  </div>
-                </div>
-                <div className="text-right">
-                  <p className={`text-xs font-black ${log.type === 'IN' ? 'text-emerald-600' : 'text-slate-800'}`}>{log.qty}</p>
-                  <p className="text-3xs text-slate-400 mt-0.5">{log.date}</p>
-                </div>
-              </div>
-            ))}
+            <div className="p-8 text-center text-slate-400">
+              <Boxes className="w-8 h-8 text-slate-300 stroke-[1.5] mx-auto mb-2" />
+              <p className="text-xs font-semibold text-slate-600">No inward goods or dispatch history</p>
+              <p className="text-3xs text-slate-400 mt-0.5">Inventory stock adjustments and disbursements will be logged here.</p>
+            </div>
           </div>
         </div>
       )}
@@ -449,24 +363,28 @@ export const InventoryView: React.FC = () => {
           <h3 className="text-sm font-bold text-slate-800">Specialist Consumables Quota & Equipment Custody</h3>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {[
-              { dept: 'Physiotherapy', head: 'Dr. Sarah Jenkins', activeEquipment: 14, consumablesValue: '₹42,500' },
-              { dept: 'Strength & Conditioning', head: 'Marcus Vance', activeEquipment: 28, consumablesValue: '₹18,200' },
-              { dept: 'Nutrition', head: 'Dr. Elena Rostova', activeEquipment: 4, consumablesValue: '₹31,000' },
-              { dept: 'Psychology', head: 'Dr. Anita Roy', activeEquipment: 6, consumablesValue: '₹9,400' },
-              { dept: 'Biomechanics', head: 'Vikram Seth', activeEquipment: 19, consumablesValue: '₹1,45,000' },
-            ].map((d, i) => (
-              <div key={i} className="p-4 rounded-xl border border-slate-200/70 bg-slate-50/50 space-y-2">
-                <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-bold text-slate-800">{d.dept}</h4>
-                  <span className="px-2 py-0.5 rounded-full text-3xs font-bold bg-blue-100 text-blue-700">Active</span>
+              { dept: 'Physiotherapy', head: 'Dr. Arunkumar' },
+              { dept: 'Strength & Conditioning', head: 'Coach Vikram' },
+              { dept: 'Nutrition', head: 'Dr. Sneha' },
+              { dept: 'Psychology', head: 'Dr. Priya' },
+              { dept: 'Biomechanics', head: 'Dr. Rajesh' },
+            ].map((d, i) => {
+              const deptItems = items.filter(it => it.department.toLowerCase().includes(d.dept.toLowerCase()));
+              const totalVal = deptItems.reduce((acc, it) => acc + (it.current_stock * it.unit_price), 0);
+              return (
+                <div key={i} className="p-4 rounded-xl border border-slate-200/70 bg-slate-50/50 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <h4 className="text-xs font-bold text-slate-800">{d.dept}</h4>
+                    <span className="px-2 py-0.5 rounded-full text-3xs font-bold bg-blue-100 text-blue-700">Active</span>
+                  </div>
+                  <p className="text-2xs text-slate-500">HOD: {d.head}</p>
+                  <div className="pt-2 border-t border-slate-200/60 flex items-center justify-between text-2xs">
+                    <span className="text-slate-600">Assets Assigned: <b>{deptItems.length}</b></span>
+                    <span className="text-slate-600">Stock Value: <b>₹{totalVal.toLocaleString('en-IN')}</b></span>
+                  </div>
                 </div>
-                <p className="text-2xs text-slate-500">HOD: {d.head}</p>
-                <div className="pt-2 border-t border-slate-200/60 flex items-center justify-between text-2xs">
-                  <span className="text-slate-600">Assets Assigned: <b>{d.activeEquipment}</b></span>
-                  <span className="text-slate-600">Stock Value: <b>{d.consumablesValue}</b></span>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}
@@ -492,23 +410,31 @@ export const InventoryView: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {lowStockItems.map((item) => (
-                  <tr key={item.id} className="hover:bg-red-50/20">
-                    <td className="py-3 px-4 font-bold text-slate-800">{item.name}</td>
-                    <td className="py-3 px-4 text-slate-600">{item.department}</td>
-                    <td className="py-3 px-4 font-black text-red-600">{item.current_stock} {item.unit}</td>
-                    <td className="py-3 px-4 text-slate-500">{item.min_reorder_level} {item.unit}</td>
-                    <td className="py-3 px-4 font-semibold text-slate-700">₹{(item.min_reorder_level * 2 * item.unit_price).toLocaleString('en-IN')}</td>
-                    <td className="py-3 px-4">
-                      <button
-                        onClick={() => alert(`Purchase Order initiated for ${item.name}`)}
-                        className="px-3 py-1 bg-red-600 text-white rounded-lg text-3xs font-bold uppercase hover:bg-red-700 transition"
-                      >
-                        Raise PO
-                      </button>
+                {lowStockItems.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="py-8 text-center text-slate-400">
+                      All inventory stock levels are healthy. No items below reorder threshold.
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  lowStockItems.map((item) => (
+                    <tr key={item.id} className="hover:bg-red-50/20">
+                      <td className="py-3 px-4 font-bold text-slate-800">{item.name}</td>
+                      <td className="py-3 px-4 text-slate-600">{item.department}</td>
+                      <td className="py-3 px-4 font-black text-red-600">{item.current_stock} {item.unit}</td>
+                      <td className="py-3 px-4 text-slate-500">{item.min_reorder_level} {item.unit}</td>
+                      <td className="py-3 px-4 font-semibold text-slate-700">₹{(item.min_reorder_level * 2 * item.unit_price).toLocaleString('en-IN')}</td>
+                      <td className="py-3 px-4">
+                        <button
+                          onClick={() => alert(`Purchase Order initiated for ${item.name}`)}
+                          className="px-3 py-1 bg-red-600 text-white rounded-lg text-3xs font-bold uppercase hover:bg-red-700 transition"
+                        >
+                          Raise PO
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>

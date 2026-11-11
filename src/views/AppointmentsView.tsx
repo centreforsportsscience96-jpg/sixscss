@@ -38,14 +38,11 @@ export const AppointmentsView: React.FC = () => {
   const [showGroupModal, setShowGroupModal] = useState(false);
 
   // Pending frontdesk booking requests
-  const [pendingRequests, setPendingRequests] = useState([
-    { id: 1, athlete_name: 'Vikramaditya Roy', phone: '+91 99887 76655', sport: 'Rowing', dept: 'Physiotherapy', preferred_date: '2026-11-12', notes: 'Acute forearm pain post-regatta sprint' },
-    { id: 2, athlete_name: 'Deepika Rao', phone: '+91 99887 66554', sport: 'Archery', dept: 'Sports Psychology', preferred_date: '2026-11-13', notes: 'Pre-competition anxiety assessment' }
-  ]);
+  const [pendingRequests, setPendingRequests] = useState<any[]>([]);
 
   // Booking Form State
   const [bookingForm, setBookingForm] = useState({
-    athlete_id: DEMO_ATHLETES[0].id,
+    athlete_id: DEMO_ATHLETES[0]?.id || 1,
     department_id: 1,
     staff_id: 1,
     scheduled_date: '2026-11-12',
@@ -66,13 +63,18 @@ export const AppointmentsView: React.FC = () => {
     scheduled_date: '2026-11-14',
     scheduled_time: '08:00 AM',
     location: 'High Performance Turf Zone',
-    selected_athletes: [DEMO_ATHLETES[0].full_name, DEMO_ATHLETES[1].full_name],
+    selected_athletes: [] as string[],
     max_capacity: 8
   });
 
   const handleBook = async (e: React.FormEvent) => {
     e.preventDefault();
-    const athlete = DEMO_ATHLETES.find(a => a.id === Number(bookingForm.athlete_id)) || DEMO_ATHLETES[0];
+    const athlete = DEMO_ATHLETES.find(a => a.id === Number(bookingForm.athlete_id)) || {
+      id: 0,
+      full_name: 'Walk-in Athlete',
+      athlete_uid: 'ATH-WALKIN',
+      sport_type: 'General Conditioning'
+    };
     const dept = DEMO_DEPARTMENTS.find(d => d.id === Number(bookingForm.department_id)) || DEMO_DEPARTMENTS[0];
     const staff = DEMO_STAFF.find(s => s.id === Number(bookingForm.staff_id)) || DEMO_STAFF[0];
 
@@ -135,7 +137,7 @@ export const AppointmentsView: React.FC = () => {
       scheduled_date: '2026-11-14',
       scheduled_time: '08:00 AM',
       location: 'High Performance Turf Zone',
-      selected_athletes: [DEMO_ATHLETES[0].full_name, DEMO_ATHLETES[1].full_name],
+      selected_athletes: [],
       max_capacity: 8
     });
   };
@@ -309,7 +311,14 @@ export const AppointmentsView: React.FC = () => {
 
           {/* Appointments Grid */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {filteredSessions.map(session => (
+            {filteredSessions.length === 0 ? (
+              <div className="col-span-full py-12 text-center text-slate-400 bg-white rounded-2xl border border-slate-200/80">
+                <Calendar className="w-8 h-8 text-slate-300 stroke-[1.5] mx-auto mb-2" />
+                <p className="text-sm font-semibold text-slate-600">No scheduled appointments</p>
+                <p className="text-xs text-slate-400 mt-0.5">Click "+ Book Appointment" above to schedule a patient consultation.</p>
+              </div>
+            ) : (
+              filteredSessions.map(session => (
               <div
                 key={session.id}
                 className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs hover:shadow-md transition flex flex-col justify-between space-y-4"
@@ -400,7 +409,7 @@ export const AppointmentsView: React.FC = () => {
                   )}
                 </div>
               </div>
-            ))}
+            )))}
           </div>
         </div>
       )}
@@ -597,9 +606,13 @@ export const AppointmentsView: React.FC = () => {
                   onChange={(e) => setBookingForm({ ...bookingForm, athlete_id: Number(e.target.value) })}
                   className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
                 >
-                  {DEMO_ATHLETES.map(a => (
-                    <option key={a.id} value={a.id}>{a.full_name} ({a.athlete_uid})</option>
-                  ))}
+                  {DEMO_ATHLETES.length === 0 ? (
+                    <option value="0">No registered athletes — please register an athlete first</option>
+                  ) : (
+                    DEMO_ATHLETES.map(a => (
+                      <option key={a.id} value={a.id}>{a.full_name} ({a.athlete_uid})</option>
+                    ))
+                  )}
                 </select>
               </div>
 

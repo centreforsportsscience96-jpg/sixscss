@@ -59,7 +59,7 @@ export const ITControlView: React.FC = () => {
   // Assign User to Branch Modal
   const [showAssignUserModal, setShowAssignUserModal] = useState(false);
   const [selectedBranchForAssign, setSelectedBranchForAssign] = useState<Branch | null>(null);
-  const [userToAssignId, setUserToAssignId] = useState<string>(DEMO_USERS[0].id);
+  const [userToAssignId, setUserToAssignId] = useState<string>(DEMO_USERS[0]?.id || '1');
 
   // Ticket Modal
   const [showTicketModal, setShowTicketModal] = useState(false);
@@ -540,47 +540,56 @@ export const ITControlView: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {tickets.map(t => (
-                <tr key={t.id} className="hover:bg-slate-50/50">
-                  <td className="p-3 font-mono font-bold text-blue-600">{t.ticket_code}</td>
-                  <td className="p-3 font-bold text-slate-900">{t.requested_by}</td>
-                  <td className="p-3 text-slate-600">{t.category}</td>
-                  <td className="p-3">
-                    <span className={`px-2 py-0.5 rounded text-3xs font-extrabold ${
-                      t.priority === 'High' || t.priority === 'Urgent' ? 'bg-rose-100 text-rose-800' :
-                      t.priority === 'Medium' ? 'bg-amber-100 text-amber-800' :
-                      'bg-slate-100 text-slate-700'
-                    }`}>
-                      {t.priority}
-                    </span>
-                  </td>
-                  <td className="p-3">
-                    <p className="font-bold text-slate-800">{t.subject}</p>
-                    <p className="text-3xs text-slate-500 mt-0.5 max-w-sm">{t.description}</p>
-                  </td>
-                  <td className="p-3">
-                    <span className={`px-2 py-0.5 rounded text-3xs font-extrabold ${
-                      t.status === 'Resolved' ? 'bg-emerald-100 text-emerald-800' :
-                      t.status === 'In Progress' ? 'bg-blue-100 text-blue-800' :
-                      'bg-amber-100 text-amber-800'
-                    }`}>
-                      {t.status}
-                    </span>
-                  </td>
-                  <td className="p-3 text-right">
-                    {t.status !== 'Resolved' ? (
-                      <button
-                        onClick={() => handleResolveTicket(t.id)}
-                        className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-2xs font-bold transition"
-                      >
-                        Resolve
-                      </button>
-                    ) : (
-                      <span className="text-3xs text-slate-400 italic">Resolved</span>
-                    )}
+              {tickets.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="p-8 text-center text-slate-400">
+                    <LifeBuoy className="w-8 h-8 mx-auto mb-2 opacity-40" />
+                    <p className="font-semibold text-xs">No IT helpdesk tickets currently logged</p>
                   </td>
                 </tr>
-              ))}
+              ) : (
+                tickets.map(t => (
+                  <tr key={t.id} className="hover:bg-slate-50/50">
+                    <td className="p-3 font-mono font-bold text-blue-600">{t.ticket_code}</td>
+                    <td className="p-3 font-bold text-slate-900">{t.requested_by}</td>
+                    <td className="p-3 text-slate-600">{t.category}</td>
+                    <td className="p-3">
+                      <span className={`px-2 py-0.5 rounded text-3xs font-extrabold ${
+                        t.priority === 'High' || t.priority === 'Urgent' ? 'bg-rose-100 text-rose-800' :
+                        t.priority === 'Medium' ? 'bg-amber-100 text-amber-800' :
+                        'bg-slate-100 text-slate-700'
+                      }`}>
+                        {t.priority}
+                      </span>
+                    </td>
+                    <td className="p-3">
+                      <p className="font-bold text-slate-800">{t.subject}</p>
+                      <p className="text-3xs text-slate-500 mt-0.5 max-w-sm">{t.description}</p>
+                    </td>
+                    <td className="p-3">
+                      <span className={`px-2 py-0.5 rounded text-3xs font-extrabold ${
+                        t.status === 'Resolved' ? 'bg-emerald-100 text-emerald-800' :
+                        t.status === 'In Progress' ? 'bg-blue-100 text-blue-800' :
+                        'bg-amber-100 text-amber-800'
+                      }`}>
+                        {t.status}
+                      </span>
+                    </td>
+                    <td className="p-3 text-right">
+                      {t.status !== 'Resolved' ? (
+                        <button
+                          onClick={() => handleResolveTicket(t.id)}
+                          className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-2xs font-bold transition"
+                        >
+                          Resolve
+                        </button>
+                      ) : (
+                        <span className="text-3xs text-slate-400 italic">Resolved</span>
+                      )}
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
@@ -608,43 +617,52 @@ export const ITControlView: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {unlocks.map(u => (
-                <tr key={u.id} className="hover:bg-slate-50/50">
-                  <td className="p-3 font-mono font-bold text-slate-800">{u.report_code}</td>
-                  <td className="p-3 font-bold text-slate-900">{u.athlete_name}</td>
-                  <td className="p-3 text-slate-700">{u.specialist_name} ({u.department})</td>
-                  <td className="p-3 text-slate-600 max-w-sm">{u.reason}</td>
-                  <td className="p-3">
-                    <span className={`px-2 py-0.5 rounded text-3xs font-extrabold ${
-                      u.status === 'Granted' ? 'bg-emerald-100 text-emerald-800' :
-                      u.status === 'Rejected' ? 'bg-rose-100 text-rose-800' :
-                      'bg-amber-100 text-amber-800'
-                    }`}>
-                      {u.status}
-                    </span>
-                  </td>
-                  <td className="p-3 text-right">
-                    {u.status === 'Pending' ? (
-                      <div className="flex items-center justify-end gap-2">
-                        <button
-                          onClick={() => handleUnlockDecision(u.id, 'Granted')}
-                          className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-2xs font-bold transition"
-                        >
-                          Unlock Report
-                        </button>
-                        <button
-                          onClick={() => handleUnlockDecision(u.id, 'Rejected')}
-                          className="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-2xs font-bold transition"
-                        >
-                          Decline
-                        </button>
-                      </div>
-                    ) : (
-                      <span className="text-3xs text-slate-400 italic">Actioned</span>
-                    )}
+              {unlocks.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="p-8 text-center text-slate-400">
+                    <Unlock className="w-8 h-8 mx-auto mb-2 opacity-40" />
+                    <p className="font-semibold text-xs">No report unlock requests pending</p>
                   </td>
                 </tr>
-              ))}
+              ) : (
+                unlocks.map(u => (
+                  <tr key={u.id} className="hover:bg-slate-50/50">
+                    <td className="p-3 font-mono font-bold text-slate-800">{u.report_code}</td>
+                    <td className="p-3 font-bold text-slate-900">{u.athlete_name}</td>
+                    <td className="p-3 text-slate-700">{u.specialist_name} ({u.department})</td>
+                    <td className="p-3 text-slate-600 max-w-sm">{u.reason}</td>
+                    <td className="p-3">
+                      <span className={`px-2 py-0.5 rounded text-3xs font-extrabold ${
+                        u.status === 'Granted' ? 'bg-emerald-100 text-emerald-800' :
+                        u.status === 'Rejected' ? 'bg-rose-100 text-rose-800' :
+                        'bg-amber-100 text-amber-800'
+                      }`}>
+                        {u.status}
+                      </span>
+                    </td>
+                    <td className="p-3 text-right">
+                      {u.status === 'Pending' ? (
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            onClick={() => handleUnlockDecision(u.id, 'Granted')}
+                            className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-2xs font-bold transition"
+                          >
+                            Unlock Report
+                          </button>
+                          <button
+                            onClick={() => handleUnlockDecision(u.id, 'Rejected')}
+                            className="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-2xs font-bold transition"
+                          >
+                            Decline
+                          </button>
+                        </div>
+                      ) : (
+                        <span className="text-3xs text-slate-400 italic">Actioned</span>
+                      )}
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>

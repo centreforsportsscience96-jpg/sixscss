@@ -26,41 +26,7 @@ interface Message {
   priority: 'Normal' | 'High' | 'Broadcast';
 }
 
-const DEMO_MESSAGES: Message[] = [
-  {
-    id: 1,
-    sender: 'Dr. Sarah Jenkins (HOD Physio)',
-    sender_role: 'Specialist',
-    recipient: 'All Clinical Specialists',
-    subject: 'New Isokinetic Dynamometer Protocol Update - Nov 2026',
-    body: 'Please review the updated quad/hamstring ratio assessment guidelines uploaded to the clinical benchmarks library. Starting this Monday, all ACL return-to-play clients must complete the 60 deg/sec protocol.',
-    created_at: '2026-11-10 10:30',
-    is_read: false,
-    priority: 'High',
-  },
-  {
-    id: 2,
-    sender: 'IT Support System',
-    sender_role: 'IT Support',
-    recipient: 'All Staff',
-    subject: 'Scheduled Server & Telehealth Maintenance (Sunday 02:00 - 04:00 AM)',
-    body: 'Routine database schema optimizations and SSL cert rotation scheduled for Sunday early morning. Online athlete appointment booking may experience a 10-minute disruption.',
-    created_at: '2026-11-09 17:00',
-    is_read: true,
-    priority: 'Broadcast',
-  },
-  {
-    id: 3,
-    sender: 'Front Desk Admin',
-    sender_role: 'Admin',
-    recipient: 'Marcus Vance (S&C)',
-    subject: 'Client Arrival: Arjun Patel (Session 4 of 12)',
-    body: 'Arjun has arrived for the 11:30 AM athletic conditioning slot in Gym 2. His physical clearance form is verified and updated.',
-    created_at: '2026-11-09 11:25',
-    is_read: true,
-    priority: 'Normal',
-  },
-];
+const DEMO_MESSAGES: Message[] = [];
 
 export const MessagesView: React.FC = () => {
   const { user, role } = useAuth();
@@ -235,57 +201,64 @@ export const MessagesView: React.FC = () => {
           </div>
 
           <div className="space-y-3">
-            {filteredInbox.map((msg) => (
-              <div
-                key={msg.id}
-                onClick={() => setSelectedMessage(msg)}
-                className={`p-4 rounded-xl border transition cursor-pointer flex flex-col md:flex-row md:items-center justify-between gap-3 ${
-                  selectedMessage?.id === msg.id
-                    ? 'bg-blue-50/70 border-blue-300'
-                    : msg.is_read
-                    ? 'border-slate-200/70 hover:bg-slate-50'
-                    : 'bg-white border-blue-200 shadow-xs ring-1 ring-blue-500/10'
-                }`}
-              >
-                <div className="flex items-start gap-3">
-                  <div
-                    className={`w-9 h-9 rounded-xl flex items-center justify-center text-xs font-bold shrink-0 ${
-                      msg.priority === 'Broadcast'
-                        ? 'bg-purple-100 text-purple-700'
-                        : msg.priority === 'High'
-                        ? 'bg-red-100 text-red-700'
-                        : 'bg-blue-100 text-blue-700'
-                    }`}
-                  >
-                    {msg.sender.charAt(0)}
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-xs font-bold text-slate-800">{msg.sender}</span>
-                      <span className="text-3xs text-slate-400 font-semibold">({msg.sender_role})</span>
-                      {msg.priority !== 'Normal' && (
-                        <span
-                          className={`text-3xs font-black uppercase px-2 py-0.5 rounded-full ${
-                            msg.priority === 'High' ? 'bg-red-100 text-red-700' : 'bg-purple-100 text-purple-700'
-                          }`}
-                        >
-                          {msg.priority}
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-xs font-semibold text-slate-900 mt-0.5">{msg.subject}</p>
-                    <p className="text-2xs text-slate-500 mt-0.5 line-clamp-1">{msg.body}</p>
-                  </div>
-                </div>
-
-                <div className="text-right shrink-0">
-                  <p className="text-3xs font-semibold text-slate-400">{msg.created_at}</p>
-                  {!msg.is_read && (
-                    <span className="inline-block w-2 h-2 rounded-full bg-blue-600 mt-1"></span>
-                  )}
-                </div>
+            {filteredInbox.length === 0 ? (
+              <div className="p-8 text-center bg-slate-50/50 rounded-xl border border-dashed border-slate-200">
+                <Inbox className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+                <p className="text-xs font-semibold text-slate-500">No messages found in your inbox</p>
               </div>
-            ))}
+            ) : (
+              filteredInbox.map((msg) => (
+                <div
+                  key={msg.id}
+                  onClick={() => setSelectedMessage(msg)}
+                  className={`p-4 rounded-xl border transition cursor-pointer flex flex-col md:flex-row md:items-center justify-between gap-3 ${
+                    selectedMessage?.id === msg.id
+                      ? 'bg-blue-50/70 border-blue-300'
+                      : msg.is_read
+                      ? 'border-slate-200/70 hover:bg-slate-50'
+                      : 'bg-white border-blue-200 shadow-xs ring-1 ring-blue-500/10'
+                  }`}
+                >
+                  <div className="flex items-start gap-3">
+                    <div
+                      className={`w-9 h-9 rounded-xl flex items-center justify-center text-xs font-bold shrink-0 ${
+                        msg.priority === 'Broadcast'
+                          ? 'bg-purple-100 text-purple-700'
+                          : msg.priority === 'High'
+                          ? 'bg-red-100 text-red-700'
+                          : 'bg-blue-100 text-blue-700'
+                      }`}
+                    >
+                      {msg.sender.charAt(0)}
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-xs font-bold text-slate-800">{msg.sender}</span>
+                        <span className="text-3xs text-slate-400 font-semibold">({msg.sender_role})</span>
+                        {msg.priority !== 'Normal' && (
+                          <span
+                            className={`text-3xs font-black uppercase px-2 py-0.5 rounded-full ${
+                              msg.priority === 'High' ? 'bg-red-100 text-red-700' : 'bg-purple-100 text-purple-700'
+                            }`}
+                          >
+                            {msg.priority}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs font-semibold text-slate-900 mt-0.5">{msg.subject}</p>
+                      <p className="text-2xs text-slate-500 mt-0.5 line-clamp-1">{msg.body}</p>
+                    </div>
+                  </div>
+
+                  <div className="text-right shrink-0">
+                    <p className="text-3xs font-semibold text-slate-400">{msg.created_at}</p>
+                    {!msg.is_read && (
+                      <span className="inline-block w-2 h-2 rounded-full bg-blue-600 mt-1"></span>
+                    )}
+                  </div>
+                </div>
+              ))
+            )}
           </div>
 
           {/* Message Reader Pane */}
@@ -317,16 +290,23 @@ export const MessagesView: React.FC = () => {
       {activeTab === 'sent' && (
         <div className="bg-white rounded-b-2xl border border-t-0 border-slate-200/80 shadow-xs p-6 space-y-3">
           <h3 className="text-sm font-bold text-slate-800">Notices Dispatched by Your Account</h3>
-          {messages.map((m) => (
-            <div key={m.id} className="p-4 rounded-xl border border-slate-200/70 hover:bg-slate-50 transition">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-800">To: {m.recipient}</span>
-                <span className="text-3xs text-slate-400">{m.created_at}</span>
-              </div>
-              <p className="text-xs font-semibold text-slate-900 mt-1">{m.subject}</p>
-              <p className="text-2xs text-slate-500 mt-0.5 line-clamp-2">{m.body}</p>
+          {messages.length === 0 ? (
+            <div className="p-8 text-center bg-slate-50/50 rounded-xl border border-dashed border-slate-200">
+              <Send className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+              <p className="text-xs font-semibold text-slate-500">No dispatched messages found</p>
             </div>
-          ))}
+          ) : (
+            messages.map((m) => (
+              <div key={m.id} className="p-4 rounded-xl border border-slate-200/70 hover:bg-slate-50 transition">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-slate-800">To: {m.recipient}</span>
+                  <span className="text-3xs text-slate-400">{m.created_at}</span>
+                </div>
+                <p className="text-xs font-semibold text-slate-900 mt-1">{m.subject}</p>
+                <p className="text-2xs text-slate-500 mt-0.5 line-clamp-2">{m.body}</p>
+              </div>
+            ))
+          )}
         </div>
       )}
 

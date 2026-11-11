@@ -27,50 +27,7 @@ interface LeaveApplication {
   applied_at: string;
 }
 
-const DEMO_LEAVES: LeaveApplication[] = [
-  {
-    id: 1,
-    staff_name: 'Dr. Sarah Jenkins',
-    department: 'Physiotherapy',
-    leave_type: 'Casual',
-    start_date: '2026-11-18',
-    end_date: '2026-11-19',
-    total_days: 2,
-    reason: 'Attending Sports Medicine Summit 2026 in Mumbai',
-    status: 'Pending',
-    substitute_staff: 'Dr. Rahul Verma',
-    branch_name: 'Bangalore Central Hub',
-    applied_at: '2026-11-09 14:20',
-  },
-  {
-    id: 2,
-    staff_name: 'Marcus Vance',
-    department: 'Strength & Conditioning',
-    leave_type: 'Sick',
-    start_date: '2026-11-14',
-    end_date: '2026-11-14',
-    total_days: 1,
-    reason: 'Viral fever / doctor recommended bed rest',
-    status: 'Pending',
-    substitute_staff: 'Sunil Rao',
-    branch_name: 'Bangalore Central Hub',
-    applied_at: '2026-11-10 08:30',
-  },
-  {
-    id: 3,
-    staff_name: 'Dr. Elena Rostova',
-    department: 'Nutrition',
-    leave_type: 'Earned',
-    start_date: '2026-10-25',
-    end_date: '2026-10-28',
-    total_days: 4,
-    reason: 'Family annual holiday',
-    status: 'Approved',
-    substitute_staff: 'Pooja Hegde',
-    branch_name: 'Bangalore Central Hub',
-    applied_at: '2026-10-15 11:00',
-  },
-];
+const DEMO_LEAVES: LeaveApplication[] = [];
 
 export const LeaveRequestsView: React.FC = () => {
   const { user, role, activeBranch } = useAuth();

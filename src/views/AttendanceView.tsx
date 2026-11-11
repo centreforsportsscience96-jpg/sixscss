@@ -31,8 +31,8 @@ export const AttendanceView: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'staff' | 'athletes' | 'interns' | 'holidays'>('staff');
   
   // Clock in widget
-  const [clockedIn, setClockedIn] = useState(true);
-  const [clockInTime, setClockInTime] = useState<string | null>('08:55 AM');
+  const [clockedIn, setClockedIn] = useState(false);
+  const [clockInTime, setClockInTime] = useState<string | null>(null);
   
   // Staff records
   const [staffRecords, setStaffRecords] = useState<StaffAttendanceRecord[]>(DEMO_ATTENDANCE);
@@ -45,12 +45,7 @@ export const AttendanceView: React.FC = () => {
   });
 
   // Intern records
-  const [internAttendance, setInternAttendance] = useState([
-    { id: 1, name: 'Kavya S.', college: 'Hosmat College of PT', dept: 'Physiotherapy', clockIn: '08:45 AM', clockOut: null, status: 'Present', attendancePct: 94 },
-    { id: 2, name: 'Nikhil Gowda', college: 'Ramaiah College of PT', dept: 'Biomechanics', clockIn: '08:50 AM', clockOut: null, status: 'Present', attendancePct: 91 },
-    { id: 3, name: 'Pooja Hegde', college: 'KMC Mangalore', dept: 'Strength & Conditioning', clockIn: '09:05 AM', clockOut: null, status: 'Late', attendancePct: 96 },
-    { id: 4, name: 'Aditya Rao', college: 'Padmashree Inst', dept: 'Sports Nutrition', clockIn: null, clockOut: null, status: 'Leave (Approved)', attendancePct: 88 },
-  ]);
+  const [internAttendance, setInternAttendance] = useState<any[]>([]);
 
   // Athlete arrivals
   const [athleteCheckIns, setAthleteCheckIns] = useState(
@@ -255,50 +250,59 @@ export const AttendanceView: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {staffRecords.map(rec => (
-                <tr key={rec.id} className="hover:bg-slate-50/50">
-                  <td className="px-5 py-3.5 font-bold text-slate-900">{rec.staff_name}</td>
-                  <td className="px-5 py-3.5 text-slate-600">{rec.department_name || 'Physiotherapy'}</td>
-                  <td className="px-5 py-3.5 font-mono text-slate-700">{rec.clock_in || '-'}</td>
-                  <td className="px-5 py-3.5">
-                    <span className={`px-2.5 py-1 rounded-lg text-3xs font-extrabold ${
-                      rec.status === 'Present' ? 'bg-emerald-100 text-emerald-800' :
-                      rec.status === 'On Duty' ? 'bg-blue-100 text-blue-800' :
-                      rec.status === 'Late' ? 'bg-amber-100 text-amber-800' :
-                      'bg-rose-100 text-rose-800'
-                    }`}>
-                      {rec.status}
-                    </span>
-                  </td>
-                  <td className="px-5 py-3.5 font-mono font-bold text-slate-800">{rec.total_hours} hrs</td>
-                  <td className="px-5 py-3.5">
-                    <button
-                      onClick={() => toggleLunchOverride(rec.staff_id)}
-                      className={`px-2.5 py-1 rounded-lg text-3xs font-bold transition flex items-center gap-1 ${
-                        rec.lunch_override 
-                          ? 'bg-purple-100 text-purple-800 border border-purple-200' 
-                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                      }`}
-                    >
-                      <Coffee className="w-3 h-3" />
-                      {rec.lunch_override ? 'Exempt / Active Duty' : 'Standard 45m'}
-                    </button>
-                  </td>
-                  <td className="px-5 py-3.5 text-right">
-                    <select
-                      value={rec.status}
-                      onChange={(e) => changeDutyStatus(rec.staff_id, e.target.value as any)}
-                      className="text-2xs bg-slate-50 border border-slate-200 rounded-lg p-1 font-bold text-slate-700"
-                    >
-                      <option value="Present">Present</option>
-                      <option value="On Duty">On Duty (Camp)</option>
-                      <option value="Late">Late</option>
-                      <option value="Half-day">Half-day</option>
-                      <option value="Absent">Absent</option>
-                    </select>
+              {staffRecords.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-5 py-8 text-center text-slate-400">
+                    <UserCheck className="w-8 h-8 mx-auto mb-2 opacity-40" />
+                    <p className="font-semibold text-xs">No staff attendance records logged for this date</p>
                   </td>
                 </tr>
-              ))}
+              ) : (
+                staffRecords.map(rec => (
+                  <tr key={rec.id} className="hover:bg-slate-50/50">
+                    <td className="px-5 py-3.5 font-bold text-slate-900">{rec.staff_name}</td>
+                    <td className="px-5 py-3.5 text-slate-600">{rec.department_name || 'Physiotherapy'}</td>
+                    <td className="px-5 py-3.5 font-mono text-slate-700">{rec.clock_in || '-'}</td>
+                    <td className="px-5 py-3.5">
+                      <span className={`px-2.5 py-1 rounded-lg text-3xs font-extrabold ${
+                        rec.status === 'Present' ? 'bg-emerald-100 text-emerald-800' :
+                        rec.status === 'On Duty' ? 'bg-blue-100 text-blue-800' :
+                        rec.status === 'Late' ? 'bg-amber-100 text-amber-800' :
+                        'bg-rose-100 text-rose-800'
+                      }`}>
+                        {rec.status}
+                      </span>
+                    </td>
+                    <td className="px-5 py-3.5 font-mono font-bold text-slate-800">{rec.total_hours} hrs</td>
+                    <td className="px-5 py-3.5">
+                      <button
+                        onClick={() => toggleLunchOverride(rec.staff_id)}
+                        className={`px-2.5 py-1 rounded-lg text-3xs font-bold transition flex items-center gap-1 ${
+                          rec.lunch_override 
+                            ? 'bg-purple-100 text-purple-800 border border-purple-200' 
+                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                        }`}
+                      >
+                        <Coffee className="w-3 h-3" />
+                        {rec.lunch_override ? 'Exempt / Active Duty' : 'Standard 45m'}
+                      </button>
+                    </td>
+                    <td className="px-5 py-3.5 text-right">
+                      <select
+                        value={rec.status}
+                        onChange={(e) => changeDutyStatus(rec.staff_id, e.target.value as any)}
+                        className="text-2xs bg-slate-50 border border-slate-200 rounded-lg p-1 font-bold text-slate-700"
+                      >
+                        <option value="Present">Present</option>
+                        <option value="On Duty">On Duty (Camp)</option>
+                        <option value="Late">Late</option>
+                        <option value="Half-day">Half-day</option>
+                        <option value="Absent">Absent</option>
+                      </select>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
@@ -329,41 +333,50 @@ export const AttendanceView: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {athleteCheckIns.map(item => (
-                <tr key={item.id} className="hover:bg-slate-50/50">
-                  <td className="px-5 py-3.5">
-                    <p className="font-bold text-slate-900">{item.athlete_name}</p>
-                    <p className="text-3xs text-slate-400 font-mono">{item.athlete_uid}</p>
-                  </td>
-                  <td className="px-5 py-3.5 text-slate-600">{item.department_name}</td>
-                  <td className="px-5 py-3.5 font-bold text-slate-800">{item.specialist_name}</td>
-                  <td className="px-5 py-3.5 font-mono text-slate-700">{item.scheduled_time}</td>
-                  <td className="px-5 py-3.5 font-mono text-emerald-600 font-bold">
-                    {item.arrivalTime || 'Awaiting Arrival'}
-                  </td>
-                  <td className="px-5 py-3.5">
-                    <span className={`px-2 py-0.5 rounded text-3xs font-bold ${
-                      item.status === 'in_progress' ? 'bg-emerald-100 text-emerald-800 animate-pulse' :
-                      item.status === 'completed' ? 'bg-blue-100 text-blue-800' :
-                      'bg-slate-100 text-slate-600'
-                    }`}>
-                      {item.status}
-                    </span>
-                  </td>
-                  <td className="px-5 py-3.5 text-right">
-                    <button
-                      onClick={() => toggleAthleteArrival(item.id)}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${
-                        item.arrived
-                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                          : 'bg-blue-600 text-white hover:bg-blue-700 shadow-xs'
-                      }`}
-                    >
-                      {item.arrived ? '✓ Check-in Confirmed' : 'Mark Arrived'}
-                    </button>
+              {athleteCheckIns.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-5 py-8 text-center text-slate-400">
+                    <Calendar className="w-8 h-8 mx-auto mb-2 opacity-40" />
+                    <p className="font-semibold text-xs">No athlete consultation check-ins scheduled for today</p>
                   </td>
                 </tr>
-              ))}
+              ) : (
+                athleteCheckIns.map(item => (
+                  <tr key={item.id} className="hover:bg-slate-50/50">
+                    <td className="px-5 py-3.5">
+                      <p className="font-bold text-slate-900">{item.athlete_name}</p>
+                      <p className="text-3xs text-slate-400 font-mono">{item.athlete_uid}</p>
+                    </td>
+                    <td className="px-5 py-3.5 text-slate-600">{item.department_name}</td>
+                    <td className="px-5 py-3.5 font-bold text-slate-800">{item.specialist_name}</td>
+                    <td className="px-5 py-3.5 font-mono text-slate-700">{item.scheduled_time}</td>
+                    <td className="px-5 py-3.5 font-mono text-emerald-600 font-bold">
+                      {item.arrivalTime || 'Awaiting Arrival'}
+                    </td>
+                    <td className="px-5 py-3.5">
+                      <span className={`px-2 py-0.5 rounded text-3xs font-bold ${
+                        item.status === 'in_progress' ? 'bg-emerald-100 text-emerald-800 animate-pulse' :
+                        item.status === 'completed' ? 'bg-blue-100 text-blue-800' :
+                        'bg-slate-100 text-slate-600'
+                      }`}>
+                        {item.status}
+                      </span>
+                    </td>
+                    <td className="px-5 py-3.5 text-right">
+                      <button
+                        onClick={() => toggleAthleteArrival(item.id)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${
+                          item.arrived
+                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                            : 'bg-blue-600 text-white hover:bg-blue-700 shadow-xs'
+                        }`}
+                      >
+                        {item.arrived ? '✓ Check-in Confirmed' : 'Mark Arrived'}
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
@@ -399,39 +412,48 @@ export const AttendanceView: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {internAttendance.map(intern => (
-                <tr key={intern.id} className="hover:bg-slate-50/50">
-                  <td className="px-5 py-3.5 font-bold text-slate-900">{intern.name}</td>
-                  <td className="px-5 py-3.5 text-slate-600">{intern.college}</td>
-                  <td className="px-5 py-3.5 font-bold text-blue-600">{intern.dept}</td>
-                  <td className="px-5 py-3.5 font-mono text-slate-700">{intern.clockIn || '-'}</td>
-                  <td className="px-5 py-3.5">
-                    <span className={`px-2.5 py-1 rounded-lg text-3xs font-extrabold ${
-                      intern.status === 'Present' ? 'bg-emerald-100 text-emerald-800' :
-                      intern.status === 'Late' ? 'bg-amber-100 text-amber-800' :
-                      'bg-purple-100 text-purple-800'
-                    }`}>
-                      {intern.status}
-                    </span>
-                  </td>
-                  <td className="px-5 py-3.5">
-                    <div className="flex items-center gap-2">
-                      <span className={`font-black font-mono ${
-                        intern.attendancePct >= 90 ? 'text-emerald-600' :
-                        intern.attendancePct >= 85 ? 'text-blue-600' :
-                        'text-rose-600'
-                      }`}>
-                        {intern.attendancePct}%
-                      </span>
-                      {intern.attendancePct < 85 && (
-                        <span className="px-1.5 py-0.5 bg-rose-50 text-rose-700 text-3xs font-bold rounded border border-rose-200">
-                          Below Min Criteria
-                        </span>
-                      )}
-                    </div>
+              {internAttendance.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="px-5 py-8 text-center text-slate-400">
+                    <GraduationCap className="w-8 h-8 mx-auto mb-2 opacity-40" />
+                    <p className="font-semibold text-xs">No intern attendance logs recorded for this date</p>
                   </td>
                 </tr>
-              ))}
+              ) : (
+                internAttendance.map(intern => (
+                  <tr key={intern.id} className="hover:bg-slate-50/50">
+                    <td className="px-5 py-3.5 font-bold text-slate-900">{intern.name}</td>
+                    <td className="px-5 py-3.5 text-slate-600">{intern.college}</td>
+                    <td className="px-5 py-3.5 font-bold text-blue-600">{intern.dept}</td>
+                    <td className="px-5 py-3.5 font-mono text-slate-700">{intern.clockIn || '-'}</td>
+                    <td className="px-5 py-3.5">
+                      <span className={`px-2.5 py-1 rounded-lg text-3xs font-extrabold ${
+                        intern.status === 'Present' ? 'bg-emerald-100 text-emerald-800' :
+                        intern.status === 'Late' ? 'bg-amber-100 text-amber-800' :
+                        'bg-purple-100 text-purple-800'
+                      }`}>
+                        {intern.status}
+                      </span>
+                    </td>
+                    <td className="px-5 py-3.5">
+                      <div className="flex items-center gap-2">
+                        <span className={`font-black font-mono ${
+                          intern.attendancePct >= 90 ? 'text-emerald-600' :
+                          intern.attendancePct >= 85 ? 'text-blue-600' :
+                          'text-rose-600'
+                        }`}>
+                          {intern.attendancePct}%
+                        </span>
+                        {intern.attendancePct < 85 && (
+                          <span className="px-1.5 py-0.5 bg-rose-50 text-rose-700 text-3xs font-bold rounded border border-rose-200">
+                            Below Min Criteria
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>

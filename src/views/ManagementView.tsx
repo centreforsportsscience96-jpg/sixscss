@@ -51,7 +51,7 @@ export const ManagementView: React.FC = () => {
 
   const [showPromotionModal, setShowPromotionModal] = useState(false);
   const [promoForm, setPromoForm] = useState({
-    staff_id: DEMO_STAFF[0].id,
+    staff_id: DEMO_STAFF[0]?.id || 1,
     proposed_designation: '',
     proposed_salary: '',
     reason: ''
@@ -277,48 +277,57 @@ export const ManagementView: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {leaves.map(l => (
-                <tr key={l.id} className="hover:bg-slate-50/50">
-                  <td className="px-5 py-3.5 font-bold text-slate-900">{l.staff_name}</td>
-                  <td className="px-5 py-3.5 text-slate-600">{l.department || 'Physiotherapy'}</td>
-                  <td className="px-5 py-3.5 font-mono text-slate-700">{l.start_date} to {l.end_date}</td>
-                  <td className="px-5 py-3.5">
-                    <span className="px-2 py-0.5 bg-blue-50 text-blue-700 text-3xs font-bold rounded">
-                      {l.leave_type}
-                    </span>
-                  </td>
-                  <td className="px-5 py-3.5 text-slate-600 max-w-xs">{l.reason}</td>
-                  <td className="px-5 py-3.5">
-                    <span className={`px-2.5 py-1 rounded-lg text-3xs font-extrabold ${
-                      l.status === 'Approved' ? 'bg-emerald-100 text-emerald-800' :
-                      l.status === 'Rejected' ? 'bg-rose-100 text-rose-800' :
-                      'bg-amber-100 text-amber-800'
-                    }`}>
-                      {l.status}
-                    </span>
-                  </td>
-                  <td className="px-5 py-3.5 text-right">
-                    {l.status === 'Pending' ? (
-                      <div className="flex items-center justify-end gap-2">
-                        <button
-                          onClick={() => handleLeaveAction(l.id, 'Approved')}
-                          className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-2xs font-bold transition"
-                        >
-                          Approve
-                        </button>
-                        <button
-                          onClick={() => handleLeaveAction(l.id, 'Rejected')}
-                          className="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-2xs font-bold transition"
-                        >
-                          Reject
-                        </button>
-                      </div>
-                    ) : (
-                      <span className="text-3xs text-slate-400 italic">Completed</span>
-                    )}
+              {leaves.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-5 py-8 text-center text-slate-400">
+                    <Clock className="w-8 h-8 mx-auto mb-2 opacity-40" />
+                    <p className="font-semibold text-xs">No clinical leave applications found</p>
                   </td>
                 </tr>
-              ))}
+              ) : (
+                leaves.map(l => (
+                  <tr key={l.id} className="hover:bg-slate-50/50">
+                    <td className="px-5 py-3.5 font-bold text-slate-900">{l.staff_name}</td>
+                    <td className="px-5 py-3.5 text-slate-600">{l.department || 'Physiotherapy'}</td>
+                    <td className="px-5 py-3.5 font-mono text-slate-700">{l.start_date} to {l.end_date}</td>
+                    <td className="px-5 py-3.5">
+                      <span className="px-2 py-0.5 bg-blue-50 text-blue-700 text-3xs font-bold rounded">
+                        {l.leave_type}
+                      </span>
+                    </td>
+                    <td className="px-5 py-3.5 text-slate-600 max-w-xs">{l.reason}</td>
+                    <td className="px-5 py-3.5">
+                      <span className={`px-2.5 py-1 rounded-lg text-3xs font-extrabold ${
+                        l.status === 'Approved' ? 'bg-emerald-100 text-emerald-800' :
+                        l.status === 'Rejected' ? 'bg-rose-100 text-rose-800' :
+                        'bg-amber-100 text-amber-800'
+                      }`}>
+                        {l.status}
+                      </span>
+                    </td>
+                    <td className="px-5 py-3.5 text-right">
+                      {l.status === 'Pending' ? (
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            onClick={() => handleLeaveAction(l.id, 'Approved')}
+                            className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-2xs font-bold transition"
+                          >
+                            Approve
+                          </button>
+                          <button
+                            onClick={() => handleLeaveAction(l.id, 'Rejected')}
+                            className="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-2xs font-bold transition"
+                          >
+                            Reject
+                          </button>
+                        </div>
+                      ) : (
+                        <span className="text-3xs text-slate-400 italic">Completed</span>
+                      )}
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
@@ -348,43 +357,52 @@ export const ManagementView: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {transfers.map(t => (
-                <tr key={t.id} className="hover:bg-slate-50/50">
-                  <td className="px-5 py-3.5 font-bold text-slate-900">{t.athlete_name}</td>
-                  <td className="px-5 py-3.5 text-slate-700">{t.from_specialist}</td>
-                  <td className="px-5 py-3.5 font-bold text-blue-600">{t.to_specialist}</td>
-                  <td className="px-5 py-3.5 text-slate-600 max-w-sm">{t.reason}</td>
-                  <td className="px-5 py-3.5">
-                    <span className={`px-2.5 py-1 rounded-lg text-3xs font-extrabold ${
-                      t.status === 'Approved' ? 'bg-emerald-100 text-emerald-800' :
-                      t.status === 'Rejected' ? 'bg-rose-100 text-rose-800' :
-                      'bg-amber-100 text-amber-800'
-                    }`}>
-                      {t.status}
-                    </span>
-                  </td>
-                  <td className="px-5 py-3.5 text-right">
-                    {t.status === 'Pending' ? (
-                      <div className="flex items-center justify-end gap-2">
-                        <button
-                          onClick={() => handleTransferAction(t.id, 'Approved')}
-                          className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-2xs font-bold transition"
-                        >
-                          Approve Transfer
-                        </button>
-                        <button
-                          onClick={() => handleTransferAction(t.id, 'Rejected')}
-                          className="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-2xs font-bold transition"
-                        >
-                          Decline
-                        </button>
-                      </div>
-                    ) : (
-                      <span className="text-3xs text-slate-400 italic">Completed</span>
-                    )}
+              {transfers.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="px-5 py-8 text-center text-slate-400">
+                    <ArrowRightLeft className="w-8 h-8 mx-auto mb-2 opacity-40" />
+                    <p className="font-semibold text-xs">No inter-specialist transfer applications pending</p>
                   </td>
                 </tr>
-              ))}
+              ) : (
+                transfers.map(t => (
+                  <tr key={t.id} className="hover:bg-slate-50/50">
+                    <td className="px-5 py-3.5 font-bold text-slate-900">{t.athlete_name}</td>
+                    <td className="px-5 py-3.5 text-slate-700">{t.from_specialist}</td>
+                    <td className="px-5 py-3.5 font-bold text-blue-600">{t.to_specialist}</td>
+                    <td className="px-5 py-3.5 text-slate-600 max-w-sm">{t.reason}</td>
+                    <td className="px-5 py-3.5">
+                      <span className={`px-2.5 py-1 rounded-lg text-3xs font-extrabold ${
+                        t.status === 'Approved' ? 'bg-emerald-100 text-emerald-800' :
+                        t.status === 'Rejected' ? 'bg-rose-100 text-rose-800' :
+                        'bg-amber-100 text-amber-800'
+                      }`}>
+                        {t.status}
+                      </span>
+                    </td>
+                    <td className="px-5 py-3.5 text-right">
+                      {t.status === 'Pending' ? (
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            onClick={() => handleTransferAction(t.id, 'Approved')}
+                            className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-2xs font-bold transition"
+                          >
+                            Approve Transfer
+                          </button>
+                          <button
+                            onClick={() => handleTransferAction(t.id, 'Rejected')}
+                            className="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-2xs font-bold transition"
+                          >
+                            Decline
+                          </button>
+                        </div>
+                      ) : (
+                        <span className="text-3xs text-slate-400 italic">Completed</span>
+                      )}
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
@@ -405,33 +423,40 @@ export const ManagementView: React.FC = () => {
             </button>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {meetings.map(m => (
-              <div key={m.id} className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-2xs font-bold text-blue-600">{m.meeting_at}</span>
-                  <span className="px-2 py-0.5 bg-slate-100 text-slate-700 text-3xs font-semibold rounded">
-                    Host: {m.host_name}
-                  </span>
-                </div>
-
-                <h4 className="font-extrabold text-slate-900 text-base">{m.title}</h4>
-                <p className="text-2xs text-slate-500 font-semibold">{m.location}</p>
-
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  {m.departments.map((d, i) => (
-                    <span key={i} className="px-2 py-0.5 bg-blue-50 text-blue-700 text-3xs font-bold rounded-lg border border-blue-200">
-                      {d}
+          {meetings.length === 0 ? (
+            <div className="p-8 text-center bg-slate-50/50 rounded-xl border border-dashed border-slate-200">
+              <Calendar className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+              <p className="text-xs font-semibold text-slate-500">No multidisciplinary case conferences scheduled</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {meetings.map(m => (
+                <div key={m.id} className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono text-2xs font-bold text-blue-600">{m.meeting_at}</span>
+                    <span className="px-2 py-0.5 bg-slate-100 text-slate-700 text-3xs font-semibold rounded">
+                      Host: {m.host_name}
                     </span>
-                  ))}
-                </div>
+                  </div>
 
-                <p className="text-xs text-slate-600 bg-slate-50 p-3 rounded-xl border border-slate-200">
-                  {m.notes}
-                </p>
-              </div>
-            ))}
-          </div>
+                  <h4 className="font-extrabold text-slate-900 text-base">{m.title}</h4>
+                  <p className="text-2xs text-slate-500 font-semibold">{m.location}</p>
+
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {m.departments.map((d, i) => (
+                      <span key={i} className="px-2 py-0.5 bg-blue-50 text-blue-700 text-3xs font-bold rounded-lg border border-blue-200">
+                        {d}
+                      </span>
+                    ))}
+                  </div>
+
+                  <p className="text-xs text-slate-600 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                    {m.notes}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -465,20 +490,29 @@ export const ManagementView: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {promotions.map(p => (
-                <tr key={p.id} className="hover:bg-slate-50/50">
-                  <td className="p-3 font-bold text-slate-900">{p.staff_name}</td>
-                  <td className="p-3 text-slate-600">{p.current_designation}</td>
-                  <td className="p-3 font-bold text-blue-600">{p.proposed_designation}</td>
-                  <td className="p-3 font-mono font-bold text-slate-900">₹{p.proposed_salary.toLocaleString()}</td>
-                  <td className="p-3 text-slate-600 max-w-sm">{p.reason}</td>
-                  <td className="p-3">
-                    <span className="px-2.5 py-1 bg-amber-100 text-amber-800 text-3xs font-extrabold rounded-lg">
-                      {p.status}
-                    </span>
+              {promotions.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="p-8 text-center text-slate-400">
+                    <Award className="w-8 h-8 mx-auto mb-2 opacity-40" />
+                    <p className="font-semibold text-xs">No promotion recommendations submitted</p>
                   </td>
                 </tr>
-              ))}
+              ) : (
+                promotions.map(p => (
+                  <tr key={p.id} className="hover:bg-slate-50/50">
+                    <td className="p-3 font-bold text-slate-900">{p.staff_name}</td>
+                    <td className="p-3 text-slate-600">{p.current_designation}</td>
+                    <td className="p-3 font-bold text-blue-600">{p.proposed_designation}</td>
+                    <td className="p-3 font-mono font-bold text-slate-900">₹{p.proposed_salary.toLocaleString()}</td>
+                    <td className="p-3 text-slate-600 max-w-sm">{p.reason}</td>
+                    <td className="p-3">
+                      <span className="px-2.5 py-1 bg-amber-100 text-amber-800 text-3xs font-extrabold rounded-lg">
+                        {p.status}
+                      </span>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
