@@ -341,8 +341,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, mobil
         {/* Current Branch indicator */}
         <div className="mt-2.5 px-3 py-1.5 rounded-xl bg-white/70 border border-slate-200/60 text-[10px] text-slate-700 flex items-center justify-between shadow-2xs">
           <span className="text-slate-400 font-semibold uppercase tracking-wider text-[9px]">Node:</span>
-          <span className="font-extrabold text-[#005af5] truncate max-w-[120px]" title={activeBranch.name}>
-            {activeBranch.name.split('-')[0].trim()}
+          <span className="font-extrabold text-[#005af5] truncate max-w-[120px]" title={activeBranch?.name || 'Main Branch'}>
+            {activeBranch?.name ? (activeBranch.name.includes('-') ? activeBranch.name.split('-')[0].trim() : activeBranch.name) : 'Main Branch'}
           </span>
         </div>
       </div>

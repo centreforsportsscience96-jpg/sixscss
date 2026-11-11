@@ -46,15 +46,35 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<UserProfile | null>(() => {
-    const saved = localStorage.getItem('sixs_user');
-    return saved ? JSON.parse(saved) : DEFAULT_USER;
+    try {
+      const saved = localStorage.getItem('sixs_user');
+      if (!saved || saved === 'undefined' || saved === 'null') return DEFAULT_USER;
+      const parsed = JSON.parse(saved);
+      return (parsed && typeof parsed === 'object' && parsed.full_name) ? parsed : DEFAULT_USER;
+    } catch (e) {
+      console.warn('Recovered from invalid cached user in localStorage:', e);
+      return DEFAULT_USER;
+    }
   });
 
   const [branchesList, setBranchesList] = useState<Branch[]>(DEMO_BRANCHES);
   const [activeBranch, setActiveBranch] = useState<Branch>(() => {
-    const savedBranchId = localStorage.getItem('sixs_branch_id');
-    const found = DEMO_BRANCHES.find(b => b.id === Number(savedBranchId));
-    return found || DEMO_BRANCHES[0];
+    try {
+      const savedBranchId = localStorage.getItem('sixs_branch_id');
+      const found = DEMO_BRANCHES.find(b => b.id === Number(savedBranchId));
+      return found || DEMO_BRANCHES[0] || {
+        id: 1,
+        branch_code: 'BLR-CENTRAL',
+        name: 'Bengaluru - Main High Performance Centre',
+        city: 'Bengaluru',
+        state: 'Karnataka',
+        address: 'Kanteerava Sports Complex',
+        is_active: true
+      };
+    } catch (e) {
+      console.warn('Recovered from invalid cached branch in localStorage:', e);
+      return DEMO_BRANCHES[0];
+    }
   });
 
   const addBranch = (branch: Branch) => {
@@ -110,7 +130,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const newUser: UserProfile = {
       id: 'usr-' + Math.random().toString(36).substring(2, 9),
       email,
-      full_name: email.split('@')[0],
+      full_name: email && email.includes('@') ? email.split('@')[0] : (email || 'User'),
       role: selectedRole,
       branch_id: activeBranch.id,
       branch_name: activeBranch.name

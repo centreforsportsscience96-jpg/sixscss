@@ -42,9 +42,11 @@ export const Header: React.FC<HeaderProps> = ({ currentTab = 'dashboard', onTogg
   };
 
   const handleMonthChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (!e.target.value) return;
-    const [year, month] = e.target.value.split('-').map(Number);
-    setSelectedDate(new Date(year, month - 1, 1));
+    if (!e.target.value || !e.target.value.includes('-')) return;
+    const parts = e.target.value.split('-').map(Number);
+    if (parts.length === 2 && !isNaN(parts[0]) && !isNaN(parts[1])) {
+      setSelectedDate(new Date(parts[0], parts[1] - 1, 1));
+    }
   };
 
   // Header Title calculation matching legacy PHP view headers
@@ -166,7 +168,7 @@ export const Header: React.FC<HeaderProps> = ({ currentTab = 'dashboard', onTogg
             <MapPin className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
             <span className="text-slate-500 font-normal hidden xl:inline">Branch:</span>
             <span className="text-slate-900 font-bold truncate max-w-[90px] sm:max-w-[140px]">
-              {activeBranch?.name.split('-')[0].trim() || 'Main Branch'}
+              {activeBranch?.name ? (activeBranch.name.includes('-') ? activeBranch.name.split('-')[0].trim() : activeBranch.name) : 'Main Branch'}
             </span>
             <ChevronDown className="w-3 h-3 text-slate-400" />
           </button>

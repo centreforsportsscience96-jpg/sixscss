@@ -742,7 +742,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
                   <div className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold text-xs ${
                     session.status === 'in_progress' ? 'bg-emerald-100 text-emerald-700 animate-pulse' : 'bg-slate-100 text-slate-600'
                   }`}>
-                    {session.scheduled_time.split(' ')[0]}
+                    {session.scheduled_time ? session.scheduled_time.split(' ')[0] : '10:00'}
                   </div>
                   <div>
                     <h3 className="font-bold text-slate-900 text-xs">{session.athlete_name}</h3>

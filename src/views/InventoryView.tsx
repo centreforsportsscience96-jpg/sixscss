@@ -254,8 +254,8 @@ export const InventoryView: React.FC = () => {
         <div className="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl flex items-center justify-between">
           <div>
             <p className="text-slate-500 text-sm font-semibold uppercase tracking-wider">Branch Scope</p>
-            <p className="text-lg font-black text-[#0a192f] mt-1 truncate max-w-[140px]" title={activeBranch.name}>
-              {activeBranch.name.split('-')[0].trim()}
+            <p className="text-lg font-black text-[#0a192f] mt-1 truncate max-w-[140px]" title={activeBranch?.name || 'Main Branch'}>
+              {activeBranch?.name ? (activeBranch.name.includes('-') ? activeBranch.name.split('-')[0].trim() : activeBranch.name) : 'Main Branch'}
             </p>
             <p className="text-[10px] text-emerald-600 font-semibold mt-1">Synchronized</p>
           </div>

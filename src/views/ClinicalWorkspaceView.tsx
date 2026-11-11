@@ -424,7 +424,9 @@ export const ClinicalWorkspaceView: React.FC = () => {
                     <span className="text-2xs font-black">Step {phase.step}</span>
                     {physioPhase > phase.step && <CheckCircle className="w-3.5 h-3.5 text-emerald-600" />}
                   </div>
-                  <p className="text-xs font-bold text-slate-800 leading-tight">{phase.name.split(':')[1]}</p>
+                  <p className="text-xs font-bold text-slate-800 leading-tight">
+                    {phase.name ? (phase.name.includes(':') ? phase.name.split(':')[1].trim() : phase.name) : ''}
+                  </p>
                   <p className="text-3xs text-slate-500 mt-1 line-clamp-1">{phase.desc}</p>
                 </button>
               ))}

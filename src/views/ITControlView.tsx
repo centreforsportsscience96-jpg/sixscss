@@ -839,7 +839,7 @@ export const ITControlView: React.FC = () => {
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
                 <UserCheck className="w-4 h-4 text-emerald-600" />
-                Assign User to {selectedBranchForAssign.name.split('-')[0].trim()}
+                Assign User to {selectedBranchForAssign.name ? (selectedBranchForAssign.name.includes('-') ? selectedBranchForAssign.name.split('-')[0].trim() : selectedBranchForAssign.name) : 'Branch'}
               </h3>
               <button onClick={() => setShowAssignUserModal(false)} className="text-slate-400 hover:text-slate-600">
                 <X className="w-5 h-5" />
@@ -860,7 +860,7 @@ export const ITControlView: React.FC = () => {
                 >
                   {users.map(u => (
                     <option key={u.id} value={u.id}>
-                      {u.full_name} ({u.role}) - Current: {u.branch_name.split('-')[0].trim()}
+                      {u.full_name} ({u.role}) - Current: {u.branch_name ? (u.branch_name.includes('-') ? u.branch_name.split('-')[0].trim() : u.branch_name) : 'Unassigned'}
                     </option>
                   ))}
                 </select>
