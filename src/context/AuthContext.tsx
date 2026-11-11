@@ -1,11 +1,14 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { UserRole, UserProfile } from '../types';
-import { supabase, isSupabaseConfigured, DEMO_STAFF } from '../lib/supabase';
+import { UserRole, UserProfile, Branch } from '../types';
+import { supabase, isSupabaseConfigured, DEMO_STAFF, DEMO_BRANCHES } from '../lib/supabase';
 
 interface AuthContextType {
   user: UserProfile | null;
   role: UserRole;
   setRole: (role: UserRole) => void;
+  activeBranch: Branch;
+  setActiveBranch: (branch: Branch) => void;
+  branchesList: Branch[];
   isSupabaseConnected: boolean;
   login: (email: string, role?: UserRole) => void;
   logout: () => void;
@@ -18,7 +21,9 @@ const DEFAULT_USER: UserProfile = {
   full_name: 'Dr. Arunkumar',
   role: 'Admin',
   phone: '+91 98401 23456',
-  department_name: 'Centre Administration'
+  department_name: 'Centre Administration',
+  branch_id: 1,
+  branch_name: 'Bengaluru - Main High Performance Centre'
 };
 
 const ROLES_LIST: UserRole[] = [
@@ -30,6 +35,7 @@ const ROLES_LIST: UserRole[] = [
   'Accountant',
   'Intern Coordinator',
   'Interns',
+  'Coach',
   'Athlete',
   'IT Support'
 ];
@@ -40,6 +46,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [user, setUser] = useState<UserProfile | null>(() => {
     const saved = localStorage.getItem('sixs_user');
     return saved ? JSON.parse(saved) : DEFAULT_USER;
+  });
+
+  const [branchesList] = useState<Branch[]>(DEMO_BRANCHES);
+  const [activeBranch, setActiveBranch] = useState<Branch>(() => {
+    const savedBranchId = localStorage.getItem('sixs_branch_id');
+    const found = DEMO_BRANCHES.find(b => b.id === Number(savedBranchId));
+    return found || DEMO_BRANCHES[0];
   });
 
   const [role, setRoleState] = useState<UserRole>(() => {
@@ -55,6 +68,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       localStorage.removeItem('sixs_user');
     }
   }, [user]);
+
+  useEffect(() => {
+    if (activeBranch) {
+      localStorage.setItem('sixs_branch_id', String(activeBranch.id));
+    }
+  }, [activeBranch]);
 
   const setRole = (newRole: UserRole) => {
     setRoleState(newRole);
@@ -73,6 +92,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       } else if (newRole === 'Accountant') {
         updated.full_name = 'Finance Officer';
         updated.department_name = 'Accounts & Invoicing';
+      } else if (newRole === 'Coach') {
+        updated.full_name = 'Coach Ramesh';
+        updated.department_name = 'State Cricket Academy';
       }
       setUser(updated);
     }
@@ -83,7 +105,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       id: 'usr-' + Math.random().toString(36).substring(2, 9),
       email,
       full_name: email.split('@')[0],
-      role: selectedRole
+      role: selectedRole,
+      branch_id: activeBranch.id,
+      branch_name: activeBranch.name
     };
     setUser(newUser);
     setRoleState(selectedRole);
@@ -102,6 +126,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         user,
         role,
         setRole,
+        activeBranch,
+        setActiveBranch,
+        branchesList,
         isSupabaseConnected,
         login,
         logout,

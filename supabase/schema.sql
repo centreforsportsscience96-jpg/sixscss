@@ -20,6 +20,22 @@ CREATE TABLE IF NOT EXISTS public.departments (
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
+-- 1B. BRANCHES & REGIONAL FACILITY NODES
+CREATE TABLE IF NOT EXISTS public.branches (
+    id SERIAL PRIMARY KEY,
+    branch_code VARCHAR(30) UNIQUE NOT NULL,
+    name VARCHAR(150) NOT NULL,
+    city VARCHAR(100) NOT NULL,
+    state VARCHAR(100) NOT NULL,
+    address TEXT,
+    contact_person VARCHAR(150),
+    phone VARCHAR(30),
+    email VARCHAR(255),
+    is_active BOOLEAN DEFAULT TRUE,
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
 -- 2. USER PROFILES (Linked to Supabase Auth & Legacy Users)
 CREATE TABLE IF NOT EXISTS public.profiles (
     id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,

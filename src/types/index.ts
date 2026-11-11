@@ -11,6 +11,37 @@ export type UserRole =
   | 'Athlete'
   | 'IT Support';
 
+export interface Branch {
+  id: number;
+  branch_code: string;
+  name: string;
+  city: string;
+  state: string;
+  address: string;
+  contact_person: string;
+  phone: string;
+  email: string;
+  is_active: boolean;
+  staff_count?: number;
+  athlete_count?: number;
+  created_at: string;
+}
+
+export interface UserAccount {
+  id: string;
+  username: string;
+  role: string;
+  full_name: string;
+  email?: string;
+  branch_id: number;
+  branch_name: string;
+  is_active: boolean;
+  is_locked: boolean;
+  ams_permission: boolean;
+  centre_head_permission: boolean;
+  last_login: string;
+}
+
 export interface UserProfile {
   id: string;
   email: string;
@@ -19,6 +50,8 @@ export interface UserProfile {
   phone?: string;
   avatar_url?: string;
   department_name?: string;
+  branch_id?: number;
+  branch_name?: string;
 }
 
 export interface Department {
@@ -40,6 +73,8 @@ export interface SpecialistStaff {
   primary_department_id: number;
   department_name?: string;
   mapped_department_ids?: number[];
+  branch_id?: number;
+  branch_name?: string;
   is_active: boolean;
 }
 
@@ -53,6 +88,8 @@ export interface AthleteRegistration {
   email: string;
   address?: string;
   city?: string;
+  branch_id?: number;
+  branch_name?: string;
   category: 'Athlete' | 'Visitor' | 'Intern' | 'VIP' | 'DYES' | 'GETHNA';
   billing_category: 'Regular' | 'DYES' | 'GETHNA' | 'VIP';
   sport_type: string;

@@ -14,44 +14,53 @@ import {
   FileEdit, 
   DollarSign, 
   Download, 
-  Plus,
-  X
+  Plus, 
+  MapPin, 
+  Building, 
+  Users, 
+  Phone, 
+  Mail, 
+  UserCheck, 
+  Check, 
+  X 
 } from 'lucide-react';
 import { 
   DEMO_STAFF, 
   DEMO_IT_TICKETS, 
   DEMO_REPORT_UNLOCKS, 
+  DEMO_BRANCHES, 
+  DEMO_USERS, 
   isSupabaseConfigured 
 } from '../lib/supabase';
-import { ITTicket, ReportUnlockRequest } from '../types';
-
-interface UserAccount {
-  id: string;
-  username: string;
-  role: string;
-  full_name: string;
-  is_active: boolean;
-  is_locked: boolean;
-  ams_permission: boolean;
-  centre_head_permission: boolean;
-  last_login: string;
-}
-
-const DEMO_USERS: UserAccount[] = [
-  { id: '1', username: 'superadmin', role: 'Super Admin', full_name: 'System Administrator', is_active: true, is_locked: false, ams_permission: true, centre_head_permission: true, last_login: '2026-11-11 10:45 AM' },
-  { id: '2', username: 'dr.arunkumar', role: 'Specialist', full_name: 'Dr. Arunkumar Physio', is_active: true, is_locked: false, ams_permission: true, centre_head_permission: false, last_login: '2026-11-11 09:12 AM' },
-  { id: '3', username: 'coach.vikram', role: 'Specialist', full_name: 'Coach Vikram S&C', is_active: true, is_locked: false, ams_permission: true, centre_head_permission: false, last_login: '2026-11-11 08:50 AM' },
-  { id: '4', username: 'frontdesk', role: 'Admin', full_name: 'Frontdesk Team Lead', is_active: true, is_locked: false, ams_permission: true, centre_head_permission: false, last_login: '2026-11-11 08:30 AM' },
-  { id: '5', username: 'centre.head', role: 'Centre Head', full_name: 'Dr. Rajesh (HOD)', is_active: true, is_locked: false, ams_permission: true, centre_head_permission: true, last_login: '2026-11-10 05:20 PM' }
-];
+import { ITTicket, ReportUnlockRequest, Branch, UserAccount } from '../types';
 
 export const ITControlView: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'matrix' | 'tickets' | 'unlocks' | 'payroll' | 'infra'>('matrix');
+  const [activeTab, setActiveTab] = useState<'matrix' | 'branches' | 'tickets' | 'unlocks' | 'payroll'>('matrix');
   const [users, setUsers] = useState<UserAccount[]>(DEMO_USERS);
+  const [branches, setBranches] = useState<Branch[]>(DEMO_BRANCHES);
   const [tickets, setTickets] = useState<ITTicket[]>(DEMO_IT_TICKETS);
   const [unlocks, setUnlocks] = useState<ReportUnlockRequest[]>(DEMO_REPORT_UNLOCKS);
   const [search, setSearch] = useState('');
   
+  // New Branch Modal
+  const [showBranchModal, setShowBranchModal] = useState(false);
+  const [branchForm, setBranchForm] = useState({
+    branch_code: '',
+    name: '',
+    city: 'Bengaluru',
+    state: 'Karnataka',
+    address: '',
+    contact_person: '',
+    phone: '',
+    email: '',
+    is_active: true
+  });
+
+  // Assign User to Branch Modal
+  const [showAssignUserModal, setShowAssignUserModal] = useState(false);
+  const [selectedBranchForAssign, setSelectedBranchForAssign] = useState<Branch | null>(null);
+  const [userToAssignId, setUserToAssignId] = useState<string>(DEMO_USERS[0].id);
+
   // Ticket Modal
   const [showTicketModal, setShowTicketModal] = useState(false);
   const [ticketForm, setTicketForm] = useState({
@@ -69,6 +78,71 @@ export const ITControlView: React.FC = () => {
 
   const toggleLock = (id: string) => {
     setUsers(users.map(u => u.id === id ? { ...u, is_locked: !u.is_locked } : u));
+  };
+
+  const assignUserToBranch = (userId: string, branchId: number) => {
+    const targetBranch = branches.find(b => b.id === branchId);
+    if (!targetBranch) return;
+
+    setUsers(users.map(u => {
+      if (u.id === userId) {
+        return {
+          ...u,
+          branch_id: targetBranch.id,
+          branch_name: targetBranch.name
+        };
+      }
+      return u;
+    }));
+  };
+
+  const handleCreateBranch = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!branchForm.branch_code || !branchForm.name) {
+      alert('Please enter both branch code and branch name.');
+      return;
+    }
+
+    const newBranch: Branch = {
+      id: branches.length + 1,
+      branch_code: branchForm.branch_code.toUpperCase().trim(),
+      name: branchForm.name.trim(),
+      city: branchForm.city.trim(),
+      state: branchForm.state.trim(),
+      address: branchForm.address.trim(),
+      contact_person: branchForm.contact_person.trim() || 'Centre Manager',
+      phone: branchForm.phone.trim() || '+91 80 0000 0000',
+      email: branchForm.email.trim() || `${branchForm.branch_code.toLowerCase()}@sixscss.com`,
+      is_active: branchForm.is_active,
+      staff_count: 0,
+      athlete_count: 0,
+      created_at: new Date().toISOString().split('T')[0]
+    };
+
+    setBranches([...branches, newBranch]);
+    setShowBranchModal(false);
+    setBranchForm({
+      branch_code: '',
+      name: '',
+      city: 'Bengaluru',
+      state: 'Karnataka',
+      address: '',
+      contact_person: '',
+      phone: '',
+      email: '',
+      is_active: true
+    });
+    alert(`Branch "${newBranch.name}" created successfully! Users can now be assigned to this branch.`);
+  };
+
+  const handleExecuteAssignUser = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedBranchForAssign) return;
+
+    assignUserToBranch(userToAssignId, selectedBranchForAssign.id);
+    const assignedUser = users.find(u => u.id === userToAssignId);
+    setShowAssignUserModal(false);
+    alert(`Assigned ${assignedUser?.full_name || 'User'} to "${selectedBranchForAssign.name}".`);
   };
 
   const handleResolveTicket = (id: number) => {
@@ -136,16 +210,24 @@ export const ITControlView: React.FC = () => {
             <h2 className="text-xl font-extrabold text-slate-900 tracking-tight">IT Control Panel & Security Console</h2>
           </div>
           <p className="text-2xs text-slate-500 mt-0.5">
-            System administration, user permissions, brute-force lockout resets, helpdesk tickets, and report edit permissions
+            System administration, branch regional node creation, user branch assignments, permission matrix, and helpdesk tickets
           </p>
         </div>
 
-        <button
-          onClick={() => setShowTicketModal(true)}
-          className="px-4 py-2 bg-slate-900 hover:bg-black text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm"
-        >
-          <LifeBuoy className="w-4 h-4 text-emerald-400" /> Submit IT Help Ticket
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setShowBranchModal(true)}
+            className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm"
+          >
+            <Plus className="w-4 h-4" /> Create New Branch
+          </button>
+          <button
+            onClick={() => setShowTicketModal(true)}
+            className="px-4 py-2 bg-slate-900 hover:bg-black text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm"
+          >
+            <LifeBuoy className="w-4 h-4 text-emerald-400" /> Submit IT Help Ticket
+          </button>
+        </div>
       </div>
 
       {/* Infrastructure Status Banner */}
@@ -163,20 +245,20 @@ export const ITControlView: React.FC = () => {
 
         <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs">
           <div className="flex items-center justify-between">
-            <span className="text-2xs font-bold uppercase tracking-wider text-slate-500">Security Architecture</span>
-            <Key className="w-4 h-4 text-blue-600" />
+            <span className="text-2xs font-bold uppercase tracking-wider text-slate-500">Active Branches</span>
+            <Building className="w-4 h-4 text-emerald-600" />
           </div>
-          <p className="text-base font-black text-slate-900 mt-2">Row Level Security (RLS)</p>
-          <span className="text-3xs text-slate-400 mt-1">11 System Access Roles Protected</span>
+          <p className="text-base font-black text-slate-900 mt-2">{branches.length} Regional Facilities</p>
+          <span className="text-3xs text-slate-400 mt-1">Multi-location user allocation active</span>
         </div>
 
         <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs">
           <div className="flex items-center justify-between">
-            <span className="text-2xs font-bold uppercase tracking-wider text-slate-500">Legacy PHP Codebase</span>
-            <Server className="w-4 h-4 text-slate-400" />
+            <span className="text-2xs font-bold uppercase tracking-wider text-slate-500">Security Architecture</span>
+            <Key className="w-4 h-4 text-blue-600" />
           </div>
-          <p className="text-base font-black text-slate-900 mt-2">Archived in legacy-php/</p>
-          <span className="text-3xs text-slate-400 mt-1">Independent of external cPanel</span>
+          <p className="text-base font-black text-slate-900 mt-2">RLS & Role Matrix</p>
+          <span className="text-3xs text-slate-400 mt-1">11 System Access Roles Protected</span>
         </div>
       </div>
 
@@ -191,7 +273,19 @@ export const ITControlView: React.FC = () => {
           }`}
         >
           <ShieldCheck className="w-4 h-4" />
-          User Permissions Matrix ({users.length})
+          User Permissions & Branch Mapping ({users.length})
+        </button>
+
+        <button
+          onClick={() => setActiveTab('branches')}
+          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
+            activeTab === 'branches'
+              ? 'bg-slate-900 text-white shadow-sm'
+              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+          }`}
+        >
+          <Building className="w-4 h-4" />
+          Branches & Regional Centres ({branches.length})
         </button>
 
         <button
@@ -232,12 +326,15 @@ export const ITControlView: React.FC = () => {
       </div>
 
       {/* ------------------------------------------------------------- */}
-      {/* TAB 1: USERS & PERMISSIONS MATRIX */}
+      {/* TAB 1: USERS & PERMISSIONS MATRIX + BRANCH ASSIGNMENT */}
       {/* ------------------------------------------------------------- */}
       {activeTab === 'matrix' && (
         <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
           <div className="p-4 border-b border-slate-100 flex items-center justify-between">
-            <h3 className="font-extrabold text-slate-900 text-sm">System Users & Security Permissions Matrix</h3>
+            <div>
+              <h3 className="font-extrabold text-slate-900 text-sm">System Users & Assigned Branches</h3>
+              <p className="text-3xs text-slate-400">Assign users to their designated facility branch to prevent cross-location confusion</p>
+            </div>
             <span className="text-2xs font-bold text-slate-400">{users.length} Active System Accounts</span>
           </div>
 
@@ -246,9 +343,9 @@ export const ITControlView: React.FC = () => {
               <tr>
                 <th className="px-5 py-3.5">User</th>
                 <th className="px-5 py-3.5">System Role</th>
+                <th className="px-5 py-3.5">Assigned Branch (Facility)</th>
                 <th className="px-5 py-3.5">AMS Access</th>
                 <th className="px-5 py-3.5">Centre Head Authority</th>
-                <th className="px-5 py-3.5">Last Login</th>
                 <th className="px-5 py-3.5">Lockout Status</th>
                 <th className="px-5 py-3.5 text-right">Actions</th>
               </tr>
@@ -261,6 +358,19 @@ export const ITControlView: React.FC = () => {
                     <p className="text-3xs text-slate-400 font-mono">@{u.username}</p>
                   </td>
                   <td className="px-5 py-3.5 font-bold text-slate-700">{u.role}</td>
+                  <td className="px-5 py-3.5">
+                    <select
+                      value={u.branch_id}
+                      onChange={(e) => assignUserToBranch(u.id, Number(e.target.value))}
+                      className="text-xs bg-slate-50 border border-slate-200 rounded-xl p-1.5 font-bold text-slate-800 outline-none focus:ring-2 focus:ring-emerald-500"
+                    >
+                      {branches.map(b => (
+                        <option key={b.id} value={b.id}>
+                          {b.branch_code} - {b.city}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
                   <td className="px-5 py-3.5">
                     <button
                       onClick={() => togglePermission(u.id, 'ams_permission')}
@@ -285,7 +395,6 @@ export const ITControlView: React.FC = () => {
                       {u.centre_head_permission ? 'Granted' : 'Revoked'}
                     </button>
                   </td>
-                  <td className="px-5 py-3.5 font-mono text-slate-500">{u.last_login}</td>
                   <td className="px-5 py-3.5">
                     {u.is_locked ? (
                       <span className="inline-flex items-center gap-1 text-rose-600 font-bold text-3xs">
@@ -306,7 +415,7 @@ export const ITControlView: React.FC = () => {
                           : 'bg-slate-100 text-slate-700 hover:bg-rose-50 hover:text-rose-600'
                       }`}
                     >
-                      {u.is_locked ? 'Unlock Account' : 'Force Lock'}
+                      {u.is_locked ? 'Unlock' : 'Lock'}
                     </button>
                   </td>
                 </tr>
@@ -317,7 +426,91 @@ export const ITControlView: React.FC = () => {
       )}
 
       {/* ------------------------------------------------------------- */}
-      {/* TAB 2: IT HELPDESK TICKETS */}
+      {/* TAB 2: BRANCHES & REGIONAL CENTRES */}
+      {/* ------------------------------------------------------------- */}
+      {activeTab === 'branches' && (
+        <div className="space-y-6">
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="font-extrabold text-sm text-slate-900">Configured Branches & Regional Facility Nodes</h3>
+              <p className="text-3xs text-slate-400">Created by IT Support to partition staff, clinical schedules, and patient files across physical centres</p>
+            </div>
+            <button
+              onClick={() => setShowBranchModal(true)}
+              className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm"
+            >
+              <Plus className="w-4 h-4" /> Add Regional Branch
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {branches.map(branch => {
+              const assignedStaff = users.filter(u => u.branch_id === branch.id);
+              return (
+                <div key={branch.id} className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs space-y-4 flex flex-col justify-between">
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono text-3xs font-extrabold uppercase px-2 py-0.5 bg-emerald-50 text-emerald-800 rounded border border-emerald-200">
+                        {branch.branch_code}
+                      </span>
+                      <span className={`px-2 py-0.5 rounded text-3xs font-bold ${
+                        branch.is_active ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-500'
+                      }`}>
+                        {branch.is_active ? 'Active Centre' : 'Inactive'}
+                      </span>
+                    </div>
+
+                    <div>
+                      <h4 className="font-extrabold text-slate-900 text-base">{branch.name}</h4>
+                      <p className="text-xs text-slate-600 font-semibold">{branch.city}, {branch.state}</p>
+                    </div>
+
+                    <div className="space-y-1.5 text-xs bg-slate-50 p-3 rounded-xl border border-slate-100">
+                      <p className="text-3xs text-slate-500 leading-relaxed">{branch.address}</p>
+                      <div className="pt-1.5 border-t border-slate-200/60 flex items-center justify-between text-3xs text-slate-600">
+                        <span>Lead: <strong className="text-slate-800">{branch.contact_person}</strong></span>
+                        <span className="font-mono">{branch.phone}</span>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5 pt-1">
+                      <div className="flex justify-between items-center text-2xs font-bold text-slate-600">
+                        <span>Assigned Staff & Specialists ({assignedStaff.length})</span>
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        {assignedStaff.map(s => (
+                          <span key={s.id} className="px-2 py-0.5 bg-blue-50 text-blue-700 text-3xs font-bold rounded-lg border border-blue-100">
+                            {s.full_name}
+                          </span>
+                        ))}
+                        {assignedStaff.length === 0 && (
+                          <span className="text-3xs text-slate-400 italic">No users currently assigned</span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
+                    <button
+                      onClick={() => {
+                        setSelectedBranchForAssign(branch);
+                        setShowAssignUserModal(true);
+                      }}
+                      className="px-3 py-1.5 bg-slate-100 hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 rounded-lg text-2xs font-bold transition flex items-center gap-1"
+                    >
+                      <UserCheck className="w-3.5 h-3.5" /> Assign Users
+                    </button>
+                    <span className="text-3xs text-slate-400 font-mono">Created {branch.created_at}</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* TAB 3: IT HELPDESK TICKETS */}
       {/* ------------------------------------------------------------- */}
       {activeTab === 'tickets' && (
         <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden p-5 space-y-4">
@@ -394,7 +587,7 @@ export const ITControlView: React.FC = () => {
       )}
 
       {/* ------------------------------------------------------------- */}
-      {/* TAB 3: REPORT UNLOCK REQUESTS */}
+      {/* TAB 4: REPORT UNLOCK REQUESTS */}
       {/* ------------------------------------------------------------- */}
       {activeTab === 'unlocks' && (
         <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden p-5 space-y-4">
@@ -458,7 +651,7 @@ export const ITControlView: React.FC = () => {
       )}
 
       {/* ------------------------------------------------------------- */}
-      {/* TAB 4: PAYROLL & SALARY */}
+      {/* TAB 5: PAYROLL & SALARY */}
       {/* ------------------------------------------------------------- */}
       {activeTab === 'payroll' && (
         <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden p-5 space-y-4">
@@ -509,7 +702,192 @@ export const ITControlView: React.FC = () => {
       )}
 
       {/* ------------------------------------------------------------- */}
-      {/* MODAL: SUBMIT IT TICKET */}
+      {/* MODAL 1: CREATE NEW BRANCH */}
+      {/* ------------------------------------------------------------- */}
+      {showBranchModal && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl space-y-4 animate-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
+                <Building className="w-4 h-4 text-emerald-600" />
+                Create New Regional Facility / Branch
+              </h3>
+              <button onClick={() => setShowBranchModal(false)} className="text-slate-400 hover:text-slate-600">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateBranch} className="space-y-3 text-xs">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1">Branch Code (e.g. MUM-WEST)</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="MUM-WEST"
+                    value={branchForm.branch_code}
+                    onChange={(e) => setBranchForm({ ...branchForm, branch_code: e.target.value })}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold uppercase"
+                  />
+                </div>
+                <div>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1">City</label>
+                  <input
+                    type="text"
+                    required
+                    value={branchForm.city}
+                    onChange={(e) => setBranchForm({ ...branchForm, city: e.target.value })}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-2xs font-bold text-slate-600 mb-1">Full Branch / Centre Name</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Mumbai - Coastal Sports Science & Conditioning Centre"
+                  value={branchForm.name}
+                  onChange={(e) => setBranchForm({ ...branchForm, name: e.target.value })}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1">State</label>
+                  <input
+                    type="text"
+                    value={branchForm.state}
+                    onChange={(e) => setBranchForm({ ...branchForm, state: e.target.value })}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1">Centre Head / Manager</label>
+                  <input
+                    type="text"
+                    placeholder="Head Specialist"
+                    value={branchForm.contact_person}
+                    onChange={(e) => setBranchForm({ ...branchForm, contact_person: e.target.value })}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1">Contact Phone</label>
+                  <input
+                    type="text"
+                    placeholder="+91 22 28..."
+                    value={branchForm.phone}
+                    onChange={(e) => setBranchForm({ ...branchForm, phone: e.target.value })}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1">Official Email</label>
+                  <input
+                    type="email"
+                    placeholder="branch@sixscss.com"
+                    value={branchForm.email}
+                    onChange={(e) => setBranchForm({ ...branchForm, email: e.target.value })}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-2xs font-bold text-slate-600 mb-1">Physical Address</label>
+                <textarea
+                  rows={2}
+                  placeholder="Stadium complex, road, pin code..."
+                  value={branchForm.address}
+                  onChange={(e) => setBranchForm({ ...branchForm, address: e.target.value })}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowBranchModal(false)}
+                  className="px-4 py-2 bg-slate-100 text-slate-700 text-xs font-bold rounded-xl"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-emerald-600 text-white text-xs font-bold rounded-xl hover:bg-emerald-700 shadow-sm"
+                >
+                  Create Branch
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* MODAL 2: ASSIGN USER TO BRANCH */}
+      {/* ------------------------------------------------------------- */}
+      {showAssignUserModal && selectedBranchForAssign && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4 animate-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
+                <UserCheck className="w-4 h-4 text-emerald-600" />
+                Assign User to {selectedBranchForAssign.name.split('-')[0].trim()}
+              </h3>
+              <button onClick={() => setShowAssignUserModal(false)} className="text-slate-400 hover:text-slate-600">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleExecuteAssignUser} className="space-y-4 text-xs">
+              <p className="text-slate-600">
+                Assigning a staff member or specialist to <strong className="text-slate-900">{selectedBranchForAssign.name}</strong> ensures that their clinical patient rosters and attendance are linked to this facility.
+              </p>
+
+              <div>
+                <label className="block text-2xs font-bold text-slate-600 mb-1">Select User Account</label>
+                <select
+                  value={userToAssignId}
+                  onChange={(e) => setUserToAssignId(e.target.value)}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold"
+                >
+                  {users.map(u => (
+                    <option key={u.id} value={u.id}>
+                      {u.full_name} ({u.role}) - Current: {u.branch_name.split('-')[0].trim()}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAssignUserModal(false)}
+                  className="px-4 py-2 bg-slate-100 text-slate-700 text-xs font-bold rounded-xl"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-emerald-600 text-white text-xs font-bold rounded-xl hover:bg-emerald-700 shadow-sm"
+                >
+                  Confirm Assignment
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* MODAL 3: SUBMIT IT TICKET */}
       {/* ------------------------------------------------------------- */}
       {showTicketModal && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">

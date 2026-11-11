@@ -21,7 +21,9 @@ import {
   ReportUnlockRequest,
   PromotionRecord,
   TransferRequest,
-  CrossDepartmentMeeting
+  CrossDepartmentMeeting,
+  Branch,
+  UserAccount
 } from '../types';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || '';
@@ -330,4 +332,61 @@ export const DEMO_REPORT_UNLOCKS: ReportUnlockRequest[] = [
 
 export const DEMO_PROMOTIONS: PromotionRecord[] = [
   { id: 1, staff_id: 1, staff_name: 'Dr. Arunkumar', current_designation: 'Senior Physiotherapist', proposed_designation: 'Head of Clinical Physiotherapy & Sports Rehab', current_salary: 85000, proposed_salary: 105000, reason: 'Exemplary clinical outcomes, mentored 4 intern batches, 98% patient satisfaction', status: 'Pending', date: '2026-11-01' }
+];
+
+export const DEMO_BRANCHES: Branch[] = [
+  {
+    id: 1,
+    branch_code: 'BLR-CENTRAL',
+    name: 'Bengaluru - Main High Performance Centre',
+    city: 'Bengaluru',
+    state: 'Karnataka',
+    address: 'Kanteerava Sports Complex, Kasturba Road, Bengaluru 560001',
+    contact_person: 'Dr. Rajesh (HOD)',
+    phone: '+91 80 2221 4455',
+    email: 'blr.central@sixscss.com',
+    is_active: true,
+    staff_count: 5,
+    athlete_count: 32,
+    created_at: '2026-01-01'
+  },
+  {
+    id: 2,
+    branch_code: 'CHN-ANNEX',
+    name: 'Chennai - Sports Science & Rehab Annex',
+    city: 'Chennai',
+    state: 'Tamil Nadu',
+    address: 'Nehru Stadium Sports Science Wing, Park Town, Chennai 600003',
+    contact_person: 'Dr. Ramanathan',
+    phone: '+91 44 2538 1122',
+    email: 'chn.annex@sixscss.com',
+    is_active: true,
+    staff_count: 3,
+    athlete_count: 18,
+    created_at: '2026-03-15'
+  },
+  {
+    id: 3,
+    branch_code: 'MYS-ACAD',
+    name: 'Mysuru - Chamundi Athletic Performance Hub',
+    city: 'Mysuru',
+    state: 'Karnataka',
+    address: 'Chamundi Vihar Sports Complex, Nazarbad, Mysuru 570010',
+    contact_person: 'Coach Vikram',
+    phone: '+91 821 244 5566',
+    email: 'mys.acad@sixscss.com',
+    is_active: true,
+    staff_count: 2,
+    athlete_count: 14,
+    created_at: '2026-06-01'
+  }
+];
+
+export const DEMO_USERS: UserAccount[] = [
+  { id: '1', username: 'superadmin', role: 'Super Admin', full_name: 'System Administrator', email: 'admin@sixscss.com', branch_id: 1, branch_name: 'Bengaluru - Main High Performance Centre', is_active: true, is_locked: false, ams_permission: true, centre_head_permission: true, last_login: '2026-11-11 10:45 AM' },
+  { id: '2', username: 'dr.arunkumar', role: 'Specialist', full_name: 'Dr. Arunkumar Physio', email: 'arun.physio@sixscss.com', branch_id: 1, branch_name: 'Bengaluru - Main High Performance Centre', is_active: true, is_locked: false, ams_permission: true, centre_head_permission: false, last_login: '2026-11-11 09:12 AM' },
+  { id: '3', username: 'coach.vikram', role: 'Specialist', full_name: 'Coach Vikram S&C', email: 'vikram.snc@sixscss.com', branch_id: 3, branch_name: 'Mysuru - Chamundi Athletic Performance Hub', is_active: true, is_locked: false, ams_permission: true, centre_head_permission: false, last_login: '2026-11-11 08:50 AM' },
+  { id: '4', username: 'frontdesk', role: 'Admin', full_name: 'Frontdesk Team Lead', email: 'frontdesk@sixscss.com', branch_id: 1, branch_name: 'Bengaluru - Main High Performance Centre', is_active: true, is_locked: false, ams_permission: true, centre_head_permission: false, last_login: '2026-11-11 08:30 AM' },
+  { id: '5', username: 'centre.head', role: 'Centre Head', full_name: 'Dr. Rajesh (HOD)', email: 'rajesh.bio@sixscss.com', branch_id: 1, branch_name: 'Bengaluru - Main High Performance Centre', is_active: true, is_locked: false, ams_permission: true, centre_head_permission: true, last_login: '2026-11-10 05:20 PM' },
+  { id: '6', username: 'dr.ramanathan', role: 'Specialist', full_name: 'Dr. Ramanathan', email: 'dr.ram@sixscss.com', branch_id: 2, branch_name: 'Chennai - Sports Science & Rehab Annex', is_active: true, is_locked: false, ams_permission: true, centre_head_permission: true, last_login: '2026-11-10 02:15 PM' }
 ];
