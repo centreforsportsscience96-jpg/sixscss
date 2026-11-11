@@ -541,9 +541,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-sm">
-                {DEMO_ATHLETES.filter(a => a.full_name.toLowerCase().includes(searchTerm.toLowerCase())).map((ath, idx) => {
-                  const historyText = (ath as any).medical_history || ath.medical_history_docs || '';
-                  const isUrgent = idx === 0 || historyText.toLowerCase().includes('acute');
+                {DEMO_ATHLETES.filter(a => (a.full_name || '').toLowerCase().includes(searchTerm.toLowerCase())).map((ath, idx) => {
+                  const historyText = typeof (ath as any).medical_history === 'string'
+                    ? (ath as any).medical_history
+                    : (ath.visit_purpose || (Array.isArray(ath.medical_history_docs) ? ath.medical_history_docs.map(d => d.name).join(', ') : ''));
+                  const isUrgent = idx === 0 || (typeof historyText === 'string' && historyText.toLowerCase().includes('acute'));
                   return (
                     <tr
                       key={ath.id}
