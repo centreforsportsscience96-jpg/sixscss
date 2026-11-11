@@ -80,7 +80,7 @@ CREATE TABLE IF NOT EXISTS public.registrations (
     billing_category VARCHAR(50) DEFAULT 'Regular',
     sport_type VARCHAR(100),
     dominant_side VARCHAR(20),
-    current_role VARCHAR(100),
+    "current_role" VARCHAR(100),
     visit_purpose TEXT,
     college VARCHAR(255),
     course_type VARCHAR(100),
