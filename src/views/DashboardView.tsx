@@ -25,11 +25,13 @@ import {
   Search,
   Check,
   X,
-  ChevronDown
+  ChevronDown,
+  Package
 } from 'lucide-react';
 import { 
   DEMO_ATHLETES, 
   DEMO_SESSIONS, 
+  DEMO_GROUP_SESSIONS,
   DEMO_INVOICES, 
   DEMO_DEPARTMENTS, 
   DEMO_LEAVE_REQUESTS,
@@ -834,7 +836,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
               </div>
             ) : (
               <div className="p-4 text-center text-slate-400">
-                <CheckCircle className="w-5 h-5 text-emerald-500 mx-auto mb-1" />
+                <CheckCircle2 className="w-5 h-5 text-emerald-500 mx-auto mb-1" />
                 <p className="text-xs font-semibold text-slate-600">All systems clear</p>
                 <p className="text-3xs text-slate-400 mt-0.5">No pending clinical governance alerts or approvals.</p>
               </div>
