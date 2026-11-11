@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
@@ -15,33 +15,116 @@ import { DatabaseView } from './views/DatabaseView';
 import { InternsView } from './views/InternsView';
 import { CoachView } from './views/CoachView';
 import { ITControlView } from './views/ITControlView';
+import { InventoryView } from './views/InventoryView';
+import { TicketsView } from './views/TicketsView';
+import { MessagesView } from './views/MessagesView';
+import { ProfileView } from './views/ProfileView';
+import { AMSView } from './views/AMSView';
+import { AthletePortalView } from './views/AthletePortalView';
+import { LeaveRequestsView } from './views/LeaveRequestsView';
+import { BranchesView } from './views/BranchesView';
 
 const MainLayout: React.FC = () => {
-  const [currentTab, setCurrentTab] = useState<string>('dashboard');
   const { role } = useAuth();
+  const [currentTab, setCurrentTab] = useState<string>('dashboard');
+
+  // Set default view on role switch
+  useEffect(() => {
+    switch (role) {
+      case 'Specialist':
+        setCurrentTab('clinical');
+        break;
+      case 'Centre Head':
+        setCurrentTab('management');
+        break;
+      case 'Coach':
+        setCurrentTab('coach');
+        break;
+      case 'Athlete':
+        setCurrentTab('athlete_portal');
+        break;
+      case 'Interns':
+        setCurrentTab('interns');
+        break;
+      case 'Intern Coordinator':
+        setCurrentTab('interns');
+        break;
+      case 'Accountant':
+        setCurrentTab('dashboard');
+        break;
+      case 'IT Support':
+        setCurrentTab('dashboard');
+        break;
+      case 'Director':
+      case 'Super Admin':
+      case 'Admin':
+      default:
+        setCurrentTab('dashboard');
+        break;
+    }
+  }, [role]);
 
   const renderContent = () => {
     switch (currentTab) {
       case 'dashboard':
+      case 'analytics':
         return <DashboardView onNavigate={setCurrentTab} />;
       case 'athletes':
         return <AthletesView />;
       case 'appointments':
+      case 'scheduler':
+      case 'booked_appts':
+      case 'telehealth':
         return <AppointmentsView />;
       case 'clinical':
+      case 'reports':
         return <ClinicalWorkspaceView />;
       case 'billing':
+      case 'tariffs':
+      case 'expenditures':
+      case 'payroll':
         return <BillingView />;
       case 'attendance':
+      case 'my_attendance':
+      case 'staff_attendance':
+      case 'holidays':
         return <AttendanceView />;
       case 'interns':
+      case 'batch_link':
+      case 'assessments':
+      case 'intern_program':
+      case 'intern_feedback':
+      case 'colleges':
         return <InternsView />;
       case 'coach':
+      case 'coach_colleges':
+      case 'group_sessions':
         return <CoachView />;
       case 'management':
+      case 'promotions':
+      case 'transfers':
+      case 'meetings':
         return <ManagementView />;
       case 'it_control':
+      case 'it_requests':
+      case 'it_faq_roles':
         return <ITControlView />;
+      case 'inventory':
+        return <InventoryView />;
+      case 'it_tickets':
+        return <TicketsView />;
+      case 'messages':
+        return <MessagesView />;
+      case 'profile':
+        return <ProfileView />;
+      case 'ams':
+        return <AMSView />;
+      case 'athlete_portal':
+        return <AthletePortalView />;
+      case 'leave_requests':
+        return <LeaveRequestsView />;
+      case 'branches':
+        return <BranchesView />;
       case 'database':
         return <DatabaseView />;
       default:

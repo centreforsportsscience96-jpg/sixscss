@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { 
   Users, 
@@ -20,7 +20,11 @@ import {
   CreditCard,
   Heart,
   Video,
-  Play
+  Play,
+  RotateCcw,
+  Search,
+  Check,
+  X
 } from 'lucide-react';
 import { 
   DEMO_ATHLETES, 
@@ -38,13 +42,66 @@ interface DashboardViewProps {
 }
 
 export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSelectTab }) => {
-  const { user, role } = useAuth();
+  const { user, role, activeBranch } = useAuth();
   const navigate = onNavigate || onSelectTab || (() => {});
+
+  const [activeFrontdeskTab, setActiveFrontdeskTab] = useState<'walkins' | 'groups' | 'reschedule'>('walkins');
+  const [searchTerm, setSearchTerm] = useState('');
 
   const totalAthletes = DEMO_ATHLETES.length;
   const todaySessions = DEMO_SESSIONS.filter(s => s.scheduled_date === '2026-11-11').length;
   const activeSessions = DEMO_SESSIONS.filter(s => s.status === 'in_progress').length;
   const totalRevenue = DEMO_INVOICES.reduce((acc, curr) => acc + curr.final_amount, 0);
+
+  // Demo Reschedule Requests Queue (matching reschedule_queue_ensure_table in legacy admin_dashboard.php)
+  const [rescheduleQueue, setRescheduleQueue] = useState([
+    {
+      id: 1,
+      athlete_name: 'Vikramaditya Roy',
+      sport: 'Track & Field',
+      department: 'Physiotherapy',
+      specialist: 'Dr. Sarah Jenkins',
+      original_slot: '2026-11-11 11:30 AM',
+      requested_slot: '2026-11-12 02:00 PM',
+      reason: 'State team sprint trials conflict',
+      status: 'Pending',
+    },
+    {
+      id: 2,
+      athlete_name: 'Ananya Verma',
+      sport: 'Badminton',
+      department: 'Strength & Conditioning',
+      specialist: 'Marcus Vance',
+      original_slot: '2026-11-11 03:00 PM',
+      requested_slot: '2026-11-13 10:00 AM',
+      reason: 'Academic exam at college',
+      status: 'Pending',
+    },
+  ]);
+
+  // Demo Group Sessions (matching group_sessions in legacy admin_dashboard.php)
+  const demoGroupSessions = [
+    {
+      id: 1,
+      name: 'Elite Fast Bowlers Core & Lumbar Stabilization',
+      sport: 'Cricket',
+      coach_specialist: 'Marcus Vance (S&C)',
+      time: '07:00 AM - 08:30 AM',
+      enrolled: 8,
+      capacity: 10,
+      location: 'High Performance Gym 1',
+    },
+    {
+      id: 2,
+      name: 'Badminton Footwork Deceleration & Knee Mechanics',
+      sport: 'Badminton',
+      coach_specialist: 'Dr. Sarah Jenkins & Marcus Vance',
+      time: '04:00 PM - 05:30 PM',
+      enrolled: 6,
+      capacity: 8,
+      location: 'Indoor Conditioning Hall',
+    },
+  ];
 
   // Role-specific action buttons and subheadings
   const renderRoleActions = () => {
@@ -98,7 +155,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
               className="px-4 py-2 bg-blue-800/80 hover:bg-blue-800 text-white border border-white/20 rounded-xl font-bold text-xs shadow-sm transition flex items-center gap-1.5"
             >
               <FileText className="w-3.5 h-3.5" />
-              Review Clinical Reports
+              Department KPI Reports
             </button>
           </div>
         );
@@ -111,100 +168,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
               className="px-4 py-2 bg-white text-blue-700 hover:bg-blue-50 rounded-xl font-bold text-xs shadow-md transition flex items-center gap-1.5"
             >
               <ReceiptText className="w-3.5 h-3.5" />
-              Create Tax Invoice
+              Generate Tax Invoice
             </button>
             <button
               onClick={() => navigate('billing')}
               className="px-4 py-2 bg-blue-800/80 hover:bg-blue-800 text-white border border-white/20 rounded-xl font-bold text-xs shadow-sm transition flex items-center gap-1.5"
             >
               <CreditCard className="w-3.5 h-3.5" />
-              Log Operating Expense
+              Collections Ledger
             </button>
           </div>
         );
 
-      case 'Intern Coordinator':
-      case 'Interns':
-        return (
-          <div className="flex flex-wrap gap-2.5 mt-5">
-            <button
-              onClick={() => navigate('interns')}
-              className="px-4 py-2 bg-white text-blue-700 hover:bg-blue-50 rounded-xl font-bold text-xs shadow-md transition flex items-center gap-1.5"
-            >
-              <GraduationCap className="w-3.5 h-3.5" />
-              Intern Learning & Mentors
-            </button>
-            <button
-              onClick={() => navigate('attendance')}
-              className="px-4 py-2 bg-blue-800/80 hover:bg-blue-800 text-white border border-white/20 rounded-xl font-bold text-xs shadow-sm transition flex items-center gap-1.5"
-            >
-              <Clock className="w-3.5 h-3.5" />
-              Intern Biometric Punches
-            </button>
-          </div>
-        );
-
-      case 'Coach':
-        return (
-          <div className="flex flex-wrap gap-2.5 mt-5">
-            <button
-              onClick={() => navigate('coach')}
-              className="px-4 py-2 bg-white text-blue-700 hover:bg-blue-50 rounded-xl font-bold text-xs shadow-md transition flex items-center gap-1.5"
-            >
-              <Target className="w-3.5 h-3.5" />
-              Squad Medical Clearance
-            </button>
-            <button
-              onClick={() => navigate('appointments')}
-              className="px-4 py-2 bg-blue-800/80 hover:bg-blue-800 text-white border border-white/20 rounded-xl font-bold text-xs shadow-sm transition flex items-center gap-1.5"
-            >
-              <Users className="w-3.5 h-3.5" />
-              Schedule Squad S&C Session
-            </button>
-          </div>
-        );
-
-      case 'Athlete':
-        return (
-          <div className="flex flex-wrap gap-2.5 mt-5">
-            <button
-              onClick={() => navigate('appointments')}
-              className="px-4 py-2 bg-white text-blue-700 hover:bg-blue-50 rounded-xl font-bold text-xs shadow-md transition flex items-center gap-1.5"
-            >
-              <Calendar className="w-3.5 h-3.5" />
-              Book Next Rehab Session
-            </button>
-            <button
-              onClick={() => navigate('clinical')}
-              className="px-4 py-2 bg-blue-800/80 hover:bg-blue-800 text-white border border-white/20 rounded-xl font-bold text-xs shadow-sm transition flex items-center gap-1.5"
-            >
-              <Activity className="w-3.5 h-3.5" />
-              View My Prescribed Exercises
-            </button>
-          </div>
-        );
-
-      case 'IT Support':
-        return (
-          <div className="flex flex-wrap gap-2.5 mt-5">
-            <button
-              onClick={() => navigate('it_control')}
-              className="px-4 py-2 bg-white text-blue-700 hover:bg-blue-50 rounded-xl font-bold text-xs shadow-md transition flex items-center gap-1.5"
-            >
-              <ShieldCheck className="w-3.5 h-3.5" />
-              IT Security & Permission Matrix
-            </button>
-            <button
-              onClick={() => navigate('database')}
-              className="px-4 py-2 bg-blue-800/80 hover:bg-blue-800 text-white border border-white/20 rounded-xl font-bold text-xs shadow-sm transition flex items-center gap-1.5"
-            >
-              <Activity className="w-3.5 h-3.5" />
-              Supabase Health & RLS
-            </button>
-          </div>
-        );
-
-      default: // Admin, Super Admin, Director
+      default: // Admin, Super Admin, Director, IT Support
         return (
           <div className="flex flex-wrap gap-2.5 mt-5">
             <button
@@ -233,11 +209,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
               className="px-4 py-2 bg-blue-800/80 hover:bg-blue-800 text-white border border-white/20 rounded-xl font-bold text-xs shadow-sm transition flex items-center gap-1.5"
             >
               <Clock className="w-3.5 h-3.5" />
-              Attendance Hub
+              Staff Presence
             </button>
           </div>
         );
     }
+  };
+
+  const handleApproveReschedule = (id: number) => {
+    setRescheduleQueue(rescheduleQueue.map(item => item.id === id ? { ...item, status: 'Approved' } : item));
+  };
+
+  const handleRejectReschedule = (id: number) => {
+    setRescheduleQueue(rescheduleQueue.map(item => item.id === id ? { ...item, status: 'Rejected' } : item));
   };
 
   return (
@@ -247,10 +231,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
         <div className="absolute right-0 top-0 bottom-0 w-1/3 opacity-10 bg-radial from-white to-transparent pointer-events-none" />
         <div className="relative z-10 max-w-2xl">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 backdrop-blur-md text-white text-3xs font-bold uppercase tracking-wider mb-3">
-            <span>Centre for Sports Science (SIXS) • {role} Portal</span>
+            <span>Centre for Sports Science • {role} Hub</span>
+            <span>·</span>
+            <span>Node: {activeBranch.name}</span>
           </div>
           <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight">
-            Welcome back, {user?.full_name || 'Team Member'}
+            Welcome back, {user?.name || 'Team Member'}
           </h1>
           <p className="mt-2 text-blue-100 text-xs md:text-sm leading-relaxed">
             All clinical and sports science systems running with full high performance capability on Supabase PostgreSQL.
@@ -321,6 +307,223 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
           </div>
           <p className="mt-1 text-3xs text-slate-400">Biometric verified duty status</p>
         </div>
+      </div>
+
+      {/* Frontdesk Tabs (Matching Legacy PHP admin_dashboard.php lines 1930+) */}
+      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+        <div className="p-4 border-b border-slate-200 bg-slate-50/50 flex flex-wrap items-center justify-between gap-3">
+          <div className="inline-flex bg-slate-200/70 p-1 rounded-xl gap-1">
+            <button
+              onClick={() => setActiveFrontdeskTab('walkins')}
+              className={`px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition ${
+                activeFrontdeskTab === 'walkins'
+                  ? 'bg-blue-600 text-white shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Recent Walk-ins & Registrations
+            </button>
+
+            <button
+              onClick={() => setActiveFrontdeskTab('groups')}
+              className={`px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition ${
+                activeFrontdeskTab === 'groups'
+                  ? 'bg-blue-600 text-white shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Group Sessions
+            </button>
+
+            <button
+              onClick={() => setActiveFrontdeskTab('reschedule')}
+              className={`px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition flex items-center gap-1.5 ${
+                activeFrontdeskTab === 'reschedule'
+                  ? 'bg-blue-600 text-white shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <span>Reschedule Queue</span>
+              {rescheduleQueue.filter(r => r.status === 'Pending').length > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full bg-red-500 text-white text-3xs font-black">
+                  {rescheduleQueue.filter(r => r.status === 'Pending').length}
+                </span>
+              )}
+            </button>
+          </div>
+
+          <div className="relative w-full sm:w-64">
+            <Search className="w-3.5 h-3.5 absolute left-3 top-3 text-slate-400" />
+            <input
+              type="text"
+              placeholder="Search in view..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+            />
+          </div>
+        </div>
+
+        {/* Sub-tab 1: Walk-ins */}
+        {activeFrontdeskTab === 'walkins' && (
+          <div className="p-5">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="bg-slate-50 text-slate-500 font-bold border-b border-slate-200">
+                    <th className="py-3 px-4">UID / Code</th>
+                    <th className="py-3 px-4">Full Name</th>
+                    <th className="py-3 px-4">Category</th>
+                    <th className="py-3 px-4">Sport / Discipline</th>
+                    <th className="py-3 px-4">Assigned Specialist</th>
+                    <th className="py-3 px-4">Amount Paid</th>
+                    <th className="py-3 px-4">Counselling Status</th>
+                    <th className="py-3 px-4">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {DEMO_ATHLETES.filter(a => a.full_name.toLowerCase().includes(searchTerm.toLowerCase())).map((ath) => (
+                    <tr key={ath.id} className="hover:bg-slate-50/60 transition">
+                      <td className="py-3 px-4 font-mono font-bold text-slate-600">{ath.athlete_uid}</td>
+                      <td className="py-3 px-4 font-bold text-slate-800">{ath.full_name}</td>
+                      <td className="py-3 px-4">
+                        <span className="px-2 py-0.5 rounded-full text-3xs font-black uppercase tracking-wider bg-slate-100 text-slate-700">
+                          {ath.category}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 text-slate-600 font-semibold">{ath.sport}</td>
+                      <td className="py-3 px-4 text-slate-700">{ath.assigned_specialist || 'Pending Allocation'}</td>
+                      <td className="py-3 px-4 font-bold text-emerald-700">₹{ath.amount_paid.toLocaleString()}</td>
+                      <td className="py-3 px-4">
+                        <span className={`px-2 py-0.5 rounded-full text-3xs font-bold uppercase ${
+                          ath.counselling_completed ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                        }`}>
+                          {ath.counselling_completed ? 'Completed' : 'Intake Needed'}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4">
+                        <button
+                          onClick={() => navigate('clinical')}
+                          className="px-2.5 py-1 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded-lg text-3xs font-bold transition"
+                        >
+                          View Profile
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* Sub-tab 2: Groups */}
+        {activeFrontdeskTab === 'groups' && (
+          <div className="p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-bold text-slate-800">High Performance Group Conditioning Sessions</h3>
+                <p className="text-xs text-slate-500">Multi-athlete tactical conditioning and injury prevention drills</p>
+              </div>
+              <button
+                onClick={() => alert('New Group Session Creator opened!')}
+                className="px-3.5 py-1.5 bg-blue-600 text-white rounded-xl text-xs font-bold hover:bg-blue-700 transition"
+              >
+                + Create Group Session
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {demoGroupSessions.map((group) => (
+                <div key={group.id} className="p-4 rounded-xl border border-slate-200/80 bg-slate-50/50 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono text-3xs font-bold text-blue-700 bg-blue-50 px-2.5 py-1 rounded-md border border-blue-200">
+                      {group.sport}
+                    </span>
+                    <span className="text-xs font-bold text-slate-600">
+                      {group.enrolled}/{group.capacity} Athletes
+                    </span>
+                  </div>
+                  <div>
+                    <h4 className="text-xs font-bold text-slate-900">{group.name}</h4>
+                    <p className="text-2xs text-slate-500 mt-0.5">Trainer: <b>{group.coach_specialist}</b></p>
+                  </div>
+                  <div className="pt-2 border-t border-slate-200 flex items-center justify-between text-2xs text-slate-600">
+                    <span>{group.time}</span>
+                    <span className="font-semibold text-slate-700">{group.location}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Sub-tab 3: Reschedule Queue */}
+        {activeFrontdeskTab === 'reschedule' && (
+          <div className="p-5 space-y-4">
+            <h3 className="text-sm font-bold text-slate-800">Pending Reschedule Requests Queue</h3>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="bg-slate-50 text-slate-500 font-bold border-b border-slate-200">
+                    <th className="py-3 px-4">Athlete</th>
+                    <th className="py-3 px-4">Department & Specialist</th>
+                    <th className="py-3 px-4">Original Slot</th>
+                    <th className="py-3 px-4">Requested Shift Slot</th>
+                    <th className="py-3 px-4">Athlete Reason</th>
+                    <th className="py-3 px-4">Status</th>
+                    <th className="py-3 px-4">Front Desk Decision</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {rescheduleQueue.map((item) => (
+                    <tr key={item.id} className="hover:bg-slate-50/60 transition">
+                      <td className="py-3 px-4 font-bold text-slate-800">
+                        {item.athlete_name}
+                        <p className="text-3xs text-slate-400 font-normal">{item.sport}</p>
+                      </td>
+                      <td className="py-3 px-4 text-slate-700">
+                        {item.department}
+                        <p className="text-3xs text-slate-400 font-normal">{item.specialist}</p>
+                      </td>
+                      <td className="py-3 px-4 font-mono text-slate-500 line-through">{item.original_slot}</td>
+                      <td className="py-3 px-4 font-mono font-bold text-blue-700">{item.requested_slot}</td>
+                      <td className="py-3 px-4 text-slate-600 italic">"{item.reason}"</td>
+                      <td className="py-3 px-4">
+                        <span className={`px-2 py-0.5 rounded-full text-3xs font-black uppercase ${
+                          item.status === 'Approved' ? 'bg-emerald-100 text-emerald-800' :
+                          item.status === 'Rejected' ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-800'
+                        }`}>
+                          {item.status}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4">
+                        {item.status === 'Pending' ? (
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              onClick={() => handleApproveReschedule(item.id)}
+                              className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-3xs font-bold flex items-center gap-1 transition"
+                            >
+                              <Check className="w-3 h-3" /> Approve
+                            </button>
+                            <button
+                              onClick={() => handleRejectReschedule(item.id)}
+                              className="px-2.5 py-1 border border-red-200 text-red-600 hover:bg-red-50 rounded-lg text-3xs font-bold flex items-center gap-1 transition"
+                            >
+                              <X className="w-3 h-3" /> Reject
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="text-3xs text-slate-400 font-bold">Processed</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Main Split Content: Active Consultations & Clinical Governance */}
