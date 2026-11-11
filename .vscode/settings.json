@@ -2,6 +2,9 @@
     "liveServer.settings.port": 5501,
     "files.associations": {
         ".htaccess": "plaintext",
-        "*.htaccess": "plaintext"
-    }
+        "*.htaccess": "plaintext",
+        "*.css": "tailwindcss"
+    },
+    "css.lint.unknownAtRules": "ignore",
+    "scss.lint.unknownAtRules": "ignore"
 }
