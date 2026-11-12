@@ -80,6 +80,35 @@ export async function getTableRecords(table, options = {}) {
 }
 
 /**
+ * Sanitize empty strings to null for date, uuid, and numeric fields
+ */
+function sanitizeRecordForDb(record) {
+  if (!record || typeof record !== 'object') return record;
+  const sanitized = { ...record };
+
+  const nullableFields = [
+    'joining_date', 'dob', 'onboarded_at', 'created_at', 'updated_at', 
+    'user_id', 'holiday_date', 'clock_in', 'clock_out', 'session_date',
+    'initial_password', 'onboarded_role', 'onboarded_branch', 'onboarded_username'
+  ];
+
+  for (const field of nullableFields) {
+    if (field in sanitized && (sanitized[field] === '' || sanitized[field] === undefined)) {
+      sanitized[field] = null;
+    }
+  }
+
+  const numericFields = ['branch_id', 'department_id', 'total_sessions', 'consumed_sessions', 'price'];
+  for (const field of numericFields) {
+    if (field in sanitized && (sanitized[field] === '' || sanitized[field] === undefined)) {
+      sanitized[field] = null;
+    }
+  }
+
+  return sanitized;
+}
+
+/**
  * Insert record(s) into a table
  */
 export async function insertTableRecord(table, recordData) {
@@ -88,7 +117,8 @@ export async function insertTableRecord(table, recordData) {
   }
 
   try {
-    const payload = Array.isArray(recordData) ? recordData : [recordData];
+    const rawPayload = Array.isArray(recordData) ? recordData : [recordData];
+    const payload = rawPayload.map(sanitizeRecordForDb);
     const { data, error } = await supabaseAdmin.from(table).insert(payload).select();
     if (error) {
       // Graceful fallback for joining_submissions if extended columns are not yet migrated
@@ -123,11 +153,12 @@ export async function updateTableRecord(table, id, updates) {
   }
 
   try {
-    const { data, error } = await supabaseAdmin.from(table).update(updates).eq('id', id).select();
+    const safeUpdates = sanitizeRecordForDb(updates);
+    const { data, error } = await supabaseAdmin.from(table).update(safeUpdates).eq('id', id).select();
     if (error) {
       // Graceful fallback for joining_submissions if extended columns are not yet migrated
       if (table === 'joining_submissions' && (error.code === 'PGRST204' || (error.message || '').includes('column'))) {
-        const { initial_password, onboarded_role, onboarded_branch, user_id, ...baseUpdates } = updates;
+        const { initial_password, onboarded_role, onboarded_branch, user_id, ...baseUpdates } = safeUpdates;
         if (Object.keys(baseUpdates).length > 0) {
           const retry = await supabaseAdmin.from(table).update(baseUpdates).eq('id', id).select();
           if (!retry.error) {

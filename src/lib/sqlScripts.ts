@@ -216,5 +216,42 @@ ALTER TABLE public.joining_submissions ADD COLUMN IF NOT EXISTS initial_password
 ALTER TABLE public.joining_submissions ADD COLUMN IF NOT EXISTS onboarded_role VARCHAR(100);
 ALTER TABLE public.joining_submissions ADD COLUMN IF NOT EXISTS onboarded_branch VARCHAR(200);
 ALTER TABLE public.joining_submissions ADD COLUMN IF NOT EXISTS user_id UUID;
+
+-- ==============================================================================
+-- INITIAL SEED SUBMISSIONS FOR JOINING REGISTRY
+-- ==============================================================================
+INSERT INTO public.joining_submissions (
+    id, full_name, email, contact_number, department, position_job_title, 
+    joining_date, gender, dob, blood_group, permanent_address, permanent_city, 
+    permanent_state, permanent_postal_code, bank_name, account_number, ifsc_code, 
+    pan_number, emergency_contact_name, emergency_contact_phone, emergency_contact_relation, 
+    documents, onboarded_at, onboarded_username, initial_password, onboarded_role, onboarded_branch
+)
+VALUES
+    (
+        'sub-blr-2026-001', 'Dr. Arunkumar Physio', 'doctor_arun@sixscss.com', '+91 98450 12345', 
+        'Physiotherapy & Rehabilitation', 'Lead Consultant Physiotherapist', '2026-01-15', 'Male', 
+        '1988-06-14', 'B+', '14/B, Koramangala 4th Block', 'Bengaluru', 'Karnataka', '560034', 
+        'HDFC Bank', '50100234567891', 'HDFC0000123', 'ABCPA1234F', 'Lakshmi Arunkumar', 
+        '+91 98450 12346', 'Spouse', ARRAY['Degree_Certificate.pdf', 'Medical_Council_Reg.pdf', 'Aadhaar_Card.pdf'], 
+        '2026-01-15 09:30:00+00', 'dr.arunkumar', 'password123', 'Specialist', 'Bengaluru - Main High Performance Centre'
+    ),
+    (
+        'sub-blr-2026-002', 'Kavitha Raman', 'kavitha.physio@sixscss.com', '+91 97421 98765', 
+        'Physiotherapy & Rehabilitation', 'Junior Rehabilitation Specialist', '2026-11-20', 'Female', 
+        '1996-09-22', 'O+', '88, Indira Nagar 100ft Road', 'Bengaluru', 'Karnataka', '560038', 
+        'State Bank of India', '30987654321', 'SBIN0004567', 'XYZPK5678G', 'Ramanathan K', 
+        '+91 97421 98766', 'Father', ARRAY['MPT_Certificate.pdf', 'ID_Proof.pdf'], 
+        NULL, NULL, NULL, NULL, NULL
+    ),
+    (
+        'sub-mys-2026-003', 'Arjun Mehta', 'arjun.snc@sixscss.com', '+91 99001 54321', 
+        'Strength & Conditioning', 'Assistant Athletic Coach', '2026-12-01', 'Male', 
+        '1994-03-11', 'A+', '42, Gokulam 3rd Stage', 'Mysuru', 'Karnataka', '570002', 
+        'ICICI Bank', '001201567890', 'ICIC0000012', 'MHTPA9012K', 'Sunita Mehta', 
+        '+91 99001 54322', 'Mother', ARRAY['CSCS_Certification.pdf', 'Resume.pdf'], 
+        NULL, NULL, NULL, NULL, NULL
+    )
+ON CONFLICT (id) DO NOTHING;
 `;
 
