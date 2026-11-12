@@ -27,12 +27,13 @@ export async function getUsersFromSupabase() {
 
       return {
         id: u.id,
-        username: meta.username || u.email?.split('@')[0] || 'user',
+        username: prof.username || meta.username || u.email?.split('@')[0] || 'user',
         email: u.email || '',
         full_name: prof.full_name || meta.full_name || u.email || 'User',
         role: prof.role || meta.role || 'Specialist',
-        branch_id: meta.branch_id || 1,
-        branch_name: meta.branch_name || 'Bengaluru - Main High Performance Centre',
+        password: meta.initial_password || prof.initial_password || 'password123',
+        branch_id: prof.branch_id || meta.branch_id || 1,
+        branch_name: prof.branch_name || meta.branch_name || 'Bengaluru - Main High Performance Centre',
         is_active: prof.is_active !== undefined ? prof.is_active : true,
         is_locked: prof.is_suspended || false,
         ams_permission: prof.ams_permission !== undefined ? prof.ams_permission : true,
@@ -77,6 +78,7 @@ export async function createUserInSupabase(userData) {
         role: cleanRole,
         branch_id: branchId,
         branch_name: branchName,
+        initial_password: cleanPassword,
         ams_permission: userData.ams_permission !== undefined ? userData.ams_permission : true,
         centre_head_permission: userData.centre_head_permission || false
       }
@@ -89,7 +91,7 @@ export async function createUserInSupabase(userData) {
     const newUser = authRes.data.user;
 
     // 2. Ensure profile details in public.profiles table
-    await supabaseAdmin.from('profiles').update({
+    const baseProfile = {
       full_name: cleanFullName,
       role: cleanRole,
       phone: userData.phone || null,
@@ -97,7 +99,24 @@ export async function createUserInSupabase(userData) {
       is_suspended: userData.is_locked || false,
       ams_permission: userData.ams_permission !== undefined ? userData.ams_permission : true,
       centre_head_permission: userData.centre_head_permission || false
-    }).eq('id', newUser.id);
+    };
+
+    try {
+      // Try updating with extended columns (username, branch, initial_password)
+      const extendedProfile = {
+        ...baseProfile,
+        username: cleanUsername,
+        branch_id: branchId,
+        branch_name: branchName,
+        initial_password: cleanPassword
+      };
+      const { error: extErr } = await supabaseAdmin.from('profiles').update(extendedProfile).eq('id', newUser.id);
+      if (extErr) {
+        await supabaseAdmin.from('profiles').update(baseProfile).eq('id', newUser.id);
+      }
+    } catch {
+      await supabaseAdmin.from('profiles').update(baseProfile).eq('id', newUser.id);
+    }
 
     // 3. If specialist/clinician/coach, also populate public.staff record
     const clinicalRoles = ['specialist', 'physio', 'doctor', 'coach', 'centre head', 'nutrition', 'psychology'];

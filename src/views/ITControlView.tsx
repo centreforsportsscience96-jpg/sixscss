@@ -442,7 +442,12 @@ export const ITControlView: React.FC = () => {
                 <tr key={u.id} className="hover:bg-slate-50/50">
                   <td className="px-5 py-3.5">
                     <p className="font-bold text-slate-900">{u.full_name}</p>
-                    <p className="text-3xs text-slate-400 font-mono">@{u.username}</p>
+                    <p className="text-3xs text-slate-400 font-mono">@{u.username} • {u.email}</p>
+                    {u.password && (
+                      <p className="text-3xs text-slate-500 font-mono">
+                        Pwd: <span className="font-semibold text-slate-700">{u.password}</span>
+                      </p>
+                    )}
                   </td>
                   <td className="px-5 py-3.5 font-bold text-slate-700">{u.role}</td>
                   <td className="px-5 py-3.5">

@@ -918,9 +918,16 @@ export const ITFormsView: React.FC = () => {
                           </td>
                           <td className="p-5">
                             {isOnboarded ? (
-                              <span className="inline-flex items-center gap-1 px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-800 border border-emerald-200">
-                                <CheckCircle className="w-3 h-3" /> Onboarded (@{row.onboarded_username})
-                              </span>
+                              <div className="space-y-1">
+                                <span className="inline-flex items-center gap-1 px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-800 border border-emerald-200">
+                                  <CheckCircle className="w-3 h-3" /> Onboarded (@{row.onboarded_username})
+                                </span>
+                                {row.initial_password && (
+                                  <p className="text-[10px] font-mono text-slate-500">
+                                    Pwd: <span className="text-slate-800 font-bold">{row.initial_password}</span>
+                                  </p>
+                                )}
+                              </div>
                             ) : (
                               <span className="inline-flex px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider bg-amber-100 text-amber-800 border border-amber-200">
                                 Pending Onboarding
@@ -1169,6 +1176,29 @@ export const ITFormsView: React.FC = () => {
             </div>
 
             <div className="space-y-4 text-xs">
+              {/* Account Credentials Card (Stored in Database) */}
+              {viewingJoiningCandidate.onboarded_at && (
+                <div className="p-4 bg-emerald-50 rounded-2xl space-y-2 border border-emerald-200">
+                  <div className="flex items-center justify-between">
+                    <p className="font-extrabold text-emerald-900 uppercase text-3xs tracking-wider flex items-center gap-1.5">
+                      <CheckCircle className="w-3.5 h-3.5 text-emerald-600" /> Onboarded Account &amp; Stored Credentials
+                    </p>
+                    <span className="text-3xs font-mono text-emerald-700 bg-white px-2 py-0.5 rounded-md border border-emerald-200 font-bold">
+                      Supabase auth.users &amp; profiles
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3 text-slate-700">
+                    <p><span className="text-slate-400">Assigned Username:</span> <strong className="font-mono text-emerald-800">@{viewingJoiningCandidate.onboarded_username}</strong></p>
+                    <p><span className="text-slate-400">Initial Password:</span> <strong className="font-mono text-emerald-800">{viewingJoiningCandidate.initial_password || '(Stored securely in Supabase Auth)'}</strong></p>
+                    <p><span className="text-slate-400">Assigned Role:</span> <strong className="text-slate-900">{viewingJoiningCandidate.onboarded_role || viewingJoiningCandidate.position_job_title}</strong></p>
+                    <p><span className="text-slate-400">Assigned Branch:</span> <strong className="text-slate-900">{viewingJoiningCandidate.onboarded_branch || 'Main High Performance Centre'}</strong></p>
+                    <p className="col-span-2 text-3xs text-emerald-700 font-medium">
+                      ✓ Active login provisioned on {viewingJoiningCandidate.onboarded_at}
+                    </p>
+                  </div>
+                </div>
+              )}
+
               <div className="p-4 bg-slate-50 rounded-2xl space-y-2 border border-slate-100">
                 <p className="font-extrabold text-slate-900 uppercase text-3xs tracking-wider">Contact &amp; Personal Info</p>
                 <div className="grid grid-cols-2 gap-3 text-slate-700">

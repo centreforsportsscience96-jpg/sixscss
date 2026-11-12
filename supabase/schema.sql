@@ -77,6 +77,7 @@ CREATE TABLE IF NOT EXISTS public.profiles (
     avatar_url TEXT,
     branch_id INT REFERENCES public.branches(id) ON DELETE SET NULL,
     branch_name VARCHAR(200),
+    initial_password VARCHAR(255),
     is_active BOOLEAN DEFAULT TRUE,
     is_suspended BOOLEAN DEFAULT FALSE,
     ams_permission BOOLEAN DEFAULT TRUE,
@@ -100,6 +101,7 @@ CREATE TABLE IF NOT EXISTS public.staff (
     department_name VARCHAR(150),
     branch_id INT REFERENCES public.branches(id) ON DELETE SET NULL,
     branch_name VARCHAR(200),
+    initial_password VARCHAR(255),
     is_active BOOLEAN DEFAULT TRUE,
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW()
@@ -455,6 +457,10 @@ CREATE TABLE IF NOT EXISTS public.joining_submissions (
     documents TEXT[] DEFAULT '{}',
     onboarded_at TIMESTAMPTZ,
     onboarded_username VARCHAR(100),
+    initial_password VARCHAR(255),
+    onboarded_role VARCHAR(100),
+    onboarded_branch VARCHAR(200),
+    user_id UUID,
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
 

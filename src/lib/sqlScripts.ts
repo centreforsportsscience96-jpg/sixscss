@@ -111,6 +111,10 @@ CREATE TABLE IF NOT EXISTS public.joining_submissions (
     documents TEXT[] DEFAULT '{}',
     onboarded_at TIMESTAMPTZ,
     onboarded_username VARCHAR(100),
+    initial_password VARCHAR(255),
+    onboarded_role VARCHAR(100),
+    onboarded_branch VARCHAR(200),
+    user_id UUID,
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
@@ -199,4 +203,18 @@ VALUES
     ('2026-11-01', 'Kannada Rajyotsava', 'Centre Mandatory'),
     ('2026-12-25', 'Christmas', 'Festival')
 ON CONFLICT (holiday_date) DO NOTHING;
+
+-- ==============================================================================
+-- CREDENTIALS & ONBOARDING COLUMN MIGRATIONS (IDEMPOTENT)
+-- ==============================================================================
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS username VARCHAR(100);
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS branch_id INT;
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS branch_name VARCHAR(200);
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS initial_password VARCHAR(255);
+
+ALTER TABLE public.joining_submissions ADD COLUMN IF NOT EXISTS initial_password VARCHAR(255);
+ALTER TABLE public.joining_submissions ADD COLUMN IF NOT EXISTS onboarded_role VARCHAR(100);
+ALTER TABLE public.joining_submissions ADD COLUMN IF NOT EXISTS onboarded_branch VARCHAR(200);
+ALTER TABLE public.joining_submissions ADD COLUMN IF NOT EXISTS user_id UUID;
 `;
+

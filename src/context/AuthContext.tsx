@@ -807,22 +807,39 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       hour: '2-digit', minute: '2-digit' 
     });
 
+    const onboardedRole = accountData.role;
+    const onboardedBranch = branch.name;
+    const initialPassword = accountData.password.trim();
+    const onboardedUsername = accountData.username.trim();
+
     setJoiningSubmissions(prev => prev.map(s => {
       if (s.id === submissionId) {
         return {
           ...s,
           onboarded_at: nowStr,
-          onboarded_username: accountData.username.trim()
+          onboarded_username: onboardedUsername,
+          initial_password: initialPassword,
+          onboarded_role: onboardedRole,
+          onboarded_branch: onboardedBranch
         };
       }
       return s;
     }));
 
-    // Update Supabase joining_submissions record
+    // Update Supabase joining_submissions record (with graceful fallback if columns are still being migrated)
     apiUpdateRecord('joining_submissions', submissionId, {
       onboarded_at: new Date().toISOString(),
-      onboarded_username: accountData.username.trim()
-    }).catch(err => console.warn('Supabase joining_submissions update note:', err));
+      onboarded_username: onboardedUsername,
+      initial_password: initialPassword,
+      onboarded_role: onboardedRole,
+      onboarded_branch: onboardedBranch
+    }).catch(err => {
+      console.warn('Supabase joining_submissions extended update note, attempting base update:', err);
+      apiUpdateRecord('joining_submissions', submissionId, {
+        onboarded_at: new Date().toISOString(),
+        onboarded_username: onboardedUsername
+      }).catch(e => console.warn('Supabase joining_submissions fallback note:', e));
+    });
 
     return { success: true };
   };

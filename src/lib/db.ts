@@ -213,3 +213,4 @@ export async function apiGetDbStatus(): Promise<DbStatusResponse> {
     tables: []
   };
 }
+

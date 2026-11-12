@@ -73,6 +73,10 @@ export interface JoiningSubmission {
   created_at: string;
   onboarded_at?: string | null;
   onboarded_username?: string | null;
+  initial_password?: string | null;
+  onboarded_role?: string | null;
+  onboarded_branch?: string | null;
+  user_id?: string | null;
 }
 
 export interface UserProfile {
