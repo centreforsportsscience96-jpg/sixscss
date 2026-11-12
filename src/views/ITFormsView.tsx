@@ -310,8 +310,8 @@ export const ITFormsView: React.FC = () => {
 
   const handleCopyGatewayLink = () => {
     navigator.clipboard.writeText(`${window.location.origin}/#join`);
-    setCopiedLink(true);
-    setTimeout(() => setCopiedLink(false), 2000);
+    setCopiedJoinLink(true);
+    setTimeout(() => setCopiedJoinLink(false), 2000);
   };
 
   const handleSaveSchema = (e: React.FormEvent) => {
