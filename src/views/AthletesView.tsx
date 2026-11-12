@@ -22,7 +22,6 @@ import {
   Heart,
   ShieldCheck,
   Copy,
-  Check,
   ExternalLink
 } from 'lucide-react';
 
