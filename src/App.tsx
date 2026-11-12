@@ -26,6 +26,7 @@ import { BranchesView } from './views/BranchesView';
 import { LoginView } from './views/LoginView';
 import { JoiningInformationFormView } from './views/JoiningInformationFormView';
 import { PublicRegistrationFormView } from './views/PublicRegistrationFormView';
+import { MyAttendanceView } from './views/MyAttendanceView';
 
 const MainLayout: React.FC = () => {
   const { role } = useAuth();
@@ -89,8 +90,9 @@ const MainLayout: React.FC = () => {
       case 'expenditures':
       case 'payroll':
         return <BillingView />;
-      case 'attendance':
       case 'my_attendance':
+        return <MyAttendanceView />;
+      case 'attendance':
       case 'staff_attendance':
       case 'holidays':
         return <AttendanceView />;
