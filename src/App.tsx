@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
-import { SupabaseBanner } from './components/SupabaseBanner';
 
 import { DashboardView } from './views/DashboardView';
 import { AthletesView } from './views/AthletesView';
@@ -175,7 +174,6 @@ const MainLayout: React.FC = () => {
           onToggleSidebar={() => setMobileSidebarOpen(!mobileSidebarOpen)}
           onNavigate={setCurrentTab}
         />
-        <SupabaseBanner />
         <div id="dashboardMainArea" className="flex-1 overflow-y-auto p-4 md:p-8 custom-scrollbar">
           <div className="max-w-7xl mx-auto space-y-6">
             {renderContent()}
