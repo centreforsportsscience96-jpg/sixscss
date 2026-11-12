@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { 
   ArrowLeft, 
@@ -9,8 +9,11 @@ import {
   CheckCircle, 
   Info,
   ShieldAlert,
-  Sparkles
+  Sparkles,
+  ClipboardList,
+  UserPlus
 } from 'lucide-react';
+import { JoiningInformationFormView } from './JoiningInformationFormView';
 
 interface RoleOption {
   id: string;
@@ -136,6 +139,24 @@ export const LoginView: React.FC = () => {
   const [errorMessage, setErrorMessage] = useState('');
   const [isShaking, setIsShaking] = useState(false);
   const [showHelpModal, setShowHelpModal] = useState(false);
+  const [showJoiningForm, setShowJoiningForm] = useState(() => {
+    return typeof window !== 'undefined' && (
+      window.location.hash === '#join' || 
+      window.location.hash === '#joining-form' ||
+      window.location.hash === '#joining'
+    );
+  });
+
+  useEffect(() => {
+    const handleHashChange = () => {
+      const hash = window.location.hash.toLowerCase();
+      if (hash === '#join' || hash === '#joining-form' || hash === '#joining') {
+        setShowJoiningForm(true);
+      }
+    };
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, []);
 
   const handleRoleSelect = (roleId: string) => {
     setSelectedRole(roleId);
@@ -192,7 +213,7 @@ export const LoginView: React.FC = () => {
         {/* Left Column: Role Selection List */}
         <div className="w-full lg:w-1/2 flex flex-col h-full flex-shrink-0">
           <div className="mb-6 md:mb-8">
-            <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center justify-between mb-4 gap-2 flex-wrap">
               <button 
                 onClick={() => {
                   setSelectedRole(null);
@@ -203,13 +224,25 @@ export const LoginView: React.FC = () => {
                 <ArrowLeft className="w-4 h-4" /> Back to Home
               </button>
               
-              <button
-                onClick={() => setShowHelpModal(true)}
-                className="text-xs font-bold text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100/80 px-2.5 py-1 rounded-full flex items-center gap-1 transition"
-                title="View Role & Login Guide"
-              >
-                <Info className="w-3.5 h-3.5" /> Credentials Guide
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowJoiningForm(true)}
+                  className="text-xs font-bold text-emerald-700 hover:text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/70 px-3 py-1.5 rounded-full flex items-center gap-1.5 transition shadow-2xs"
+                  title="New staff, doctor or intern? Fill your official joining information form"
+                >
+                  <ClipboardList className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Fill Joining Form</span>
+                </button>
+
+                <button
+                  onClick={() => setShowHelpModal(true)}
+                  className="text-xs font-bold text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100/80 border border-blue-200/50 px-2.5 py-1.5 rounded-full flex items-center gap-1 transition"
+                  title="View Role & Login Guide"
+                >
+                  <Info className="w-3.5 h-3.5" /> Credentials Guide
+                </button>
+              </div>
             </div>
             
             <h2 className="text-3xl md:text-4xl font-extrabold tracking-tight text-[#0a192f]">Welcome Back</h2>
@@ -249,6 +282,27 @@ export const LoginView: React.FC = () => {
                 </div>
               );
             })}
+          </div>
+
+          {/* New Joiner Joining Form Banner */}
+          <div className="mt-4 p-3.5 rounded-2xl bg-gradient-to-r from-emerald-50 via-teal-50 to-blue-50 border border-emerald-200/70 shadow-2xs flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-bold shadow-xs flex-shrink-0">
+                <ClipboardList className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <h4 className="text-xs font-bold text-slate-900 truncate">New Joiner or Staff?</h4>
+                <p className="text-[11px] text-slate-500 font-medium truncate">Submit joining details for IT login provisioning.</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowJoiningForm(true)}
+              className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-xs transition flex-shrink-0 flex items-center gap-1"
+            >
+              <span>Fill Form</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
           </div>
         </div>
 
@@ -449,6 +503,27 @@ export const LoginView: React.FC = () => {
                 Got It
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Public Joining Information Form Overlay */}
+      {showJoiningForm && (
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/70 backdrop-blur-md p-3 sm:p-6 md:p-8 flex items-start justify-center animate-in fade-in">
+          <div className="max-w-4xl w-full my-auto">
+            <JoiningInformationFormView 
+              onClose={() => {
+                setShowJoiningForm(false);
+                if (window.location.hash.toLowerCase().includes('join')) {
+                  window.history.pushState('', document.title, window.location.pathname + window.location.search);
+                }
+              }}
+              onSuccess={() => {
+                if (window.location.hash.toLowerCase().includes('join')) {
+                  window.history.pushState('', document.title, window.location.pathname + window.location.search);
+                }
+              }}
+            />
           </div>
         </div>
       )}

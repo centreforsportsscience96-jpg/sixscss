@@ -20,9 +20,18 @@ import {
   Target,
   ArrowRight,
   X,
-  UserCheck
+  UserCheck,
+  Building2,
+  Key,
+  ShieldCheck,
+  CreditCard,
+  Phone,
+  Mail,
+  Briefcase
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { JoiningInformationFormView } from './JoiningInformationFormView';
+import { JoiningSubmission } from '../types';
 
 interface RegistrationField {
   id: string;
@@ -104,7 +113,12 @@ const DEFAULT_REGISTRATION_FIELDS: RegistrationField[] = [
 ];
 
 export const ITFormsView: React.FC = () => {
-  const { activeBranch } = useAuth();
+  const { 
+    activeBranch, 
+    joiningSubmissions, 
+    onboardCandidateSubmission, 
+    branchesList 
+  } = useAuth();
   
   const [activeTab, setActiveTab] = useState<'registrations' | 'joining' | 'feedback' | 'coach'>('registrations');
   const [regSubTab, setRegSubTab] = useState<'submissions' | 'editor'>('submissions');
@@ -133,12 +147,22 @@ export const ITFormsView: React.FC = () => {
   const [copiedLink, setCopiedLink] = useState(false);
   const [schemaSavedAlert, setSchemaSavedAlert] = useState(false);
 
-  // Submissions State (starts empty, no pre-populated records)
-  const [submissions, setSubmissions] = useState<any[]>([]);
-
-  // Selected submission modal
+  // Submissions State
+  const [submissions] = useState<any[]>([]);
   const [viewingSubmission, setViewingSubmission] = useState<any | null>(null);
-  const [onboardingCandidate, setOnboardingCandidate] = useState<any | null>(null);
+
+  // Joining form modals
+  const [showJoiningFormModal, setShowJoiningFormModal] = useState(false);
+  const [selectedCandidateToOnboard, setSelectedCandidateToOnboard] = useState<JoiningSubmission | null>(null);
+  const [viewingJoiningCandidate, setViewingJoiningCandidate] = useState<JoiningSubmission | null>(null);
+
+  const [onboardForm, setOnboardForm] = useState({
+    username: '',
+    password: '',
+    role: 'Specialist',
+    branch_id: branchesList[0]?.id || 1
+  });
+  const [onboardError, setOnboardError] = useState('');
 
   const saveFields = (newFields: RegistrationField[]) => {
     setFields(newFields);
@@ -175,7 +199,7 @@ export const ITFormsView: React.FC = () => {
   };
 
   const handleCopyGatewayLink = () => {
-    navigator.clipboard.writeText(`${window.location.origin}/join`);
+    navigator.clipboard.writeText(`${window.location.origin}/#join`);
     setCopiedLink(true);
     setTimeout(() => setCopiedLink(false), 2000);
   };
@@ -184,6 +208,59 @@ export const ITFormsView: React.FC = () => {
     e.preventDefault();
     setSchemaSavedAlert(true);
     setTimeout(() => setSchemaSavedAlert(false), 3000);
+  };
+
+  // Open Onboard Modal for a candidate
+  const handleOpenOnboard = (candidate: JoiningSubmission) => {
+    const suggestedUsername = (candidate.full_name || candidate.email.split('@')[0])
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, '.');
+
+    let defaultRole = 'Specialist';
+    const title = (candidate.position_job_title || '').toLowerCase();
+    if (title.includes('intern')) defaultRole = 'Interns';
+    else if (title.includes('coach')) defaultRole = 'Coach';
+    else if (title.includes('admin') || title.includes('frontdesk')) defaultRole = 'Admin';
+    else if (title.includes('head') || title.includes('director')) defaultRole = 'Centre Head';
+    else if (title.includes('account')) defaultRole = 'Accountant';
+
+    setOnboardForm({
+      username: suggestedUsername,
+      password: 'password123',
+      role: defaultRole,
+      branch_id: activeBranch?.id || branchesList[0]?.id || 1
+    });
+    setOnboardError('');
+    setSelectedCandidateToOnboard(candidate);
+  };
+
+  const handleExecuteOnboard = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedCandidateToOnboard) return;
+
+    if (!onboardForm.username.trim() || !onboardForm.password.trim()) {
+      setOnboardError('Please provide both username and password.');
+      return;
+    }
+
+    const res = onboardCandidateSubmission(selectedCandidateToOnboard.id, {
+      username: onboardForm.username.trim(),
+      password: onboardForm.password.trim(),
+      role: onboardForm.role,
+      branch_id: Number(onboardForm.branch_id)
+    });
+
+    if (!res.success) {
+      setOnboardError(res.message || 'Failed to create user account.');
+      return;
+    }
+
+    const candidateName = selectedCandidateToOnboard.full_name;
+    const username = onboardForm.username.trim();
+    const role = onboardForm.role;
+    setSelectedCandidateToOnboard(null);
+
+    alert(`Candidate ${candidateName} has been onboarded successfully! User account "@${username}" created under role "${role}". They can now log in.`);
   };
 
   const filteredSubmissions = submissions.filter(s => {
@@ -207,17 +284,23 @@ export const ITFormsView: React.FC = () => {
             </h2>
           </div>
           <p className="text-2xs text-slate-500 mt-0.5">
-            Configure public self-service registration forms, customize input fields, calibrate joining gateways, and review submissions
+            Candidates fill out the joining form &rarr; IT Support reviews and creates their username, password, and system role
           </p>
         </div>
 
         <div className="flex items-center gap-2">
           <button
+            onClick={() => setShowJoiningFormModal(true)}
+            className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm"
+          >
+            <Plus className="w-4 h-4" /> Fill Joining Form
+          </button>
+          <button
             onClick={handleCopyGatewayLink}
             className="px-3.5 py-2 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-2xs"
           >
             {copiedLink ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4 text-slate-500" />}
-            {copiedLink ? 'Gateway Copied!' : 'Copy Public Gateway Link'}
+            {copiedLink ? 'Gateway Copied!' : 'Copy Gateway Link'}
           </button>
         </div>
       </div>
@@ -245,7 +328,7 @@ export const ITFormsView: React.FC = () => {
           }`}
         >
           <Users className="w-4 h-4" />
-          Joining Form
+          Joining Form ({joiningSubmissions.length})
         </button>
 
         <button
@@ -278,7 +361,6 @@ export const ITFormsView: React.FC = () => {
       {/* ------------------------------------------------------------- */}
       {activeTab === 'registrations' && (
         <div className="space-y-6">
-          {/* Sub-tabs: Submissions vs Edit Form Fields */}
           <div className="flex gap-2">
             <button
               onClick={() => setRegSubTab('submissions')}
@@ -459,7 +541,7 @@ export const ITFormsView: React.FC = () => {
       )}
 
       {/* ------------------------------------------------------------- */}
-      {/* TAB 2: JOINING FORM */}
+      {/* TAB 2: JOINING FORM (KEY WORKFLOW: FILL -> REVIEW -> ONBOARD) */}
       {/* ------------------------------------------------------------- */}
       {activeTab === 'joining' && (
         <div className="space-y-8 animate-in">
@@ -539,50 +621,149 @@ export const ITFormsView: React.FC = () => {
                 <div className="w-12 h-12 bg-white/20 rounded-2xl flex items-center justify-center text-2xl mb-4 backdrop-blur-sm">
                   🔗
                 </div>
-                <h3 className="font-black text-lg uppercase tracking-wider mb-2">Public Gateway</h3>
+                <h3 className="font-black text-lg uppercase tracking-wider mb-2">Public Joining Gateway</h3>
                 <p className="text-xs text-blue-100 leading-relaxed font-medium mb-6">
-                  Candidates and incoming consultants can access the self-service joining form via the secure public portal link.
+                  Incoming consultants, staff, and interns can open and fill the secure joining information form. Their submissions directly arrive in the registry below for credential provisioning.
                 </p>
                 <div className="bg-white/10 rounded-2xl p-4 border border-white/20 space-y-2 backdrop-blur-md">
-                  <p className="text-3xs uppercase font-extrabold tracking-widest text-blue-200">Public Portal URL</p>
+                  <p className="text-3xs uppercase font-extrabold tracking-widest text-blue-200">Public Joining URL</p>
                   <p className="font-mono text-xs text-white break-all">
-                    {window.location.origin}/join-candidate
+                    {window.location.origin}/#join
                   </p>
                 </div>
               </div>
 
               <div className="pt-6 flex flex-wrap gap-3">
                 <button
-                  onClick={handleCopyGatewayLink}
+                  onClick={() => setShowJoiningFormModal(true)}
                   className="px-5 py-3 bg-white text-blue-700 rounded-xl text-xs font-black uppercase tracking-wider transition hover:bg-blue-50 flex items-center gap-2 shadow-sm"
                 >
+                  <FileText className="w-4 h-4" /> Open Joining Form Now
+                </button>
+                <button
+                  onClick={handleCopyGatewayLink}
+                  className="px-5 py-3 bg-white/20 hover:bg-white/30 text-white rounded-xl text-xs font-black uppercase tracking-wider transition flex items-center gap-2"
+                >
                   {copiedLink ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-                  {copiedLink ? 'Copied' : 'Copy Gateway URL'}
+                  {copiedLink ? 'Copied' : 'Copy Gateway Link'}
                 </button>
               </div>
             </div>
           </div>
 
-          {/* Registry Submissions Table */}
+          {/* Registry Submissions Table (Matching legacy it_joining_form.php lines 615-680) */}
           <div className="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-3xl shadow-xl shadow-slate-200/50 overflow-hidden">
-            <div className="p-6 md:p-8 border-b border-slate-100 flex items-center justify-between">
+            <div className="p-6 md:p-8 border-b border-slate-100 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
               <div>
-                <h2 className="text-lg font-black text-[#0a192f]">Registry Submissions</h2>
+                <h2 className="text-lg font-black text-[#0a192f]">Registry Submissions ({joiningSubmissions.length})</h2>
                 <p className="text-slate-400 text-[10px] font-black uppercase tracking-widest mt-0.5">
-                  Full-service lifecycle logs • Managed staff and intern joining entries
+                  Full-service lifecycle logs • Review submitted forms and click "Onboard" to generate login credentials
                 </p>
               </div>
+
+              <button
+                onClick={() => setShowJoiningFormModal(true)}
+                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm"
+              >
+                <Plus className="w-4 h-4" /> + Fill New Candidate Form
+              </button>
             </div>
 
-            <div className="p-20 text-center">
-              <div className="w-16 h-16 bg-slate-50 rounded-2xl flex items-center justify-center mx-auto mb-4 text-slate-300 border border-slate-100">
-                <Users className="w-8 h-8" />
+            {joiningSubmissions.length === 0 ? (
+              <div className="p-16 text-center space-y-4">
+                <div className="w-16 h-16 bg-blue-50 text-blue-500 rounded-2xl flex items-center justify-center mx-auto border border-blue-100">
+                  <Users className="w-8 h-8" />
+                </div>
+                <div className="space-y-1">
+                  <p className="text-sm font-bold text-slate-800">No candidate joining forms submitted yet</p>
+                  <p className="text-2xs text-slate-400 max-w-md mx-auto">
+                    When people fill the joining form, their submission will appear right here. You can then review their details and click "Onboard" to create their username and password.
+                  </p>
+                </div>
+                <div>
+                  <button
+                    onClick={() => setShowJoiningFormModal(true)}
+                    className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-sm transition inline-flex items-center gap-2"
+                  >
+                    <Plus className="w-4 h-4" /> Fill a Joining Form to Test
+                  </button>
+                </div>
               </div>
-              <p className="text-sm font-bold text-slate-600">No candidate joining forms submitted yet</p>
-              <p className="text-2xs text-slate-400 mt-1 max-w-sm mx-auto">
-                Candidate registrations completed via the self-service gateway will populate here for document verification.
-              </p>
-            </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="bg-slate-50/50 border-b border-slate-100 text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                      <th className="p-5">Candidate Manifest</th>
+                      <th className="p-5">Unit / Department</th>
+                      <th className="p-5">Contact Details</th>
+                      <th className="p-5 text-center">Dispatch Stamp</th>
+                      <th className="p-5">Status</th>
+                      <th className="p-5 text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 font-semibold">
+                    {joiningSubmissions.map((row) => {
+                      const isOnboarded = Boolean(row.onboarded_at);
+                      return (
+                        <tr key={row.id} className="hover:bg-slate-50/50 transition">
+                          <td className="p-5">
+                            <p className="font-black text-slate-900 text-sm">{row.full_name}</p>
+                            <p className="text-2xs text-slate-500 font-medium">{row.position_job_title}</p>
+                          </td>
+                          <td className="p-5">
+                            <span className="px-3 py-1 bg-slate-100 text-slate-700 rounded-lg text-2xs font-bold">
+                              {row.department}
+                            </span>
+                          </td>
+                          <td className="p-5">
+                            <p className="font-mono text-2xs text-slate-800">{row.email}</p>
+                            <p className="text-3xs text-slate-400">{row.contact_number}</p>
+                          </td>
+                          <td className="p-5 text-center font-mono text-2xs text-slate-500">
+                            {row.created_at}
+                          </td>
+                          <td className="p-5">
+                            {isOnboarded ? (
+                              <span className="inline-flex items-center gap-1 px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-800 border border-emerald-200">
+                                <CheckCircle className="w-3 h-3" /> Onboarded (@{row.onboarded_username})
+                              </span>
+                            ) : (
+                              <span className="inline-flex px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider bg-amber-100 text-amber-800 border border-amber-200">
+                                Pending Onboarding
+                              </span>
+                            )}
+                          </td>
+                          <td className="p-5 text-right">
+                            <div className="flex items-center justify-end gap-2">
+                              <button
+                                onClick={() => setViewingJoiningCandidate(row)}
+                                className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-2xs font-bold transition"
+                              >
+                                View Details
+                              </button>
+                              
+                              {!isOnboarded ? (
+                                <button
+                                  onClick={() => handleOpenOnboard(row)}
+                                  className="px-4 py-2 bg-[#005af5] hover:bg-blue-700 text-white rounded-xl text-[10px] font-black uppercase tracking-wider transition-all shadow-sm flex items-center gap-1.5"
+                                >
+                                  <UserCheck className="w-3.5 h-3.5" /> Onboard
+                                </button>
+                              ) : (
+                                <span className="text-3xs text-emerald-600 font-bold">
+                                  Login Active
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -652,6 +833,215 @@ export const ITFormsView: React.FC = () => {
             <p className="text-xs text-slate-600 leading-relaxed">
               Coaches registering through the public gateway are automatically routed to the Coach Portal where they can view athlete readiness, squad attendance, and schedule high performance consultations.
             </p>
+          </div>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* MODAL: ONBOARD CANDIDATE (CREATE USERNAME & PASSWORD) */}
+      {/* (Faithful replica of legacy-php it_joining_form.php lines 704-745) */}
+      {/* ------------------------------------------------------------- */}
+      {selectedCandidateToOnboard && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-100 overflow-hidden animate-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-lg font-black text-[#0a192f] flex items-center gap-2">
+                  <UserCheck className="w-5 h-5 text-blue-600" />
+                  Onboard Candidate
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5 font-semibold">
+                  {selectedCandidateToOnboard.full_name} ({selectedCandidateToOnboard.position_job_title})
+                </p>
+                <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-1">
+                  Create system login credentials for this candidate
+                </p>
+              </div>
+              <button 
+                onClick={() => setSelectedCandidateToOnboard(null)}
+                className="text-slate-400 hover:text-slate-600"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleExecuteOnboard} className="space-y-4 pt-4 text-xs">
+              {onboardError && (
+                <div className="p-3 bg-red-50 border border-red-200 text-red-700 rounded-xl text-2xs font-semibold">
+                  {onboardError}
+                </div>
+              )}
+
+              <div>
+                <label className="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1.5">
+                  Assigned Username / Login ID <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={onboardForm.username}
+                  onChange={(e) => setOnboardForm({ ...onboardForm, username: e.target.value })}
+                  placeholder="e.g. sarah.physio"
+                  className="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm font-bold text-[#0a192f] focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1.5">
+                  Assigned Password <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={onboardForm.password}
+                  onChange={(e) => setOnboardForm({ ...onboardForm, password: e.target.value })}
+                  placeholder="Set initial login password"
+                  className="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm font-mono font-bold text-[#0a192f] focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1.5">
+                  System Role Access <span className="text-rose-500">*</span>
+                </label>
+                <select
+                  value={onboardForm.role}
+                  onChange={(e) => setOnboardForm({ ...onboardForm, role: e.target.value })}
+                  className="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm font-bold text-[#0a192f] focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 outline-none bg-white"
+                >
+                  <option value="Specialist">Specialist (Physio, S&amp;C, Nutrition, Biomechanics)</option>
+                  <option value="Admin">Admin / Frontdesk</option>
+                  <option value="Centre Head">Centre Head</option>
+                  <option value="Interns">Intern</option>
+                  <option value="Coach">Coach / Trainer</option>
+                  <option value="Accountant">Accountant</option>
+                  <option value="Super Admin">Super Admin</option>
+                  <option value="Director">Director</option>
+                  <option value="IT Support">IT Support</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1.5">
+                  Assigned Facility Branch <span className="text-rose-500">*</span>
+                </label>
+                <select
+                  value={onboardForm.branch_id}
+                  onChange={(e) => setOnboardForm({ ...onboardForm, branch_id: Number(e.target.value) })}
+                  className="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm font-bold text-[#0a192f] focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 outline-none bg-white"
+                >
+                  {branchesList.map(b => (
+                    <option key={b.id} value={b.id}>{b.branch_code} - {b.name}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="submit"
+                  className="flex-1 px-4 py-3 bg-[#005af5] hover:bg-blue-700 text-white rounded-xl text-xs font-black uppercase tracking-widest transition-all shadow-md flex items-center justify-center gap-1.5"
+                >
+                  <Key className="w-4 h-4" /> Activate &amp; Save Account
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedCandidateToOnboard(null)}
+                  className="px-4 py-3 bg-white border border-slate-200 text-slate-600 rounded-xl text-xs font-black uppercase tracking-widest hover:bg-slate-50 transition"
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* MODAL: VIEW CANDIDATE AUDIT DETAILS (matching it_joining_form_view.php) */}
+      {/* ------------------------------------------------------------- */}
+      {viewingJoiningCandidate && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-2xl w-full p-6 md:p-8 shadow-2xl border border-slate-100 overflow-y-auto max-h-[90vh] space-y-6 animate-in zoom-in-95 duration-200 custom-scrollbar">
+            <div className="flex items-center justify-between border-b pb-4">
+              <div>
+                <h3 className="text-xl font-black text-slate-900">{viewingJoiningCandidate.full_name}</h3>
+                <p className="text-xs text-blue-600 font-bold">{viewingJoiningCandidate.position_job_title} • {viewingJoiningCandidate.department}</p>
+              </div>
+              <button 
+                onClick={() => setViewingJoiningCandidate(null)}
+                className="text-slate-400 hover:text-slate-600 text-xl font-bold"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="space-y-4 text-xs">
+              <div className="p-4 bg-slate-50 rounded-2xl space-y-2 border border-slate-100">
+                <p className="font-extrabold text-slate-900 uppercase text-3xs tracking-wider">Contact &amp; Personal Info</p>
+                <div className="grid grid-cols-2 gap-3 text-slate-700">
+                  <p><span className="text-slate-400">Email:</span> <strong>{viewingJoiningCandidate.email}</strong></p>
+                  <p><span className="text-slate-400">Phone:</span> <strong>{viewingJoiningCandidate.contact_number}</strong></p>
+                  <p><span className="text-slate-400">DOB:</span> <strong>{viewingJoiningCandidate.dob}</strong></p>
+                  <p><span className="text-slate-400">Gender / Blood:</span> <strong>{viewingJoiningCandidate.gender} ({viewingJoiningCandidate.blood_group})</strong></p>
+                  <p className="col-span-2"><span className="text-slate-400">Address:</span> {viewingJoiningCandidate.permanent_address}, {viewingJoiningCandidate.permanent_city}, {viewingJoiningCandidate.permanent_state} - {viewingJoiningCandidate.permanent_postal_code}</p>
+                </div>
+              </div>
+
+              <div className="p-4 bg-slate-50 rounded-2xl space-y-2 border border-slate-100">
+                <p className="font-extrabold text-slate-900 uppercase text-3xs tracking-wider">Employment Particulars</p>
+                <div className="grid grid-cols-2 gap-3 text-slate-700">
+                  <p><span className="text-slate-400">Joining Date:</span> <strong>{viewingJoiningCandidate.joining_date}</strong></p>
+                  <p><span className="text-slate-400">Employment Type:</span> <strong>{viewingJoiningCandidate.employment_type?.join(', ')}</strong></p>
+                  <p><span className="text-slate-400">Documents Attached:</span> <strong>{viewingJoiningCandidate.documents?.join(', ')}</strong></p>
+                </div>
+              </div>
+
+              <div className="p-4 bg-slate-50 rounded-2xl space-y-2 border border-slate-100">
+                <p className="font-extrabold text-slate-900 uppercase text-3xs tracking-wider">Banking &amp; Emergency Contacts</p>
+                <div className="grid grid-cols-2 gap-3 text-slate-700">
+                  <p><span className="text-slate-400">Bank:</span> {viewingJoiningCandidate.bank_name || 'N/A'}</p>
+                  <p><span className="text-slate-400">Account No:</span> {viewingJoiningCandidate.account_number || 'N/A'}</p>
+                  <p><span className="text-slate-400">IFSC:</span> {viewingJoiningCandidate.ifsc_code || 'N/A'}</p>
+                  <p><span className="text-slate-400">PAN:</span> {viewingJoiningCandidate.pan_number || 'N/A'}</p>
+                  <p className="col-span-2"><span className="text-slate-400">Emergency Contact:</span> {viewingJoiningCandidate.emergency_contact_name} ({viewingJoiningCandidate.emergency_contact_relation}) - {viewingJoiningCandidate.emergency_contact_phone}</p>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-3 pt-3 border-t">
+              <button
+                onClick={() => setViewingJoiningCandidate(null)}
+                className="px-5 py-2.5 bg-slate-100 text-slate-700 rounded-xl text-xs font-bold hover:bg-slate-200"
+              >
+                Close
+              </button>
+              {!viewingJoiningCandidate.onboarded_at && (
+                <button
+                  onClick={() => {
+                    const c = viewingJoiningCandidate;
+                    setViewingJoiningCandidate(null);
+                    handleOpenOnboard(c);
+                  }}
+                  className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-sm flex items-center gap-1.5"
+                >
+                  <UserCheck className="w-4 h-4" /> Onboard This Candidate
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* MODAL: FULL JOINING INFORMATION FORM FOR DIRECT FILLING */}
+      {/* ------------------------------------------------------------- */}
+      {showJoiningFormModal && (
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-sm p-4 flex items-center justify-center animate-in">
+          <div className="max-w-4xl w-full my-auto">
+            <JoiningInformationFormView 
+              onClose={() => setShowJoiningFormModal(false)}
+              onSuccess={() => setShowJoiningFormModal(false)}
+            />
           </div>
         </div>
       )}
@@ -771,4 +1161,3 @@ export const ITFormsView: React.FC = () => {
     </div>
   );
 };
-

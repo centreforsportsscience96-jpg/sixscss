@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { UserRole, UserProfile, Branch, UserAccount } from '../types';
+import { UserRole, UserProfile, Branch, UserAccount, JoiningSubmission } from '../types';
 import { supabase, isSupabaseConfigured, DEMO_STAFF, DEMO_BRANCHES, DEMO_USERS } from '../lib/supabase';
 
 interface AuthContextType {
@@ -23,6 +23,12 @@ interface AuthContextType {
     selectedRole: string, 
     extraCollege?: string
   ) => Promise<{ success: boolean; message?: string }>;
+  joiningSubmissions: JoiningSubmission[];
+  addJoiningSubmission: (submission: JoiningSubmission) => void;
+  onboardCandidateSubmission: (
+    submissionId: string, 
+    accountData: { username: string; password: string; role: string; branch_id: number }
+  ) => { success: boolean; message?: string };
   login: (email: string, role?: UserRole) => void;
   logout: () => void;
 }
@@ -69,6 +75,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       console.warn('Recovered from invalid cached users list:', e);
     }
     return DEMO_USERS;
+  });
+
+  // Joining form submissions list (filled via public joining form, reviewed by IT Support)
+  const [joiningSubmissions, setJoiningSubmissions] = useState<JoiningSubmission[]>(() => {
+    try {
+      const saved = localStorage.getItem('sixs_joining_submissions');
+      if (saved) return JSON.parse(saved);
+    } catch (e) {
+      console.warn('Error reading saved joining submissions:', e);
+    }
+    return [];
   });
 
   // Branches list
@@ -127,6 +144,65 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     localStorage.setItem('sixs_users_list', JSON.stringify(usersList));
   }, [usersList]);
+
+  // Sync joining submissions to localStorage
+  useEffect(() => {
+    localStorage.setItem('sixs_joining_submissions', JSON.stringify(joiningSubmissions));
+  }, [joiningSubmissions]);
+
+  const addJoiningSubmission = (sub: JoiningSubmission) => {
+    setJoiningSubmissions(prev => [sub, ...prev]);
+  };
+
+  const onboardCandidateSubmission = (
+    submissionId: string,
+    accountData: { username: string; password: string; role: string; branch_id: number }
+  ): { success: boolean; message?: string } => {
+    const candidate = joiningSubmissions.find(s => s.id === submissionId);
+    if (!candidate) {
+      return { success: false, message: 'Candidate submission not found.' };
+    }
+
+    const branch = branchesList.find(b => b.id === accountData.branch_id) || activeBranch;
+
+    // Create user account
+    const createRes = createUser({
+      username: accountData.username.trim(),
+      role: accountData.role,
+      full_name: candidate.full_name,
+      email: candidate.email,
+      password: accountData.password.trim(),
+      branch_id: branch.id,
+      branch_name: branch.name,
+      is_active: true,
+      is_locked: false,
+      ams_permission: false,
+      centre_head_permission: accountData.role === 'Centre Head'
+    });
+
+    if (!createRes.success) {
+      return createRes;
+    }
+
+    // Mark submission as onboarded
+    const nowStr = new Date().toLocaleString([], { 
+      year: 'numeric', month: 'short', day: 'numeric', 
+      hour: '2-digit', minute: '2-digit' 
+    });
+
+    setJoiningSubmissions(prev => prev.map(s => {
+      if (s.id === submissionId) {
+        return {
+          ...s,
+          onboarded_at: nowStr,
+          onboarded_username: accountData.username.trim()
+        };
+      }
+      return s;
+    }));
+
+    return { success: true };
+  };
 
   const setRole = (newRole: UserRole) => {
     setRoleState(newRole);
@@ -360,6 +436,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         createUser,
         updateUser,
         deleteUser,
+        joiningSubmissions,
+        addJoiningSubmission,
+        onboardCandidateSubmission,
         loginWithCredentials,
         login,
         logout

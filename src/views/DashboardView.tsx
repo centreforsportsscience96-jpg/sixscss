@@ -511,10 +511,20 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
                   </tr>
                 ) : (
                   DEMO_ATHLETES.filter(a => (a.full_name || '').toLowerCase().includes(searchTerm.toLowerCase())).map((ath, idx) => {
-                    const historyText = typeof (ath as any).medical_history === 'string'
-                      ? (ath as any).medical_history
-                      : (ath.visit_purpose || (Array.isArray(ath.medical_history_docs) ? ath.medical_history_docs.map(d => d.name).join(', ') : ''));
-                    const isUrgent = idx === 0 || (typeof historyText === 'string' && historyText.toLowerCase().includes('acute'));
+                    const getHistoryText = (): string => {
+                      if (typeof (ath as any).medical_history === 'string' && (ath as any).medical_history) {
+                        return (ath as any).medical_history;
+                      }
+                      if (typeof ath.visit_purpose === 'string' && ath.visit_purpose) {
+                        return ath.visit_purpose;
+                      }
+                      if (Array.isArray(ath.medical_history_docs) && ath.medical_history_docs.length > 0) {
+                        return ath.medical_history_docs.map(d => d.name || '').filter(Boolean).join(', ');
+                      }
+                      return '';
+                    };
+                    const historyText = getHistoryText();
+                    const isUrgent = idx === 0 || historyText.toLowerCase().includes('acute');
                     return (
                       <tr
                         key={ath.id}

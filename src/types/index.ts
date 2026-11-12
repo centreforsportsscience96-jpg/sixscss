@@ -44,6 +44,35 @@ export interface UserAccount {
   last_login: string;
 }
 
+export interface JoiningSubmission {
+  id: string;
+  joining_date: string;
+  full_name: string;
+  dob: string;
+  gender: string;
+  contact_number: string;
+  email: string;
+  blood_group: string;
+  permanent_address: string;
+  permanent_city: string;
+  permanent_state: string;
+  permanent_postal_code: string;
+  position_job_title: string;
+  department: string;
+  employment_type: string[];
+  documents: string[];
+  bank_name?: string;
+  account_number?: string;
+  ifsc_code?: string;
+  pan_number?: string;
+  emergency_contact_name?: string;
+  emergency_contact_phone?: string;
+  emergency_contact_relation?: string;
+  created_at: string;
+  onboarded_at?: string | null;
+  onboarded_username?: string | null;
+}
+
 export interface UserProfile {
   id: string;
   email: string;
