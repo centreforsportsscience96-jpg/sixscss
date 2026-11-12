@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { apiGetTable, apiInsertRecord, apiUpdateRecord } from '../lib/db';
 import {
   Ticket,
   Plus,
@@ -35,7 +36,50 @@ const DEMO_TICKETS: ITTicket[] = [];
 export const TicketsView: React.FC = () => {
   const { user, role, activeBranch } = useAuth();
   const [activeTab, setActiveTab] = useState<'open' | 'my_tickets' | 'resolved'>('open');
-  const [tickets, setTickets] = useState<ITTicket[]>(DEMO_TICKETS);
+  const [tickets, setTickets] = useState<ITTicket[]>(() => {
+    try {
+      const saved = localStorage.getItem('sixs_it_tickets');
+      if (saved) return JSON.parse(saved);
+    } catch (e) {
+      console.warn('Error reading saved tickets:', e);
+    }
+    return DEMO_TICKETS;
+  });
+
+  // Sync tickets to localStorage
+  useEffect(() => {
+    try {
+      localStorage.setItem('sixs_it_tickets', JSON.stringify(tickets));
+    } catch (e) {
+      console.warn('Error saving tickets to localStorage:', e);
+    }
+  }, [tickets]);
+
+  // Load tickets from Supabase it_tickets table on mount
+  useEffect(() => {
+    let isMounted = true;
+    apiGetTable('it_tickets').then((dbTickets) => {
+      if (dbTickets && dbTickets.length > 0 && isMounted) {
+        const formatted: ITTicket[] = dbTickets.map((r: any) => ({
+          id: r.id,
+          ticket_number: r.ticket_code || `TCK-2026-${r.id}`,
+          subject: r.title || r.subject || 'IT Support Ticket',
+          category: r.category || 'Hardware',
+          priority: r.priority || 'Medium',
+          status: r.status || 'Open',
+          submitted_by: r.requester_name || r.submitted_by || 'Staff',
+          user_role: r.department || 'Specialist',
+          branch_name: r.department || activeBranch?.name || 'Bengaluru - Main High Performance Centre',
+          description: r.description || '',
+          resolution_remarks: r.resolution_notes || r.resolution_remarks,
+          created_at: r.created_at ? new Date(r.created_at).toISOString().replace('T', ' ').substring(0, 16) : new Date().toISOString().substring(0, 16)
+        }));
+        setTickets(formatted);
+      }
+    }).catch(err => console.warn('Could not fetch tickets from DB:', err));
+    return () => { isMounted = false; };
+  }, []);
+
   const [search, setSearch] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedTicket, setSelectedTicket] = useState<ITTicket | null>(null);
@@ -83,16 +127,29 @@ export const TicketsView: React.FC = () => {
     setTickets([created, ...tickets]);
     setIsModalOpen(false);
     setNewTicket({ subject: '', category: 'Hardware', priority: 'Medium', description: '' });
+
+    // Persist to Supabase it_tickets table
+    apiInsertRecord('it_tickets', {
+      ticket_code: created.ticket_number,
+      title: created.subject,
+      description: created.description,
+      category: created.category,
+      priority: created.priority,
+      status: 'Open',
+      requester_name: created.submitted_by,
+      department: created.branch_name
+    }).catch(err => console.warn('Supabase it_tickets insert note:', err));
   };
 
   const handleResolveTicket = (ticketId: number) => {
+    const remarks = resolveRemarks || 'Resolved by IT Support Staff.';
     setTickets(
       tickets.map((t) =>
         t.id === ticketId
           ? {
               ...t,
               status: 'Resolved',
-              resolution_remarks: resolveRemarks || 'Resolved by IT Support Staff.',
+              resolution_remarks: remarks,
               resolved_at: new Date().toISOString().replace('T', ' ').substring(0, 16),
             }
           : t
@@ -100,6 +157,12 @@ export const TicketsView: React.FC = () => {
     );
     setSelectedTicket(null);
     setResolveRemarks('');
+
+    // Persist to Supabase it_tickets table
+    apiUpdateRecord('it_tickets', ticketId, {
+      status: 'Resolved',
+      resolution_notes: remarks
+    }).catch(err => console.warn('Supabase it_tickets update note:', err));
   };
 
   return (

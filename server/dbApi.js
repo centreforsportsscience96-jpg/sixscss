@@ -1,0 +1,217 @@
+import { supabaseAdmin, isSupabaseConfigured } from './supabase.js';
+
+export const ALL_SCHEMA_TABLES = [
+  'departments',
+  'branches',
+  'app_roles',
+  'profiles',
+  'staff',
+  'user_department_mapping',
+  'registrations',
+  'packages',
+  'patient_packages',
+  'session_allocations',
+  'treatment_prices',
+  'invoices',
+  'invoice_lines',
+  'physio_cases',
+  'physio_session_reports',
+  'snc_session_reports',
+  'biomech_cases',
+  'leave_requests',
+  'staff_attendance',
+  'staff_holidays',
+  'cross_department_meetings',
+  'it_tickets',
+  'inventory_items',
+  'joining_submissions',
+  'messages',
+  'promotions',
+  'transfers'
+];
+
+/**
+ * Check if error indicates missing table in Supabase schema cache
+ */
+function isMissingTableError(error) {
+  if (!error) return false;
+  const msg = (error.message || '').toLowerCase();
+  return (
+    msg.includes('schema cache') ||
+    msg.includes('relation') ||
+    msg.includes('does not exist') ||
+    msg.includes('not found') ||
+    error.code === '42P01' ||
+    error.code === 'PGRST204' ||
+    error.code === 'PGRST205'
+  );
+}
+
+/**
+ * Get all records from a table
+ */
+export async function getTableRecords(table, options = {}) {
+  if (!isSupabaseConfigured() || !supabaseAdmin) {
+    return { success: false, configured: false, message: 'Supabase is not configured' };
+  }
+
+  try {
+    let query = supabaseAdmin.from(table).select(options.select || '*');
+    if (options.orderBy) {
+      query = query.order(options.orderBy, { ascending: options.ascending ?? false });
+    }
+    if (options.limit) {
+      query = query.limit(options.limit);
+    }
+
+    const { data, error } = await query;
+    if (error) {
+      return {
+        success: false,
+        missingTable: isMissingTableError(error),
+        message: error.message,
+        data: []
+      };
+    }
+    return { success: true, data: data || [] };
+  } catch (err) {
+    return { success: false, message: err.message, data: [] };
+  }
+}
+
+/**
+ * Insert record(s) into a table
+ */
+export async function insertTableRecord(table, recordData) {
+  if (!isSupabaseConfigured() || !supabaseAdmin) {
+    return { success: false, configured: false, message: 'Supabase is not configured' };
+  }
+
+  try {
+    const payload = Array.isArray(recordData) ? recordData : [recordData];
+    const { data, error } = await supabaseAdmin.from(table).insert(payload).select();
+    if (error) {
+      return {
+        success: false,
+        missingTable: isMissingTableError(error),
+        message: error.message
+      };
+    }
+    return { success: true, data };
+  } catch (err) {
+    return { success: false, message: err.message };
+  }
+}
+
+/**
+ * Update record by ID
+ */
+export async function updateTableRecord(table, id, updates) {
+  if (!isSupabaseConfigured() || !supabaseAdmin) {
+    return { success: false, configured: false, message: 'Supabase is not configured' };
+  }
+
+  try {
+    const { data, error } = await supabaseAdmin.from(table).update(updates).eq('id', id).select();
+    if (error) {
+      return {
+        success: false,
+        missingTable: isMissingTableError(error),
+        message: error.message
+      };
+    }
+    return { success: true, data };
+  } catch (err) {
+    return { success: false, message: err.message };
+  }
+}
+
+/**
+ * Delete record by ID
+ */
+export async function deleteTableRecord(table, id) {
+  if (!isSupabaseConfigured() || !supabaseAdmin) {
+    return { success: false, configured: false, message: 'Supabase is not configured' };
+  }
+
+  try {
+    const { error } = await supabaseAdmin.from(table).delete().eq('id', id);
+    if (error) {
+      return {
+        success: false,
+        missingTable: isMissingTableError(error),
+        message: error.message
+      };
+    }
+    return { success: true };
+  } catch (err) {
+    return { success: false, message: err.message };
+  }
+}
+
+/**
+ * Inspect health and live status of all tables
+ */
+export async function getTablesStatus() {
+  if (!isSupabaseConfigured() || !supabaseAdmin) {
+    return {
+      success: false,
+      configured: false,
+      total: ALL_SCHEMA_TABLES.length,
+      liveCount: 0,
+      missingCount: ALL_SCHEMA_TABLES.length,
+      tables: ALL_SCHEMA_TABLES.map(name => ({
+        name,
+        status: 'unconfigured',
+        count: 0,
+        error: 'Supabase credentials missing'
+      }))
+    };
+  }
+
+  const results = await Promise.all(
+    ALL_SCHEMA_TABLES.map(async (name) => {
+      try {
+        const { data, count, error } = await supabaseAdmin
+          .from(name)
+          .select('*', { count: 'exact' })
+          .limit(1);
+
+        if (error) {
+          const isMissing = isMissingTableError(error);
+          return {
+            name,
+            status: isMissing ? 'missing' : 'error',
+            count: 0,
+            error: error.message
+          };
+        }
+        return {
+          name,
+          status: 'live',
+          count: count ?? (data?.length || 0),
+          error: null
+        };
+      } catch (err) {
+        return {
+          name,
+          status: 'error',
+          count: 0,
+          error: err.message
+        };
+      }
+    })
+  );
+
+  const liveCount = results.filter(r => r.status === 'live').length;
+  const missingCount = results.filter(r => r.status === 'missing').length;
+
+  return {
+    success: true,
+    configured: true,
+    total: ALL_SCHEMA_TABLES.length,
+    liveCount,
+    missingCount,
+    tables: results
+  };
+}

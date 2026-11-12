@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { apiGetTable, apiInsertRecord, apiUpdateRecord } from '../lib/db';
 import {
   CalendarDays,
   Plus,
@@ -32,7 +33,49 @@ const DEMO_LEAVES: LeaveApplication[] = [];
 export const LeaveRequestsView: React.FC = () => {
   const { user, role, activeBranch } = useAuth();
   const [activeTab, setActiveTab] = useState<'pending' | 'apply' | 'history' | 'calendar'>('pending');
-  const [leaves, setLeaves] = useState<LeaveApplication[]>(DEMO_LEAVES);
+  const [leaves, setLeaves] = useState<LeaveApplication[]>(() => {
+    try {
+      const saved = localStorage.getItem('sixs_leave_requests');
+      if (saved) return JSON.parse(saved);
+    } catch (e) {
+      console.warn('Error reading saved leave requests:', e);
+    }
+    return DEMO_LEAVES;
+  });
+
+  // Sync leaves to localStorage
+  useEffect(() => {
+    try {
+      localStorage.setItem('sixs_leave_requests', JSON.stringify(leaves));
+    } catch (e) {
+      console.warn('Error saving leave requests to localStorage:', e);
+    }
+  }, [leaves]);
+
+  // Load leaves from Supabase leave_requests table on mount
+  useEffect(() => {
+    let isMounted = true;
+    apiGetTable('leave_requests').then((dbLeaves) => {
+      if (dbLeaves && dbLeaves.length > 0 && isMounted) {
+        const formatted: LeaveApplication[] = dbLeaves.map((r: any) => ({
+          id: r.id,
+          staff_name: r.staff_name || 'Staff User',
+          department: r.department || 'Physiotherapy & Rehabilitation',
+          leave_type: r.leave_type || 'Casual',
+          start_date: r.start_date,
+          end_date: r.end_date,
+          total_days: 1,
+          reason: r.reason || '',
+          status: r.status || 'Pending',
+          substitute_staff: r.substitute_staff || 'None',
+          branch_name: activeBranch?.name || 'Bengaluru - Main High Performance Centre',
+          applied_at: r.created_at ? new Date(r.created_at).toISOString().replace('T', ' ').substring(0, 16) : new Date().toISOString().substring(0, 16)
+        }));
+        setLeaves(formatted);
+      }
+    }).catch(err => console.warn('Could not fetch leave requests from DB:', err));
+    return () => { isMounted = false; };
+  }, []);
 
   // Application form state
   const [leaveType, setLeaveType] = useState<LeaveApplication['leave_type']>('Casual');
@@ -66,6 +109,17 @@ export const LeaveRequestsView: React.FC = () => {
     setStartDate('');
     setEndDate('');
     setSubstitute('');
+
+    // Persist to Supabase leave_requests table
+    apiInsertRecord('leave_requests', {
+      staff_id: user?.id && !isNaN(Number(user.id)) ? Number(user.id) : 1,
+      start_date: created.start_date,
+      end_date: created.end_date,
+      leave_type: created.leave_type,
+      reason: created.reason,
+      status: 'Pending'
+    }).catch(err => console.warn('Supabase leave_requests insert note:', err));
+
     setTimeout(() => {
       setIsSuccess(false);
       setActiveTab('pending');
@@ -74,6 +128,11 @@ export const LeaveRequestsView: React.FC = () => {
 
   const handleDecision = (id: number, decision: 'Approved' | 'Rejected') => {
     setLeaves(leaves.map((l) => (l.id === id ? { ...l, status: decision } : l)));
+
+    // Persist to Supabase leave_requests table
+    apiUpdateRecord('leave_requests', id, {
+      status: decision
+    }).catch(err => console.warn('Supabase leave_requests update note:', err));
   };
 
   const pendingLeaves = leaves.filter((l) => l.status === 'Pending');

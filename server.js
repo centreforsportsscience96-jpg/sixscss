@@ -27,6 +27,13 @@ import {
     updateUserInSupabase,
     deleteUserFromSupabase
 } from './server/userApi.js';
+import {
+    getTablesStatus,
+    getTableRecords,
+    insertTableRecord,
+    updateTableRecord,
+    deleteTableRecord
+} from './server/dbApi.js';
 
 dotenv.config();
 
@@ -205,6 +212,46 @@ app.put('/api/users/:id', async (req, res) => {
 
 app.delete('/api/users/:id', async (req, res) => {
     const result = await deleteUserFromSupabase(req.params.id);
+    res.status(result.success ? 200 : 400).json(result);
+});
+
+// ==============================================================================
+// 2.6 UNIVERSAL DATABASE API (SUPABASE BACKED WITH SERVICE ROLE)
+// ==============================================================================
+app.get('/api/db/status', async (req, res) => {
+    const result = await getTablesStatus();
+    res.status(result.success ? 200 : 500).json(result);
+});
+
+app.get('/api/db/:table', async (req, res) => {
+    const table = req.params.table;
+    const options = {
+        select: req.query.select,
+        orderBy: req.query.orderBy,
+        ascending: req.query.ascending === 'true',
+        limit: req.query.limit ? parseInt(req.query.limit, 10) : 100
+    };
+    const result = await getTableRecords(table, options);
+    res.status(result.success ? 200 : 500).json(result);
+});
+
+app.post('/api/db/:table', async (req, res) => {
+    const table = req.params.table;
+    const result = await insertTableRecord(table, req.body);
+    res.status(result.success ? 201 : 400).json(result);
+});
+
+app.put('/api/db/:table/:id', async (req, res) => {
+    const table = req.params.table;
+    const id = req.params.id;
+    const result = await updateTableRecord(table, id, req.body);
+    res.status(result.success ? 200 : 400).json(result);
+});
+
+app.delete('/api/db/:table/:id', async (req, res) => {
+    const table = req.params.table;
+    const id = req.params.id;
+    const result = await deleteTableRecord(table, id);
     res.status(result.success ? 200 : 400).json(result);
 });
 

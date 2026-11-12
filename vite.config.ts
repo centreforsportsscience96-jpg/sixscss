@@ -2,18 +2,12 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
 
-// Vite plugin to handle /api/users operations backed by Supabase
-function usersApiPlugin() {
+// Vite plugin to handle /api/users and /api/db operations backed by Supabase
+function backendApiPlugin() {
   return {
-    name: 'users-api-plugin',
+    name: 'backend-api-plugin',
     configureServer(server: any) {
       server.middlewares.use(async (req: any, res: any, next: any) => {
-        if (!req.url?.startsWith('/api/users')) {
-          return next();
-        }
-
-        const { getUsersFromSupabase, createUserInSupabase, updateUserInSupabase, deleteUserFromSupabase } = await import('./server/userApi.js');
-
         const sendJson = (statusCode: number, data: any) => {
           res.statusCode = statusCode;
           res.setHeader('Content-Type', 'application/json');
@@ -32,37 +26,102 @@ function usersApiPlugin() {
           });
         });
 
-        try {
-          const urlParts = req.url.split('?')[0].split('/').filter(Boolean);
-          const userId = urlParts[2];
+        // 1. /api/users endpoints
+        if (req.url?.startsWith('/api/users')) {
+          const { getUsersFromSupabase, createUserInSupabase, updateUserInSupabase, deleteUserFromSupabase } = await import('./server/userApi.js');
 
-          if (req.method === 'GET') {
-            const result = await getUsersFromSupabase();
-            return sendJson(result.success ? 200 : 500, result);
+          try {
+            const urlParts = req.url.split('?')[0].split('/').filter(Boolean);
+            const userId = urlParts[2];
+
+            if (req.method === 'GET') {
+              const result = await getUsersFromSupabase();
+              return sendJson(result.success ? 200 : 500, result);
+            }
+
+            if (req.method === 'POST') {
+              const body = await readBody();
+              const result = await createUserInSupabase(body);
+              return sendJson(result.success ? 201 : 400, result);
+            }
+
+            if (req.method === 'PUT') {
+              const body = await readBody();
+              const result = await updateUserInSupabase(userId, body);
+              return sendJson(result.success ? 200 : 400, result);
+            }
+
+            if (req.method === 'DELETE') {
+              const result = await deleteUserFromSupabase(userId);
+              return sendJson(result.success ? 200 : 400, result);
+            }
+
+            return next();
+          } catch (err: any) {
+            console.error('API /api/users error:', err);
+            return sendJson(500, { success: false, message: err?.message || 'Server error' });
           }
-
-          if (req.method === 'POST') {
-            const body = await readBody();
-            const result = await createUserInSupabase(body);
-            return sendJson(result.success ? 201 : 400, result);
-          }
-
-          if (req.method === 'PUT') {
-            const body = await readBody();
-            const result = await updateUserInSupabase(userId, body);
-            return sendJson(result.success ? 200 : 400, result);
-          }
-
-          if (req.method === 'DELETE') {
-            const result = await deleteUserFromSupabase(userId);
-            return sendJson(result.success ? 200 : 400, result);
-          }
-
-          return next();
-        } catch (err: any) {
-          console.error('API /api/users error:', err);
-          return sendJson(500, { success: false, message: err?.message || 'Server error' });
         }
+
+        // 2. /api/db endpoints
+        if (req.url?.startsWith('/api/db')) {
+          const { getTablesStatus, getTableRecords, insertTableRecord, updateTableRecord, deleteTableRecord } = await import('./server/dbApi.js');
+
+          try {
+            const [pathWithoutQuery, queryString] = (req.url || '').split('?');
+            const urlParts = pathWithoutQuery.split('/').filter(Boolean); // ['api', 'db', ...table, ...id]
+
+            if (urlParts.length === 3 && urlParts[2] === 'status') {
+              const result = await getTablesStatus();
+              return sendJson(200, result);
+            }
+
+            const table = urlParts[2];
+            const id = urlParts[3];
+
+            if (!table) {
+              return sendJson(400, { success: false, message: 'Table name is required' });
+            }
+
+            if (req.method === 'GET') {
+              const urlParams = new URLSearchParams(queryString || '');
+              const options: any = {};
+              if (urlParams.get('select')) options.select = urlParams.get('select');
+              if (urlParams.get('orderBy')) options.orderBy = urlParams.get('orderBy');
+              if (urlParams.get('ascending')) options.ascending = urlParams.get('ascending') === 'true';
+              if (urlParams.get('limit')) options.limit = parseInt(urlParams.get('limit') || '100', 10);
+
+              const result = await getTableRecords(table, options);
+              return sendJson(result.success ? 200 : 500, result);
+            }
+
+            if (req.method === 'POST') {
+              const body = await readBody();
+              const result = await insertTableRecord(table, body);
+              return sendJson(result.success ? 201 : 400, result);
+            }
+
+            if (req.method === 'PUT') {
+              if (!id) return sendJson(400, { success: false, message: 'ID is required for update' });
+              const body = await readBody();
+              const result = await updateTableRecord(table, id, body);
+              return sendJson(result.success ? 200 : 400, result);
+            }
+
+            if (req.method === 'DELETE') {
+              if (!id) return sendJson(400, { success: false, message: 'ID is required for delete' });
+              const result = await deleteTableRecord(table, id);
+              return sendJson(result.success ? 200 : 400, result);
+            }
+
+            return next();
+          } catch (err: any) {
+            console.error('API /api/db error:', err);
+            return sendJson(500, { success: false, message: err?.message || 'Server error' });
+          }
+        }
+
+        return next();
       });
     },
   };
@@ -70,7 +129,7 @@ function usersApiPlugin() {
 
 // https://vitejs.dev/config/
 export default defineConfig({
-  plugins: [react(), usersApiPlugin()],
+  plugins: [react(), backendApiPlugin()],
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),

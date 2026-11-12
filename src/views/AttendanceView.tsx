@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { apiGetTable, apiInsertRecord, apiUpdateRecord } from '../lib/db';
 import { 
   Clock, 
   UserCheck, 
@@ -43,6 +44,37 @@ export const AttendanceView: React.FC = () => {
     name: 'Children\'s Day Special Camp',
     type: 'Centre Mandatory' as StaffHoliday['holiday_type']
   });
+
+  // Load staff attendance and holidays from Supabase
+  useEffect(() => {
+    let isMounted = true;
+    apiGetTable('staff_attendance').then((dbAtt) => {
+      if (dbAtt && dbAtt.length > 0 && isMounted) {
+        const formatted: StaffAttendanceRecord[] = dbAtt.map((r: any) => ({
+          id: r.id,
+          staff_id: r.staff_id || r.id,
+          staff_name: r.staff_name || 'Staff Member',
+          department_name: 'Sports Science & Medicine',
+          date: r.date || new Date().toISOString().slice(0, 10),
+          clock_in: r.clock_in ? new Date(r.clock_in).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '09:00 AM',
+          clock_out: r.clock_out ? new Date(r.clock_out).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : null,
+          status: (r.status as StaffAttendanceRecord['status']) || 'Present',
+          total_hours: Number(r.total_hours) || 8.0,
+          lunch_override: false,
+          shift_hours: r.total_hours ? `${r.total_hours} hrs` : '8.0 hrs'
+        }));
+        setStaffRecords(formatted);
+      }
+    }).catch(err => console.warn('Could not fetch attendance from DB:', err));
+
+    apiGetTable('staff_holidays').then((dbHol) => {
+      if (dbHol && dbHol.length > 0 && isMounted) {
+        setHolidays(dbHol);
+      }
+    }).catch(err => console.warn('Could not fetch holidays from DB:', err));
+
+    return () => { isMounted = false; };
+  }, []);
 
   // Intern records
   const [internAttendance, setInternAttendance] = useState<any[]>([]);
@@ -98,6 +130,13 @@ export const AttendanceView: React.FC = () => {
     };
     setHolidays([...holidays, newHol]);
     setShowAddHolidayModal(false);
+
+    // Persist to Supabase staff_holidays table
+    apiInsertRecord('staff_holidays', {
+      holiday_date: newHol.holiday_date,
+      holiday_name: newHol.holiday_name,
+      holiday_type: newHol.holiday_type
+    }).catch(err => console.warn('Supabase staff_holidays insert note:', err));
   };
 
   const exportStaffAttendanceCSV = () => {

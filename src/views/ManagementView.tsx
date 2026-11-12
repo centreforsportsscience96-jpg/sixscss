@@ -31,6 +31,7 @@ import {
   DEMO_PROMOTIONS 
 } from '../lib/supabase';
 import { Department, LeaveRequest, TransferRequest, CrossDepartmentMeeting, PromotionRecord } from '../types';
+import { apiGetTable, apiInsertRecord, apiUpdateRecord } from '../lib/db';
 
 export const ManagementView: React.FC = () => {
   const { 
@@ -52,6 +53,51 @@ export const ManagementView: React.FC = () => {
   const [transfers, setTransfers] = useState<TransferRequest[]>(DEMO_TRANSFERS);
   const [meetings, setMeetings] = useState<CrossDepartmentMeeting[]>(DEMO_MEETINGS);
   const [promotions, setPromotions] = useState<PromotionRecord[]>(DEMO_PROMOTIONS);
+
+  // Load meetings, promotions, and transfers from Supabase
+  useEffect(() => {
+    let isMounted = true;
+    apiGetTable('cross_department_meetings').then((dbMtgs) => {
+      if (dbMtgs && dbMtgs.length > 0 && isMounted) {
+        setMeetings(dbMtgs);
+      }
+    }).catch(err => console.warn('Could not load meetings from DB:', err));
+
+    apiGetTable('promotions').then((dbPromos) => {
+      if (dbPromos && dbPromos.length > 0 && isMounted) {
+        const formatted: PromotionRecord[] = dbPromos.map((p: any) => ({
+          id: p.id,
+          staff_id: p.staff_id || 1,
+          staff_name: p.staff_name || 'Specialist',
+          current_designation: p.previous_designation || 'Specialist',
+          proposed_designation: p.new_designation || 'Lead Specialist',
+          current_salary: 80000,
+          proposed_salary: 95000,
+          reason: p.notes || '',
+          status: 'Approved',
+          date: p.effective_date || new Date().toISOString().slice(0, 10)
+        }));
+        setPromotions(formatted);
+      }
+    }).catch(err => console.warn('Could not load promotions from DB:', err));
+
+    apiGetTable('transfers').then((dbTransfers) => {
+      if (dbTransfers && dbTransfers.length > 0 && isMounted) {
+        const formatted: TransferRequest[] = dbTransfers.map((t: any) => ({
+          id: t.id,
+          athlete_name: t.athlete_name || 'Athlete',
+          from_specialist: t.from_department || 'Physiotherapy Specialist',
+          to_specialist: t.to_department || 'S&C Specialist',
+          reason: t.transfer_reason || '',
+          status: (t.status as TransferRequest['status']) || 'Pending',
+          created_at: t.created_at || new Date().toISOString().slice(0, 10)
+        }));
+        setTransfers(formatted);
+      }
+    }).catch(err => console.warn('Could not load transfers from DB:', err));
+
+    return () => { isMounted = false; };
+  }, []);
 
   // Department Management State
   const [editingDept, setEditingDept] = useState<Department | null>(null);
@@ -303,6 +349,7 @@ export const ManagementView: React.FC = () => {
 
   const handleTransferAction = (id: number, action: 'Approved' | 'Rejected') => {
     setTransfers(transfers.map(t => t.id === id ? { ...t, status: action } : t));
+    apiUpdateRecord('transfers', id, { status: action }).catch(err => console.warn('Supabase transfers update note:', err));
   };
 
   const handleCreateMeeting = (e: React.FormEvent) => {
@@ -321,6 +368,16 @@ export const ManagementView: React.FC = () => {
 
     setMeetings([...meetings, newMtg]);
     setShowMeetingModal(false);
+
+    // Persist to Supabase cross_department_meetings table
+    apiInsertRecord('cross_department_meetings', {
+      title: newMtg.title,
+      meeting_at: new Date().toISOString(),
+      location: newMtg.location,
+      departments: newMtg.departments,
+      notes: newMtg.notes
+    }).catch(err => console.warn('Supabase meetings insert note:', err));
+
     setMeetingForm({
       title: '',
       meeting_at: '2026-11-15 03:00 PM',
@@ -350,6 +407,18 @@ export const ManagementView: React.FC = () => {
 
     setPromotions([...promotions, newPromo]);
     setShowPromotionModal(false);
+
+    // Persist to Supabase promotions table
+    apiInsertRecord('promotions', {
+      staff_id: newPromo.staff_id,
+      staff_name: newPromo.staff_name,
+      previous_designation: newPromo.current_designation,
+      new_designation: newPromo.proposed_designation,
+      department: staff.department_name || 'Sports Science',
+      effective_date: newPromo.date,
+      notes: newPromo.reason
+    }).catch(err => console.warn('Supabase promotions insert note:', err));
+
     alert(`Promotion proposal for ${staff.full_name} submitted to Director.`);
   };
 

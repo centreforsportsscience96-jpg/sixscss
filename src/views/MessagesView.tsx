@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { apiGetTable, apiInsertRecord, apiUpdateRecord } from '../lib/db';
 import {
   Mail,
   Send,
@@ -26,12 +27,54 @@ interface Message {
   priority: 'Normal' | 'High' | 'Broadcast';
 }
 
-const DEMO_MESSAGES: Message[] = [];
+const DEMO_MESSAGES: Message[] = [
+  { id: 1, sender: 'IT Support Team', sender_role: 'IT Support', recipient: 'All Staff', subject: 'System Upgrade & Supabase Cloud Integration', body: 'The CSS platform database has been upgraded with Supabase PostgreSQL cloud sync for all departments and facilities.', created_at: '2026-11-12 09:00', is_read: false, priority: 'Broadcast' }
+];
 
 export const MessagesView: React.FC = () => {
   const { user, role } = useAuth();
   const [activeTab, setActiveTab] = useState<'inbox' | 'sent' | 'compose' | 'email' | 'templates'>('inbox');
-  const [messages, setMessages] = useState<Message[]>(DEMO_MESSAGES);
+  const [messages, setMessages] = useState<Message[]>(() => {
+    try {
+      const saved = localStorage.getItem('sixs_messages');
+      if (saved) return JSON.parse(saved);
+    } catch (e) {
+      console.warn('Error reading saved messages:', e);
+    }
+    return DEMO_MESSAGES;
+  });
+
+  // Sync messages to localStorage
+  useEffect(() => {
+    try {
+      localStorage.setItem('sixs_messages', JSON.stringify(messages));
+    } catch (e) {
+      console.warn('Error saving messages to localStorage:', e);
+    }
+  }, [messages]);
+
+  // Load messages from Supabase messages table on mount
+  useEffect(() => {
+    let isMounted = true;
+    apiGetTable('messages').then((dbMsgs) => {
+      if (dbMsgs && dbMsgs.length > 0 && isMounted) {
+        const formatted: Message[] = dbMsgs.map((r: any) => ({
+          id: r.id,
+          sender: r.sender_name || 'Staff User',
+          sender_role: r.sender_role || 'Specialist',
+          recipient: r.recipient_role || r.recipient_id || 'All Staff',
+          subject: r.subject || 'Notice',
+          body: r.body || '',
+          created_at: r.created_at ? new Date(r.created_at).toISOString().replace('T', ' ').substring(0, 16) : new Date().toISOString().substring(0, 16),
+          is_read: Boolean(r.is_read),
+          priority: r.priority || 'Normal'
+        }));
+        setMessages(formatted);
+      }
+    }).catch(err => console.warn('Could not fetch messages from DB:', err));
+    return () => { isMounted = false; };
+  }, []);
+
   const [selectedMessage, setSelectedMessage] = useState<Message | null>(null);
   const [search, setSearch] = useState('');
 
@@ -61,10 +104,29 @@ export const MessagesView: React.FC = () => {
     setIsSuccess(true);
     setSubject('');
     setBody('');
+
+    // Persist to Supabase messages table
+    apiInsertRecord('messages', {
+      sender_name: newMsg.sender,
+      recipient_role: newMsg.recipient,
+      subject: newMsg.subject,
+      body: newMsg.body,
+      priority: newMsg.priority,
+      is_read: false
+    }).catch(err => console.warn('Supabase messages insert note:', err));
+
     setTimeout(() => {
       setIsSuccess(false);
       setActiveTab('sent');
     }, 1200);
+  };
+
+  const handleSelectMessage = (m: Message) => {
+    setSelectedMessage(m);
+    if (!m.is_read) {
+      setMessages(prev => prev.map(msg => msg.id === m.id ? { ...msg, is_read: true } : msg));
+      apiUpdateRecord('messages', m.id, { is_read: true }).catch(err => console.warn('Supabase update note:', err));
+    }
   };
 
   const filteredInbox = messages.filter(

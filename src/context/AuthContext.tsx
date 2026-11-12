@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { UserRole, UserProfile, Branch, UserAccount, JoiningSubmission, Department, AppRole } from '../types';
 import { supabase, isSupabaseConfigured, DEMO_STAFF, DEMO_BRANCHES, DEMO_USERS, DEMO_DEPARTMENTS } from '../lib/supabase';
+import { apiGetTable, apiInsertRecord, apiUpdateRecord, apiDeleteRecord } from '../lib/db';
 
 interface AuthContextType {
   user: UserProfile | null;
@@ -246,6 +247,69 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => { isMounted = false; };
   }, []);
 
+  // Synchronize master data (departments, branches, roles, joining submissions) from Supabase DB on startup
+  useEffect(() => {
+    let isMounted = true;
+    const fetchMasterData = async () => {
+      // 1. Departments
+      try {
+        const dbDepts = await apiGetTable<Department>('departments');
+        if (dbDepts && dbDepts.length > 0 && isMounted) {
+          setDepartmentsList(dbDepts);
+        }
+      } catch (err) {
+        console.warn('Could not sync departments from Supabase:', err);
+      }
+
+      // 2. Branches
+      try {
+        const dbBranches = await apiGetTable<Branch>('branches');
+        if (dbBranches && dbBranches.length > 0 && isMounted) {
+          setBranchesList(dbBranches);
+        }
+      } catch (err) {
+        console.warn('Could not sync branches from Supabase:', err);
+      }
+
+      // 3. Roles
+      try {
+        const dbRoles = await apiGetTable<any>('app_roles');
+        if (dbRoles && dbRoles.length > 0 && isMounted) {
+          const formatted: AppRole[] = dbRoles.map((r: any) => ({
+            id: r.id,
+            label: r.label,
+            icon: r.icon || '💼',
+            iconBg: r.icon_bg || r.iconBg || 'bg-blue-100/80',
+            iconColor: r.icon_color || r.iconColor || 'text-blue-600',
+            description: r.description || '',
+            department_name: r.department_name || '',
+            department_id: r.department_id,
+            is_system: r.is_system || false,
+            is_active: r.is_active !== undefined ? r.is_active : true,
+            show_in_login: r.show_in_login !== undefined ? r.show_in_login : true,
+            created_at: r.created_at
+          }));
+          setRolesList(formatted);
+        }
+      } catch (err) {
+        console.warn('Could not sync roles from Supabase:', err);
+      }
+
+      // 4. Joining Submissions
+      try {
+        const dbSubs = await apiGetTable<JoiningSubmission>('joining_submissions');
+        if (dbSubs && dbSubs.length > 0 && isMounted) {
+          setJoiningSubmissions(dbSubs);
+        }
+      } catch (err) {
+        console.warn('Could not sync joining submissions from Supabase:', err);
+      }
+    };
+
+    fetchMasterData();
+    return () => { isMounted = false; };
+  }, []);
+
   // Joining form submissions list (filled via public joining form, reviewed by IT Support)
   const [joiningSubmissions, setJoiningSubmissions] = useState<JoiningSubmission[]>(() => {
     try {
@@ -315,6 +379,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       athlete_count: branch.athlete_count ?? 0
     };
     setBranchesList(prev => [finalBranch, ...prev]);
+
+    // Persist to Supabase branches table
+    apiInsertRecord('branches', {
+      branch_code: finalBranch.branch_code,
+      name: finalBranch.name,
+      city: finalBranch.city,
+      state: finalBranch.state,
+      address: finalBranch.address,
+      contact_person: finalBranch.contact_person,
+      phone: finalBranch.phone,
+      email: finalBranch.email,
+      is_active: finalBranch.is_active,
+      staff_count: finalBranch.staff_count,
+      athlete_count: finalBranch.athlete_count
+    }).catch(err => console.warn('Supabase branches insert note:', err));
+
     return { success: true };
   };
 
@@ -325,6 +405,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (activeBranch.id === id) {
       setActiveBranch(prev => ({ ...prev, ...updates }));
     }
+
+    // Persist to Supabase branches table
+    apiUpdateRecord('branches', id, updates).catch(err => console.warn('Supabase branches update note:', err));
+
     return { success: true };
   };
 
@@ -343,6 +427,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setActiveBranch(remaining[0]);
       }
     }
+
+    // Delete from Supabase branches table
+    apiDeleteRecord('branches', id).catch(err => console.warn('Supabase branches delete note:', err));
+
     return { success: true };
   };
 
@@ -515,6 +603,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }));
     }
 
+    // Persist to Supabase app_roles table
+    apiInsertRecord('app_roles', {
+      id: newRole.id,
+      label: newRole.label,
+      department_id: newRole.department_id || null,
+      department_name: newRole.department_name || null,
+      description: newRole.description || null,
+      icon: newRole.icon || '💼',
+      icon_bg: newRole.iconBg || 'bg-blue-100/80',
+      icon_color: newRole.iconColor || 'text-blue-600',
+      is_system: newRole.is_system || false,
+      is_active: newRole.is_active !== undefined ? newRole.is_active : true,
+      show_in_login: newRole.show_in_login !== undefined ? newRole.show_in_login : true
+    }).catch(err => console.warn('Supabase app_roles insert note:', err));
+
     return { success: true };
   };
 
@@ -542,6 +645,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }));
     }
 
+    // Persist to Supabase app_roles table
+    apiUpdateRecord('app_roles', id, {
+      ...(updates.label ? { label: updates.label } : {}),
+      ...(updates.department_name ? { department_name: updates.department_name } : {}),
+      ...(updates.department_id !== undefined ? { department_id: updates.department_id } : {}),
+      ...(updates.description !== undefined ? { description: updates.description } : {}),
+      ...(updates.icon ? { icon: updates.icon } : {}),
+      ...(updates.iconBg ? { icon_bg: updates.iconBg } : {}),
+      ...(updates.iconColor ? { icon_color: updates.iconColor } : {}),
+      ...(updates.is_active !== undefined ? { is_active: updates.is_active } : {}),
+      ...(updates.show_in_login !== undefined ? { show_in_login: updates.show_in_login } : {})
+    }).catch(err => console.warn('Supabase app_roles update note:', err));
+
     return { success: true };
   };
 
@@ -559,6 +675,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       ...d,
       roles: (d.roles || []).filter(rn => rn !== id)
     })));
+
+    // Delete from Supabase app_roles table
+    apiDeleteRecord('app_roles', id).catch(err => console.warn('Supabase app_roles delete note:', err));
+
     return { success: true };
   };
 
@@ -623,6 +743,32 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const addJoiningSubmission = (sub: JoiningSubmission) => {
     setJoiningSubmissions(prev => [sub, ...prev]);
+
+    // Persist to Supabase joining_submissions table
+    apiInsertRecord('joining_submissions', {
+      id: sub.id,
+      full_name: sub.full_name,
+      email: sub.email,
+      contact_number: sub.contact_number,
+      department: sub.department,
+      position_job_title: sub.position_job_title,
+      joining_date: sub.joining_date || null,
+      gender: sub.gender || null,
+      dob: sub.dob || null,
+      blood_group: sub.blood_group || null,
+      permanent_address: sub.permanent_address || null,
+      permanent_city: sub.permanent_city || null,
+      permanent_state: sub.permanent_state || null,
+      permanent_postal_code: sub.permanent_postal_code || null,
+      bank_name: sub.bank_name || null,
+      account_number: sub.account_number || null,
+      ifsc_code: sub.ifsc_code || null,
+      pan_number: sub.pan_number || null,
+      emergency_contact_name: sub.emergency_contact_name || null,
+      emergency_contact_phone: sub.emergency_contact_phone || null,
+      emergency_contact_relation: sub.emergency_contact_relation || null,
+      documents: sub.documents || []
+    }).catch(err => console.warn('Supabase joining_submissions insert note:', err));
   };
 
   const onboardCandidateSubmission = (
@@ -671,6 +817,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       return s;
     }));
+
+    // Update Supabase joining_submissions record
+    apiUpdateRecord('joining_submissions', submissionId, {
+      onboarded_at: new Date().toISOString(),
+      onboarded_username: accountData.username.trim()
+    }).catch(err => console.warn('Supabase joining_submissions update note:', err));
 
     return { success: true };
   };

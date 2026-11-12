@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { apiGetTable, apiInsertRecord, apiUpdateRecord } from '../lib/db';
 import {
   Package,
   Plus,
@@ -28,12 +29,60 @@ interface InventoryItem {
   last_updated: string;
 }
 
-const DEMO_ITEMS: InventoryItem[] = [];
+const DEMO_ITEMS: InventoryItem[] = [
+  { id: 1, item_code: 'MED-TAPE-01', name: 'Kinesiology Sports Tape (5cm x 5m)', category: 'Consumable', department: 'Physiotherapy & Rehabilitation', current_stock: 45, min_reorder_level: 15, unit: 'Rolls', unit_price: 350, branch_name: 'Bengaluru - Main High Performance Centre', last_updated: '2026-11-10 10:00' },
+  { id: 2, item_code: 'MED-NDL-02', name: 'Dry Needling Sterilized Needles (0.30x50mm)', category: 'Consumable', department: 'Physiotherapy & Rehabilitation', current_stock: 120, min_reorder_level: 30, unit: 'Boxes', unit_price: 600, branch_name: 'Bengaluru - Main High Performance Centre', last_updated: '2026-11-10 11:30' },
+  { id: 3, item_code: 'REH-BAND-03', name: 'TheraBand Resistance Exercise Loop Set', category: 'Rehab Supplies', department: 'Physiotherapy & Rehabilitation', current_stock: 25, min_reorder_level: 10, unit: 'Sets', unit_price: 1200, branch_name: 'Bengaluru - Main High Performance Centre', last_updated: '2026-11-09 15:45' },
+  { id: 4, item_code: 'SNC-BAR-01', name: 'Olympic Barbell 20kg Hard Chrome', category: 'Equipment', department: 'Strength & Conditioning', current_stock: 8, min_reorder_level: 2, unit: 'Bars', unit_price: 18000, branch_name: 'Bengaluru - Main High Performance Centre', last_updated: '2026-11-08 09:15' },
+  { id: 5, item_code: 'NUT-WHEY-01', name: 'Hydrolyzed Whey Isolate 1kg', category: 'Consumable', department: 'Sports Nutrition', current_stock: 18, min_reorder_level: 8, unit: 'Tubs', unit_price: 3800, branch_name: 'Bengaluru - Main High Performance Centre', last_updated: '2026-11-11 14:00' }
+];
 
 export const InventoryView: React.FC = () => {
   const { role, activeBranch } = useAuth();
   const [activeTab, setActiveTab] = useState<'catalog' | 'stock_movement' | 'allocations' | 'low_stock'>('catalog');
-  const [items, setItems] = useState<InventoryItem[]>(DEMO_ITEMS);
+  const [items, setItems] = useState<InventoryItem[]>(() => {
+    try {
+      const saved = localStorage.getItem('sixs_inventory_items');
+      if (saved) return JSON.parse(saved);
+    } catch (e) {
+      console.warn('Error reading saved inventory:', e);
+    }
+    return DEMO_ITEMS;
+  });
+
+  // Sync inventory to localStorage
+  useEffect(() => {
+    try {
+      localStorage.setItem('sixs_inventory_items', JSON.stringify(items));
+    } catch (e) {
+      console.warn('Error saving inventory to localStorage:', e);
+    }
+  }, [items]);
+
+  // Load items from Supabase inventory_items table on mount
+  useEffect(() => {
+    let isMounted = true;
+    apiGetTable('inventory_items').then((dbItems) => {
+      if (dbItems && dbItems.length > 0 && isMounted) {
+        const formatted: InventoryItem[] = dbItems.map((r: any) => ({
+          id: r.id,
+          item_code: r.item_code || `INV-${r.id}`,
+          name: r.item_name || r.name,
+          category: r.category || 'Consumable',
+          department: r.department_name || r.department || 'Physiotherapy & Rehabilitation',
+          current_stock: r.quantity !== undefined ? r.quantity : (r.current_stock ?? 10),
+          min_reorder_level: r.reorder_level || r.min_reorder_level || 5,
+          unit: r.unit || 'Units',
+          unit_price: Number(r.unit_price) || 0,
+          branch_name: activeBranch?.name || 'Bengaluru - Main High Performance Centre',
+          last_updated: r.updated_at ? new Date(r.updated_at).toISOString().replace('T', ' ').substring(0, 16) : new Date().toISOString().substring(0, 16)
+        }));
+        setItems(formatted);
+      }
+    }).catch(err => console.warn('Could not fetch inventory from DB:', err));
+    return () => { isMounted = false; };
+  }, []);
+
   const [search, setSearch] = useState('');
   const [selectedDept, setSelectedDept] = useState<string>('All');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -82,6 +131,19 @@ export const InventoryView: React.FC = () => {
       unit: 'Units',
       unit_price: 500,
     });
+
+    // Persist to Supabase inventory_items table
+    apiInsertRecord('inventory_items', {
+      item_code: created.item_code,
+      item_name: created.name,
+      category: created.category,
+      department_name: created.department,
+      quantity: created.current_stock,
+      unit: created.unit,
+      reorder_level: created.min_reorder_level,
+      unit_price: created.unit_price,
+      status: created.current_stock > 0 ? 'In Stock' : 'Out of Stock'
+    }).catch(err => console.warn('Supabase inventory_items insert note:', err));
   };
 
   const handleExportCSV = () => {

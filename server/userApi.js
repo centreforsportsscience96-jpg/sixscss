@@ -210,3 +210,4 @@ export async function deleteUserFromSupabase(id) {
     return { success: false, message: err.message };
   }
 }
+

@@ -20,6 +20,7 @@ import {
   ChevronRight
 } from 'lucide-react';
 import { DEMO_STAFF, DEMO_HOLIDAYS } from '../lib/supabase';
+import { apiInsertRecord } from '../lib/db';
 
 interface AttendanceLogEntry {
   id: number;
@@ -207,6 +208,15 @@ export const MyAttendanceView: React.FC = () => {
       setLogs([newEntry]);
       setSessionStatus('in_office');
       setToastMessage('Started workday: In Office logged successfully.');
+
+      // Persist clock in to Supabase staff_attendance table
+      apiInsertRecord('staff_attendance', {
+        staff_id: user?.id && !isNaN(Number(user.id)) ? Number(user.id) : 1,
+        date: todayDateIso,
+        clock_in: new Date().toISOString(),
+        status: 'Present',
+        notes: `In Office: ${finalLocation}`
+      }).catch(err => console.warn('Supabase attendance clock-in note:', err));
     } else {
       finalLocation = oooFieldLocation.trim() || 'Out of Office Field';
       const newEntry: AttendanceLogEntry = {
@@ -292,6 +302,15 @@ export const MyAttendanceView: React.FC = () => {
     setShowOooForm(false);
     setShowReturnForm(false);
     setToastMessage('Workday finalized. End of Day logged successfully.');
+
+    // Persist clock out to Supabase staff_attendance table
+    apiInsertRecord('staff_attendance', {
+      staff_id: user?.id && !isNaN(Number(user.id)) ? Number(user.id) : 1,
+      date: todayDateIso,
+      clock_out: new Date().toISOString(),
+      status: 'Completed',
+      notes: 'End of Day Clock Out'
+    }).catch(err => console.warn('Supabase attendance clock-out note:', err));
   };
 
   // Handler: Apply Leave submit
