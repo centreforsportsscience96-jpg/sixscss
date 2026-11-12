@@ -1,7 +1,17 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { UserRole, Branch } from '../types';
-import { ShieldCheck, ChevronDown, Check, MapPin, Menu, ChevronLeft, ChevronRight, UserPlus } from 'lucide-react';
+import { 
+  ShieldCheck, 
+  ChevronDown, 
+  Check, 
+  MapPin, 
+  Menu, 
+  ChevronLeft, 
+  ChevronRight, 
+  UserPlus,
+  Calendar
+} from 'lucide-react';
 
 interface HeaderProps {
   currentTab?: string;
@@ -17,8 +27,7 @@ export const Header: React.FC<HeaderProps> = ({ currentTab = 'dashboard', onTogg
     rolesList, 
     activeBranch, 
     setActiveBranch, 
-    branchesList, 
-    isSupabaseConnected 
+    branchesList 
   } = useAuth();
 
   const [dropdownOpen, setDropdownOpen] = useState(false);
@@ -26,8 +35,8 @@ export const Header: React.FC<HeaderProps> = ({ currentTab = 'dashboard', onTogg
   const [selectedDate, setSelectedDate] = useState<Date>(new Date(2026, 10, 11)); // Nov 2026
 
   const monthNames = [
-    'JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE',
-    'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December'
   ];
 
   const currentMonthStr = `${monthNames[selectedDate.getMonth()]} ${selectedDate.getFullYear()}`;
@@ -49,32 +58,79 @@ export const Header: React.FC<HeaderProps> = ({ currentTab = 'dashboard', onTogg
     }
   };
 
-  // Header Title calculation matching legacy PHP view headers
+  // Header Title calculation based on current tab & role
   const getHeaderTitle = () => {
-    switch (role) {
-      case 'Specialist':
-        return 'Specialist Workspace';
-      case 'Centre Head':
-        return 'Centre Head Hub';
-      case 'IT Support':
-        return 'IT System Control';
-      case 'Director':
-        return "Director's Desk";
-      case 'Super Admin':
-        return 'Super Admin Console';
-      case 'Coach':
-        return 'Coach Squad Matrix';
-      case 'Interns':
+    switch (currentTab) {
+      case 'branches':
+        return 'Regional Branches';
+      case 'forms':
+      case 'it_forms':
+        return 'Registration & Forms';
+      case 'it_control':
+        return 'User & Access Matrix';
+      case 'management':
+        return 'Departments & Facilities';
+      case 'athletes':
+        return 'Onboarding & Athletes';
+      case 'interns':
         return 'Intern Program Hub';
-      case 'Intern Coordinator':
-        return 'Internship Coordinator';
-      case 'Accountant':
-        return 'Accounts & Billing';
-      case 'Athlete':
-        return 'Athlete Health Record';
-      case 'Admin':
+      case 'it_tickets':
+        return 'IT Service Tickets';
+      case 'it_requests':
+        return 'Report Unlock Requests';
+      case 'it_faq_roles':
+        return 'FAQ & Role Access';
+      case 'appointments':
+        return 'Master Scheduler';
+      case 'booked_appts':
+        return 'Appointments Roster';
+      case 'telehealth':
+        return 'Telehealth Video Slots';
+      case 'billing':
+        return 'Billing & Revenue';
+      case 'payroll':
+        return 'Staff Payroll';
+      case 'attendance':
+        return 'Attendance Registry';
+      case 'leave_requests':
+        return 'Leave Management';
+      case 'inventory':
+        return 'Facility Inventory';
+      case 'messages':
+        return 'Communications Hub';
+      case 'profile':
+        return 'My Profile';
+      case 'database':
+        return 'Supabase Cloud Hub';
+      case 'analytics':
+        return 'Executive Analytics';
+      case 'dashboard':
       default:
-        return 'Front Desk';
+        switch (role) {
+          case 'Specialist':
+            return 'Specialist Workspace';
+          case 'Centre Head':
+            return 'Centre Head Hub';
+          case 'IT Support':
+            return 'IT System Control';
+          case 'Director':
+            return "Director's Desk";
+          case 'Super Admin':
+            return 'Super Admin Console';
+          case 'Coach':
+            return 'Coach Squad Matrix';
+          case 'Interns':
+            return 'Intern Program Hub';
+          case 'Intern Coordinator':
+            return 'Internship Coordinator';
+          case 'Accountant':
+            return 'Accounts & Billing';
+          case 'Athlete':
+            return 'Athlete Health Record';
+          case 'Admin':
+          default:
+            return 'Front Desk';
+        }
     }
   };
 
@@ -82,15 +138,22 @@ export const Header: React.FC<HeaderProps> = ({ currentTab = 'dashboard', onTogg
   const displayName = user?.full_name || user?.name || 'Admin';
   const initial = displayName.charAt(0).toUpperCase();
 
+  const isScheduleView = 
+    currentTab === 'dashboard' || 
+    currentTab === 'appointments' || 
+    currentTab === 'attendance' || 
+    currentTab === 'analytics';
+
   return (
     <header
-      className="bg-gradient-to-r from-white via-slate-50 to-[#eef2f6] backdrop-blur-2xl shadow-xs border-b border-slate-200/80 z-20 relative flex-shrink-0 p-3.5 md:p-5 flex justify-between items-center"
+      className="bg-white/95 backdrop-blur-2xl shadow-xs border-b border-slate-200/80 z-20 relative flex-shrink-0 px-4 md:px-6 py-2.5 md:py-3 flex justify-between items-center gap-3 min-h-[60px]"
       style={{
-        background: 'linear-gradient(135deg, #ffffff 0%, #f8fafc 45%, #eef2f6 100%)',
+        background: 'linear-gradient(135deg, #ffffff 0%, #f8fafc 50%, #f1f5f9 100%)',
         borderBottom: '1px solid rgba(203, 213, 225, 0.8)',
       }}
     >
-      <div className="flex items-center gap-3">
+      {/* Left Section: Title & Optional Sleek Month Stepper */}
+      <div className="flex items-center gap-3 md:gap-5 min-w-0">
         {/* Mobile Sidebar Hamburger Toggle */}
         <button
           type="button"
@@ -102,54 +165,59 @@ export const Header: React.FC<HeaderProps> = ({ currentTab = 'dashboard', onTogg
         </button>
 
         {/* View / Role Title */}
-        <div className="flex flex-col md:flex-row md:items-center gap-2 md:gap-6">
-          <h1 className="text-xl md:text-2xl font-bold text-[#0a192f] tracking-tight">
+        <div className="min-w-0">
+          <h1 className="text-base sm:text-lg md:text-xl font-black text-slate-900 tracking-tight truncate">
             {getHeaderTitle()}
           </h1>
+        </div>
 
-          {/* Month Navigator (Identical to legacy admin_dashboard.php lines 1342-1396) */}
-          <div className="hidden lg:flex items-center gap-2">
-            <div className="flex items-center gap-3 bg-white/70 p-1 rounded-xl border border-white/60 shadow-xs">
-              <button
-                type="button"
-                onClick={handlePrevMonth}
-                className="w-7 h-7 flex items-center justify-center rounded-lg bg-white border border-slate-200 text-slate-400 hover:text-[#005af5] hover:border-[#005af5] transition shadow-2xs"
-                title="Previous Month"
-              >
-                <ChevronLeft className="w-3.5 h-3.5" />
-              </button>
+        {/* Unified Compact Month Navigator (Shown on Schedule/Dashboard views) */}
+        {isScheduleView && (
+          <div className="hidden xl:flex items-center bg-white/90 border border-slate-200/90 rounded-xl p-0.5 shadow-2xs">
+            <button
+              type="button"
+              onClick={handlePrevMonth}
+              className="w-6 h-6 flex items-center justify-center rounded-lg text-slate-400 hover:text-[#005af5] hover:bg-slate-100 transition"
+              title="Previous Month"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
+            </button>
 
-              <span className="text-[11px] font-black text-slate-700 uppercase tracking-widest min-w-[120px] text-center select-none">
+            <div 
+              className="relative px-2.5 flex items-center gap-1.5 cursor-pointer group hover:text-blue-600 transition"
+              title="Click to select month & year"
+            >
+              <Calendar className="w-3 h-3 text-blue-600 shrink-0" />
+              <span className="text-[11px] font-bold text-slate-700 group-hover:text-blue-600 tracking-wide select-none">
                 {currentMonthStr}
               </span>
-
-              <button
-                type="button"
-                onClick={handleNextMonth}
-                className="w-7 h-7 flex items-center justify-center rounded-lg bg-white border border-slate-200 text-slate-400 hover:text-[#005af5] hover:border-[#005af5] transition shadow-2xs"
-                title="Next Month"
-              >
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-
-            <div className="relative">
               <input
                 type="month"
                 value={monthInputVal}
                 onChange={handleMonthChange}
-                className="text-[10px] font-black uppercase tracking-wider bg-white/80 border border-slate-200 rounded-xl px-2.5 py-1.5 outline-none focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] transition shadow-2xs cursor-pointer hover:bg-white text-slate-700 h-9"
+                className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
+                title="Choose month & year"
               />
             </div>
+
+            <button
+              type="button"
+              onClick={handleNextMonth}
+              className="w-6 h-6 flex items-center justify-center rounded-lg text-slate-400 hover:text-[#005af5] hover:bg-slate-100 transition"
+              title="Next Month"
+            >
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
           </div>
-        </div>
+        )}
       </div>
 
-      <div className="flex items-center gap-2.5 sm:gap-3">
-        {/* + New Registration Button (Legacy PHP admin_dashboard.php line 1401) */}
+      {/* Right Section: Actions, Branch, Role, & Profile */}
+      <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+        {/* + New Registration Action Button */}
         <button
           onClick={() => onNavigate && onNavigate('athletes')}
-          className="bg-blue-600 hover:bg-blue-700 text-white px-3 sm:px-4 py-2 rounded-xl font-bold shadow-md shadow-blue-500/20 transition flex items-center gap-1.5 text-xs"
+          className="bg-[#005af5] hover:bg-blue-700 text-white px-3 sm:px-3.5 py-1.5 rounded-xl font-bold shadow-xs hover:shadow-sm transition flex items-center gap-1.5 text-xs active:scale-95 shrink-0"
         >
           <UserPlus className="w-3.5 h-3.5" />
           <span className="hidden sm:inline">+ New Registration</span>
@@ -163,21 +231,21 @@ export const Header: React.FC<HeaderProps> = ({ currentTab = 'dashboard', onTogg
               setBranchDropdownOpen(!branchDropdownOpen);
               setDropdownOpen(false);
             }}
-            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border border-slate-200/80 bg-white/80 hover:bg-white text-slate-800 text-xs font-semibold shadow-2xs transition"
+            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border border-slate-200/80 bg-white/90 hover:bg-white text-slate-800 text-xs font-semibold shadow-2xs hover:border-slate-300 transition shrink-0"
+            title="Switch active branch facility"
           >
             <MapPin className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-            <span className="text-slate-500 font-normal hidden xl:inline">Branch:</span>
-            <span className="text-slate-900 font-bold truncate max-w-[90px] sm:max-w-[140px]">
+            <span className="text-slate-900 font-bold truncate max-w-[90px] sm:max-w-[130px]">
               {activeBranch?.name ? (activeBranch.name.includes('-') ? activeBranch.name.split('-')[0].trim() : activeBranch.name) : 'Main Branch'}
             </span>
-            <ChevronDown className="w-3 h-3 text-slate-400" />
+            <ChevronDown className="w-3 h-3 text-slate-400 shrink-0" />
           </button>
 
           {branchDropdownOpen && (
             <div className="absolute right-0 mt-2 w-72 bg-white/95 backdrop-blur-2xl rounded-2xl shadow-xl border border-slate-200/80 py-2 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
               <div className="px-4 py-2 border-b border-slate-100">
                 <p className="text-3xs uppercase tracking-wider font-extrabold text-slate-400">Select Active Branch Node</p>
-                <p className="text-3xs text-slate-500 mt-0.5">Switch viewing facility & assigned clinical bay</p>
+                <p className="text-3xs text-slate-500 mt-0.5">Switch viewing facility &amp; assigned clinical bay</p>
               </div>
               <div className="py-1 max-h-64 overflow-y-auto custom-scrollbar">
                 {branchesList.map((b: Branch) => (
@@ -187,7 +255,7 @@ export const Header: React.FC<HeaderProps> = ({ currentTab = 'dashboard', onTogg
                       setActiveBranch(b);
                       setBranchDropdownOpen(false);
                     }}
-                    className={`w-full text-left px-4 py-2.5 text-xs flex items-center justify-between hover:bg-emerald-50/60 transition ${
+                    className={`w-full text-left px-4 py-2 text-xs flex items-center justify-between hover:bg-emerald-50/60 transition ${
                       activeBranch?.id === b.id ? 'font-bold text-emerald-800 bg-emerald-50/50' : 'text-slate-700'
                     }`}
                   >
@@ -203,19 +271,19 @@ export const Header: React.FC<HeaderProps> = ({ currentTab = 'dashboard', onTogg
           )}
         </div>
 
-        {/* Quick Role Switcher Pill */}
+        {/* Role Switcher Pill */}
         <div className="relative">
           <button
             onClick={() => {
               setDropdownOpen(!dropdownOpen);
               setBranchDropdownOpen(false);
             }}
-            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border border-slate-200/80 bg-white/80 hover:bg-white text-slate-800 text-xs font-semibold shadow-2xs transition"
+            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border border-slate-200/80 bg-white/90 hover:bg-white text-slate-800 text-xs font-semibold shadow-2xs hover:border-slate-300 transition shrink-0"
+            title="Switch workspace role"
           >
             <ShieldCheck className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-            <span className="text-slate-500 font-normal hidden xl:inline">Role:</span>
             <span className="text-blue-700 font-bold truncate max-w-[80px] sm:max-w-[120px]">{role}</span>
-            <ChevronDown className="w-3 h-3 text-slate-400" />
+            <ChevronDown className="w-3 h-3 text-slate-400 shrink-0" />
           </button>
 
           {dropdownOpen && (
@@ -244,21 +312,24 @@ export const Header: React.FC<HeaderProps> = ({ currentTab = 'dashboard', onTogg
           )}
         </div>
 
-        {/* Legacy Header Profile Pill (admin_dashboard.php lines 1406-1418) */}
+        {/* Subtle Hairline Vertical Divider */}
+        <div className="hidden sm:block h-6 w-px bg-slate-200/80 mx-0.5 shrink-0" />
+
+        {/* Profile Card Pill */}
         <div
           onClick={() => onNavigate && onNavigate('profile')}
-          className="hidden sm:flex items-center gap-3 pl-3 md:pl-4 border-l border-slate-200 hover:opacity-85 transition group cursor-pointer"
+          className="flex items-center gap-2 hover:opacity-90 transition group cursor-pointer shrink-0 pl-1"
           title="View Profile"
         >
-          <div className="text-right">
-            <p className="text-xs font-bold text-slate-800 group-hover:text-blue-600 transition leading-tight truncate max-w-[110px]">
+          <div className="hidden lg:block text-right">
+            <p className="text-xs font-bold text-slate-800 group-hover:text-blue-600 transition leading-tight truncate max-w-[120px]">
               {displayName}
             </p>
             <p className="text-[9px] uppercase font-bold text-slate-400 tracking-wider">
               {displayRole}
             </p>
           </div>
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white font-black flex items-center justify-center text-xs shadow-sm group-hover:scale-105 transition flex-shrink-0">
+          <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white font-black flex items-center justify-center text-xs shadow-xs group-hover:scale-105 transition shrink-0">
             {initial}
           </div>
         </div>
