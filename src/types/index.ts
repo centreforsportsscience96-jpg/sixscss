@@ -95,6 +95,25 @@ export interface Department {
   description: string;
   hod_name: string;
   is_active: boolean;
+  roles?: string[];
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface AppRole {
+  id: string;
+  label: string;
+  department_id?: number;
+  department_name?: string;
+  description: string;
+  icon?: string;
+  iconBg?: string;
+  iconColor?: string;
+  is_system?: boolean;
+  is_active: boolean;
+  show_in_login: boolean;
+  permissions?: string[];
+  created_at?: string;
 }
 
 export interface SpecialistStaff {

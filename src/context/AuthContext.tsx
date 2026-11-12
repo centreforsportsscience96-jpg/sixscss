@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { UserRole, UserProfile, Branch, UserAccount, JoiningSubmission, Department } from '../types';
+import { UserRole, UserProfile, Branch, UserAccount, JoiningSubmission, Department, AppRole } from '../types';
 import { supabase, isSupabaseConfigured, DEMO_STAFF, DEMO_BRANCHES, DEMO_USERS, DEMO_DEPARTMENTS } from '../lib/supabase';
 
 interface AuthContextType {
@@ -18,7 +18,10 @@ interface AuthContextType {
   updateDepartment: (id: number, updates: Partial<Department>) => { success: boolean; message?: string };
   deleteDepartment: (id: number) => { success: boolean; message?: string };
   isSupabaseConnected: boolean;
-  rolesList: UserRole[];
+  rolesList: AppRole[];
+  addRole: (role: Partial<AppRole>) => { success: boolean; message?: string };
+  updateRole: (id: string, updates: Partial<AppRole>) => { success: boolean; message?: string };
+  deleteRole: (id: string) => { success: boolean; message?: string };
   usersList: UserAccount[];
   createUser: (account: Omit<UserAccount, 'id' | 'last_login'> & { password?: string }) => { success: boolean; message?: string };
   updateUser: (id: string, updates: Partial<UserAccount>) => void;
@@ -38,6 +41,141 @@ interface AuthContextType {
   login: (email: string, role?: UserRole) => void;
   logout: () => void;
 }
+
+export const INITIAL_APP_ROLES: AppRole[] = [
+  {
+    id: 'Super Admin',
+    label: 'Super Admin',
+    icon: '⚡',
+    iconBg: 'bg-purple-100/80',
+    iconColor: 'text-purple-600',
+    description: 'Full System Control',
+    department_name: 'Management & Administration',
+    is_system: true,
+    is_active: true,
+    show_in_login: true
+  },
+  {
+    id: 'Director',
+    label: 'Director',
+    icon: '🏛️',
+    iconBg: 'bg-indigo-100/80',
+    iconColor: 'text-indigo-700',
+    description: 'Executive oversight',
+    department_name: 'Management & Administration',
+    is_system: true,
+    is_active: true,
+    show_in_login: true
+  },
+  {
+    id: 'IT Support',
+    label: 'IT Support',
+    icon: '⚙',
+    iconBg: 'bg-slate-100/80',
+    iconColor: 'text-slate-600',
+    description: 'IT Control Panel & Joining Form',
+    department_name: 'IT Infrastructure & Security',
+    is_system: true,
+    is_active: true,
+    show_in_login: true
+  },
+  {
+    id: 'Admin/Frontdesk',
+    label: 'Admin/Frontdesk',
+    icon: '🛡️',
+    iconBg: 'bg-blue-100/80',
+    iconColor: 'text-blue-600',
+    description: 'Management Dashboard',
+    department_name: 'Management & Administration',
+    is_system: true,
+    is_active: true,
+    show_in_login: true
+  },
+  {
+    id: 'Accountant',
+    label: 'Accountant',
+    icon: '💰',
+    iconBg: 'bg-emerald-100/80',
+    iconColor: 'text-emerald-600',
+    description: 'Financial Dashboard',
+    department_name: 'Accounts & Finance',
+    is_system: true,
+    is_active: true,
+    show_in_login: true
+  },
+  {
+    id: 'Specialist',
+    label: 'Specialist',
+    icon: '🩺',
+    iconBg: 'bg-green-100/80',
+    iconColor: 'text-green-600',
+    description: 'Physio, Nutrition & Science',
+    department_name: 'Physiotherapy & Rehabilitation',
+    is_system: true,
+    is_active: true,
+    show_in_login: true
+  },
+  {
+    id: 'Centre Head',
+    label: 'Centre Head',
+    icon: '🏛️',
+    iconBg: 'bg-violet-100/80',
+    iconColor: 'text-violet-700',
+    description: 'Multi-department oversight & approvals',
+    department_name: 'Management & Administration',
+    is_system: true,
+    is_active: true,
+    show_in_login: true
+  },
+  {
+    id: 'Interns',
+    label: 'Intern',
+    icon: '🎓',
+    iconBg: 'bg-yellow-100/80',
+    iconColor: 'text-yellow-600',
+    description: 'Learning & Reports',
+    department_name: 'Academic & Intern Training',
+    is_system: true,
+    is_active: true,
+    show_in_login: true
+  },
+  {
+    id: 'Coach',
+    label: 'Coach',
+    icon: '🎯',
+    iconBg: 'bg-sky-100/80',
+    iconColor: 'text-sky-600',
+    description: 'Coach / Trainer email & dashboard',
+    department_name: 'Strength & Conditioning',
+    is_system: true,
+    is_active: true,
+    show_in_login: true
+  },
+  {
+    id: 'College/Company',
+    label: 'College / Company',
+    icon: '🏫',
+    iconBg: 'bg-cyan-100/80',
+    iconColor: 'text-cyan-600',
+    description: 'Internship coordinator & organization',
+    department_name: 'Academic & Intern Training',
+    is_system: true,
+    is_active: true,
+    show_in_login: true
+  },
+  {
+    id: 'Athlete',
+    label: 'Athlete',
+    icon: '🏃',
+    iconBg: 'bg-rose-100/80',
+    iconColor: 'text-rose-600',
+    description: 'Appointments, reports & plans',
+    department_name: 'High Performance Athletes',
+    is_system: true,
+    is_active: true,
+    show_in_login: true
+  }
+];
 
 const ROLES_LIST: UserRole[] = [
   'Admin',
@@ -215,7 +353,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       code: codeToCheck,
       description: dept.description?.trim() || '',
       hod_name: dept.hod_name?.trim() || 'Unassigned',
-      is_active: dept.is_active !== undefined ? dept.is_active : true
+      is_active: dept.is_active !== undefined ? dept.is_active : true,
+      roles: dept.roles || []
     };
     setDepartmentsList(prev => [...prev, newDept]);
 
@@ -246,6 +385,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setDepartmentsList(prev =>
       prev.map(d => (d.id === id ? { ...d, ...updates } : d))
     );
+
+    // If department roles were updated, sync department_name on those roles in rolesList
+    if (updates.roles) {
+      const targetDept = departmentsList.find(d => d.id === id);
+      const deptName = updates.name || targetDept?.name;
+      if (deptName) {
+        setRolesList(prev => prev.map(r => {
+          if (updates.roles?.includes(r.id) || updates.roles?.includes(r.label)) {
+            return { ...r, department_name: deptName, department_id: id };
+          }
+          return r;
+        }));
+      }
+    }
 
     if (isSupabaseConfigured) {
       supabase.from('departments').update({
@@ -278,6 +431,109 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
     }
 
+    return { success: true };
+  };
+
+  // Roles list
+  const [rolesList, setRolesList] = useState<AppRole[]>(() => {
+    try {
+      const saved = localStorage.getItem('sixs_roles_list');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const existingIds = new Set(parsed.map(r => r.id));
+          const missing = INITIAL_APP_ROLES.filter(r => !existingIds.has(r.id));
+          return [...parsed, ...missing];
+        }
+      }
+    } catch (e) {
+      console.warn('Error reading saved roles list from localStorage:', e);
+    }
+    return INITIAL_APP_ROLES;
+  });
+
+  const addRole = (roleData: Partial<AppRole>): { success: boolean; message?: string } => {
+    const roleId = (roleData.id || roleData.label || '').trim();
+    if (!roleId) {
+      return { success: false, message: 'Role title is required.' };
+    }
+    const exists = rolesList.some(r => r.id.toLowerCase() === roleId.toLowerCase() || r.label.toLowerCase() === roleId.toLowerCase());
+    if (exists) {
+      return { success: false, message: `A role with name "${roleId}" already exists.` };
+    }
+    const newRole: AppRole = {
+      id: roleId,
+      label: roleData.label?.trim() || roleId,
+      department_id: roleData.department_id,
+      department_name: roleData.department_name?.trim() || 'General',
+      description: roleData.description?.trim() || `Designated role under ${roleData.department_name || 'facility'}`,
+      icon: roleData.icon || '💼',
+      iconBg: roleData.iconBg || 'bg-blue-100/80',
+      iconColor: roleData.iconColor || 'text-blue-600',
+      is_system: false,
+      is_active: roleData.is_active !== undefined ? roleData.is_active : true,
+      show_in_login: roleData.show_in_login !== undefined ? roleData.show_in_login : true,
+      created_at: new Date().toISOString().split('T')[0]
+    };
+    setRolesList(prev => [...prev, newRole]);
+
+    // Also update department's roles list if department specified
+    if (newRole.department_name) {
+      setDepartmentsList(prev => prev.map(d => {
+        if (d.name.toLowerCase() === newRole.department_name?.toLowerCase() || d.id === newRole.department_id) {
+          const currentRoles = d.roles || [];
+          if (!currentRoles.includes(newRole.id)) {
+            return { ...d, roles: [...currentRoles, newRole.id] };
+          }
+        }
+        return d;
+      }));
+    }
+
+    return { success: true };
+  };
+
+  const updateRole = (id: string, updates: Partial<AppRole>): { success: boolean; message?: string } => {
+    setRolesList(prev => prev.map(r => {
+      if (r.id === id) {
+        return { ...r, ...updates };
+      }
+      return r;
+    }));
+
+    // If department changed, update in departmentsList
+    if (updates.department_name) {
+      const targetName = updates.label || id;
+      setDepartmentsList(prev => prev.map(d => {
+        let currentRoles = d.roles || [];
+        if (d.name.toLowerCase() === updates.department_name?.toLowerCase()) {
+          if (!currentRoles.includes(targetName)) {
+            currentRoles = [...currentRoles, targetName];
+          }
+        } else {
+          currentRoles = currentRoles.filter(rn => rn !== id && rn !== targetName);
+        }
+        return { ...d, roles: currentRoles };
+      }));
+    }
+
+    return { success: true };
+  };
+
+  const deleteRole = (id: string): { success: boolean; message?: string } => {
+    const target = rolesList.find(r => r.id === id);
+    if (!target) {
+      return { success: false, message: 'Role not found.' };
+    }
+    if (target.is_system) {
+      return { success: false, message: `"${target.label}" is a protected core system role and cannot be deleted.` };
+    }
+    setRolesList(prev => prev.filter(r => r.id !== id));
+    // Remove from any departments
+    setDepartmentsList(prev => prev.map(d => ({
+      ...d,
+      roles: (d.roles || []).filter(rn => rn !== id)
+    })));
     return { success: true };
   };
 
@@ -320,6 +576,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       console.error('Error saving departments to localStorage:', e);
     }
   }, [departmentsList]);
+
+  // Sync rolesList to localStorage
+  useEffect(() => {
+    try {
+      localStorage.setItem('sixs_roles_list', JSON.stringify(rolesList));
+    } catch (e) {
+      console.error('Error saving roles to localStorage:', e);
+    }
+  }, [rolesList]);
 
   // Sync usersList to localStorage
   useEffect(() => {
@@ -618,7 +883,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         updateDepartment,
         deleteDepartment,
         isSupabaseConnected,
-        rolesList: ROLES_LIST,
+        rolesList,
+        addRole,
+        updateRole,
+        deleteRole,
         usersList,
         createUser,
         updateUser,

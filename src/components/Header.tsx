@@ -63,6 +63,8 @@ export const Header: React.FC<HeaderProps> = ({ currentTab = 'dashboard', onTogg
     switch (currentTab) {
       case 'branches':
         return 'Regional Branches';
+      case 'roles':
+        return 'Roles & Access Matrix';
       case 'forms':
       case 'it_forms':
         return 'Registration & Forms';
@@ -294,21 +296,25 @@ export const Header: React.FC<HeaderProps> = ({ currentTab = 'dashboard', onTogg
                 <p className="text-3xs uppercase tracking-wider font-extrabold text-slate-400">Switch Workspace Role</p>
               </div>
               <div className="max-h-64 overflow-y-auto py-1 custom-scrollbar">
-                {rolesList.map((r: UserRole) => (
-                  <button
-                    key={r}
-                    onClick={() => {
-                      setRole(r);
-                      setDropdownOpen(false);
-                    }}
-                    className={`w-full text-left px-3.5 py-2 text-xs flex items-center justify-between hover:bg-blue-50 transition ${
-                      role === r ? 'font-bold text-blue-700 bg-blue-50/60' : 'text-slate-700'
-                    }`}
-                  >
-                    <span>{r}</span>
-                    {role === r && <Check className="w-3.5 h-3.5 text-blue-600" />}
-                  </button>
-                ))}
+                {rolesList.map((r: any) => {
+                  const roleKey = typeof r === 'string' ? r : r.id;
+                  const roleLabel = typeof r === 'string' ? r : r.label || r.id;
+                  return (
+                    <button
+                      key={roleKey}
+                      onClick={() => {
+                        setRole(roleKey);
+                        setDropdownOpen(false);
+                      }}
+                      className={`w-full text-left px-3.5 py-2 text-xs flex items-center justify-between hover:bg-blue-50 transition ${
+                        role === roleKey ? 'font-bold text-blue-700 bg-blue-50/60' : 'text-slate-700'
+                      }`}
+                    >
+                      <span>{roleLabel}</span>
+                      {role === roleKey && <Check className="w-3.5 h-3.5 text-blue-600" />}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}

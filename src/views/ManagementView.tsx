@@ -37,7 +37,9 @@ export const ManagementView: React.FC = () => {
     departmentsList, 
     addDepartment, 
     updateDepartment, 
-    deleteDepartment 
+    deleteDepartment,
+    rolesList,
+    addRole 
   } = useAuth();
   const [activeTab, setActiveTab] = useState<'departments' | 'leaves' | 'transfers' | 'meetings' | 'promotions'>('departments');
 
@@ -51,26 +53,44 @@ export const ManagementView: React.FC = () => {
 
   // Department Management State
   const [editingDept, setEditingDept] = useState<Department | null>(null);
-  const [editDeptForm, setEditDeptForm] = useState({
+  const [editDeptForm, setEditDeptForm] = useState<{
+    name: string;
+    code: string;
+    description: string;
+    hod_name: string;
+    is_active: boolean;
+    roles: string[];
+  }>({
     name: '',
     code: '',
     description: '',
     hod_name: '',
-    is_active: true
+    is_active: true,
+    roles: []
   });
+  const [quickRoleInput, setQuickRoleInput] = useState('');
   const [editDeptError, setEditDeptError] = useState<string | null>(null);
 
   const [deletingDept, setDeletingDept] = useState<Department | null>(null);
   const [deleteDeptError, setDeleteDeptError] = useState<string | null>(null);
 
   const [showAddDeptModal, setShowAddDeptModal] = useState(false);
-  const [newDeptForm, setNewDeptForm] = useState({
+  const [newDeptForm, setNewDeptForm] = useState<{
+    name: string;
+    code: string;
+    description: string;
+    hod_name: string;
+    is_active: boolean;
+    roles: string[];
+  }>({
     name: '',
     code: '',
     description: '',
     hod_name: '',
-    is_active: true
+    is_active: true,
+    roles: []
   });
+  const [quickRoleAddInput, setQuickRoleAddInput] = useState('');
   const [addDeptError, setAddDeptError] = useState<string | null>(null);
 
   const [successToast, setSuccessToast] = useState<string | null>(null);
@@ -89,8 +109,10 @@ export const ManagementView: React.FC = () => {
       code: dept.code,
       description: dept.description || '',
       hod_name: dept.hod_name || '',
-      is_active: dept.is_active !== undefined ? dept.is_active : true
+      is_active: dept.is_active !== undefined ? dept.is_active : true,
+      roles: dept.roles ? [...dept.roles] : []
     });
+    setQuickRoleInput('');
     setEditDeptError(null);
   };
 
@@ -106,12 +128,21 @@ export const ManagementView: React.FC = () => {
       code: editDeptForm.code.trim().toUpperCase(),
       description: editDeptForm.description.trim(),
       hod_name: editDeptForm.hod_name.trim(),
-      is_active: editDeptForm.is_active
+      is_active: editDeptForm.is_active,
+      roles: editDeptForm.roles
     });
     if (!res.success) {
       setEditDeptError(res.message || 'Failed to update department.');
       return;
     }
+    // Ensure any newly added roles exist in rolesList
+    editDeptForm.roles.forEach(rName => {
+      const exists = rolesList.some(r => r.id.toLowerCase() === rName.toLowerCase() || r.label.toLowerCase() === rName.toLowerCase());
+      if (!exists) {
+        addRole({ id: rName, label: rName, department_name: editDeptForm.name });
+      }
+    });
+
     setSuccessToast(`Department "${editDeptForm.name}" updated successfully.`);
     setEditingDept(null);
   };
@@ -134,8 +165,10 @@ export const ManagementView: React.FC = () => {
       code: '',
       description: '',
       hod_name: '',
-      is_active: true
+      is_active: true,
+      roles: []
     });
+    setQuickRoleAddInput('');
     setAddDeptError(null);
     setShowAddDeptModal(true);
   };
@@ -151,12 +184,21 @@ export const ManagementView: React.FC = () => {
       code: newDeptForm.code.trim().toUpperCase(),
       description: newDeptForm.description.trim(),
       hod_name: newDeptForm.hod_name.trim() || 'Unassigned',
-      is_active: newDeptForm.is_active
+      is_active: newDeptForm.is_active,
+      roles: newDeptForm.roles
     });
     if (!res.success) {
       setAddDeptError(res.message || 'Failed to create department.');
       return;
     }
+    // Ensure newly added roles exist in rolesList
+    newDeptForm.roles.forEach(rName => {
+      const exists = rolesList.some(r => r.id.toLowerCase() === rName.toLowerCase() || r.label.toLowerCase() === rName.toLowerCase());
+      if (!exists) {
+        addRole({ id: rName, label: rName, department_name: newDeptForm.name });
+      }
+    });
+
     setSuccessToast(`Department "${newDeptForm.name}" created successfully.`);
     setShowAddDeptModal(false);
   };
@@ -467,6 +509,28 @@ export const ManagementView: React.FC = () => {
                           ))
                         ) : (
                           <span className="text-3xs italic text-slate-400">No specialists currently assigned</span>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Assigned Department Roles */}
+                    <div className="space-y-1.5 pt-1 border-t border-slate-100">
+                      <div className="flex items-center justify-between text-3xs uppercase font-extrabold text-slate-400">
+                        <span>Assigned Department Roles</span>
+                        <span>({(dept.roles || []).length})</span>
+                      </div>
+                      <div className="flex flex-wrap gap-1 min-h-[22px]">
+                        {(dept.roles && dept.roles.length > 0) ? (
+                          dept.roles.map((rName, rIdx) => (
+                            <span 
+                              key={rIdx} 
+                              className="px-2 py-0.5 bg-blue-50 text-blue-700 text-3xs font-bold rounded border border-blue-200"
+                            >
+                              {rName}
+                            </span>
+                          ))
+                        ) : (
+                          <span className="text-3xs italic text-slate-400">No roles mapped yet</span>
                         )}
                       </div>
                     </div>
@@ -1043,6 +1107,82 @@ export const ManagementView: React.FC = () => {
                 />
               </div>
 
+              {/* Assigned Roles Section */}
+              <div>
+                <label className="block text-3xs font-extrabold uppercase text-slate-400 mb-1.5">
+                  Assigned Department Roles (Click to Select / Deselect)
+                </label>
+                <div className="flex flex-wrap gap-1.5 mb-2 max-h-32 overflow-y-auto p-2.5 bg-slate-50 rounded-xl border border-slate-200">
+                  {rolesList.map(r => {
+                    const rName = r.label || r.id;
+                    const isSelected = editDeptForm.roles.includes(rName);
+                    return (
+                      <button
+                        key={r.id}
+                        type="button"
+                        onClick={() => {
+                          const exists = editDeptForm.roles.includes(rName);
+                          setEditDeptForm({
+                            ...editDeptForm,
+                            roles: exists
+                              ? editDeptForm.roles.filter(rn => rn !== rName)
+                              : [...editDeptForm.roles, rName]
+                          });
+                        }}
+                        className={`px-2.5 py-1 rounded-lg text-2xs font-bold transition flex items-center gap-1 ${
+                          isSelected
+                            ? 'bg-blue-600 text-white shadow-2xs'
+                            : 'bg-white text-slate-600 border border-slate-200 hover:border-blue-300'
+                        }`}
+                      >
+                        {isSelected && <Check className="w-3 h-3" />}
+                        <span>{rName}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Quick Add Custom Role */}
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    placeholder="Type new role to assign to this department..."
+                    value={quickRoleInput}
+                    onChange={e => setQuickRoleInput(e.target.value)}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        const val = quickRoleInput.trim();
+                        if (val && !editDeptForm.roles.includes(val)) {
+                          setEditDeptForm({
+                            ...editDeptForm,
+                            roles: [...editDeptForm.roles, val]
+                          });
+                          setQuickRoleInput('');
+                        }
+                      }
+                    }}
+                    className="flex-1 px-3 py-1.5 border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const val = quickRoleInput.trim();
+                      if (val && !editDeptForm.roles.includes(val)) {
+                        setEditDeptForm({
+                          ...editDeptForm,
+                          roles: [...editDeptForm.roles, val]
+                        });
+                        setQuickRoleInput('');
+                      }
+                    }}
+                    className="px-3.5 py-1.5 bg-slate-800 text-white rounded-xl text-xs font-bold hover:bg-slate-700 transition"
+                  >
+                    + Assign
+                  </button>
+                </div>
+              </div>
+
               <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-slate-100">
                 <button
                   type="button"
@@ -1237,6 +1377,82 @@ export const ManagementView: React.FC = () => {
                   className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
                   placeholder="Clinical objectives, scope of practice, and mandate..."
                 />
+              </div>
+
+              {/* Assigned Roles Section */}
+              <div>
+                <label className="block text-3xs font-extrabold uppercase text-slate-400 mb-1.5">
+                  Assign Roles to this Department (Click to Select / Deselect)
+                </label>
+                <div className="flex flex-wrap gap-1.5 mb-2 max-h-32 overflow-y-auto p-2.5 bg-slate-50 rounded-xl border border-slate-200">
+                  {rolesList.map(r => {
+                    const rName = r.label || r.id;
+                    const isSelected = newDeptForm.roles.includes(rName);
+                    return (
+                      <button
+                        key={r.id}
+                        type="button"
+                        onClick={() => {
+                          const exists = newDeptForm.roles.includes(rName);
+                          setNewDeptForm({
+                            ...newDeptForm,
+                            roles: exists
+                              ? newDeptForm.roles.filter(rn => rn !== rName)
+                              : [...newDeptForm.roles, rName]
+                          });
+                        }}
+                        className={`px-2.5 py-1 rounded-lg text-2xs font-bold transition flex items-center gap-1 ${
+                          isSelected
+                            ? 'bg-blue-600 text-white shadow-2xs'
+                            : 'bg-white text-slate-600 border border-slate-200 hover:border-blue-300'
+                        }`}
+                      >
+                        {isSelected && <Check className="w-3 h-3" />}
+                        <span>{rName}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Quick Add Custom Role */}
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    placeholder="Type new role to assign to this department..."
+                    value={quickRoleAddInput}
+                    onChange={e => setQuickRoleAddInput(e.target.value)}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        const val = quickRoleAddInput.trim();
+                        if (val && !newDeptForm.roles.includes(val)) {
+                          setNewDeptForm({
+                            ...newDeptForm,
+                            roles: [...newDeptForm.roles, val]
+                          });
+                          setQuickRoleAddInput('');
+                        }
+                      }
+                    }}
+                    className="flex-1 px-3 py-1.5 border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const val = quickRoleAddInput.trim();
+                      if (val && !newDeptForm.roles.includes(val)) {
+                        setNewDeptForm({
+                          ...newDeptForm,
+                          roles: [...newDeptForm.roles, val]
+                        });
+                        setQuickRoleAddInput('');
+                      }
+                    }}
+                    className="px-3.5 py-1.5 bg-slate-800 text-white rounded-xl text-xs font-bold hover:bg-slate-700 transition"
+                  >
+                    + Assign
+                  </button>
+                </div>
               </div>
 
               <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-slate-100">

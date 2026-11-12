@@ -23,6 +23,7 @@ import { ITFormsView } from './views/ITFormsView';
 import { AthletePortalView } from './views/AthletePortalView';
 import { LeaveRequestsView } from './views/LeaveRequestsView';
 import { BranchesView } from './views/BranchesView';
+import { RolesView } from './views/RolesView';
 import { LoginView } from './views/LoginView';
 import { JoiningInformationFormView } from './views/JoiningInformationFormView';
 import { PublicRegistrationFormView } from './views/PublicRegistrationFormView';
@@ -133,6 +134,8 @@ const MainLayout: React.FC = () => {
         return <LeaveRequestsView />;
       case 'branches':
         return <BranchesView />;
+      case 'roles':
+        return <RolesView />;
       case 'database':
         return <DatabaseView />;
       default:

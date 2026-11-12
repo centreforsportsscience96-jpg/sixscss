@@ -141,6 +141,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, mobil
               items: [
                 { id: 'interns', label: 'Interns Hub', icon: GraduationCap },
                 { id: 'management', label: 'Departments', icon: Building2 },
+                { id: 'roles', label: 'Roles', icon: ShieldCheck },
                 { id: 'coach_colleges', label: 'Organization & Colleges', icon: Award },
                 { id: 'branches', label: 'Branches', icon: Building2 },
                 { id: 'billing', label: 'Financial Revenue', icon: DollarSign },
@@ -260,6 +261,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, mobil
               items: [
                 { id: 'it_control', label: 'User & Access', icon: ShieldCheck },
                 { id: 'management', label: 'Departments', icon: Building2 },
+                { id: 'roles', label: 'Roles', icon: ShieldCheck },
                 { id: 'branches', label: 'Branches', icon: Building2 },
                 { id: 'it_faq_roles', label: 'FAQ & Roles', icon: BookOpen },
               ],
