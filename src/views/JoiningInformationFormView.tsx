@@ -131,9 +131,9 @@ export const JoiningInformationFormView: React.FC<JoiningFormProps> = ({
 
     const newSubmission: JoiningSubmission = {
       id: 'join-' + Date.now().toString(36) + '-' + Math.random().toString(36).substring(2, 5),
-      joining_date: formData.joining_date,
+      joining_date: formData.joining_date || null,
       full_name: formData.full_name.trim(),
-      dob: formData.dob,
+      dob: formData.dob || null,
       gender: formData.gender,
       contact_number: formData.contact_number.trim(),
       email: formData.email.trim(),
@@ -153,7 +153,7 @@ export const JoiningInformationFormView: React.FC<JoiningFormProps> = ({
       emergency_contact_name: formData.emergency_contact_name.trim(),
       emergency_contact_phone: formData.emergency_contact_phone.trim(),
       emergency_contact_relation: formData.emergency_contact_relation,
-      created_at: new Date().toLocaleString([], { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
+      created_at: new Date().toISOString(),
       onboarded_at: null,
       onboarded_username: null
     };

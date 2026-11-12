@@ -298,7 +298,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       // 4. Joining Submissions & Auto-Migration from localStorage to Supabase
       try {
-        const dbSubs = await apiGetTable<JoiningSubmission>('joining_submissions') || [];
+        const rawDbSubs = await apiGetTable<JoiningSubmission>('joining_submissions') || [];
         
         let localSubs: JoiningSubmission[] = [];
         try {
@@ -308,13 +308,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           console.warn('Error reading local joining submissions:', e);
         }
 
+        const DUMMY_IDS = new Set([
+          'sub-blr-2026-001', 'sub-blr-2026-002', 'sub-mys-2026-003', 
+          'join-test-1', 'join-test-anon', 'join-api-test-1', 'join-date-test', 'join-uuid-test', 'join-created-test'
+        ]);
+        const dbSubs = rawDbSubs.filter(s => !DUMMY_IDS.has(s.id));
+        const cleanLocalSubs = localSubs.filter(s => !DUMMY_IDS.has(s.id));
+
         const dbMap = new Map<string, JoiningSubmission>();
         dbSubs.forEach(s => dbMap.set(s.id, s));
 
         const merged: JoiningSubmission[] = [...dbSubs];
         const missingInDb: JoiningSubmission[] = [];
 
-        for (const localSub of localSubs) {
+        for (const localSub of cleanLocalSubs) {
           if (!dbMap.has(localSub.id)) {
             missingInDb.push(localSub);
             merged.push(localSub);
@@ -375,7 +382,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [joiningSubmissions, setJoiningSubmissions] = useState<JoiningSubmission[]>(() => {
     try {
       const saved = localStorage.getItem('sixs_joining_submissions');
-      if (saved) return JSON.parse(saved);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          const DUMMY_IDS = new Set([
+            'sub-blr-2026-001', 'sub-blr-2026-002', 'sub-mys-2026-003', 
+            'join-test-1', 'join-test-anon', 'join-api-test-1', 'join-date-test', 'join-uuid-test', 'join-created-test'
+          ]);
+          return parsed.filter(s => !DUMMY_IDS.has(s.id));
+        }
+      }
     } catch (e) {
       console.warn('Error reading saved joining submissions:', e);
     }
