@@ -75,8 +75,6 @@ export const ITControlView: React.FC = () => {
   const [branchForm, setBranchForm] = useState({
     branch_code: '',
     name: '',
-    city: 'Bengaluru',
-    state: 'Karnataka',
     address: '',
     contact_person: '',
     phone: '',
@@ -176,8 +174,8 @@ export const ITControlView: React.FC = () => {
 
   const handleCreateBranch = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!branchForm.branch_code || !branchForm.name) {
-      alert('Please enter both branch code and branch name.');
+    if (!branchForm.branch_code || !branchForm.name || !branchForm.address || !branchForm.contact_person || !branchForm.phone || !branchForm.email) {
+      alert('Please fill in all 6 branch fields.');
       return;
     }
 
@@ -185,13 +183,13 @@ export const ITControlView: React.FC = () => {
       id: branches.length + 1,
       branch_code: branchForm.branch_code.toUpperCase().trim(),
       name: branchForm.name.trim(),
-      city: branchForm.city.trim(),
-      state: branchForm.state.trim(),
+      city: '',
+      state: '',
       address: branchForm.address.trim(),
-      contact_person: branchForm.contact_person.trim() || 'Centre Manager',
-      phone: branchForm.phone.trim() || '+91 80 0000 0000',
-      email: branchForm.email.trim() || `${branchForm.branch_code.toLowerCase()}@sixscss.com`,
-      is_active: branchForm.is_active,
+      contact_person: branchForm.contact_person.trim(),
+      phone: branchForm.phone.trim(),
+      email: branchForm.email.trim(),
+      is_active: true,
       staff_count: 0,
       athlete_count: 0,
       created_at: new Date().toISOString().split('T')[0]
@@ -202,8 +200,6 @@ export const ITControlView: React.FC = () => {
     setBranchForm({
       branch_code: '',
       name: '',
-      city: 'Bengaluru',
-      state: 'Karnataka',
       address: '',
       contact_person: '',
       phone: '',
@@ -826,69 +822,60 @@ export const ITControlView: React.FC = () => {
             </div>
 
             <form onSubmit={handleCreateBranch} className="space-y-3 text-xs">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-2xs font-bold text-slate-600 mb-1">Branch Code (e.g. MUM-WEST)</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="MUM-WEST"
-                    value={branchForm.branch_code}
-                    onChange={(e) => setBranchForm({ ...branchForm, branch_code: e.target.value })}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold uppercase"
-                  />
-                </div>
-                <div>
-                  <label className="block text-2xs font-bold text-slate-600 mb-1">City</label>
-                  <input
-                    type="text"
-                    required
-                    value={branchForm.city}
-                    onChange={(e) => setBranchForm({ ...branchForm, city: e.target.value })}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold"
-                  />
-                </div>
-              </div>
-
               <div>
-                <label className="block text-2xs font-bold text-slate-600 mb-1">Full Branch / Centre Name</label>
+                <label className="block text-2xs font-bold text-slate-600 mb-1">Branch Code <span className="text-rose-500">*</span></label>
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Mumbai - Coastal Sports Science & Conditioning Centre"
+                  placeholder="e.g. MUM-01"
+                  value={branchForm.branch_code}
+                  onChange={(e) => setBranchForm({ ...branchForm, branch_code: e.target.value })}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold uppercase"
+                />
+              </div>
+
+              <div>
+                <label className="block text-2xs font-bold text-slate-600 mb-1">Branch Name <span className="text-rose-500">*</span></label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Mumbai Centre for Sports Science"
                   value={branchForm.name}
                   onChange={(e) => setBranchForm({ ...branchForm, name: e.target.value })}
                   className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold"
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-2xs font-bold text-slate-600 mb-1">State</label>
-                  <input
-                    type="text"
-                    value={branchForm.state}
-                    onChange={(e) => setBranchForm({ ...branchForm, state: e.target.value })}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
-                  />
-                </div>
-                <div>
-                  <label className="block text-2xs font-bold text-slate-600 mb-1">Centre Head / Manager</label>
-                  <input
-                    type="text"
-                    placeholder="Head Specialist"
-                    value={branchForm.contact_person}
-                    onChange={(e) => setBranchForm({ ...branchForm, contact_person: e.target.value })}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
-                  />
-                </div>
+              <div>
+                <label className="block text-2xs font-bold text-slate-600 mb-1">Branch Address <span className="text-rose-500">*</span></label>
+                <textarea
+                  required
+                  rows={2}
+                  placeholder="e.g. Coastal Sports Complex, Worli, Mumbai 400018"
+                  value={branchForm.address}
+                  onChange={(e) => setBranchForm({ ...branchForm, address: e.target.value })}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
+                />
+              </div>
+
+              <div>
+                <label className="block text-2xs font-bold text-slate-600 mb-1">Branch Head <span className="text-rose-500">*</span></label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Dr. Rajesh Varma"
+                  value={branchForm.contact_person}
+                  onChange={(e) => setBranchForm({ ...branchForm, contact_person: e.target.value })}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
+                />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-2xs font-bold text-slate-600 mb-1">Contact Phone</label>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1">Phone No <span className="text-rose-500">*</span></label>
                   <input
                     type="text"
+                    required
                     placeholder="+91 22 28..."
                     value={branchForm.phone}
                     onChange={(e) => setBranchForm({ ...branchForm, phone: e.target.value })}
@@ -896,26 +883,16 @@ export const ITControlView: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block text-2xs font-bold text-slate-600 mb-1">Official Email</label>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1">Email Address <span className="text-rose-500">*</span></label>
                   <input
                     type="email"
+                    required
                     placeholder="branch@sixscss.com"
                     value={branchForm.email}
                     onChange={(e) => setBranchForm({ ...branchForm, email: e.target.value })}
                     className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
                   />
                 </div>
-              </div>
-
-              <div>
-                <label className="block text-2xs font-bold text-slate-600 mb-1">Physical Address</label>
-                <textarea
-                  rows={2}
-                  placeholder="Stadium complex, road, pin code..."
-                  value={branchForm.address}
-                  onChange={(e) => setBranchForm({ ...branchForm, address: e.target.value })}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
-                />
               </div>
 
               <div className="flex justify-end gap-2 pt-2">

@@ -16,27 +16,12 @@ import {
   Check,
   X,
   Power,
-  Layers,
   Activity,
   AlertTriangle,
-  UserCheck
+  User
 } from 'lucide-react';
 import { Branch } from '../types';
 import { DEMO_STAFF } from '../lib/supabase';
-
-const AVAILABLE_FACILITY_OPTIONS = [
-  'Biomechanics & 3D Motion Capture',
-  'High-Performance S&C Gym',
-  'Hydrotherapy & Recovery Pools',
-  'Whole-Body Cryotherapy Chamber',
-  'Sports Physiotherapy & Rehab Wing',
-  'DEXA Body Composition & Bone Density',
-  'Sports Nutrition & Metabolic Lab',
-  'Sports Psychology & Neuro-Cognitive Lab',
-  'Isokinetic Biodex Dynamometry',
-  'High-Altitude Hypoxic Chamber',
-  'Athletic Recovery & Cryo Lounge'
-];
 
 export const BranchesView: React.FC = () => {
   const { 
@@ -56,31 +41,21 @@ export const BranchesView: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'network' | 'add' | 'assignments' | 'transfers'>('network');
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
-  const [selectedCityFilter, setSelectedCityFilter] = useState<string>('all');
 
-  // Form State for Adding a New Branch
+  // Form State for Adding a New Branch - ONLY 6 required fields
   const [newBranch, setNewBranch] = useState({
     code: '',
     name: '',
-    city: 'Bengaluru',
-    state: 'Karnataka',
     address: '',
     contact_person: '',
     phone: '',
     email: '',
-    capacity: 30,
-    is_active: true,
-    facilities: [
-      'Biomechanics & 3D Motion Capture',
-      'High-Performance S&C Gym',
-      'Sports Physiotherapy & Rehab Wing'
-    ]
   });
 
   const [formError, setFormError] = useState<string | null>(null);
   const [isAddedSuccess, setIsAddedSuccess] = useState(false);
 
-  // Edit Modal State
+  // Edit Modal State - ONLY 6 required fields
   const [editingBranch, setEditingBranch] = useState<Branch | null>(null);
   const [editFormError, setEditFormError] = useState<string | null>(null);
   const [isEditSuccess, setIsEditSuccess] = useState(false);
@@ -123,15 +98,6 @@ export const BranchesView: React.FC = () => {
     reason: ''
   });
 
-  // Unique list of cities for filter
-  const uniqueCities = useMemo(() => {
-    const set = new Set<string>();
-    allBranches.forEach(b => {
-      if (b.city) set.add(b.city);
-    });
-    return Array.from(set);
-  }, [allBranches]);
-
   // Filtered branches list
   const filteredBranches = useMemo(() => {
     return allBranches.filter(b => {
@@ -141,22 +107,19 @@ export const BranchesView: React.FC = () => {
         b.name?.toLowerCase().includes(q) ||
         b.branch_code?.toLowerCase().includes(q) ||
         b.code?.toLowerCase().includes(q) ||
-        b.city?.toLowerCase().includes(q) ||
-        b.state?.toLowerCase().includes(q) ||
-        b.contact_person?.toLowerCase().includes(q);
+        b.address?.toLowerCase().includes(q) ||
+        b.contact_person?.toLowerCase().includes(q) ||
+        b.phone?.toLowerCase().includes(q) ||
+        b.email?.toLowerCase().includes(q);
 
       const matchesStatus = 
         statusFilter === 'all' ||
         (statusFilter === 'active' && b.is_active) ||
         (statusFilter === 'inactive' && !b.is_active);
 
-      const matchesCity = 
-        selectedCityFilter === 'all' || 
-        b.city?.toLowerCase() === selectedCityFilter.toLowerCase();
-
-      return matchesSearch && matchesStatus && matchesCity;
+      return matchesSearch && matchesStatus;
     });
-  }, [allBranches, searchTerm, statusFilter, selectedCityFilter]);
+  }, [allBranches, searchTerm, statusFilter]);
 
   // Combined staff assignment list (usersList + DEMO_STAFF)
   const staffListForAssignment = useMemo(() => {
@@ -178,7 +141,6 @@ export const BranchesView: React.FC = () => {
     DEMO_STAFF.forEach(s => {
       const alreadyHasEmail = list.some(item => item.email.toLowerCase() === s.email.toLowerCase());
       if (!alreadyHasEmail) {
-        // match branch_code to branch id
         const matched = allBranches.find(b => b.branch_code === 'BLR-CENTRAL') || allBranches[0];
         list.push({
           id: `staff-${s.id}`,
@@ -194,18 +156,34 @@ export const BranchesView: React.FC = () => {
     return list;
   }, [usersList, allBranches]);
 
-  // Handle Create Branch
+  // Handle Create Branch with ONLY the 6 specified fields
   const handleCreateBranch = (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
 
     const cleanCode = newBranch.code.trim().toUpperCase();
     if (!cleanCode) {
-      setFormError('Please provide a unique Branch Code.');
+      setFormError('Please enter the Branch Code.');
       return;
     }
     if (!newBranch.name.trim()) {
-      setFormError('Please enter the Branch Facility Full Name.');
+      setFormError('Please enter the Branch Name.');
+      return;
+    }
+    if (!newBranch.address.trim()) {
+      setFormError('Please enter the Branch Address.');
+      return;
+    }
+    if (!newBranch.contact_person.trim()) {
+      setFormError('Please enter the Branch Head name.');
+      return;
+    }
+    if (!newBranch.phone.trim()) {
+      setFormError('Please enter the Phone No.');
+      return;
+    }
+    if (!newBranch.email.trim()) {
+      setFormError('Please enter the Email Address.');
       return;
     }
 
@@ -214,15 +192,13 @@ export const BranchesView: React.FC = () => {
       branch_code: cleanCode,
       code: cleanCode,
       name: newBranch.name.trim(),
-      city: newBranch.city.trim(),
-      state: newBranch.state.trim(),
       address: newBranch.address.trim(),
-      contact_person: newBranch.contact_person.trim() || 'Facility Director',
-      phone: newBranch.phone.trim() || '+91 80 4567 8900',
-      email: newBranch.email.trim() || `${cleanCode.toLowerCase()}@sixscss.com`,
-      is_active: newBranch.is_active,
-      capacity: Number(newBranch.capacity) || 30,
-      facilities: newBranch.facilities,
+      contact_person: newBranch.contact_person.trim(),
+      phone: newBranch.phone.trim(),
+      email: newBranch.email.trim(),
+      city: '',
+      state: '',
+      is_active: true,
       staff_count: 0,
       athlete_count: 0,
       created_at: new Date().toISOString().split('T')[0]
@@ -238,19 +214,10 @@ export const BranchesView: React.FC = () => {
     setNewBranch({
       code: '',
       name: '',
-      city: 'Bengaluru',
-      state: 'Karnataka',
       address: '',
       contact_person: '',
       phone: '',
-      email: '',
-      capacity: 30,
-      is_active: true,
-      facilities: [
-        'Biomechanics & 3D Motion Capture',
-        'High-Performance S&C Gym',
-        'Sports Physiotherapy & Rehab Wing'
-      ]
+      email: ''
     });
 
     setTimeout(() => {
@@ -259,46 +226,47 @@ export const BranchesView: React.FC = () => {
     }, 1200);
   };
 
-  // Toggle Facility Tag in Create Form
-  const toggleFacilityTag = (tag: string) => {
-    setNewBranch(prev => {
-      const exists = prev.facilities.includes(tag);
-      return {
-        ...prev,
-        facilities: exists
-          ? prev.facilities.filter(t => t !== tag)
-          : [...prev.facilities, tag]
-      };
-    });
-  };
-
-  // Toggle Facility Tag in Edit Form
-  const toggleEditFacilityTag = (tag: string) => {
-    if (!editingBranch) return;
-    const current = editingBranch.facilities || [];
-    const exists = current.includes(tag);
-    setEditingBranch({
-      ...editingBranch,
-      facilities: exists ? current.filter(t => t !== tag) : [...current, tag]
-    });
-  };
-
-  // Handle Edit Branch Submit
+  // Handle Edit Branch Submit with ONLY the 6 specified fields
   const handleUpdateBranchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingBranch) return;
     setEditFormError(null);
 
     const cleanCode = (editingBranch.branch_code || editingBranch.code || '').trim().toUpperCase();
-    if (!cleanCode || !editingBranch.name.trim()) {
-      setEditFormError('Branch Code and Facility Full Name are required.');
+    if (!cleanCode) {
+      setEditFormError('Branch Code is required.');
+      return;
+    }
+    if (!editingBranch.name.trim()) {
+      setEditFormError('Branch Name is required.');
+      return;
+    }
+    if (!editingBranch.address?.trim()) {
+      setEditFormError('Branch Address is required.');
+      return;
+    }
+    if (!editingBranch.contact_person?.trim()) {
+      setEditFormError('Branch Head is required.');
+      return;
+    }
+    if (!editingBranch.phone?.trim()) {
+      setEditFormError('Phone No is required.');
+      return;
+    }
+    if (!editingBranch.email?.trim()) {
+      setEditFormError('Email Address is required.');
       return;
     }
 
     updateBranch(editingBranch.id, {
       ...editingBranch,
       branch_code: cleanCode,
-      code: cleanCode
+      code: cleanCode,
+      name: editingBranch.name.trim(),
+      address: editingBranch.address.trim(),
+      contact_person: editingBranch.contact_person.trim(),
+      phone: editingBranch.phone.trim(),
+      email: editingBranch.email.trim(),
     });
 
     setIsEditSuccess(true);
@@ -337,7 +305,6 @@ export const BranchesView: React.FC = () => {
         branch_name: targetBranch?.name || ''
       });
     } else {
-      // Demo staff notification
       alert(`Specialist branch reassignment recorded for this session.`);
     }
   };
@@ -383,13 +350,13 @@ export const BranchesView: React.FC = () => {
             </span>
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="text-xl font-black text-slate-900 tracking-tight">Regional Branches & Facilities</h1>
+                <h1 className="text-xl font-black text-slate-900 tracking-tight">Regional Branches</h1>
                 <span className="text-3xs font-extrabold uppercase bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full border border-blue-200">
                   IT Master Console
                 </span>
               </div>
               <p className="text-xs text-slate-500 mt-1 max-w-2xl">
-                Configure physical sports science centers, establish facility leads, deploy clinical capabilities, and manage cross-facility clinical staff allocations.
+                Create and manage regional branch facilities, assign facility heads, and maintain contact records across the sports science network.
               </p>
             </div>
           </div>
@@ -401,7 +368,7 @@ export const BranchesView: React.FC = () => {
             className="px-4 py-2.5 rounded-xl bg-[#005af5] hover:bg-blue-700 text-white text-xs font-bold transition flex items-center gap-2 shadow-sm shadow-blue-500/20 active:scale-95"
           >
             <Plus className="w-4 h-4" />
-            <span>+ Create New Branch</span>
+            <span>+ Create Branch</span>
           </button>
         </div>
       </div>
@@ -410,7 +377,7 @@ export const BranchesView: React.FC = () => {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs">
           <div className="flex items-center justify-between">
-            <span className="text-3xs font-black uppercase text-slate-400 tracking-wider">Total Facilities</span>
+            <span className="text-3xs font-black uppercase text-slate-400 tracking-wider">Total Branches</span>
             <Building2 className="w-4 h-4 text-blue-600" />
           </div>
           <p className="text-2xl font-black text-slate-900 mt-1">{allBranches.length}</p>
@@ -425,27 +392,29 @@ export const BranchesView: React.FC = () => {
           <p className="text-2xl font-black text-emerald-600 mt-1">
             {allBranches.filter(b => b.is_active).length}
           </p>
-          <p className="text-3xs text-slate-500 mt-0.5">Active & accepting athletes</p>
+          <p className="text-3xs text-slate-500 mt-0.5">Active facilities</p>
         </div>
 
         <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs">
           <div className="flex items-center justify-between">
-            <span className="text-3xs font-black uppercase text-slate-400 tracking-wider">Cities Covered</span>
-            <MapPin className="w-4 h-4 text-indigo-600" />
+            <span className="text-3xs font-black uppercase text-slate-400 tracking-wider">Branch Heads</span>
+            <User className="w-4 h-4 text-indigo-600" />
           </div>
-          <p className="text-2xl font-black text-indigo-600 mt-1">{uniqueCities.length}</p>
-          <p className="text-3xs text-slate-500 mt-0.5">Metropolitan regions</p>
+          <p className="text-2xl font-black text-indigo-600 mt-1">
+            {allBranches.filter(b => !!b.contact_person).length}
+          </p>
+          <p className="text-3xs text-slate-500 mt-0.5">Assigned leaders</p>
         </div>
 
         <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs">
           <div className="flex items-center justify-between">
-            <span className="text-3xs font-black uppercase text-slate-400 tracking-wider">Staff Deployed</span>
+            <span className="text-3xs font-black uppercase text-slate-400 tracking-wider">Staff Allocated</span>
             <Users className="w-4 h-4 text-purple-600" />
           </div>
           <p className="text-2xl font-black text-purple-600 mt-1">
             {staffListForAssignment.length}
           </p>
-          <p className="text-3xs text-slate-500 mt-0.5">Specialists & coordinators</p>
+          <p className="text-3xs text-slate-500 mt-0.5">Specialists &amp; coordinators</p>
         </div>
       </div>
 
@@ -525,7 +494,7 @@ export const BranchesView: React.FC = () => {
                 type="text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Search branch by name, code, city, lead..."
+                placeholder="Search by code, name, address, head..."
                 className="w-full pl-9 pr-4 py-2 rounded-xl border border-slate-200 text-xs font-medium focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
               />
               {searchTerm && (
@@ -538,44 +507,31 @@ export const BranchesView: React.FC = () => {
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
-              <select
-                value={selectedCityFilter}
-                onChange={(e) => setSelectedCityFilter(e.target.value)}
-                className="px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 bg-white outline-none"
+            <div className="inline-flex bg-slate-100 rounded-xl p-1 gap-1 border border-slate-200/70">
+              <button
+                onClick={() => setStatusFilter('all')}
+                className={`px-3 py-1 rounded-lg text-3xs font-extrabold uppercase transition ${
+                  statusFilter === 'all' ? 'bg-white text-slate-800 shadow-2xs' : 'text-slate-500'
+                }`}
               >
-                <option value="all">All Cities</option>
-                {uniqueCities.map(city => (
-                  <option key={city} value={city}>{city}</option>
-                ))}
-              </select>
-
-              <div className="inline-flex bg-slate-100 rounded-xl p-1 gap-1 border border-slate-200/70">
-                <button
-                  onClick={() => setStatusFilter('all')}
-                  className={`px-3 py-1 rounded-lg text-3xs font-extrabold uppercase transition ${
-                    statusFilter === 'all' ? 'bg-white text-slate-800 shadow-2xs' : 'text-slate-500'
-                  }`}
-                >
-                  All ({allBranches.length})
-                </button>
-                <button
-                  onClick={() => setStatusFilter('active')}
-                  className={`px-3 py-1 rounded-lg text-3xs font-extrabold uppercase transition ${
-                    statusFilter === 'active' ? 'bg-emerald-600 text-white shadow-2xs' : 'text-slate-500'
-                  }`}
-                >
-                  Active ({allBranches.filter(b => b.is_active).length})
-                </button>
-                <button
-                  onClick={() => setStatusFilter('inactive')}
-                  className={`px-3 py-1 rounded-lg text-3xs font-extrabold uppercase transition ${
-                    statusFilter === 'inactive' ? 'bg-rose-600 text-white shadow-2xs' : 'text-slate-500'
-                  }`}
-                >
-                  Inactive ({allBranches.filter(b => !b.is_active).length})
-                </button>
-              </div>
+                All ({allBranches.length})
+              </button>
+              <button
+                onClick={() => setStatusFilter('active')}
+                className={`px-3 py-1 rounded-lg text-3xs font-extrabold uppercase transition ${
+                  statusFilter === 'active' ? 'bg-emerald-600 text-white shadow-2xs' : 'text-slate-500'
+                }`}
+              >
+                Active ({allBranches.filter(b => b.is_active).length})
+              </button>
+              <button
+                onClick={() => setStatusFilter('inactive')}
+                className={`px-3 py-1 rounded-lg text-3xs font-extrabold uppercase transition ${
+                  statusFilter === 'inactive' ? 'bg-rose-600 text-white shadow-2xs' : 'text-slate-500'
+                }`}
+              >
+                Inactive ({allBranches.filter(b => !b.is_active).length})
+              </button>
             </div>
           </div>
 
@@ -583,15 +539,16 @@ export const BranchesView: React.FC = () => {
           {filteredBranches.length === 0 ? (
             <div className="bg-white rounded-2xl border border-slate-200/80 p-12 text-center shadow-xs">
               <Building2 className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-              <h3 className="text-base font-bold text-slate-800">No Branch Facilities Match</h3>
+              <h3 className="text-base font-bold text-slate-800">No Branches Found</h3>
               <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
-                No regional branches found matching your search or filters. Try adjusting your query or add a new branch.
+                No regional branches match your query. Click below to register a new branch.
               </p>
               <button
-                onClick={() => { setSearchTerm(''); setStatusFilter('all'); setSelectedCityFilter('all'); }}
-                className="mt-4 px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition"
+                onClick={() => setActiveTab('add')}
+                className="mt-4 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 mx-auto"
               >
-                Reset Filters
+                <Plus className="w-4 h-4" />
+                <span>+ Create Branch</span>
               </button>
             </div>
           ) : (
@@ -625,7 +582,7 @@ export const BranchesView: React.FC = () => {
                           )}
                         </div>
 
-                        {/* Status badge with 1-click toggle */}
+                        {/* Status toggle badge */}
                         <button
                           onClick={() => handleToggleStatus(b)}
                           title="Click to toggle operational status"
@@ -636,57 +593,61 @@ export const BranchesView: React.FC = () => {
                           }`}
                         >
                           <Power className="w-3 h-3" />
-                          {b.is_active ? 'Active' : 'Deactivated'}
+                          {b.is_active ? 'Active' : 'Inactive'}
                         </button>
                       </div>
 
+                      {/* Branch Name */}
                       <div>
                         <h3 className="text-sm font-bold text-slate-900 leading-snug">{b.name}</h3>
-                        <p className="text-xs text-slate-500 mt-1 flex items-start gap-1.5">
+                      </div>
+
+                      {/* The 6 Specified Branch Details */}
+                      <div className="space-y-2 text-2xs text-slate-600 pt-2.5 border-t border-slate-100">
+                        {/* Branch Address */}
+                        <div className="flex items-start gap-2">
                           <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
-                          <span>{b.address ? `${b.address}, ` : ''}{b.city}, {b.state}</span>
-                        </p>
-                      </div>
-
-                      {/* Contact metadata */}
-                      <div className="space-y-1 text-2xs text-slate-600 pt-2.5 border-t border-slate-100">
-                        {b.contact_person && (
-                          <p className="flex items-center gap-1.5 font-medium text-slate-700">
-                            <ShieldCheck className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
-                            <span>Lead: <b className="text-slate-900">{b.contact_person}</b></span>
-                          </p>
-                        )}
-                        <p className="flex items-center gap-1.5">
-                          <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                          <span>{b.phone || '+91 80 4567 8900'}</span>
-                        </p>
-                        <p className="flex items-center gap-1.5">
-                          <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                          <span className="truncate">{b.email || 'centre@sixscss.com'}</span>
-                        </p>
-                      </div>
-
-                      {/* Facilities tags */}
-                      {b.facilities && b.facilities.length > 0 && (
-                        <div className="pt-2 border-t border-slate-100">
-                          <p className="text-3xs uppercase font-extrabold text-slate-400 mb-1.5">Capabilities</p>
-                          <div className="flex flex-wrap gap-1">
-                            {b.facilities.slice(0, 3).map(f => (
-                              <span
-                                key={f}
-                                className="text-3xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded-md font-semibold truncate max-w-[170px]"
-                              >
-                                {f}
-                              </span>
-                            ))}
-                            {b.facilities.length > 3 && (
-                              <span className="text-3xs bg-blue-50 text-blue-600 px-1.5 py-0.5 rounded-md font-bold">
-                                +{b.facilities.length - 3} more
-                              </span>
-                            )}
+                          <div>
+                            <span className="text-3xs font-extrabold uppercase text-slate-400 block">Branch Address</span>
+                            <span className="text-slate-800 font-medium">
+                              {b.address || `${b.city ? b.city + ', ' : ''}${b.state || ''}` || 'Not Specified'}
+                            </span>
                           </div>
                         </div>
-                      )}
+
+                        {/* Branch Head */}
+                        <div className="flex items-center gap-2">
+                          <ShieldCheck className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                          <div>
+                            <span className="text-3xs font-extrabold uppercase text-slate-400 block">Branch Head</span>
+                            <span className="text-slate-900 font-bold">
+                              {b.contact_person || 'Not Assigned'}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Phone No */}
+                        <div className="flex items-center gap-2">
+                          <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          <div>
+                            <span className="text-3xs font-extrabold uppercase text-slate-400 block">Phone No</span>
+                            <span className="text-slate-800 font-medium font-mono">
+                              {b.phone || 'N/A'}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Email Address */}
+                        <div className="flex items-center gap-2">
+                          <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          <div className="min-w-0">
+                            <span className="text-3xs font-extrabold uppercase text-slate-400 block">Email Address</span>
+                            <span className="text-slate-800 font-medium truncate block">
+                              {b.email || 'N/A'}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
                     </div>
 
                     {/* Card Footer Actions */}
@@ -721,7 +682,7 @@ export const BranchesView: React.FC = () => {
                         <button
                           onClick={() => setDeletingBranch(b)}
                           className="p-1.5 rounded-lg hover:bg-rose-100 text-rose-500 hover:text-rose-700 transition"
-                          title="Delete branch facility"
+                          title="Delete branch"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -735,24 +696,24 @@ export const BranchesView: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 2: CREATE BRANCH FORM */}
+      {/* TAB 2: CREATE BRANCH FORM - ONLY THE 6 SPECIFIED FIELDS */}
       {activeTab === 'add' && (
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-6 md:p-8 max-w-3xl">
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-6 md:p-8 max-w-2xl">
           <div className="border-b border-slate-100 pb-4 mb-6">
             <h2 className="text-base font-black text-slate-900 flex items-center gap-2">
               <Building2 className="w-5 h-5 text-blue-600" />
-              Register New Regional Branch Facility
+              Create Regional Branch
             </h2>
             <p className="text-xs text-slate-500 mt-1">
-              Add a new sports science center or regional hospital clinic node. Once saved, it will be immediately available in the branch selector, staff allocation matrix, and onboarding forms.
+              Enter branch facility details below to register a new regional node.
             </p>
           </div>
 
-          <form onSubmit={handleCreateBranch} className="space-y-6">
+          <form onSubmit={handleCreateBranch} className="space-y-4">
             {isAddedSuccess && (
-              <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-xs font-bold flex items-center gap-2 animate-in fade-in duration-200">
-                <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-                <span>Regional Branch created and registered to system! Redirecting to Network...</span>
+              <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-xs font-bold flex items-center gap-2 animate-in fade-in duration-200">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>Regional Branch created successfully! Redirecting to All Branches...</span>
               </div>
             )}
 
@@ -763,201 +724,109 @@ export const BranchesView: React.FC = () => {
               </div>
             )}
 
-            <div className="space-y-4">
-              <h3 className="text-2xs uppercase tracking-wider font-extrabold text-blue-700">1. Facility Identity</h3>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div>
-                  <label className="block text-3xs uppercase font-bold text-slate-500 mb-1">
-                    Branch Code <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. HYD-EXP or DEL-01"
-                    value={newBranch.code}
-                    onChange={(e) => setNewBranch({ ...newBranch, code: e.target.value })}
-                    className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-xs font-bold uppercase tracking-wider focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
-                  />
-                  <p className="text-3xs text-slate-400 mt-1">Unique 3-7 character facility ID</p>
-                </div>
+            {/* Field 1: Branch Code */}
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Branch Code <span className="text-rose-500">*</span>
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="e.g. HYD-01"
+                value={newBranch.code}
+                onChange={(e) => setNewBranch({ ...newBranch, code: e.target.value })}
+                className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-xs font-bold uppercase tracking-wider focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
+              />
+            </div>
 
-                <div className="md:col-span-2">
-                  <label className="block text-3xs uppercase font-bold text-slate-500 mb-1">
-                    Branch Facility Full Name <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Hyderabad Olympic Sports Science Centre"
-                    value={newBranch.name}
-                    onChange={(e) => setNewBranch({ ...newBranch, name: e.target.value })}
-                    className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
-                  />
-                </div>
-              </div>
+            {/* Field 2: Branch Name */}
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Branch Name <span className="text-rose-500">*</span>
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="e.g. Hyderabad Centre for Sports Science"
+                value={newBranch.name}
+                onChange={(e) => setNewBranch({ ...newBranch, name: e.target.value })}
+                className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
+              />
+            </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-3xs uppercase font-bold text-slate-500 mb-1">
-                    City <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Hyderabad"
-                    value={newBranch.city}
-                    onChange={(e) => setNewBranch({ ...newBranch, city: e.target.value })}
-                    className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
-                  />
-                </div>
+            {/* Field 3: Branch Address */}
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Branch Address <span className="text-rose-500">*</span>
+              </label>
+              <textarea
+                required
+                rows={2}
+                placeholder="e.g. Gachibowli Stadium Complex, Old Mumbai Highway, Hyderabad 500032"
+                value={newBranch.address}
+                onChange={(e) => setNewBranch({ ...newBranch, address: e.target.value })}
+                className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
+              />
+            </div>
 
-                <div>
-                  <label className="block text-3xs uppercase font-bold text-slate-500 mb-1">
-                    State <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Telangana"
-                    value={newBranch.state}
-                    onChange={(e) => setNewBranch({ ...newBranch, state: e.target.value })}
-                    className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
-                  />
-                </div>
-              </div>
+            {/* Field 4: Branch Head */}
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Branch Head <span className="text-rose-500">*</span>
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="e.g. Dr. Rajesh Varma"
+                value={newBranch.contact_person}
+                onChange={(e) => setNewBranch({ ...newBranch, contact_person: e.target.value })}
+                className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
+              />
+            </div>
 
+            {/* Field 5 & 6: Phone No & Email Address */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-3xs uppercase font-bold text-slate-500 mb-1">
-                  Street / Campus Address
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Phone No <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="text"
-                  placeholder="e.g. Gachibowli Athletic Stadium Complex, Old Mumbai Highway"
-                  value={newBranch.address}
-                  onChange={(e) => setNewBranch({ ...newBranch, address: e.target.value })}
+                  required
+                  placeholder="e.g. +91 40 2345 6789"
+                  value={newBranch.phone}
+                  onChange={(e) => setNewBranch({ ...newBranch, phone: e.target.value })}
+                  className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Email Address <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="email"
+                  required
+                  placeholder="e.g. hyderabad@sixscss.com"
+                  value={newBranch.email}
+                  onChange={(e) => setNewBranch({ ...newBranch, email: e.target.value })}
                   className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
                 />
               </div>
             </div>
 
-            <div className="space-y-4 pt-4 border-t border-slate-100">
-              <h3 className="text-2xs uppercase tracking-wider font-extrabold text-blue-700">2. Operations & Contact</h3>
-              
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div>
-                  <label className="block text-3xs uppercase font-bold text-slate-500 mb-1">
-                    Facility Lead / HOD
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Dr. Rajesh Varma"
-                    value={newBranch.contact_person}
-                    onChange={(e) => setNewBranch({ ...newBranch, contact_person: e.target.value })}
-                    className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-3xs uppercase font-bold text-slate-500 mb-1">
-                    Official Phone
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="+91 40 2345 6789"
-                    value={newBranch.phone}
-                    onChange={(e) => setNewBranch({ ...newBranch, phone: e.target.value })}
-                    className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-3xs uppercase font-bold text-slate-500 mb-1">
-                    Facility Email
-                  </label>
-                  <input
-                    type="email"
-                    placeholder="hyderabad@sixscss.com"
-                    value={newBranch.email}
-                    onChange={(e) => setNewBranch({ ...newBranch, email: e.target.value })}
-                    className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-3xs uppercase font-bold text-slate-500 mb-1">
-                    Athlete Capacity (Concurrent Bay Limit)
-                  </label>
-                  <input
-                    type="number"
-                    min="5"
-                    max="500"
-                    value={newBranch.capacity}
-                    onChange={(e) => setNewBranch({ ...newBranch, capacity: Number(e.target.value) })}
-                    className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
-                  />
-                </div>
-
-                <div className="flex items-center gap-3 pt-6">
-                  <label className="relative inline-flex items-center cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={newBranch.is_active}
-                      onChange={(e) => setNewBranch({ ...newBranch, is_active: e.target.checked })}
-                      className="sr-only peer"
-                    />
-                    <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
-                  </label>
-                  <div>
-                    <p className="text-xs font-bold text-slate-800">Operational Active Status</p>
-                    <p className="text-3xs text-slate-500">Allow booking and athlete registrations immediately</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Specialities Checkboxes */}
-            <div className="space-y-3 pt-4 border-t border-slate-100">
-              <h3 className="text-2xs uppercase tracking-wider font-extrabold text-blue-700">
-                3. Clinical Specialities & Labs Configured
-              </h3>
-              <p className="text-3xs text-slate-500">Click to tag capabilities available at this regional facility:</p>
-              
-              <div className="flex flex-wrap gap-2">
-                {AVAILABLE_FACILITY_OPTIONS.map(opt => {
-                  const selected = newBranch.facilities.includes(opt);
-                  return (
-                    <button
-                      type="button"
-                      key={opt}
-                      onClick={() => toggleFacilityTag(opt)}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
-                        selected
-                          ? 'bg-blue-600 text-white shadow-xs'
-                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                      }`}
-                    >
-                      {selected && <Check className="w-3.5 h-3.5" />}
-                      <span>{opt}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3 pt-6 border-t border-slate-100">
+            <div className="flex items-center gap-3 pt-4 border-t border-slate-100">
               <button
                 type="submit"
-                className="px-6 py-3 bg-[#005af5] text-white rounded-xl text-xs font-black uppercase tracking-wider hover:bg-blue-700 transition shadow-sm active:scale-95 flex items-center gap-2"
+                className="px-6 py-2.5 bg-[#005af5] text-white rounded-xl text-xs font-black uppercase tracking-wider hover:bg-blue-700 transition shadow-sm active:scale-95 flex items-center gap-2"
               >
                 <Building2 className="w-4 h-4" />
-                Register Regional Facility
+                Create Branch
               </button>
               <button
                 type="button"
                 onClick={() => setActiveTab('network')}
-                className="px-5 py-3 border border-slate-200 text-slate-600 rounded-xl text-xs font-bold hover:bg-slate-50 transition"
+                className="px-5 py-2.5 border border-slate-200 text-slate-600 rounded-xl text-xs font-bold hover:bg-slate-50 transition"
               >
                 Cancel
               </button>
@@ -973,7 +842,7 @@ export const BranchesView: React.FC = () => {
             <div>
               <h2 className="text-base font-black text-slate-900 flex items-center gap-2">
                 <Users className="w-5 h-5 text-blue-600" />
-                Specialist & Staff Facility Allocation Matrix
+                Specialist &amp; Staff Facility Allocation Matrix
               </h2>
               <p className="text-xs text-slate-500 mt-1">
                 Assign clinicians, physiotherapists, S&amp;C coaches, and front desk personnel to their physical primary facility node.
@@ -989,7 +858,7 @@ export const BranchesView: React.FC = () => {
               <thead>
                 <tr className="bg-slate-50 text-slate-500 font-bold border-b border-slate-200">
                   <th className="py-3.5 px-4">Staff Member</th>
-                  <th className="py-3.5 px-4">Role & Specialization</th>
+                  <th className="py-3.5 px-4">Role &amp; Specialization</th>
                   <th className="py-3.5 px-4">Work Email</th>
                   <th className="py-3.5 px-4">Assigned Branch Facility</th>
                   <th className="py-3.5 px-4">Allocation Status</th>
@@ -1048,7 +917,7 @@ export const BranchesView: React.FC = () => {
             <div>
               <h2 className="text-base font-black text-slate-900 flex items-center gap-2">
                 <ArrowRightLeft className="w-5 h-5 text-blue-600" />
-                Inter-Branch Cross-Facility Referrals & Transfers
+                Inter-Branch Cross-Facility Referrals &amp; Transfers
               </h2>
               <p className="text-xs text-slate-500 mt-1">
                 Athletes traveling between regional facilities have their active treatment packages, biomechanical baselines, and health records seamlessly transferred.
@@ -1109,18 +978,18 @@ export const BranchesView: React.FC = () => {
         </div>
       )}
 
-      {/* EDIT BRANCH MODAL */}
+      {/* EDIT BRANCH MODAL - ONLY THE 6 SPECIFIED FIELDS */}
       {editingBranch && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-2xl w-full p-6 md:p-8 shadow-2xl border border-slate-100 max-h-[90vh] overflow-y-auto custom-scrollbar animate-in zoom-in-95 duration-150">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-6 md:p-8 shadow-2xl border border-slate-100 max-h-[90vh] overflow-y-auto custom-scrollbar animate-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between pb-4 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
                 <span className="p-2 bg-blue-50 text-blue-600 rounded-xl">
                   <Edit3 className="w-5 h-5" />
                 </span>
                 <div>
-                  <h3 className="text-base font-black text-slate-900">Edit Branch Facility Details</h3>
-                  <p className="text-xs text-slate-500">Update operational records for {editingBranch.name}</p>
+                  <h3 className="text-base font-black text-slate-900">Edit Branch</h3>
+                  <p className="text-xs text-slate-500">{editingBranch.name}</p>
                 </div>
               </div>
               <button
@@ -1146,31 +1015,21 @@ export const BranchesView: React.FC = () => {
                 </div>
               )}
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-3xs uppercase font-bold text-slate-500 mb-1">Branch Code</label>
-                  <input
-                    type="text"
-                    required
-                    value={editingBranch.branch_code || editingBranch.code || ''}
-                    onChange={(e) => setEditingBranch({ ...editingBranch, branch_code: e.target.value.toUpperCase(), code: e.target.value.toUpperCase() })}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-bold uppercase"
-                  />
-                </div>
-                <div>
-                  <label className="block text-3xs uppercase font-bold text-slate-500 mb-1">City</label>
-                  <input
-                    type="text"
-                    required
-                    value={editingBranch.city}
-                    onChange={(e) => setEditingBranch({ ...editingBranch, city: e.target.value })}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold"
-                  />
-                </div>
+              {/* Field 1: Branch Code */}
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Branch Code</label>
+                <input
+                  type="text"
+                  required
+                  value={editingBranch.branch_code || editingBranch.code || ''}
+                  onChange={(e) => setEditingBranch({ ...editingBranch, branch_code: e.target.value.toUpperCase(), code: e.target.value.toUpperCase() })}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-bold uppercase"
+                />
               </div>
 
+              {/* Field 2: Branch Name */}
               <div>
-                <label className="block text-3xs uppercase font-bold text-slate-500 mb-1">Facility Full Name</label>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Branch Name</label>
                 <input
                   type="text"
                   required
@@ -1180,92 +1039,52 @@ export const BranchesView: React.FC = () => {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-3xs uppercase font-bold text-slate-500 mb-1">State</label>
-                  <input
-                    type="text"
-                    value={editingBranch.state}
-                    onChange={(e) => setEditingBranch({ ...editingBranch, state: e.target.value })}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold"
-                  />
-                </div>
-                <div>
-                  <label className="block text-3xs uppercase font-bold text-slate-500 mb-1">Facility Lead / HOD</label>
-                  <input
-                    type="text"
-                    value={editingBranch.contact_person || ''}
-                    onChange={(e) => setEditingBranch({ ...editingBranch, contact_person: e.target.value })}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold"
-                  />
-                </div>
-              </div>
-
+              {/* Field 3: Branch Address */}
               <div>
-                <label className="block text-3xs uppercase font-bold text-slate-500 mb-1">Street Address</label>
-                <input
-                  type="text"
+                <label className="block text-xs font-bold text-slate-700 mb-1">Branch Address</label>
+                <textarea
+                  required
+                  rows={2}
                   value={editingBranch.address || ''}
                   onChange={(e) => setEditingBranch({ ...editingBranch, address: e.target.value })}
                   className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold"
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              {/* Field 4: Branch Head */}
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Branch Head</label>
+                <input
+                  type="text"
+                  required
+                  value={editingBranch.contact_person || ''}
+                  onChange={(e) => setEditingBranch({ ...editingBranch, contact_person: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold"
+                />
+              </div>
+
+              {/* Field 5 & 6: Phone No & Email Address */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-3xs uppercase font-bold text-slate-500 mb-1">Phone</label>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Phone No</label>
                   <input
                     type="text"
+                    required
                     value={editingBranch.phone || ''}
                     onChange={(e) => setEditingBranch({ ...editingBranch, phone: e.target.value })}
                     className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold"
                   />
                 </div>
                 <div>
-                  <label className="block text-3xs uppercase font-bold text-slate-500 mb-1">Email</label>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Email Address</label>
                   <input
                     type="email"
+                    required
                     value={editingBranch.email || ''}
                     onChange={(e) => setEditingBranch({ ...editingBranch, email: e.target.value })}
                     className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold"
                   />
                 </div>
-              </div>
-
-              {/* Edit capabilities */}
-              <div>
-                <label className="block text-3xs uppercase font-bold text-slate-500 mb-1.5">Capabilities & Labs</label>
-                <div className="flex flex-wrap gap-1.5">
-                  {AVAILABLE_FACILITY_OPTIONS.map(opt => {
-                    const sel = (editingBranch.facilities || []).includes(opt);
-                    return (
-                      <button
-                        type="button"
-                        key={opt}
-                        onClick={() => toggleEditFacilityTag(opt)}
-                        className={`px-2.5 py-1 rounded-lg text-3xs font-bold transition flex items-center gap-1 ${
-                          sel ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                        }`}
-                      >
-                        {sel && <Check className="w-3 h-3" />}
-                        <span>{opt}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="flex items-center gap-3 pt-2">
-                <label className="relative inline-flex items-center cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={editingBranch.is_active}
-                    onChange={(e) => setEditingBranch({ ...editingBranch, is_active: e.target.checked })}
-                    className="sr-only peer"
-                  />
-                  <div className="w-9 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-600"></div>
-                </label>
-                <span className="text-xs font-bold text-slate-700">Active Operational Status</span>
               </div>
 
               <div className="flex items-center gap-2 pt-4 border-t border-slate-100">
@@ -1296,7 +1115,7 @@ export const BranchesView: React.FC = () => {
               <Trash2 className="w-6 h-6" />
             </div>
 
-            <h3 className="text-base font-black text-slate-900">Remove Branch Facility?</h3>
+            <h3 className="text-base font-black text-slate-900">Remove Branch?</h3>
             <p className="text-xs text-slate-500 mt-1">
               Are you sure you want to delete <b className="text-slate-800">{deletingBranch.name}</b> (<code>{deletingBranch.branch_code || deletingBranch.code}</code>)?
               This action cannot be undone.
@@ -1384,7 +1203,7 @@ export const BranchesView: React.FC = () => {
                   >
                     {allBranches.map(b => (
                       <option key={b.id} value={b.branch_code || b.code}>
-                        {b.branch_code || b.code} - {b.city}
+                        {b.branch_code || b.code} - {b.name}
                       </option>
                     ))}
                   </select>
@@ -1399,7 +1218,7 @@ export const BranchesView: React.FC = () => {
                   >
                     {allBranches.map(b => (
                       <option key={b.id} value={b.branch_code || b.code}>
-                        {b.branch_code || b.code} - {b.city}
+                        {b.branch_code || b.code} - {b.name}
                       </option>
                     ))}
                   </select>
@@ -1407,7 +1226,7 @@ export const BranchesView: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-3xs uppercase font-bold text-slate-500 mb-1">Transfer & Care Reason</label>
+                <label className="block text-3xs uppercase font-bold text-slate-500 mb-1">Transfer &amp; Care Reason</label>
                 <textarea
                   required
                   rows={3}
