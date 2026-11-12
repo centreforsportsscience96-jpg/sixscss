@@ -1,16 +1,16 @@
 import React, { useState } from 'react';
-import { 
-  Building2, 
-  Calendar, 
-  User, 
-  Mail, 
-  Phone, 
-  MapPin, 
-  Briefcase, 
-  CreditCard, 
-  ShieldAlert, 
-  CheckCircle2, 
-  ArrowLeft, 
+import {
+  Building2,
+  Calendar,
+  User,
+  Mail,
+  Phone,
+  MapPin,
+  Briefcase,
+  CreditCard,
+  ShieldAlert,
+  CheckCircle2,
+  ArrowLeft,
   FileCheck,
   Send,
   Sparkles,
@@ -27,13 +27,13 @@ interface JoiningFormProps {
   onSuccess?: () => void;
 }
 
-export const JoiningInformationFormView: React.FC<JoiningFormProps> = ({ 
-  isStandalone = false, 
-  onClose, 
-  onSuccess 
+export const JoiningInformationFormView: React.FC<JoiningFormProps> = ({
+  isStandalone = false,
+  onClose,
+  onSuccess
 }) => {
   const { addJoiningSubmission } = useAuth();
-  
+
   const [submitted, setSubmitted] = useState(false);
   const [sameAsPermanent, setSameAsPermanent] = useState(true);
   const [copiedLink, setCopiedLink] = useState(false);
@@ -271,330 +271,329 @@ export const JoiningInformationFormView: React.FC<JoiningFormProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 md:p-10 space-y-10">
-          
+
           {/* SECTION 1: Personal Details */}
           {schema.section1Enabled !== false && (
-          <section className="space-y-6">
-            <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
-              <span className="bg-blue-600 text-white px-3 py-1 rounded-lg text-3xs font-black uppercase tracking-wider">
-                Section 1
-              </span>
-              <h2 className="text-base font-black text-slate-900 flex items-center gap-2">
-                <User className="w-4 h-4 text-blue-600" /> Personal &amp; Contact Details
-              </h2>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5 text-xs">
-              <div>
-                <label className="block text-2xs font-bold text-slate-600 mb-1.5">
-                  Full Name <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Dr. Sarah Jenkins"
-                  value={formData.full_name}
-                  onChange={(e) => setFormData({ ...formData, full_name: e.target.value })}
-                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/20"
-                />
+            <section className="space-y-6">
+              <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
+                <span className="bg-blue-600 text-white px-3 py-1 rounded-lg text-3xs font-black uppercase tracking-wider">
+                  Section 1
+                </span>
+                <h2 className="text-base font-black text-slate-900 flex items-center gap-2">
+                  <User className="w-4 h-4 text-blue-600" /> Personal &amp; Contact Details
+                </h2>
               </div>
 
-              <div>
-                <label className="block text-2xs font-bold text-slate-600 mb-1.5">
-                  Date of Birth <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  type="date"
-                  required
-                  value={formData.dob}
-                  onChange={(e) => setFormData({ ...formData, dob: e.target.value })}
-                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/20"
-                />
-              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5 text-xs">
+                <div>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1.5">
+                    Full Name <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Dr. Sarah Jenkins"
+                    value={formData.full_name}
+                    onChange={(e) => setFormData({ ...formData, full_name: e.target.value })}
+                    className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/20"
+                  />
+                </div>
 
-              <div>
-                <label className="block text-2xs font-bold text-slate-600 mb-1.5">
-                  Gender <span className="text-rose-500">*</span>
-                </label>
-                <div className="flex items-center gap-4 p-3 bg-slate-50 border border-slate-200 rounded-xl font-semibold">
-                  {['Male', 'Female', 'Other'].map(g => (
-                    <label key={g} className="flex items-center gap-1.5 cursor-pointer">
-                      <input
-                        type="radio"
-                        name="gender"
-                        value={g}
-                        checked={formData.gender === g}
-                        onChange={(e) => setFormData({ ...formData, gender: e.target.value })}
-                        className="text-blue-600"
-                      />
-                      <span>{g}</span>
-                    </label>
-                  ))}
+                <div>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1.5">
+                    Date of Birth <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={formData.dob}
+                    onChange={(e) => setFormData({ ...formData, dob: e.target.value })}
+                    className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/20"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1.5">
+                    Gender <span className="text-rose-500">*</span>
+                  </label>
+                  <div className="flex items-center gap-4 p-3 bg-slate-50 border border-slate-200 rounded-xl font-semibold">
+                    {['Male', 'Female', 'Other'].map(g => (
+                      <label key={g} className="flex items-center gap-1.5 cursor-pointer">
+                        <input
+                          type="radio"
+                          name="gender"
+                          value={g}
+                          checked={formData.gender === g}
+                          onChange={(e) => setFormData({ ...formData, gender: e.target.value })}
+                          className="text-blue-600"
+                        />
+                        <span>{g}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1.5">
+                    Blood Group <span className="text-rose-500">*</span>
+                  </label>
+                  <select
+                    value={formData.blood_group}
+                    onChange={(e) => setFormData({ ...formData, blood_group: e.target.value })}
+                    className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-900 outline-none"
+                  >
+                    {['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map(bg => (
+                      <option key={bg} value={bg}>{bg}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1.5">
+                    Contact Number (Phone) <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="tel"
+                    required
+                    placeholder="+91 98765 43210"
+                    value={formData.contact_number}
+                    onChange={(e) => setFormData({ ...formData, contact_number: e.target.value })}
+                    className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/20"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1.5">
+                    Email Address <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    placeholder="name@domain.com"
+                    value={formData.email}
+                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                    className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/20"
+                  />
                 </div>
               </div>
 
-              <div>
-                <label className="block text-2xs font-bold text-slate-600 mb-1.5">
-                  Blood Group <span className="text-rose-500">*</span>
-                </label>
-                <select
-                  value={formData.blood_group}
-                  onChange={(e) => setFormData({ ...formData, blood_group: e.target.value })}
-                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-900 outline-none"
-                >
-                  {['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map(bg => (
-                    <option key={bg} value={bg}>{bg}</option>
-                  ))}
-                </select>
+              {/* Permanent Address */}
+              <div className="space-y-3 pt-2">
+                <label className="block text-2xs font-bold text-slate-600">Residential Address</label>
+                <textarea
+                  rows={2}
+                  required
+                  placeholder="Street address, building, apartment..."
+                  value={formData.permanent_address}
+                  onChange={(e) => setFormData({ ...formData, permanent_address: e.target.value })}
+                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900 outline-none"
+                />
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                  <input
+                    type="text"
+                    required
+                    placeholder="City (e.g. Bengaluru)"
+                    value={formData.permanent_city}
+                    onChange={(e) => setFormData({ ...formData, permanent_city: e.target.value })}
+                    className="p-3 bg-slate-50 border border-slate-200 rounded-xl font-semibold"
+                  />
+                  <input
+                    type="text"
+                    required
+                    placeholder="State (e.g. Karnataka)"
+                    value={formData.permanent_state}
+                    onChange={(e) => setFormData({ ...formData, permanent_state: e.target.value })}
+                    className="p-3 bg-slate-50 border border-slate-200 rounded-xl font-semibold"
+                  />
+                  <input
+                    type="text"
+                    required
+                    placeholder="PIN / Postal Code"
+                    value={formData.permanent_postal_code}
+                    onChange={(e) => setFormData({ ...formData, permanent_postal_code: e.target.value })}
+                    className="p-3 bg-slate-50 border border-slate-200 rounded-xl font-semibold"
+                  />
+                </div>
               </div>
-
-              <div>
-                <label className="block text-2xs font-bold text-slate-600 mb-1.5">
-                  Contact Number (Phone) <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  type="tel"
-                  required
-                  placeholder="+91 98765 43210"
-                  value={formData.contact_number}
-                  onChange={(e) => setFormData({ ...formData, contact_number: e.target.value })}
-                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/20"
-                />
-              </div>
-
-              <div>
-                <label className="block text-2xs font-bold text-slate-600 mb-1.5">
-                  Email Address <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  type="email"
-                  required
-                  placeholder="name@domain.com"
-                  value={formData.email}
-                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/20"
-                />
-              </div>
-            </div>
-
-            {/* Permanent Address */}
-            <div className="space-y-3 pt-2">
-              <label className="block text-2xs font-bold text-slate-600">Residential Address</label>
-              <textarea
-                rows={2}
-                required
-                placeholder="Street address, building, apartment..."
-                value={formData.permanent_address}
-                onChange={(e) => setFormData({ ...formData, permanent_address: e.target.value })}
-                className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900 outline-none"
-              />
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                <input
-                  type="text"
-                  required
-                  placeholder="City (e.g. Bengaluru)"
-                  value={formData.permanent_city}
-                  onChange={(e) => setFormData({ ...formData, permanent_city: e.target.value })}
-                  className="p-3 bg-slate-50 border border-slate-200 rounded-xl font-semibold"
-                />
-                <input
-                  type="text"
-                  required
-                  placeholder="State (e.g. Karnataka)"
-                  value={formData.permanent_state}
-                  onChange={(e) => setFormData({ ...formData, permanent_state: e.target.value })}
-                  className="p-3 bg-slate-50 border border-slate-200 rounded-xl font-semibold"
-                />
-                <input
-                  type="text"
-                  required
-                  placeholder="PIN / Postal Code"
-                  value={formData.permanent_postal_code}
-                  onChange={(e) => setFormData({ ...formData, permanent_postal_code: e.target.value })}
-                  className="p-3 bg-slate-50 border border-slate-200 rounded-xl font-semibold"
-                />
-              </div>
-            </div>
-          </section>
+            </section>
           )}
 
           {/* SECTION 2: Position & Department Details */}
           {schema.section3Enabled !== false && (
-          <section className="space-y-6">
-            <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
-              <span className="bg-indigo-600 text-white px-3 py-1 rounded-lg text-3xs font-black uppercase tracking-wider">
-                Section 2
-              </span>
-              <h2 className="text-base font-black text-slate-900 flex items-center gap-2">
-                <Briefcase className="w-4 h-4 text-indigo-600" /> Position &amp; Department Mapping
-              </h2>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5 text-xs">
-              <div>
-                <label className="block text-2xs font-bold text-slate-600 mb-1.5">
-                  Position / Job Title <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Senior Physiotherapist, Strength Coach, Intern"
-                  value={formData.position_job_title}
-                  onChange={(e) => setFormData({ ...formData, position_job_title: e.target.value })}
-                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-900 outline-none"
-                />
+            <section className="space-y-6">
+              <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
+                <span className="bg-indigo-600 text-white px-3 py-1 rounded-lg text-3xs font-black uppercase tracking-wider">
+                  Section 2
+                </span>
+                <h2 className="text-base font-black text-slate-900 flex items-center gap-2">
+                  <Briefcase className="w-4 h-4 text-indigo-600" /> Position &amp; Department Mapping
+                </h2>
               </div>
 
-              <div>
-                <label className="block text-2xs font-bold text-slate-600 mb-1.5">
-                  Primary Department <span className="text-rose-500">*</span>
-                </label>
-                <select
-                  value={formData.department}
-                  onChange={(e) => setFormData({ ...formData, department: e.target.value })}
-                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-900 outline-none"
-                >
-                  <option value="Physiotherapy">Physiotherapy &amp; Clinical Rehab</option>
-                  <option value="Strength and Conditioning">Strength &amp; Conditioning</option>
-                  <option value="Sports Nutrition">Sports Nutrition</option>
-                  <option value="Biomechanics">Biomechanics Lab</option>
-                  <option value="Sports Psychology">Sports Psychology</option>
-                  <option value="Centre Administration">Centre Administration / Frontdesk</option>
-                  <option value="IT &amp; Systems">IT &amp; Systems Infrastructure</option>
-                  <option value="Internship Program">Internship Program</option>
-                </select>
-              </div>
-            </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5 text-xs">
+                <div>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1.5">
+                    Position / Job Title <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Senior Physiotherapist, Strength Coach, Intern"
+                    value={formData.position_job_title}
+                    onChange={(e) => setFormData({ ...formData, position_job_title: e.target.value })}
+                    className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-900 outline-none"
+                  />
+                </div>
 
-            <div>
-              <label className="block text-2xs font-bold text-slate-600 mb-2">Employment Type</label>
-              <div className="flex flex-wrap gap-3 text-xs font-bold text-slate-700">
-                {['Full-Time', 'Part-Time', 'Contract', 'Intern', 'Consulting'].map(t => (
-                  <button
-                    type="button"
-                    key={t}
-                    onClick={() => handleEmploymentTypeToggle(t)}
-                    className={`px-3.5 py-1.5 rounded-xl border transition ${
-                      formData.employment_type.includes(t)
-                        ? 'bg-blue-600 text-white border-blue-600 shadow-2xs'
-                        : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
-                    }`}
+                <div>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1.5">
+                    Primary Department <span className="text-rose-500">*</span>
+                  </label>
+                  <select
+                    value={formData.department}
+                    onChange={(e) => setFormData({ ...formData, department: e.target.value })}
+                    className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-900 outline-none"
                   >
-                    {t}
-                  </button>
-                ))}
+                    <option value="Physiotherapy">Physiotherapy &amp; Clinical Rehab</option>
+                    <option value="Strength and Conditioning">Strength &amp; Conditioning</option>
+                    <option value="Sports Nutrition">Sports Nutrition</option>
+                    <option value="Biomechanics">Biomechanics Lab</option>
+                    <option value="Sports Psychology">Sports Psychology</option>
+                    <option value="Centre Administration">Centre Administration / Frontdesk</option>
+                    <option value="IT &amp; Systems">IT &amp; Systems Infrastructure</option>
+                    <option value="Internship Program">Internship Program</option>
+                  </select>
+                </div>
               </div>
-            </div>
-          </section>
+
+              <div>
+                <label className="block text-2xs font-bold text-slate-600 mb-2">Employment Type</label>
+                <div className="flex flex-wrap gap-3 text-xs font-bold text-slate-700">
+                  {['Full-Time', 'Part-Time', 'Contract', 'Intern', 'Consulting'].map(t => (
+                    <button
+                      type="button"
+                      key={t}
+                      onClick={() => handleEmploymentTypeToggle(t)}
+                      className={`px-3.5 py-1.5 rounded-xl border transition ${formData.employment_type.includes(t)
+                          ? 'bg-blue-600 text-white border-blue-600 shadow-2xs'
+                          : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                        }`}
+                    >
+                      {t}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </section>
           )}
 
           {/* SECTION 3: Banking & Payroll Setup */}
           {schema.section2Enabled !== false && (
-          <section className="space-y-6">
-            <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
-              <span className="bg-emerald-600 text-white px-3 py-1 rounded-lg text-3xs font-black uppercase tracking-wider">
-                Section 3
-              </span>
-              <h2 className="text-base font-black text-slate-900 flex items-center gap-2">
-                <CreditCard className="w-4 h-4 text-emerald-600" /> Banking &amp; Financial Credential Setup
-              </h2>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5 text-xs">
-              <div>
-                <label className="block text-2xs font-bold text-slate-600 mb-1.5">Bank Name</label>
-                <input
-                  type="text"
-                  placeholder="e.g. HDFC Bank, SBI, ICICI"
-                  value={formData.bank_name}
-                  onChange={(e) => setFormData({ ...formData, bank_name: e.target.value })}
-                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-900 outline-none"
-                />
+            <section className="space-y-6">
+              <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
+                <span className="bg-emerald-600 text-white px-3 py-1 rounded-lg text-3xs font-black uppercase tracking-wider">
+                  Section 3
+                </span>
+                <h2 className="text-base font-black text-slate-900 flex items-center gap-2">
+                  <CreditCard className="w-4 h-4 text-emerald-600" /> Banking &amp; Financial Credential Setup
+                </h2>
               </div>
 
-              <div>
-                <label className="block text-2xs font-bold text-slate-600 mb-1.5">Bank Account Number</label>
-                <input
-                  type="text"
-                  placeholder="Enter account number"
-                  value={formData.account_number}
-                  onChange={(e) => setFormData({ ...formData, account_number: e.target.value })}
-                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold text-slate-900 outline-none"
-                />
-              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5 text-xs">
+                <div>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1.5">Bank Name</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. HDFC Bank, SBI, ICICI"
+                    value={formData.bank_name}
+                    onChange={(e) => setFormData({ ...formData, bank_name: e.target.value })}
+                    className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-900 outline-none"
+                  />
+                </div>
 
-              <div>
-                <label className="block text-2xs font-bold text-slate-600 mb-1.5">IFSC Code</label>
-                <input
-                  type="text"
-                  placeholder="e.g. HDFC0001234"
-                  value={formData.ifsc_code}
-                  onChange={(e) => setFormData({ ...formData, ifsc_code: e.target.value.toUpperCase() })}
-                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold text-slate-900 outline-none uppercase"
-                />
-              </div>
+                <div>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1.5">Bank Account Number</label>
+                  <input
+                    type="text"
+                    placeholder="Enter account number"
+                    value={formData.account_number}
+                    onChange={(e) => setFormData({ ...formData, account_number: e.target.value })}
+                    className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold text-slate-900 outline-none"
+                  />
+                </div>
 
-              <div>
-                <label className="block text-2xs font-bold text-slate-600 mb-1.5">PAN Card Number</label>
-                <input
-                  type="text"
-                  placeholder="e.g. ABCDE1234F"
-                  value={formData.pan_number}
-                  onChange={(e) => setFormData({ ...formData, pan_number: e.target.value.toUpperCase() })}
-                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold text-slate-900 outline-none uppercase"
-                />
+                <div>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1.5">IFSC Code</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. HDFC0001234"
+                    value={formData.ifsc_code}
+                    onChange={(e) => setFormData({ ...formData, ifsc_code: e.target.value.toUpperCase() })}
+                    className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold text-slate-900 outline-none uppercase"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1.5">PAN Card Number</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. ABCDE1234F"
+                    value={formData.pan_number}
+                    onChange={(e) => setFormData({ ...formData, pan_number: e.target.value.toUpperCase() })}
+                    className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold text-slate-900 outline-none uppercase"
+                  />
+                </div>
               </div>
-            </div>
-          </section>
+            </section>
           )}
 
           {/* SECTION 4: Emergency Contacts */}
           {schema.section1Enabled !== false && (
-          <section className="space-y-6">
-            <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
-              <span className="bg-amber-600 text-white px-3 py-1 rounded-lg text-3xs font-black uppercase tracking-wider">
-                Section 4
-              </span>
-              <h2 className="text-base font-black text-slate-900 flex items-center gap-2">
-                <ShieldAlert className="w-4 h-4 text-amber-600" /> Emergency Contact
-              </h2>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5 text-xs">
-              <div>
-                <label className="block text-2xs font-bold text-slate-600 mb-1.5">Contact Person Name</label>
-                <input
-                  type="text"
-                  placeholder="Full name"
-                  value={formData.emergency_contact_name}
-                  onChange={(e) => setFormData({ ...formData, emergency_contact_name: e.target.value })}
-                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-bold"
-                />
+            <section className="space-y-6">
+              <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
+                <span className="bg-amber-600 text-white px-3 py-1 rounded-lg text-3xs font-black uppercase tracking-wider">
+                  Section 4
+                </span>
+                <h2 className="text-base font-black text-slate-900 flex items-center gap-2">
+                  <ShieldAlert className="w-4 h-4 text-amber-600" /> Emergency Contact
+                </h2>
               </div>
 
-              <div>
-                <label className="block text-2xs font-bold text-slate-600 mb-1.5">Relationship</label>
-                <input
-                  type="text"
-                  placeholder="e.g. Parent, Spouse, Guardian"
-                  value={formData.emergency_contact_relation}
-                  onChange={(e) => setFormData({ ...formData, emergency_contact_relation: e.target.value })}
-                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-bold"
-                />
-              </div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-5 text-xs">
+                <div>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1.5">Contact Person Name</label>
+                  <input
+                    type="text"
+                    placeholder="Full name"
+                    value={formData.emergency_contact_name}
+                    onChange={(e) => setFormData({ ...formData, emergency_contact_name: e.target.value })}
+                    className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-bold"
+                  />
+                </div>
 
-              <div>
-                <label className="block text-2xs font-bold text-slate-600 mb-1.5">Emergency Phone</label>
-                <input
-                  type="tel"
-                  placeholder="+91 98000 00000"
-                  value={formData.emergency_contact_phone}
-                  onChange={(e) => setFormData({ ...formData, emergency_contact_phone: e.target.value })}
-                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-bold"
-                />
+                <div>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1.5">Relationship</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Parent, Spouse, Guardian"
+                    value={formData.emergency_contact_relation}
+                    onChange={(e) => setFormData({ ...formData, emergency_contact_relation: e.target.value })}
+                    className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-bold"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1.5">Emergency Phone</label>
+                  <input
+                    type="tel"
+                    placeholder="+91 98000 00000"
+                    value={formData.emergency_contact_phone}
+                    onChange={(e) => setFormData({ ...formData, emergency_contact_phone: e.target.value })}
+                    className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-bold"
+                  />
+                </div>
               </div>
-            </div>
-          </section>
+            </section>
           )}
 
           {/* Submit Action */}

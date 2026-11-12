@@ -99,7 +99,7 @@ export async function apiInsertRecord<T = any>(
   // 2. Direct Supabase client fallback
   if (isSupabaseConfigured) {
     try {
-      const { data, error } = await supabase.from(table).insert([record]).select();
+      const { data, error } = await supabase.from(table).upsert([record], { onConflict: 'id' }).select();
       if (error) {
         return { success: false, error: error.message };
       }

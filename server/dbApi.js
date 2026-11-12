@@ -119,7 +119,7 @@ export async function insertTableRecord(table, recordData) {
   try {
     const rawPayload = Array.isArray(recordData) ? recordData : [recordData];
     const payload = rawPayload.map(sanitizeRecordForDb);
-    const { data, error } = await supabaseAdmin.from(table).insert(payload).select();
+    const { data, error } = await supabaseAdmin.from(table).upsert(payload, { onConflict: 'id' }).select();
     if (error) {
       // Graceful fallback for joining_submissions if extended columns are not yet migrated
       if (table === 'joining_submissions' && (error.code === 'PGRST204' || (error.message || '').includes('column'))) {
@@ -127,7 +127,7 @@ export async function insertTableRecord(table, recordData) {
           const { initial_password, onboarded_role, onboarded_branch, user_id, ...baseRow } = row;
           return baseRow;
         });
-        const retry = await supabaseAdmin.from(table).insert(sanitized).select();
+        const retry = await supabaseAdmin.from(table).upsert(sanitized, { onConflict: 'id' }).select();
         if (!retry.error) {
           return { success: true, data: retry.data };
         }
