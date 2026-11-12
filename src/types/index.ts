@@ -26,6 +26,8 @@ export interface Branch {
   staff_count?: number;
   athlete_count?: number;
   created_at: string;
+  facilities?: string[];
+  capacity?: number;
 }
 
 export interface UserAccount {

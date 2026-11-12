@@ -142,7 +142,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, mobil
                 { id: 'interns', label: 'Interns Hub', icon: GraduationCap },
                 { id: 'management', label: 'Departments', icon: Building2 },
                 { id: 'coach_colleges', label: 'Organization & Colleges', icon: Award },
-                { id: 'branches', label: 'Regional Branches', icon: Building2 },
+                { id: 'branches', label: 'Branches', icon: Building2 },
                 { id: 'billing', label: 'Financial Revenue', icon: DollarSign },
                 { id: 'inventory', label: 'Facility Inventory', icon: Package },
                 { id: 'it_tickets', label: 'IT Tickets', icon: Ticket },
@@ -260,7 +260,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, mobil
               items: [
                 { id: 'it_control', label: 'User & Access', icon: ShieldCheck },
                 { id: 'management', label: 'Departments', icon: Building2 },
-                { id: 'branches', label: 'Regional Branches', icon: Building2 },
+                { id: 'branches', label: 'Branches', icon: Building2 },
                 { id: 'it_faq_roles', label: 'FAQ & Roles', icon: BookOpen },
               ],
             },

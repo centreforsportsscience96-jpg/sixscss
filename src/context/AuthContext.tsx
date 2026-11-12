@@ -10,7 +10,9 @@ interface AuthContextType {
   setActiveBranch: (branch: Branch) => void;
   branchesList: Branch[];
   branches: Branch[];
-  addBranch: (branch: Branch) => void;
+  addBranch: (branch: Branch) => { success: boolean; message?: string };
+  updateBranch: (id: number, updates: Partial<Branch>) => { success: boolean; message?: string };
+  deleteBranch: (id: number) => { success: boolean; message?: string };
   isSupabaseConnected: boolean;
   rolesList: UserRole[];
   usersList: UserAccount[];
@@ -89,13 +91,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   });
 
   // Branches list
-  const [branchesList, setBranchesList] = useState<Branch[]>(DEMO_BRANCHES);
+  const [branchesList, setBranchesList] = useState<Branch[]>(() => {
+    try {
+      const saved = localStorage.getItem('sixs_branches_list');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed;
+        }
+      }
+    } catch (e) {
+      console.warn('Error reading saved branches list from localStorage:', e);
+    }
+    return DEMO_BRANCHES;
+  });
   
   const [activeBranch, setActiveBranch] = useState<Branch>(() => {
     try {
       const savedBranchId = localStorage.getItem('sixs_branch_id');
-      const found = DEMO_BRANCHES.find(b => b.id === Number(savedBranchId));
-      return found || DEMO_BRANCHES[0] || {
+      const savedBranches = localStorage.getItem('sixs_branches_list');
+      const list: Branch[] = savedBranches ? JSON.parse(savedBranches) : DEMO_BRANCHES;
+      const found = list.find(b => b.id === Number(savedBranchId));
+      return found || list[0] || DEMO_BRANCHES[0] || {
         id: 1,
         branch_code: 'BLR-CENTRAL',
         name: 'Bengaluru - Main High Performance Centre',
@@ -114,8 +131,52 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   });
 
-  const addBranch = (branch: Branch) => {
-    setBranchesList(prev => [branch, ...prev]);
+  const addBranch = (branch: Branch): { success: boolean; message?: string } => {
+    const codeToCheck = (branch.branch_code || branch.code || '').trim().toUpperCase();
+    const exists = branchesList.some(b => (b.branch_code || b.code || '').trim().toUpperCase() === codeToCheck);
+    if (exists) {
+      return { success: false, message: `A branch with code "${codeToCheck}" already exists.` };
+    }
+    const finalBranch: Branch = {
+      ...branch,
+      id: branch.id || Date.now(),
+      branch_code: codeToCheck,
+      code: codeToCheck,
+      is_active: branch.is_active !== undefined ? branch.is_active : true,
+      created_at: branch.created_at || new Date().toISOString().split('T')[0],
+      staff_count: branch.staff_count ?? 0,
+      athlete_count: branch.athlete_count ?? 0
+    };
+    setBranchesList(prev => [finalBranch, ...prev]);
+    return { success: true };
+  };
+
+  const updateBranch = (id: number, updates: Partial<Branch>): { success: boolean; message?: string } => {
+    setBranchesList(prev =>
+      prev.map(b => (b.id === id ? { ...b, ...updates } : b))
+    );
+    if (activeBranch.id === id) {
+      setActiveBranch(prev => ({ ...prev, ...updates }));
+    }
+    return { success: true };
+  };
+
+  const deleteBranch = (id: number): { success: boolean; message?: string } => {
+    if (branchesList.length <= 1) {
+      return { success: false, message: 'Cannot delete the only remaining active branch.' };
+    }
+    const target = branchesList.find(b => b.id === id);
+    if (!target) {
+      return { success: false, message: 'Branch not found.' };
+    }
+    setBranchesList(prev => prev.filter(b => b.id !== id));
+    if (activeBranch.id === id) {
+      const remaining = branchesList.filter(b => b.id !== id);
+      if (remaining.length > 0) {
+        setActiveBranch(remaining[0]);
+      }
+    }
+    return { success: true };
   };
 
   const [role, setRoleState] = useState<UserRole>(() => {
@@ -139,6 +200,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       localStorage.setItem('sixs_branch_id', String(activeBranch.id));
     }
   }, [activeBranch]);
+
+  // Sync branchesList to localStorage
+  useEffect(() => {
+    try {
+      localStorage.setItem('sixs_branches_list', JSON.stringify(branchesList));
+    } catch (e) {
+      console.error('Error saving branches to localStorage:', e);
+    }
+  }, [branchesList]);
 
   // Sync usersList to localStorage
   useEffect(() => {
@@ -430,6 +500,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         branchesList,
         branches: branchesList,
         addBranch,
+        updateBranch,
+        deleteBranch,
         isSupabaseConnected,
         rolesList: ROLES_LIST,
         usersList,
