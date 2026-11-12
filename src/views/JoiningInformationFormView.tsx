@@ -13,21 +13,59 @@ import {
   ArrowLeft, 
   FileCheck,
   Send,
-  Sparkles
+  Sparkles,
+  Copy,
+  Check,
+  Share2
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { JoiningSubmission } from '../types';
 
 interface JoiningFormProps {
+  isStandalone?: boolean;
   onClose?: () => void;
   onSuccess?: () => void;
 }
 
-export const JoiningInformationFormView: React.FC<JoiningFormProps> = ({ onClose, onSuccess }) => {
+export const JoiningInformationFormView: React.FC<JoiningFormProps> = ({ 
+  isStandalone = false, 
+  onClose, 
+  onSuccess 
+}) => {
   const { addJoiningSubmission } = useAuth();
   
   const [submitted, setSubmitted] = useState(false);
   const [sameAsPermanent, setSameAsPermanent] = useState(true);
+  const [copiedLink, setCopiedLink] = useState(false);
+
+  const getShareableUrl = () => {
+    if (typeof window !== 'undefined') {
+      return `${window.location.origin}${window.location.pathname}#join`;
+    }
+    return '';
+  };
+
+  const handleCopyLink = () => {
+    navigator.clipboard.writeText(getShareableUrl());
+    setCopiedLink(true);
+    setTimeout(() => setCopiedLink(false), 2000);
+  };
+
+  const handleNativeShare = async () => {
+    if (typeof navigator !== 'undefined' && (navigator as any).share) {
+      try {
+        await (navigator as any).share({
+          title: 'Centre for Sports Science - Joining Information Form',
+          text: 'Official Onboarding & Joining Gateway for Staff and Interns at CSS.',
+          url: getShareableUrl()
+        });
+      } catch (err) {
+        handleCopyLink();
+      }
+    } else {
+      handleCopyLink();
+    }
+  };
 
   const [formData, setFormData] = useState({
     joining_date: new Date().toISOString().split('T')[0],
@@ -156,18 +194,43 @@ export const JoiningInformationFormView: React.FC<JoiningFormProps> = ({ onClose
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] py-8 px-4 font-sans text-[#0a192f] antialiased">
-      <div className="max-w-4xl mx-auto mb-4 flex items-center justify-between">
-        {onClose && (
+      <div className="max-w-4xl mx-auto mb-4 flex items-center justify-between gap-3 flex-wrap">
+        <button
+          type="button"
+          onClick={() => {
+            if (onClose) onClose();
+            else {
+              if (typeof window !== 'undefined') {
+                window.location.hash = '';
+                window.history.pushState('', document.title, window.location.pathname + window.location.search);
+              }
+            }
+          }}
+          className="px-4 py-2 bg-white/80 hover:bg-white text-slate-700 rounded-xl text-xs font-bold border border-slate-200 flex items-center gap-1.5 shadow-2xs transition"
+        >
+          <ArrowLeft className="w-4 h-4" /> Back to Portal
+        </button>
+
+        <div className="flex items-center gap-2 ml-auto">
           <button
-            onClick={onClose}
-            className="px-4 py-2 bg-white/80 hover:bg-white text-slate-700 rounded-xl text-xs font-bold border border-slate-200 flex items-center gap-1.5 shadow-2xs transition"
+            type="button"
+            onClick={handleCopyLink}
+            className="px-3.5 py-2 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-2xs"
+            title="Copy Public Joining Link"
           >
-            <ArrowLeft className="w-4 h-4" /> Back
+            {copiedLink ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4 text-slate-500" />}
+            {copiedLink ? 'Link Copied!' : 'Copy Shareable Link'}
           </button>
-        )}
-        <div className="text-right ml-auto">
-          <p className="text-2xs uppercase tracking-widest font-black text-blue-600">Staff &amp; Intern Onboarding</p>
-          <p className="text-3xs text-slate-400">Centre for Sports Science • High Performance Division</p>
+
+          <button
+            type="button"
+            onClick={handleNativeShare}
+            className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-xs"
+            title="Share Joining Link"
+          >
+            <Share2 className="w-4 h-4" />
+            <span className="hidden sm:inline">Share</span>
+          </button>
         </div>
       </div>
 
@@ -533,3 +596,4 @@ export const JoiningInformationFormView: React.FC<JoiningFormProps> = ({ onClose
     </div>
   );
 };
+

@@ -24,6 +24,8 @@ import { AthletePortalView } from './views/AthletePortalView';
 import { LeaveRequestsView } from './views/LeaveRequestsView';
 import { BranchesView } from './views/BranchesView';
 import { LoginView } from './views/LoginView';
+import { JoiningInformationFormView } from './views/JoiningInformationFormView';
+import { PublicRegistrationFormView } from './views/PublicRegistrationFormView';
 
 const MainLayout: React.FC = () => {
   const { role } = useAuth();
@@ -179,8 +181,66 @@ const MainLayout: React.FC = () => {
   );
 };
 
+const getPublicFormType = (): 'join' | 'register' | null => {
+  if (typeof window === 'undefined') return null;
+  const hash = (window.location.hash || '').toLowerCase();
+  const search = new URLSearchParams(window.location.search);
+  const formParam = (search.get('form') || search.get('view') || search.get('page') || '').toLowerCase();
+  const pathname = (window.location.pathname || '').toLowerCase();
+
+  if (
+    hash === '#join' || hash === '#/join' || hash === '#joining' || hash === '#joining-form' ||
+    formParam === 'join' || formParam === 'joining' ||
+    pathname === '/join' || pathname === '/joining-form'
+  ) {
+    return 'join';
+  }
+
+  if (
+    hash === '#register' || hash === '#/register' || hash === '#registration' || hash === '#registration-form' ||
+    formParam === 'register' || formParam === 'registration' ||
+    pathname === '/register' || pathname === '/registration-form'
+  ) {
+    return 'register';
+  }
+
+  return null;
+};
+
 const AppContent: React.FC = () => {
   const { user } = useAuth();
+  const [publicForm, setPublicForm] = useState<'join' | 'register' | null>(getPublicFormType);
+
+  useEffect(() => {
+    const handleUrlChange = () => {
+      setPublicForm(getPublicFormType());
+    };
+    window.addEventListener('hashchange', handleUrlChange);
+    window.addEventListener('popstate', handleUrlChange);
+    return () => {
+      window.removeEventListener('hashchange', handleUrlChange);
+      window.removeEventListener('popstate', handleUrlChange);
+    };
+  }, []);
+
+  const handleClosePublicForm = () => {
+    if (typeof window !== 'undefined') {
+      window.location.hash = '';
+      const cleanUrl = window.location.pathname + (window.location.search ? window.location.search.replace(/[?&]form=[^&]+/, '') : '');
+      window.history.pushState('', document.title, cleanUrl || '/');
+    }
+    setPublicForm(null);
+  };
+
+  // Render standalone public forms if accessed via shareable link outside or inside the software
+  if (publicForm === 'join') {
+    return <JoiningInformationFormView isStandalone={true} onClose={handleClosePublicForm} />;
+  }
+
+  if (publicForm === 'register') {
+    return <PublicRegistrationFormView isStandalone={true} onClose={handleClosePublicForm} />;
+  }
+
   if (!user) {
     return <LoginView />;
   }

@@ -11,9 +11,13 @@ import {
   ShieldAlert,
   Sparkles,
   ClipboardList,
-  UserPlus
+  UserPlus,
+  Copy,
+  Check,
+  ExternalLink
 } from 'lucide-react';
 import { JoiningInformationFormView } from './JoiningInformationFormView';
+import { PublicRegistrationFormView } from './PublicRegistrationFormView';
 
 interface RoleOption {
   id: string;
@@ -146,17 +150,44 @@ export const LoginView: React.FC = () => {
       window.location.hash === '#joining'
     );
   });
+  const [showRegistrationForm, setShowRegistrationForm] = useState(() => {
+    return typeof window !== 'undefined' && (
+      window.location.hash === '#register' || 
+      window.location.hash === '#registration' ||
+      window.location.hash === '#registration-form'
+    );
+  });
+  const [copiedJoin, setCopiedJoin] = useState(false);
+  const [copiedReg, setCopiedReg] = useState(false);
 
   useEffect(() => {
     const handleHashChange = () => {
       const hash = window.location.hash.toLowerCase();
       if (hash === '#join' || hash === '#joining-form' || hash === '#joining') {
         setShowJoiningForm(true);
+        setShowRegistrationForm(false);
+      } else if (hash === '#register' || hash === '#registration' || hash === '#registration-form') {
+        setShowRegistrationForm(true);
+        setShowJoiningForm(false);
       }
     };
     window.addEventListener('hashchange', handleHashChange);
     return () => window.removeEventListener('hashchange', handleHashChange);
   }, []);
+
+  const handleCopyLink = (type: 'join' | 'register') => {
+    const url = typeof window !== 'undefined' 
+      ? `${window.location.origin}${window.location.pathname}#${type}`
+      : `#${type}`;
+    navigator.clipboard.writeText(url);
+    if (type === 'join') {
+      setCopiedJoin(true);
+      setTimeout(() => setCopiedJoin(false), 2000);
+    } else {
+      setCopiedReg(true);
+      setTimeout(() => setCopiedReg(false), 2000);
+    }
+  };
 
   const handleRoleSelect = (roleId: string) => {
     setSelectedRole(roleId);
@@ -224,7 +255,7 @@ export const LoginView: React.FC = () => {
                 <ArrowLeft className="w-4 h-4" /> Back to Home
               </button>
               
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <button
                   type="button"
                   onClick={() => setShowJoiningForm(true)}
@@ -232,15 +263,25 @@ export const LoginView: React.FC = () => {
                   title="New staff, doctor or intern? Fill your official joining information form"
                 >
                   <ClipboardList className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>Fill Joining Form</span>
+                  <span>Joining Form</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowRegistrationForm(true)}
+                  className="text-xs font-bold text-blue-700 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200/70 px-3 py-1.5 rounded-full flex items-center gap-1.5 transition shadow-2xs"
+                  title="Athletes & Patients? Fill public registration form"
+                >
+                  <UserPlus className="w-3.5 h-3.5 text-blue-600" />
+                  <span>Registration</span>
                 </button>
 
                 <button
                   onClick={() => setShowHelpModal(true)}
-                  className="text-xs font-bold text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100/80 border border-blue-200/50 px-2.5 py-1.5 rounded-full flex items-center gap-1 transition"
+                  className="text-xs font-bold text-slate-600 hover:text-slate-800 bg-slate-100 hover:bg-slate-200/80 border border-slate-200 px-2.5 py-1.5 rounded-full flex items-center gap-1 transition"
                   title="View Role & Login Guide"
                 >
-                  <Info className="w-3.5 h-3.5" /> Credentials Guide
+                  <Info className="w-3.5 h-3.5" /> Guide
                 </button>
               </div>
             </div>
@@ -284,25 +325,69 @@ export const LoginView: React.FC = () => {
             })}
           </div>
 
-          {/* New Joiner Joining Form Banner */}
-          <div className="mt-4 p-3.5 rounded-2xl bg-gradient-to-r from-emerald-50 via-teal-50 to-blue-50 border border-emerald-200/70 shadow-2xs flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-bold shadow-xs flex-shrink-0">
-                <ClipboardList className="w-5 h-5" />
+          {/* Public Shareable Forms Section */}
+          <div className="mt-4 space-y-2.5">
+            {/* 1. Joining Information Form */}
+            <div className="p-3.5 rounded-2xl bg-gradient-to-r from-emerald-50 via-teal-50 to-blue-50 border border-emerald-200/70 shadow-2xs flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-bold shadow-xs flex-shrink-0">
+                  <ClipboardList className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h4 className="text-xs font-bold text-slate-900 truncate">Staff / Intern Joining Form</h4>
+                  <p className="text-[11px] text-slate-500 font-medium truncate">Self-service onboarding form for IT login.</p>
+                </div>
               </div>
-              <div className="min-w-0">
-                <h4 className="text-xs font-bold text-slate-900 truncate">New Joiner or Staff?</h4>
-                <p className="text-[11px] text-slate-500 font-medium truncate">Submit joining details for IT login provisioning.</p>
+              <div className="flex items-center gap-1.5 flex-shrink-0">
+                <button
+                  type="button"
+                  onClick={() => handleCopyLink('join')}
+                  className="p-2 bg-white hover:bg-emerald-50 text-slate-600 hover:text-emerald-700 border border-slate-200 rounded-xl transition shadow-2xs"
+                  title="Copy shareable joining link"
+                >
+                  {copiedJoin ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowJoiningForm(true)}
+                  className="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-xs transition flex items-center gap-1"
+                >
+                  <span>Fill Form</span>
+                  <ArrowRight className="w-3 h-3" />
+                </button>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => setShowJoiningForm(true)}
-              className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-xs transition flex-shrink-0 flex items-center gap-1"
-            >
-              <span>Fill Form</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
+
+            {/* 2. Public Registration Form */}
+            <div className="p-3.5 rounded-2xl bg-gradient-to-r from-blue-50 via-indigo-50 to-purple-50 border border-blue-200/70 shadow-2xs flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold shadow-xs flex-shrink-0">
+                  <UserPlus className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h4 className="text-xs font-bold text-slate-900 truncate">Athlete &amp; Visitor Registration</h4>
+                  <p className="text-[11px] text-slate-500 font-medium truncate">Public registration gateway for consultations.</p>
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 flex-shrink-0">
+                <button
+                  type="button"
+                  onClick={() => handleCopyLink('register')}
+                  className="p-2 bg-white hover:bg-blue-50 text-slate-600 hover:text-blue-700 border border-slate-200 rounded-xl transition shadow-2xs"
+                  title="Copy shareable registration link"
+                >
+                  {copiedReg ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowRegistrationForm(true)}
+                  className="px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow-xs transition flex items-center gap-1"
+                >
+                  <span>Register</span>
+                  <ArrowRight className="w-3 h-3" />
+                </button>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -520,6 +605,27 @@ export const LoginView: React.FC = () => {
               }}
               onSuccess={() => {
                 if (window.location.hash.toLowerCase().includes('join')) {
+                  window.history.pushState('', document.title, window.location.pathname + window.location.search);
+                }
+              }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Public Registration Gateway Overlay */}
+      {showRegistrationForm && (
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/70 backdrop-blur-md p-3 sm:p-6 md:p-8 flex items-start justify-center animate-in fade-in">
+          <div className="max-w-4xl w-full my-auto">
+            <PublicRegistrationFormView 
+              onClose={() => {
+                setShowRegistrationForm(false);
+                if (window.location.hash.toLowerCase().includes('register')) {
+                  window.history.pushState('', document.title, window.location.pathname + window.location.search);
+                }
+              }}
+              onSuccess={() => {
+                if (window.location.hash.toLowerCase().includes('register')) {
                   window.history.pushState('', document.title, window.location.pathname + window.location.search);
                 }
               }}

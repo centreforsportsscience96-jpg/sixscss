@@ -27,10 +27,12 @@ import {
   CreditCard,
   Phone,
   Mail,
-  Briefcase
+  Briefcase,
+  Share2
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { JoiningInformationFormView } from './JoiningInformationFormView';
+import { PublicRegistrationFormView } from './PublicRegistrationFormView';
 import { JoiningSubmission } from '../types';
 
 interface RegistrationField {
@@ -144,15 +146,25 @@ export const ITFormsView: React.FC = () => {
   const [section1Enabled, setSection1Enabled] = useState(true);
   const [section2Enabled, setSection2Enabled] = useState(true);
   const [section3Enabled, setSection3Enabled] = useState(true);
-  const [copiedLink, setCopiedLink] = useState(false);
+  const [copiedJoinLink, setCopiedJoinLink] = useState(false);
+  const [copiedRegLink, setCopiedRegLink] = useState(false);
   const [schemaSavedAlert, setSchemaSavedAlert] = useState(false);
 
-  // Submissions State
-  const [submissions] = useState<any[]>([]);
+  // Submissions State for Registrations Form
+  const [submissions, setSubmissions] = useState<any[]>(() => {
+    try {
+      const pub = localStorage.getItem('sixs_public_registrations');
+      const pubList = pub ? JSON.parse(pub) : [];
+      return [...pubList];
+    } catch (e) {
+      return [];
+    }
+  });
   const [viewingSubmission, setViewingSubmission] = useState<any | null>(null);
 
-  // Joining form modals
+  // Modals for filling forms directly from IT Console
   const [showJoiningFormModal, setShowJoiningFormModal] = useState(false);
+  const [showRegFormModal, setShowRegFormModal] = useState(false);
   const [selectedCandidateToOnboard, setSelectedCandidateToOnboard] = useState<JoiningSubmission | null>(null);
   const [viewingJoiningCandidate, setViewingJoiningCandidate] = useState<JoiningSubmission | null>(null);
 
@@ -163,6 +175,54 @@ export const ITFormsView: React.FC = () => {
     branch_id: branchesList[0]?.id || 1
   });
   const [onboardError, setOnboardError] = useState('');
+
+  const getFullShareableUrl = (type: 'join' | 'register') => {
+    if (typeof window !== 'undefined') {
+      return `${window.location.origin}${window.location.pathname}#${type}`;
+    }
+    return `#${type}`;
+  };
+
+  const handleCopyLink = (type: 'join' | 'register') => {
+    const url = getFullShareableUrl(type);
+    navigator.clipboard.writeText(url);
+    if (type === 'join') {
+      setCopiedJoinLink(true);
+      setTimeout(() => setCopiedJoinLink(false), 2000);
+    } else {
+      setCopiedRegLink(true);
+      setTimeout(() => setCopiedRegLink(false), 2000);
+    }
+  };
+
+  const handleNativeShare = async (type: 'join' | 'register') => {
+    const isJoin = type === 'join';
+    const title = isJoin ? 'Centre for Sports Science - Joining Information Form' : 'Centre for Sports Science - Registration Form';
+    const text = isJoin 
+      ? 'Official public joining and onboarding form for CSS staff and interns.'
+      : 'Official public registration gateway for athletes, patients and visitors at CSS.';
+    const url = getFullShareableUrl(type);
+
+    if (typeof navigator !== 'undefined' && (navigator as any).share) {
+      try {
+        await (navigator as any).share({ title, text, url });
+      } catch (err) {
+        handleCopyLink(type);
+      }
+    } else {
+      handleCopyLink(type);
+    }
+  };
+
+  const refreshSubmissions = () => {
+    try {
+      const pub = localStorage.getItem('sixs_public_registrations');
+      const pubList = pub ? JSON.parse(pub) : [];
+      setSubmissions(pubList);
+    } catch (e) {
+      console.warn('Error refreshing registrations:', e);
+    }
+  };
 
   const saveFields = (newFields: RegistrationField[]) => {
     setFields(newFields);
@@ -288,19 +348,30 @@ export const ITFormsView: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={() => handleCopyLink('join')}
+            className="px-3.5 py-2 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-2xs"
+            title="Copy Public Shareable Joining Link (#join)"
+          >
+            {copiedJoinLink ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4 text-slate-500" />}
+            {copiedJoinLink ? 'Joining Link Copied!' : 'Copy Joining Link'}
+          </button>
+
+          <button
+            onClick={() => handleCopyLink('register')}
+            className="px-3.5 py-2 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-2xs"
+            title="Copy Public Shareable Registration Link (#register)"
+          >
+            {copiedRegLink ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4 text-slate-500" />}
+            {copiedRegLink ? 'Registration Link Copied!' : 'Copy Registration Link'}
+          </button>
+
           <button
             onClick={() => setShowJoiningFormModal(true)}
             className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm"
           >
-            <Plus className="w-4 h-4" /> Fill Joining Form
-          </button>
-          <button
-            onClick={handleCopyGatewayLink}
-            className="px-3.5 py-2 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-2xs"
-          >
-            {copiedLink ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4 text-slate-500" />}
-            {copiedLink ? 'Gateway Copied!' : 'Copy Gateway Link'}
+            <Plus className="w-4 h-4" /> Fill Form
           </button>
         </div>
       </div>
@@ -382,6 +453,55 @@ export const ITFormsView: React.FC = () => {
             >
               Edit Form Fields
             </button>
+          </div>
+
+          {/* Public Shareable Registration Gateway Banner */}
+          <div className="bg-gradient-to-r from-blue-700 via-indigo-700 to-[#0a192f] rounded-3xl p-6 md:p-8 text-white shadow-xl shadow-blue-500/10 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+            <div className="space-y-1.5 max-w-xl">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 text-blue-200 text-3xs font-extrabold uppercase tracking-wider backdrop-blur-xs">
+                <Sparkles className="w-3 h-3 text-amber-300" /> Shareable Registration Link
+              </div>
+              <h3 className="text-xl font-black tracking-tight">Public Athlete &amp; Visitor Registration Gateway</h3>
+              <p className="text-xs text-blue-100/90 leading-relaxed font-medium">
+                Share this public registration link with athletes, patients, and visitors so they can complete registration outside the software.
+              </p>
+              <div className="pt-2 flex items-center gap-2">
+                <code className="bg-black/30 border border-white/20 text-white px-3 py-1.5 rounded-xl font-mono text-xs select-all break-all">
+                  {getFullShareableUrl('register')}
+                </code>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap sm:flex-col gap-2.5 w-full md:w-auto">
+              <button
+                type="button"
+                onClick={() => handleCopyLink('register')}
+                className="px-5 py-3 bg-white text-blue-900 hover:bg-blue-50 rounded-2xl text-xs font-black uppercase tracking-wider transition-all shadow-md flex items-center justify-center gap-2"
+              >
+                {copiedRegLink ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4 text-blue-600" />}
+                <span>{copiedRegLink ? 'Link Copied!' : 'Copy Shareable Link'}</span>
+              </button>
+              
+              <div className="flex gap-2">
+                <a
+                  href="#register"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex-1 px-4 py-2.5 bg-white/15 hover:bg-white/25 text-white border border-white/20 rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 text-center"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>Open Form</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setShowRegFormModal(true)}
+                  className="px-4 py-2.5 bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 shadow-sm"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Fill Form</span>
+                </button>
+              </div>
+            </div>
           </div>
 
           {regSubTab === 'submissions' && (
@@ -627,25 +747,37 @@ export const ITFormsView: React.FC = () => {
                 </p>
                 <div className="bg-white/10 rounded-2xl p-4 border border-white/20 space-y-2 backdrop-blur-md">
                   <p className="text-3xs uppercase font-extrabold tracking-widest text-blue-200">Public Joining URL</p>
-                  <p className="font-mono text-xs text-white break-all">
-                    {window.location.origin}/#join
+                  <p className="font-mono text-xs text-white break-all select-all">
+                    {getFullShareableUrl('join')}
                   </p>
                 </div>
               </div>
 
-              <div className="pt-6 flex flex-wrap gap-3">
+              <div className="pt-6 flex flex-wrap gap-2.5">
                 <button
-                  onClick={() => setShowJoiningFormModal(true)}
-                  className="px-5 py-3 bg-white text-blue-700 rounded-xl text-xs font-black uppercase tracking-wider transition hover:bg-blue-50 flex items-center gap-2 shadow-sm"
+                  type="button"
+                  onClick={() => handleCopyLink('join')}
+                  className="px-5 py-3 bg-white text-blue-700 hover:bg-blue-50 rounded-xl text-xs font-black uppercase tracking-wider transition flex items-center gap-2 shadow-sm"
                 >
-                  <FileText className="w-4 h-4" /> Open Joining Form Now
+                  {copiedJoinLink ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
+                  <span>{copiedJoinLink ? 'Link Copied!' : 'Copy Shareable Link'}</span>
                 </button>
-                <button
-                  onClick={handleCopyGatewayLink}
-                  className="px-5 py-3 bg-white/20 hover:bg-white/30 text-white rounded-xl text-xs font-black uppercase tracking-wider transition flex items-center gap-2"
+                <a
+                  href="#join"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="px-4 py-3 bg-white/20 hover:bg-white/30 text-white rounded-xl text-xs font-black uppercase tracking-wider transition flex items-center gap-1.5"
                 >
-                  {copiedLink ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-                  {copiedLink ? 'Copied' : 'Copy Gateway Link'}
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>Open in Tab</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setShowJoiningFormModal(true)}
+                  className="px-4 py-3 bg-blue-500 hover:bg-blue-400 text-white rounded-xl text-xs font-black uppercase tracking-wider transition flex items-center gap-1.5 shadow-sm"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Fill Form</span>
                 </button>
               </div>
             </div>
@@ -1155,6 +1287,24 @@ export const ITFormsView: React.FC = () => {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: DIRECT REGISTRATION FORM MODAL */}
+      {showRegFormModal && (
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-sm p-4 flex items-center justify-center animate-in">
+          <div className="max-w-4xl w-full my-auto">
+            <PublicRegistrationFormView
+              onClose={() => {
+                setShowRegFormModal(false);
+                refreshSubmissions();
+              }}
+              onSuccess={() => {
+                setShowRegFormModal(false);
+                refreshSubmissions();
+              }}
+            />
           </div>
         </div>
       )}

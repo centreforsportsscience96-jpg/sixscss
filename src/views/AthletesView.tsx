@@ -20,7 +20,10 @@ import {
   Package,
   Activity,
   Heart,
-  ShieldCheck
+  ShieldCheck,
+  Copy,
+  Check,
+  ExternalLink
 } from 'lucide-react';
 
 export const AthletesView: React.FC = () => {
@@ -29,6 +32,7 @@ export const AthletesView: React.FC = () => {
   const [categoryFilter, setCategoryFilter] = useState('All');
   const [showModal, setShowModal] = useState(false);
   const [selectedAthlete, setSelectedAthlete] = useState<AthleteRegistration | null>(null);
+  const [copiedLink, setCopiedLink] = useState(false);
   
   // Document Upload Modal
   const [showDocModal, setShowDocModal] = useState(false);
@@ -183,6 +187,19 @@ export const AthletesView: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2">
+          <button
+            onClick={() => {
+              const url = typeof window !== 'undefined' ? `${window.location.origin}${window.location.pathname}#register` : '#register';
+              navigator.clipboard.writeText(url);
+              setCopiedLink(true);
+              setTimeout(() => setCopiedLink(false), 2000);
+            }}
+            className="px-3.5 py-2 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-2xs"
+            title="Copy Public Shareable Registration Link (#register)"
+          >
+            {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5 text-slate-500" />}
+            <span>{copiedLink ? 'Link Copied!' : 'Copy Shareable Link'}</span>
+          </button>
           <button
             onClick={exportAthletesCSV}
             className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5"
