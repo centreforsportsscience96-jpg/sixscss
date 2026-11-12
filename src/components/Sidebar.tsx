@@ -27,7 +27,8 @@ import {
   Award,
   Layers,
   ArrowRightLeft,
-  LogOut
+  LogOut,
+  ClipboardList
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -70,7 +71,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, mobil
                 { id: 'inventory', label: 'Clinic Inventory', icon: Package },
                 { id: 'it_tickets', label: 'IT Tickets', icon: Ticket },
                 { id: 'booked_appts', label: 'Booked Appointments', icon: FileText },
-                { id: 'ams', label: 'AMS', icon: Activity },
                 { id: 'database', label: 'Supabase Cloud Hub', icon: Database },
               ],
             },
@@ -92,7 +92,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, mobil
                 { id: 'analytics', label: 'HOD Analytics', icon: TrendingUp },
                 { id: 'it_tickets', label: 'IT Tickets', icon: Ticket },
                 { id: 'messages', label: 'Messages', icon: Mail },
-                { id: 'ams', label: 'AMS', icon: Activity },
                 { id: 'interns', label: 'Mentorship', icon: GraduationCap },
                 { id: 'intern_feedback', label: 'Intern Feedback', icon: Award },
                 { id: 'database', label: 'Supabase Cloud Hub', icon: Database },
@@ -115,7 +114,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, mobil
                 { id: 'transfers', label: 'Patient Transfers', icon: ArrowRightLeft },
                 { id: 'meetings', label: 'Case Conferences', icon: Users },
                 { id: 'profile', label: 'My Profile', icon: User },
-                { id: 'ams', label: 'AMS', icon: Activity },
                 { id: 'database', label: 'Supabase Cloud Hub', icon: Database },
               ],
             },
@@ -148,7 +146,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, mobil
                 { id: 'billing', label: 'Financial Revenue', icon: DollarSign },
                 { id: 'inventory', label: 'Facility Inventory', icon: Package },
                 { id: 'it_tickets', label: 'IT Tickets', icon: Ticket },
-                { id: 'ams', label: 'AMS', icon: Activity },
                 { id: 'database', label: 'Supabase Cloud Hub', icon: Database },
               ],
             },
@@ -185,7 +182,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, mobil
                 { id: 'intern_feedback', label: 'Intern Feedback', icon: Award },
                 { id: 'holidays', label: 'Manage Holidays', icon: Calendar },
                 { id: 'colleges', label: 'Partner Colleges', icon: Building2 },
-                { id: 'ams', label: 'AMS', icon: Activity },
                 { id: 'profile', label: 'My Profile', icon: User },
                 { id: 'database', label: 'Supabase Cloud Hub', icon: Database },
               ],
@@ -202,7 +198,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, mobil
                 { id: 'interns', label: 'Intern Dashboard', icon: LayoutDashboard },
                 { id: 'attendance', label: 'My Attendance', icon: Clock },
                 { id: 'intern_program', label: 'Internship Program', icon: BookOpen },
-                { id: 'ams', label: 'AMS', icon: Activity },
                 { id: 'profile', label: 'My Profile', icon: User },
                 { id: 'database', label: 'Supabase Cloud Hub', icon: Database },
               ],
@@ -257,35 +252,36 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, mobil
               title: 'Communications',
               items: [
                 { id: 'messages', label: 'Messages', icon: Mail },
-                { id: 'it_requests', label: 'Report Unlock Requests', icon: ShieldCheck },
+                { id: 'it_requests', label: 'Requests', icon: ShieldCheck },
               ],
             },
             {
               title: 'Systems Management',
               items: [
-                { id: 'it_control', label: 'User & Access Matrix', icon: ShieldCheck },
+                { id: 'it_control', label: 'User & Access', icon: ShieldCheck },
                 { id: 'management', label: 'Departments', icon: Building2 },
                 { id: 'branches', label: 'Regional Branches', icon: Building2 },
                 { id: 'it_faq_roles', label: 'FAQ & Roles', icon: BookOpen },
-                { id: 'ams', label: 'AMS', icon: Activity },
               ],
             },
             {
               title: 'Scheduling',
               items: [
                 { id: 'appointments', label: 'Scheduler', icon: Calendar },
+                { id: 'booked_appts', label: 'Appointments', icon: CalendarDays },
                 { id: 'telehealth', label: 'Video Call Slots', icon: Video },
               ],
             },
             {
               title: 'Registries',
               items: [
-                { id: 'athletes', label: 'Onboard & Visitors', icon: Users },
+                { id: 'athletes', label: 'Onboard', icon: Users },
                 { id: 'interns', label: 'Interns', icon: GraduationCap },
+                { id: 'forms', label: 'Forms', icon: ClipboardList },
                 { id: 'billing', label: 'Billing', icon: ReceiptText },
+                { id: 'payroll', label: 'Payroll', icon: DollarSign },
                 { id: 'attendance', label: 'Attendance Registry', icon: Clock },
                 { id: 'leave_requests', label: 'Leave Management', icon: CalendarDays },
-                { id: 'payroll', label: 'Payroll', icon: DollarSign },
                 { id: 'inventory', label: 'Inventory', icon: Package },
                 { id: 'database', label: 'Supabase Cloud Hub', icon: Database },
               ],
@@ -293,6 +289,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, mobil
             {
               title: 'Staff Utility',
               items: [
+                { id: 'leave_requests', label: 'Leave Requests', icon: CalendarDays },
+                { id: 'messages', label: 'Messages', icon: Mail },
+                { id: 'my_attendance', label: 'My Attendance', icon: Clock },
                 { id: 'profile', label: 'My Profile', icon: User },
               ],
             },

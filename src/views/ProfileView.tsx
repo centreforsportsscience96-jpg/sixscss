@@ -297,7 +297,7 @@ export const ProfileView: React.FC = () => {
           <h3 className="text-sm font-bold text-slate-800">Effective Permissions Granted to Your Identity</h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {[
-              { name: 'AMS Performance Analytics (ams_permission)', granted: true },
+              { name: 'Clinical Case Records & Analytics Access', granted: true },
               { name: 'Internship Mentorship & Evaluations (can_mentor)', granted: role === 'Specialist' || role === 'Intern Coordinator' },
               { name: 'Internship Coordinator Admin (internship_coordinator)', granted: role === 'Intern Coordinator' || role === 'Admin' },
               { name: 'Department Head Allocation Overrides (is_hod)', granted: role === 'Specialist' || role === 'Centre Head' },

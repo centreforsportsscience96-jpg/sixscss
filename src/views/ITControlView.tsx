@@ -436,7 +436,6 @@ export const ITControlView: React.FC = () => {
                 <th className="px-5 py-3.5">User</th>
                 <th className="px-5 py-3.5">System Role</th>
                 <th className="px-5 py-3.5">Assigned Branch (Facility)</th>
-                <th className="px-5 py-3.5">AMS Access</th>
                 <th className="px-5 py-3.5">Centre Head Authority</th>
                 <th className="px-5 py-3.5">Lockout Status</th>
                 <th className="px-5 py-3.5 text-right">Actions</th>
@@ -462,18 +461,6 @@ export const ITControlView: React.FC = () => {
                         </option>
                       ))}
                     </select>
-                  </td>
-                  <td className="px-5 py-3.5">
-                    <button
-                      onClick={() => togglePermission(u.id, 'ams_permission')}
-                      className={`px-2.5 py-1 rounded-lg text-3xs font-bold transition ${
-                        u.ams_permission
-                          ? 'bg-emerald-100 text-emerald-800'
-                          : 'bg-slate-100 text-slate-400'
-                      }`}
-                    >
-                      {u.ams_permission ? 'Enabled' : 'Disabled'}
-                    </button>
                   </td>
                   <td className="px-5 py-3.5">
                     <button
@@ -1212,15 +1199,6 @@ export const ITControlView: React.FC = () => {
               <div className="p-3 bg-slate-50 rounded-2xl border border-slate-100 space-y-2">
                 <p className="text-3xs uppercase font-extrabold text-slate-400 tracking-wider">Access Privileges</p>
                 <div className="flex flex-wrap gap-4 text-xs font-semibold text-slate-700">
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={userForm.ams_permission}
-                      onChange={(e) => setUserForm({ ...userForm, ams_permission: e.target.checked })}
-                      className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500"
-                    />
-                    AMS Module Access
-                  </label>
                   <label className="flex items-center gap-2 cursor-pointer">
                     <input
                       type="checkbox"

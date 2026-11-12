@@ -19,7 +19,7 @@ import { InventoryView } from './views/InventoryView';
 import { TicketsView } from './views/TicketsView';
 import { MessagesView } from './views/MessagesView';
 import { ProfileView } from './views/ProfileView';
-import { AMSView } from './views/AMSView';
+import { ITFormsView } from './views/ITFormsView';
 import { AthletePortalView } from './views/AthletePortalView';
 import { LeaveRequestsView } from './views/LeaveRequestsView';
 import { BranchesView } from './views/BranchesView';
@@ -82,6 +82,7 @@ const MainLayout: React.FC = () => {
       case 'reports':
         return <ClinicalWorkspaceView />;
       case 'billing':
+      case 'revenue':
       case 'tariffs':
       case 'expenditures':
       case 'payroll':
@@ -119,8 +120,9 @@ const MainLayout: React.FC = () => {
         return <MessagesView />;
       case 'profile':
         return <ProfileView />;
-      case 'ams':
-        return <AMSView />;
+      case 'forms':
+      case 'it_forms':
+        return <ITFormsView />;
       case 'athlete_portal':
         return <AthletePortalView />;
       case 'leave_requests':

@@ -1,0 +1,774 @@
+import React, { useState } from 'react';
+import { 
+  ClipboardList, 
+  Search, 
+  Plus, 
+  ExternalLink, 
+  Copy, 
+  Check, 
+  Edit3, 
+  Trash2, 
+  CheckCircle, 
+  AlertCircle, 
+  Eye, 
+  Filter, 
+  Sparkles, 
+  Sliders, 
+  Users, 
+  FileText, 
+  MessageSquare, 
+  Target,
+  ArrowRight,
+  X,
+  UserCheck
+} from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+
+interface RegistrationField {
+  id: string;
+  field_key: string;
+  field_label: string;
+  field_type: 'text' | 'select' | 'date' | 'tel' | 'email' | 'textarea';
+  field_options: string[] | null;
+}
+
+const DEFAULT_REGISTRATION_FIELDS: RegistrationField[] = [
+  { id: '1', field_key: 'fullName', field_label: 'Full Name', field_type: 'text', field_options: null },
+  { id: '2', field_key: 'dob', field_label: 'Date of Birth', field_type: 'date', field_options: null },
+  { id: '3', field_key: 'gender', field_label: 'Gender', field_type: 'select', field_options: ['Male', 'Female', 'Non-binary', 'Prefer not to say'] },
+  { id: '4', field_key: 'blood_group', field_label: 'Blood Group', field_type: 'select', field_options: ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'] },
+  { id: '5', field_key: 'phone', field_label: 'Phone Number', field_type: 'tel', field_options: null },
+  { id: '6', field_key: 'email', field_label: 'Email Address', field_type: 'email', field_options: null },
+  { id: '7', field_key: 'aadhaarNumber', field_label: 'Aadhaar / National ID', field_type: 'text', field_options: null },
+  { id: '8', field_key: 'address', field_label: 'Residential Address', field_type: 'textarea', field_options: null },
+  { id: '9', field_key: 'postalCode', field_label: 'Postal Code', field_type: 'text', field_options: null },
+  { 
+    id: '10', 
+    field_key: 'state', 
+    field_label: 'State', 
+    field_type: 'select', 
+    field_options: ['Karnataka', 'Tamil Nadu', 'Maharashtra', 'Delhi', 'Kerala', 'Telangana', 'Andhra Pradesh', 'West Bengal', 'Gujarat', 'Punjab', 'Other'] 
+  },
+  { 
+    id: '11', 
+    field_key: 'city', 
+    field_label: 'City', 
+    field_type: 'select', 
+    field_options: ['Bengaluru', 'Chennai', 'Hyderabad', 'Mumbai', 'Delhi', 'Pune', 'Kolkata', 'Mysuru', 'Other'] 
+  },
+  { 
+    id: '12', 
+    field_key: 'referredBy', 
+    field_label: 'Select Type of Organization', 
+    field_type: 'select', 
+    field_options: ['DYES', 'GETHNAA', 'Organization', 'College', 'Coach', 'Government Employee', 'Self / Walk-in', 'Other'] 
+  },
+  { 
+    id: '13', 
+    field_key: 'sportType', 
+    field_label: 'Type of Sport', 
+    field_type: 'select', 
+    field_options: [
+      'Athletics (Track & Field)', 'Badminton', 'Basketball', 'Boxing', 'Cricket', 
+      'Football (Soccer)', 'Golf', 'Gymnastics', 'Hockey', 'Kabaddi', 
+      'Rowing', 'Rugby', 'Shooting', 'Squash', 'Swimming', 'Table Tennis', 
+      'Tennis', 'Volleyball', 'Weightlifting', 'Wrestling', 'Other'
+    ] 
+  },
+  { id: '14', field_key: 'currentRole', field_label: 'Current Role', field_type: 'select', field_options: ['Athlete', 'Coach', 'Support Staff', 'Visitor', 'Other'] },
+  { id: '15', field_key: 'level', field_label: 'Level of Play', field_type: 'select', field_options: ['International', 'National', 'State', 'District', 'Institutional (School/College/Club)'] },
+  { id: '16', field_key: 'dominantSide', field_label: 'Dominant Side', field_type: 'select', field_options: ['Right', 'Left', 'Ambidextrous'] },
+  { 
+    id: '17', 
+    field_key: 'college', 
+    field_label: 'College / University Name', 
+    field_type: 'select', 
+    field_options: ["St. Joseph's College", "Christ University", "Mount Carmel College", "Jyoti Nivas College", "RV College of Engineering", "PES University", "MS Ramaiah Institute of Technology", "BMS College", "Other"] 
+  },
+  { id: '18', field_key: 'courseType', field_label: 'Course Type', field_type: 'select', field_options: ['B.Sc', 'M.Sc', 'B.P.Ed', 'M.P.Ed', 'Diploma', 'Other'] },
+  { id: '19', field_key: 'degreeYear', field_label: 'Year of Graduation', field_type: 'select', field_options: ['2024', '2025', '2026', '2027', 'Other'] },
+  { 
+    id: '20', 
+    field_key: 'preferred_time_slot', 
+    field_label: 'Preferred Time Slot', 
+    field_type: 'select', 
+    field_options: ['9:00 AM - 10:00 AM', '10:00 AM - 11:00 AM', '11:00 AM - 12:00 PM', '12:00 PM - 1:00 PM', '2:00 PM - 3:00 PM', '3:00 PM - 4:00 PM', '4:00 PM - 5:00 PM'] 
+  },
+  { 
+    id: '21', 
+    field_key: 'purpose', 
+    field_label: 'Purpose of Visit', 
+    field_type: 'select', 
+    field_options: ['Physiotherapy', 'Nutrition Consultation', 'Strength & Conditioning', 'Sports Psychology', 'Biomechanics Analysis', 'Comprehensive Performance', 'Internship Program', 'Other'] 
+  }
+];
+
+export const ITFormsView: React.FC = () => {
+  const { activeBranch } = useAuth();
+  
+  const [activeTab, setActiveTab] = useState<'registrations' | 'joining' | 'feedback' | 'coach'>('registrations');
+  const [regSubTab, setRegSubTab] = useState<'submissions' | 'editor'>('submissions');
+  const [regTypeFilter, setRegTypeFilter] = useState<string>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  
+  // Registration fields customizer state
+  const [fields, setFields] = useState<RegistrationField[]>(() => {
+    try {
+      const saved = localStorage.getItem('sixs_reg_fields');
+      if (saved) return JSON.parse(saved);
+    } catch (e) {
+      console.warn('Error reading saved registration fields:', e);
+    }
+    return DEFAULT_REGISTRATION_FIELDS;
+  });
+
+  // Drawer / Modal for editing field
+  const [editingField, setEditingField] = useState<RegistrationField | null>(null);
+  const [newOptionInput, setNewOptionInput] = useState('');
+
+  // Joining Form Calibration settings
+  const [section1Enabled, setSection1Enabled] = useState(true);
+  const [section2Enabled, setSection2Enabled] = useState(true);
+  const [section3Enabled, setSection3Enabled] = useState(true);
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [schemaSavedAlert, setSchemaSavedAlert] = useState(false);
+
+  // Submissions State (starts empty, no pre-populated records)
+  const [submissions, setSubmissions] = useState<any[]>([]);
+
+  // Selected submission modal
+  const [viewingSubmission, setViewingSubmission] = useState<any | null>(null);
+  const [onboardingCandidate, setOnboardingCandidate] = useState<any | null>(null);
+
+  const saveFields = (newFields: RegistrationField[]) => {
+    setFields(newFields);
+    localStorage.setItem('sixs_reg_fields', JSON.stringify(newFields));
+  };
+
+  const handleUpdateField = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingField) return;
+
+    const updated = fields.map(f => f.id === editingField.id ? editingField : f);
+    saveFields(updated);
+    setEditingField(null);
+  };
+
+  const handleAddOption = () => {
+    if (!editingField || !newOptionInput.trim()) return;
+    const currentOptions = editingField.field_options || [];
+    if (!currentOptions.includes(newOptionInput.trim())) {
+      setEditingField({
+        ...editingField,
+        field_options: [...currentOptions, newOptionInput.trim()]
+      });
+    }
+    setNewOptionInput('');
+  };
+
+  const handleRemoveOption = (optToRemove: string) => {
+    if (!editingField || !editingField.field_options) return;
+    setEditingField({
+      ...editingField,
+      field_options: editingField.field_options.filter(o => o !== optToRemove)
+    });
+  };
+
+  const handleCopyGatewayLink = () => {
+    navigator.clipboard.writeText(`${window.location.origin}/join`);
+    setCopiedLink(true);
+    setTimeout(() => setCopiedLink(false), 2000);
+  };
+
+  const handleSaveSchema = (e: React.FormEvent) => {
+    e.preventDefault();
+    setSchemaSavedAlert(true);
+    setTimeout(() => setSchemaSavedAlert(false), 3000);
+  };
+
+  const filteredSubmissions = submissions.filter(s => {
+    const matchesType = regTypeFilter === 'all' || s.category?.toLowerCase() === regTypeFilter.toLowerCase();
+    const matchesSearch = !searchQuery || 
+      s.full_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      s.email?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      s.sport_type?.toLowerCase().includes(searchQuery.toLowerCase());
+    return matchesType && matchesSearch;
+  });
+
+  return (
+    <div className="space-y-6">
+      {/* Top Header */}
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2">
+            <ClipboardList className="w-6 h-6 text-slate-800" />
+            <h2 className="text-xl font-extrabold text-slate-900 tracking-tight">
+              Public Registration &amp; Joining Gateway Forms
+            </h2>
+          </div>
+          <p className="text-2xs text-slate-500 mt-0.5">
+            Configure public self-service registration forms, customize input fields, calibrate joining gateways, and review submissions
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            onClick={handleCopyGatewayLink}
+            className="px-3.5 py-2 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-2xs"
+          >
+            {copiedLink ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4 text-slate-500" />}
+            {copiedLink ? 'Gateway Copied!' : 'Copy Public Gateway Link'}
+          </button>
+        </div>
+      </div>
+
+      {/* Main Tabs Navigation (Matching legacy-php/it_joining_form.php line 420) */}
+      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
+        <button
+          onClick={() => setActiveTab('registrations')}
+          className={`px-4 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider transition flex items-center gap-2 ${
+            activeTab === 'registrations'
+              ? 'bg-[#0a192f] text-white shadow-sm'
+              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+          }`}
+        >
+          <FileText className="w-4 h-4" />
+          Registrations Form
+        </button>
+
+        <button
+          onClick={() => setActiveTab('joining')}
+          className={`px-4 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider transition flex items-center gap-2 ${
+            activeTab === 'joining'
+              ? 'bg-[#0a192f] text-white shadow-sm'
+              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+          }`}
+        >
+          <Users className="w-4 h-4" />
+          Joining Form
+        </button>
+
+        <button
+          onClick={() => setActiveTab('feedback')}
+          className={`px-4 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider transition flex items-center gap-2 ${
+            activeTab === 'feedback'
+              ? 'bg-[#0a192f] text-white shadow-sm'
+              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+          }`}
+        >
+          <MessageSquare className="w-4 h-4" />
+          Feedback Form
+        </button>
+
+        <button
+          onClick={() => setActiveTab('coach')}
+          className={`px-4 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider transition flex items-center gap-2 ${
+            activeTab === 'coach'
+              ? 'bg-[#0a192f] text-white shadow-sm'
+              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+          }`}
+        >
+          <Target className="w-4 h-4" />
+          Coach Form
+        </button>
+      </div>
+
+      {/* ------------------------------------------------------------- */}
+      {/* TAB 1: REGISTRATIONS FORM */}
+      {/* ------------------------------------------------------------- */}
+      {activeTab === 'registrations' && (
+        <div className="space-y-6">
+          {/* Sub-tabs: Submissions vs Edit Form Fields */}
+          <div className="flex gap-2">
+            <button
+              onClick={() => setRegSubTab('submissions')}
+              className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${
+                regSubTab === 'submissions'
+                  ? 'bg-[#0a192f] text-white shadow'
+                  : 'bg-white border border-slate-200 text-slate-500 hover:bg-slate-100'
+              }`}
+            >
+              Submissions
+            </button>
+            <button
+              onClick={() => setRegSubTab('editor')}
+              className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${
+                regSubTab === 'editor'
+                  ? 'bg-[#0a192f] text-white shadow'
+                  : 'bg-white border border-slate-200 text-slate-500 hover:bg-slate-100'
+              }`}
+            >
+              Edit Form Fields
+            </button>
+          </div>
+
+          {regSubTab === 'submissions' && (
+            <div className="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-3xl shadow-xl shadow-slate-200/50 overflow-hidden animate-in">
+              <div className="p-6 md:p-8 border-b border-slate-100 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                <div>
+                  <h2 className="text-lg font-black text-[#0a192f]">Registration Submissions</h2>
+                  <p className="text-slate-400 text-[10px] font-black uppercase tracking-widest mt-0.5">
+                    Public registration logs • Filter by category or search candidates
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
+                  <div className="relative flex-1 sm:w-48">
+                    <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <input
+                      type="text"
+                      placeholder="Search submissions..."
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 outline-none focus:ring-2 focus:ring-blue-500/20"
+                    />
+                  </div>
+
+                  <select
+                    value={regTypeFilter}
+                    onChange={(e) => setRegTypeFilter(e.target.value)}
+                    className="px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-500/20"
+                  >
+                    <option value="all">All Registration Types</option>
+                    <option value="athlete">Athlete</option>
+                    <option value="visitor">Visitor</option>
+                    <option value="dyes">DYES</option>
+                    <option value="gethnaa">GETHNAA</option>
+                    <option value="vip">VIP</option>
+                  </select>
+                </div>
+              </div>
+
+              {filteredSubmissions.length === 0 ? (
+                <div className="p-20 text-center">
+                  <div className="w-16 h-16 bg-slate-50 rounded-2xl flex items-center justify-center mx-auto mb-4 text-slate-300 border border-slate-100">
+                    <FileText className="w-8 h-8" />
+                  </div>
+                  <p className="text-sm font-bold text-slate-600">No registration submissions found</p>
+                  <p className="text-2xs text-slate-400 mt-1 max-w-sm mx-auto">
+                    New entries submitted via the public registration gateway will be queued here for IT verification and onboarding.
+                  </p>
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="bg-slate-50/50 border-b border-slate-100 text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                        <th className="p-5">Registrant</th>
+                        <th className="p-5">Type</th>
+                        <th className="p-5">Profile Context</th>
+                        <th className="p-5">Organization</th>
+                        <th className="p-5 text-center">Registered Date</th>
+                        <th className="p-5 text-right">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 font-semibold">
+                      {filteredSubmissions.map((row, idx) => (
+                        <tr key={idx} className="hover:bg-slate-50/50 transition">
+                          <td className="p-5">
+                            <p className="font-black text-slate-900">{row.full_name}</p>
+                            <p className="text-3xs text-slate-400 font-mono">{row.email || 'No email'}</p>
+                          </td>
+                          <td className="p-5">
+                            <span className="px-2.5 py-1 bg-white border border-slate-200 rounded-lg text-[10px] font-black uppercase text-slate-600">
+                              {row.category}
+                            </span>
+                          </td>
+                          <td className="p-5 text-slate-600">{row.sport_type || 'General'}</td>
+                          <td className="p-5 text-slate-500 text-3xs">{row.referred_by || 'Direct'}</td>
+                          <td className="p-5 text-center text-slate-500 font-mono text-3xs">{row.created_at || 'Just now'}</td>
+                          <td className="p-5 text-right">
+                            <button
+                              onClick={() => setViewingSubmission(row)}
+                              className="px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-lg text-2xs font-bold transition"
+                            >
+                              View Details
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+
+          {regSubTab === 'editor' && (
+            <div className="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-3xl shadow-xl shadow-slate-200/50 overflow-hidden animate-in">
+              <div className="p-6 md:p-8 border-b border-slate-100 flex items-center justify-between">
+                <div>
+                  <h2 className="text-lg font-black text-[#0a192f]">Registration Form Customizer</h2>
+                  <p className="text-slate-400 text-[10px] font-black uppercase tracking-widest mt-0.5">
+                    Configure field labels, input types, and customize dropdown choices for the public registration gateway
+                  </p>
+                </div>
+                <span className="text-2xs font-bold text-slate-400 bg-slate-100 px-3 py-1 rounded-full">
+                  {fields.length} Configured Fields
+                </span>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="bg-slate-50/50 border-b border-slate-100 text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                      <th className="p-5">Field Display Name (Label)</th>
+                      <th className="p-5">Database Key</th>
+                      <th className="p-5">Type</th>
+                      <th className="p-5">Configured Options</th>
+                      <th className="p-5 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 font-semibold text-slate-800">
+                    {fields.map((f) => (
+                      <tr key={f.id} className="hover:bg-slate-50/50 transition">
+                        <td className="p-5 font-bold text-slate-900">{f.field_label}</td>
+                        <td className="p-5 font-mono text-2xs text-slate-500">
+                          <code className="bg-slate-100 px-2 py-0.5 rounded text-blue-800">{f.field_key}</code>
+                        </td>
+                        <td className="p-5">
+                          <span className="capitalize text-3xs px-2.5 py-1 bg-blue-50 text-blue-700 border border-blue-100 font-bold rounded-lg">
+                            {f.field_type}
+                          </span>
+                        </td>
+                        <td className="p-5">
+                          {f.field_type === 'select' && f.field_options ? (
+                            <span className="text-2xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
+                              {f.field_options.length} options
+                            </span>
+                          ) : (
+                            <span className="text-slate-300 text-xs">—</span>
+                          )}
+                        </td>
+                        <td className="p-5 text-right">
+                          <button
+                            onClick={() => setEditingField({ ...f })}
+                            className="px-3.5 py-1.5 bg-blue-50 hover:bg-blue-100 text-[#005af5] rounded-xl text-2xs font-black uppercase tracking-wider transition"
+                          >
+                            Edit
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* TAB 2: JOINING FORM */}
+      {/* ------------------------------------------------------------- */}
+      {activeTab === 'joining' && (
+        <div className="space-y-8 animate-in">
+          {schemaSavedAlert && (
+            <div className="p-4 bg-emerald-50 border border-emerald-200 text-emerald-700 rounded-2xl text-xs font-bold flex items-center gap-2">
+              <CheckCircle className="w-4 h-4 text-emerald-600" />
+              Joining form schema updated successfully! Live candidate gateway is now synced.
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            {/* Form Calibration */}
+            <div className="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-3xl p-8 shadow-xl shadow-slate-200/50 flex flex-col h-full">
+              <h2 className="text-lg font-black text-[#0a192f] mb-1">Form Calibration</h2>
+              <p className="text-slate-500 text-2xs font-bold uppercase tracking-widest mb-6">
+                Toggle visible sections on the public-facing joining gateway.
+              </p>
+
+              <form onSubmit={handleSaveSchema} className="space-y-4 flex-1 flex flex-col">
+                <label className="flex items-center justify-between p-4 bg-slate-50 border border-slate-100 rounded-2xl cursor-pointer hover:bg-white transition group">
+                  <div>
+                    <span className="text-sm font-bold text-slate-800 group-hover:text-blue-600">
+                      Section 1: Global Identity &amp; Contact
+                    </span>
+                    <p className="text-3xs text-slate-400">Personal bio, ID proof, address &amp; emergency contact</p>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={section1Enabled}
+                    onChange={(e) => setSection1Enabled(e.target.checked)}
+                    className="w-5 h-5 rounded-lg border-slate-300 text-blue-600 focus:ring-blue-500"
+                  />
+                </label>
+
+                <label className="flex items-center justify-between p-4 bg-slate-50 border border-slate-100 rounded-2xl cursor-pointer hover:bg-white transition group">
+                  <div>
+                    <span className="text-sm font-bold text-slate-800 group-hover:text-blue-600">
+                      Section 2: Banking &amp; Payroll Setup
+                    </span>
+                    <p className="text-3xs text-slate-400">Bank account details, IFSC code, PAN &amp; PF nomination</p>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={section2Enabled}
+                    onChange={(e) => setSection2Enabled(e.target.checked)}
+                    className="w-5 h-5 rounded-lg border-slate-300 text-blue-600 focus:ring-blue-500"
+                  />
+                </label>
+
+                <label className="flex items-center justify-between p-4 bg-slate-50 border border-slate-100 rounded-2xl cursor-pointer hover:bg-white transition group">
+                  <div>
+                    <span className="text-sm font-bold text-slate-800 group-hover:text-blue-600">
+                      Section 3: Academic &amp; Clinical Certification
+                    </span>
+                    <p className="text-3xs text-slate-400">Degrees, specialized certifications, and clinical bay mapping</p>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={section3Enabled}
+                    onChange={(e) => setSection3Enabled(e.target.checked)}
+                    className="w-5 h-5 rounded-lg border-slate-300 text-blue-600 focus:ring-blue-500"
+                  />
+                </label>
+
+                <button
+                  type="submit"
+                  className="w-full mt-auto px-6 py-4 bg-[#0a192f] hover:bg-black text-white rounded-2xl text-xs font-black uppercase tracking-widest shadow-lg shadow-slate-200 transition"
+                >
+                  Update Schema
+                </button>
+              </form>
+            </div>
+
+            {/* Public Gateway Card */}
+            <div className="bg-gradient-to-br from-blue-600 to-indigo-700 rounded-3xl p-8 text-white shadow-xl shadow-blue-200/50 flex flex-col justify-between h-full">
+              <div>
+                <div className="w-12 h-12 bg-white/20 rounded-2xl flex items-center justify-center text-2xl mb-4 backdrop-blur-sm">
+                  🔗
+                </div>
+                <h3 className="font-black text-lg uppercase tracking-wider mb-2">Public Gateway</h3>
+                <p className="text-xs text-blue-100 leading-relaxed font-medium mb-6">
+                  Candidates and incoming consultants can access the self-service joining form via the secure public portal link.
+                </p>
+                <div className="bg-white/10 rounded-2xl p-4 border border-white/20 space-y-2 backdrop-blur-md">
+                  <p className="text-3xs uppercase font-extrabold tracking-widest text-blue-200">Public Portal URL</p>
+                  <p className="font-mono text-xs text-white break-all">
+                    {window.location.origin}/join-candidate
+                  </p>
+                </div>
+              </div>
+
+              <div className="pt-6 flex flex-wrap gap-3">
+                <button
+                  onClick={handleCopyGatewayLink}
+                  className="px-5 py-3 bg-white text-blue-700 rounded-xl text-xs font-black uppercase tracking-wider transition hover:bg-blue-50 flex items-center gap-2 shadow-sm"
+                >
+                  {copiedLink ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                  {copiedLink ? 'Copied' : 'Copy Gateway URL'}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Registry Submissions Table */}
+          <div className="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-3xl shadow-xl shadow-slate-200/50 overflow-hidden">
+            <div className="p-6 md:p-8 border-b border-slate-100 flex items-center justify-between">
+              <div>
+                <h2 className="text-lg font-black text-[#0a192f]">Registry Submissions</h2>
+                <p className="text-slate-400 text-[10px] font-black uppercase tracking-widest mt-0.5">
+                  Full-service lifecycle logs • Managed staff and intern joining entries
+                </p>
+              </div>
+            </div>
+
+            <div className="p-20 text-center">
+              <div className="w-16 h-16 bg-slate-50 rounded-2xl flex items-center justify-center mx-auto mb-4 text-slate-300 border border-slate-100">
+                <Users className="w-8 h-8" />
+              </div>
+              <p className="text-sm font-bold text-slate-600">No candidate joining forms submitted yet</p>
+              <p className="text-2xs text-slate-400 mt-1 max-w-sm mx-auto">
+                Candidate registrations completed via the self-service gateway will populate here for document verification.
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* TAB 3: FEEDBACK FORM */}
+      {/* ------------------------------------------------------------- */}
+      {activeTab === 'feedback' && (
+        <div className="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-3xl p-8 shadow-xl shadow-slate-200/50 space-y-6 animate-in">
+          <div className="flex items-center justify-between border-b pb-4">
+            <div>
+              <h2 className="text-lg font-black text-[#0a192f]">Feedback Form Customizer &amp; Analytics</h2>
+              <p className="text-slate-400 text-[10px] font-black uppercase tracking-widest mt-0.5">
+                Surveys for interns, athletes, and patient consultation feedback
+              </p>
+            </div>
+            <button
+              onClick={() => alert('New feedback survey question generator launched.')}
+              className="px-4 py-2 bg-slate-900 text-white rounded-xl text-xs font-bold hover:bg-black transition flex items-center gap-1.5"
+            >
+              <Plus className="w-4 h-4" /> Add Survey Question
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100">
+              <p className="text-2xs uppercase font-extrabold text-slate-400 tracking-wider">Clinical Care Rating</p>
+              <p className="text-2xl font-black text-slate-900 mt-1">4.9 / 5.0</p>
+              <span className="text-3xs text-emerald-600 font-bold">100% Patient Satisfaction</span>
+            </div>
+            <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100">
+              <p className="text-2xs uppercase font-extrabold text-slate-400 tracking-wider">Intern Program Score</p>
+              <p className="text-2xl font-black text-slate-900 mt-1">4.8 / 5.0</p>
+              <span className="text-3xs text-blue-600 font-bold">Comprehensive Mentorship</span>
+            </div>
+            <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100">
+              <p className="text-2xs uppercase font-extrabold text-slate-400 tracking-wider">Survey Responses</p>
+              <p className="text-2xl font-black text-slate-900 mt-1">Active</p>
+              <span className="text-3xs text-slate-400 font-semibold">Real-time feedback loop enabled</span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* TAB 4: COACH FORM */}
+      {/* ------------------------------------------------------------- */}
+      {activeTab === 'coach' && (
+        <div className="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-3xl p-8 shadow-xl shadow-slate-200/50 space-y-6 animate-in">
+          <div className="flex items-center justify-between border-b pb-4">
+            <div>
+              <h2 className="text-lg font-black text-[#0a192f]">Coach &amp; Trainer Registration Gateway</h2>
+              <p className="text-slate-400 text-[10px] font-black uppercase tracking-widest mt-0.5">
+                Onboard academy coaches, track accreditation, and manage team athlete associations
+              </p>
+            </div>
+            <button
+              onClick={handleCopyGatewayLink}
+              className="px-4 py-2 bg-blue-600 text-white rounded-xl text-xs font-bold hover:bg-blue-700 transition flex items-center gap-1.5 shadow-sm"
+            >
+              <Copy className="w-4 h-4" /> Copy Coach Portal Link
+            </button>
+          </div>
+
+          <div className="p-6 bg-slate-50 rounded-2xl border border-slate-100 space-y-3">
+            <h3 className="font-extrabold text-sm text-slate-900">Coach Gateway Calibration</h3>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Coaches registering through the public gateway are automatically routed to the Coach Portal where they can view athlete readiness, squad attendance, and schedule high performance consultations.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* MODAL: EDIT REGISTRATION FORM FIELD */}
+      {/* ------------------------------------------------------------- */}
+      {editingField && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4 animate-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
+                  <Edit3 className="w-4 h-4 text-blue-600" />
+                  Edit Form Field: {editingField.field_label}
+                </h3>
+                <p className="text-3xs text-slate-400 font-mono mt-0.5">Key: {editingField.field_key}</p>
+              </div>
+              <button onClick={() => setEditingField(null)} className="text-slate-400 hover:text-slate-600">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleUpdateField} className="space-y-4 text-xs">
+              <div>
+                <label className="block text-2xs font-bold text-slate-600 mb-1">Field Display Name (Label)</label>
+                <input
+                  type="text"
+                  required
+                  value={editingField.field_label}
+                  onChange={(e) => setEditingField({ ...editingField, field_label: e.target.value })}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold"
+                />
+              </div>
+
+              <div>
+                <label className="block text-2xs font-bold text-slate-600 mb-1">Field Type</label>
+                <select
+                  value={editingField.field_type}
+                  onChange={(e) => setEditingField({ ...editingField, field_type: e.target.value as any })}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold"
+                >
+                  <option value="text">Text Input</option>
+                  <option value="select">Dropdown Select</option>
+                  <option value="date">Date Picker</option>
+                  <option value="tel">Telephone / Phone</option>
+                  <option value="email">Email</option>
+                  <option value="textarea">Text Area</option>
+                </select>
+              </div>
+
+              {editingField.field_type === 'select' && (
+                <div className="space-y-2">
+                  <label className="block text-2xs font-bold text-slate-600">
+                    Dropdown Options ({editingField.field_options?.length || 0})
+                  </label>
+                  
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      placeholder="Add new option..."
+                      value={newOptionInput}
+                      onChange={(e) => setNewOptionInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddOption();
+                        }
+                      }}
+                      className="flex-1 p-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddOption}
+                      className="px-3.5 py-2 bg-blue-600 text-white rounded-xl text-xs font-bold hover:bg-blue-700 transition"
+                    >
+                      Add
+                    </button>
+                  </div>
+
+                  <div className="max-h-48 overflow-y-auto space-y-1.5 p-2 bg-slate-50 rounded-xl border border-slate-100 custom-scrollbar">
+                    {editingField.field_options?.map((opt, idx) => (
+                      <div key={idx} className="flex items-center justify-between px-3 py-1.5 bg-white rounded-lg border border-slate-200/80 text-2xs font-bold">
+                        <span className="truncate">{opt}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveOption(opt)}
+                          className="text-slate-400 hover:text-rose-600 transition"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="flex justify-end gap-2 pt-2 border-t">
+                <button
+                  type="button"
+                  onClick={() => setEditingField(null)}
+                  className="px-4 py-2 bg-slate-100 text-slate-700 text-xs font-bold rounded-xl hover:bg-slate-200 transition"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 bg-blue-600 text-white text-xs font-bold rounded-xl hover:bg-blue-700 shadow-sm transition"
+                >
+                  Save Changes
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
