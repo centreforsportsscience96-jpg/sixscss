@@ -309,15 +309,17 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, mobil
 
   return (
     <aside
-      className={`w-64 md:w-72 bg-[#f4f7fb] md:bg-white/80 md:backdrop-blur-2xl border-r border-slate-200/80 shadow-xl md:shadow-xs z-50 fixed inset-y-0 left-0 transform transition-transform duration-300 ease-in-out md:relative md:translate-x-0 flex flex-col flex-shrink-0 min-h-0 overflow-hidden text-[#0a192f] ${
+      className={`w-72 bg-[#f4f7fb] md:bg-white/80 md:backdrop-blur-2xl border-r border-slate-200/80 shadow-xl md:shadow-xs z-50 fixed inset-y-0 left-0 transform transition-transform duration-300 ease-in-out md:relative md:translate-x-0 flex flex-col flex-shrink-0 min-h-0 overflow-hidden text-[#0a192f] ${
         mobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
       }`}
     >
-      {/* Top Brand Bar: Perfectly aligned with main Header (88px) and border line */}
-      <div className="h-20 sm:h-[84px] md:h-[88px] min-h-[80px] md:min-h-[88px] px-6 border-b border-slate-200/80 bg-white/70 backdrop-blur-xl flex items-center shrink-0">
-        <div className="text-xl font-black tracking-wider flex items-center gap-2.5 text-[#0a192f]">
-          <span className="text-blue-500 text-2xl leading-none">⚡</span>
-          <span className="truncate">Sports Science Engine</span>
+      {/* Top Brand Bar: Perfectly aligned with main Header (80px) and border line */}
+      <div className="h-20 px-5 border-b border-slate-200/80 bg-white/70 backdrop-blur-xl flex items-center shrink-0">
+        <div className="flex items-center gap-2.5 text-[#0a192f] select-none min-w-0">
+          <span className="text-blue-500 text-2xl leading-none shrink-0">⚡</span>
+          <span className="text-lg font-black tracking-tight text-slate-900 whitespace-nowrap">
+            Sports Science Engine
+          </span>
         </div>
       </div>
 

@@ -150,14 +150,14 @@ export const Header: React.FC<HeaderProps> = ({ currentTab = 'dashboard', onTogg
 
   return (
     <header
-      className="bg-white/95 backdrop-blur-2xl shadow-xs border-b border-slate-200/80 z-20 relative flex-shrink-0 px-6 sm:px-8 md:px-10 h-20 sm:h-[84px] md:h-[88px] min-h-[80px] md:min-h-[88px] flex justify-between items-center gap-4"
+      className="bg-white/95 backdrop-blur-2xl shadow-xs border-b border-slate-200/80 z-20 relative flex-shrink-0 px-4 sm:px-6 md:px-8 h-20 flex justify-between items-center gap-3 sm:gap-4"
       style={{
         background: 'linear-gradient(135deg, #ffffff 0%, #f8fafc 50%, #f1f5f9 100%)',
         borderBottom: '1px solid rgba(203, 213, 225, 0.8)',
       }}
     >
       {/* Left Section: Title & Optional Sleek Month Stepper */}
-      <div className="flex items-center gap-3 sm:gap-5 md:gap-6 min-w-0">
+      <div className="flex items-center gap-3 sm:gap-4 md:gap-5 min-w-0 shrink-0">
         {/* Mobile Sidebar Hamburger Toggle */}
         <button
           type="button"
@@ -170,7 +170,7 @@ export const Header: React.FC<HeaderProps> = ({ currentTab = 'dashboard', onTogg
 
         {/* View / Role Title */}
         <div className="min-w-0">
-          <h1 className="text-xl sm:text-2xl md:text-3xl font-black text-slate-900 tracking-tight truncate">
+          <h1 className="text-lg sm:text-xl md:text-2xl font-black text-slate-900 tracking-tight whitespace-nowrap">
             {getHeaderTitle()}
           </h1>
         </div>
@@ -181,18 +181,18 @@ export const Header: React.FC<HeaderProps> = ({ currentTab = 'dashboard', onTogg
             <button
               type="button"
               onClick={handlePrevMonth}
-              className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:text-[#005af5] hover:bg-slate-100 transition"
+              className="w-7 h-7 flex items-center justify-center rounded-lg text-slate-400 hover:text-[#005af5] hover:bg-slate-100 transition"
               title="Previous Month"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
 
             <div 
-              className="relative px-3 flex items-center gap-2 cursor-pointer group hover:text-blue-600 transition"
+              className="relative px-2.5 flex items-center gap-1.5 cursor-pointer group hover:text-blue-600 transition"
               title="Click to select month & year"
             >
-              <Calendar className="w-4 h-4 text-blue-600 shrink-0" />
-              <span className="text-xs sm:text-sm font-bold text-slate-700 group-hover:text-blue-600 tracking-wide select-none">
+              <Calendar className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+              <span className="text-xs sm:text-sm font-bold text-slate-700 group-hover:text-blue-600 tracking-wide select-none whitespace-nowrap">
                 {currentMonthStr}
               </span>
               <input
@@ -207,7 +207,7 @@ export const Header: React.FC<HeaderProps> = ({ currentTab = 'dashboard', onTogg
             <button
               type="button"
               onClick={handleNextMonth}
-              className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:text-[#005af5] hover:bg-slate-100 transition"
+              className="w-7 h-7 flex items-center justify-center rounded-lg text-slate-400 hover:text-[#005af5] hover:bg-slate-100 transition"
               title="Next Month"
             >
               <ChevronRight className="w-4 h-4" />
@@ -217,15 +217,15 @@ export const Header: React.FC<HeaderProps> = ({ currentTab = 'dashboard', onTogg
       </div>
 
       {/* Right Section: Actions, Branch, Role, & Profile */}
-      <div className="flex items-center gap-3 sm:gap-4 shrink-0">
+      <div className="flex items-center gap-2 sm:gap-3 shrink-0">
         {/* + New Registration Action Button */}
         <button
           onClick={() => onNavigate && onNavigate('athletes')}
-          className="bg-[#005af5] hover:bg-blue-700 text-white px-4 sm:px-5 py-2.5 sm:py-3 rounded-xl font-bold shadow-xs hover:shadow-md transition flex items-center gap-2 text-xs sm:text-sm active:scale-95 shrink-0"
+          className="bg-[#005af5] hover:bg-blue-700 text-white px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl font-bold shadow-xs hover:shadow-md transition flex items-center gap-1.5 text-xs sm:text-sm active:scale-95 shrink-0"
         >
-          <UserPlus className="w-4.5 h-4.5" />
-          <span className="hidden sm:inline">+ New Registration</span>
-          <span className="sm:hidden">+ New</span>
+          <UserPlus className="w-4 h-4" />
+          <span className="hidden md:inline">+ New Registration</span>
+          <span className="md:hidden">+ New</span>
         </button>
 
         {/* Branch Selector Pill */}
@@ -235,11 +235,11 @@ export const Header: React.FC<HeaderProps> = ({ currentTab = 'dashboard', onTogg
               setBranchDropdownOpen(!branchDropdownOpen);
               setDropdownOpen(false);
             }}
-            className="flex items-center gap-2 px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-xl border border-slate-200/90 bg-white/90 hover:bg-white text-slate-800 text-xs sm:text-sm font-bold shadow-2xs hover:border-slate-300 transition shrink-0"
+            className="flex items-center gap-1.5 px-2.5 sm:px-3.5 py-2 sm:py-2.5 rounded-xl border border-slate-200/90 bg-white/90 hover:bg-white text-slate-800 text-xs sm:text-sm font-bold shadow-2xs hover:border-slate-300 transition shrink-0"
             title="Switch active branch facility"
           >
-            <MapPin className="w-4.5 h-4.5 text-emerald-600 shrink-0" />
-            <span className="text-slate-900 font-bold truncate max-w-[90px] sm:max-w-[140px]">
+            <MapPin className="w-4 h-4 text-emerald-600 shrink-0" />
+            <span className="text-slate-900 font-bold truncate max-w-[80px] sm:max-w-[120px]">
               {activeBranch?.name ? (activeBranch.name.includes('-') ? activeBranch.name.split('-')[0].trim() : activeBranch.name) : 'Main Branch'}
             </span>
             <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
@@ -282,11 +282,11 @@ export const Header: React.FC<HeaderProps> = ({ currentTab = 'dashboard', onTogg
               setDropdownOpen(!dropdownOpen);
               setBranchDropdownOpen(false);
             }}
-            className="flex items-center gap-2 px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-xl border border-slate-200/90 bg-white/90 hover:bg-white text-slate-800 text-xs sm:text-sm font-bold shadow-2xs hover:border-slate-300 transition shrink-0"
+            className="flex items-center gap-1.5 px-2.5 sm:px-3.5 py-2 sm:py-2.5 rounded-xl border border-slate-200/90 bg-white/90 hover:bg-white text-slate-800 text-xs sm:text-sm font-bold shadow-2xs hover:border-slate-300 transition shrink-0"
             title="Switch workspace role"
           >
-            <ShieldCheck className="w-4.5 h-4.5 text-blue-600 shrink-0" />
-            <span className="text-blue-700 font-bold truncate max-w-[80px] sm:max-w-[130px]">{role}</span>
+            <ShieldCheck className="w-4 h-4 text-blue-600 shrink-0" />
+            <span className="text-blue-700 font-bold truncate max-w-[70px] sm:max-w-[110px]">{role}</span>
             <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
           </button>
 
@@ -321,23 +321,23 @@ export const Header: React.FC<HeaderProps> = ({ currentTab = 'dashboard', onTogg
         </div>
 
         {/* Hairline Vertical Divider */}
-        <div className="hidden sm:block h-8 w-px bg-slate-200/90 mx-1 shrink-0" />
+        <div className="hidden sm:block h-7 w-px bg-slate-200/90 mx-0.5 shrink-0" />
 
         {/* Profile Card Pill */}
         <div
           onClick={() => onNavigate && onNavigate('profile')}
-          className="flex items-center gap-3 hover:opacity-90 transition group cursor-pointer shrink-0 pl-1"
+          className="flex items-center gap-2.5 hover:opacity-90 transition group cursor-pointer shrink-0 pl-0.5"
           title="View Profile"
         >
-          <div className="hidden lg:block text-right">
-            <p className="text-xs sm:text-sm font-bold text-slate-800 group-hover:text-blue-600 transition leading-tight truncate max-w-[130px]">
+          <div className="hidden xl:block text-right">
+            <p className="text-xs sm:text-sm font-bold text-slate-800 group-hover:text-blue-600 transition leading-tight truncate max-w-[120px]">
               {displayName}
             </p>
             <p className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">
               {displayRole}
             </p>
           </div>
-          <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white font-black flex items-center justify-center text-xs sm:text-sm shadow-xs group-hover:scale-105 transition shrink-0">
+          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white font-black flex items-center justify-center text-xs sm:text-sm shadow-xs group-hover:scale-105 transition shrink-0">
             {initial}
           </div>
         </div>
