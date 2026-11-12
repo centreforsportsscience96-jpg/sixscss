@@ -38,6 +38,17 @@ export const JoiningInformationFormView: React.FC<JoiningFormProps> = ({
   const [sameAsPermanent, setSameAsPermanent] = useState(true);
   const [copiedLink, setCopiedLink] = useState(false);
 
+  // Read calibrated schema from localStorage
+  const [schema] = useState(() => {
+    try {
+      const saved = localStorage.getItem('sixs_joining_schema');
+      if (saved) return JSON.parse(saved);
+    } catch (e) {
+      console.warn('Error reading saved joining schema in form:', e);
+    }
+    return { section1Enabled: true, section2Enabled: true, section3Enabled: true };
+  });
+
   const getShareableUrl = () => {
     if (typeof window !== 'undefined') {
       return `${window.location.origin}${window.location.pathname}#join`;
@@ -262,6 +273,7 @@ export const JoiningInformationFormView: React.FC<JoiningFormProps> = ({
         <form onSubmit={handleSubmit} className="p-6 md:p-10 space-y-10">
           
           {/* SECTION 1: Personal Details */}
+          {schema.section1Enabled !== false && (
           <section className="space-y-6">
             <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
               <span className="bg-blue-600 text-white px-3 py-1 rounded-lg text-3xs font-black uppercase tracking-wider">
@@ -404,8 +416,10 @@ export const JoiningInformationFormView: React.FC<JoiningFormProps> = ({
               </div>
             </div>
           </section>
+          )}
 
           {/* SECTION 2: Position & Department Details */}
+          {schema.section3Enabled !== false && (
           <section className="space-y-6">
             <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
               <span className="bg-indigo-600 text-white px-3 py-1 rounded-lg text-3xs font-black uppercase tracking-wider">
@@ -472,8 +486,10 @@ export const JoiningInformationFormView: React.FC<JoiningFormProps> = ({
               </div>
             </div>
           </section>
+          )}
 
           {/* SECTION 3: Banking & Payroll Setup */}
+          {schema.section2Enabled !== false && (
           <section className="space-y-6">
             <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
               <span className="bg-emerald-600 text-white px-3 py-1 rounded-lg text-3xs font-black uppercase tracking-wider">
@@ -530,8 +546,10 @@ export const JoiningInformationFormView: React.FC<JoiningFormProps> = ({
               </div>
             </div>
           </section>
+          )}
 
           {/* SECTION 4: Emergency Contacts */}
+          {schema.section1Enabled !== false && (
           <section className="space-y-6">
             <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
               <span className="bg-amber-600 text-white px-3 py-1 rounded-lg text-3xs font-black uppercase tracking-wider">
@@ -577,6 +595,7 @@ export const JoiningInformationFormView: React.FC<JoiningFormProps> = ({
               </div>
             </div>
           </section>
+          )}
 
           {/* Submit Action */}
           <div className="pt-6 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4">

@@ -142,10 +142,60 @@ export const ITFormsView: React.FC = () => {
   const [editingField, setEditingField] = useState<RegistrationField | null>(null);
   const [newOptionInput, setNewOptionInput] = useState('');
 
-  // Joining Form Calibration settings
-  const [section1Enabled, setSection1Enabled] = useState(true);
-  const [section2Enabled, setSection2Enabled] = useState(true);
-  const [section3Enabled, setSection3Enabled] = useState(true);
+  // Joining Form Calibration settings (persisted in localStorage)
+  const [section1Enabled, setSection1Enabled] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('sixs_joining_schema');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (typeof parsed.section1Enabled === 'boolean') return parsed.section1Enabled;
+      }
+    } catch (e) {
+      console.warn('Error reading saved section1Enabled:', e);
+    }
+    return true;
+  });
+
+  const [section2Enabled, setSection2Enabled] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('sixs_joining_schema');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (typeof parsed.section2Enabled === 'boolean') return parsed.section2Enabled;
+      }
+    } catch (e) {
+      console.warn('Error reading saved section2Enabled:', e);
+    }
+    return true;
+  });
+
+  const [section3Enabled, setSection3Enabled] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('sixs_joining_schema');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (typeof parsed.section3Enabled === 'boolean') return parsed.section3Enabled;
+      }
+    } catch (e) {
+      console.warn('Error reading saved section3Enabled:', e);
+    }
+    return true;
+  });
+
+  // Auto-sync joining schema whenever toggles change
+  useEffect(() => {
+    try {
+      localStorage.setItem('sixs_joining_schema', JSON.stringify({
+        section1Enabled,
+        section2Enabled,
+        section3Enabled,
+        updatedAt: new Date().toISOString()
+      }));
+    } catch (err) {
+      console.error('Error auto-syncing joining schema:', err);
+    }
+  }, [section1Enabled, section2Enabled, section3Enabled]);
+
   const [copiedJoinLink, setCopiedJoinLink] = useState(false);
   const [copiedRegLink, setCopiedRegLink] = useState(false);
   const [schemaSavedAlert, setSchemaSavedAlert] = useState(false);
@@ -266,6 +316,17 @@ export const ITFormsView: React.FC = () => {
 
   const handleSaveSchema = (e: React.FormEvent) => {
     e.preventDefault();
+    try {
+      const schemaData = {
+        section1Enabled,
+        section2Enabled,
+        section3Enabled,
+        updatedAt: new Date().toISOString()
+      };
+      localStorage.setItem('sixs_joining_schema', JSON.stringify(schemaData));
+    } catch (err) {
+      console.error('Error saving schema to localStorage:', err);
+    }
     setSchemaSavedAlert(true);
     setTimeout(() => setSchemaSavedAlert(false), 3000);
   };
