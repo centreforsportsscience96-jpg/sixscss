@@ -1,0 +1,212 @@
+import { supabaseAdmin, isSupabaseConfigured } from './supabase.js';
+
+/**
+ * Fetch all users from Supabase (combining auth.users and public.profiles)
+ */
+export async function getUsersFromSupabase() {
+  if (!isSupabaseConfigured() || !supabaseAdmin) {
+    return { success: false, message: 'Supabase is not configured' };
+  }
+
+  try {
+    const { data: authData, error: authErr } = await supabaseAdmin.auth.admin.listUsers();
+    if (authErr) {
+      return { success: false, message: authErr.message };
+    }
+
+    const { data: profData, error: profErr } = await supabaseAdmin.from('profiles').select('*');
+    if (profErr) {
+      console.warn('Warning reading profiles table:', profErr.message);
+    }
+
+    const profMap = new Map((profData || []).map((p) => [p.id, p]));
+
+    const users = (authData?.users || []).map((u) => {
+      const prof = profMap.get(u.id) || {};
+      const meta = u.user_metadata || {};
+
+      return {
+        id: u.id,
+        username: meta.username || u.email?.split('@')[0] || 'user',
+        email: u.email || '',
+        full_name: prof.full_name || meta.full_name || u.email || 'User',
+        role: prof.role || meta.role || 'Specialist',
+        branch_id: meta.branch_id || 1,
+        branch_name: meta.branch_name || 'Bengaluru - Main High Performance Centre',
+        is_active: prof.is_active !== undefined ? prof.is_active : true,
+        is_locked: prof.is_suspended || false,
+        ams_permission: prof.ams_permission !== undefined ? prof.ams_permission : true,
+        centre_head_permission: prof.centre_head_permission || false,
+        last_login: u.last_sign_in_at ? new Date(u.last_sign_in_at).toLocaleString() : 'Never',
+        created_at: u.created_at
+      };
+    });
+
+    return { success: true, users };
+  } catch (err) {
+    console.error('Error fetching users from Supabase:', err);
+    return { success: false, message: err.message };
+  }
+}
+
+/**
+ * Create a user in Supabase Auth & public.profiles
+ */
+export async function createUserInSupabase(userData) {
+  if (!isSupabaseConfigured() || !supabaseAdmin) {
+    return { success: false, message: 'Supabase is not configured' };
+  }
+
+  try {
+    const cleanUsername = (userData.username || '').trim();
+    const cleanFullName = (userData.full_name || '').trim();
+    const cleanRole = (userData.role || 'Specialist').trim();
+    const cleanEmail = (userData.email || `${cleanUsername.toLowerCase()}@sixscss.com`).trim();
+    const cleanPassword = userData.password || 'password123';
+    const branchId = userData.branch_id || 1;
+    const branchName = userData.branch_name || 'Bengaluru - Main High Performance Centre';
+
+    // 1. Create user in Supabase Auth
+    const authRes = await supabaseAdmin.auth.admin.createUser({
+      email: cleanEmail,
+      password: cleanPassword,
+      email_confirm: true,
+      user_metadata: {
+        username: cleanUsername,
+        full_name: cleanFullName,
+        role: cleanRole,
+        branch_id: branchId,
+        branch_name: branchName,
+        ams_permission: userData.ams_permission !== undefined ? userData.ams_permission : true,
+        centre_head_permission: userData.centre_head_permission || false
+      }
+    });
+
+    if (authRes.error) {
+      return { success: false, message: authRes.error.message };
+    }
+
+    const newUser = authRes.data.user;
+
+    // 2. Ensure profile details in public.profiles table
+    await supabaseAdmin.from('profiles').update({
+      full_name: cleanFullName,
+      role: cleanRole,
+      phone: userData.phone || null,
+      is_active: userData.is_active !== undefined ? userData.is_active : true,
+      is_suspended: userData.is_locked || false,
+      ams_permission: userData.ams_permission !== undefined ? userData.ams_permission : true,
+      centre_head_permission: userData.centre_head_permission || false
+    }).eq('id', newUser.id);
+
+    // 3. If specialist/clinician/coach, also populate public.staff record
+    const clinicalRoles = ['specialist', 'physio', 'doctor', 'coach', 'centre head', 'nutrition', 'psychology'];
+    if (clinicalRoles.some(r => cleanRole.toLowerCase().includes(r))) {
+      try {
+        await supabaseAdmin.from('staff').insert([{
+          user_id: newUser.id,
+          staff_id: 'CSS-STF-' + String(Date.now()).slice(-4),
+          full_name: cleanFullName,
+          email: cleanEmail,
+          designation: cleanRole,
+          primary_department_id: userData.department_id || 1,
+          is_active: true
+        }]);
+      } catch (staffErr) {
+        console.warn('Could not insert staff record (ignorable):', staffErr.message);
+      }
+    }
+
+    const formattedAccount = {
+      id: newUser.id,
+      username: cleanUsername,
+      email: cleanEmail,
+      full_name: cleanFullName,
+      role: cleanRole,
+      branch_id: branchId,
+      branch_name: branchName,
+      is_active: userData.is_active !== undefined ? userData.is_active : true,
+      is_locked: userData.is_locked || false,
+      ams_permission: userData.ams_permission !== undefined ? userData.ams_permission : true,
+      centre_head_permission: userData.centre_head_permission || false,
+      last_login: 'Never'
+    };
+
+    return { success: true, user: formattedAccount };
+  } catch (err) {
+    console.error('Error creating user in Supabase:', err);
+    return { success: false, message: err.message };
+  }
+}
+
+/**
+ * Update a user in Supabase
+ */
+export async function updateUserInSupabase(id, updates) {
+  if (!isSupabaseConfigured() || !supabaseAdmin) {
+    return { success: false, message: 'Supabase is not configured' };
+  }
+
+  try {
+    // 1. Update Auth metadata & password if provided
+    const authUpdates = {};
+    if (updates.password) authUpdates.password = updates.password;
+
+    const meta = {};
+    if (updates.full_name) meta.full_name = updates.full_name;
+    if (updates.username) meta.username = updates.username;
+    if (updates.role) meta.role = updates.role;
+    if (updates.branch_id) meta.branch_id = updates.branch_id;
+    if (updates.branch_name) meta.branch_name = updates.branch_name;
+    if (updates.ams_permission !== undefined) meta.ams_permission = updates.ams_permission;
+    if (updates.centre_head_permission !== undefined) meta.centre_head_permission = updates.centre_head_permission;
+
+    if (Object.keys(meta).length > 0) {
+      authUpdates.user_metadata = meta;
+    }
+
+    if (Object.keys(authUpdates).length > 0) {
+      await supabaseAdmin.auth.admin.updateUserById(id, authUpdates);
+    }
+
+    // 2. Update profiles table
+    const profileUpdates = {};
+    if (updates.full_name) profileUpdates.full_name = updates.full_name;
+    if (updates.role) profileUpdates.role = updates.role;
+    if (updates.is_active !== undefined) profileUpdates.is_active = updates.is_active;
+    if (updates.is_locked !== undefined) profileUpdates.is_suspended = updates.is_locked;
+    if (updates.ams_permission !== undefined) profileUpdates.ams_permission = updates.ams_permission;
+    if (updates.centre_head_permission !== undefined) profileUpdates.centre_head_permission = updates.centre_head_permission;
+
+    if (Object.keys(profileUpdates).length > 0) {
+      await supabaseAdmin.from('profiles').update(profileUpdates).eq('id', id);
+    }
+
+    return { success: true };
+  } catch (err) {
+    console.error('Error updating user in Supabase:', err);
+    return { success: false, message: err.message };
+  }
+}
+
+/**
+ * Delete a user from Supabase
+ */
+export async function deleteUserFromSupabase(id) {
+  if (!isSupabaseConfigured() || !supabaseAdmin) {
+    return { success: false, message: 'Supabase is not configured' };
+  }
+
+  try {
+    const { error } = await supabaseAdmin.auth.admin.deleteUser(id);
+    if (error) {
+      return { success: false, message: error.message };
+    }
+    // Profiles table will cascade delete or we clean it up
+    await supabaseAdmin.from('profiles').delete().eq('id', id);
+    return { success: true };
+  } catch (err) {
+    console.error('Error deleting user from Supabase:', err);
+    return { success: false, message: err.message };
+  }
+}

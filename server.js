@@ -21,6 +21,12 @@ import {
     queryPostgres,
     checkDatabaseConnection
 } from './server/supabase.js';
+import {
+    getUsersFromSupabase,
+    createUserInSupabase,
+    updateUserInSupabase,
+    deleteUserFromSupabase
+} from './server/userApi.js';
 
 dotenv.config();
 
@@ -177,6 +183,29 @@ app.get('/api/auth/session', (req, res) => {
         });
     }
     return res.json({ isLoggedIn: false, user: null });
+});
+
+// ==============================================================================
+// 2.5 USER MANAGEMENT API (SUPABASE BACKED)
+// ==============================================================================
+app.get('/api/users', async (req, res) => {
+    const result = await getUsersFromSupabase();
+    res.status(result.success ? 200 : 500).json(result);
+});
+
+app.post('/api/users', async (req, res) => {
+    const result = await createUserInSupabase(req.body);
+    res.status(result.success ? 201 : 400).json(result);
+});
+
+app.put('/api/users/:id', async (req, res) => {
+    const result = await updateUserInSupabase(req.params.id, req.body);
+    res.status(result.success ? 200 : 400).json(result);
+});
+
+app.delete('/api/users/:id', async (req, res) => {
+    const result = await deleteUserFromSupabase(req.params.id);
+    res.status(result.success ? 200 : 400).json(result);
 });
 
 // ==============================================================================

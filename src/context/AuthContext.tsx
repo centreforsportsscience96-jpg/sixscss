@@ -221,6 +221,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return DEMO_USERS;
   });
 
+  // Fetch and synchronize user accounts directly from Supabase DB on startup
+  useEffect(() => {
+    let isMounted = true;
+    const fetchUsers = async () => {
+      try {
+        const res = await fetch('/api/users');
+        if (res.ok) {
+          const data = await res.json();
+          if (data.success && Array.isArray(data.users) && data.users.length > 0 && isMounted) {
+            setUsersList(prev => {
+              const dbIds = new Set(data.users.map((u: any) => u.id));
+              const dbUsernames = new Set(data.users.map((u: any) => (u.username || '').toLowerCase()));
+              const nonDuplicateLocal = prev.filter(u => !dbIds.has(u.id) && !dbUsernames.has((u.username || '').toLowerCase()));
+              return [...data.users, ...nonDuplicateLocal];
+            });
+          }
+        }
+      } catch (err) {
+        console.warn('Could not sync users from /api/users:', err);
+      }
+    };
+    fetchUsers();
+    return () => { isMounted = false; };
+  }, []);
+
   // Joining form submissions list (filled via public joining form, reviewed by IT Support)
   const [joiningSubmissions, setJoiningSubmissions] = useState<JoiningSubmission[]>(() => {
     try {
@@ -678,10 +703,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  // Create user (called by IT Support in ITControlView)
+  // Create user (called by IT Support in ITControlView or onboarding)
   const createUser = (newUserData: Omit<UserAccount, 'id' | 'last_login'> & { password?: string }): { success: boolean; message?: string } => {
     const cleanUsername = newUserData.username.trim();
-    const cleanEmail = newUserData.email?.trim();
+    const cleanEmail = (newUserData.email?.trim() || `${cleanUsername.toLowerCase()}@sixscss.com`).trim();
 
     // Check if username or email already exists
     const exists = usersList.some(u => 
@@ -698,12 +723,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const branch = branchesList.find(b => b.id === newUserData.branch_id) || branchesList[0] || activeBranch;
 
+    const tempId = 'usr-' + Date.now().toString(36) + '-' + Math.random().toString(36).substring(2, 6);
     const newAccount: UserAccount = {
-      id: 'usr-' + Date.now().toString(36) + '-' + Math.random().toString(36).substring(2, 6),
+      id: tempId,
       username: cleanUsername,
       role: newUserData.role,
       full_name: newUserData.full_name.trim(),
-      email: cleanEmail || `${cleanUsername.toLowerCase()}@sixscss.com`,
+      email: cleanEmail,
       password: newUserData.password || 'password123',
       branch_id: branch.id,
       branch_name: branch.name,
@@ -714,17 +740,88 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       last_login: 'Never'
     };
 
-    const updatedList = [newAccount, ...usersList];
-    setUsersList(updatedList);
+    // Immediate optimistic state update
+    setUsersList(prev => [newAccount, ...prev]);
+
+    // Asynchronously persist to Supabase Database
+    fetch('/api/users', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: newAccount.username,
+        email: newAccount.email,
+        full_name: newAccount.full_name,
+        role: newAccount.role,
+        password: newAccount.password,
+        branch_id: newAccount.branch_id,
+        branch_name: newAccount.branch_name,
+        is_active: newAccount.is_active,
+        is_locked: newAccount.is_locked,
+        ams_permission: newAccount.ams_permission,
+        centre_head_permission: newAccount.centre_head_permission
+      })
+    })
+      .then(res => res.json())
+      .then(data => {
+        if (data.success && data.user?.id) {
+          // Replace temporary ID with permanent Supabase UUID
+          setUsersList(prev => prev.map(u => u.id === tempId ? { ...u, id: data.user.id } : u));
+        } else {
+          console.warn('API error persisting user to Supabase:', data?.message);
+          // Fallback to client-side Supabase Auth signUp
+          if (isSupabaseConfigured) {
+            supabase.auth.signUp({
+              email: newAccount.email,
+              password: newAccount.password || 'password123',
+              options: {
+                data: {
+                  username: newAccount.username,
+                  full_name: newAccount.full_name,
+                  role: newAccount.role,
+                  branch_id: newAccount.branch_id,
+                  branch_name: newAccount.branch_name
+                }
+              }
+            }).catch(e => console.warn('Supabase client signup fallback error:', e));
+          }
+        }
+      })
+      .catch(err => {
+        console.warn('Network error saving user to Supabase:', err);
+        if (isSupabaseConfigured) {
+          supabase.auth.signUp({
+            email: newAccount.email,
+            password: newAccount.password || 'password123',
+            options: {
+              data: {
+                username: newAccount.username,
+                full_name: newAccount.full_name,
+                role: newAccount.role,
+                branch_id: newAccount.branch_id,
+                branch_name: newAccount.branch_name
+              }
+            }
+          }).catch(e => console.warn('Supabase client signup fallback error:', e));
+        }
+      });
+
     return { success: true };
   };
 
   const updateUser = (id: string, updates: Partial<UserAccount>) => {
     setUsersList(prev => prev.map(u => (u.id === id ? { ...u, ...updates } : u)));
+    fetch(`/api/users/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(updates)
+    }).catch(err => console.warn('Error updating user in Supabase:', err));
   };
 
   const deleteUser = (id: string) => {
     setUsersList(prev => prev.filter(u => u.id !== id));
+    fetch(`/api/users/${id}`, {
+      method: 'DELETE'
+    }).catch(err => console.warn('Error deleting user from Supabase:', err));
   };
 
   // Login handler supporting IT Support master credentials & created users
