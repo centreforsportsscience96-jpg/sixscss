@@ -6,6 +6,7 @@ import {
   DEMO_PATIENT_PACKAGES,
   DEMO_TREATMENT_PRICES,
   DEMO_EXPENDITURES,
+  DEMO_STAFF,
   supabase, 
   isSupabaseConfigured 
 } from '../lib/supabase';
@@ -26,11 +27,23 @@ import {
   Tag,
   Download,
   AlertTriangle,
-  CreditCard
+  CreditCard,
+  DollarSign,
+  Users
 } from 'lucide-react';
 
-export const BillingView: React.FC = () => {
-  const [activeMainTab, setActiveMainTab] = useState<'invoices' | 'prices' | 'packages' | 'expenses' | 'sponsorships'>('invoices');
+export interface BillingViewProps {
+  initialTab?: 'invoices' | 'prices' | 'packages' | 'expenses' | 'sponsorships' | 'payroll';
+}
+
+export const BillingView: React.FC<BillingViewProps> = ({ initialTab = 'invoices' }) => {
+  const [activeMainTab, setActiveMainTab] = useState<'invoices' | 'prices' | 'packages' | 'expenses' | 'sponsorships' | 'payroll'>(initialTab);
+
+  useEffect(() => {
+    if (initialTab) {
+      setActiveMainTab(initialTab);
+    }
+  }, [initialTab]);
   
   // Invoices State
   const [invoices, setInvoices] = useState<Invoice[]>(DEMO_INVOICES);
