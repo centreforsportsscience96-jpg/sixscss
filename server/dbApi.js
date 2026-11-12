@@ -91,6 +91,17 @@ export async function insertTableRecord(table, recordData) {
     const payload = Array.isArray(recordData) ? recordData : [recordData];
     const { data, error } = await supabaseAdmin.from(table).insert(payload).select();
     if (error) {
+      // Graceful fallback for joining_submissions if extended columns are not yet migrated
+      if (table === 'joining_submissions' && (error.code === 'PGRST204' || (error.message || '').includes('column'))) {
+        const sanitized = payload.map(row => {
+          const { initial_password, onboarded_role, onboarded_branch, user_id, ...baseRow } = row;
+          return baseRow;
+        });
+        const retry = await supabaseAdmin.from(table).insert(sanitized).select();
+        if (!retry.error) {
+          return { success: true, data: retry.data };
+        }
+      }
       return {
         success: false,
         missingTable: isMissingTableError(error),
@@ -114,6 +125,16 @@ export async function updateTableRecord(table, id, updates) {
   try {
     const { data, error } = await supabaseAdmin.from(table).update(updates).eq('id', id).select();
     if (error) {
+      // Graceful fallback for joining_submissions if extended columns are not yet migrated
+      if (table === 'joining_submissions' && (error.code === 'PGRST204' || (error.message || '').includes('column'))) {
+        const { initial_password, onboarded_role, onboarded_branch, user_id, ...baseUpdates } = updates;
+        if (Object.keys(baseUpdates).length > 0) {
+          const retry = await supabaseAdmin.from(table).update(baseUpdates).eq('id', id).select();
+          if (!retry.error) {
+            return { success: true, data: retry.data };
+          }
+        }
+      }
       return {
         success: false,
         missingTable: isMissingTableError(error),

@@ -28,7 +28,9 @@ import {
   Phone,
   Mail,
   Briefcase,
-  Share2
+  Share2,
+  RefreshCw,
+  Database
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { JoiningInformationFormView } from './JoiningInformationFormView';
@@ -119,6 +121,7 @@ export const ITFormsView: React.FC = () => {
     activeBranch, 
     joiningSubmissions, 
     onboardCandidateSubmission, 
+    syncSubmissionsToDatabase,
     branchesList 
   } = useAuth();
   
@@ -126,6 +129,23 @@ export const ITFormsView: React.FC = () => {
   const [regSubTab, setRegSubTab] = useState<'submissions' | 'editor'>('submissions');
   const [regTypeFilter, setRegTypeFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [isSyncingSubmissions, setIsSyncingSubmissions] = useState(false);
+  const [syncFeedback, setSyncFeedback] = useState<string | null>(null);
+
+  const handleSyncToDatabase = async () => {
+    setIsSyncingSubmissions(true);
+    setSyncFeedback(null);
+    try {
+      const res = await syncSubmissionsToDatabase();
+      setSyncFeedback(res.message);
+      setTimeout(() => setSyncFeedback(null), 5000);
+    } catch {
+      setSyncFeedback('Sync encountered an issue.');
+      setTimeout(() => setSyncFeedback(null), 5000);
+    } finally {
+      setIsSyncingSubmissions(false);
+    }
+  };
   
   // Registration fields customizer state
   const [fields, setFields] = useState<RegistrationField[]>(() => {
@@ -854,13 +874,34 @@ export const ITFormsView: React.FC = () => {
                 </p>
               </div>
 
-              <button
-                onClick={() => setShowJoiningFormModal(true)}
-                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm"
-              >
-                <Plus className="w-4 h-4" /> + Fill New Candidate Form
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={handleSyncToDatabase}
+                  disabled={isSyncingSubmissions}
+                  className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-xs disabled:opacity-50"
+                  title="Synchronize all local submissions & onboarding credentials to Supabase"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isSyncingSubmissions ? 'animate-spin text-blue-600' : 'text-slate-500'}`} />
+                  {isSyncingSubmissions ? 'Syncing...' : 'Sync to Cloud DB'}
+                </button>
+                <button
+                  onClick={() => setShowJoiningFormModal(true)}
+                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm"
+                >
+                  <Plus className="w-4 h-4" /> + Fill New Candidate Form
+                </button>
+              </div>
             </div>
+
+            {syncFeedback && (
+              <div className="mx-6 md:mx-8 mt-4 p-3 bg-emerald-50 border border-emerald-200 rounded-2xl flex items-center justify-between text-xs text-emerald-800 font-semibold animate-in fade-in duration-200">
+                <div className="flex items-center gap-2">
+                  <CheckCircle className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span>{syncFeedback}</span>
+                </div>
+                <button onClick={() => setSyncFeedback(null)} className="text-emerald-500 hover:text-emerald-700">✕</button>
+              </div>
+            )}
 
             {joiningSubmissions.length === 0 ? (
               <div className="p-16 text-center space-y-4">

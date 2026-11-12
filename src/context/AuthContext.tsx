@@ -39,6 +39,7 @@ interface AuthContextType {
     submissionId: string, 
     accountData: { username: string; password: string; role: string; branch_id: number }
   ) => { success: boolean; message?: string };
+  syncSubmissionsToDatabase: () => Promise<{ success: boolean; count: number; message: string }>;
   login: (email: string, role?: UserRole) => void;
   logout: () => void;
 }
@@ -295,11 +296,71 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         console.warn('Could not sync roles from Supabase:', err);
       }
 
-      // 4. Joining Submissions
+      // 4. Joining Submissions & Auto-Migration from localStorage to Supabase
       try {
-        const dbSubs = await apiGetTable<JoiningSubmission>('joining_submissions');
-        if (dbSubs && dbSubs.length > 0 && isMounted) {
-          setJoiningSubmissions(dbSubs);
+        const dbSubs = await apiGetTable<JoiningSubmission>('joining_submissions') || [];
+        
+        let localSubs: JoiningSubmission[] = [];
+        try {
+          const saved = localStorage.getItem('sixs_joining_submissions');
+          if (saved) localSubs = JSON.parse(saved);
+        } catch (e) {
+          console.warn('Error reading local joining submissions:', e);
+        }
+
+        const dbMap = new Map<string, JoiningSubmission>();
+        dbSubs.forEach(s => dbMap.set(s.id, s));
+
+        const merged: JoiningSubmission[] = [...dbSubs];
+        const missingInDb: JoiningSubmission[] = [];
+
+        for (const localSub of localSubs) {
+          if (!dbMap.has(localSub.id)) {
+            missingInDb.push(localSub);
+            merged.push(localSub);
+            dbMap.set(localSub.id, localSub);
+          }
+        }
+
+        // Auto-push any submissions previously saved only in localStorage up to Supabase
+        if (missingInDb.length > 0) {
+          console.log(`[Auto-Sync] Migrating ${missingInDb.length} existing local submissions to Supabase...`);
+          for (const sub of missingInDb) {
+            apiInsertRecord('joining_submissions', {
+              id: sub.id,
+              full_name: sub.full_name,
+              email: sub.email,
+              contact_number: sub.contact_number,
+              department: sub.department,
+              position_job_title: sub.position_job_title,
+              joining_date: sub.joining_date || null,
+              gender: sub.gender || null,
+              dob: sub.dob || null,
+              blood_group: sub.blood_group || null,
+              permanent_address: sub.permanent_address || null,
+              permanent_city: sub.permanent_city || null,
+              permanent_state: sub.permanent_state || null,
+              permanent_postal_code: sub.permanent_postal_code || null,
+              bank_name: sub.bank_name || null,
+              account_number: sub.account_number || null,
+              ifsc_code: sub.ifsc_code || null,
+              pan_number: sub.pan_number || null,
+              emergency_contact_name: sub.emergency_contact_name || null,
+              emergency_contact_phone: sub.emergency_contact_phone || null,
+              emergency_contact_relation: sub.emergency_contact_relation || null,
+              documents: sub.documents || [],
+              onboarded_at: sub.onboarded_at || null,
+              onboarded_username: sub.onboarded_username || null,
+              initial_password: sub.initial_password || null,
+              onboarded_role: sub.onboarded_role || null,
+              onboarded_branch: sub.onboarded_branch || null,
+              user_id: sub.user_id || null
+            }).catch(e => console.warn('Auto-sync submission insert note:', e));
+          }
+        }
+
+        if (isMounted) {
+          setJoiningSubmissions(merged);
         }
       } catch (err) {
         console.warn('Could not sync joining submissions from Supabase:', err);
@@ -844,6 +905,137 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return { success: true };
   };
 
+  // Synchronize all candidate submissions and credentials with Supabase database
+  const syncSubmissionsToDatabase = async (): Promise<{ success: boolean; count: number; message: string }> => {
+    try {
+      const dbSubs = await apiGetTable<JoiningSubmission>('joining_submissions') || [];
+      const dbMap = new Map<string, JoiningSubmission>();
+      dbSubs.forEach(s => dbMap.set(s.id, s));
+
+      let syncedCount = 0;
+      const updatedList = [...joiningSubmissions];
+
+      for (let i = 0; i < updatedList.length; i++) {
+        const sub = updatedList[i];
+        let subUpdated = false;
+        let candidateToSave = { ...sub };
+
+        // Backfill credentials from usersList if onboarded but missing details
+        const isOnboarded = Boolean(candidateToSave.onboarded_at || candidateToSave.onboarded_username);
+        if (isOnboarded && (!candidateToSave.initial_password || !candidateToSave.onboarded_role || !candidateToSave.onboarded_branch)) {
+          const matched = usersList.find(u => 
+            (candidateToSave.onboarded_username && u.username.toLowerCase() === candidateToSave.onboarded_username.toLowerCase()) ||
+            (candidateToSave.email && u.email && u.email.toLowerCase() === candidateToSave.email.toLowerCase())
+          );
+          if (matched) {
+            candidateToSave = {
+              ...candidateToSave,
+              initial_password: candidateToSave.initial_password || matched.password || 'password123',
+              onboarded_role: candidateToSave.onboarded_role || matched.role,
+              onboarded_branch: candidateToSave.onboarded_branch || matched.branch_name,
+              user_id: candidateToSave.user_id || matched.id
+            };
+            subUpdated = true;
+          }
+        }
+
+        // If missing in Supabase DB, insert it
+        if (!dbMap.has(sub.id)) {
+          await apiInsertRecord('joining_submissions', {
+            id: candidateToSave.id,
+            full_name: candidateToSave.full_name,
+            email: candidateToSave.email,
+            contact_number: candidateToSave.contact_number,
+            department: candidateToSave.department,
+            position_job_title: candidateToSave.position_job_title,
+            joining_date: candidateToSave.joining_date || null,
+            gender: candidateToSave.gender || null,
+            dob: candidateToSave.dob || null,
+            blood_group: candidateToSave.blood_group || null,
+            permanent_address: candidateToSave.permanent_address || null,
+            permanent_city: candidateToSave.permanent_city || null,
+            permanent_state: candidateToSave.permanent_state || null,
+            permanent_postal_code: candidateToSave.permanent_postal_code || null,
+            bank_name: candidateToSave.bank_name || null,
+            account_number: candidateToSave.account_number || null,
+            ifsc_code: candidateToSave.ifsc_code || null,
+            pan_number: candidateToSave.pan_number || null,
+            emergency_contact_name: candidateToSave.emergency_contact_name || null,
+            emergency_contact_phone: candidateToSave.emergency_contact_phone || null,
+            emergency_contact_relation: candidateToSave.emergency_contact_relation || null,
+            documents: candidateToSave.documents || [],
+            onboarded_at: candidateToSave.onboarded_at || null,
+            onboarded_username: candidateToSave.onboarded_username || null,
+            initial_password: candidateToSave.initial_password || null,
+            onboarded_role: candidateToSave.onboarded_role || null,
+            onboarded_branch: candidateToSave.onboarded_branch || null,
+            user_id: candidateToSave.user_id || null
+          });
+          syncedCount++;
+        } else if (subUpdated) {
+          // If already in DB but we backfilled credentials, update it
+          await apiUpdateRecord('joining_submissions', candidateToSave.id, {
+            initial_password: candidateToSave.initial_password,
+            onboarded_role: candidateToSave.onboarded_role,
+            onboarded_branch: candidateToSave.onboarded_branch,
+            user_id: candidateToSave.user_id
+          });
+          syncedCount++;
+        }
+
+        updatedList[i] = candidateToSave;
+      }
+
+      setJoiningSubmissions(updatedList);
+      return {
+        success: true,
+        count: syncedCount,
+        message: `Successfully synchronized ${syncedCount} candidate submissions and credentials with Supabase.`
+      };
+    } catch (err: any) {
+      console.error('Error synchronizing submissions to database:', err);
+      return {
+        success: false,
+        count: 0,
+        message: err?.message || 'Failed to sync submissions to database.'
+      };
+    }
+  };
+
+  // Automatically backfill existing onboarded submissions when user accounts load
+  useEffect(() => {
+    if (usersList.length === 0 || joiningSubmissions.length === 0) return;
+
+    let hasUpdates = false;
+    const updated = joiningSubmissions.map(sub => {
+      const isOnboarded = Boolean(sub.onboarded_at || sub.onboarded_username);
+      if (isOnboarded && (!sub.initial_password || !sub.onboarded_role || !sub.onboarded_branch)) {
+        const matched = usersList.find(u => 
+          (sub.onboarded_username && u.username.toLowerCase() === sub.onboarded_username.toLowerCase()) ||
+          (sub.email && u.email && u.email.toLowerCase() === sub.email.toLowerCase())
+        );
+        if (matched) {
+          hasUpdates = true;
+          const patch = {
+            initial_password: sub.initial_password || matched.password || 'password123',
+            onboarded_role: sub.onboarded_role || matched.role,
+            onboarded_branch: sub.onboarded_branch || matched.branch_name,
+            user_id: sub.user_id || matched.id
+          };
+          apiUpdateRecord('joining_submissions', sub.id, patch).catch(e => 
+            console.warn('Backfill update to joining_submissions note:', e)
+          );
+          return { ...sub, ...patch };
+        }
+      }
+      return sub;
+    });
+
+    if (hasUpdates) {
+      setJoiningSubmissions(updated);
+    }
+  }, [usersList]);
+
   const setRole = (newRole: UserRole) => {
     setRoleState(newRole);
     if (user) {
@@ -1160,6 +1352,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         joiningSubmissions,
         addJoiningSubmission,
         onboardCandidateSubmission,
+        syncSubmissionsToDatabase,
         loginWithCredentials,
         login,
         logout
