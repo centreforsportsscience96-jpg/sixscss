@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { UserRole, UserProfile, Branch, UserAccount, JoiningSubmission } from '../types';
-import { supabase, isSupabaseConfigured, DEMO_STAFF, DEMO_BRANCHES, DEMO_USERS } from '../lib/supabase';
+import { UserRole, UserProfile, Branch, UserAccount, JoiningSubmission, Department } from '../types';
+import { supabase, isSupabaseConfigured, DEMO_STAFF, DEMO_BRANCHES, DEMO_USERS, DEMO_DEPARTMENTS } from '../lib/supabase';
 
 interface AuthContextType {
   user: UserProfile | null;
@@ -13,6 +13,10 @@ interface AuthContextType {
   addBranch: (branch: Branch) => { success: boolean; message?: string };
   updateBranch: (id: number, updates: Partial<Branch>) => { success: boolean; message?: string };
   deleteBranch: (id: number) => { success: boolean; message?: string };
+  departmentsList: Department[];
+  addDepartment: (dept: Partial<Department>) => { success: boolean; message?: string };
+  updateDepartment: (id: number, updates: Partial<Department>) => { success: boolean; message?: string };
+  deleteDepartment: (id: number) => { success: boolean; message?: string };
   isSupabaseConnected: boolean;
   rolesList: UserRole[];
   usersList: UserAccount[];
@@ -179,6 +183,104 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return { success: true };
   };
 
+  // Departments list
+  const [departmentsList, setDepartmentsList] = useState<Department[]>(() => {
+    try {
+      const saved = localStorage.getItem('sixs_departments_list');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed;
+        }
+      }
+    } catch (e) {
+      console.warn('Error reading saved departments list from localStorage:', e);
+    }
+    return DEMO_DEPARTMENTS;
+  });
+
+  const addDepartment = (dept: Partial<Department>): { success: boolean; message?: string } => {
+    const codeToCheck = (dept.code || '').trim().toUpperCase();
+    const nameToCheck = (dept.name || '').trim();
+    if (!codeToCheck || !nameToCheck) {
+      return { success: false, message: 'Department code and name are required.' };
+    }
+    const exists = departmentsList.some(d => d.code.trim().toUpperCase() === codeToCheck);
+    if (exists) {
+      return { success: false, message: `A department with code "${codeToCheck}" already exists.` };
+    }
+    const newDept: Department = {
+      id: dept.id || Date.now(),
+      name: nameToCheck,
+      code: codeToCheck,
+      description: dept.description?.trim() || '',
+      hod_name: dept.hod_name?.trim() || 'Unassigned',
+      is_active: dept.is_active !== undefined ? dept.is_active : true
+    };
+    setDepartmentsList(prev => [...prev, newDept]);
+
+    if (isSupabaseConfigured) {
+      supabase.from('departments').insert([{
+        name: newDept.name,
+        code: newDept.code,
+        description: newDept.description,
+        hod_name: newDept.hod_name,
+        is_active: newDept.is_active
+      }]).then(({ error }) => {
+        if (error) console.warn('Supabase departments insert sync error:', error.message);
+      });
+    }
+
+    return { success: true };
+  };
+
+  const updateDepartment = (id: number, updates: Partial<Department>): { success: boolean; message?: string } => {
+    if (updates.code) {
+      const codeToCheck = updates.code.trim().toUpperCase();
+      const duplicate = departmentsList.some(d => d.id !== id && d.code.trim().toUpperCase() === codeToCheck);
+      if (duplicate) {
+        return { success: false, message: `Another department already uses code "${codeToCheck}".` };
+      }
+      updates.code = codeToCheck;
+    }
+    setDepartmentsList(prev =>
+      prev.map(d => (d.id === id ? { ...d, ...updates } : d))
+    );
+
+    if (isSupabaseConfigured) {
+      supabase.from('departments').update({
+        ...(updates.name ? { name: updates.name } : {}),
+        ...(updates.code ? { code: updates.code } : {}),
+        ...(updates.description !== undefined ? { description: updates.description } : {}),
+        ...(updates.hod_name ? { hod_name: updates.hod_name } : {}),
+        ...(updates.is_active !== undefined ? { is_active: updates.is_active } : {})
+      }).eq('id', id).then(({ error }) => {
+        if (error) console.warn('Supabase departments update sync error:', error.message);
+      });
+    }
+
+    return { success: true };
+  };
+
+  const deleteDepartment = (id: number): { success: boolean; message?: string } => {
+    if (departmentsList.length <= 1) {
+      return { success: false, message: 'Cannot delete the only remaining active department.' };
+    }
+    const target = departmentsList.find(d => d.id === id);
+    if (!target) {
+      return { success: false, message: 'Department not found.' };
+    }
+    setDepartmentsList(prev => prev.filter(d => d.id !== id));
+
+    if (isSupabaseConfigured) {
+      supabase.from('departments').delete().eq('id', id).then(({ error }) => {
+        if (error) console.warn('Supabase departments delete sync error:', error.message);
+      });
+    }
+
+    return { success: true };
+  };
+
   const [role, setRoleState] = useState<UserRole>(() => {
     return user?.role || 'Admin';
   });
@@ -209,6 +311,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       console.error('Error saving branches to localStorage:', e);
     }
   }, [branchesList]);
+
+  // Sync departmentsList to localStorage
+  useEffect(() => {
+    try {
+      localStorage.setItem('sixs_departments_list', JSON.stringify(departmentsList));
+    } catch (e) {
+      console.error('Error saving departments to localStorage:', e);
+    }
+  }, [departmentsList]);
 
   // Sync usersList to localStorage
   useEffect(() => {
@@ -502,6 +613,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         addBranch,
         updateBranch,
         deleteBranch,
+        departmentsList,
+        addDepartment,
+        updateDepartment,
+        deleteDepartment,
         isSupabaseConnected,
         rolesList: ROLES_LIST,
         usersList,

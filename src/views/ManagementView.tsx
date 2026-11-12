@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { 
   Building2, 
@@ -14,7 +14,12 @@ import {
   Award,
   TrendingUp,
   FileText,
-  X
+  X,
+  Edit2,
+  Trash2,
+  AlertTriangle,
+  Check,
+  ShieldCheck
 } from 'lucide-react';
 import { 
   DEMO_DEPARTMENTS, 
@@ -24,19 +29,137 @@ import {
   DEMO_MEETINGS, 
   DEMO_PROMOTIONS 
 } from '../lib/supabase';
-import { LeaveRequest, TransferRequest, CrossDepartmentMeeting, PromotionRecord } from '../types';
+import { Department, LeaveRequest, TransferRequest, CrossDepartmentMeeting, PromotionRecord } from '../types';
 
 export const ManagementView: React.FC = () => {
-  const { role } = useAuth();
+  const { 
+    role, 
+    departmentsList, 
+    addDepartment, 
+    updateDepartment, 
+    deleteDepartment 
+  } = useAuth();
   const [activeTab, setActiveTab] = useState<'departments' | 'leaves' | 'transfers' | 'meetings' | 'promotions'>('departments');
 
   // State
-  const [departments] = useState(DEMO_DEPARTMENTS);
+  const departments = departmentsList || DEMO_DEPARTMENTS;
   const [staffList] = useState(DEMO_STAFF);
   const [leaves, setLeaves] = useState<LeaveRequest[]>(DEMO_LEAVE_REQUESTS);
   const [transfers, setTransfers] = useState<TransferRequest[]>(DEMO_TRANSFERS);
   const [meetings, setMeetings] = useState<CrossDepartmentMeeting[]>(DEMO_MEETINGS);
   const [promotions, setPromotions] = useState<PromotionRecord[]>(DEMO_PROMOTIONS);
+
+  // Department Management State
+  const [editingDept, setEditingDept] = useState<Department | null>(null);
+  const [editDeptForm, setEditDeptForm] = useState({
+    name: '',
+    code: '',
+    description: '',
+    hod_name: '',
+    is_active: true
+  });
+  const [editDeptError, setEditDeptError] = useState<string | null>(null);
+
+  const [deletingDept, setDeletingDept] = useState<Department | null>(null);
+  const [deleteDeptError, setDeleteDeptError] = useState<string | null>(null);
+
+  const [showAddDeptModal, setShowAddDeptModal] = useState(false);
+  const [newDeptForm, setNewDeptForm] = useState({
+    name: '',
+    code: '',
+    description: '',
+    hod_name: '',
+    is_active: true
+  });
+  const [addDeptError, setAddDeptError] = useState<string | null>(null);
+
+  const [successToast, setSuccessToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (successToast) {
+      const timer = setTimeout(() => setSuccessToast(null), 4000);
+      return () => clearTimeout(timer);
+    }
+  }, [successToast]);
+
+  const handleOpenEditDept = (dept: Department) => {
+    setEditingDept(dept);
+    setEditDeptForm({
+      name: dept.name,
+      code: dept.code,
+      description: dept.description || '',
+      hod_name: dept.hod_name || '',
+      is_active: dept.is_active !== undefined ? dept.is_active : true
+    });
+    setEditDeptError(null);
+  };
+
+  const handleSaveEditDept = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingDept) return;
+    if (!editDeptForm.name.trim() || !editDeptForm.code.trim()) {
+      setEditDeptError('Department code and name are required.');
+      return;
+    }
+    const res = updateDepartment(editingDept.id, {
+      name: editDeptForm.name.trim(),
+      code: editDeptForm.code.trim().toUpperCase(),
+      description: editDeptForm.description.trim(),
+      hod_name: editDeptForm.hod_name.trim(),
+      is_active: editDeptForm.is_active
+    });
+    if (!res.success) {
+      setEditDeptError(res.message || 'Failed to update department.');
+      return;
+    }
+    setSuccessToast(`Department "${editDeptForm.name}" updated successfully.`);
+    setEditingDept(null);
+  };
+
+  const handleConfirmDeleteDept = () => {
+    if (!deletingDept) return;
+    const res = deleteDepartment(deletingDept.id);
+    if (!res.success) {
+      setDeleteDeptError(res.message || 'Failed to delete department.');
+      return;
+    }
+    setSuccessToast(`Department "${deletingDept.name}" deleted successfully.`);
+    setDeletingDept(null);
+    setDeleteDeptError(null);
+  };
+
+  const handleOpenAddDept = () => {
+    setNewDeptForm({
+      name: '',
+      code: '',
+      description: '',
+      hod_name: '',
+      is_active: true
+    });
+    setAddDeptError(null);
+    setShowAddDeptModal(true);
+  };
+
+  const handleSaveNewDept = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newDeptForm.name.trim() || !newDeptForm.code.trim()) {
+      setAddDeptError('Department code and name are required.');
+      return;
+    }
+    const res = addDepartment({
+      name: newDeptForm.name.trim(),
+      code: newDeptForm.code.trim().toUpperCase(),
+      description: newDeptForm.description.trim(),
+      hod_name: newDeptForm.hod_name.trim() || 'Unassigned',
+      is_active: newDeptForm.is_active
+    });
+    if (!res.success) {
+      setAddDeptError(res.message || 'Failed to create department.');
+      return;
+    }
+    setSuccessToast(`Department "${newDeptForm.name}" created successfully.`);
+    setShowAddDeptModal(false);
+  };
 
   // Modals
   const [showMeetingModal, setShowMeetingModal] = useState(false);
@@ -128,20 +251,35 @@ export const ManagementView: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2">
-          <button
-            onClick={() => setShowMeetingModal(true)}
-            className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5"
-          >
-            <Calendar className="w-3.5 h-3.5" />
-            + Case Conference
-          </button>
-          <button
-            onClick={() => setShowPromotionModal(true)}
-            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-sm transition flex items-center gap-1.5"
-          >
-            <Award className="w-4 h-4" />
-            Appraisal / Promotion
-          </button>
+          {activeTab === 'departments' ? (
+            <button
+              type="button"
+              onClick={handleOpenAddDept}
+              className="px-4 py-2 bg-[#005af5] hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-xs hover:shadow transition flex items-center gap-1.5 active:scale-95"
+            >
+              <Plus className="w-4 h-4" />
+              + Add Department
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => setShowMeetingModal(true)}
+                className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5"
+              >
+                <Calendar className="w-3.5 h-3.5" />
+                + Case Conference
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowPromotionModal(true)}
+                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-sm transition flex items-center gap-1.5"
+              >
+                <Award className="w-4 h-4" />
+                Appraisal / Promotion
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -212,43 +350,154 @@ export const ManagementView: React.FC = () => {
       {/* TAB 1: DEPARTMENTS & HODs */}
       {/* ------------------------------------------------------------- */}
       {activeTab === 'departments' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {departments.map(dept => {
-            const specialists = staffList.filter(s => s.primary_department_id === dept.id);
-            return (
-              <div key={dept.id} className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs space-y-4">
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-3xs font-extrabold uppercase px-2 py-0.5 bg-blue-50 text-blue-700 rounded border border-blue-200">
-                    {dept.code}
-                  </span>
-                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-                </div>
+        <div className="space-y-4">
+          {/* Subheader / Action bar */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600 font-black shrink-0">
+                <Building2 className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-extrabold text-slate-900">
+                  Active Clinical Departments ({departments.length})
+                </h3>
+                <p className="text-2xs text-slate-500">
+                  Manage medical divisions, designate Heads of Department (HODs), and configure clinical service units
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleOpenAddDept}
+              className="px-3.5 py-2 bg-[#005af5] hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-xs hover:shadow transition flex items-center justify-center gap-1.5 active:scale-95 shrink-0"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              + Add Department
+            </button>
+          </div>
 
-                <div>
-                  <h3 className="font-extrabold text-slate-900 text-base">{dept.name}</h3>
-                  <p className="text-3xs text-slate-400 mt-0.5">{dept.description}</p>
-                </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {departments.map(dept => {
+              const specialists = staffList.filter(s => s.primary_department_id === dept.id);
+              const isActive = dept.is_active !== false;
 
-                <div className="p-3 bg-slate-50 rounded-xl space-y-1 text-xs">
-                  <span className="text-3xs uppercase font-extrabold text-slate-400">Head of Department (HOD)</span>
-                  <p className="font-bold text-slate-800">{dept.hod_name}</p>
-                </div>
+              return (
+                <div 
+                  key={dept.id} 
+                  className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs hover:shadow-xs transition flex flex-col justify-between space-y-4"
+                >
+                  <div className="space-y-3">
+                    {/* Top Row: Code Badge + Active Status + Quick Edit/Delete */}
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-3xs font-extrabold uppercase px-2 py-0.5 bg-blue-50 text-blue-700 rounded border border-blue-200">
+                          {dept.code}
+                        </span>
+                        {isActive ? (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                            Active
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full border border-slate-200">
+                            <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
+                            Inactive
+                          </span>
+                        )}
+                      </div>
 
-                <div className="space-y-1 pt-1 border-t border-slate-100">
-                  <span className="text-3xs uppercase font-extrabold text-slate-400">
-                    Active Specialists ({specialists.length})
-                  </span>
-                  <div className="flex flex-wrap gap-1">
-                    {specialists.map(s => (
-                      <span key={s.id} className="px-2 py-0.5 bg-slate-100 text-slate-700 text-3xs font-semibold rounded">
-                        {s.full_name}
+                      {/* Top Quick Actions */}
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenEditDept(dept)}
+                          className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition"
+                          title="Edit Department"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeleteDeptError(null);
+                            setDeletingDept(dept);
+                          }}
+                          className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition"
+                          title="Delete Department"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Department Name & Description */}
+                    <div>
+                      <h3 className="font-extrabold text-slate-900 text-base leading-snug">{dept.name}</h3>
+                      <p className="text-3xs text-slate-500 mt-1 line-clamp-2 leading-relaxed">
+                        {dept.description || 'No description provided.'}
+                      </p>
+                    </div>
+
+                    {/* HOD Card */}
+                    <div className="p-3 bg-slate-50/80 rounded-xl border border-slate-100 space-y-1 text-xs">
+                      <span className="text-3xs uppercase font-extrabold text-slate-400 tracking-wider">
+                        Head of Department (HOD)
                       </span>
-                    ))}
+                      <p className="font-bold text-slate-800 flex items-center gap-1.5">
+                        <ShieldCheck className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                        {dept.hod_name || 'Unassigned'}
+                      </p>
+                    </div>
+
+                    {/* Active Specialists */}
+                    <div className="space-y-1.5 pt-1 border-t border-slate-100">
+                      <div className="flex items-center justify-between text-3xs uppercase font-extrabold text-slate-400">
+                        <span>Active Specialists</span>
+                        <span>({specialists.length})</span>
+                      </div>
+                      <div className="flex flex-wrap gap-1 min-h-[22px]">
+                        {specialists.length > 0 ? (
+                          specialists.map(s => (
+                            <span 
+                              key={s.id} 
+                              className="px-2 py-0.5 bg-slate-100 text-slate-700 text-3xs font-semibold rounded border border-slate-200/60"
+                            >
+                              {s.full_name}
+                            </span>
+                          ))
+                        ) : (
+                          <span className="text-3xs italic text-slate-400">No specialists currently assigned</span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Card Actions Footer */}
+                  <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleOpenEditDept(dept)}
+                      className="flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border border-slate-200 bg-white hover:bg-blue-50 hover:border-blue-200 hover:text-blue-600 text-slate-700 text-xs font-bold transition shadow-2xs"
+                    >
+                      <Edit2 className="w-3.5 h-3.5" />
+                      Edit Department
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDeleteDeptError(null);
+                        setDeletingDept(dept);
+                      }}
+                      className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border border-slate-200 bg-white hover:bg-red-50 hover:border-red-200 hover:text-red-600 text-slate-600 text-xs font-bold transition shadow-2xs"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      Delete
+                    </button>
                   </div>
                 </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
       )}
 
@@ -679,6 +928,349 @@ export const ManagementView: React.FC = () => {
               </div>
             </form>
           </div>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* MODAL: EDIT DEPARTMENT */}
+      {/* ------------------------------------------------------------- */}
+      {editingDept && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-100 animate-scale-up">
+            <div className="flex items-center justify-between pb-4 border-b border-slate-100">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold">
+                  <Edit2 className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="font-extrabold text-base text-slate-900">Edit Department</h3>
+                  <p className="text-2xs text-slate-400 font-mono">ID #{editingDept.id} • {editingDept.code}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingDept(null)}
+                className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {editDeptError && (
+              <div className="mt-4 p-3 bg-red-50 border border-red-200 text-red-700 rounded-xl text-xs font-semibold flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0 text-red-500" />
+                <span>{editDeptError}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleSaveEditDept} className="space-y-4 mt-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-3xs font-extrabold uppercase text-slate-400 mb-1">
+                    Department Code *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={editDeptForm.code}
+                    onChange={e => setEditDeptForm({ ...editDeptForm, code: e.target.value.toUpperCase() })}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-mono font-bold focus:outline-none focus:ring-2 focus:ring-blue-500 uppercase"
+                    placeholder="e.g. PHYSIO"
+                  />
+                  <p className="text-[10px] text-slate-400 mt-0.5">Short unique identifier code</p>
+                </div>
+
+                <div>
+                  <label className="block text-3xs font-extrabold uppercase text-slate-400 mb-1">
+                    Status
+                  </label>
+                  <select
+                    value={editDeptForm.is_active ? 'active' : 'inactive'}
+                    onChange={e => setEditDeptForm({ ...editDeptForm, is_active: e.target.value === 'active' })}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="active">Active Division</option>
+                    <option value="inactive">Inactive / Archived</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-3xs font-extrabold uppercase text-slate-400 mb-1">
+                  Department Name *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editDeptForm.name}
+                  onChange={e => setEditDeptForm({ ...editDeptForm, name: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  placeholder="e.g. Physiotherapy & Rehabilitation"
+                />
+              </div>
+
+              <div>
+                <label className="block text-3xs font-extrabold uppercase text-slate-400 mb-1">
+                  Head of Department (HOD) *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editDeptForm.hod_name}
+                  onChange={e => setEditDeptForm({ ...editDeptForm, hod_name: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  placeholder="e.g. Dr. Arunkumar Physio"
+                  list="hod-edit-suggestions"
+                />
+                <datalist id="hod-edit-suggestions">
+                  {staffList.map(s => (
+                    <option key={s.id} value={s.full_name} />
+                  ))}
+                </datalist>
+                <p className="text-[10px] text-slate-400 mt-0.5">Primary clinical director or head specialist</p>
+              </div>
+
+              <div>
+                <label className="block text-3xs font-extrabold uppercase text-slate-400 mb-1">
+                  Department Description / Scope
+                </label>
+                <textarea
+                  rows={3}
+                  value={editDeptForm.description}
+                  onChange={e => setEditDeptForm({ ...editDeptForm, description: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
+                  placeholder="Clinical objectives, scope of practice, and mandate..."
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setEditingDept(null)}
+                  className="px-4 py-2 border border-slate-200 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-50 transition"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 bg-[#005af5] hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-sm transition"
+                >
+                  Save Changes
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* MODAL: DELETE DEPARTMENT */}
+      {/* ------------------------------------------------------------- */}
+      {deletingDept && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-100 animate-scale-up">
+            <div className="flex items-center gap-3 text-red-600 mb-3">
+              <div className="w-10 h-10 rounded-2xl bg-red-50 flex items-center justify-center border border-red-100">
+                <AlertTriangle className="w-5 h-5 text-red-600" />
+              </div>
+              <div>
+                <h3 className="font-extrabold text-base text-slate-900">Delete Department</h3>
+                <p className="text-2xs text-slate-400">Irreversible administrative action</p>
+              </div>
+            </div>
+
+            <p className="text-xs text-slate-600 mt-2">
+              Are you sure you want to permanently delete the department:
+            </p>
+
+            <div className="my-3 p-3 bg-red-50/60 rounded-xl border border-red-100 space-y-1">
+              <p className="text-xs font-black text-slate-900">{deletingDept.name}</p>
+              <div className="flex items-center gap-2 text-2xs text-slate-500">
+                <span className="font-mono font-bold text-red-700 bg-red-100/80 px-1.5 py-0.5 rounded">
+                  {deletingDept.code}
+                </span>
+                <span>• HOD: {deletingDept.hod_name || 'None'}</span>
+              </div>
+            </div>
+
+            <p className="text-2xs text-slate-500 leading-relaxed">
+              Active staff members and historical records mapped to this department code may require manual reassignment.
+            </p>
+
+            {deleteDeptError && (
+              <div className="mt-3 p-2.5 bg-red-100 text-red-800 rounded-xl text-xs font-bold">
+                {deleteDeptError}
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2.5 mt-5 pt-4 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => {
+                  setDeletingDept(null);
+                  setDeleteDeptError(null);
+                }}
+                className="px-4 py-2 border border-slate-200 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-50 transition"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDeleteDept}
+                className="px-5 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold shadow-sm transition flex items-center gap-1.5"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Yes, Delete Department
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* MODAL: ADD DEPARTMENT */}
+      {/* ------------------------------------------------------------- */}
+      {showAddDeptModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-100 animate-scale-up">
+            <div className="flex items-center justify-between pb-4 border-b border-slate-100">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold">
+                  <Plus className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="font-extrabold text-base text-slate-900">Add New Department</h3>
+                  <p className="text-2xs text-slate-400">Create a clinical department or sports science unit</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAddDeptModal(false)}
+                className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {addDeptError && (
+              <div className="mt-4 p-3 bg-red-50 border border-red-200 text-red-700 rounded-xl text-xs font-semibold flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0 text-red-500" />
+                <span>{addDeptError}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleSaveNewDept} className="space-y-4 mt-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-3xs font-extrabold uppercase text-slate-400 mb-1">
+                    Department Code *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={newDeptForm.code}
+                    onChange={e => setNewDeptForm({ ...newDeptForm, code: e.target.value.toUpperCase() })}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-mono font-bold focus:outline-none focus:ring-2 focus:ring-blue-500 uppercase"
+                    placeholder="e.g. CARDIO"
+                  />
+                  <p className="text-[10px] text-slate-400 mt-0.5">Short unique identifier code</p>
+                </div>
+
+                <div>
+                  <label className="block text-3xs font-extrabold uppercase text-slate-400 mb-1">
+                    Status
+                  </label>
+                  <select
+                    value={newDeptForm.is_active ? 'active' : 'inactive'}
+                    onChange={e => setNewDeptForm({ ...newDeptForm, is_active: e.target.value === 'active' })}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="active">Active Division</option>
+                    <option value="inactive">Inactive / Archived</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-3xs font-extrabold uppercase text-slate-400 mb-1">
+                  Department Name *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={newDeptForm.name}
+                  onChange={e => setNewDeptForm({ ...newDeptForm, name: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  placeholder="e.g. Cardiovascular & Endurance Lab"
+                />
+              </div>
+
+              <div>
+                <label className="block text-3xs font-extrabold uppercase text-slate-400 mb-1">
+                  Head of Department (HOD) *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={newDeptForm.hod_name}
+                  onChange={e => setNewDeptForm({ ...newDeptForm, hod_name: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  placeholder="e.g. Dr. Sunita Cardio"
+                  list="hod-add-suggestions"
+                />
+                <datalist id="hod-add-suggestions">
+                  {staffList.map(s => (
+                    <option key={s.id} value={s.full_name} />
+                  ))}
+                </datalist>
+                <p className="text-[10px] text-slate-400 mt-0.5">Primary clinical director or head specialist</p>
+              </div>
+
+              <div>
+                <label className="block text-3xs font-extrabold uppercase text-slate-400 mb-1">
+                  Department Description / Scope
+                </label>
+                <textarea
+                  rows={3}
+                  value={newDeptForm.description}
+                  onChange={e => setNewDeptForm({ ...newDeptForm, description: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
+                  placeholder="Clinical objectives, scope of practice, and mandate..."
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setShowAddDeptModal(false)}
+                  className="px-4 py-2 border border-slate-200 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-50 transition"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 bg-[#005af5] hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-sm transition"
+                >
+                  Create Department
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Toast Notification */}
+      {successToast && (
+        <div className="fixed bottom-6 right-6 z-50 bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-xl flex items-center gap-3 border border-slate-800 animate-slide-up">
+          <CheckCircle className="w-5 h-5 text-emerald-400 shrink-0" />
+          <span className="text-xs font-bold">{successToast}</span>
+          <button 
+            type="button"
+            onClick={() => setSuccessToast(null)} 
+            className="text-slate-400 hover:text-white p-1 rounded-lg"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
         </div>
       )}
     </div>

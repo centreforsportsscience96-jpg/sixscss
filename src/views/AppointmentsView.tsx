@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useAuth } from '../context/AuthContext';
 import { SessionAllocation, GroupSession } from '../types';
 import { 
   DEMO_SESSIONS, 
@@ -29,6 +30,8 @@ import {
 } from 'lucide-react';
 
 export const AppointmentsView: React.FC = () => {
+  const { departmentsList } = useAuth();
+  const allDepartments = departmentsList && departmentsList.length > 0 ? departmentsList : DEMO_DEPARTMENTS;
   const [activeTab, setActiveTab] = useState<'individual' | 'group' | 'requests' | 'telehealth'>('individual');
   const [sessions, setSessions] = useState<SessionAllocation[]>(DEMO_SESSIONS);
   const [groupSessions, setGroupSessions] = useState<GroupSession[]>(DEMO_GROUP_SESSIONS);
@@ -75,7 +78,7 @@ export const AppointmentsView: React.FC = () => {
       athlete_uid: 'ATH-WALKIN',
       sport_type: 'General Conditioning'
     };
-    const dept = DEMO_DEPARTMENTS.find(d => d.id === Number(bookingForm.department_id)) || DEMO_DEPARTMENTS[0];
+    const dept = allDepartments.find(d => d.id === Number(bookingForm.department_id)) || allDepartments[0];
     const staff = DEMO_STAFF.find(s => s.id === Number(bookingForm.staff_id)) || DEMO_STAFF[0];
 
     const newSession: SessionAllocation = {
@@ -283,7 +286,7 @@ export const AppointmentsView: React.FC = () => {
                 className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs font-bold text-slate-700 outline-none"
               >
                 <option value="All">All Departments</option>
-                {DEMO_DEPARTMENTS.map(d => (
+                {allDepartments.map(d => (
                   <option key={d.id} value={d.name}>{d.name}</option>
                 ))}
               </select>
@@ -624,7 +627,7 @@ export const AppointmentsView: React.FC = () => {
                     onChange={(e) => setBookingForm({ ...bookingForm, department_id: Number(e.target.value) })}
                     className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
                   >
-                    {DEMO_DEPARTMENTS.map(d => (
+                    {allDepartments.map(d => (
                       <option key={d.id} value={d.id}>{d.name}</option>
                     ))}
                   </select>
