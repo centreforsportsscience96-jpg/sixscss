@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { UserRole, UserProfile, Branch } from '../types';
-import { supabase, isSupabaseConfigured, DEMO_STAFF, DEMO_BRANCHES } from '../lib/supabase';
+import { UserRole, UserProfile, Branch, UserAccount } from '../types';
+import { supabase, isSupabaseConfigured, DEMO_STAFF, DEMO_BRANCHES, DEMO_USERS } from '../lib/supabase';
 
 interface AuthContextType {
   user: UserProfile | null;
@@ -12,21 +12,20 @@ interface AuthContextType {
   branches: Branch[];
   addBranch: (branch: Branch) => void;
   isSupabaseConnected: boolean;
+  rolesList: UserRole[];
+  usersList: UserAccount[];
+  createUser: (account: Omit<UserAccount, 'id' | 'last_login'> & { password?: string }) => { success: boolean; message?: string };
+  updateUser: (id: string, updates: Partial<UserAccount>) => void;
+  deleteUser: (id: string) => void;
+  loginWithCredentials: (
+    username: string, 
+    password: string, 
+    selectedRole: string, 
+    extraCollege?: string
+  ) => Promise<{ success: boolean; message?: string }>;
   login: (email: string, role?: UserRole) => void;
   logout: () => void;
-  rolesList: UserRole[];
 }
-
-const DEFAULT_USER: UserProfile = {
-  id: 'usr-demo-001',
-  email: 'admin@sixscss.com',
-  full_name: 'Dr. Arunkumar',
-  role: 'Admin',
-  phone: '+91 98401 23456',
-  department_name: 'Centre Administration',
-  branch_id: 1,
-  branch_name: 'Bengaluru - Main High Performance Centre'
-};
 
 const ROLES_LIST: UserRole[] = [
   'Admin',
@@ -45,19 +44,36 @@ const ROLES_LIST: UserRole[] = [
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  // Session User: check localStorage for saved session
   const [user, setUser] = useState<UserProfile | null>(() => {
     try {
       const saved = localStorage.getItem('sixs_user');
-      if (!saved || saved === 'undefined' || saved === 'null') return DEFAULT_USER;
+      if (!saved || saved === 'undefined' || saved === 'null') return null;
       const parsed = JSON.parse(saved);
-      return (parsed && typeof parsed === 'object' && parsed.full_name) ? parsed : DEFAULT_USER;
+      return (parsed && typeof parsed === 'object' && parsed.full_name) ? parsed : null;
     } catch (e) {
       console.warn('Recovered from invalid cached user in localStorage:', e);
-      return DEFAULT_USER;
+      return null;
     }
   });
 
+  // User Accounts List: IT Support manages this registry
+  const [usersList, setUsersList] = useState<UserAccount[]>(() => {
+    try {
+      const saved = localStorage.getItem('sixs_users_list');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch (e) {
+      console.warn('Recovered from invalid cached users list:', e);
+    }
+    return DEMO_USERS;
+  });
+
+  // Branches list
   const [branchesList, setBranchesList] = useState<Branch[]>(DEMO_BRANCHES);
+  
   const [activeBranch, setActiveBranch] = useState<Branch>(() => {
     try {
       const savedBranchId = localStorage.getItem('sixs_branch_id');
@@ -69,7 +85,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         city: 'Bengaluru',
         state: 'Karnataka',
         address: 'Kanteerava Sports Complex',
-        is_active: true
+        is_active: true,
+        created_at: '2026-01-01',
+        contact_person: 'Admin',
+        phone: '+91 80 1234 5678',
+        email: 'blr@sixscss.com'
       };
     } catch (e) {
       console.warn('Recovered from invalid cached branch in localStorage:', e);
@@ -85,8 +105,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return user?.role || 'Admin';
   });
 
-  const [isSupabaseConnected, setIsSupabaseConnected] = useState<boolean>(isSupabaseConfigured);
+  const [isSupabaseConnected] = useState<boolean>(isSupabaseConfigured);
 
+  // Sync user to localStorage
   useEffect(() => {
     if (user) {
       localStorage.setItem('sixs_user', JSON.stringify(user));
@@ -95,11 +116,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [user]);
 
+  // Sync branch to localStorage
   useEffect(() => {
     if (activeBranch) {
       localStorage.setItem('sixs_branch_id', String(activeBranch.id));
     }
   }, [activeBranch]);
+
+  // Sync usersList to localStorage
+  useEffect(() => {
+    localStorage.setItem('sixs_users_list', JSON.stringify(usersList));
+  }, [usersList]);
 
   const setRole = (newRole: UserRole) => {
     setRoleState(newRole);
@@ -107,8 +134,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const updated = { ...user, role: newRole };
       // Customize default user display based on role
       if (newRole === 'Specialist') {
-        updated.full_name = DEMO_STAFF[0].full_name;
-        updated.department_name = DEMO_STAFF[0].department_name;
+        updated.full_name = DEMO_STAFF[0]?.full_name || 'Dr. Specialist';
+        updated.department_name = DEMO_STAFF[0]?.department_name || 'Physiotherapy';
       } else if (newRole === 'Centre Head') {
         updated.full_name = 'Dr. Rajesh (HOD)';
         updated.department_name = 'Biomechanics & Centre Operations';
@@ -119,11 +146,176 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         updated.full_name = 'Finance Officer';
         updated.department_name = 'Accounts & Invoicing';
       } else if (newRole === 'Coach') {
-        updated.full_name = 'Coach Ramesh';
+        updated.full_name = 'Coach Vikram';
         updated.department_name = 'State Cricket Academy';
+      } else if (newRole === 'IT Support') {
+        updated.full_name = 'IT Support Team';
+        updated.department_name = 'IT Infrastructure & Security';
       }
       setUser(updated);
     }
+  };
+
+  // Create user (called by IT Support in ITControlView)
+  const createUser = (newUserData: Omit<UserAccount, 'id' | 'last_login'> & { password?: string }): { success: boolean; message?: string } => {
+    const cleanUsername = newUserData.username.trim();
+    const cleanEmail = newUserData.email?.trim();
+
+    // Check if username or email already exists
+    const exists = usersList.some(u => 
+      u.username.toLowerCase() === cleanUsername.toLowerCase() ||
+      (cleanEmail && u.email && u.email.toLowerCase() === cleanEmail.toLowerCase())
+    );
+
+    if (exists) {
+      return { 
+        success: false, 
+        message: `An account with username "${cleanUsername}" or email already exists.` 
+      };
+    }
+
+    const branch = branchesList.find(b => b.id === newUserData.branch_id) || branchesList[0] || activeBranch;
+
+    const newAccount: UserAccount = {
+      id: 'usr-' + Date.now().toString(36) + '-' + Math.random().toString(36).substring(2, 6),
+      username: cleanUsername,
+      role: newUserData.role,
+      full_name: newUserData.full_name.trim(),
+      email: cleanEmail || `${cleanUsername.toLowerCase()}@sixscss.com`,
+      password: newUserData.password || 'password123',
+      branch_id: branch.id,
+      branch_name: branch.name,
+      is_active: newUserData.is_active !== undefined ? newUserData.is_active : true,
+      is_locked: newUserData.is_locked || false,
+      ams_permission: newUserData.ams_permission !== undefined ? newUserData.ams_permission : true,
+      centre_head_permission: newUserData.centre_head_permission || false,
+      last_login: 'Never'
+    };
+
+    const updatedList = [newAccount, ...usersList];
+    setUsersList(updatedList);
+    return { success: true };
+  };
+
+  const updateUser = (id: string, updates: Partial<UserAccount>) => {
+    setUsersList(prev => prev.map(u => (u.id === id ? { ...u, ...updates } : u)));
+  };
+
+  const deleteUser = (id: string) => {
+    setUsersList(prev => prev.filter(u => u.id !== id));
+  };
+
+  // Login handler supporting IT Support master credentials & created users
+  const loginWithCredentials = async (
+    username: string, 
+    password: string, 
+    selectedRole: string,
+    extraCollege?: string
+  ): Promise<{ success: boolean; message?: string }> => {
+    const cleanUser = username.trim();
+    const cleanPassword = password.trim();
+
+    // Master IT Support credentials configured in .env
+    const masterITUser = (import.meta.env.VITE_IT_SUPPORT_USERNAME || 'itsupport@css.com').trim().toLowerCase();
+    const masterITPass = (import.meta.env.VITE_IT_SUPPORT_PASSWORD || 'qwerty123').trim();
+
+    // Map UI role label to system role
+    let targetRole = selectedRole;
+    if (selectedRole === 'Admin/Frontdesk') targetRole = 'Admin';
+    if (selectedRole === 'College/Company') targetRole = 'Intern Coordinator';
+    if (selectedRole === 'Visitor') targetRole = 'Athlete';
+    if (selectedRole === 'Intern') targetRole = 'Interns';
+
+    // 1. Direct check for IT Support master credentials
+    if (selectedRole === 'IT Support' || targetRole === 'IT Support') {
+      if (cleanUser.toLowerCase() === masterITUser && cleanPassword === masterITPass) {
+        const itProfile: UserProfile = {
+          id: 'usr-it-master',
+          email: masterITUser,
+          full_name: 'IT Support Team',
+          role: 'IT Support',
+          department_name: 'IT Infrastructure & Security',
+          branch_id: activeBranch?.id || 1,
+          branch_name: activeBranch?.name || 'Bengaluru - Main High Performance Centre'
+        };
+        setUser(itProfile);
+        setRoleState('IT Support');
+        return { success: true };
+      }
+    }
+
+    // 2. Check within registered users list (created by IT Support)
+    const found = usersList.find(u => 
+      u.username.toLowerCase() === cleanUser.toLowerCase() || 
+      (u.email && u.email.toLowerCase() === cleanUser.toLowerCase())
+    );
+
+    if (!found) {
+      if (selectedRole === 'IT Support') {
+        return { 
+          success: false, 
+          message: 'Invalid IT Support credentials. Please check your username and password.' 
+        };
+      }
+      return { 
+        success: false, 
+        message: `Account "${cleanUser}" was not found. Please contact IT Support to create your user access.` 
+      };
+    }
+
+    if (found.is_locked) {
+      return { 
+        success: false, 
+        message: 'This account has been locked. Please contact IT Support.' 
+      };
+    }
+
+    if (!found.is_active) {
+      return { 
+        success: false, 
+        message: 'This account is currently deactivated. Please contact IT Support.' 
+      };
+    }
+
+    // Verify password if set on account
+    if (found.password && found.password !== cleanPassword) {
+      return { 
+        success: false, 
+        message: 'Incorrect password. Please verify and try again.' 
+      };
+    }
+
+    // Verify role alignment (allow Super Admin to access any dashboard)
+    if (found.role !== targetRole && found.role !== 'Super Admin' && found.role !== selectedRole) {
+      return { 
+        success: false, 
+        message: `This account is registered as "${found.role}". Please select "${found.role}" from the role options.` 
+      };
+    }
+
+    const matchedBranch = branchesList.find(b => b.id === found.branch_id) || activeBranch;
+    const userProfile: UserProfile = {
+      id: found.id,
+      email: found.email || `${found.username}@sixscss.com`,
+      full_name: found.full_name,
+      role: (found.role as UserRole) || 'Admin',
+      branch_id: matchedBranch.id,
+      branch_name: matchedBranch.name,
+      department_name: found.role === 'Specialist' ? 'Clinical Science' : undefined
+    };
+
+    // Update last login timestamp
+    const nowStr = new Date().toLocaleString([], { 
+      year: 'numeric', month: 'short', day: 'numeric', 
+      hour: '2-digit', minute: '2-digit' 
+    });
+    updateUser(found.id, { last_login: nowStr });
+
+    setUser(userProfile);
+    setRoleState(userProfile.role);
+    setActiveBranch(matchedBranch);
+
+    return { success: true };
   };
 
   const login = (email: string, selectedRole: UserRole = 'Admin') => {
@@ -141,8 +333,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const logout = () => {
     if (isSupabaseConfigured) {
-      supabase.auth.signOut();
+      try {
+        supabase.auth.signOut();
+      } catch (e) {
+        console.warn('Supabase sign out error:', e);
+      }
     }
+    localStorage.removeItem('sixs_user');
     setUser(null);
   };
 
@@ -158,9 +355,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         branches: branchesList,
         addBranch,
         isSupabaseConnected,
+        rolesList: ROLES_LIST,
+        usersList,
+        createUser,
+        updateUser,
+        deleteUser,
+        loginWithCredentials,
         login,
-        logout,
-        rolesList: ROLES_LIST
+        logout
       }}
     >
       {children}

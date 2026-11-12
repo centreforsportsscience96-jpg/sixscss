@@ -22,8 +22,11 @@ import {
   Mail, 
   UserCheck, 
   Check, 
-  X 
+  X,
+  UserPlus,
+  Trash2
 } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 import { 
   DEMO_STAFF, 
   DEMO_IT_TICKETS, 
@@ -35,13 +38,38 @@ import {
 import { ITTicket, ReportUnlockRequest, Branch, UserAccount } from '../types';
 
 export const ITControlView: React.FC = () => {
+  const { 
+    usersList, 
+    createUser, 
+    updateUser, 
+    deleteUser, 
+    branchesList, 
+    addBranch 
+  } = useAuth();
+
   const [activeTab, setActiveTab] = useState<'matrix' | 'branches' | 'tickets' | 'unlocks' | 'payroll'>('matrix');
-  const [users, setUsers] = useState<UserAccount[]>(DEMO_USERS);
-  const [branches, setBranches] = useState<Branch[]>(DEMO_BRANCHES);
+  const users = usersList;
+  const branches = branchesList;
   const [tickets, setTickets] = useState<ITTicket[]>(DEMO_IT_TICKETS);
   const [unlocks, setUnlocks] = useState<ReportUnlockRequest[]>(DEMO_REPORT_UNLOCKS);
   const [search, setSearch] = useState('');
   
+  // New User Account Modal
+  const [showUserModal, setShowUserModal] = useState(false);
+  const [userFormError, setUserFormError] = useState('');
+  const [userForm, setUserForm] = useState({
+    full_name: '',
+    username: '',
+    email: '',
+    password: '',
+    role: 'Specialist',
+    branch_id: branchesList[0]?.id || 1,
+    ams_permission: true,
+    centre_head_permission: false,
+    is_active: true,
+    is_locked: false
+  });
+
   // New Branch Modal
   const [showBranchModal, setShowBranchModal] = useState(false);
   const [branchForm, setBranchForm] = useState({
@@ -59,7 +87,7 @@ export const ITControlView: React.FC = () => {
   // Assign User to Branch Modal
   const [showAssignUserModal, setShowAssignUserModal] = useState(false);
   const [selectedBranchForAssign, setSelectedBranchForAssign] = useState<Branch | null>(null);
-  const [userToAssignId, setUserToAssignId] = useState<string>(DEMO_USERS[0]?.id || '1');
+  const [userToAssignId, setUserToAssignId] = useState<string>(usersList[0]?.id || '1');
 
   // Ticket Modal
   const [showTicketModal, setShowTicketModal] = useState(false);
@@ -73,27 +101,77 @@ export const ITControlView: React.FC = () => {
   });
 
   const togglePermission = (id: string, field: 'ams_permission' | 'centre_head_permission' | 'is_active') => {
-    setUsers(users.map(u => u.id === id ? { ...u, [field]: !u[field] } : u));
+    const userToUpdate = users.find(u => u.id === id);
+    if (userToUpdate) {
+      updateUser(id, { [field]: !userToUpdate[field] });
+    }
   };
 
   const toggleLock = (id: string) => {
-    setUsers(users.map(u => u.id === id ? { ...u, is_locked: !u.is_locked } : u));
+    const userToUpdate = users.find(u => u.id === id);
+    if (userToUpdate) {
+      updateUser(id, { is_locked: !userToUpdate.is_locked });
+    }
   };
 
   const assignUserToBranch = (userId: string, branchId: number) => {
     const targetBranch = branches.find(b => b.id === branchId);
     if (!targetBranch) return;
 
-    setUsers(users.map(u => {
-      if (u.id === userId) {
-        return {
-          ...u,
-          branch_id: targetBranch.id,
-          branch_name: targetBranch.name
-        };
-      }
-      return u;
-    }));
+    updateUser(userId, {
+      branch_id: targetBranch.id,
+      branch_name: targetBranch.name
+    });
+  };
+
+  const handleCreateUser = (e: React.FormEvent) => {
+    e.preventDefault();
+    setUserFormError('');
+    if (!userForm.full_name.trim() || !userForm.username.trim() || !userForm.password.trim()) {
+      setUserFormError('Please enter full name, username, and password.');
+      return;
+    }
+
+    const branch = branches.find(b => b.id === Number(userForm.branch_id)) || branches[0];
+    const res = createUser({
+      username: userForm.username.trim(),
+      role: userForm.role,
+      full_name: userForm.full_name.trim(),
+      email: userForm.email.trim() || `${userForm.username.trim().toLowerCase()}@sixscss.com`,
+      password: userForm.password.trim(),
+      branch_id: branch?.id || 1,
+      branch_name: branch?.name || 'Main Centre',
+      is_active: userForm.is_active,
+      is_locked: false,
+      ams_permission: userForm.ams_permission,
+      centre_head_permission: userForm.centre_head_permission
+    });
+
+    if (!res.success) {
+      setUserFormError(res.message || 'Failed to create user account.');
+      return;
+    }
+
+    setShowUserModal(false);
+    setUserForm({
+      full_name: '',
+      username: '',
+      email: '',
+      password: '',
+      role: 'Specialist',
+      branch_id: branches[0]?.id || 1,
+      ams_permission: true,
+      centre_head_permission: false,
+      is_active: true,
+      is_locked: false
+    });
+    alert(`User "${userForm.full_name}" (@${userForm.username}) created successfully! They can now log in under role "${userForm.role}".`);
+  };
+
+  const handleDeleteUser = (id: string, name: string) => {
+    if (confirm(`Are you sure you want to remove user account "${name}"?`)) {
+      deleteUser(id);
+    }
   };
 
   const handleCreateBranch = (e: React.FormEvent) => {
@@ -119,7 +197,7 @@ export const ITControlView: React.FC = () => {
       created_at: new Date().toISOString().split('T')[0]
     };
 
-    setBranches([...branches, newBranch]);
+    addBranch(newBranch);
     setShowBranchModal(false);
     setBranchForm({
       branch_code: '',
@@ -215,6 +293,12 @@ export const ITControlView: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2">
+          <button
+            onClick={() => setShowUserModal(true)}
+            className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm"
+          >
+            <UserPlus className="w-4 h-4" /> Create User
+          </button>
           <button
             onClick={() => setShowBranchModal(true)}
             className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm"
@@ -335,7 +419,15 @@ export const ITControlView: React.FC = () => {
               <h3 className="font-extrabold text-slate-900 text-sm">System Users & Assigned Branches</h3>
               <p className="text-3xs text-slate-400">Assign users to their designated facility branch to prevent cross-location confusion</p>
             </div>
-            <span className="text-2xs font-bold text-slate-400">{users.length} Active System Accounts</span>
+            <div className="flex items-center gap-3">
+              <span className="text-2xs font-bold text-slate-400">{users.length} Active System Accounts</span>
+              <button
+                onClick={() => setShowUserModal(true)}
+                className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-xs"
+              >
+                <Plus className="w-3.5 h-3.5" /> + Create User Account
+              </button>
+            </div>
           </div>
 
           <table className="w-full text-left text-xs">
@@ -407,16 +499,27 @@ export const ITControlView: React.FC = () => {
                     )}
                   </td>
                   <td className="px-5 py-3.5 text-right">
-                    <button
-                      onClick={() => toggleLock(u.id)}
-                      className={`px-3 py-1 rounded-xl font-bold text-2xs transition ${
-                        u.is_locked
-                          ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                          : 'bg-slate-100 text-slate-700 hover:bg-rose-50 hover:text-rose-600'
-                      }`}
-                    >
-                      {u.is_locked ? 'Unlock' : 'Lock'}
-                    </button>
+                    <div className="flex items-center justify-end gap-1.5">
+                      <button
+                        onClick={() => toggleLock(u.id)}
+                        className={`px-3 py-1 rounded-xl font-bold text-2xs transition ${
+                          u.is_locked
+                            ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                            : 'bg-slate-100 text-slate-700 hover:bg-rose-50 hover:text-rose-600'
+                        }`}
+                      >
+                        {u.is_locked ? 'Unlock' : 'Lock'}
+                      </button>
+                      {u.id !== '1' && (
+                        <button
+                          onClick={() => handleDeleteUser(u.id, u.full_name)}
+                          title="Delete User Account"
+                          className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -987,6 +1090,171 @@ export const ITControlView: React.FC = () => {
                   className="px-4 py-2 bg-slate-900 text-white text-xs font-bold rounded-xl hover:bg-black shadow-sm"
                 >
                   Submit Ticket
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* MODAL 4: CREATE NEW USER ACCOUNT (IT SUPPORT EXCLUSIVE) */}
+      {/* ------------------------------------------------------------- */}
+      {showUserModal && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4 animate-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
+                <UserPlus className="w-4 h-4 text-blue-600" />
+                Create New System User Account
+              </h3>
+              <button onClick={() => setShowUserModal(false)} className="text-slate-400 hover:text-slate-600">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateUser} className="space-y-3.5 text-xs">
+              {userFormError && (
+                <div className="p-3 bg-red-50 border border-red-200 text-red-700 rounded-xl text-2xs font-semibold">
+                  {userFormError}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1">Full Name *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Dr. Priya Sharma"
+                    value={userForm.full_name}
+                    onChange={(e) => setUserForm({ ...userForm, full_name: e.target.value })}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1">Username / Login ID *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. priya.physio"
+                    value={userForm.username}
+                    onChange={(e) => setUserForm({ ...userForm, username: e.target.value })}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1">Email ID</label>
+                  <input
+                    type="email"
+                    placeholder="priya@sixscss.com"
+                    value={userForm.email}
+                    onChange={(e) => setUserForm({ ...userForm, email: e.target.value })}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1">Login Password *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Set strong password..."
+                    value={userForm.password}
+                    onChange={(e) => setUserForm({ ...userForm, password: e.target.value })}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1">Assigned Role *</label>
+                  <select
+                    value={userForm.role}
+                    onChange={(e) => setUserForm({ ...userForm, role: e.target.value })}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800"
+                  >
+                    <option value="Specialist">Specialist (Physio / S&amp;C / Nutrition)</option>
+                    <option value="Admin">Admin / Frontdesk</option>
+                    <option value="Centre Head">Centre Head</option>
+                    <option value="Super Admin">Super Admin</option>
+                    <option value="Director">Director</option>
+                    <option value="Accountant">Accountant</option>
+                    <option value="Coach">Coach</option>
+                    <option value="Interns">Intern</option>
+                    <option value="Intern Coordinator">Intern Coordinator (College/Company)</option>
+                    <option value="Athlete">Athlete / Visitor</option>
+                    <option value="IT Support">IT Support</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1">Assigned Facility Branch *</label>
+                  <select
+                    value={userForm.branch_id}
+                    onChange={(e) => setUserForm({ ...userForm, branch_id: Number(e.target.value) })}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800"
+                  >
+                    {branches.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.branch_code} - {b.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="p-3 bg-slate-50 rounded-2xl border border-slate-100 space-y-2">
+                <p className="text-3xs uppercase font-extrabold text-slate-400 tracking-wider">Access Privileges</p>
+                <div className="flex flex-wrap gap-4 text-xs font-semibold text-slate-700">
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={userForm.ams_permission}
+                      onChange={(e) => setUserForm({ ...userForm, ams_permission: e.target.checked })}
+                      className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500"
+                    />
+                    AMS Module Access
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={userForm.centre_head_permission}
+                      onChange={(e) => setUserForm({ ...userForm, centre_head_permission: e.target.checked })}
+                      className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500"
+                    />
+                    Centre Head Approvals
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={userForm.is_active}
+                      onChange={(e) => setUserForm({ ...userForm, is_active: e.target.checked })}
+                      className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500"
+                    />
+                    Account Active
+                  </label>
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowUserModal(false)}
+                  className="px-4 py-2 bg-slate-100 text-slate-700 text-xs font-bold rounded-xl hover:bg-slate-200 transition"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 bg-blue-600 text-white text-xs font-bold rounded-xl hover:bg-blue-700 shadow-sm flex items-center gap-1.5 transition"
+                >
+                  <UserPlus className="w-4 h-4" /> Create User &amp; Save
                 </button>
               </div>
             </form>

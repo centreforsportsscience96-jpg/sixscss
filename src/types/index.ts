@@ -34,6 +34,7 @@ export interface UserAccount {
   role: string;
   full_name: string;
   email?: string;
+  password?: string;
   branch_id: number;
   branch_name: string;
   is_active: boolean;

@@ -23,6 +23,7 @@ import { AMSView } from './views/AMSView';
 import { AthletePortalView } from './views/AthletePortalView';
 import { LeaveRequestsView } from './views/LeaveRequestsView';
 import { BranchesView } from './views/BranchesView';
+import { LoginView } from './views/LoginView';
 
 const MainLayout: React.FC = () => {
   const { role } = useAuth();
@@ -51,10 +52,10 @@ const MainLayout: React.FC = () => {
         setCurrentTab('interns');
         break;
       case 'Accountant':
-        setCurrentTab('dashboard');
+        setCurrentTab('billing');
         break;
       case 'IT Support':
-        setCurrentTab('dashboard');
+        setCurrentTab('it_control');
         break;
       case 'Director':
       case 'Super Admin':
@@ -176,10 +177,18 @@ const MainLayout: React.FC = () => {
   );
 };
 
+const AppContent: React.FC = () => {
+  const { user } = useAuth();
+  if (!user) {
+    return <LoginView />;
+  }
+  return <MainLayout />;
+};
+
 export function App() {
   return (
     <AuthProvider>
-      <MainLayout />
+      <AppContent />
     </AuthProvider>
   );
 }
