@@ -79,7 +79,8 @@ export const Header: React.FC<HeaderProps> = ({ currentTab = 'dashboard', onTogg
       case 'it_tickets':
         return 'IT Service Tickets';
       case 'it_requests':
-        return 'Report Unlock Requests';
+      case 'requests':
+        return 'Requests';
       case 'it_faq_roles':
         return 'FAQ & Role Access';
       case 'appointments':

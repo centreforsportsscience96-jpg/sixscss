@@ -19,6 +19,7 @@ import { TicketsView } from './views/TicketsView';
 import { MessagesView } from './views/MessagesView';
 import { ProfileView } from './views/ProfileView';
 import { ITFormsView } from './views/ITFormsView';
+import { RequestsView } from './views/RequestsView';
 import { AthletePortalView } from './views/AthletePortalView';
 import { LeaveRequestsView } from './views/LeaveRequestsView';
 import { BranchesView } from './views/BranchesView';
@@ -113,9 +114,11 @@ const MainLayout: React.FC = () => {
       case 'meetings':
         return <ManagementView />;
       case 'it_control':
-      case 'it_requests':
       case 'it_faq_roles':
         return <ITControlView />;
+      case 'it_requests':
+      case 'requests':
+        return <RequestsView />;
       case 'inventory':
         return <InventoryView />;
       case 'it_tickets':
