@@ -309,21 +309,26 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, mobil
 
   return (
     <aside
-      className={`w-64 bg-[#f4f7fb] md:bg-white/80 md:backdrop-blur-2xl border-r border-slate-200/80 shadow-xl md:shadow-xs z-50 fixed inset-y-0 left-0 transform transition-transform duration-300 ease-in-out md:relative md:translate-x-0 flex flex-col flex-shrink-0 min-h-0 overflow-hidden text-[#0a192f] ${
+      className={`w-64 md:w-72 bg-[#f4f7fb] md:bg-white/80 md:backdrop-blur-2xl border-r border-slate-200/80 shadow-xl md:shadow-xs z-50 fixed inset-y-0 left-0 transform transition-transform duration-300 ease-in-out md:relative md:translate-x-0 flex flex-col flex-shrink-0 min-h-0 overflow-hidden text-[#0a192f] ${
         mobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
       }`}
     >
-      {/* Brand & Role Header (Matching legacy admin_sidebar.php lines 57-74) */}
-      <div className="p-5 border-b border-white/60 bg-white/40 shrink-0">
-        <div className="text-lg font-black tracking-wider flex items-center gap-2 text-[#0a192f]">
-          <span className="text-blue-500 text-2xl">⚡</span> Sports Science Engine
+      {/* Top Brand Bar: Perfectly aligned with main Header (88px) and border line */}
+      <div className="h-20 sm:h-[84px] md:h-[88px] min-h-[80px] md:min-h-[88px] px-6 border-b border-slate-200/80 bg-white/70 backdrop-blur-xl flex items-center shrink-0">
+        <div className="text-xl font-black tracking-wider flex items-center gap-2.5 text-[#0a192f]">
+          <span className="text-blue-500 text-2xl leading-none">⚡</span>
+          <span className="truncate">Sports Science Engine</span>
         </div>
+      </div>
+
+      {/* User & Node Profile Block */}
+      <div className="p-4 border-b border-slate-200/60 bg-white/40 shrink-0 space-y-2.5">
         <div
           onClick={() => {
             onSelectTab('profile');
             if (onCloseMobile) onCloseMobile();
           }}
-          className="mt-3.5 flex items-center gap-3 bg-white/90 hover:bg-white p-2.5 rounded-2xl border border-slate-200/60 shadow-2xs transition group cursor-pointer"
+          className="flex items-center gap-3 bg-white/90 hover:bg-white p-2.5 rounded-2xl border border-slate-200/60 shadow-2xs transition group cursor-pointer"
           title="View Profile"
         >
           <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white font-black flex items-center justify-center text-sm shadow-sm group-hover:scale-105 transition flex-shrink-0">
@@ -340,9 +345,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, mobil
         </div>
 
         {/* Current Branch indicator */}
-        <div className="mt-2.5 px-3 py-1.5 rounded-xl bg-white/70 border border-slate-200/60 text-[10px] text-slate-700 flex items-center justify-between shadow-2xs">
+        <div className="px-3 py-1.5 rounded-xl bg-white/70 border border-slate-200/60 text-[10px] text-slate-700 flex items-center justify-between shadow-2xs">
           <span className="text-slate-400 font-semibold uppercase tracking-wider text-[9px]">Node:</span>
-          <span className="font-extrabold text-[#005af5] truncate max-w-[120px]" title={activeBranch?.name || 'Main Branch'}>
+          <span className="font-extrabold text-[#005af5] truncate max-w-[140px]" title={activeBranch?.name || 'Main Branch'}>
             {activeBranch?.name ? (activeBranch.name.includes('-') ? activeBranch.name.split('-')[0].trim() : activeBranch.name) : 'Main Branch'}
           </span>
         </div>
