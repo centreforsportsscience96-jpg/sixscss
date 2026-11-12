@@ -163,14 +163,14 @@ export const MyAttendanceView: React.FC = () => {
     startDate: todayDateIso,
     endDate: todayDateIso,
     reason: '',
-    handover: DEMO_STAFF[0]?.full_name || 'Dr. Arunkumar Physio'
+    handover: DEMO_STAFF[0]?.full_name || 'Specialist Staff'
   });
 
   // Unscheduled Leave Form
   const [unscheduledForm, setUnscheduledForm] = useState({
     date: todayDateIso,
     reason: '',
-    handover: DEMO_STAFF[0]?.full_name || 'Dr. Arunkumar Physio'
+    handover: DEMO_STAFF[0]?.full_name || 'Specialist Staff'
   });
 
   // Toast

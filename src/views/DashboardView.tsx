@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { 
   Users, 
@@ -36,7 +36,9 @@ import {
   DEMO_DEPARTMENTS, 
   DEMO_LEAVE_REQUESTS,
   DEMO_TRANSFERS,
-  DEMO_PATIENT_PACKAGES
+  DEMO_PATIENT_PACKAGES,
+  supabase,
+  isSupabaseConfigured
 } from '../lib/supabase';
 
 interface DashboardViewProps {
@@ -54,13 +56,49 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
   const [userPackageSearch, setUserPackageSearch] = useState('');
   const [expandedPkgUserId, setExpandedPkgUserId] = useState<number | null>(null);
 
-  const athleteCount = DEMO_ATHLETES.filter(a => a.category === 'Athlete' || (!a.category && (a as any).role !== 'Intern')).length;
-  const internCount = DEMO_ATHLETES.filter(a => a.category === 'Intern' || (a as any).role === 'Intern').length;
-  const visitorCount = DEMO_ATHLETES.filter(a => a.category === 'Visitor').length;
+  const [athletesList, setAthletesList] = useState<any[]>(DEMO_ATHLETES);
+  const [sessionsList, setSessionsList] = useState<any[]>(DEMO_SESSIONS);
+
+  // Synchronize real registrations and sessions from Supabase
+  useEffect(() => {
+    let isMounted = true;
+    const fetchRealData = async () => {
+      if (isSupabaseConfigured) {
+        try {
+          const { data: regData } = await supabase.from('registrations').select('*');
+          if (regData && isMounted) {
+            const mapped = regData.map((r: any) => ({
+              id: r.id,
+              athlete_uid: r.uhid || `ATH-${r.id}`,
+              full_name: r.full_name,
+              category: r.category || 'Athlete',
+              sport_type: r.primary_sport || 'General Athletics',
+              visit_purpose: r.visit_purpose || '',
+              phone: r.phone || '',
+              created_at: r.created_at
+            }));
+            setAthletesList(mapped);
+          }
+          const { data: sessData } = await supabase.from('session_allocations').select('*');
+          if (sessData && isMounted) {
+            setSessionsList(sessData);
+          }
+        } catch (e) {
+          console.warn('Dashboard real data load notice:', e);
+        }
+      }
+    };
+    fetchRealData();
+    return () => { isMounted = false; };
+  }, []);
+
+  const athleteCount = athletesList.filter(a => a.category === 'Athlete' || (!a.category && (a as any).role !== 'Intern')).length;
+  const internCount = athletesList.filter(a => a.category === 'Intern' || (a as any).role === 'Intern').length;
+  const visitorCount = athletesList.filter(a => a.category === 'Visitor').length;
   const packageCount = DEMO_PATIENT_PACKAGES.length;
 
-  const todaySessions = DEMO_SESSIONS.filter(s => s.scheduled_date === '2026-11-11').length;
-  const activeSessions = DEMO_SESSIONS.filter(s => s.status === 'in_progress').length;
+  const todaySessions = sessionsList.filter(s => s.scheduled_date === '2026-11-12').length;
+  const activeSessions = sessionsList.filter(s => s.status === 'in_progress').length;
   const totalRevenue = DEMO_INVOICES.reduce((acc, curr) => acc + curr.final_amount, 0);
 
   // Clusters for interns matching legacy admin_dashboard.php lines 1850-1920
@@ -423,9 +461,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
             }`}
           >
             Recent Walk-ins & Registrations
-            {DEMO_ATHLETES.length > 0 && (
+            {athletesList.length > 0 && (
               <span className="ml-2 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold">
-                {DEMO_ATHLETES.length}
+                {athletesList.length}
               </span>
             )}
           </button>
@@ -501,7 +539,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-sm">
-                {DEMO_ATHLETES.filter(a => (a.full_name || '').toLowerCase().includes(searchTerm.toLowerCase())).length === 0 ? (
+                {athletesList.filter(a => (a.full_name || '').toLowerCase().includes(searchTerm.toLowerCase())).length === 0 ? (
                   <tr>
                     <td colSpan={9} className="py-12 text-center text-slate-400">
                       <Users className="w-8 h-8 text-slate-300 stroke-[1.5] mx-auto mb-2" />
@@ -510,7 +548,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
                     </td>
                   </tr>
                 ) : (
-                  DEMO_ATHLETES.filter(a => (a.full_name || '').toLowerCase().includes(searchTerm.toLowerCase())).map((ath, idx) => {
+                  athletesList.filter(a => (a.full_name || '').toLowerCase().includes(searchTerm.toLowerCase())).map((ath, idx) => {
                     const getHistoryText = (): string => {
                       if (typeof (ath as any).medical_history === 'string' && (ath as any).medical_history) {
                         return (ath as any).medical_history;
@@ -734,14 +772,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
           </div>
 
           <div className="divide-y divide-slate-100">
-            {DEMO_SESSIONS.length === 0 ? (
+            {sessionsList.length === 0 ? (
               <div className="p-8 text-center text-slate-400">
                 <Calendar className="w-8 h-8 text-slate-300 stroke-[1.5] mx-auto mb-2" />
                 <p className="text-xs font-semibold text-slate-600">No consultations scheduled for today</p>
                 <p className="text-3xs text-slate-400 mt-0.5">Scheduled sessions will appear here as appointments are booked.</p>
               </div>
             ) : (
-              DEMO_SESSIONS.slice(0, 4).map((session) => (
+              sessionsList.slice(0, 4).map((session) => (
                 <div key={session.id} className="p-4 hover:bg-slate-50/70 transition flex items-center justify-between">
                   <div className="flex items-center gap-3">
                     <div className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold text-xs ${

@@ -215,7 +215,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const saved = localStorage.getItem('sixs_users_list');
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const fakeUsernames = new Set(['superadmin', 'dr.arunkumar', 'coach.vikram', 'frontdesk', 'centre.head', 'accountant']);
+          const cleaned = parsed.filter((u: any) => !fakeUsernames.has((u.username || '').toLowerCase()));
+          if (cleaned.length > 0) return cleaned;
+        }
       }
     } catch (e) {
       console.warn('Recovered from invalid cached users list:', e);

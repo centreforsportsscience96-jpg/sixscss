@@ -1,8 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Invoice, TreatmentPrice, PackageItem, PatientPackage, ExpenditureRecord } from '../types';
 import { 
   DEMO_INVOICES, 
-  DEMO_ATHLETES, 
   DEMO_PACKAGES, 
   DEMO_PATIENT_PACKAGES,
   DEMO_TREATMENT_PRICES,
@@ -51,11 +50,42 @@ export const BillingView: React.FC = () => {
     is_extra: false
   });
 
+  // Athletes from Supabase
+  const [athletesList, setAthletesList] = useState<any[]>([]);
+
+  useEffect(() => {
+    let isMounted = true;
+    if (isSupabaseConfigured) {
+      supabase.from('registrations').select('*').then(({ data }) => {
+        if (data && isMounted && data.length > 0) {
+          const mapped = data.map((r: any) => ({
+            id: r.id,
+            athlete_uid: r.uhid || `ATH-${r.id}`,
+            full_name: r.full_name,
+            email: r.email,
+            phone: r.phone
+          }));
+          setAthletesList(mapped);
+          setFormData(prev => ({
+            ...prev,
+            athlete_id: mapped[0].id,
+            billed_to: mapped[0].full_name
+          }));
+          setAssignPkgForm(prev => ({
+            ...prev,
+            athlete_id: mapped[0].id
+          }));
+        }
+      });
+    }
+    return () => { isMounted = false; };
+  }, []);
+
   // Packages State
   const [patientPackages, setPatientPackages] = useState<PatientPackage[]>(DEMO_PATIENT_PACKAGES);
   const [showAssignPkgModal, setShowAssignPkgModal] = useState(false);
   const [assignPkgForm, setAssignPkgForm] = useState({
-    athlete_id: DEMO_ATHLETES[0]?.id || 0,
+    athlete_id: 0,
     package_id: DEMO_PACKAGES[0]?.id || 0
   });
 
@@ -74,8 +104,8 @@ export const BillingView: React.FC = () => {
 
   // Invoice Create Form
   const [formData, setFormData] = useState({
-    athlete_id: DEMO_ATHLETES[0]?.id || 0,
-    billed_to: DEMO_ATHLETES[0]?.full_name || '',
+    athlete_id: 0,
+    billed_to: '',
     treatment_code: DEMO_TREATMENT_PRICES[0]?.treatment_code || '',
     amount: DEMO_TREATMENT_PRICES[0]?.amount || 0,
     discount: 0,
@@ -87,7 +117,7 @@ export const BillingView: React.FC = () => {
 
   const handleCreateInvoice = async (e: React.FormEvent) => {
     e.preventDefault();
-    const athlete = DEMO_ATHLETES.find(a => a.id === Number(formData.athlete_id)) || {
+    const athlete = athletesList.find(a => a.id === Number(formData.athlete_id)) || {
       id: 0,
       full_name: formData.billed_to || 'General Patient'
     };
@@ -156,7 +186,7 @@ export const BillingView: React.FC = () => {
 
   const handleAssignPackage = (e: React.FormEvent) => {
     e.preventDefault();
-    const athlete = DEMO_ATHLETES.find(a => a.id === Number(assignPkgForm.athlete_id));
+    const athlete = athletesList.find(a => a.id === Number(assignPkgForm.athlete_id));
     const pkg = DEMO_PACKAGES.find(p => p.id === Number(assignPkgForm.package_id)) || DEMO_PACKAGES[0];
     if (!athlete || !pkg) {
       alert('Please register an athlete first before assigning packages.');
@@ -733,15 +763,15 @@ export const BillingView: React.FC = () => {
                 <select
                   value={formData.athlete_id}
                   onChange={(e) => {
-                    const ath = DEMO_ATHLETES.find(a => a.id === Number(e.target.value));
+                    const ath = athletesList.find(a => a.id === Number(e.target.value));
                     setFormData({ ...formData, athlete_id: Number(e.target.value), billed_to: ath ? ath.full_name : '' });
                   }}
                   className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
                 >
-                  {DEMO_ATHLETES.length === 0 ? (
+                  {athletesList.length === 0 ? (
                     <option value="0">No registered athletes — register athlete first</option>
                   ) : (
-                    DEMO_ATHLETES.map(a => (
+                    athletesList.map(a => (
                       <option key={a.id} value={a.id}>{a.full_name} ({a.athlete_uid})</option>
                     ))
                   )}
@@ -1179,10 +1209,10 @@ export const BillingView: React.FC = () => {
                   onChange={(e) => setAssignPkgForm({ ...assignPkgForm, athlete_id: Number(e.target.value) })}
                   className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
                 >
-                  {DEMO_ATHLETES.length === 0 ? (
+                  {athletesList.length === 0 ? (
                     <option value="0">No registered athletes — register athlete first</option>
                   ) : (
-                    DEMO_ATHLETES.map(a => (
+                    athletesList.map(a => (
                       <option key={a.id} value={a.id}>{a.full_name} ({a.athlete_uid})</option>
                     ))
                   )}

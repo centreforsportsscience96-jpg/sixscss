@@ -27,9 +27,7 @@ interface Message {
   priority: 'Normal' | 'High' | 'Broadcast';
 }
 
-const DEMO_MESSAGES: Message[] = [
-  { id: 1, sender: 'IT Support Team', sender_role: 'IT Support', recipient: 'All Staff', subject: 'System Upgrade & Supabase Cloud Integration', body: 'The CSS platform database has been upgraded with Supabase PostgreSQL cloud sync for all departments and facilities.', created_at: '2026-11-12 09:00', is_read: false, priority: 'Broadcast' }
-];
+const DEMO_MESSAGES: Message[] = [];
 
 export const MessagesView: React.FC = () => {
   const { user, role } = useAuth();
@@ -37,7 +35,12 @@ export const MessagesView: React.FC = () => {
   const [messages, setMessages] = useState<Message[]>(() => {
     try {
       const saved = localStorage.getItem('sixs_messages');
-      if (saved) return JSON.parse(saved);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          return parsed.filter(m => m.subject !== 'System Upgrade & Supabase Cloud Integration');
+        }
+      }
     } catch (e) {
       console.warn('Error reading saved messages:', e);
     }

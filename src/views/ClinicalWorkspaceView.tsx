@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { DEMO_ATHLETES, DEMO_SESSIONS, DEMO_DEPARTMENTS, supabase, isSupabaseConfigured } from '../lib/supabase';
+import { DEMO_DEPARTMENTS, supabase, isSupabaseConfigured } from '../lib/supabase';
 import { 
   Stethoscope, 
   Activity, 
@@ -27,10 +27,34 @@ import {
 } from 'lucide-react';
 
 export const ClinicalWorkspaceView: React.FC = () => {
-  const [selectedAthleteId, setSelectedAthleteId] = useState(DEMO_ATHLETES[0]?.id || 0);
+  const [athletesList, setAthletesList] = useState<any[]>([]);
+  const [selectedAthleteId, setSelectedAthleteId] = useState<number>(0);
   const [activeTab, setActiveTab] = useState<'physio' | 'snc' | 'nutrition' | 'psychology' | 'biomech'>('physio');
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [showReportPreview, setShowReportPreview] = useState(false);
+
+  // Load real registered athletes from Supabase
+  useEffect(() => {
+    let isMounted = true;
+    if (isSupabaseConfigured) {
+      supabase.from('registrations').select('*').then(({ data }) => {
+        if (data && isMounted && data.length > 0) {
+          const mapped = data.map((r: any) => ({
+            id: r.id,
+            athlete_uid: r.uhid || `ATH-${r.id}`,
+            full_name: r.full_name,
+            sport_type: r.primary_sport || 'General Athletics',
+            current_role: r.category || 'Athlete',
+            email: r.email,
+            phone: r.phone
+          }));
+          setAthletesList(mapped);
+          setSelectedAthleteId(mapped[0].id);
+        }
+      });
+    }
+    return () => { isMounted = false; };
+  }, []);
 
   // Active Session Timer State
   const [sessionActive, setSessionActive] = useState(true);
@@ -164,7 +188,7 @@ export const ClinicalWorkspaceView: React.FC = () => {
     alert(`Referral generated: ${athlete.full_name} referred to ${toDept}. Notification dispatched to Department HOD.`);
   };
 
-  const athlete = DEMO_ATHLETES.find(a => a.id === selectedAthleteId);
+  const athlete = athletesList.find(a => a.id === selectedAthleteId) || (athletesList.length > 0 ? athletesList[0] : null);
 
   const handleSaveReport = async () => {
     if (!athlete) return;
@@ -316,23 +340,29 @@ export const ClinicalWorkspaceView: React.FC = () => {
             onChange={(e) => setSelectedAthleteId(Number(e.target.value))}
             className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-800 font-bold focus:ring-2 focus:ring-blue-500"
           >
-            {DEMO_ATHLETES.map(a => (
-              <option key={a.id} value={a.id}>{a.full_name} ({a.athlete_uid}) - {a.sport_type}</option>
-            ))}
+            {athletesList.length === 0 ? (
+              <option value="0">No registered athletes</option>
+            ) : (
+              athletesList.map(a => (
+                <option key={a.id} value={a.id}>{a.full_name} ({a.athlete_uid}) - {a.sport_type}</option>
+              ))
+            )}
           </select>
         </div>
 
         <div className="flex items-center gap-3 text-xs">
           <span className="px-2.5 py-1 bg-blue-50 text-blue-700 font-bold rounded-lg border border-blue-100">
-            {athlete.sport_type}
+            {athlete?.sport_type || 'General Athletics'}
           </span>
           <span className="px-2.5 py-1 bg-slate-100 text-slate-700 font-semibold rounded-lg">
-            Role: {athlete.current_role || 'Athlete'}
+            Role: {athlete?.current_role || 'Athlete'}
           </span>
-          <span className="px-2.5 py-1 bg-amber-50 text-amber-700 font-bold rounded-lg border border-amber-200">
-            Category: {athlete.billing_category}
-          </span>
-          {athlete.vip_flag && (
+          {athlete?.billing_category && (
+            <span className="px-2.5 py-1 bg-amber-50 text-amber-700 font-bold rounded-lg border border-amber-200">
+              Category: {athlete.billing_category}
+            </span>
+          )}
+          {athlete?.vip_flag && (
             <span className="px-2.5 py-1 bg-purple-100 text-purple-800 font-black rounded-lg">
               ★ VIP PATIENT
             </span>

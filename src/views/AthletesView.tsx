@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { AthleteRegistration } from '../types';
-import { DEMO_ATHLETES, DEMO_PACKAGES, supabase, isSupabaseConfigured } from '../lib/supabase';
+import { DEMO_PACKAGES, supabase, isSupabaseConfigured } from '../lib/supabase';
 import { 
   Users, 
   Search, 
@@ -26,7 +26,7 @@ import {
 } from 'lucide-react';
 
 export const AthletesView: React.FC = () => {
-  const [athletes, setAthletes] = useState<AthleteRegistration[]>(DEMO_ATHLETES);
+  const [athletes, setAthletes] = useState<AthleteRegistration[]>([]);
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All');
   const [showModal, setShowModal] = useState(false);
@@ -36,6 +36,48 @@ export const AthletesView: React.FC = () => {
   // Document Upload Modal
   const [showDocModal, setShowDocModal] = useState(false);
   const [docForm, setDocForm] = useState({ name: '', type: 'Radiology / MRI', date: new Date().toISOString().split('T')[0] });
+
+  // Load real registered athletes from Supabase
+  useEffect(() => {
+    const fetchRegistrations = async () => {
+      if (isSupabaseConfigured) {
+        try {
+          const { data, error } = await supabase
+            .from('registrations')
+            .select('*')
+            .order('created_at', { ascending: false });
+
+          if (!error && data) {
+            const mapped: AthleteRegistration[] = data.map((r: any) => ({
+              id: r.id,
+              athlete_uid: r.uhid || `ATH-${r.id}`,
+              full_name: r.full_name,
+              dob: r.date_of_birth || '2000-01-01',
+              gender: r.gender || 'Male',
+              phone: r.phone || '',
+              email: r.email || '',
+              category: r.category || 'Athlete',
+              billing_category: (r.reg_type === 'VIP' ? 'VIP' : 'Regular') as any,
+              sport_type: r.primary_sport || 'General Athletics',
+              blood_group: r.blood_group || 'O+',
+              dominant_side: r.dominant_side || 'Right',
+              current_role: r.current_role || '',
+              visit_purpose: r.visit_purpose || '',
+              coach_name: r.coach_name || '',
+              coach_phone: r.coach_phone || '',
+              payment_mode: r.payment_mode || 'UPI',
+              created_at: r.created_at ? new Date(r.created_at).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
+              vip_flag: r.reg_type === 'VIP'
+            }));
+            setAthletes(mapped);
+          }
+        } catch (err) {
+          console.warn('Error fetching athletes from Supabase:', err);
+        }
+      }
+    };
+    fetchRegistrations();
+  }, []);
 
   // Form State for new registration
   const [formData, setFormData] = useState({

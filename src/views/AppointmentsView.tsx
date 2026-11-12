@@ -2,11 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { SessionAllocation, GroupSession, SpecialistStaff } from '../types';
 import { 
-  DEMO_SESSIONS, 
   DEMO_STAFF, 
   DEMO_DEPARTMENTS, 
-  DEMO_ATHLETES, 
-  DEMO_GROUP_SESSIONS,
   supabase, 
   isSupabaseConfigured 
 } from '../lib/supabase';
@@ -45,7 +42,8 @@ type RosterTab = 'individual' | 'group' | 'requests' | 'telehealth';
 export const AppointmentsView: React.FC = () => {
   const { departmentsList, role } = useAuth();
   const allDepartments = departmentsList && departmentsList.length > 0 ? departmentsList : DEMO_DEPARTMENTS;
-  const staffList: SpecialistStaff[] = DEMO_STAFF;
+  const [staffList, setStaffList] = useState<SpecialistStaff[]>(DEMO_STAFF);
+  const [athletesList, setAthletesList] = useState<any[]>([]);
 
   // View mode: month (calendar), week (timegrid), day, or roster (tabular list)
   const [viewMode, setViewMode] = useState<ViewMode>('month');
@@ -54,9 +52,9 @@ export const AppointmentsView: React.FC = () => {
   // Current Calendar Reference Date (Default Nov 12, 2026)
   const [currentDate, setCurrentDate] = useState<Date>(new Date(2026, 10, 12));
 
-  // Sessions and groups state
-  const [sessions, setSessions] = useState<SessionAllocation[]>(DEMO_SESSIONS);
-  const [groupSessions, setGroupSessions] = useState<GroupSession[]>(DEMO_GROUP_SESSIONS);
+  // Sessions and groups state (clean real data only, defaults to empty)
+  const [sessions, setSessions] = useState<SessionAllocation[]>([]);
+  const [groupSessions, setGroupSessions] = useState<GroupSession[]>([]);
 
   // Filters
   const [departmentFilter, setDepartmentFilter] = useState('All');
@@ -75,9 +73,9 @@ export const AppointmentsView: React.FC = () => {
 
   // Booking Form State
   const [bookingForm, setBookingForm] = useState({
-    athlete_id: DEMO_ATHLETES[0]?.id || 1,
+    athlete_id: 1,
     department_id: 1,
-    staff_id: 1,
+    staff_id: DEMO_STAFF[0]?.id || 2,
     scheduled_date: '2026-11-12',
     scheduled_time: '11:00 AM',
     duration_mins: 45,
@@ -92,7 +90,7 @@ export const AppointmentsView: React.FC = () => {
   // Group Form State
   const [groupForm, setGroupForm] = useState({
     title: '',
-    coach_name: 'Coach Vikram',
+    coach_name: 'Performance Coach',
     department_name: 'Strength & Conditioning',
     scheduled_date: '2026-11-14',
     scheduled_time: '08:30 AM',
@@ -111,11 +109,41 @@ export const AppointmentsView: React.FC = () => {
             .select('*')
             .order('scheduled_date', { ascending: true });
 
-          if (!error && data && data.length > 0) {
-            // Merge with local sessions, avoiding duplicates by id
-            const existingIds = new Set(data.map(d => d.id));
-            const extraLocal = DEMO_SESSIONS.filter(s => !existingIds.has(s.id));
-            setSessions([...data, ...extraLocal]);
+          if (!error && data) {
+            setSessions(data);
+          }
+
+          // Fetch registered athletes
+          const { data: regData } = await supabase.from('registrations').select('*');
+          if (regData && regData.length > 0) {
+            const mapped = regData.map((r: any) => ({
+              id: r.id,
+              athlete_uid: r.uhid || `ATH-${r.id}`,
+              full_name: r.full_name,
+              email: r.email,
+              phone: r.phone,
+              sport_type: r.primary_sport || 'Athletics'
+            }));
+            setAthletesList(mapped);
+            setBookingForm(prev => ({ ...prev, athlete_id: mapped[0].id }));
+          }
+
+          // Fetch real staff
+          const { data: staffData } = await supabase.from('staff').select('*');
+          if (staffData && staffData.length > 0) {
+            const mappedStaff = staffData.map((s: any) => ({
+              id: s.id,
+              staff_id: s.staff_id || `CSS-STF-${s.id}`,
+              full_name: s.full_name,
+              email: s.email,
+              phone: s.phone,
+              designation: s.designation || 'Specialist',
+              primary_department_id: s.primary_department_id || 1,
+              department_name: s.primary_department_id === 1 ? 'Physiotherapy & Rehabilitation' : 'Sports Science & Medicine',
+              is_active: s.is_active !== false
+            }));
+            setStaffList(mappedStaff);
+            setBookingForm(prev => ({ ...prev, staff_id: mappedStaff[0].id }));
           }
         } catch (err) {
           console.warn('Supabase session_allocations load notice:', err);
@@ -238,7 +266,7 @@ export const AppointmentsView: React.FC = () => {
   // Booking submit
   const handleBook = async (e: React.FormEvent) => {
     e.preventDefault();
-    const athlete = DEMO_ATHLETES.find(a => a.id === Number(bookingForm.athlete_id)) || {
+    const athlete = athletesList.find(a => a.id === Number(bookingForm.athlete_id)) || {
       id: 0,
       full_name: 'Walk-in Athlete',
       athlete_uid: 'ATH-WALKIN',
@@ -1236,9 +1264,13 @@ export const AppointmentsView: React.FC = () => {
                   onChange={(e) => setBookingForm({ ...bookingForm, athlete_id: Number(e.target.value) })}
                   className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800 outline-none"
                 >
-                  {DEMO_ATHLETES.map(a => (
-                    <option key={a.id} value={a.id}>{a.full_name} ({a.athlete_uid}) — {a.sport_type || 'Athlete'}</option>
-                  ))}
+                  {athletesList.length === 0 ? (
+                    <option value={0}>No registered athletes (Register via Registries)</option>
+                  ) : (
+                    athletesList.map(a => (
+                      <option key={a.id} value={a.id}>{a.full_name} ({a.athlete_uid}) — {a.sport_type || 'Athlete'}</option>
+                    ))
+                  )}
                 </select>
               </div>
 

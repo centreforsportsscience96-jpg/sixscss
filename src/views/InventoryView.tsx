@@ -29,13 +29,7 @@ interface InventoryItem {
   last_updated: string;
 }
 
-const DEMO_ITEMS: InventoryItem[] = [
-  { id: 1, item_code: 'MED-TAPE-01', name: 'Kinesiology Sports Tape (5cm x 5m)', category: 'Consumable', department: 'Physiotherapy & Rehabilitation', current_stock: 45, min_reorder_level: 15, unit: 'Rolls', unit_price: 350, branch_name: 'Bengaluru - Main High Performance Centre', last_updated: '2026-11-10 10:00' },
-  { id: 2, item_code: 'MED-NDL-02', name: 'Dry Needling Sterilized Needles (0.30x50mm)', category: 'Consumable', department: 'Physiotherapy & Rehabilitation', current_stock: 120, min_reorder_level: 30, unit: 'Boxes', unit_price: 600, branch_name: 'Bengaluru - Main High Performance Centre', last_updated: '2026-11-10 11:30' },
-  { id: 3, item_code: 'REH-BAND-03', name: 'TheraBand Resistance Exercise Loop Set', category: 'Rehab Supplies', department: 'Physiotherapy & Rehabilitation', current_stock: 25, min_reorder_level: 10, unit: 'Sets', unit_price: 1200, branch_name: 'Bengaluru - Main High Performance Centre', last_updated: '2026-11-09 15:45' },
-  { id: 4, item_code: 'SNC-BAR-01', name: 'Olympic Barbell 20kg Hard Chrome', category: 'Equipment', department: 'Strength & Conditioning', current_stock: 8, min_reorder_level: 2, unit: 'Bars', unit_price: 18000, branch_name: 'Bengaluru - Main High Performance Centre', last_updated: '2026-11-08 09:15' },
-  { id: 5, item_code: 'NUT-WHEY-01', name: 'Hydrolyzed Whey Isolate 1kg', category: 'Consumable', department: 'Sports Nutrition', current_stock: 18, min_reorder_level: 8, unit: 'Tubs', unit_price: 3800, branch_name: 'Bengaluru - Main High Performance Centre', last_updated: '2026-11-11 14:00' }
-];
+const DEMO_ITEMS: InventoryItem[] = [];
 
 export const InventoryView: React.FC = () => {
   const { role, activeBranch } = useAuth();
@@ -43,7 +37,13 @@ export const InventoryView: React.FC = () => {
   const [items, setItems] = useState<InventoryItem[]>(() => {
     try {
       const saved = localStorage.getItem('sixs_inventory_items');
-      if (saved) return JSON.parse(saved);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          const fakeCodes = new Set(['MED-TAPE-01', 'MED-NDL-02', 'REH-BAND-03', 'SNC-BAR-01', 'NUT-WHEY-01']);
+          return parsed.filter(i => !fakeCodes.has(i.item_code));
+        }
+      }
     } catch (e) {
       console.warn('Error reading saved inventory:', e);
     }
