@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { 
   Building2, 
@@ -19,7 +19,8 @@ import {
   Trash2,
   AlertTriangle,
   Check,
-  ShieldCheck
+  ShieldCheck,
+  ChevronDown
 } from 'lucide-react';
 import { 
   DEMO_DEPARTMENTS, 
@@ -39,7 +40,8 @@ export const ManagementView: React.FC = () => {
     updateDepartment, 
     deleteDepartment,
     rolesList,
-    addRole 
+    addRole,
+    usersList 
   } = useAuth();
   const [activeTab, setActiveTab] = useState<'departments' | 'leaves' | 'transfers' | 'meetings' | 'promotions'>('departments');
 
@@ -93,6 +95,75 @@ export const ManagementView: React.FC = () => {
   const [quickRoleAddInput, setQuickRoleAddInput] = useState('');
   const [addDeptError, setAddDeptError] = useState<string | null>(null);
 
+  // Custom HOD text toggle states
+  const [isCustomEditHod, setIsCustomEditHod] = useState(false);
+  const [isCustomAddHod, setIsCustomAddHod] = useState(false);
+
+  // Compile all eligible HOD candidates from SpecialistStaff, UserAccounts, and current Department HODs
+  const { hodSpecialists, hodOtherStaff, allHodCandidateNames } = useMemo(() => {
+    const specialists: Array<{ name: string; title: string; subtitle: string }> = [];
+    const otherStaff: Array<{ name: string; title: string; subtitle: string }> = [];
+    const seenNames = new Set<string>();
+
+    const addCandidate = (name: string, title: string, subtitle: string, isClinical: boolean) => {
+      const clean = name.trim();
+      if (!clean || clean === 'Unassigned' || clean === 'None') return;
+      const lower = clean.toLowerCase();
+      if (seenNames.has(lower)) return;
+      seenNames.add(lower);
+
+      if (isClinical) {
+        specialists.push({ name: clean, title, subtitle });
+      } else {
+        otherStaff.push({ name: clean, title, subtitle });
+      }
+    };
+
+    // 1. Primary Specialists & Clinicians (DEMO_STAFF)
+    DEMO_STAFF.forEach(staff => {
+      addCandidate(
+        staff.full_name,
+        staff.full_name,
+        `${staff.designation} (${staff.department_name || 'Specialist'})`,
+        true
+      );
+    });
+
+    // 2. Existing Department HODs from departmentsList
+    (departmentsList || []).forEach(dept => {
+      if (dept.hod_name) {
+        addCandidate(
+          dept.hod_name,
+          dept.hod_name,
+          `Current HOD • ${dept.name}`,
+          true
+        );
+      }
+    });
+
+    // 3. Registered User Accounts
+    (usersList || []).forEach(u => {
+      const name = (u.full_name || u.username).trim();
+      const roleStr = (u.role || '').toLowerCase();
+      const isClinicalRole = ['specialist', 'centre head', 'coach', 'doctor'].some(r => 
+        roleStr.includes(r)
+      ) || name.toLowerCase().startsWith('dr.') || name.toLowerCase().startsWith('coach');
+      
+      addCandidate(
+        name,
+        name,
+        `${u.role} • ${u.branch_name || 'All Facilities'}`,
+        isClinicalRole
+      );
+    });
+
+    return { 
+      hodSpecialists: specialists, 
+      hodOtherStaff: otherStaff,
+      allHodCandidateNames: Array.from(seenNames)
+    };
+  }, [departmentsList, usersList]);
+
   const [successToast, setSuccessToast] = useState<string | null>(null);
 
   useEffect(() => {
@@ -104,15 +175,17 @@ export const ManagementView: React.FC = () => {
 
   const handleOpenEditDept = (dept: Department) => {
     setEditingDept(dept);
+    const existingHod = dept.hod_name || '';
     setEditDeptForm({
       name: dept.name,
       code: dept.code,
       description: dept.description || '',
-      hod_name: dept.hod_name || '',
+      hod_name: existingHod,
       is_active: dept.is_active !== undefined ? dept.is_active : true,
       roles: dept.roles ? [...dept.roles] : []
     });
     setQuickRoleInput('');
+    setIsCustomEditHod(false);
     setEditDeptError(null);
   };
 
@@ -160,15 +233,17 @@ export const ManagementView: React.FC = () => {
   };
 
   const handleOpenAddDept = () => {
+    const defaultHod = hodSpecialists[0]?.name || '';
     setNewDeptForm({
       name: '',
       code: '',
       description: '',
-      hod_name: '',
+      hod_name: defaultHod,
       is_active: true,
       roles: []
     });
     setQuickRoleAddInput('');
+    setIsCustomAddHod(false);
     setAddDeptError(null);
     setShowAddDeptModal(true);
   };
@@ -1073,24 +1148,82 @@ export const ManagementView: React.FC = () => {
                 />
               </div>
 
+              {/* Head of Department Dropdown */}
               <div>
-                <label className="block text-3xs font-extrabold uppercase text-slate-400 mb-1">
-                  Head of Department (HOD) *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={editDeptForm.hod_name}
-                  onChange={e => setEditDeptForm({ ...editDeptForm, hod_name: e.target.value })}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  placeholder="e.g. Dr. Arunkumar Physio"
-                  list="hod-edit-suggestions"
-                />
-                <datalist id="hod-edit-suggestions">
-                  {staffList.map(s => (
-                    <option key={s.id} value={s.full_name} />
-                  ))}
-                </datalist>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-3xs font-extrabold uppercase text-slate-400">
+                    Head of Department (HOD) *
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setIsCustomEditHod(!isCustomEditHod)}
+                    className="text-[11px] font-bold text-blue-600 hover:text-blue-800 transition"
+                  >
+                    {isCustomEditHod ? '← Choose from Staff List' : '+ Enter Custom HOD'}
+                  </button>
+                </div>
+
+                {isCustomEditHod ? (
+                  <div className="space-y-1">
+                    <input
+                      type="text"
+                      required
+                      value={editDeptForm.hod_name}
+                      onChange={e => setEditDeptForm({ ...editDeptForm, hod_name: e.target.value })}
+                      className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white shadow-2xs"
+                      placeholder="e.g. Dr. Sunita Cardio"
+                      autoFocus
+                    />
+                    <p className="text-[10px] text-slate-400">Type custom clinician or director name</p>
+                  </div>
+                ) : (
+                  <div className="relative">
+                    <select
+                      required
+                      value={editDeptForm.hod_name}
+                      onChange={e => {
+                        if (e.target.value === '__custom__') {
+                          setIsCustomEditHod(true);
+                        } else {
+                          setEditDeptForm({ ...editDeptForm, hod_name: e.target.value });
+                        }
+                      }}
+                      className="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-2xs appearance-none cursor-pointer pr-10"
+                    >
+                      <option value="">-- Select Head of Department --</option>
+                      
+                      {/* Show current HOD if not already in the list */}
+                      {editDeptForm.hod_name && !allHodCandidateNames.includes(editDeptForm.hod_name.trim().toLowerCase()) && (
+                        <option value={editDeptForm.hod_name}>
+                          Current: {editDeptForm.hod_name}
+                        </option>
+                      )}
+
+                      <optgroup label="Clinical Specialists & Department Heads">
+                        {hodSpecialists.map(c => (
+                          <option key={c.name} value={c.name}>
+                            {c.name} — {c.subtitle}
+                          </option>
+                        ))}
+                      </optgroup>
+
+                      {hodOtherStaff.length > 0 && (
+                        <optgroup label="Staff & Facility Leadership">
+                          {hodOtherStaff.map(c => (
+                            <option key={c.name} value={c.name}>
+                              {c.name} — {c.subtitle}
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+
+                      <option value="__custom__">✏️ Enter custom / new HOD name...</option>
+                    </select>
+                    <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-slate-500">
+                      <ChevronDown className="w-4 h-4" />
+                    </div>
+                  </div>
+                )}
                 <p className="text-[10px] text-slate-400 mt-0.5">Primary clinical director or head specialist</p>
               </div>
 
@@ -1345,24 +1478,81 @@ export const ManagementView: React.FC = () => {
                 />
               </div>
 
+              {/* Head of Department Dropdown */}
               <div>
-                <label className="block text-3xs font-extrabold uppercase text-slate-400 mb-1">
-                  Head of Department (HOD) *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={newDeptForm.hod_name}
-                  onChange={e => setNewDeptForm({ ...newDeptForm, hod_name: e.target.value })}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  placeholder="e.g. Dr. Sunita Cardio"
-                  list="hod-add-suggestions"
-                />
-                <datalist id="hod-add-suggestions">
-                  {staffList.map(s => (
-                    <option key={s.id} value={s.full_name} />
-                  ))}
-                </datalist>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-3xs font-extrabold uppercase text-slate-400">
+                    Head of Department (HOD) *
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setIsCustomAddHod(!isCustomAddHod)}
+                    className="text-[11px] font-bold text-blue-600 hover:text-blue-800 transition"
+                  >
+                    {isCustomAddHod ? '← Choose from Staff List' : '+ Enter Custom HOD'}
+                  </button>
+                </div>
+
+                {isCustomAddHod ? (
+                  <div className="space-y-1">
+                    <input
+                      type="text"
+                      required
+                      value={newDeptForm.hod_name}
+                      onChange={e => setNewDeptForm({ ...newDeptForm, hod_name: e.target.value })}
+                      className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white shadow-2xs"
+                      placeholder="e.g. Dr. Sunita Cardio"
+                      autoFocus
+                    />
+                    <p className="text-[10px] text-slate-400">Type custom clinician or director name</p>
+                  </div>
+                ) : (
+                  <div className="relative">
+                    <select
+                      required
+                      value={newDeptForm.hod_name}
+                      onChange={e => {
+                        if (e.target.value === '__custom__') {
+                          setIsCustomAddHod(true);
+                        } else {
+                          setNewDeptForm({ ...newDeptForm, hod_name: e.target.value });
+                        }
+                      }}
+                      className="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-2xs appearance-none cursor-pointer pr-10"
+                    >
+                      <option value="">-- Select Head of Department --</option>
+                      
+                      {newDeptForm.hod_name && !allHodCandidateNames.includes(newDeptForm.hod_name.trim().toLowerCase()) && (
+                        <option value={newDeptForm.hod_name}>
+                          Selected: {newDeptForm.hod_name}
+                        </option>
+                      )}
+
+                      <optgroup label="Clinical Specialists & Department Heads">
+                        {hodSpecialists.map(c => (
+                          <option key={c.name} value={c.name}>
+                            {c.name} — {c.subtitle}
+                          </option>
+                        ))}
+                      </optgroup>
+
+                      {hodOtherStaff.length > 0 && (
+                        <optgroup label="Staff & Facility Leadership">
+                          {hodOtherStaff.map(c => (
+                            <option key={c.name} value={c.name}>
+                              {c.name} — {c.subtitle}
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+
+                      <option value="__custom__">✏️ Enter custom / new HOD name...</option>
+                    </select>
+                    <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-slate-500">
+                      <ChevronDown className="w-4 h-4" />
+                    </div>
+                  </div>
+                )}
                 <p className="text-[10px] text-slate-400 mt-0.5">Primary clinical director or head specialist</p>
               </div>
 
