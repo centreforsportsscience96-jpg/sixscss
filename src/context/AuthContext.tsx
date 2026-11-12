@@ -1241,10 +1241,54 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     // 2. Check within registered users list (created by IT Support)
-    const found = usersList.find(u => 
+    let found = usersList.find(u => 
       u.username.toLowerCase() === cleanUser.toLowerCase() || 
       (u.email && u.email.toLowerCase() === cleanUser.toLowerCase())
     );
+
+    // If not found in local memory, perform live query to /api/users to ensure fresh Supabase DB sync
+    if (!found) {
+      try {
+        const res = await fetch('/api/users');
+        if (res.ok) {
+          const data = await res.json();
+          if (data.success && Array.isArray(data.users)) {
+            setUsersList(data.users);
+            found = data.users.find((u: any) => 
+              (u.username && u.username.toLowerCase() === cleanUser.toLowerCase()) || 
+              (u.email && u.email.toLowerCase() === cleanUser.toLowerCase())
+            );
+          }
+        }
+      } catch (err) {
+        console.warn('Live user lookup from Supabase error:', err);
+      }
+    }
+
+    // Fallback: check joining submissions registry for onboarded candidates
+    if (!found) {
+      const sub = joiningSubmissions.find(s => 
+        (s.onboarded_username && s.onboarded_username.toLowerCase() === cleanUser.toLowerCase()) ||
+        (s.email && s.email.toLowerCase() === cleanUser.toLowerCase())
+      );
+      if (sub && sub.onboarded_at) {
+        found = {
+          id: sub.user_id || 'usr-' + sub.id,
+          username: sub.onboarded_username || sub.email,
+          email: sub.email,
+          full_name: sub.full_name,
+          role: sub.onboarded_role || sub.position_job_title || 'Specialist',
+          password: sub.initial_password || 'qwerty123',
+          branch_id: 1,
+          branch_name: sub.onboarded_branch || 'Bengaluru - Main High Performance Centre',
+          is_active: true,
+          is_locked: false,
+          ams_permission: true,
+          centre_head_permission: sub.onboarded_role === 'Centre Head',
+          last_login: 'Never'
+        };
+      }
+    }
 
     if (!found) {
       if (selectedRole === 'IT Support') {
@@ -1282,7 +1326,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     // Verify role alignment (allow Super Admin to access any dashboard)
-    if (found.role !== targetRole && found.role !== 'Super Admin' && found.role !== selectedRole) {
+    const userRoleNorm = (found.role || '').toLowerCase();
+    const targetRoleNorm = (targetRole || '').toLowerCase();
+    const selectedRoleNorm = (selectedRole || '').toLowerCase();
+
+    if (
+      userRoleNorm !== targetRoleNorm && 
+      userRoleNorm !== 'super admin' && 
+      userRoleNorm !== selectedRoleNorm
+    ) {
       return { 
         success: false, 
         message: `This account is registered as "${found.role}". Please select "${found.role}" from the role options.` 
