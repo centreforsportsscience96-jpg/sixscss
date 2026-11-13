@@ -23,7 +23,8 @@ import {
   Apple,
   Brain,
   Gauge,
-  ArrowRight
+  ArrowRight,
+  Search
 } from 'lucide-react';
 
 export interface ClinicalWorkspaceViewProps {
