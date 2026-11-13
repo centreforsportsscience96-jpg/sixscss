@@ -79,43 +79,61 @@ const MainLayout: React.FC = () => {
         return <AthletesView />;
       case 'appointments':
       case 'scheduler':
+        return <AppointmentsView initialViewMode="month" />;
       case 'booked_appts':
+        return <AppointmentsView initialViewMode="roster" initialRosterTab="individual" />;
       case 'telehealth':
-        return <AppointmentsView />;
+        return <AppointmentsView initialViewMode="roster" initialRosterTab="telehealth" />;
+      case 'group_sessions':
+        return <AppointmentsView initialViewMode="roster" initialRosterTab="group" />;
       case 'clinical':
+        return <ClinicalWorkspaceView initialView="editor" />;
       case 'reports':
-        return <ClinicalWorkspaceView />;
+        return <ClinicalWorkspaceView initialView="reports_list" />;
       case 'billing':
       case 'revenue':
+        return <BillingView initialTab="invoices" />;
       case 'tariffs':
+        return <BillingView initialTab="prices" />;
       case 'expenditures':
+        return <BillingView initialTab="expenses" />;
       case 'payroll':
-        return <BillingView />;
+        return <BillingView initialTab="payroll" />;
       case 'my_attendance':
         return <MyAttendanceView />;
       case 'attendance':
       case 'staff_attendance':
+        return <AttendanceView initialTab="staff" />;
       case 'holidays':
-        return <AttendanceView />;
+        return <AttendanceView initialTab="holidays" />;
       case 'interns':
+        return <InternsView initialSubTab="roster" />;
       case 'batch_link':
+        return <InternsView initialSubTab="batch_link" />;
       case 'assessments':
+        return <InternsView initialSubTab="evaluations" />;
       case 'intern_program':
+        return <InternsView initialSubTab="certificate" />;
       case 'intern_feedback':
+        return <InternsView initialSubTab="feedback" />;
       case 'colleges':
-        return <InternsView />;
+        return <InternsView initialSubTab="colleges" />;
       case 'coach':
+        return <CoachView initialTab="squad" />;
       case 'coach_colleges':
-      case 'group_sessions':
-        return <CoachView />;
+        return <CoachView initialTab="organizations" />;
       case 'management':
+        return <ManagementView initialTab="departments" />;
       case 'promotions':
+        return <ManagementView initialTab="promotions" />;
       case 'transfers':
+        return <ManagementView initialTab="transfers" />;
       case 'meetings':
-        return <ManagementView />;
+        return <ManagementView initialTab="meetings" />;
       case 'it_control':
-      case 'it_faq_roles':
         return <ITControlView />;
+      case 'it_faq_roles':
+        return <RolesView />;
       case 'it_requests':
       case 'requests':
         return <RequestsView />;

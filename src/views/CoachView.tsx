@@ -34,10 +34,20 @@ interface SquadPlayer {
 
 const DEMO_SQUAD: SquadPlayer[] = [];
 
-export const CoachView: React.FC = () => {
+export interface CoachViewProps {
+  initialTab?: 'squad' | 'load' | 'analytics' | 'register' | 'organizations';
+}
+
+export const CoachView: React.FC<CoachViewProps> = ({ initialTab = 'squad' }) => {
   const { user, role } = useAuth();
   const [squad, setSquad] = useState<SquadPlayer[]>(DEMO_SQUAD);
-  const [activeTab, setActiveTab] = useState<'squad' | 'load' | 'analytics' | 'register'>('squad');
+  const [activeTab, setActiveTab] = useState<'squad' | 'load' | 'analytics' | 'register' | 'organizations'>(initialTab);
+
+  React.useEffect(() => {
+    if (initialTab) {
+      setActiveTab(initialTab);
+    }
+  }, [initialTab]);
   const [search, setSearch] = useState('');
   
   // Registration modal
@@ -151,6 +161,18 @@ export const CoachView: React.FC = () => {
         >
           <TrendingUp className="w-4 h-4" />
           Injury Risk & Asymmetry Profile
+        </button>
+
+        <button
+          onClick={() => setActiveTab('organizations')}
+          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
+            activeTab === 'organizations'
+              ? 'bg-sky-600 text-white shadow-sm'
+              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+          }`}
+        >
+          <Award className="w-4 h-4" />
+          Organizations & Colleges Directory (super_admin_coach_colleges.php)
         </button>
       </div>
 
@@ -269,6 +291,95 @@ export const CoachView: React.FC = () => {
               ))}
             </div>
           )}
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* TAB 3: ORGANIZATIONS & COLLEGES DIRECTORY (Legacy super_admin_coach_colleges.php) */}
+      {/* ------------------------------------------------------------- */}
+      {activeTab === 'organizations' && (
+        <div className="space-y-6">
+          <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+              <h3 className="font-extrabold text-slate-900 text-sm flex items-center gap-2">
+                <Award className="w-4 h-4 text-sky-600" />
+                Affiliated Academies, Coaches & Colleges Directory
+              </h3>
+              <p className="text-3xs text-slate-500 mt-1">
+                Executive directory of partner academies, college delegations, and external head coaches (matching legacy super_admin_coach_colleges.php).
+              </p>
+            </div>
+
+            <button
+              onClick={() => setShowRegisterModal(true)}
+              className="px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Register New Organization / Academy
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs space-y-3">
+              <div className="flex items-start justify-between">
+                <div className="p-2 bg-sky-50 text-sky-600 rounded-xl">
+                  <Target className="w-4 h-4" />
+                </div>
+                <span className="px-2 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full text-3xs font-black uppercase">
+                  Active Partner
+                </span>
+              </div>
+              <div>
+                <h4 className="font-bold text-xs text-slate-900">Karnataka State Cricket Academy</h4>
+                <p className="text-3xs text-slate-500 mt-0.5">Head Coach: <strong>Coach Ramesh</strong></p>
+              </div>
+              <div className="pt-2 border-t border-slate-100 flex flex-col gap-1 text-3xs text-slate-600 font-mono">
+                <span>🏏 Sport: Cricket • Squad Size: 18</span>
+                <span>📞 +91 98888 11111</span>
+                <span>✉️ ramesh.coach@ksca.cricket</span>
+              </div>
+            </div>
+
+            <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs space-y-3">
+              <div className="flex items-start justify-between">
+                <div className="p-2 bg-indigo-50 text-indigo-600 rounded-xl">
+                  <Dumbbell className="w-4 h-4" />
+                </div>
+                <span className="px-2 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full text-3xs font-black uppercase">
+                  Active Partner
+                </span>
+              </div>
+              <div>
+                <h4 className="font-bold text-xs text-slate-900">Bengaluru FC Youth Academy</h4>
+                <p className="text-3xs text-slate-500 mt-0.5">Head Coach: <strong>Coach Sunil</strong></p>
+              </div>
+              <div className="pt-2 border-t border-slate-100 flex flex-col gap-1 text-3xs text-slate-600 font-mono">
+                <span>⚽ Sport: Football • Squad Size: 24</span>
+                <span>📞 +91 98450 22334</span>
+                <span>✉️ academy@bengalurufc.com</span>
+              </div>
+            </div>
+
+            <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs space-y-3">
+              <div className="flex items-start justify-between">
+                <div className="p-2 bg-amber-50 text-amber-600 rounded-xl">
+                  <Award className="w-4 h-4" />
+                </div>
+                <span className="px-2 py-0.5 bg-blue-50 text-blue-700 border border-blue-200 rounded-full text-3xs font-black uppercase">
+                  Govt Mou
+                </span>
+              </div>
+              <div>
+                <h4 className="font-bold text-xs text-slate-900">DYES High Performance Track & Field</h4>
+                <p className="text-3xs text-slate-500 mt-0.5">Delegation Head: <strong>Chief Director DYES</strong></p>
+              </div>
+              <div className="pt-2 border-t border-slate-100 flex flex-col gap-1 text-3xs text-slate-600 font-mono">
+                <span>🏃 Sport: Athletics • Squad Size: 14</span>
+                <span>📞 080-22214567</span>
+                <span>✉️ dyes.athletics@karnataka.gov.in</span>
+              </div>
+            </div>
+          </div>
         </div>
       )}
 

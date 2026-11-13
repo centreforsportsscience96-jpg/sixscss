@@ -46,14 +46,45 @@ interface Intern {
 
 const DEMO_INTERNS: Intern[] = [];
 
-export const InternsView: React.FC = () => {
+export interface InternsViewProps {
+  initialSubTab?: 'roster' | 'mentors' | 'evaluations' | 'batch_link' | 'feedback' | 'colleges' | 'certificate' | 'rules';
+}
+
+export const InternsView: React.FC<InternsViewProps> = ({ initialSubTab = 'roster' }) => {
   const { role } = useAuth();
   const [interns, setInterns] = useState<Intern[]>(DEMO_INTERNS);
   const [mentors, setMentors] = useState<InternMentorAssignment[]>(DEMO_INTERN_MENTORS);
   const [evaluations, setEvaluations] = useState<InternWeeklyEvaluation[]>(DEMO_WEEKLY_EVALUATIONS);
-  const [activeSubTab, setActiveSubTab] = useState<'roster' | 'mentors' | 'evaluations' | 'certificate' | 'rules'>('roster');
+  const [activeSubTab, setActiveSubTab] = useState<'roster' | 'mentors' | 'evaluations' | 'batch_link' | 'feedback' | 'colleges' | 'certificate' | 'rules'>(initialSubTab);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedBatch, setSelectedBatch] = useState('All');
+
+  // Synchronize with navigation prop
+  React.useEffect(() => {
+    if (initialSubTab) {
+      setActiveSubTab(initialSubTab);
+    }
+  }, [initialSubTab]);
+
+  // Partner Colleges State (Legacy manage_colleges.php)
+  const [collegesList, setCollegesList] = useState([
+    { id: 1, name: 'Hosmat College of Physiotherapy', coordinator: 'Annie', phone: '8660781904', email: 'hhei.bng@gmail.com' },
+    { id: 2, name: 'The Oxford College of Physiotherapy', coordinator: 'Janani Radhakrishnan', phone: '8825934550', email: 'jananiradhakrishnan11@gmail.com' },
+    { id: 3, name: 'Acharya Institute', coordinator: 'Dr. Meghana (PT)', phone: '8617449290', email: 'meghana@acharya.ac.in' },
+    { id: 4, name: 'Sanjay Gandhi Institute', coordinator: 'Academic Office', phone: '080-26564516', email: 'info@sgi-edu.in' },
+    { id: 5, name: 'R V College of Physiotherapy', coordinator: 'HOD Clinical', phone: '080-26561122', email: 'rvphysio@rvei.edu.in' },
+    { id: 6, name: 'Hillside College of Physiotherapy', coordinator: 'Placement Cell', phone: '080-26642312', email: 'info@hillside.edu.in' }
+  ]);
+
+  // Batch Link & Quotas State (Legacy batch_link.php)
+  const [batchCodes, setBatchCodes] = useState([
+    { code: '001/11/26', startDate: '2026-11-01', cap: 50, enrolled: 0, status: 'Active (Accepting Registrations)' },
+    { code: '002/10/26', startDate: '2026-10-01', cap: 50, enrolled: 0, status: 'In Progress' }
+  ]);
+  const [newBatchStartDate, setNewBatchStartDate] = useState('2026-12-01');
+
+  // Feedback State (Legacy intern_feedback_responses.php)
+  const [feedbackResponses] = useState<any[]>([]);
   
   const collegeCount = new Set(interns.map(i => i.college)).size;
   const avgAttendance = interns.length > 0 
@@ -252,6 +283,42 @@ export const InternsView: React.FC = () => {
         >
           <BookOpen className="w-4 h-4" />
           Clinical Guidelines & FAQ
+        </button>
+
+        <button
+          onClick={() => setActiveSubTab('batch_link')}
+          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
+            activeSubTab === 'batch_link'
+              ? 'bg-blue-600 text-white shadow-sm'
+              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+          }`}
+        >
+          <Building className="w-4 h-4" />
+          Batch Link & Quotas
+        </button>
+
+        <button
+          onClick={() => setActiveSubTab('colleges')}
+          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
+            activeSubTab === 'colleges'
+              ? 'bg-blue-600 text-white shadow-sm'
+              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+          }`}
+        >
+          <Users className="w-4 h-4" />
+          Partner Colleges ({collegesList.length})
+        </button>
+
+        <button
+          onClick={() => setActiveSubTab('feedback')}
+          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
+            activeSubTab === 'feedback'
+              ? 'bg-blue-600 text-white shadow-sm'
+              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+          }`}
+        >
+          <Star className="w-4 h-4" />
+          Intern Feedback
         </button>
       </div>
 
@@ -523,6 +590,167 @@ export const InternsView: React.FC = () => {
                 All athlete medical imaging, SOAP notes, and physiological tests are strictly protected by medical confidentiality. No unauthorized photography or external transmission of testee data.
               </p>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* SUB-TAB 6: BATCH LINK & QUOTAS (Legacy batch_link.php) */}
+      {/* ------------------------------------------------------------- */}
+      {activeSubTab === 'batch_link' && (
+        <div className="space-y-6">
+          <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+              <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
+                <Building className="w-4 h-4 text-blue-600" />
+                Batch Registration Link & Capacity Quotas
+              </h3>
+              <p className="text-3xs text-slate-500 mt-1">
+                Generate dedicated cohort onboarding links with an automatic 50-student quota cap (matching legacy batch_link.php).
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <input
+                type="date"
+                value={newBatchStartDate}
+                onChange={(e) => setNewBatchStartDate(e.target.value)}
+                className="text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-bold text-slate-700 outline-none"
+              />
+              <button
+                onClick={() => {
+                  const [y, m] = newBatchStartDate.split('-');
+                  const newCode = `00${batchCodes.length + 1}/${m}/${y.slice(2)}`;
+                  setBatchCodes([...batchCodes, {
+                    code: newCode,
+                    startDate: newBatchStartDate,
+                    cap: 50,
+                    enrolled: 0,
+                    status: 'Active (Accepting Registrations)'
+                  }]);
+                  alert(`Batch ${newCode} generated with Day 1 starting on ${newBatchStartDate}.`);
+                }}
+                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Create Batch Link
+              </button>
+            </div>
+          </div>
+
+          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 text-slate-500 font-semibold border-b border-slate-200">
+                <tr>
+                  <th className="px-5 py-3.5">Batch Code</th>
+                  <th className="px-5 py-3.5">Program Start Date</th>
+                  <th className="px-5 py-3.5">Capacity / Quota</th>
+                  <th className="px-5 py-3.5">Batch Status</th>
+                  <th className="px-5 py-3.5 text-right">Share Link</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {batchCodes.map((b) => (
+                  <tr key={b.code} className="hover:bg-slate-50/80">
+                    <td className="px-5 py-4 font-mono font-bold text-blue-600">{b.code}</td>
+                    <td className="px-5 py-4 font-medium text-slate-700">{b.startDate}</td>
+                    <td className="px-5 py-4 font-bold text-slate-800">
+                      {b.enrolled} / {b.cap} enrolled
+                      <div className="w-24 bg-slate-100 rounded-full h-1.5 mt-1 overflow-hidden">
+                        <div
+                          className="bg-blue-600 h-1.5 rounded-full"
+                          style={{ width: `${(b.enrolled / b.cap) * 100}%` }}
+                        />
+                      </div>
+                    </td>
+                    <td className="px-5 py-4">
+                      <span className="px-2.5 py-1 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full text-3xs font-black uppercase">
+                        {b.status}
+                      </span>
+                    </td>
+                    <td className="px-5 py-4 text-right">
+                      <button
+                        onClick={() => {
+                          const url = `${window.location.origin}/join?batch=${encodeURIComponent(b.code)}`;
+                          navigator.clipboard.writeText(url);
+                          alert(`Copied link to clipboard: ${url}`);
+                        }}
+                        className="px-3 py-1.5 bg-slate-100 hover:bg-blue-50 hover:text-blue-600 text-slate-700 rounded-xl text-3xs font-bold transition inline-flex items-center gap-1.5"
+                      >
+                        Copy Shareable Link
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* SUB-TAB 7: PARTNER COLLEGES DIRECTORY (Legacy manage_colleges.php) */}
+      {/* ------------------------------------------------------------- */}
+      {activeSubTab === 'colleges' && (
+        <div className="space-y-6">
+          <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs flex items-center justify-between">
+            <div>
+              <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
+                <Users className="w-4 h-4 text-blue-600" />
+                Affiliated Colleges & Universities Directory
+              </h3>
+              <p className="text-3xs text-slate-500 mt-1">
+                Institutions linked to CSS internship rotations and coordinator contact matrix (manage_colleges.php).
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {collegesList.map((col) => (
+              <div key={col.id} className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs space-y-3">
+                <div className="flex items-start justify-between">
+                  <div className="p-2 bg-blue-50 text-blue-600 rounded-xl">
+                    <GraduationCap className="w-4 h-4" />
+                  </div>
+                  <span className="text-3xs font-black uppercase text-slate-400">ID #{col.id}</span>
+                </div>
+                <div>
+                  <h4 className="font-bold text-xs text-slate-900">{col.name}</h4>
+                  <p className="text-3xs text-slate-500 mt-0.5">Coordinator: <strong className="text-slate-700">{col.coordinator}</strong></p>
+                </div>
+                <div className="pt-2 border-t border-slate-100 flex flex-col gap-1 text-3xs text-slate-600 font-mono">
+                  <span>📞 {col.phone}</span>
+                  <span>✉️ {col.email || 'None on record'}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* SUB-TAB 8: INTERN FEEDBACK (Legacy intern_feedback_responses.php) */}
+      {/* ------------------------------------------------------------- */}
+      {activeSubTab === 'feedback' && (
+        <div className="space-y-6">
+          <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs">
+            <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
+              <Star className="w-4 h-4 text-amber-500" />
+              Intern Feedback Responses & Exit Ratings
+            </h3>
+            <p className="text-3xs text-slate-500 mt-1">
+              Confidential student reviews on mentorship, clinical exposure, and facility infrastructure (intern_feedback_responses.php).
+            </p>
+          </div>
+
+          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-8 text-center">
+            <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center mx-auto mb-3">
+              <Star className="w-6 h-6" />
+            </div>
+            <h4 className="font-bold text-slate-800 text-sm">No Pending Feedback Submissions</h4>
+            <p className="text-xs text-slate-500 max-w-md mx-auto mt-1">
+              Intern feedback surveys are unlocked automatically during the final 14 days of an intern cohort rotation.
+            </p>
           </div>
         </div>
       )}

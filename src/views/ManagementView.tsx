@@ -33,7 +33,11 @@ import {
 import { Department, LeaveRequest, TransferRequest, CrossDepartmentMeeting, PromotionRecord } from '../types';
 import { apiGetTable, apiInsertRecord, apiUpdateRecord } from '../lib/db';
 
-export const ManagementView: React.FC = () => {
+export interface ManagementViewProps {
+  initialTab?: 'departments' | 'leaves' | 'transfers' | 'meetings' | 'promotions';
+}
+
+export const ManagementView: React.FC<ManagementViewProps> = ({ initialTab = 'departments' }) => {
   const { 
     role, 
     departmentsList, 
@@ -44,7 +48,13 @@ export const ManagementView: React.FC = () => {
     addRole,
     usersList 
   } = useAuth();
-  const [activeTab, setActiveTab] = useState<'departments' | 'leaves' | 'transfers' | 'meetings' | 'promotions'>('departments');
+  const [activeTab, setActiveTab] = useState<'departments' | 'leaves' | 'transfers' | 'meetings' | 'promotions'>(initialTab);
+
+  useEffect(() => {
+    if (initialTab) {
+      setActiveTab(initialTab);
+    }
+  }, [initialTab]);
 
   // State
   const departments = departmentsList || DEMO_DEPARTMENTS;
