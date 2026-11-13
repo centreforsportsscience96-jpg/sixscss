@@ -46,18 +46,34 @@ import {
   Check
 } from 'lucide-react';
 
-type ViewMode = 'month' | 'week' | 'day' | 'roster';
-type RosterTab = 'individual' | 'group' | 'requests' | 'telehealth';
+export type ViewMode = 'month' | 'week' | 'day' | 'roster';
+export type RosterTab = 'individual' | 'group' | 'requests' | 'telehealth';
 
-export const AppointmentsView: React.FC = () => {
+export interface AppointmentsViewProps {
+  initialViewMode?: ViewMode;
+  initialRosterTab?: RosterTab;
+}
+
+export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
+  initialViewMode = 'month',
+  initialRosterTab = 'individual'
+}) => {
   const { departmentsList, role } = useAuth();
   const allDepartments = departmentsList && departmentsList.length > 0 ? departmentsList : DEMO_DEPARTMENTS;
   const [staffList, setStaffList] = useState<SpecialistStaff[]>(DEMO_STAFF);
   const [athletesList, setAthletesList] = useState<any[]>([]);
 
   // View mode: month (calendar), week (timegrid), day, or roster (tabular list)
-  const [viewMode, setViewMode] = useState<ViewMode>('month');
-  const [rosterTab, setRosterTab] = useState<RosterTab>('individual');
+  const [viewMode, setViewMode] = useState<ViewMode>(initialViewMode);
+  const [rosterTab, setRosterTab] = useState<RosterTab>(initialRosterTab);
+
+  useEffect(() => {
+    if (initialViewMode) setViewMode(initialViewMode);
+  }, [initialViewMode]);
+
+  useEffect(() => {
+    if (initialRosterTab) setRosterTab(initialRosterTab);
+  }, [initialRosterTab]);
 
   // Current Calendar Reference Date (Default Nov 12, 2026)
   const [currentDate, setCurrentDate] = useState<Date>(new Date(2026, 10, 12));

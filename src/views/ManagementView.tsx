@@ -50,7 +50,11 @@ import {
 import { AppointmentReassignmentModal } from '../components/AppointmentReassignmentModal';
 import { readLocalRecords, writeLocalRecords, STORAGE_KEYS } from '../lib/departmentHelpers';
 
-export const ManagementView: React.FC = () => {
+export interface ManagementViewProps {
+  initialTab?: 'departments' | 'mappings' | 'leaves' | 'transfers' | 'meetings' | 'promotions';
+}
+
+export const ManagementView: React.FC<ManagementViewProps> = ({ initialTab = 'departments' }) => {
   const { 
     role, 
     departmentsList, 
@@ -61,7 +65,13 @@ export const ManagementView: React.FC = () => {
     addRole,
     usersList 
   } = useAuth();
-  const [activeTab, setActiveTab] = useState<'departments' | 'mappings' | 'leaves' | 'transfers' | 'meetings' | 'promotions'>('departments');
+  const [activeTab, setActiveTab] = useState<'departments' | 'mappings' | 'leaves' | 'transfers' | 'meetings' | 'promotions'>(initialTab);
+
+  useEffect(() => {
+    if (initialTab) {
+      setActiveTab(initialTab);
+    }
+  }, [initialTab]);
 
   // State
   const departments = departmentsList || DEMO_DEPARTMENTS;

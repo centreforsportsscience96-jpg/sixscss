@@ -26,10 +26,20 @@ import {
 } from '../lib/supabase';
 import { StaffAttendanceRecord, StaffHoliday } from '../types';
 
-export const AttendanceView: React.FC = () => {
+export interface AttendanceViewProps {
+  initialTab?: 'staff' | 'athletes' | 'interns' | 'holidays';
+}
+
+export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'staff' }) => {
   const { role, user } = useAuth();
   const [selectedDate, setSelectedDate] = useState('2026-11-11');
-  const [activeTab, setActiveTab] = useState<'staff' | 'athletes' | 'interns' | 'holidays'>('staff');
+  const [activeTab, setActiveTab] = useState<'staff' | 'athletes' | 'interns' | 'holidays'>(initialTab);
+
+  useEffect(() => {
+    if (initialTab) {
+      setActiveTab(initialTab);
+    }
+  }, [initialTab]);
   
   // Clock in widget
   const [clockedIn, setClockedIn] = useState(false);

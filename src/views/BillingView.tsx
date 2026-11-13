@@ -115,6 +115,59 @@ export const BillingView: React.FC<BillingViewProps> = ({ initialTab = 'invoices
     authorized_by: 'Centre Head'
   });
 
+  // Payroll State
+  const [payrollMonth, setPayrollMonth] = useState('2026-11');
+  const [selectedPayslip, setSelectedPayslip] = useState<any | null>(null);
+  const [payrollSearch, setPayrollSearch] = useState('');
+
+  const payrollStaff = DEMO_STAFF.map((staff, idx) => {
+    const basePay = staff.designation === 'Specialist' ? 65000 : 55000;
+    const allowances = 5000;
+    const pfDeduction = Math.round(basePay * 0.12);
+    const professionalTax = 200;
+    const netPay = basePay + allowances - pfDeduction - professionalTax;
+    return {
+      id: staff.id,
+      staff_id: staff.staff_id,
+      name: staff.full_name,
+      email: staff.email,
+      role: staff.designation,
+      department: staff.department_name,
+      basePay,
+      allowances,
+      pfDeduction,
+      professionalTax,
+      totalDeductions: pfDeduction + professionalTax,
+      netPay,
+      status: 'Published' as const,
+      paymentStatus: idx === 0 ? 'Disbursed' : 'Processed'
+    };
+  });
+
+  const exportPayrollCSV = () => {
+    const headers = ['Staff ID', 'Name', 'Role', 'Department', 'Month', 'Basic Pay (INR)', 'Allowances (INR)', 'Deductions (INR)', 'Net Pay (INR)', 'Status'];
+    const rows = payrollStaff.map(s => [
+      s.staff_id,
+      `"${s.name}"`,
+      `"${s.role}"`,
+      `"${s.department}"`,
+      payrollMonth,
+      s.basePay,
+      s.allowances,
+      s.totalDeductions,
+      s.netPay,
+      s.paymentStatus
+    ]);
+    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement('a');
+    link.setAttribute('href', encodedUri);
+    link.setAttribute('download', `CSS_Payroll_Register_${payrollMonth}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
   // Invoice Create Form
   const [formData, setFormData] = useState({
     athlete_id: 0,
@@ -406,6 +459,18 @@ export const BillingView: React.FC<BillingViewProps> = ({ initialTab = 'invoices
           >
             <Building className="w-3.5 h-3.5" />
             DYES Subsidies
+          </button>
+
+          <button
+            onClick={() => setActiveMainTab('payroll')}
+            className={`px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition flex items-center gap-1.5 ${
+              activeMainTab === 'payroll'
+                ? 'bg-[#005af5] text-white shadow-sm'
+                : 'text-slate-600 hover:text-[#005af5] hover:bg-white/80'
+            }`}
+          >
+            <DollarSign className="w-3.5 h-3.5" />
+            Staff Payroll
           </button>
         </div>
       </div>
@@ -749,6 +814,160 @@ export const BillingView: React.FC<BillingViewProps> = ({ initialTab = 'invoices
                   Verify Student ID
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* SUB-VIEW 6: STAFF PAYROLL REGISTER (Legacy admin_payroll.php / it_payroll.php) */}
+      {/* ------------------------------------------------------------- */}
+      {activeMainTab === 'payroll' && (
+        <div className="space-y-6">
+          {/* Header & Controls */}
+          <div className="bg-white/90 backdrop-blur-2xl p-6 rounded-3xl border border-white/50 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="p-2 rounded-xl bg-blue-50 text-blue-600">
+                  <DollarSign className="w-5 h-5" />
+                </span>
+                <h3 className="font-extrabold text-base text-slate-900">Staff Salary & Payroll Register</h3>
+              </div>
+              <p className="text-xs text-slate-500 mt-1">
+                Official monthly salary ledger, attendance deductions, and payslip generation matching legacy PHP IT & Admin payroll engine.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 shadow-2xs">
+                <span className="text-[10px] font-black uppercase text-slate-400">Month:</span>
+                <input
+                  type="month"
+                  value={payrollMonth}
+                  onChange={(e) => setPayrollMonth(e.target.value)}
+                  className="bg-transparent text-xs font-bold text-slate-800 outline-none cursor-pointer"
+                />
+              </div>
+
+              <button
+                onClick={exportPayrollCSV}
+                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-2 shadow-sm"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Export Salary CSV
+              </button>
+            </div>
+          </div>
+
+          {/* Payroll KPI Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs">
+              <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Active Staff</p>
+              <h4 className="text-2xl font-black text-slate-900 mt-1">{payrollStaff.length}</h4>
+              <p className="text-3xs text-emerald-600 font-bold mt-1">100% attendance calculated</p>
+            </div>
+
+            <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs">
+              <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Gross Remuneration</p>
+              <h4 className="text-2xl font-black text-slate-900 mt-1">
+                ₹{payrollStaff.reduce((acc, s) => acc + s.basePay + s.allowances, 0).toLocaleString()}
+              </h4>
+              <p className="text-3xs text-slate-500 mt-1">Basic pay + clinical incentives</p>
+            </div>
+
+            <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs">
+              <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Statutory Deductions</p>
+              <h4 className="text-2xl font-black text-amber-600 mt-1">
+                ₹{payrollStaff.reduce((acc, s) => acc + s.totalDeductions, 0).toLocaleString()}
+              </h4>
+              <p className="text-3xs text-slate-500 mt-1">12% PF & ₹200 Professional Tax</p>
+            </div>
+
+            <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs">
+              <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Net Disbursed</p>
+              <h4 className="text-2xl font-black text-blue-600 mt-1">
+                ₹{payrollStaff.reduce((acc, s) => acc + s.netPay, 0).toLocaleString()}
+              </h4>
+              <span className="inline-flex items-center gap-1 text-[9px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full mt-1">
+                <CheckCircle className="w-2.5 h-2.5" /> Published by IT
+              </span>
+            </div>
+          </div>
+
+          {/* Staff Table */}
+          <div className="bg-white/90 backdrop-blur-2xl rounded-2xl border border-white/50 shadow-sm overflow-hidden">
+            <div className="p-4 border-b border-slate-100 flex items-center justify-between gap-4">
+              <div className="relative w-72">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                <input
+                  type="text"
+                  placeholder="Filter staff by name or role..."
+                  value={payrollSearch}
+                  onChange={(e) => setPayrollSearch(e.target.value)}
+                  className="w-full text-xs pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none"
+                />
+              </div>
+              <span className="text-xs text-slate-500 font-semibold">
+                Showing {payrollStaff.filter(s => s.name.toLowerCase().includes(payrollSearch.toLowerCase()) || s.role.toLowerCase().includes(payrollSearch.toLowerCase())).length} staff
+              </span>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 text-slate-500 font-semibold border-b border-slate-200">
+                  <tr>
+                    <th className="px-5 py-3.5">Staff Code</th>
+                    <th className="px-5 py-3.5">Employee Name & Dept</th>
+                    <th className="px-5 py-3.5">Designation</th>
+                    <th className="px-5 py-3.5">Basic Pay</th>
+                    <th className="px-5 py-3.5">Allowances</th>
+                    <th className="px-5 py-3.5">Deductions</th>
+                    <th className="px-5 py-3.5">Net Pay</th>
+                    <th className="px-5 py-3.5">Status</th>
+                    <th className="px-5 py-3.5 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {payrollStaff
+                    .filter(s => s.name.toLowerCase().includes(payrollSearch.toLowerCase()) || s.role.toLowerCase().includes(payrollSearch.toLowerCase()))
+                    .map((staff) => (
+                      <tr key={staff.id} className="hover:bg-slate-50/80 transition">
+                        <td className="px-5 py-4 font-mono font-bold text-slate-500 text-2xs">{staff.staff_id}</td>
+                        <td className="px-5 py-4">
+                          <p className="font-bold text-slate-900">{staff.name}</p>
+                          <p className="text-3xs text-slate-400">{staff.department}</p>
+                        </td>
+                        <td className="px-5 py-4">
+                          <span className="px-2.5 py-1 bg-slate-100 text-slate-700 rounded-md text-3xs font-black uppercase">
+                            {staff.role}
+                          </span>
+                        </td>
+                        <td className="px-5 py-4 font-bold text-slate-700">₹{staff.basePay.toLocaleString()}</td>
+                        <td className="px-5 py-4 text-emerald-600 font-bold">+₹{staff.allowances.toLocaleString()}</td>
+                        <td className="px-5 py-4 text-red-500 font-bold">-₹{staff.totalDeductions.toLocaleString()}</td>
+                        <td className="px-5 py-4 font-black text-slate-900 text-sm">₹{staff.netPay.toLocaleString()}</td>
+                        <td className="px-5 py-4">
+                          <span className={`px-2.5 py-1 rounded-full text-3xs font-black uppercase tracking-wider ${
+                            staff.paymentStatus === 'Disbursed'
+                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                              : 'bg-blue-50 text-blue-700 border border-blue-200'
+                          }`}>
+                            {staff.paymentStatus}
+                          </span>
+                        </td>
+                        <td className="px-5 py-4 text-right">
+                          <button
+                            onClick={() => setSelectedPayslip(staff)}
+                            className="px-3 py-1.5 bg-slate-100 hover:bg-blue-50 hover:text-blue-600 text-slate-700 rounded-xl text-3xs font-bold transition flex items-center gap-1.5 ml-auto"
+                          >
+                            <ReceiptText className="w-3 h-3" />
+                            View Payslip
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
             </div>
           </div>
         </div>
@@ -1261,6 +1480,105 @@ export const BillingView: React.FC<BillingViewProps> = ({ initialTab = 'invoices
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* MODAL 6: PAYSLIP VOUCHER (Legacy payroll_calc.php) */}
+      {/* ------------------------------------------------------------- */}
+      {selectedPayslip && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-8 shadow-2xl space-y-6 animate-in zoom-in-95 duration-200">
+            {/* Header */}
+            <div className="flex items-start justify-between border-b border-slate-100 pb-4">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="text-blue-600 text-lg">⚡</span>
+                  <span className="font-black text-slate-900 text-base">Centre for Sports Science</span>
+                </div>
+                <p className="text-3xs font-black uppercase text-slate-400 tracking-widest mt-0.5">
+                  Monthly Payslip Voucher — {payrollMonth}
+                </p>
+              </div>
+              <button
+                onClick={() => setSelectedPayslip(null)}
+                className="text-slate-400 hover:text-slate-600 p-1"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Employee info */}
+            <div className="grid grid-cols-2 gap-4 bg-slate-50 p-4 rounded-2xl text-xs">
+              <div>
+                <p className="text-3xs uppercase font-black text-slate-400">Employee Name</p>
+                <p className="font-extrabold text-slate-800">{selectedPayslip.name}</p>
+                <p className="text-3xs text-slate-500 font-mono mt-0.5">{selectedPayslip.staff_id}</p>
+              </div>
+              <div>
+                <p className="text-3xs uppercase font-black text-slate-400">Designation & Dept</p>
+                <p className="font-extrabold text-slate-800">{selectedPayslip.role}</p>
+                <p className="text-3xs text-slate-500 mt-0.5">{selectedPayslip.department}</p>
+              </div>
+            </div>
+
+            {/* Breakdown */}
+            <div className="grid grid-cols-2 gap-6 text-xs">
+              <div className="space-y-2">
+                <p className="text-3xs uppercase font-black text-emerald-600 border-b border-emerald-100 pb-1">Earnings</p>
+                <div className="flex justify-between py-1 border-b border-slate-50">
+                  <span className="text-slate-600">Basic Pay:</span>
+                  <span className="font-bold text-slate-800">₹{selectedPayslip.basePay.toLocaleString()}</span>
+                </div>
+                <div className="flex justify-between py-1 border-b border-slate-50">
+                  <span className="text-slate-600">Special Allowance:</span>
+                  <span className="font-bold text-slate-800">₹{selectedPayslip.allowances.toLocaleString()}</span>
+                </div>
+                <div className="flex justify-between pt-2 font-black text-slate-900">
+                  <span>Gross Earnings:</span>
+                  <span>₹{(selectedPayslip.basePay + selectedPayslip.allowances).toLocaleString()}</span>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <p className="text-3xs uppercase font-black text-red-600 border-b border-red-100 pb-1">Deductions</p>
+                <div className="flex justify-between py-1 border-b border-slate-50">
+                  <span className="text-slate-600">Provident Fund (12%):</span>
+                  <span className="font-bold text-slate-800">₹{selectedPayslip.pfDeduction.toLocaleString()}</span>
+                </div>
+                <div className="flex justify-between py-1 border-b border-slate-50">
+                  <span className="text-slate-600">Professional Tax:</span>
+                  <span className="font-bold text-slate-800">₹{selectedPayslip.professionalTax.toLocaleString()}</span>
+                </div>
+                <div className="flex justify-between pt-2 font-black text-slate-900">
+                  <span>Total Deductions:</span>
+                  <span className="text-red-600">-₹{selectedPayslip.totalDeductions.toLocaleString()}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Net pay card */}
+            <div className="p-4 bg-gradient-to-r from-blue-600 to-indigo-600 rounded-2xl text-white flex items-center justify-between shadow-md">
+              <div>
+                <p className="text-3xs font-black uppercase tracking-wider text-blue-100">Net Take-Home Remuneration</p>
+                <p className="text-2xl font-black mt-0.5">₹{selectedPayslip.netPay.toLocaleString()}</p>
+              </div>
+              <span className="px-3 py-1 bg-white/20 backdrop-blur-md rounded-xl text-3xs font-black uppercase tracking-widest">
+                {selectedPayslip.paymentStatus}
+              </span>
+            </div>
+
+            <div className="flex justify-between items-center pt-2">
+              <span className="text-3xs text-slate-400 font-mono">Verified by IT Control Console</span>
+              <button
+                onClick={() => window.print()}
+                className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition flex items-center gap-2"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                Print Payslip
+              </button>
+            </div>
           </div>
         </div>
       )}

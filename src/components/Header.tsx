@@ -91,20 +91,51 @@ export const Header: React.FC<HeaderProps> = ({ currentTab = 'dashboard', onTogg
         return 'Appointments Roster';
       case 'telehealth':
         return 'Telehealth Video Slots';
+      case 'group_sessions':
+        return 'Squad Training Drills';
       case 'clinical':
         return 'Specialist Workspace';
       case 'reports':
         return 'Clinical Reports Hub';
       case 'billing':
         return 'Billing & Revenue';
+      case 'tariffs':
+        return 'Treatment Tariffs Master';
+      case 'expenditures':
+        return 'Operating Expenditures';
       case 'payroll':
         return 'Staff Payroll';
       case 'attendance':
+      case 'staff_attendance':
         return 'Attendance Registry';
       case 'my_attendance':
         return 'My Attendance';
+      case 'holidays':
+        return 'Manage Holidays';
       case 'leave_requests':
         return 'Leave Management';
+      case 'batch_link':
+        return 'Batch Link & Quotas';
+      case 'assessments':
+        return 'Internship Assessments';
+      case 'intern_program':
+        return 'Internship Program';
+      case 'intern_feedback':
+        return 'Intern Feedback Responses';
+      case 'colleges':
+        return 'Partner Colleges Directory';
+      case 'coach':
+        return 'Coach Squad Matrix';
+      case 'coach_colleges':
+        return 'Organizations & Colleges Directory';
+      case 'promotions':
+        return 'Staff Promotions';
+      case 'transfers':
+        return 'Patient Transfers';
+      case 'meetings':
+        return 'Case Conferences';
+      case 'athlete_portal':
+        return 'Athlete Health Record';
       case 'inventory':
         return 'Facility Inventory';
       case 'messages':
