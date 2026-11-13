@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { supabase, isSupabaseConfigured, DEMO_ATHLETES } from '../lib/supabase';
 import { AthleteRegistration } from '../types';
+import { readLocalRecords, writeLocalRecords, STORAGE_KEYS } from '../lib/departmentHelpers';
 
 interface PublicRegistrationFormProps {
   isStandalone?: boolean;
@@ -381,6 +382,8 @@ export const PublicRegistrationFormView: React.FC<PublicRegistrationFormProps> =
         how_know_css: formData.howKnowCss
       });
       localStorage.setItem('sixs_public_registrations', JSON.stringify(list));
+      const regList = readLocalRecords<any>(STORAGE_KEYS.REGISTRATIONS, []);
+      writeLocalRecords(STORAGE_KEYS.REGISTRATIONS, [newRecord, ...regList.filter((r: any) => r.athlete_uid !== newRecord.athlete_uid)]);
     } catch (err) {
       console.warn('Error persisting public registration:', err);
     }

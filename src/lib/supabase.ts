@@ -26,8 +26,8 @@ import {
   UserAccount
 } from '../types';
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || '';
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
+const supabaseUrl = (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_SUPABASE_URL || '';
+const supabaseAnonKey = (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_SUPABASE_ANON_KEY || '';
 
 // Check if valid credentials are provided (not default placeholders)
 export const isSupabaseConfigured = Boolean(

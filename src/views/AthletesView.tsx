@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { AthleteRegistration } from '../types';
 import { DEMO_PACKAGES, supabase, isSupabaseConfigured } from '../lib/supabase';
+import { loadRegistrations, registerAthlete } from '../lib/registrationService';
 import { 
   Users, 
   Search, 
@@ -22,11 +23,18 @@ import {
   Heart,
   ShieldCheck,
   Copy,
-  ExternalLink
+  ExternalLink,
+  Loader2,
+  CheckCircle2,
+  AlertTriangle
 } from 'lucide-react';
 
 export const AthletesView: React.FC = () => {
   const [athletes, setAthletes] = useState<AthleteRegistration[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All');
   const [showModal, setShowModal] = useState(false);
@@ -37,47 +45,34 @@ export const AthletesView: React.FC = () => {
   const [showDocModal, setShowDocModal] = useState(false);
   const [docForm, setDocForm] = useState({ name: '', type: 'Radiology / MRI', date: new Date().toISOString().split('T')[0] });
 
-  // Load real registered athletes from Supabase
+  // Load real registered athletes across Supabase and synchronized offline storage
   useEffect(() => {
-    const fetchRegistrations = async () => {
-      if (isSupabaseConfigured) {
-        try {
-          const { data, error } = await supabase
-            .from('registrations')
-            .select('*')
-            .order('created_at', { ascending: false });
-
-          if (!error && data) {
-            const mapped: AthleteRegistration[] = data.map((r: any) => ({
-              id: r.id,
-              athlete_uid: r.uhid || `ATH-${r.id}`,
-              full_name: r.full_name,
-              dob: r.date_of_birth || '2000-01-01',
-              gender: r.gender || 'Male',
-              phone: r.phone || '',
-              email: r.email || '',
-              category: r.category || 'Athlete',
-              billing_category: (r.reg_type === 'VIP' ? 'VIP' : 'Regular') as any,
-              sport_type: r.primary_sport || 'General Athletics',
-              blood_group: r.blood_group || 'O+',
-              dominant_side: r.dominant_side || 'Right',
-              current_role: r.current_role || '',
-              visit_purpose: r.visit_purpose || '',
-              coach_name: r.coach_name || '',
-              coach_phone: r.coach_phone || '',
-              payment_mode: r.payment_mode || 'UPI',
-              created_at: r.created_at ? new Date(r.created_at).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
-              vip_flag: r.reg_type === 'VIP'
-            }));
-            setAthletes(mapped);
-          }
-        } catch (err) {
-          console.warn('Error fetching athletes from Supabase:', err);
+    let mounted = true;
+    const fetchAthletes = async () => {
+      setIsLoading(true);
+      try {
+        const rows = await loadRegistrations();
+        if (mounted) {
+          setAthletes(rows);
         }
+      } catch (err) {
+        console.warn('Error loading registrations:', err);
+      } finally {
+        if (mounted) setIsLoading(false);
       }
     };
-    fetchRegistrations();
+    fetchAthletes();
+    return () => {
+      mounted = false;
+    };
   }, []);
+
+  useEffect(() => {
+    if (toastMessage) {
+      const timer = setTimeout(() => setToastMessage(null), 4000);
+      return () => clearTimeout(timer);
+    }
+  }, [toastMessage]);
 
   // Form State for new registration
   const [formData, setFormData] = useState({
@@ -100,62 +95,62 @@ export const AthletesView: React.FC = () => {
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.full_name || !formData.phone) {
-      alert('Please enter athlete name and contact phone number');
+    if (!formData.full_name.trim() || !formData.phone.trim()) {
+      setFormError('Please enter athlete full name and valid phone number');
       return;
     }
 
-    const newId = athletes.length + 1;
-    const newUid = `ATH-2026-${String(newId).padStart(3, '0')}`;
-    const newRecord: AthleteRegistration = {
-      id: newId,
-      athlete_uid: newUid,
-      full_name: formData.full_name,
-      dob: formData.dob || '2004-01-01',
-      gender: formData.gender,
-      phone: formData.phone,
-      email: formData.email || '',
-      category: formData.category as any,
-      billing_category: formData.billing_category as any,
-      sport_type: formData.sport_type || 'General Athletics',
-      blood_group: formData.blood_group,
-      dominant_side: formData.dominant_side,
-      current_role: formData.current_role,
-      visit_purpose: formData.visit_purpose,
-      coach_name: formData.coach_name,
-      coach_phone: formData.coach_phone,
-      payment_mode: formData.payment_mode,
-      created_at: new Date().toISOString().split('T')[0],
-      vip_flag: formData.billing_category === 'VIP'
-    };
+    setIsSubmitting(true);
+    setFormError(null);
 
-    if (isSupabaseConfigured) {
-      try {
-        await supabase.from('registrations').insert([newRecord]);
-      } catch (err) {
-        console.warn('Supabase sync note:', err);
+    try {
+      const res = await registerAthlete({
+        full_name: formData.full_name,
+        dob: formData.dob || '2004-01-01',
+        gender: formData.gender,
+        phone: formData.phone,
+        email: formData.email,
+        category: formData.category,
+        billing_category: formData.billing_category,
+        sport_type: formData.sport_type || 'General Athletics',
+        blood_group: formData.blood_group,
+        dominant_side: formData.dominant_side,
+        current_role: formData.current_role,
+        visit_purpose: formData.visit_purpose,
+        coach_name: formData.coach_name,
+        coach_phone: formData.coach_phone,
+        payment_mode: formData.payment_mode
+      });
+
+      if (res.success) {
+        setAthletes((prev) => [res.record, ...prev.filter((a) => a.id !== res.record.id)]);
+        setShowModal(false);
+        setToastMessage(`Patient ${res.record.full_name} (${res.record.athlete_uid}) registered successfully!`);
+        setFormData({
+          full_name: '',
+          dob: '',
+          gender: 'Male',
+          phone: '',
+          email: '',
+          category: 'Athlete',
+          billing_category: 'Regular',
+          sport_type: '',
+          blood_group: 'O+',
+          dominant_side: 'Right',
+          current_role: '',
+          visit_purpose: '',
+          coach_name: '',
+          coach_phone: '',
+          payment_mode: 'UPI'
+        });
+      } else {
+        setFormError(res.message || 'Registration failed');
       }
+    } catch (err: any) {
+      setFormError(err?.message || 'Error occurred during registration');
+    } finally {
+      setIsSubmitting(false);
     }
-
-    setAthletes([newRecord, ...athletes]);
-    setShowModal(false);
-    setFormData({
-      full_name: '',
-      dob: '',
-      gender: 'Male',
-      phone: '',
-      email: '',
-      category: 'Athlete',
-      billing_category: 'Regular',
-      sport_type: '',
-      blood_group: 'O+',
-      dominant_side: 'Right',
-      current_role: '',
-      visit_purpose: '',
-      coach_name: '',
-      coach_phone: '',
-      payment_mode: 'UPI'
-    });
   };
 
   const toggleVIP = (id: number) => {
@@ -550,6 +545,14 @@ export const AthletesView: React.FC = () => {
         </div>
       )}
 
+      {/* Toast Notification */}
+      {toastMessage && (
+        <div className="fixed top-5 right-5 z-50 bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-xl flex items-center gap-2.5 text-xs font-bold border border-slate-700 animate-in fade-in slide-in-from-top-4 duration-200">
+          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+          <span>{toastMessage}</span>
+        </div>
+      )}
+
       {/* ------------------------------------------------------------- */}
       {/* MODAL: REGISTER ATHLETE */}
       {/* ------------------------------------------------------------- */}
@@ -565,6 +568,13 @@ export const AthletesView: React.FC = () => {
                 <X className="w-5 h-5" />
               </button>
             </div>
+
+            {formError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600" />
+                <span>{formError}</span>
+              </div>
+            )}
 
             <form onSubmit={handleRegister} className="space-y-4 text-xs">
               <div className="grid grid-cols-2 gap-3">
@@ -706,9 +716,17 @@ export const AthletesView: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-blue-600 text-white text-xs font-bold rounded-xl hover:bg-blue-700 shadow-sm"
+                  disabled={isSubmitting}
+                  className="px-4 py-2 bg-blue-600 text-white text-xs font-bold rounded-xl hover:bg-blue-700 shadow-sm flex items-center gap-1.5 disabled:opacity-50"
                 >
-                  Register Patient
+                  {isSubmitting ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>Saving Patient...</span>
+                    </>
+                  ) : (
+                    <span>Register Patient</span>
+                  )}
                 </button>
               </div>
             </form>

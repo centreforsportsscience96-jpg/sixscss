@@ -1,12 +1,21 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { SessionAllocation, GroupSession, SpecialistStaff } from '../types';
+import { LeaveRequest, SessionAllocation, GroupSession, SpecialistStaff, StaffHoliday, StaffAttendanceRecord } from '../types';
 import { 
   DEMO_STAFF, 
   DEMO_DEPARTMENTS, 
   supabase, 
   isSupabaseConfigured 
 } from '../lib/supabase';
+import {
+  canCancelSession,
+  generateAvailableSlots,
+  getBookingBufferMinutesForDepartment,
+  validateSlotBooking
+} from '../lib/schedulingRules';
+import { deptSessionDefaultDurationMinutes } from '../lib/departmentHelpers';
+import { loadRegistrations, registerAthlete } from '../lib/registrationService';
+import { loadDayAttendanceMap, SpecialistDayAttendanceState } from '../lib/attendanceService';
 import { 
   Calendar as CalendarIcon, 
   Clock, 
@@ -24,6 +33,7 @@ import {
   ExternalLink,
   Search,
   AlertCircle,
+  AlertTriangle,
   ChevronLeft,
   ChevronRight,
   RotateCcw,
@@ -71,6 +81,13 @@ export const AppointmentsView: React.FC = () => {
   // Pending requests for frontdesk
   const [pendingRequests, setPendingRequests] = useState<any[]>([]);
 
+  // Legacy Scheduling Rules state (holidays, leaves, HOD cutoff override, validation feedback)
+  const [holidays, setHolidays] = useState<StaffHoliday[]>([]);
+  const [leaves, setLeaves] = useState<LeaveRequest[]>([]);
+  const [overrideSameDayCutoff, setOverrideSameDayCutoff] = useState(false);
+  const [bookingError, setBookingError] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
+
   // Booking Form State
   const [bookingForm, setBookingForm] = useState({
     athlete_id: 1,
@@ -113,19 +130,11 @@ export const AppointmentsView: React.FC = () => {
             setSessions(data);
           }
 
-          // Fetch registered athletes
-          const { data: regData } = await supabase.from('registrations').select('*');
-          if (regData && regData.length > 0) {
-            const mapped = regData.map((r: any) => ({
-              id: r.id,
-              athlete_uid: r.uhid || `ATH-${r.id}`,
-              full_name: r.full_name,
-              email: r.email,
-              phone: r.phone,
-              sport_type: r.primary_sport || 'Athletics'
-            }));
-            setAthletesList(mapped);
-            setBookingForm(prev => ({ ...prev, athlete_id: mapped[0].id }));
+          // Fetch registered athletes via unified service (Supabase + offline cache)
+          const registeredAthletes = await loadRegistrations();
+          if (registeredAthletes && registeredAthletes.length > 0) {
+            setAthletesList(registeredAthletes);
+            setBookingForm(prev => ({ ...prev, athlete_id: prev.athlete_id || registeredAthletes[0].id }));
           }
 
           // Fetch real staff
@@ -145,6 +154,14 @@ export const AppointmentsView: React.FC = () => {
             setStaffList(mappedStaff);
             setBookingForm(prev => ({ ...prev, staff_id: mappedStaff[0].id }));
           }
+
+          // Fetch holidays and approved leaves for legacy slot-blocking rules
+          const [holRes, leaveRes] = await Promise.all([
+            supabase.from('staff_holidays').select('*'),
+            supabase.from('leave_requests').select('*')
+          ]);
+          if (holRes.data) setHolidays(holRes.data as StaffHoliday[]);
+          if (leaveRes.data) setLeaves(leaveRes.data as LeaveRequest[]);
         } catch (err) {
           console.warn('Supabase session_allocations load notice:', err);
         }
@@ -263,17 +280,210 @@ export const AppointmentsView: React.FC = () => {
 
   const hasActiveFilters = departmentFilter !== 'All' || specialistFilter !== 'All' || resourceFilter !== 'All' || statusFilter !== 'All' || searchQuery !== '';
 
-  // Booking submit
+  // Real-time specialist attendance state for selected booking date
+  const [specialistAttendanceMap, setSpecialistAttendanceMap] = useState<
+    Map<number, SpecialistDayAttendanceState>
+  >(new Map());
+  const [adminOverrideAttendance, setAdminOverrideAttendance] = useState(false);
+
+  useEffect(() => {
+    loadDayAttendanceMap(bookingForm.scheduled_date).then(setSpecialistAttendanceMap);
+
+    const handleAttendanceChange = () => {
+      loadDayAttendanceMap(bookingForm.scheduled_date).then(setSpecialistAttendanceMap);
+    };
+    window.addEventListener('sixs-attendance-updated', handleAttendanceChange);
+    return () => window.removeEventListener('sixs-attendance-updated', handleAttendanceChange);
+  }, [bookingForm.scheduled_date]);
+
+  const isBookingDateToday = useMemo(() => {
+    return bookingForm.scheduled_date === new Date().toISOString().split('T')[0];
+  }, [bookingForm.scheduled_date]);
+
+  // Legacy PHP Allotment Filter:
+  // For same-day: ONLY specialists mapped to the chosen department who are marked 'in_office' (unless override is checked)
+  // For future dates: specialists mapped to department, excluding those on approved leave
+  const eligibleSpecialistsForBooking = useMemo(() => {
+    const deptId = Number(bookingForm.department_id);
+    const deptStaff = staffList.filter((s) => {
+      const isPrimary = Number(s.primary_department_id) === deptId;
+      const isMapped = Array.isArray(s.mapped_department_ids) && s.mapped_department_ids.includes(deptId);
+      return isPrimary || isMapped;
+    });
+
+    if (!isBookingDateToday || adminOverrideAttendance) {
+      return deptStaff.filter((s) => {
+        const onLeave = leaves.some(
+          (l) =>
+            Number(l.staff_id) === s.id &&
+            l.status === 'Approved' &&
+            bookingForm.scheduled_date >= l.start_date &&
+            bookingForm.scheduled_date <= l.end_date
+        );
+        return !onLeave;
+      });
+    }
+
+    // Same-day: strictly specialists marked in_office
+    return deptStaff.filter((s) => {
+      const att = specialistAttendanceMap.get(s.id);
+      return att && att.status === 'in_office';
+    });
+  }, [
+    staffList,
+    bookingForm.department_id,
+    bookingForm.scheduled_date,
+    isBookingDateToday,
+    adminOverrideAttendance,
+    leaves,
+    specialistAttendanceMap
+  ]);
+
+  // Keep selected specialist in sync with eligible list
+  useEffect(() => {
+    if (eligibleSpecialistsForBooking.length > 0) {
+      const exists = eligibleSpecialistsForBooking.some((s) => s.id === Number(bookingForm.staff_id));
+      if (!exists) {
+        setBookingForm((prev) => ({ ...prev, staff_id: eligibleSpecialistsForBooking[0].id }));
+      }
+    } else {
+      setBookingForm((prev) => ({ ...prev, staff_id: 0 }));
+    }
+  }, [eligibleSpecialistsForBooking]);
+
+  const attendanceRecordsForRules: StaffAttendanceRecord[] = useMemo(() => {
+    const list: StaffAttendanceRecord[] = [];
+    specialistAttendanceMap.forEach((val, staffId) => {
+      list.push({
+        id: staffId,
+        staff_id: staffId,
+        staff_name: '',
+        date: val.date,
+        clock_in: val.clock_in,
+        clock_out: val.clock_out,
+        total_hours: 0,
+        status: val.status === 'out_of_office' ? ('out_of_office' as any) : 'Present',
+        notes: val.status === 'out_of_office' ? (val.reason || 'Lunch Break') : (val.location || 'In Office')
+      });
+    });
+    return list;
+  }, [specialistAttendanceMap]);
+
+  // Quick Register Modal State
+  const [showQuickRegModal, setShowQuickRegModal] = useState(false);
+  const [quickRegForm, setQuickRegForm] = useState({
+    full_name: '',
+    phone: '',
+    sport_type: 'Athletics',
+    gender: 'Male',
+    category: 'Athlete',
+    billing_category: 'Regular'
+  });
+  const [quickRegSubmitting, setQuickRegSubmitting] = useState(false);
+  const [quickRegError, setQuickRegError] = useState<string | null>(null);
+
+  const handleQuickRegister = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!quickRegForm.full_name.trim() || !quickRegForm.phone.trim()) {
+      setQuickRegError('Patient name and phone number are required');
+      return;
+    }
+    setQuickRegSubmitting(true);
+    setQuickRegError(null);
+    try {
+      const res = await registerAthlete({
+        full_name: quickRegForm.full_name,
+        phone: quickRegForm.phone,
+        sport_type: quickRegForm.sport_type,
+        gender: quickRegForm.gender,
+        category: quickRegForm.category,
+        billing_category: quickRegForm.billing_category
+      });
+      if (res.success) {
+        setAthletesList((prev) => [res.record, ...prev]);
+        setBookingForm((prev) => ({ ...prev, athlete_id: res.record.id }));
+        setShowQuickRegModal(false);
+        setActionNotice(`Registered and selected patient ${res.record.full_name} (${res.record.athlete_uid})`);
+        setQuickRegForm({
+          full_name: '',
+          phone: '',
+          sport_type: 'Athletics',
+          gender: 'Male',
+          category: 'Athlete',
+          billing_category: 'Regular'
+        });
+      } else {
+        setQuickRegError(res.message || 'Registration failed');
+      }
+    } catch (err: any) {
+      setQuickRegError(err?.message || 'Error creating registration');
+    } finally {
+      setQuickRegSubmitting(false);
+    }
+  };
+
+  const selectedBookingDept =
+    allDepartments.find((d) => d.id === Number(bookingForm.department_id)) || allDepartments[0];
+
+  const slotEvaluation = useMemo(() => {
+    const deptName = selectedBookingDept?.name || 'Physiotherapy';
+    return generateAvailableSlots({
+      dateStr: bookingForm.scheduled_date,
+      staffId: Number(bookingForm.staff_id),
+      departmentName: deptName,
+      sessionDurationMins: deptSessionDefaultDurationMinutes(deptName),
+      sessions,
+      holidays,
+      leaves,
+      attendance: attendanceRecordsForRules,
+      requireActiveAttendance: !overrideSameDayCutoff,
+      overrideSameDayCutoff
+    });
+  }, [
+    bookingForm.scheduled_date,
+    bookingForm.staff_id,
+    selectedBookingDept,
+    sessions,
+    holidays,
+    leaves,
+    attendanceRecordsForRules,
+    overrideSameDayCutoff
+  ]);
+
+  // Booking submit with legacy schedulingRules validation (5m Physio / 10m others, 41m cutoff, Sunday/leave/attendance guard)
   const handleBook = async (e: React.FormEvent) => {
     e.preventDefault();
+    setBookingError(null);
+    const dept = selectedBookingDept;
+    const staff = staffList.find(s => s.id === Number(bookingForm.staff_id)) || staffList[0];
+
+    const validation = validateSlotBooking(
+      {
+        dateStr: bookingForm.scheduled_date,
+        staffId: Number(staff?.id || bookingForm.staff_id),
+        departmentName: dept?.name || 'Physiotherapy',
+        sessionDurationMins: deptSessionDefaultDurationMinutes(dept?.name),
+        sessions,
+        holidays,
+        leaves,
+        attendance: attendanceRecordsForRules,
+        requireActiveAttendance: !overrideSameDayCutoff,
+        overrideSameDayCutoff
+      },
+      bookingForm.scheduled_time
+    );
+
+    if (!validation.ok) {
+      setBookingError(validation.message || 'Selected slot is unavailable under department buffer rules.');
+      return;
+    }
+
     const athlete = athletesList.find(a => a.id === Number(bookingForm.athlete_id)) || {
       id: 0,
       full_name: 'Walk-in Athlete',
       athlete_uid: 'ATH-WALKIN',
       sport_type: 'General Conditioning'
     };
-    const dept = allDepartments.find(d => d.id === Number(bookingForm.department_id)) || allDepartments[0];
-    const staff = staffList.find(s => s.id === Number(bookingForm.staff_id)) || staffList[0];
 
     const newSession: SessionAllocation = {
       id: Date.now(),
@@ -305,6 +515,7 @@ export const AppointmentsView: React.FC = () => {
     }
 
     setSessions([newSession, ...sessions]);
+    setBookingError(null);
     setShowBookModal(false);
   };
 
@@ -340,8 +551,24 @@ export const AppointmentsView: React.FC = () => {
     setShowGroupModal(false);
   };
 
-  // Status updates
+  // Status updates with legacy 120-min cancellation cutoff guard
   const handleUpdateStatus = async (id: number, newStatus: 'scheduled' | 'in_progress' | 'completed' | 'cancelled') => {
+    setActionNotice(null);
+    if (newStatus === 'cancelled') {
+      const target = sessions.find(s => s.id === id);
+      if (target) {
+        const check = canCancelSession(target.scheduled_date, target.scheduled_time);
+        const isPrivilegeOverride = ['Super Admin', 'Director', 'Centre Head', 'Admin', 'Specialist'].includes(role);
+        if (!check.allowed && !isPrivilegeOverride) {
+          setActionNotice(check.reason || 'Cancellation cutoff (120 mins before start) has passed.');
+          return;
+        }
+        if (!check.allowed && isPrivilegeOverride) {
+          setActionNotice(`Admin/HOD override applied: ${check.reason}`);
+        }
+      }
+    }
+
     setSessions(sessions.map(s => s.id === id ? { ...s, status: newStatus } : s));
     if (selectedSession && selectedSession.id === id) {
       setSelectedSession({ ...selectedSession, status: newStatus });
@@ -1190,6 +1417,11 @@ export const AppointmentsView: React.FC = () => {
               {/* Status Switcher Actions */}
               <div>
                 <p className="text-3xs uppercase tracking-wider font-extrabold text-slate-400 mb-1.5">Manage Consultation Status</p>
+                {actionNotice && (
+                  <div className="mb-2 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold">
+                    {actionNotice}
+                  </div>
+                )}
                 <div className="flex items-center gap-2">
                   <button
                     onClick={() => handleUpdateStatus(selectedSession.id, 'completed')}
@@ -1256,16 +1488,51 @@ export const AppointmentsView: React.FC = () => {
             </div>
 
             <form onSubmit={handleBook} className="space-y-3.5 text-xs">
-              {/* Athlete Selection */}
+              {/* Buffer & Duration Banner */}
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-blue-50/70 border border-blue-100 text-[11px] font-semibold text-blue-800">
+                <span>
+                  {selectedBookingDept?.name || 'Department'} Slot:{' '}
+                  {deptSessionDefaultDurationMinutes(selectedBookingDept?.name)}m +{' '}
+                  {getBookingBufferMinutesForDepartment(selectedBookingDept?.name)}m turnover buffer
+                </span>
+                <label className="inline-flex items-center gap-1.5 cursor-pointer font-bold text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={overrideSameDayCutoff}
+                    onChange={(e) => setOverrideSameDayCutoff(e.target.checked)}
+                    className="rounded border-slate-300 text-blue-600"
+                  />
+                  HOD 41m Cutoff Override
+                </label>
+              </div>
+
+              {(bookingError || slotEvaluation.dateBlockedReason) && (
+                <div className="px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-bold flex items-center gap-2">
+                  <ShieldAlert className="w-4 h-4 shrink-0" />
+                  <span>{bookingError || slotEvaluation.dateBlockedReason}</span>
+                </div>
+              )}
+
+              {/* Athlete Selection with Quick Register shortcut */}
               <div>
-                <label className="block text-2xs font-bold text-slate-600 mb-1">Select Athlete / Patient</label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-2xs font-bold text-slate-600">Select Athlete / Patient</label>
+                  <button
+                    type="button"
+                    onClick={() => setShowQuickRegModal(true)}
+                    className="text-2xs font-black text-blue-600 hover:text-blue-700 flex items-center gap-1 transition"
+                  >
+                    <Plus className="w-3 h-3" />
+                    <span>Quick Register Patient</span>
+                  </button>
+                </div>
                 <select
                   value={bookingForm.athlete_id}
                   onChange={(e) => setBookingForm({ ...bookingForm, athlete_id: Number(e.target.value) })}
                   className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800 outline-none"
                 >
                   {athletesList.length === 0 ? (
-                    <option value={0}>No registered athletes (Register via Registries)</option>
+                    <option value={0}>No registered athletes (Register via Quick Register)</option>
                   ) : (
                     athletesList.map(a => (
                       <option key={a.id} value={a.id}>{a.full_name} ({a.athlete_uid}) — {a.sport_type || 'Athlete'}</option>
@@ -1274,7 +1541,7 @@ export const AppointmentsView: React.FC = () => {
                 </select>
               </div>
 
-              {/* Department & Specialist */}
+              {/* Department & Specialist with Live Attendance Indicators */}
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-2xs font-bold text-slate-600 mb-1">Department</label>
@@ -1290,18 +1557,64 @@ export const AppointmentsView: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-2xs font-bold text-slate-600 mb-1">Specialist</label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-2xs font-bold text-slate-600">
+                      Specialist ({eligibleSpecialistsForBooking.length} Available)
+                    </label>
+                    {isBookingDateToday && !adminOverrideAttendance && (
+                      <span className="text-4xs font-bold text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded">
+                        Only In-Office Shown
+                      </span>
+                    )}
+                  </div>
                   <select
                     value={bookingForm.staff_id}
                     onChange={(e) => setBookingForm({ ...bookingForm, staff_id: Number(e.target.value) })}
                     className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800 outline-none"
+                    disabled={eligibleSpecialistsForBooking.length === 0}
                   >
-                    {staffList.map(s => (
-                      <option key={s.id} value={s.id}>{s.full_name}</option>
-                    ))}
+                    {eligibleSpecialistsForBooking.length === 0 ? (
+                      <option value={0}>— No In-Office Specialists Available —</option>
+                    ) : (
+                      eligibleSpecialistsForBooking.map((s) => {
+                        const att = specialistAttendanceMap.get(s.id);
+                        let attBadge = '';
+                        if (isBookingDateToday) {
+                          if (att?.status === 'in_office') attBadge = ' [🟢 In Office]';
+                          else attBadge = ' [⚪ Unclocked - Override]';
+                        }
+                        return (
+                          <option key={s.id} value={s.id}>
+                            {s.full_name}{attBadge}
+                          </option>
+                        );
+                      })
+                    )}
                   </select>
                 </div>
               </div>
+
+              {/* In-Office Attendance Warning & Admin Override */}
+              {isBookingDateToday && eligibleSpecialistsForBooking.length === 0 && (
+                <div className="p-3 bg-amber-50 border border-amber-200 rounded-2xl text-xs text-amber-900 space-y-1.5">
+                  <div className="flex items-center gap-2 font-bold text-amber-800">
+                    <AlertTriangle className="w-4 h-4 shrink-0" />
+                    <span>No specialists are marked In Office for {selectedBookingDept?.name} today.</span>
+                  </div>
+                  <p className="text-3xs text-amber-700 leading-relaxed">
+                    Under centre attendance rules, only specialists who have marked <strong>In Office</strong> under <em>My Attendance</em> appear in the department allotment list.
+                  </p>
+                  <label className="flex items-center gap-2 pt-1 text-3xs font-black text-amber-900 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={adminOverrideAttendance}
+                      onChange={(e) => setAdminOverrideAttendance(e.target.checked)}
+                      className="rounded border-amber-300 text-blue-600 focus:ring-blue-500"
+                    />
+                    <span>Unlock &amp; show all mapped specialists (Admin Emergency Override)</span>
+                  </label>
+                </div>
+              )}
 
               {/* Date & Time Slot */}
               <div className="grid grid-cols-2 gap-3">
@@ -1311,7 +1624,10 @@ export const AppointmentsView: React.FC = () => {
                     type="date"
                     required
                     value={bookingForm.scheduled_date}
-                    onChange={(e) => setBookingForm({ ...bookingForm, scheduled_date: e.target.value })}
+                    onChange={(e) => {
+                      setBookingError(null);
+                      setBookingForm({ ...bookingForm, scheduled_date: e.target.value });
+                    }}
                     className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800 outline-none"
                   />
                 </div>
@@ -1320,21 +1636,27 @@ export const AppointmentsView: React.FC = () => {
                   <label className="block text-2xs font-bold text-slate-600 mb-1">Time Slot</label>
                   <select
                     value={bookingForm.scheduled_time}
-                    onChange={(e) => setBookingForm({ ...bookingForm, scheduled_time: e.target.value })}
+                    onChange={(e) => {
+                      setBookingError(null);
+                      setBookingForm({ ...bookingForm, scheduled_time: e.target.value });
+                    }}
                     className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800 outline-none"
                   >
-                    <option value="09:00 AM">09:00 AM</option>
-                    <option value="09:30 AM">09:30 AM</option>
-                    <option value="10:00 AM">10:00 AM</option>
-                    <option value="10:30 AM">10:30 AM</option>
-                    <option value="11:00 AM">11:00 AM</option>
-                    <option value="11:30 AM">11:30 AM</option>
-                    <option value="02:00 PM">02:00 PM</option>
-                    <option value="02:30 PM">02:30 PM</option>
-                    <option value="03:00 PM">03:00 PM</option>
-                    <option value="03:30 PM">03:30 PM</option>
-                    <option value="04:00 PM">04:00 PM</option>
-                    <option value="05:00 PM">05:00 PM</option>
+                    {slotEvaluation.slots.length > 0 ? (
+                      slotEvaluation.slots.map((slot) => (
+                        <option key={slot.time24} value={slot.label} disabled={!slot.available}>
+                          {slot.label}{slot.available ? '' : ` — ${slot.blockedReason || 'Blocked'}`}
+                        </option>
+                      ))
+                    ) : (
+                      <>
+                        <option value="09:00 AM">09:00 AM</option>
+                        <option value="10:00 AM">10:00 AM</option>
+                        <option value="11:00 AM">11:00 AM</option>
+                        <option value="02:00 PM">02:00 PM</option>
+                        <option value="04:00 PM">04:00 PM</option>
+                      </>
+                    )}
                   </select>
                 </div>
               </div>
@@ -1417,7 +1739,8 @@ export const AppointmentsView: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 bg-[#005af5] text-white text-xs font-bold rounded-xl hover:bg-blue-700 shadow-sm transition"
+                  disabled={eligibleSpecialistsForBooking.length === 0 || !bookingForm.scheduled_time}
+                  className="px-5 py-2 bg-[#005af5] text-white text-xs font-bold rounded-xl hover:bg-blue-700 shadow-sm transition disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Confirm Appointment
                 </button>
@@ -1521,6 +1844,116 @@ export const AppointmentsView: React.FC = () => {
                   className="px-4 py-2 bg-blue-600 text-white text-xs font-bold rounded-xl hover:bg-blue-700 shadow-sm transition"
                 >
                   Schedule Squad
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+      {/* Quick Register Patient Modal */}
+      {showQuickRegModal && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4 animate-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
+                <Plus className="w-4 h-4 text-blue-600" />
+                Quick Register New Patient
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowQuickRegModal(false)}
+                className="text-slate-400 hover:text-slate-600"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {quickRegError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2">
+                <ShieldAlert className="w-4 h-4 text-rose-600 shrink-0" />
+                <span>{quickRegError}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleQuickRegister} className="space-y-3 text-xs">
+              <div>
+                <label className="block text-2xs font-bold text-slate-600 mb-1">Full Legal Name *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Rahul Sharma"
+                  value={quickRegForm.full_name}
+                  onChange={(e) => setQuickRegForm({ ...quickRegForm, full_name: e.target.value })}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-900"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1">Phone Number *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="+91 98450..."
+                    value={quickRegForm.phone}
+                    onChange={(e) => setQuickRegForm({ ...quickRegForm, phone: e.target.value })}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono text-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1">Gender</label>
+                  <select
+                    value={quickRegForm.gender}
+                    onChange={(e) => setQuickRegForm({ ...quickRegForm, gender: e.target.value })}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
+                  >
+                    <option value="Male">Male</option>
+                    <option value="Female">Female</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1">Sport / Discipline</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Cricket, Athletics"
+                    value={quickRegForm.sport_type}
+                    onChange={(e) => setQuickRegForm({ ...quickRegForm, sport_type: e.target.value })}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1">Billing Category</label>
+                  <select
+                    value={quickRegForm.billing_category}
+                    onChange={(e) => setQuickRegForm({ ...quickRegForm, billing_category: e.target.value })}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold"
+                  >
+                    <option value="Regular">Regular</option>
+                    <option value="VIP">VIP</option>
+                    <option value="DYES">DYES</option>
+                    <option value="GETHNA">GETHNA</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setShowQuickRegModal(false)}
+                  className="px-4 py-2 bg-slate-100 text-slate-700 text-xs font-bold rounded-xl hover:bg-slate-200"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={quickRegSubmitting}
+                  className="px-4 py-2 bg-blue-600 text-white text-xs font-bold rounded-xl hover:bg-blue-700 shadow-sm flex items-center gap-1.5 disabled:opacity-50"
+                >
+                  {quickRegSubmitting ? 'Registering...' : 'Register & Select'}
                 </button>
               </div>
             </form>

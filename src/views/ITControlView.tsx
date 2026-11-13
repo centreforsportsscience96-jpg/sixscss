@@ -35,7 +35,9 @@ import {
   DEMO_USERS, 
   isSupabaseConfigured 
 } from '../lib/supabase';
-import { ITTicket, ReportUnlockRequest, Branch, UserAccount } from '../types';
+import { ITTicket, ReportUnlockRequest, Branch, UserAccount, SystemAuditLog, SpecialistDepartmentMapping } from '../types';
+import { loadAuditLogs } from '../lib/auditLogger';
+import { loadSpecialistDepartmentMappings } from '../lib/departmentManagement';
 
 export const ITControlView: React.FC = () => {
   const { 
@@ -47,12 +49,19 @@ export const ITControlView: React.FC = () => {
     addBranch 
   } = useAuth();
 
-  const [activeTab, setActiveTab] = useState<'matrix' | 'branches' | 'tickets' | 'unlocks' | 'payroll'>('matrix');
+  const [activeTab, setActiveTab] = useState<'matrix' | 'branches' | 'tickets' | 'unlocks' | 'payroll' | 'audit'>('matrix');
+  const [auditLogs, setAuditLogs] = useState<SystemAuditLog[]>([]);
+  const [mappings, setMappings] = useState<SpecialistDepartmentMapping[]>([]);
   const users = usersList;
   const branches = branchesList;
   const [tickets, setTickets] = useState<ITTicket[]>(DEMO_IT_TICKETS);
   const [unlocks, setUnlocks] = useState<ReportUnlockRequest[]>(DEMO_REPORT_UNLOCKS);
   const [search, setSearch] = useState('');
+
+  React.useEffect(() => {
+    loadAuditLogs().then(setAuditLogs);
+    loadSpecialistDepartmentMappings().then(setMappings);
+  }, [activeTab]);
   
   // New User Account Modal
   const [showUserModal, setShowUserModal] = useState(false);
@@ -402,6 +411,18 @@ export const ITControlView: React.FC = () => {
         >
           <DollarSign className="w-4 h-4" />
           Staff Payroll & Salary Structure
+        </button>
+
+        <button
+          onClick={() => setActiveTab('audit')}
+          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
+            activeTab === 'audit'
+              ? 'bg-slate-900 text-white shadow-sm'
+              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+          }`}
+        >
+          <ShieldCheck className="w-4 h-4" />
+          System Audit Logs ({auditLogs.length})
         </button>
       </div>
 
@@ -805,6 +826,67 @@ export const ITControlView: React.FC = () => {
                   </tr>
                 );
               })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* TAB 6: SYSTEM AUDIT LOGS */}
+      {/* ------------------------------------------------------------- */}
+      {activeTab === 'audit' && (
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden p-5 space-y-4">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div>
+              <h3 className="font-extrabold text-sm text-slate-900">System Security &amp; Administrative Audit Ledger</h3>
+              <p className="text-3xs text-slate-400">
+                Immutable chronological log of department mappings, reassignment actions, leave approvals, and clinical unlocks
+              </p>
+            </div>
+            <span className="text-2xs font-bold text-slate-400">{auditLogs.length} Events Captured</span>
+          </div>
+
+          <table className="w-full text-left text-xs border border-slate-200 rounded-xl overflow-hidden">
+            <thead className="bg-slate-50 text-slate-500 font-semibold border-b border-slate-200">
+              <tr>
+                <th className="p-3">Timestamp</th>
+                <th className="p-3">Action Event</th>
+                <th className="p-3">Actor / Role</th>
+                <th className="p-3">Target Entity</th>
+                <th className="p-3">Reason / Audit Details</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {auditLogs.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="p-6 text-center text-slate-400 font-medium">
+                    No system audit logs recorded yet.
+                  </td>
+                </tr>
+              ) : (
+                auditLogs.map((log) => (
+                  <tr key={log.id} className="hover:bg-slate-50/50">
+                    <td className="p-3 font-mono text-slate-500 text-3xs whitespace-nowrap">
+                      {new Date(log.created_at).toLocaleString()}
+                    </td>
+                    <td className="p-3">
+                      <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-800 text-[10px] font-black uppercase">
+                        {log.action_type.replace(/_/g, ' ')}
+                      </span>
+                    </td>
+                    <td className="p-3">
+                      <span className="font-bold text-slate-900">{log.actor_name}</span>
+                      <span className="text-3xs text-slate-400 block">{log.actor_role}</span>
+                    </td>
+                    <td className="p-3 font-mono text-3xs text-slate-700">
+                      {log.affected_record_type} #{log.affected_record_id}
+                    </td>
+                    <td className="p-3 text-slate-600 max-w-md">
+                      {log.reason || (log.new_value ? JSON.stringify(log.new_value).slice(0, 100) : '—')}
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>

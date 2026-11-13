@@ -6,7 +6,9 @@ import { Sidebar } from './components/Sidebar';
 import { DashboardView } from './views/DashboardView';
 import { AthletesView } from './views/AthletesView';
 import { AppointmentsView } from './views/AppointmentsView';
-import { ClinicalWorkspaceView } from './views/ClinicalWorkspaceView';
+import { SpecialistWorkspaceView } from './views/SpecialistWorkspaceView';
+import { SpecialistReportsHubView } from './views/SpecialistReportsHubView';
+import { HodAnalyticsView } from './views/HodAnalyticsView';
 import { BillingView } from './views/BillingView';
 import { AttendanceView } from './views/AttendanceView';
 import { ManagementView } from './views/ManagementView';
@@ -28,6 +30,7 @@ import { LoginView } from './views/LoginView';
 import { JoiningInformationFormView } from './views/JoiningInformationFormView';
 import { PublicRegistrationFormView } from './views/PublicRegistrationFormView';
 import { MyAttendanceView } from './views/MyAttendanceView';
+import { ErrorBoundary } from './components/ErrorBoundary';
 
 const MainLayout: React.FC = () => {
   const { role } = useAuth();
@@ -73,8 +76,13 @@ const MainLayout: React.FC = () => {
   const renderContent = () => {
     switch (currentTab) {
       case 'dashboard':
-      case 'analytics':
         return <DashboardView onNavigate={setCurrentTab} />;
+      case 'analytics':
+        return role === 'Specialist' ? (
+          <HodAnalyticsView />
+        ) : (
+          <DashboardView onNavigate={setCurrentTab} />
+        );
       case 'athletes':
         return <AthletesView />;
       case 'appointments':
@@ -83,8 +91,9 @@ const MainLayout: React.FC = () => {
       case 'telehealth':
         return <AppointmentsView />;
       case 'clinical':
+        return <SpecialistWorkspaceView onNavigate={setCurrentTab} />;
       case 'reports':
-        return <ClinicalWorkspaceView />;
+        return <SpecialistReportsHubView />;
       case 'billing':
       case 'revenue':
       case 'tariffs':
@@ -95,6 +104,10 @@ const MainLayout: React.FC = () => {
         return <MyAttendanceView />;
       case 'attendance':
       case 'staff_attendance':
+        if (role === 'Specialist' || role === 'Interns') {
+          return <MyAttendanceView />;
+        }
+        return <AttendanceView />;
       case 'holidays':
         return <AttendanceView />;
       case 'interns':
@@ -139,7 +152,7 @@ const MainLayout: React.FC = () => {
       case 'roles':
         return <RolesView />;
       case 'database':
-        return <DatabaseView />;
+        return role === 'IT Support' ? <DatabaseView /> : <DashboardView onNavigate={setCurrentTab} />;
       default:
         return <DashboardView onNavigate={setCurrentTab} />;
     }
@@ -255,9 +268,11 @@ const AppContent: React.FC = () => {
 
 export function App() {
   return (
-    <AuthProvider>
-      <AppContent />
-    </AuthProvider>
+    <ErrorBoundary>
+      <AuthProvider>
+        <AppContent />
+      </AuthProvider>
+    </ErrorBoundary>
   );
 }
 

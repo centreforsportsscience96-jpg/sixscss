@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { supabase, isSupabaseConfigured, DEMO_DEPARTMENTS, DEMO_STAFF } from '../lib/supabase';
+import { supabase, isSupabaseConfigured, DEMO_STAFF } from '../lib/supabase';
+import { logAuditEvent } from '../lib/auditLogger';
+import { readLocalRecords, STORAGE_KEYS, writeLocalRecords } from '../lib/departmentHelpers';
 import { 
   ShieldCheck, 
   Clock, 
@@ -52,14 +54,39 @@ export interface ReportEditRequest {
 export const RequestsView: React.FC = () => {
   const { user, role } = useAuth();
   
-  // Requests list state
+  // Requests list state (merges both sixs_report_unlock_requests and sixs_report_edit_requests_v1)
   const [requests, setRequests] = useState<ReportEditRequest[]>(() => {
     try {
-      const saved = localStorage.getItem('sixs_report_unlock_requests');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) return parsed;
-      }
+      const unlockRaw = localStorage.getItem('sixs_report_unlock_requests');
+      const editRaw = readLocalRecords<any>(STORAGE_KEYS.REPORT_EDIT_REQUESTS, []);
+      const unlockList: ReportEditRequest[] = unlockRaw ? JSON.parse(unlockRaw) : [];
+      const convertedEditList: ReportEditRequest[] = editRaw.map((r: any) => ({
+        id: Number(r.id),
+        requester_user_id: r.requester_staff_id,
+        requester_name: r.requester_name,
+        department: r.department || 'Clinical Department',
+        context_type: r.context_type,
+        context_id: Number(r.context_id),
+        athlete_name: r.athlete_name || `Record #${r.context_id}`,
+        athlete_uid: r.athlete_uid,
+        subject: r.subject,
+        description: r.description,
+        status:
+          String(r.status).toLowerCase() === 'granted'
+            ? 'approved'
+            : String(r.status).toLowerCase() === 'rejected'
+            ? 'declined'
+            : 'pending',
+        created_at: r.created_at
+      }));
+
+      const merged = [...unlockList];
+      convertedEditList.forEach((ce) => {
+        if (!merged.some((m) => Number(m.id) === Number(ce.id))) {
+          merged.push(ce);
+        }
+      });
+      return merged;
     } catch (e) {
       console.warn('Error reading saved requests:', e);
     }
@@ -267,6 +294,13 @@ export const RequestsView: React.FC = () => {
       });
     }
 
+    // Sync to sixs_report_edit_requests_v1 so Specialist clinical modules unlock immediately
+    const localEditReqs = readLocalRecords<any>(STORAGE_KEYS.REPORT_EDIT_REQUESTS, []);
+    const nextEditReqs = localEditReqs.map((r: any) =>
+      Number(r.id) === Number(id) ? { ...r, status: 'Granted', reviewed_by: resolvedByName, reviewed_at: timestamp } : r
+    );
+    writeLocalRecords(STORAGE_KEYS.REPORT_EDIT_REQUESTS, nextEditReqs);
+
     // Sync to Supabase
     if (isSupabaseConfigured) {
       try {
@@ -278,10 +312,28 @@ export const RequestsView: React.FC = () => {
             resolved_by: resolvedByName
           })
           .eq('id', id);
+        await supabase
+          .from('report_edit_requests')
+          .update({
+            status: 'Granted',
+            reviewed_at: timestamp,
+            reviewed_by: resolvedByName
+          })
+          .eq('id', id);
       } catch (err) {
         console.warn('Supabase approval update notice:', err);
       }
     }
+
+    await logAuditEvent({
+      actor_name: resolvedByName,
+      actor_role: role,
+      action_type: 'permission_changed',
+      affected_record_type: 'report_edit_requests',
+      affected_record_id: id,
+      new_value: { status: 'Granted' },
+      reason: 'IT Support granted one-time amendment unlock'
+    });
 
     showToast('Report edit access granted! Specialist has been authorized for one-time amendment.', 'success');
   };
@@ -319,6 +371,15 @@ export const RequestsView: React.FC = () => {
       });
     }
 
+    // Sync to sixs_report_edit_requests_v1
+    const localEditReqs = readLocalRecords<any>(STORAGE_KEYS.REPORT_EDIT_REQUESTS, []);
+    const nextEditReqs = localEditReqs.map((r: any) =>
+      Number(r.id) === Number(requestId)
+        ? { ...r, status: 'Rejected', reviewed_by: resolvedByName, reviewed_at: timestamp, decline_reason: reason || 'Declined by IT Support' }
+        : r
+    );
+    writeLocalRecords(STORAGE_KEYS.REPORT_EDIT_REQUESTS, nextEditReqs);
+
     // Sync to Supabase
     if (isSupabaseConfigured) {
       try {
@@ -331,10 +392,28 @@ export const RequestsView: React.FC = () => {
             decline_reason: reason || 'Declined by IT Support'
           })
           .eq('id', requestId);
+        await supabase
+          .from('report_edit_requests')
+          .update({
+            status: 'Rejected',
+            reviewed_at: timestamp,
+            reviewed_by: resolvedByName
+          })
+          .eq('id', requestId);
       } catch (err) {
         console.warn('Supabase decline update notice:', err);
       }
     }
+
+    await logAuditEvent({
+      actor_name: resolvedByName,
+      actor_role: role,
+      action_type: 'permission_changed',
+      affected_record_type: 'report_edit_requests',
+      affected_record_id: requestId,
+      new_value: { status: 'Rejected' },
+      reason: reason || 'Declined by IT Support'
+    });
 
     setDeclineReasonModal({ open: false, requestId: 0, reason: '' });
     showToast('Report edit request has been declined.', 'error');

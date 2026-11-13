@@ -28,10 +28,27 @@ import {
   DEMO_LEAVE_REQUESTS, 
   DEMO_TRANSFERS, 
   DEMO_MEETINGS, 
-  DEMO_PROMOTIONS 
+  DEMO_PROMOTIONS,
+  DEMO_SESSIONS
 } from '../lib/supabase';
-import { Department, LeaveRequest, TransferRequest, CrossDepartmentMeeting, PromotionRecord } from '../types';
+import { 
+  Department, 
+  LeaveRequest, 
+  TransferRequest, 
+  CrossDepartmentMeeting, 
+  PromotionRecord,
+  SpecialistDepartmentMapping,
+  SessionAllocation
+} from '../types';
 import { apiGetTable, apiInsertRecord, apiUpdateRecord } from '../lib/db';
+import { 
+  loadSpecialistDepartmentMappings, 
+  assignSpecialistToDepartment, 
+  deactivateDepartmentMapping, 
+  detectLeaveAppointmentConflicts 
+} from '../lib/departmentManagement';
+import { AppointmentReassignmentModal } from '../components/AppointmentReassignmentModal';
+import { readLocalRecords, writeLocalRecords, STORAGE_KEYS } from '../lib/departmentHelpers';
 
 export const ManagementView: React.FC = () => {
   const { 
@@ -44,7 +61,7 @@ export const ManagementView: React.FC = () => {
     addRole,
     usersList 
   } = useAuth();
-  const [activeTab, setActiveTab] = useState<'departments' | 'leaves' | 'transfers' | 'meetings' | 'promotions'>('departments');
+  const [activeTab, setActiveTab] = useState<'departments' | 'mappings' | 'leaves' | 'transfers' | 'meetings' | 'promotions'>('departments');
 
   // State
   const departments = departmentsList || DEMO_DEPARTMENTS;
@@ -53,6 +70,18 @@ export const ManagementView: React.FC = () => {
   const [transfers, setTransfers] = useState<TransferRequest[]>(DEMO_TRANSFERS);
   const [meetings, setMeetings] = useState<CrossDepartmentMeeting[]>(DEMO_MEETINGS);
   const [promotions, setPromotions] = useState<PromotionRecord[]>(DEMO_PROMOTIONS);
+  const [mappings, setMappings] = useState<SpecialistDepartmentMapping[]>([]);
+  const [sessions, setSessions] = useState<SessionAllocation[]>([]);
+  const [reassignModalSession, setReassignModalSession] = useState<SessionAllocation | null>(null);
+  const [showAddMappingModal, setShowAddMappingModal] = useState(false);
+  const [newMappingForm, setNewMappingForm] = useState({
+    staff_id: DEMO_STAFF[0]?.id || 2,
+    department_id: DEMO_DEPARTMENTS[0]?.id || 1,
+    is_primary: false,
+    can_create_reports: true,
+    can_view_department_analytics: true,
+    is_department_hod: false
+  });
 
   // Load meetings, promotions, and transfers from Supabase
   useEffect(() => {
@@ -95,6 +124,19 @@ export const ManagementView: React.FC = () => {
         setTransfers(formatted);
       }
     }).catch(err => console.warn('Could not load transfers from DB:', err));
+
+    loadSpecialistDepartmentMappings().then(setMappings);
+    apiGetTable('session_allocations').then((dbSessions) => {
+      if (dbSessions && dbSessions.length > 0 && isMounted) {
+        setSessions(dbSessions);
+      } else {
+        const local = readLocalRecords<SessionAllocation>('sixs_sessions_v1', DEMO_SESSIONS);
+        if (isMounted) setSessions(local);
+      }
+    }).catch(() => {
+      const local = readLocalRecords<SessionAllocation>('sixs_sessions_v1', DEMO_SESSIONS);
+      if (isMounted) setSessions(local);
+    });
 
     return () => { isMounted = false; };
   }, []);
@@ -344,7 +386,66 @@ export const ManagementView: React.FC = () => {
   });
 
   const handleLeaveAction = (id: number, action: 'Approved' | 'Rejected') => {
+    const target = leaves.find(l => l.id === id);
     setLeaves(leaves.map(l => l.id === id ? { ...l, status: action } : l));
+    apiUpdateRecord('leave_requests', id, { status: action }).catch(err => console.warn('Supabase leave update note:', err));
+
+    if (action === 'Approved' && target) {
+      const staff = staffList.find(s => s.full_name === target.staff_name || s.id === (target as any).staff_id) || staffList[0];
+      const { affectedSessions, updatedSessions } = detectLeaveAppointmentConflicts({
+        staffId: staff.id,
+        startDate: target.start_date,
+        endDate: target.end_date,
+        allSessions: sessions
+      });
+
+      if (affectedSessions.length > 0) {
+        setSessions(updatedSessions);
+        writeLocalRecords('sixs_sessions_v1', updatedSessions);
+        setSuccessToast(`Leave Approved. ⚠️ ${affectedSessions.length} upcoming appointment(s) flagged as 'Reassignment Required'!`);
+      } else {
+        setSuccessToast(`Leave Approved for ${target.staff_name}. No overlapping appointments found.`);
+      }
+    } else {
+      setSuccessToast(`Leave request ${action.toLowerCase()} for ${target?.staff_name || 'Staff'}.`);
+    }
+  };
+
+  const handleCreateMapping = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const dept = departments.find(d => d.id === Number(newMappingForm.department_id));
+    const created = await assignSpecialistToDepartment({
+      staff_id: Number(newMappingForm.staff_id),
+      department_id: Number(newMappingForm.department_id),
+      department_name: dept?.name,
+      is_primary: newMappingForm.is_primary,
+      can_create_reports: newMappingForm.can_create_reports,
+      can_view_department_analytics: newMappingForm.can_view_department_analytics,
+      is_department_hod: newMappingForm.is_department_hod,
+      actor_name: role,
+      actor_role: role
+    });
+
+    const refreshed = await loadSpecialistDepartmentMappings();
+    setMappings(refreshed);
+    setShowAddMappingModal(false);
+    setSuccessToast(`Specialist mapped to ${dept?.name || 'department'} successfully.`);
+  };
+
+  const handleDeactivateMapping = async (mapping: SpecialistDepartmentMapping) => {
+    const res = await deactivateDepartmentMapping({
+      mapping_id: mapping.id,
+      staff_id: mapping.staff_id,
+      department_id: mapping.department_id,
+      allSessions: sessions,
+      actor_name: role,
+      actor_role: role,
+      reason: 'Admin deactivated specialist department mapping'
+    });
+
+    const refreshed = await loadSpecialistDepartmentMappings();
+    setMappings(refreshed);
+    setSuccessToast(res.message);
   };
 
   const handleTransferAction = (id: number, action: 'Approved' | 'Rejected') => {
@@ -437,7 +538,7 @@ export const ManagementView: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2">
-          {activeTab === 'departments' ? (
+          {activeTab === 'departments' && (
             <button
               type="button"
               onClick={handleOpenAddDept}
@@ -446,7 +547,20 @@ export const ManagementView: React.FC = () => {
               <Plus className="w-4 h-4" />
               + Add Department
             </button>
-          ) : (
+          )}
+
+          {activeTab === 'mappings' && (
+            <button
+              type="button"
+              onClick={() => setShowAddMappingModal(true)}
+              className="px-4 py-2 bg-[#005af5] hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-xs hover:shadow transition flex items-center gap-1.5 active:scale-95"
+            >
+              <Plus className="w-4 h-4" />
+              + Map Specialist to Dept
+            </button>
+          )}
+
+          {activeTab !== 'departments' && activeTab !== 'mappings' && (
             <>
               <button
                 type="button"
@@ -481,6 +595,18 @@ export const ManagementView: React.FC = () => {
         >
           <Building2 className="w-4 h-4" />
           Departments & HODs ({departments.length})
+        </button>
+
+        <button
+          onClick={() => setActiveTab('mappings')}
+          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
+            activeTab === 'mappings'
+              ? 'bg-blue-600 text-white shadow-sm'
+              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+          }`}
+        >
+          <ShieldCheck className="w-4 h-4" />
+          Specialist Mappings ({mappings.filter(m => m.is_active).length} Active)
         </button>
 
         <button
@@ -710,6 +836,145 @@ export const ManagementView: React.FC = () => {
       )}
 
       {/* ------------------------------------------------------------- */}
+      {/* TAB 1B: SPECIALIST-TO-DEPARTMENT MAPPINGS */}
+      {/* ------------------------------------------------------------- */}
+      {activeTab === 'mappings' && (
+        <div className="space-y-4">
+          <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600 font-black shrink-0">
+                <ShieldCheck className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-extrabold text-slate-900">
+                  Specialist-to-Department Mappings ({mappings.filter(m => m.is_active).length} Active Mappings)
+                </h3>
+                <p className="text-2xs text-slate-500">
+                  Many-to-many allocations: Configure which departmental workspaces each clinician can access, author reports in, and view analytics for.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowAddMappingModal(true)}
+              className="px-3.5 py-2 bg-[#005af5] hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-xs transition flex items-center justify-center gap-1.5 shrink-0"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Assign Department
+            </button>
+          </div>
+
+          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 text-slate-500 font-semibold border-b border-slate-200">
+                <tr>
+                  <th className="px-5 py-3.5">Specialist Clinician</th>
+                  <th className="px-5 py-3.5">Designation</th>
+                  <th className="px-5 py-3.5">Mapped Departments &amp; Permissions</th>
+                  <th className="px-5 py-3.5 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {staffList.map((stf) => {
+                  const staffMappings = mappings.filter((m) => Number(m.staff_id) === Number(stf.id));
+                  return (
+                    <tr key={stf.id} className="hover:bg-slate-50/50">
+                      <td className="px-5 py-3.5">
+                        <div className="font-bold text-slate-900">{stf.full_name}</div>
+                        <div className="text-3xs text-slate-400 font-mono">{stf.email} · Staff #{stf.id}</div>
+                      </td>
+                      <td className="px-5 py-3.5 text-slate-600 font-medium">
+                        {stf.designation || 'Specialist'}
+                      </td>
+                      <td className="px-5 py-3.5">
+                        {staffMappings.length === 0 ? (
+                          <span className="text-3xs text-amber-600 italic">No departments mapped</span>
+                        ) : (
+                          <div className="flex flex-wrap gap-1.5">
+                            {staffMappings.map((m) => (
+                              <div
+                                key={m.id}
+                                className={`px-2.5 py-1 rounded-xl text-3xs font-bold border flex items-center gap-1.5 ${
+                                  !m.is_active
+                                    ? 'bg-slate-100 text-slate-400 border-slate-200 line-through'
+                                    : m.is_primary
+                                    ? 'bg-blue-50 text-blue-700 border-blue-200'
+                                    : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                }`}
+                              >
+                                <span>{m.department_name || `Dept #${m.department_id}`}</span>
+                                {m.is_primary && (
+                                  <span className="px-1 py-0.2 rounded bg-blue-200 text-blue-800 text-[9px] font-black uppercase">
+                                    Primary
+                                  </span>
+                                )}
+                                {m.is_department_hod && (
+                                  <span className="px-1 py-0.2 rounded bg-amber-200 text-amber-900 text-[9px] font-black uppercase">
+                                    HOD
+                                  </span>
+                                )}
+                                {!m.is_active && (
+                                  <span className="px-1 py-0.2 rounded bg-slate-200 text-slate-600 text-[9px] font-black uppercase">
+                                    Deactivated
+                                  </span>
+                                )}
+                                {m.is_active ? (
+                                  <button
+                                    type="button"
+                                    title="Deactivate mapping (preserves historical data)"
+                                    onClick={() => handleDeactivateMapping(m)}
+                                    className="ml-1 text-slate-400 hover:text-rose-600"
+                                  >
+                                    ✕
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    title="Reactivate mapping"
+                                    onClick={() =>
+                                      assignSpecialistToDepartment({
+                                        staff_id: m.staff_id,
+                                        department_id: m.department_id,
+                                        department_name: m.department_name,
+                                        actor_name: role,
+                                        actor_role: role
+                                      }).then(() => loadSpecialistDepartmentMappings().then(setMappings))
+                                    }
+                                    className="ml-1 text-blue-600 font-bold hover:underline"
+                                  >
+                                    Reactivate
+                                  </button>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-5 py-3.5 text-right">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setNewMappingForm((prev) => ({
+                              ...prev,
+                              staff_id: stf.id
+                            }));
+                            setShowAddMappingModal(true);
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-2xs font-bold transition inline-flex items-center gap-1"
+                        >
+                          <Plus className="w-3 h-3" /> Map Dept
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
       {/* TAB 2: SPECIALIST LEAVE REQUESTS */}
       {/* ------------------------------------------------------------- */}
       {activeTab === 'leaves' && (
@@ -742,48 +1007,87 @@ export const ManagementView: React.FC = () => {
                   </td>
                 </tr>
               ) : (
-                leaves.map(l => (
-                  <tr key={l.id} className="hover:bg-slate-50/50">
-                    <td className="px-5 py-3.5 font-bold text-slate-900">{l.staff_name}</td>
-                    <td className="px-5 py-3.5 text-slate-600">{l.department || 'Physiotherapy'}</td>
-                    <td className="px-5 py-3.5 font-mono text-slate-700">{l.start_date} to {l.end_date}</td>
-                    <td className="px-5 py-3.5">
-                      <span className="px-2 py-0.5 bg-blue-50 text-blue-700 text-3xs font-bold rounded">
-                        {l.leave_type}
-                      </span>
-                    </td>
-                    <td className="px-5 py-3.5 text-slate-600 max-w-xs">{l.reason}</td>
-                    <td className="px-5 py-3.5">
-                      <span className={`px-2.5 py-1 rounded-lg text-3xs font-extrabold ${
-                        l.status === 'Approved' ? 'bg-emerald-100 text-emerald-800' :
-                        l.status === 'Rejected' ? 'bg-rose-100 text-rose-800' :
-                        'bg-amber-100 text-amber-800'
-                      }`}>
-                        {l.status}
-                      </span>
-                    </td>
-                    <td className="px-5 py-3.5 text-right">
-                      {l.status === 'Pending' ? (
+                leaves.map((l) => {
+                  const matchingStaff = staffList.find(
+                    (s) => s.full_name === l.staff_name || s.id === (l as any).staff_id
+                  );
+                  const affectedSessions = matchingStaff
+                    ? sessions.filter(
+                        (s) =>
+                          Number(s.staff_id) === Number(matchingStaff.id) &&
+                          s.scheduled_date >= l.start_date &&
+                          s.scheduled_date <= l.end_date &&
+                          s.status !== 'completed' &&
+                          s.status !== 'cancelled'
+                      )
+                    : [];
+
+                  return (
+                    <tr key={l.id} className="hover:bg-slate-50/50">
+                      <td className="px-5 py-3.5 font-bold text-slate-900">{l.staff_name}</td>
+                      <td className="px-5 py-3.5 text-slate-600">{l.department || 'Physiotherapy'}</td>
+                      <td className="px-5 py-3.5 font-mono text-slate-700">
+                        {l.start_date} to {l.end_date}
+                        {affectedSessions.length > 0 && (
+                          <div className="mt-1">
+                            <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[9px] font-black uppercase">
+                              ⚠️ {affectedSessions.length} Session(s) Affected
+                            </span>
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-5 py-3.5">
+                        <span className="px-2 py-0.5 bg-blue-50 text-blue-700 text-3xs font-bold rounded">
+                          {l.leave_type}
+                        </span>
+                      </td>
+                      <td className="px-5 py-3.5 text-slate-600 max-w-xs">{l.reason}</td>
+                      <td className="px-5 py-3.5">
+                        <span
+                          className={`px-2.5 py-1 rounded-lg text-3xs font-extrabold ${
+                            l.status === 'Approved'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : l.status === 'Rejected'
+                              ? 'bg-rose-100 text-rose-800'
+                              : 'bg-amber-100 text-amber-800'
+                          }`}
+                        >
+                          {l.status}
+                        </span>
+                      </td>
+                      <td className="px-5 py-3.5 text-right">
                         <div className="flex items-center justify-end gap-2">
-                          <button
-                            onClick={() => handleLeaveAction(l.id, 'Approved')}
-                            className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-2xs font-bold transition"
-                          >
-                            Approve
-                          </button>
-                          <button
-                            onClick={() => handleLeaveAction(l.id, 'Rejected')}
-                            className="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-2xs font-bold transition"
-                          >
-                            Reject
-                          </button>
+                          {l.status === 'Pending' ? (
+                            <>
+                              <button
+                                onClick={() => handleLeaveAction(l.id, 'Approved')}
+                                className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-2xs font-bold transition"
+                              >
+                                Approve
+                              </button>
+                              <button
+                                onClick={() => handleLeaveAction(l.id, 'Rejected')}
+                                className="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-2xs font-bold transition"
+                              >
+                                Reject
+                              </button>
+                            </>
+                          ) : (
+                            affectedSessions.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => setReassignModalSession(affectedSessions[0])}
+                                className="px-2.5 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-2xs font-black shadow-xs transition flex items-center gap-1"
+                              >
+                                <ArrowRightLeft className="w-3 h-3" /> Reassign
+                              </button>
+                            )
+                          )}
                         </div>
-                      ) : (
-                        <span className="text-3xs text-slate-400 italic">Completed</span>
-                      )}
-                    </td>
-                  </tr>
-                ))
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -1733,6 +2037,139 @@ export const ManagementView: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* Add Specialist Department Mapping Modal */}
+      {showAddMappingModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-150">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-100 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold">
+                  <ShieldCheck className="w-4 h-4" />
+                </div>
+                <h3 className="font-extrabold text-sm text-slate-900">Map Specialist to Department</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAddMappingModal(false)}
+                className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-400 hover:text-slate-600 transition"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateMapping} className="space-y-3.5 text-xs">
+              <div>
+                <label className="block text-3xs font-black uppercase text-slate-400 mb-1">
+                  Specialist Clinician
+                </label>
+                <select
+                  value={newMappingForm.staff_id}
+                  onChange={(e) => setNewMappingForm({ ...newMappingForm, staff_id: Number(e.target.value) })}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-xl font-bold text-slate-800 bg-slate-50 focus:bg-white outline-none"
+                >
+                  {staffList.map((stf) => (
+                    <option key={stf.id} value={stf.id}>
+                      {stf.full_name} ({stf.designation || 'Specialist'})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-3xs font-black uppercase text-slate-400 mb-1">
+                  Target Department
+                </label>
+                <select
+                  value={newMappingForm.department_id}
+                  onChange={(e) => setNewMappingForm({ ...newMappingForm, department_id: Number(e.target.value) })}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-xl font-bold text-slate-800 bg-slate-50 focus:bg-white outline-none"
+                >
+                  {departments.map((dept) => (
+                    <option key={dept.id} value={dept.id}>
+                      {dept.name} ({dept.code})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-2 pt-1 border-t border-slate-100">
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={newMappingForm.is_primary}
+                    onChange={(e) => setNewMappingForm({ ...newMappingForm, is_primary: e.target.checked })}
+                    className="w-4 h-4 rounded text-blue-600 border-slate-300 focus:ring-blue-500"
+                  />
+                  <span className="font-semibold text-slate-700">Set as primary department</span>
+                </label>
+
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={newMappingForm.can_create_reports}
+                    onChange={(e) => setNewMappingForm({ ...newMappingForm, can_create_reports: e.target.checked })}
+                    className="w-4 h-4 rounded text-blue-600 border-slate-300 focus:ring-blue-500"
+                  />
+                  <span className="font-semibold text-slate-700">Can create &amp; author clinical assessment reports</span>
+                </label>
+
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={newMappingForm.can_view_department_analytics}
+                    onChange={(e) => setNewMappingForm({ ...newMappingForm, can_view_department_analytics: e.target.checked })}
+                    className="w-4 h-4 rounded text-blue-600 border-slate-300 focus:ring-blue-500"
+                  />
+                  <span className="font-semibold text-slate-700">Can view department HOD analytics</span>
+                </label>
+
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={newMappingForm.is_department_hod}
+                    onChange={(e) => setNewMappingForm({ ...newMappingForm, is_department_hod: e.target.checked })}
+                    className="w-4 h-4 rounded text-blue-600 border-slate-300 focus:ring-blue-500"
+                  />
+                  <span className="font-semibold text-slate-700">Designate as Department HOD</span>
+                </label>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setShowAddMappingModal(false)}
+                  className="px-4 py-2 border border-slate-200 text-slate-600 font-bold rounded-xl hover:bg-slate-50 transition"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-black rounded-xl shadow-sm transition"
+                >
+                  Save Mapping
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Appointment Reassignment Wizard Modal */}
+      <AppointmentReassignmentModal
+        isOpen={Boolean(reassignModalSession)}
+        onClose={() => setReassignModalSession(null)}
+        appointment={reassignModalSession}
+        allStaff={staffList}
+        allSessions={sessions}
+        allLeaves={leaves}
+        onReassigned={(updated) => {
+          const next = sessions.map((s) => (s.id === updated.id ? updated : s));
+          setSessions(next);
+          writeLocalRecords('sixs_sessions_v1', next);
+          setSuccessToast(`Appointment reassigned to ${updated.specialist_name}.`);
+        }}
+      />
 
       {/* Toast Notification */}
       {successToast && (

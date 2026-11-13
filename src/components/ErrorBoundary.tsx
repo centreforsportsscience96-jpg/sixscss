@@ -1,5 +1,5 @@
 import React, { Component, ErrorInfo, ReactNode } from 'react';
-import { AlertTriangle, RefreshCw, Trash2 } from 'lucide-react';
+import { AlertTriangle, RefreshCw, Home } from 'lucide-react';
 
 interface Props {
   children: ReactNode;
@@ -12,75 +12,76 @@ interface State {
 }
 
 export class ErrorBoundary extends Component<Props, State> {
-  public state: State = {
-    hasError: false,
-    error: null,
-    errorInfo: null
-  };
-
-  public static getDerivedStateFromError(error: Error): State {
-    return { hasError: true, error, errorInfo: null };
+  constructor(props: Props) {
+    super(props);
+    this.state = {
+      hasError: false,
+      error: null,
+      errorInfo: null
+    };
   }
 
-  public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
-    console.error('Uncaught error in application:', error, errorInfo);
+  static getDerivedStateFromError(error: Error): State {
+    return {
+      hasError: true,
+      error,
+      errorInfo: null
+    };
+  }
+
+  componentDidCatch(error: Error, errorInfo: ErrorInfo) {
+    console.error('ErrorBoundary caught an unhandled error:', error, errorInfo);
     this.setState({ error, errorInfo });
   }
 
-  private handleReset = () => {
+  handleReload = () => {
+    window.location.reload();
+  };
+
+  handleReset = () => {
     try {
-      localStorage.removeItem('sixs_user');
-      localStorage.removeItem('sixs_branch_id');
-    } catch (e) {
-      console.warn('Could not clear localStorage:', e);
+      localStorage.removeItem('sixs_active_tab');
+    } catch {
+      // ignore
     }
-    window.location.reload();
+    window.location.href = '/';
   };
 
-  private handleReload = () => {
-    window.location.reload();
-  };
-
-  public render() {
+  render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-slate-100 flex items-center justify-center p-6 antialiased">
-          <div className="bg-white rounded-3xl p-8 max-w-lg w-full shadow-2xl border border-slate-200 text-center space-y-5">
-            <div className="w-16 h-16 rounded-2xl bg-red-100 text-red-600 flex items-center justify-center mx-auto shadow-sm">
-              <AlertTriangle className="w-8 h-8" />
-            </div>
-
-            <div>
-              <h2 className="text-xl font-black text-slate-900 tracking-tight">Something Went Wrong</h2>
-              <p className="text-xs text-slate-500 mt-1.5 leading-relaxed">
-                A client rendering error occurred. You can reload or reset your local cached session below.
-              </p>
-            </div>
-
-            {this.state.error && (
-              <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl text-left text-xs font-mono text-red-700 max-h-48 overflow-y-auto">
-                <p className="font-bold">{this.state.error.name}: {this.state.error.message}</p>
-                {this.state.error.stack && (
-                  <p className="text-3xs text-slate-400 mt-2 whitespace-pre-wrap">{this.state.error.stack.slice(0, 300)}...</p>
-                )}
+        <div className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-6">
+          <div className="max-w-xl w-full bg-slate-900 border border-red-500/30 rounded-2xl p-6 shadow-2xl">
+            <div className="flex items-center gap-3 mb-4">
+              <div className="w-12 h-12 rounded-xl bg-red-500/20 text-red-400 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-6 h-6" />
               </div>
-            )}
+              <div>
+                <h2 className="text-xl font-black text-white">Something went wrong</h2>
+                <p className="text-xs text-slate-400">The application encountered a runtime issue and caught it safely.</p>
+              </div>
+            </div>
 
-            <div className="flex flex-col sm:flex-row gap-3 pt-2">
+            <div className="bg-slate-950 rounded-xl p-4 border border-slate-800 text-xs font-mono text-red-300 mb-6 overflow-x-auto max-h-48">
+              {this.state.error?.message || 'Unknown error occurred'}
+            </div>
+
+            <div className="flex items-center gap-3">
               <button
+                type="button"
                 onClick={this.handleReload}
-                className="flex-1 py-3 px-4 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-md transition flex items-center justify-center gap-2"
+                className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-sm transition"
               >
                 <RefreshCw className="w-4 h-4" />
                 Reload Page
               </button>
-
               <button
+                type="button"
                 onClick={this.handleReset}
-                className="flex-1 py-3 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition flex items-center justify-center gap-2 border border-slate-200"
+                className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-sm transition"
               >
-                <Trash2 className="w-4 h-4 text-red-500" />
-                Reset Session & State
+                <Home className="w-4 h-4" />
+                Reset to Dashboard
               </button>
             </div>
           </div>
@@ -91,4 +92,3 @@ export class ErrorBoundary extends Component<Props, State> {
     return this.props.children;
   }
 }
-

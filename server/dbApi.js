@@ -27,7 +27,22 @@ export const ALL_SCHEMA_TABLES = [
   'joining_submissions',
   'messages',
   'promotions',
-  'transfers'
+  'transfers',
+  'appointment_requests',
+  'session_extensions',
+  'reschedule_queue',
+  'scheduler_activities',
+  'counselling_notes',
+  'biomech_test_catalog',
+  'biomech_session_data',
+  'biomech_case_analysis',
+  'biomech_reports',
+  'biomech_benchmarks',
+  'biomech_followup_flags',
+  'psychology_session_reports',
+  'nutrition_session_reports',
+  'nutrition_dietary_recalls',
+  'report_edit_requests'
 ];
 
 /**

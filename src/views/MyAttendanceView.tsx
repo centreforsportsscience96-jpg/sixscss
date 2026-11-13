@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { DEMO_STAFF, DEMO_HOLIDAYS } from '../lib/supabase';
 import { apiInsertRecord } from '../lib/db';
+import { recordSpecialistAttendancePunch } from '../lib/attendanceService';
 
 interface AttendanceLogEntry {
   id: number;
@@ -191,6 +192,18 @@ export const MyAttendanceView: React.FC = () => {
     });
   };
 
+  const currentStaffId = useMemo(() => {
+    if (user?.id && !isNaN(Number(user.id)) && Number(user.id) > 0) {
+      return Number(user.id);
+    }
+    const match = DEMO_STAFF.find(
+      (s) =>
+        s.email?.toLowerCase() === (user?.email || '').toLowerCase() ||
+        s.full_name?.toLowerCase() === (user?.full_name || '').toLowerCase()
+    );
+    return match?.id || 2;
+  }, [user]);
+
   // Handler: Start of Day
   const handleStartRecording = () => {
     const time = getCurrentTimeFormatted();
@@ -209,9 +222,18 @@ export const MyAttendanceView: React.FC = () => {
       setSessionStatus('in_office');
       setToastMessage('Started workday: In Office logged successfully.');
 
+      // Update centralized specialist attendance store for real-time scheduler & allotment
+      recordSpecialistAttendancePunch({
+        staffId: currentStaffId,
+        date: todayDateIso,
+        status: 'in_office',
+        clockIn: time,
+        location: finalLocation
+      });
+
       // Persist clock in to Supabase staff_attendance table
       apiInsertRecord('staff_attendance', {
-        staff_id: user?.id && !isNaN(Number(user.id)) ? Number(user.id) : 1,
+        staff_id: currentStaffId,
         date: todayDateIso,
         clock_in: new Date().toISOString(),
         status: 'Present',
@@ -230,6 +252,15 @@ export const MyAttendanceView: React.FC = () => {
       setLogs([newEntry]);
       setSessionStatus('out_of_office');
       setToastMessage('Started workday: Out of Office logged successfully.');
+
+      recordSpecialistAttendancePunch({
+        staffId: currentStaffId,
+        date: todayDateIso,
+        status: 'out_of_office',
+        clockIn: time,
+        location: finalLocation,
+        reason: oooReason.trim() || 'Field Visit'
+      });
     }
   };
 
@@ -250,9 +281,10 @@ export const MyAttendanceView: React.FC = () => {
       reason: reasonText
     };
 
+    let deadline: number | null = null;
     if (isLunch) {
       // 45 minute deadline
-      const deadline = Date.now() + 45 * 60 * 1000;
+      deadline = Date.now() + 45 * 60 * 1000;
       setLunchDeadlineEpochMs(deadline);
     }
 
@@ -263,6 +295,15 @@ export const MyAttendanceView: React.FC = () => {
     setSwitchReasonOther('');
     setSwitchLocation('');
     setToastMessage(isLunch ? 'Marked Out of Office: 45 min lunch window active.' : 'Marked Out of Office.');
+
+    recordSpecialistAttendancePunch({
+      staffId: currentStaffId,
+      date: todayDateIso,
+      status: 'out_of_office',
+      location: locText,
+      reason: reasonText,
+      lunchDeadline: deadline
+    });
   };
 
   // Handler: Return to Office
@@ -283,6 +324,13 @@ export const MyAttendanceView: React.FC = () => {
     setLunchDeadlineEpochMs(null);
     setShowReturnForm(false);
     setToastMessage('Return to Office confirmed.');
+
+    recordSpecialistAttendancePunch({
+      staffId: currentStaffId,
+      date: todayDateIso,
+      status: 'in_office',
+      location: finalLocation
+    });
   };
 
   // Handler: Mark End of Day
@@ -303,9 +351,16 @@ export const MyAttendanceView: React.FC = () => {
     setShowReturnForm(false);
     setToastMessage('Workday finalized. End of Day logged successfully.');
 
+    recordSpecialistAttendancePunch({
+      staffId: currentStaffId,
+      date: todayDateIso,
+      status: 'completed',
+      clockOut: time
+    });
+
     // Persist clock out to Supabase staff_attendance table
     apiInsertRecord('staff_attendance', {
-      staff_id: user?.id && !isNaN(Number(user.id)) ? Number(user.id) : 1,
+      staff_id: currentStaffId,
       date: todayDateIso,
       clock_out: new Date().toISOString(),
       status: 'Completed',
