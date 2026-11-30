@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Invoice, TreatmentPrice, PackageItem, PatientPackage, ExpenditureRecord } from '../types';
+import { OfficialPayslipModal } from '../components/OfficialPayslipModal';
 import { 
   DEMO_INVOICES, 
   DEMO_PACKAGES, 
@@ -1540,102 +1541,36 @@ export const BillingView: React.FC<BillingViewProps> = ({ initialTab = 'invoices
       )}
 
       {/* ------------------------------------------------------------- */}
-      {/* MODAL 6: PAYSLIP VOUCHER (Legacy payroll_calc.php) */}
+      {/* MODAL 6: OFFICIAL PAYSLIP (Legacy it_payslip.php format)      */}
       {/* ------------------------------------------------------------- */}
       {selectedPayslip && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-8 shadow-2xl space-y-6 animate-in zoom-in-95 duration-200">
-            {/* Header */}
-            <div className="flex items-start justify-between border-b border-slate-100 pb-4">
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="text-blue-600 text-lg">⚡</span>
-                  <span className="font-black text-slate-900 text-base">Centre for Sports Science</span>
-                </div>
-                <p className="text-3xs font-black uppercase text-slate-400 tracking-widest mt-0.5">
-                  Monthly Payslip Voucher — {payrollMonth}
-                </p>
-              </div>
-              <button
-                onClick={() => setSelectedPayslip(null)}
-                className="text-slate-400 hover:text-slate-600 p-1"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Employee info */}
-            <div className="grid grid-cols-2 gap-4 bg-slate-50 p-4 rounded-2xl text-xs">
-              <div>
-                <p className="text-3xs uppercase font-black text-slate-400">Employee Name</p>
-                <p className="font-extrabold text-slate-800">{selectedPayslip.name}</p>
-                <p className="text-3xs text-slate-500 font-mono mt-0.5">{selectedPayslip.staff_id}</p>
-              </div>
-              <div>
-                <p className="text-3xs uppercase font-black text-slate-400">Designation & Dept</p>
-                <p className="font-extrabold text-slate-800">{selectedPayslip.role}</p>
-                <p className="text-3xs text-slate-500 mt-0.5">{selectedPayslip.department}</p>
-              </div>
-            </div>
-
-            {/* Breakdown */}
-            <div className="grid grid-cols-2 gap-6 text-xs">
-              <div className="space-y-2">
-                <p className="text-3xs uppercase font-black text-emerald-600 border-b border-emerald-100 pb-1">Earnings</p>
-                <div className="flex justify-between py-1 border-b border-slate-50">
-                  <span className="text-slate-600">Basic Pay:</span>
-                  <span className="font-bold text-slate-800">₹{selectedPayslip.basePay.toLocaleString()}</span>
-                </div>
-                <div className="flex justify-between py-1 border-b border-slate-50">
-                  <span className="text-slate-600">Special Allowance:</span>
-                  <span className="font-bold text-slate-800">₹{selectedPayslip.allowances.toLocaleString()}</span>
-                </div>
-                <div className="flex justify-between pt-2 font-black text-slate-900">
-                  <span>Gross Earnings:</span>
-                  <span>₹{(selectedPayslip.basePay + selectedPayslip.allowances).toLocaleString()}</span>
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <p className="text-3xs uppercase font-black text-red-600 border-b border-red-100 pb-1">Deductions</p>
-                <div className="flex justify-between py-1 border-b border-slate-50">
-                  <span className="text-slate-600">Provident Fund (12%):</span>
-                  <span className="font-bold text-slate-800">₹{selectedPayslip.pfDeduction.toLocaleString()}</span>
-                </div>
-                <div className="flex justify-between py-1 border-b border-slate-50">
-                  <span className="text-slate-600">Professional Tax:</span>
-                  <span className="font-bold text-slate-800">₹{selectedPayslip.professionalTax.toLocaleString()}</span>
-                </div>
-                <div className="flex justify-between pt-2 font-black text-slate-900">
-                  <span>Total Deductions:</span>
-                  <span className="text-red-600">-₹{selectedPayslip.totalDeductions.toLocaleString()}</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Net pay card */}
-            <div className="p-4 bg-gradient-to-r from-blue-600 to-indigo-600 rounded-2xl text-white flex items-center justify-between shadow-md">
-              <div>
-                <p className="text-3xs font-black uppercase tracking-wider text-blue-100">Net Take-Home Remuneration</p>
-                <p className="text-2xl font-black mt-0.5">₹{selectedPayslip.netPay.toLocaleString()}</p>
-              </div>
-              <span className="px-3 py-1 bg-white/20 backdrop-blur-md rounded-xl text-3xs font-black uppercase tracking-widest">
-                {selectedPayslip.paymentStatus}
-              </span>
-            </div>
-
-            <div className="flex justify-between items-center pt-2">
-              <span className="text-3xs text-slate-400 font-mono">Verified by IT Control Console</span>
-              <button
-                onClick={() => window.print()}
-                className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition flex items-center gap-2"
-              >
-                <Printer className="w-3.5 h-3.5" />
-                Print Payslip
-              </button>
-            </div>
-          </div>
-        </div>
+        <OfficialPayslipModal
+          payslip={{
+            name: selectedPayslip.name,
+            employee_number: selectedPayslip.staff_id,
+            function_dept: selectedPayslip.department,
+            designation: selectedPayslip.role,
+            location: 'BLR-CENTRAL - BENGALURU',
+            bank_name: 'HDFC Bank',
+            account_number: '50100492817263',
+            date_of_joining: '01-Nov-2026',
+            tax_regime: 'Regular Tax Regime',
+            aadhaar_no: 'XXXX XXXX XXXX',
+            pan_no: 'ABCDE1234F',
+            present_days: 26,
+            paid_leave_days: 2,
+            deduction_days: 0,
+            basicPay: selectedPayslip.basePay,
+            allowances: selectedPayslip.allowances,
+            professionalTax: selectedPayslip.professionalTax,
+            tds: 0,
+            leaveDeduction: 0,
+            totalDeductions: selectedPayslip.totalDeductions,
+            netPay: selectedPayslip.netPay,
+            month: payrollMonth
+          }}
+          onClose={() => setSelectedPayslip(null)}
+        />
       )}
     </div>
   );

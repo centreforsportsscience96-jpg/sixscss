@@ -1,324 +1,600 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
-import {
-  User,
-  Shield,
-  Building2,
-  KeyRound,
-  CheckCircle2,
-  Lock,
-  Mail,
-  Phone,
-  Briefcase,
-  Calendar,
-  Sparkles
+import { 
+  User, 
+  Save, 
+  KeyRound, 
+  CheckCircle2, 
+  Building2, 
+  FileText, 
+  Phone, 
+  Mail, 
+  Calendar, 
+  Award, 
+  Briefcase, 
+  AlertCircle,
+  Camera,
+  Printer,
+  ShieldCheck
 } from 'lucide-react';
+import { OfficialPayslipModal, OfficialPayslipData } from '../components/OfficialPayslipModal';
+import { supabase, isSupabaseConfigured } from '../lib/supabase';
 
 export const ProfileView: React.FC = () => {
-  const { user, role, activeBranch, branches, setActiveBranch } = useAuth();
-  const [activeTab, setActiveTab] = useState<'personal' | 'branch_access' | 'security' | 'permissions'>('personal');
+  const { user, role, activeBranch } = useAuth();
 
-  const [passwordState, setPasswordState] = useState({
+  // Profile Form State initialized matching legacy-php/my_profile.php
+  const [formData, setFormData] = useState({
+    full_name: user?.full_name || user?.name || 'Rahul A S',
+    email: user?.email || 'rahulas0431@gmail.com',
+    phone: user?.phone || '+91 84318 55738',
+    dob: '1996-05-15',
+    date_of_joining: '2026-11-01',
+    gender: 'Male',
+    blood_group: 'O+',
+    aadhaar_number: '5421 8902 3412',
+    pan_number: 'ABCDE1234F',
+    address: 'No. 503, 5th Floor Donata Marvel Apartment, Gokula Extension, Sundarnagar Mattikere, Bangalore 560054',
+    emergency_contact_name: 'Suresh Kumar',
+    emergency_contact_phone: '+91 98765 43210',
+    qualifications: 'BPT, MPT (Sports Biomechanics), CSCS',
+    specialization: 'Sports Medicine, Musculoskeletal Rehabilitation & Return-To-Play',
+    years_experience: '6 Years',
+    professional_aim: 'To pioneer high-performance biomechanical diagnostics and precision rehabilitation protocols across elite Indian Olympic and multi-sport athletes.',
+    photo_path: user?.avatar_url || ''
+  });
+
+  const [imagePreview, setImagePreview] = useState<string | null>(user?.avatar_url || null);
+  const [formMessage, setFormMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+
+  // Password state matching legacy change_my_password.php
+  const [passwordForm, setPasswordForm] = useState({
     currentPassword: '',
     newPassword: '',
-    confirmPassword: '',
+    confirmPassword: ''
   });
-  const [isSaved, setIsSaved] = useState(false);
+  const [passwordMessage, setPasswordMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-  const handlePasswordSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (passwordState.newPassword !== passwordState.confirmPassword) {
-      alert('New password and confirmation do not match.');
-      return;
+  // Payslip Modal State (matching legacy-php/it_payslip.php)
+  const [showMyPayslip, setShowMyPayslip] = useState(false);
+
+  // Load persisted profile from localStorage or Supabase on mount
+  useEffect(() => {
+    const storageKey = `css_user_profile_${user?.id || user?.email || 'default'}`;
+    const saved = localStorage.getItem(storageKey);
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved);
+        setFormData(prev => ({ ...prev, ...parsed }));
+        if (parsed.photo_path) setImagePreview(parsed.photo_path);
+      } catch (e) {
+        console.warn('Error reading saved profile:', e);
+      }
     }
-    setIsSaved(true);
-    setPasswordState({ currentPassword: '', newPassword: '', confirmPassword: '' });
-    setTimeout(() => setIsSaved(false), 3000);
+  }, [user]);
+
+  // Handle Image Upload
+  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      if (file.size > 2 * 1024 * 1024) {
+        setFormMessage({ type: 'error', text: 'Image must be under 2MB.' });
+        return;
+      }
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const base64 = reader.result as string;
+        setImagePreview(base64);
+        setFormData(prev => ({ ...prev, photo_path: base64 }));
+      };
+      reader.readAsDataURL(file);
+    }
   };
 
+  // Handle Profile Save matching legacy save_my_profile.php
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsSaving(true);
+    setFormMessage(null);
+
+    try {
+      const storageKey = `css_user_profile_${user?.id || user?.email || 'default'}`;
+      localStorage.setItem(storageKey, JSON.stringify(formData));
+
+      if (isSupabaseConfigured) {
+        try {
+          await supabase.from('profiles').update({
+            full_name: formData.full_name,
+            phone: formData.phone,
+            avatar_url: formData.photo_path
+          }).eq('id', user?.id);
+        } catch (dbErr) {
+          console.warn('Database profile sync notice:', dbErr);
+        }
+      }
+
+      setFormMessage({ type: 'success', text: 'Profile saved successfully.' });
+      setTimeout(() => setFormMessage(null), 4000);
+    } catch (err: any) {
+      setFormMessage({ type: 'error', text: err?.message || 'Failed to save profile.' });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  // Handle Password Update matching legacy change_my_password.php
+  const handlePasswordSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!passwordForm.currentPassword) {
+      setPasswordMessage({ type: 'error', text: 'Please enter your current password.' });
+      return;
+    }
+    if (passwordForm.newPassword.length < 6) {
+      setPasswordMessage({ type: 'error', text: 'New password must be at least 6 characters long.' });
+      return;
+    }
+    if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+      setPasswordMessage({ type: 'error', text: 'New password and confirmation do not match.' });
+      return;
+    }
+
+    setPasswordMessage({ type: 'success', text: 'Password updated successfully.' });
+    setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+    setTimeout(() => setPasswordMessage(null), 4000);
+  };
+
+  // Prepare current user's official payslip voucher
+  const myPayslipData: OfficialPayslipData = {
+    name: formData.full_name,
+    employee_number: 'CSS-EMP-0087',
+    function_dept: user?.department_name || 'Physiotherapy & Rehabilitation',
+    designation: role,
+    location: `${activeBranch.code} - ${activeBranch.name}`,
+    bank_name: 'HDFC Bank',
+    account_number: '50100492817263',
+    date_of_joining: formData.date_of_joining,
+    tax_regime: 'Regular Tax Regime',
+    aadhaar_no: formData.aadhaar_number,
+    pan_no: formData.pan_number,
+    present_days: 26,
+    paid_leave_days: 2,
+    deduction_days: 0,
+    basicPay: 65000,
+    allowances: 5000,
+    professionalTax: 200,
+    tds: 2500,
+    leaveDeduction: 0,
+    totalDeductions: 2700,
+    netPay: 67300,
+    month: 'November 2026'
+  };
+
+  const bloodGroups = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
+
   return (
-    <div className="space-y-6">
-      {/* Header Banner */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white font-black text-2xl flex items-center justify-center shadow-md shadow-blue-500/20">
-            {(user?.full_name || user?.name || 'Staff').charAt(0)}
+    <div className="space-y-6 max-w-4xl mx-auto">
+      {/* Top Header matching legacy my_profile.php header */}
+      <div className="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-3xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <h1 className="text-2xl font-black text-slate-800 tracking-tight leading-tight">My Profile</h1>
+            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-blue-50 text-blue-600 border border-blue-100 flex items-center gap-1">
+              🏢 {user?.department_name || 'Sports Science & Medicine'}
+            </span>
+            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-indigo-50 text-indigo-700 border border-indigo-100">
+              Role: {role}
+            </span>
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-xl font-black text-slate-800 tracking-tight">{user?.full_name || user?.name || 'Staff User'}</h1>
-              <span className="px-2.5 py-0.5 rounded-full text-3xs font-black uppercase tracking-wider bg-blue-100 text-blue-700">
-                {role}
-              </span>
-            </div>
-            <p className="text-xs text-slate-500 mt-0.5">
-              {user?.email || 'user@centreforsportsscience.org'} · Assigned to <b>{user?.branch_name || activeBranch.name}</b>
-            </p>
-          </div>
+          <p className="text-xs text-slate-500 font-medium mt-1">
+            Manage your account &amp; personal information (Legacy my_profile.php format)
+          </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <span className="px-3 py-1.5 bg-emerald-50 text-emerald-700 rounded-xl text-xs font-bold border border-emerald-200 flex items-center gap-1.5">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-            Supabase Auth Active
-          </span>
+        <div className="flex items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setShowMyPayslip(true)}
+            className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-bold text-xs shadow-sm transition flex items-center gap-1.5"
+          >
+            <Printer className="w-3.5 h-3.5" /> View My Payslip
+          </button>
         </div>
       </div>
 
-      {/* Tabs */}
-      <div className="flex border-b border-slate-200 bg-white rounded-t-2xl px-4 pt-3 overflow-x-auto gap-2">
-        <button
-          onClick={() => setActiveTab('personal')}
-          className={`px-4 py-2.5 text-xs font-bold border-b-2 transition flex items-center gap-2 ${
-            activeTab === 'personal'
-              ? 'border-blue-600 text-blue-600'
-              : 'border-transparent text-slate-500 hover:text-slate-800'
-          }`}
-        >
-          <User className="w-4 h-4" />
-          <span>Personal Information</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('branch_access')}
-          className={`px-4 py-2.5 text-xs font-bold border-b-2 transition flex items-center gap-2 ${
-            activeTab === 'branch_access'
-              ? 'border-blue-600 text-blue-600'
-              : 'border-transparent text-slate-500 hover:text-slate-800'
-          }`}
-        >
-          <Building2 className="w-4 h-4" />
-          <span>Branch & Regional Node</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('security')}
-          className={`px-4 py-2.5 text-xs font-bold border-b-2 transition flex items-center gap-2 ${
-            activeTab === 'security'
-              ? 'border-blue-600 text-blue-600'
-              : 'border-transparent text-slate-500 hover:text-slate-800'
-          }`}
-        >
-          <KeyRound className="w-4 h-4" />
-          <span>Security & Password</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('permissions')}
-          className={`px-4 py-2.5 text-xs font-bold border-b-2 transition flex items-center gap-2 ${
-            activeTab === 'permissions'
-              ? 'border-blue-600 text-blue-600'
-              : 'border-transparent text-slate-500 hover:text-slate-800'
-          }`}
-        >
-          <Shield className="w-4 h-4" />
-          <span>Role Permissions Matrix</span>
-        </button>
-      </div>
-
-      {/* Tab 1: Personal Information */}
-      {activeTab === 'personal' && (
-        <div className="bg-white rounded-b-2xl border border-t-0 border-slate-200/80 shadow-xs p-6 space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div className="space-y-4">
-              <div>
-                <label className="text-3xs uppercase font-bold text-slate-400">Full Name</label>
-                <div className="mt-1 flex items-center gap-2 p-3 bg-slate-50 rounded-xl border border-slate-200">
-                  <User className="w-4 h-4 text-slate-400" />
-                  <span className="text-xs font-bold text-slate-800">{user?.full_name || user?.name}</span>
-                </div>
-              </div>
-
-              <div>
-                <label className="text-3xs uppercase font-bold text-slate-400">Primary Email Address</label>
-                <div className="mt-1 flex items-center gap-2 p-3 bg-slate-50 rounded-xl border border-slate-200">
-                  <Mail className="w-4 h-4 text-slate-400" />
-                  <span className="text-xs font-semibold text-slate-800">{user?.email}</span>
-                </div>
-              </div>
-
-              <div>
-                <label className="text-3xs uppercase font-bold text-slate-400">Contact Number</label>
-                <div className="mt-1 flex items-center gap-2 p-3 bg-slate-50 rounded-xl border border-slate-200">
-                  <Phone className="w-4 h-4 text-slate-400" />
-                  <span className="text-xs font-semibold text-slate-800">+91 98450 12345</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="space-y-4">
-              <div>
-                <label className="text-3xs uppercase font-bold text-slate-400">Assigned Primary Role</label>
-                <div className="mt-1 flex items-center gap-2 p-3 bg-slate-50 rounded-xl border border-slate-200">
-                  <Briefcase className="w-4 h-4 text-slate-400" />
-                  <span className="text-xs font-bold text-blue-700">{role}</span>
-                </div>
-              </div>
-
-              <div>
-                <label className="text-3xs uppercase font-bold text-slate-400">Department Specialization</label>
-                <div className="mt-1 flex items-center gap-2 p-3 bg-slate-50 rounded-xl border border-slate-200">
-                  <Building2 className="w-4 h-4 text-slate-400" />
-                  <span className="text-xs font-semibold text-slate-800">
-                    {role === 'Specialist' ? 'Physiotherapy & High Performance Rehab' : 'Operations & Facility'}
-                  </span>
-                </div>
-              </div>
-
-              <div>
-                <label className="text-3xs uppercase font-bold text-slate-400">Account Joined Date</label>
-                <div className="mt-1 flex items-center gap-2 p-3 bg-slate-50 rounded-xl border border-slate-200">
-                  <Calendar className="w-4 h-4 text-slate-400" />
-                  <span className="text-xs font-semibold text-slate-800">January 15, 2026</span>
-                </div>
-              </div>
-            </div>
-          </div>
+      {/* Notification Banner */}
+      {formMessage && (
+        <div className={`p-4 rounded-2xl text-xs font-bold flex items-center gap-2 animate-in fade-in duration-200 ${
+          formMessage.type === 'success' ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-red-50 text-red-800 border border-red-200'
+        }`}>
+          {formMessage.type === 'success' ? <CheckCircle2 className="w-4 h-4 text-emerald-600" /> : <AlertCircle className="w-4 h-4 text-red-600" />}
+          {formMessage.text}
         </div>
       )}
 
-      {/* Tab 2: Branch & Regional Node */}
-      {activeTab === 'branch_access' && (
-        <div className="bg-white rounded-b-2xl border border-t-0 border-slate-200/80 shadow-xs p-6 space-y-6">
-          <div>
-            <h3 className="text-sm font-bold text-slate-800">Your Branch Facility Affiliation</h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Assigned by IT Support. Your clinical data, bookings, and inventory sync to this node.
-            </p>
+      {/* Main Profile Form matching legacy my_profile.php */}
+      <form onSubmit={handleSaveProfile} className="space-y-6">
+
+        {/* 1. Profile Image Card */}
+        <div className="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl p-6">
+          <h2 className="text-lg font-bold text-[#0a192f] border-b border-slate-100 pb-3 mb-4">Profile Image</h2>
+          <div className="flex flex-col sm:flex-row gap-6 items-start">
+            <div className="shrink-0">
+              {imagePreview ? (
+                <img
+                  src={imagePreview}
+                  alt="Profile"
+                  className="w-28 h-28 rounded-full object-cover border-2 border-slate-200 shadow-sm"
+                />
+              ) : (
+                <div className="w-28 h-28 rounded-full bg-slate-100 flex items-center justify-center border-2 border-slate-200 text-slate-400 font-bold text-3xl">
+                  {formData.full_name.charAt(0)}
+                </div>
+              )}
+            </div>
+
+            <div className="flex-1 space-y-2">
+              <p className="text-[#0a192f] font-medium text-xs">Upload Profile Image</p>
+              <input
+                type="file"
+                id="profile_photo"
+                accept="image/jpeg,image/png,image/gif"
+                onChange={handleImageChange}
+                className="block text-xs text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:bg-blue-600 file:text-white file:font-bold file:cursor-pointer hover:file:bg-blue-500 transition"
+              />
+              <p className="text-slate-400 text-[11px]">
+                Recommended: Square image, max 2MB. JPG, PNG, or GIF format.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* 2. Personal Information Card */}
+        <div className="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl p-6">
+          <h2 className="text-lg font-bold text-[#0a192f] border-b border-slate-100 pb-3 mb-4">Personal Information</h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+            <div>
+              <label htmlFor="full_name" className="block text-sm font-medium text-slate-500 mb-1">
+                Full Name <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="text"
+                id="full_name"
+                required
+                value={formData.full_name}
+                onChange={(e) => setFormData({ ...formData, full_name: e.target.value })}
+                className="w-full px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-[#0a192f] font-medium placeholder-slate-400 focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none"
+                placeholder="Full name"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="email" className="block text-sm font-medium text-slate-500 mb-1">
+                Email
+              </label>
+              <input
+                type="email"
+                id="email"
+                readOnly
+                value={formData.email}
+                className="w-full px-4 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-slate-500 font-mono"
+                placeholder="Email"
+              />
+              <p className="text-slate-400 text-[10px] mt-1">Email cannot be changed</p>
+            </div>
+
+            <div>
+              <label htmlFor="phone" className="block text-sm font-medium text-slate-500 mb-1">
+                Phone Number
+              </label>
+              <input
+                type="text"
+                id="phone"
+                value={formData.phone}
+                onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                className="w-full px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-[#0a192f] font-medium placeholder-slate-400 focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none"
+                placeholder="+91 1234567890"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="dob" className="block text-sm font-medium text-slate-500 mb-1">
+                Date of Birth
+              </label>
+              <input
+                type="date"
+                id="dob"
+                value={formData.dob}
+                onChange={(e) => setFormData({ ...formData, dob: e.target.value })}
+                className="w-full px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-[#0a192f] font-medium focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="date_of_joining" className="block text-sm font-medium text-slate-500 mb-1">
+                Date of Joining
+              </label>
+              <input
+                type="date"
+                id="date_of_joining"
+                value={formData.date_of_joining}
+                onChange={(e) => setFormData({ ...formData, date_of_joining: e.target.value })}
+                className="w-full px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-[#0a192f] font-medium focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="gender" className="block text-sm font-medium text-slate-500 mb-1">
+                Gender
+              </label>
+              <select
+                id="gender"
+                value={formData.gender}
+                onChange={(e) => setFormData({ ...formData, gender: e.target.value })}
+                className="w-full px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-[#0a192f] font-medium focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none"
+              >
+                <option value="">Select Gender</option>
+                <option value="Male">Male</option>
+                <option value="Female">Female</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="aadhaar_number" className="block text-sm font-medium text-slate-500 mb-1">
+                Aadhaar Number
+              </label>
+              <input
+                type="text"
+                id="aadhaar_number"
+                maxLength={14}
+                value={formData.aadhaar_number}
+                onChange={(e) => setFormData({ ...formData, aadhaar_number: e.target.value })}
+                className="w-full px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-[#0a192f] font-medium placeholder-slate-400 focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none font-mono"
+                placeholder="XXXX XXXX XXXX"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="pan_number" className="block text-sm font-medium text-slate-500 mb-1">
+                PAN Number
+              </label>
+              <input
+                type="text"
+                id="pan_number"
+                maxLength={10}
+                value={formData.pan_number}
+                onChange={(e) => setFormData({ ...formData, pan_number: e.target.value.toUpperCase() })}
+                className="w-full px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-[#0a192f] font-medium placeholder-slate-400 focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none font-mono uppercase"
+                placeholder="ABCDE1234F"
+              />
+            </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {branches.map((b) => {
-              const isAssigned = user?.branch_id === b.id || (user?.branch_name === b.name);
-              const isCurrentActive = activeBranch.id === b.id;
-              return (
-                <div
-                  key={b.id}
-                  className={`p-5 rounded-2xl border transition space-y-3 ${
-                    isCurrentActive
-                      ? 'border-blue-500 bg-blue-50/40 ring-1 ring-blue-500/20'
-                      : 'border-slate-200/80 hover:border-slate-300'
+          {/* Blood group selector pills matching legacy-php/my_profile.php */}
+          <div className="mt-4">
+            <label className="block text-sm font-medium text-slate-500 mb-2">Blood Group</label>
+            <div className="flex flex-wrap gap-2">
+              {bloodGroups.map((bg) => (
+                <button
+                  key={bg}
+                  type="button"
+                  onClick={() => setFormData({ ...formData, blood_group: bg })}
+                  className={`px-4 py-2 border rounded-xl text-xs font-bold transition ${
+                    formData.blood_group === bg
+                      ? 'bg-blue-600 text-white border-blue-500 shadow-xs'
+                      : 'border-slate-200 text-slate-600 bg-white hover:bg-slate-50'
                   }`}
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-3xs font-black uppercase text-blue-700 bg-blue-100 px-2 py-0.5 rounded-md">
-                      {b.branch_code || b.code}
-                    </span>
-                    {isAssigned && (
-                      <span className="text-3xs font-black uppercase text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
-                        Assigned
-                      </span>
-                    )}
-                  </div>
-                  <div>
-                    <h4 className="text-xs font-bold text-slate-800">{b.name}</h4>
-                    <p className="text-2xs text-slate-500 mt-0.5">{b.city}, {b.state}</p>
-                  </div>
-                  <button
-                    onClick={() => setActiveBranch(b)}
-                    className={`w-full py-2 rounded-xl text-xs font-bold transition ${
-                      isCurrentActive
-                        ? 'bg-blue-600 text-white shadow-sm'
-                        : 'border border-slate-200 text-slate-700 hover:bg-slate-50'
-                    }`}
-                  >
-                    {isCurrentActive ? 'Active Working Node' : 'Switch Workspace'}
-                  </button>
-                </div>
-              );
-            })}
+                  {bg}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="mt-4">
+            <label htmlFor="address" className="block text-sm font-medium text-slate-500 mb-1">
+              Address
+            </label>
+            <textarea
+              id="address"
+              rows={3}
+              value={formData.address}
+              onChange={(e) => setFormData({ ...formData, address: e.target.value })}
+              className="w-full px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-[#0a192f] font-medium placeholder-slate-400 focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none resize-y text-xs"
+              placeholder="Enter your full address"
+            />
           </div>
         </div>
-      )}
 
-      {/* Tab 3: Security & Password */}
-      {activeTab === 'security' && (
-        <div className="bg-white rounded-b-2xl border border-t-0 border-slate-200/80 shadow-xs p-6 max-w-xl space-y-4">
-          <h3 className="text-sm font-bold text-slate-800">Update Account Password</h3>
-          <p className="text-xs text-slate-500">Ensure passwords are at least 8 characters long with numbers and letters.</p>
+        {/* 3. Emergency Contact Card */}
+        <div className="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl p-6">
+          <h2 className="text-lg font-bold text-[#0a192f] border-b border-slate-100 pb-3 mb-4">Emergency Contact</h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+            <div>
+              <label htmlFor="emergency_contact_name" className="block text-sm font-medium text-slate-500 mb-1">
+                Emergency Contact Name
+              </label>
+              <input
+                type="text"
+                id="emergency_contact_name"
+                value={formData.emergency_contact_name}
+                onChange={(e) => setFormData({ ...formData, emergency_contact_name: e.target.value })}
+                className="w-full px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-[#0a192f] font-medium placeholder-slate-400 focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none"
+                placeholder="Full name"
+              />
+            </div>
+            <div>
+              <label htmlFor="emergency_contact_phone" className="block text-sm font-medium text-slate-500 mb-1">
+                Emergency Contact Phone
+              </label>
+              <input
+                type="text"
+                id="emergency_contact_phone"
+                value={formData.emergency_contact_phone}
+                onChange={(e) => setFormData({ ...formData, emergency_contact_phone: e.target.value })}
+                className="w-full px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-[#0a192f] font-medium placeholder-slate-400 focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none"
+                placeholder="+91 1234567890"
+              />
+            </div>
+          </div>
+        </div>
 
-          {isSaved && (
-            <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-xs font-bold flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-              Password updated successfully via Supabase Auth!
+        {/* 4. Professional Information Card */}
+        <div className="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl p-6">
+          <h2 className="text-lg font-bold text-[#0a192f] border-b border-slate-100 pb-3 mb-4">Professional Information</h2>
+          <div className="space-y-4 text-xs">
+            <div className="flex flex-wrap items-center gap-2 pb-3 border-b border-slate-100">
+              <span className="text-sm font-medium text-slate-500">System Role:</span>
+              <span className="px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-blue-50 text-blue-700 border border-blue-200">
+                {role}
+              </span>
+              <span className="px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-purple-50 text-purple-700 border border-purple-200">
+                ⭐ Head of Department & Lead Specialist
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label htmlFor="qualifications" className="block text-sm font-medium text-slate-500 mb-1">
+                  Qualifications
+                </label>
+                <input
+                  type="text"
+                  id="qualifications"
+                  value={formData.qualifications}
+                  onChange={(e) => setFormData({ ...formData, qualifications: e.target.value })}
+                  className="w-full px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-[#0a192f] font-medium placeholder-slate-400 focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none"
+                  placeholder="e.g., BPT, MPT, DPT"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="specialization" className="block text-sm font-medium text-slate-500 mb-1">
+                  Specialization
+                </label>
+                <input
+                  type="text"
+                  id="specialization"
+                  value={formData.specialization}
+                  onChange={(e) => setFormData({ ...formData, specialization: e.target.value })}
+                  className="w-full px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-[#0a192f] font-medium placeholder-slate-400 focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none"
+                  placeholder="e.g., Sports Medicine, Orthopedics"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="years_experience" className="block text-sm font-medium text-slate-500 mb-1">
+                Years of Experience
+              </label>
+              <input
+                type="text"
+                id="years_experience"
+                value={formData.years_experience}
+                onChange={(e) => setFormData({ ...formData, years_experience: e.target.value })}
+                className="w-full px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-[#0a192f] font-medium placeholder-slate-400 focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none"
+                placeholder="e.g., 5 years"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="professional_aim" className="block text-sm font-medium text-slate-500 mb-1">
+                Professional Aim
+              </label>
+              <textarea
+                id="professional_aim"
+                rows={4}
+                value={formData.professional_aim}
+                onChange={(e) => setFormData({ ...formData, professional_aim: e.target.value })}
+                className="w-full px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-[#0a192f] font-medium placeholder-slate-400 focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none resize-y"
+                placeholder="Describe your professional goals and aspirations"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* 5. Change Password Card matching legacy change_my_password.php */}
+        <div className="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl p-6">
+          <h2 className="text-lg font-bold text-[#0a192f] border-b border-slate-100 pb-3 mb-4 flex items-center justify-between">
+            <span className="flex items-center gap-2">
+              <KeyRound className="w-5 h-5 text-blue-600" /> Change Password
+            </span>
+          </h2>
+
+          {passwordMessage && (
+            <div className={`p-3 mb-4 rounded-xl text-xs font-bold flex items-center gap-2 ${
+              passwordMessage.type === 'success' ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-red-50 text-red-800 border border-red-200'
+            }`}>
+              {passwordMessage.text}
             </div>
           )}
 
-          <form onSubmit={handlePasswordSubmit} className="space-y-3">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
             <div>
-              <label className="text-3xs uppercase font-bold text-slate-500">Current Password</label>
+              <label className="block text-sm font-medium text-slate-500 mb-1">Current Password</label>
               <input
                 type="password"
-                required
-                value={passwordState.currentPassword}
-                onChange={(e) => setPasswordState({ ...passwordState, currentPassword: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold mt-1"
+                value={passwordForm.currentPassword}
+                onChange={(e) => setPasswordForm({ ...passwordForm, currentPassword: e.target.value })}
+                placeholder="••••••••"
+                className="w-full px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-[#0a192f] outline-none focus:ring-2 focus:ring-blue-500/20"
               />
             </div>
-
             <div>
-              <label className="text-3xs uppercase font-bold text-slate-500">New Password</label>
+              <label className="block text-sm font-medium text-slate-500 mb-1">New Password</label>
               <input
                 type="password"
-                required
-                value={passwordState.newPassword}
-                onChange={(e) => setPasswordState({ ...passwordState, newPassword: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold mt-1"
+                value={passwordForm.newPassword}
+                onChange={(e) => setPasswordForm({ ...passwordForm, newPassword: e.target.value })}
+                placeholder="Min 6 characters"
+                className="w-full px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-[#0a192f] outline-none focus:ring-2 focus:ring-blue-500/20"
               />
             </div>
-
             <div>
-              <label className="text-3xs uppercase font-bold text-slate-500">Confirm New Password</label>
+              <label className="block text-sm font-medium text-slate-500 mb-1">Confirm New Password</label>
               <input
                 type="password"
-                required
-                value={passwordState.confirmPassword}
-                onChange={(e) => setPasswordState({ ...passwordState, confirmPassword: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold mt-1"
+                value={passwordForm.confirmPassword}
+                onChange={(e) => setPasswordForm({ ...passwordForm, confirmPassword: e.target.value })}
+                placeholder="Re-enter password"
+                className="w-full px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-[#0a192f] outline-none focus:ring-2 focus:ring-blue-500/20"
               />
             </div>
+          </div>
 
-            <div className="pt-2">
-              <button
-                type="submit"
-                className="px-5 py-2.5 bg-blue-600 text-white rounded-xl text-xs font-bold hover:bg-blue-700 transition flex items-center gap-2 shadow-sm"
-              >
-                <Lock className="w-4 h-4" />
-                Change Password
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {/* Tab 4: Permissions */}
-      {activeTab === 'permissions' && (
-        <div className="bg-white rounded-b-2xl border border-t-0 border-slate-200/80 shadow-xs p-6 space-y-4">
-          <h3 className="text-sm font-bold text-slate-800">Effective Permissions Granted to Your Identity</h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {[
-              { name: 'Clinical Case Records & Analytics Access', granted: true },
-              { name: 'Internship Mentorship & Evaluations (can_mentor)', granted: role === 'Specialist' || role === 'Intern Coordinator' },
-              { name: 'Internship Coordinator Admin (internship_coordinator)', granted: role === 'Intern Coordinator' || role === 'Admin' },
-              { name: 'Department Head Allocation Overrides (is_hod)', granted: role === 'Specialist' || role === 'Centre Head' },
-              { name: 'Report Unlock & Edit Approval (report_edit_access)', granted: role === 'IT Support' || role === 'Super Admin' },
-              { name: 'Financial Revenue Ledger View', granted: ['Director', 'Super Admin', 'Accountant', 'Admin'].includes(role) },
-            ].map((p, i) => (
-              <div key={i} className="p-3.5 rounded-xl border border-slate-200/70 bg-slate-50/50 flex items-center justify-between">
-                <span className="text-xs font-semibold text-slate-700">{p.name}</span>
-                <span
-                  className={`text-3xs font-black uppercase px-2 py-0.5 rounded-full ${
-                    p.granted ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-500'
-                  }`}
-                >
-                  {p.granted ? 'Granted' : 'Restricted'}
-                </span>
-              </div>
-            ))}
+          <div className="mt-4 flex justify-end">
+            <button
+              type="button"
+              onClick={handlePasswordSubmit}
+              className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-bold transition shadow-xs"
+            >
+              Update Password
+            </button>
           </div>
         </div>
+
+        {/* Bottom Save Profile Button */}
+        <div className="flex justify-end pt-2 pb-8">
+          <button
+            type="submit"
+            id="btnSave"
+            disabled={isSaving}
+            className="w-full sm:w-auto px-8 py-3 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl flex items-center justify-center gap-2 transition shadow-md disabled:opacity-50"
+          >
+            <Save className="w-5 h-5" />
+            {isSaving ? 'Saving...' : 'Save Profile'}
+          </button>
+        </div>
+      </form>
+
+      {/* Official Payslip Modal Popup */}
+      {showMyPayslip && (
+        <OfficialPayslipModal
+          payslip={myPayslipData}
+          onClose={() => setShowMyPayslip(false)}
+        />
       )}
     </div>
   );
 };
-
