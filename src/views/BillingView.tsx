@@ -69,11 +69,12 @@ export const BillingView: React.FC<BillingViewProps> = ({ initialTab = 'invoices
   useEffect(() => {
     let isMounted = true;
     if (isSupabaseConfigured) {
+      // 1. Fetch Registrations
       supabase.from('registrations').select('*').then(({ data }) => {
         if (data && isMounted && data.length > 0) {
           const mapped = data.map((r: any) => ({
             id: r.id,
-            athlete_uid: r.uhid || `ATH-${r.id}`,
+            athlete_uid: r.athlete_uid || r.uhid || `ATH-${r.id}`,
             full_name: r.full_name,
             email: r.email,
             phone: r.phone
@@ -88,6 +89,34 @@ export const BillingView: React.FC<BillingViewProps> = ({ initialTab = 'invoices
             ...prev,
             athlete_id: mapped[0].id
           }));
+        }
+      });
+
+      // 2. Fetch Invoices from Supabase
+      supabase.from('invoices').select('*').order('created_at', { ascending: false }).then(({ data }) => {
+        if (data && isMounted && data.length > 0) {
+          setInvoices(data as Invoice[]);
+        }
+      });
+
+      // 3. Fetch Treatment Prices from Supabase
+      supabase.from('treatment_prices').select('*').order('id', { ascending: true }).then(({ data }) => {
+        if (data && isMounted && data.length > 0) {
+          setTreatmentPrices(data as TreatmentPrice[]);
+        }
+      });
+
+      // 4. Fetch Patient Packages from Supabase
+      supabase.from('patient_packages').select('*').order('created_at', { ascending: false }).then(({ data }) => {
+        if (data && isMounted && data.length > 0) {
+          setPatientPackages(data as PatientPackage[]);
+        }
+      });
+
+      // 5. Fetch Expenditures from Supabase
+      supabase.from('expenditures').select('*').order('created_at', { ascending: false }).then(({ data }) => {
+        if (data && isMounted && data.length > 0) {
+          setExpenses(data as ExpenditureRecord[]);
         }
       });
     }
@@ -250,17 +279,14 @@ export const BillingView: React.FC<BillingViewProps> = ({ initialTab = 'invoices
     setNewPriceForm({ treatment_code: '', treatment_name: '', amount: '', department_id: 1, is_extra: false });
   };
 
-  const handleAssignPackage = (e: React.FormEvent) => {
+  const handleAssignPackage = async (e: React.FormEvent) => {
     e.preventDefault();
     const athlete = athletesList.find(a => a.id === Number(assignPkgForm.athlete_id));
     const pkg = DEMO_PACKAGES.find(p => p.id === Number(assignPkgForm.package_id)) || DEMO_PACKAGES[0];
-    if (!athlete || !pkg) {
-      alert('Please register an athlete first before assigning packages.');
-      return;
-    }
+    if (!athlete || !pkg) return;
 
     const newPkg: PatientPackage = {
-      id: patientPackages.length + 1,
+      id: Date.now(),
       registration_id: athlete.id,
       athlete_name: athlete.full_name,
       package_id: pkg.id,
@@ -268,12 +294,26 @@ export const BillingView: React.FC<BillingViewProps> = ({ initialTab = 'invoices
       total_sessions: pkg.total_sessions,
       sessions_completed: 0,
       status: 'Active',
-      expiry_date: '2027-01-31'
+      expiry_date: new Date(Date.now() + (pkg.validity_days || 60) * 86400000).toISOString().slice(0, 10)
     };
+
+    if (isSupabaseConfigured) {
+      try {
+        await supabase.from('patient_packages').insert({
+          athlete_id: athlete.id,
+          athlete_name: athlete.full_name,
+          package_name: pkg.display_name,
+          total_sessions: pkg.total_sessions,
+          sessions_completed: 0,
+          status: 'Active'
+        });
+      } catch (err) {
+        console.warn('Patient package persist notice:', err);
+      }
+    }
 
     setPatientPackages([newPkg, ...patientPackages]);
     setShowAssignPkgModal(false);
-    alert(`Assigned package ${pkg.display_name} to ${athlete.full_name}!`);
   };
 
   const handleAddExpense = (e: React.FormEvent) => {
@@ -291,6 +331,21 @@ export const BillingView: React.FC<BillingViewProps> = ({ initialTab = 'invoices
       authorized_by: expenseForm.authorized_by
     };
 
+    if (isSupabaseConfigured) {
+      try {
+        supabase.from('expenditures').insert({
+          expense_date: expenseForm.expense_date,
+          category: expenseForm.category,
+          description: expenseForm.description,
+          vendor: expenseForm.vendor || 'Local Vendor',
+          amount: Number(expenseForm.amount),
+          payment_mode: expenseForm.payment_mode,
+          authorized_by: expenseForm.authorized_by
+        }).then(() => {});
+      } catch (err) {
+        console.warn('Expenditure persist notice:', err);
+      }
+    }
     setExpenses([newExp, ...expenses]);
     setShowExpenseModal(false);
     setExpenseForm({

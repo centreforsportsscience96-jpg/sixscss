@@ -29,7 +29,26 @@ import {
   AlertTriangle
 } from 'lucide-react';
 
-export const AthletesView: React.FC = () => {
+interface AthletesViewProps {
+  onNavigate?: (tab: string) => void;
+  onSelectTab?: (tab: string) => void;
+}
+
+export const AthletesView: React.FC<AthletesViewProps> = ({ onNavigate, onSelectTab }) => {
+  const navigate = onNavigate || onSelectTab || (() => {});
+  
+  // Allocate & Counsellor modal state
+  const [showAllocateModal, setShowAllocateModal] = useState(false);
+  const [allocateDeptId, setAllocateDeptId] = useState(1);
+  const [allocateDate, setAllocateDate] = useState('');
+  const [allocateTime, setAllocateTime] = useState('');
+  const [isAllocating, setIsAllocating] = useState(false);
+
+  const [showCounsellorModal, setShowCounsellorModal] = useState(false);
+  const [counsellorStaffId, setCounsellorStaffId] = useState(3);
+  const [counsellingDate, setCounsellingDate] = useState(new Date().toISOString().slice(0, 10));
+  const [counsellingTime, setCounsellingTime] = useState('10:00');
+  const [isAssigningCounsellor, setIsAssigningCounsellor] = useState(false);
   const [athletes, setAthletes] = useState<AthleteRegistration[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -153,10 +172,98 @@ export const AthletesView: React.FC = () => {
     }
   };
 
-  const toggleVIP = (id: number) => {
-    setAthletes(athletes.map(a => a.id === id ? { ...a, vip_flag: !a.vip_flag } : a));
+  const toggleVIP = async (id: number) => {
+    const target = athletes.find(a => a.id === id);
+    if (!target) return;
+    const newVip = !target.vip_flag;
+    const newCategory = newVip ? 'VIP' : 'Regular';
+
+    setAthletes(athletes.map(a => a.id === id ? { ...a, vip_flag: newVip, billing_category: newCategory } : a));
     if (selectedAthlete && selectedAthlete.id === id) {
-      setSelectedAthlete({ ...selectedAthlete, vip_flag: !selectedAthlete.vip_flag });
+      setSelectedAthlete({ ...selectedAthlete, vip_flag: newVip, billing_category: newCategory });
+    }
+
+    setToastMessage(newVip ? `★ VIP status granted to ${target.full_name}` : `VIP status removed for ${target.full_name}`);
+    setTimeout(() => setToastMessage(null), 3000);
+
+    if (isSupabaseConfigured) {
+      try {
+        await supabase.from('registrations').update({ billing_category: newCategory }).eq('id', id);
+        try {
+          await supabase.from('counselling_notes').insert({
+            registration_id: id,
+            note_date: new Date().toISOString().slice(0, 10),
+            form_data: JSON.stringify({ vip: newVip ? '1' : '0' })
+          });
+        } catch (e) {
+          // Schema variation fallback
+        }
+      } catch (err) {
+        console.warn('VIP persist notice:', err);
+      }
+    }
+  };
+
+  const handleConfirmAllocate = async () => {
+    if (!selectedAthlete) return;
+    setIsAllocating(true);
+    try {
+      const payload: any = {
+        allotted_department_id: Number(allocateDeptId),
+        allotted_staff_id: null,
+        appointment_status: 'Allocated to Dept'
+      };
+      if (allocateDate) payload.appointment_date = allocateDate;
+      if (allocateTime) payload.appointment_time = allocateTime;
+
+      if (isSupabaseConfigured) {
+        await supabase.from('registrations').update(payload).eq('id', selectedAthlete.id);
+      }
+
+      setAthletes(prev => prev.map(a => a.id === selectedAthlete.id ? { ...a, ...payload } : a));
+      setSelectedAthlete({ ...selectedAthlete, ...payload });
+      setShowAllocateModal(false);
+      setToastMessage(`Allocated ${selectedAthlete.full_name} to Department`);
+      setTimeout(() => setToastMessage(null), 3000);
+    } catch (e) {
+      console.warn('Allocate error:', e);
+    } finally {
+      setIsAllocating(false);
+    }
+  };
+
+  const handleConfirmCounsellor = async () => {
+    if (!selectedAthlete) return;
+    setIsAssigningCounsellor(true);
+    try {
+      const payload = {
+        counsellor_staff_id: Number(counsellorStaffId),
+        counselling_completed: false,
+        counselling_scheduled_date: counsellingDate,
+        counselling_scheduled_time: counsellingTime
+      };
+
+      if (isSupabaseConfigured) {
+        await supabase.from('registrations').update(payload).eq('id', selectedAthlete.id);
+        await supabase.from('session_allocations').insert({
+          registration_id: selectedAthlete.id,
+          staff_id: Number(counsellorStaffId),
+          session_type: 'counselling',
+          scheduled_date: counsellingDate,
+          scheduled_time: counsellingTime,
+          status: 'scheduled'
+        });
+      }
+
+      setAthletes(prev => prev.map(a => a.id === selectedAthlete.id ? { ...a, ...payload } : a));
+      setSelectedAthlete({ ...selectedAthlete, ...payload });
+      setShowCounsellorModal(false);
+      setToastMessage(`Assigned In-Office Counsellor to ${selectedAthlete.full_name}`);
+      setTimeout(() => setToastMessage(null), 3000);
+    } catch (e) {
+      console.warn('Counsellor error:', e);
+    } finally {
+      setIsAssigningCounsellor(false);
     }
   };
 
@@ -733,6 +840,126 @@ export const AthletesView: React.FC = () => {
           </div>
         </div>
       )}
-    </div>
+    
+      {/* ALLOCATE MODAL */}
+      {showAllocateModal && selectedAthlete && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="font-extrabold text-sm text-slate-900">Allocate to Clinical Department</h3>
+              <button onClick={() => setShowAllocateModal(false)} className="text-slate-400 hover:text-slate-600">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <p className="text-xs text-slate-600 font-bold">{selectedAthlete.full_name} ({selectedAthlete.athlete_uid})</p>
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="block text-3xs font-extrabold text-slate-500 uppercase tracking-wider mb-1">Department</label>
+                <select
+                  value={allocateDeptId}
+                  onChange={(e) => setAllocateDeptId(Number(e.target.value))}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800"
+                >
+                  <option value={1}>Physiotherapy & Rehabilitation</option>
+                  <option value={2}>Biomechanics & Motion Analysis</option>
+                  <option value={3}>Strength & Conditioning</option>
+                  <option value={4}>Sports Nutrition</option>
+                  <option value={5}>Sports Psychology</option>
+                  <option value={6}>Sports Medicine & Consultation</option>
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-3xs font-extrabold text-slate-500 uppercase tracking-wider mb-1">Slot Date</label>
+                  <input
+                    type="date"
+                    value={allocateDate}
+                    onChange={(e) => setAllocateDate(e.target.value)}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="block text-3xs font-extrabold text-slate-500 uppercase tracking-wider mb-1">Slot Time</label>
+                  <input
+                    type="time"
+                    value={allocateTime}
+                    onChange={(e) => setAllocateTime(e.target.value)}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                  />
+                </div>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+              <button onClick={() => setShowAllocateModal(false)} className="px-3 py-1.5 text-xs text-slate-600 font-bold">Cancel</button>
+              <button
+                disabled={isAllocating}
+                onClick={handleConfirmAllocate}
+                className="px-4 py-2 bg-blue-600 text-white rounded-xl text-xs font-bold hover:bg-blue-700"
+              >
+                {isAllocating ? 'Allocating...' : 'Confirm'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* COUNSELLOR MODAL */}
+      {showCounsellorModal && selectedAthlete && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="font-extrabold text-sm text-slate-900">Assign In-Office Counsellor</h3>
+              <button onClick={() => setShowCounsellorModal(false)} className="text-slate-400 hover:text-slate-600">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <p className="text-xs text-slate-600 font-bold">{selectedAthlete.full_name} ({selectedAthlete.athlete_uid})</p>
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="block text-3xs font-extrabold text-slate-500 uppercase tracking-wider mb-1">Specialist / Counsellor</label>
+                <select
+                  value={counsellorStaffId}
+                  onChange={(e) => setCounsellorStaffId(Number(e.target.value))}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800"
+                >
+                  <option value={3}>Rahul A S (Physiotherapy & Rehabilitation)</option>
+                  <option value={2}>Test Specialist (Physiotherapy & Rehabilitation)</option>
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-3xs font-extrabold text-slate-500 uppercase tracking-wider mb-1">Date</label>
+                  <input
+                    type="date"
+                    value={counsellingDate}
+                    onChange={(e) => setCounsellingDate(e.target.value)}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="block text-3xs font-extrabold text-slate-500 uppercase tracking-wider mb-1">Time</label>
+                  <input
+                    type="time"
+                    value={counsellingTime}
+                    onChange={(e) => setCounsellingTime(e.target.value)}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                  />
+                </div>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+              <button onClick={() => setShowCounsellorModal(false)} className="px-3 py-1.5 text-xs text-slate-600 font-bold">Cancel</button>
+              <button
+                disabled={isAssigningCounsellor}
+                onClick={handleConfirmCounsellor}
+                className="px-4 py-2 bg-amber-600 text-white rounded-xl text-xs font-bold hover:bg-amber-700"
+              >
+                {isAssigningCounsellor ? 'Assigning...' : 'Confirm'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+</div>
   );
 };

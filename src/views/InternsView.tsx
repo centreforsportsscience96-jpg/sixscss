@@ -83,6 +83,74 @@ export const InternsView: React.FC<InternsViewProps> = ({ initialSubTab = 'roste
   ]);
   const [newBatchStartDate, setNewBatchStartDate] = useState('2026-12-01');
 
+  // Evaluation Modal State (Legacy save_specialist_intern_assessment.php)
+  const [showEvalModal, setShowEvalModal] = useState(false);
+  const [evalForm, setEvalForm] = useState({
+    intern_name: '',
+    week_number: 1,
+    mentor_name: 'Rahul A S (Physiotherapy)',
+    clinical_score: 4,
+    professionalism_score: 5,
+    documentation_score: 4,
+    feedback: ''
+  });
+
+  // Add Partner College Modal State (Legacy manage_colleges.php)
+  const [showAddCollegeModal, setShowAddCollegeModal] = useState(false);
+  const [collegeForm, setCollegeForm] = useState({
+    name: '',
+    coordinator: '',
+    phone: '',
+    email: ''
+  });
+
+  const handleSaveEvaluation = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!evalForm.intern_name) return;
+
+    const newEval: InternWeeklyEvaluation = {
+      id: Date.now(),
+      intern_id: 1,
+      intern_name: evalForm.intern_name,
+      week_number: Number(evalForm.week_number),
+      mentor_name: evalForm.mentor_name,
+      clinical_score: Number(evalForm.clinical_score),
+      professionalism_score: Number(evalForm.professionalism_score),
+      documentation_score: Number(evalForm.documentation_score),
+      feedback: evalForm.feedback || 'Demonstrates strong clinical reasoning and patient care.',
+      date: new Date().toISOString().slice(0, 10)
+    };
+
+    setEvaluations([newEval, ...evaluations]);
+    setShowEvalModal(false);
+    setEvalForm({
+      intern_name: '',
+      week_number: 1,
+      mentor_name: 'Rahul A S (Physiotherapy)',
+      clinical_score: 4,
+      professionalism_score: 5,
+      documentation_score: 4,
+      feedback: ''
+    });
+  };
+
+  const handleAddCollege = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!collegeForm.name) return;
+
+    const newCollege = {
+      id: collegesList.length + 1,
+      name: collegeForm.name,
+      coordinator: collegeForm.coordinator || 'Academic Coordinator',
+      phone: collegeForm.phone || '080-XXXXXXXX',
+      email: collegeForm.email || 'info@college.edu.in'
+    };
+
+    setCollegesList([...collegesList, newCollege]);
+    setShowAddCollegeModal(false);
+    setCollegeForm({ name: '', coordinator: '', phone: '', email: '' });
+  };
+
   // Feedback State (Legacy intern_feedback_responses.php)
   const [feedbackResponses] = useState<any[]>([]);
   
@@ -473,7 +541,17 @@ export const InternsView: React.FC<InternsViewProps> = ({ initialSubTab = 'roste
       {activeSubTab === 'evaluations' && (
         <div className="space-y-4">
           <div className="flex items-center justify-between">
-            <h3 className="font-extrabold text-sm text-slate-900">Weekly Clinical Competency Evaluation Rubric</h3>
+            <div>
+              <h3 className="font-extrabold text-sm text-slate-900">Weekly Clinical Competency Evaluation Rubric</h3>
+              <p className="text-3xs text-slate-500">Multidisciplinary clinical assessment (save_specialist_intern_assessment.php)</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowEvalModal(true)}
+              className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm"
+            >
+              <Plus className="w-3.5 h-3.5" /> Evaluate Intern
+            </button>
           </div>
 
           {evaluations.length === 0 ? (
@@ -703,6 +781,13 @@ export const InternsView: React.FC<InternsViewProps> = ({ initialSubTab = 'roste
                 Institutions linked to CSS internship rotations and coordinator contact matrix (manage_colleges.php).
               </p>
             </div>
+            <button
+              type="button"
+              onClick={() => setShowAddCollegeModal(true)}
+              className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm"
+            >
+              <Plus className="w-3.5 h-3.5" /> Add Partner College
+            </button>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -921,6 +1006,244 @@ export const InternsView: React.FC<InternsViewProps> = ({ initialSubTab = 'roste
           </div>
         </div>
       )}
-    </div>
+    
+      {/* ------------------------------------------------------------- */}
+      {/* MODAL: EVALUATE INTERN (save_specialist_intern_assessment.php) */}
+      {/* ------------------------------------------------------------- */}
+      {showEvalModal && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 bg-blue-50 text-blue-600 rounded-xl">
+                  <FileCheck className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-extrabold text-slate-900 text-sm">Log Intern Weekly Competency Assessment</h3>
+                  <p className="text-3xs text-slate-500">save_specialist_intern_assessment.php</p>
+                </div>
+              </div>
+              <button onClick={() => setShowEvalModal(false)} className="text-slate-400 hover:text-slate-600">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEvaluation} className="space-y-3.5 text-xs">
+              <div>
+                <label className="block text-3xs font-extrabold text-slate-500 uppercase tracking-wider mb-1">
+                  Intern Name
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Intern Candidate Name"
+                  value={evalForm.intern_name}
+                  onChange={(e) => setEvalForm({ ...evalForm, intern_name: e.target.value })}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-3xs font-extrabold text-slate-500 uppercase tracking-wider mb-1">
+                    Evaluation Week
+                  </label>
+                  <select
+                    value={evalForm.week_number}
+                    onChange={(e) => setEvalForm({ ...evalForm, week_number: Number(e.target.value) })}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800"
+                  >
+                    <option value={1}>Week 1 - Orientation & Biomechanics</option>
+                    <option value={2}>Week 2 - Clinical Specialisation</option>
+                    <option value={3}>Week 3 - Supervised Intervention</option>
+                    <option value={4}>Week 4 - Independent Review & Exit</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-3xs font-extrabold text-slate-500 uppercase tracking-wider mb-1">
+                    Evaluating Specialist
+                  </label>
+                  <input
+                    type="text"
+                    value={evalForm.mentor_name}
+                    onChange={(e) => setEvalForm({ ...evalForm, mentor_name: e.target.value })}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-bold"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="block text-3xs font-extrabold text-slate-500 uppercase tracking-wider mb-1">
+                    Clinical (1-5)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={5}
+                    value={evalForm.clinical_score}
+                    onChange={(e) => setEvalForm({ ...evalForm, clinical_score: Number(e.target.value) })}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-center font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-3xs font-extrabold text-slate-500 uppercase tracking-wider mb-1">
+                    Ethics (1-5)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={5}
+                    value={evalForm.professionalism_score}
+                    onChange={(e) => setEvalForm({ ...evalForm, professionalism_score: Number(e.target.value) })}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-center font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-3xs font-extrabold text-slate-500 uppercase tracking-wider mb-1">
+                    Records (1-5)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={5}
+                    value={evalForm.documentation_score}
+                    onChange={(e) => setEvalForm({ ...evalForm, documentation_score: Number(e.target.value) })}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-center font-bold"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-3xs font-extrabold text-slate-500 uppercase tracking-wider mb-1">
+                  Mentor Coaching Feedback & Clinical Cues
+                </label>
+                <textarea
+                  rows={3}
+                  value={evalForm.feedback}
+                  onChange={(e) => setEvalForm({ ...evalForm, feedback: e.target.value })}
+                  placeholder="Record strengths, manual therapy feedback, areas for improvement..."
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setShowEvalModal(false)}
+                  className="px-4 py-2 border border-slate-200 text-slate-600 rounded-xl font-bold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-blue-600 text-white rounded-xl font-bold hover:bg-blue-700 shadow-sm"
+                >
+                  Save Evaluation
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* MODAL: ADD PARTNER COLLEGE (manage_colleges.php)             */}
+      {/* ------------------------------------------------------------- */}
+      {showAddCollegeModal && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 bg-blue-50 text-blue-600 rounded-xl">
+                  <GraduationCap className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-extrabold text-slate-900 text-sm">Add Partner Institution</h3>
+                  <p className="text-3xs text-slate-500">manage_colleges.php</p>
+                </div>
+              </div>
+              <button onClick={() => setShowAddCollegeModal(false)} className="text-slate-400 hover:text-slate-600">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleAddCollege} className="space-y-3.5 text-xs">
+              <div>
+                <label className="block text-3xs font-extrabold text-slate-500 uppercase tracking-wider mb-1">
+                  College / University Name
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Apollo College of Physiotherapy"
+                  value={collegeForm.name}
+                  onChange={(e) => setCollegeForm({ ...collegeForm, name: e.target.value })}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800"
+                />
+              </div>
+
+              <div>
+                <label className="block text-3xs font-extrabold text-slate-500 uppercase tracking-wider mb-1">
+                  Placement Coordinator Name
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Dr. Ramesh Kumar"
+                  value={collegeForm.coordinator}
+                  onChange={(e) => setCollegeForm({ ...collegeForm, coordinator: e.target.value })}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-3xs font-extrabold text-slate-500 uppercase tracking-wider mb-1">
+                    Contact Phone
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. 9876543210"
+                    value={collegeForm.phone}
+                    onChange={(e) => setCollegeForm({ ...collegeForm, phone: e.target.value })}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800"
+                  />
+                </div>
+                <div>
+                  <label className="block text-3xs font-extrabold text-slate-500 uppercase tracking-wider mb-1">
+                    Coordinator Email
+                  </label>
+                  <input
+                    type="email"
+                    placeholder="e.g. coordinator@univ.ac.in"
+                    value={collegeForm.email}
+                    onChange={(e) => setCollegeForm({ ...collegeForm, email: e.target.value })}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setShowAddCollegeModal(false)}
+                  className="px-4 py-2 border border-slate-200 text-slate-600 rounded-xl font-bold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-blue-600 text-white rounded-xl font-bold hover:bg-blue-700 shadow-sm"
+                >
+                  Add Partner College
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+</div>
   );
 };

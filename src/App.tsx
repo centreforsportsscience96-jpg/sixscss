@@ -84,7 +84,7 @@ const MainLayout: React.FC = () => {
           <DashboardView onNavigate={setCurrentTab} />
         );
       case 'athletes':
-        return <AthletesView />;
+        return <AthletesView onNavigate={setCurrentTab} />;
       case 'appointments':
       case 'scheduler':
         return <AppointmentsView initialViewMode="month" />;

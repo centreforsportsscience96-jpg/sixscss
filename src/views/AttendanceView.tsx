@@ -32,7 +32,7 @@ export interface AttendanceViewProps {
 
 export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'staff' }) => {
   const { role, user } = useAuth();
-  const [selectedDate, setSelectedDate] = useState('2026-11-11');
+  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().slice(0, 10));
   const [activeTab, setActiveTab] = useState<'staff' | 'athletes' | 'interns' | 'holidays'>(initialTab);
 
   useEffect(() => {
@@ -50,8 +50,8 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
   const [holidays, setHolidays] = useState<StaffHoliday[]>(DEMO_HOLIDAYS);
   const [showAddHolidayModal, setShowAddHolidayModal] = useState(false);
   const [holidayForm, setHolidayForm] = useState({
-    date: '2026-11-14',
-    name: 'Children\'s Day Special Camp',
+    date: new Date().toISOString().slice(0, 10),
+    name: '',
     type: 'Centre Mandatory' as StaffHoliday['holiday_type']
   });
 
