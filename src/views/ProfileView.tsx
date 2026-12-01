@@ -18,6 +18,7 @@ import {
   ShieldCheck
 } from 'lucide-react';
 import { OfficialPayslipModal, OfficialPayslipData } from '../components/OfficialPayslipModal';
+import { resolveStaffPayslip } from '../lib/payrollService';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 
 export const ProfileView: React.FC = () => {
@@ -58,6 +59,7 @@ export const ProfileView: React.FC = () => {
 
   // Payslip Modal State (matching legacy-php/it_payslip.php)
   const [showMyPayslip, setShowMyPayslip] = useState(false);
+  const [payslipMonth] = useState('2026-11');
 
   // Load persisted profile from localStorage or Supabase on mount
   useEffect(() => {
@@ -144,31 +146,24 @@ export const ProfileView: React.FC = () => {
     setTimeout(() => setPasswordMessage(null), 4000);
   };
 
-  // Prepare current user's official payslip voucher
-  const myPayslipData: OfficialPayslipData = {
-    name: formData.full_name,
-    employee_number: 'CSS-EMP-0087',
-    function_dept: user?.department_name || 'Physiotherapy & Rehabilitation',
-    designation: role,
-    location: `${activeBranch.code} - ${activeBranch.name}`,
-    bank_name: 'HDFC Bank',
-    account_number: '50100492817263',
-    date_of_joining: formData.date_of_joining,
-    tax_regime: 'Regular Tax Regime',
-    aadhaar_no: formData.aadhaar_number,
-    pan_no: formData.pan_number,
-    present_days: 26,
-    paid_leave_days: 2,
-    deduction_days: 0,
-    basicPay: 65000,
-    allowances: 5000,
-    professionalTax: 200,
-    tds: 2500,
-    leaveDeduction: 0,
-    totalDeductions: 2700,
-    netPay: 67300,
-    month: 'November 2026'
-  };
+  // Prepare current user's official payslip voucher synced with IT payroll overrides + My Profile fields
+  const myPayslipData: OfficialPayslipData = resolveStaffPayslip(
+    {
+      id: user?.id || formData.email || 'default',
+      staff_id: `CSS-EMP-${String(user?.id || '0087').slice(0, 4).toUpperCase().padStart(4, '0')}`,
+      name: formData.full_name,
+      email: formData.email,
+      role,
+      department: user?.department_name || 'Physiotherapy & Rehabilitation',
+      location: `${activeBranch.code} - ${activeBranch.name}`,
+      date_of_joining: formData.date_of_joining,
+      aadhaar_no: formData.aadhaar_number,
+      pan_no: formData.pan_number,
+      defaultBasicPay: role === 'Specialist' ? 65000 : 55000,
+      defaultAllowances: 5000,
+    },
+    payslipMonth
+  );
 
   const bloodGroups = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 

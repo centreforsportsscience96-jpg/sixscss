@@ -1,8 +1,18 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { X, Printer, ArrowLeft } from 'lucide-react';
 import { SIXS_LOGO_BASE64 } from '../assets/sixsLogo';
+import {
+  normalizeStaffKey,
+  getCalendarDaysInMonth,
+  saveEmployeePayrollInfo,
+  saveMonthlySalaryData,
+  saveAttendanceAdjustment,
+  clearAttendanceAdjustment,
+  getAttendanceAdjustment,
+} from '../lib/payrollService';
 
 export interface OfficialPayslipData {
+  staffKey?: string;
   name: string;
   employee_number?: string;
   function_dept?: string;
@@ -10,15 +20,20 @@ export interface OfficialPayslipData {
   location?: string;
   bank_name?: string;
   account_number?: string;
+  ifsc_code?: string;
   date_of_joining?: string;
   tax_regime?: string;
   aadhaar_no?: string;
   pan_no?: string;
   present_days?: number;
   paid_leave_days?: number;
+  absent_days?: number;
   deduction_days?: number;
+  isAdjusted?: boolean;
+  adjustmentNote?: string;
   basicPay: number;
   allowances?: number;
+  deductPT?: boolean;
   professionalTax: number;
   tds: number;
   leaveDeduction: number;
@@ -29,11 +44,14 @@ export interface OfficialPayslipData {
 
 interface OfficialPayslipModalProps {
   payslip: OfficialPayslipData;
+  canEdit?: boolean;
+  onPayslipUpdated?: (updated: OfficialPayslipData) => void;
   onClose: () => void;
 }
 
 export function numberToWords(num: number): string {
-  if (num === 0) return 'Zero Only';
+  const absNum = Math.abs(Math.round(num));
+  if (absNum === 0) return 'Zero Only';
   const a = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
   const b = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
 
@@ -46,23 +64,253 @@ export function numberToWords(num: number): string {
     return inWords(Math.floor(n / 10000000)) + ' Crore' + (n % 10000000 !== 0 ? ' ' + inWords(n % 10000000) : '');
   }
 
-  const rounded = Math.round(num);
-  return inWords(rounded) + ' Only';
+  return (num < 0 ? 'Minus ' : '') + inWords(absNum) + ' Only';
 }
 
-export const OfficialPayslipModal: React.FC<OfficialPayslipModalProps> = ({ payslip, onClose }) => {
-  const formattedMonth = payslip.month.includes('-')
-    ? new Date(payslip.month + '-01').toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
-    : payslip.month;
+function recalculateTotals(data: OfficialPayslipData): OfficialPayslipData {
+  const calendarDays = getCalendarDaysInMonth(data.month);
+  const dailyRate = calendarDays > 0 ? data.basicPay / calendarDays : 0;
+  const dedDays = data.deduction_days ?? data.absent_days ?? 0;
+  const leaveDeduction = Number((dailyRate * dedDays).toFixed(2));
+  const ptAmount = (data.deductPT ?? data.professionalTax > 0) ? 200 : 0;
+  const tdsAmount = Number(data.tds || 0);
+  const totalDeductions = Number((ptAmount + tdsAmount + leaveDeduction).toFixed(2));
+  const netPay = Number(((data.basicPay || 0) + (data.allowances || 0) - totalDeductions).toFixed(2));
+  return {
+    ...data,
+    professionalTax: ptAmount,
+    leaveDeduction,
+    totalDeductions,
+    netPay,
+  };
+}
 
-  const amountInWords = numberToWords(payslip.netPay);
+export const OfficialPayslipModal: React.FC<OfficialPayslipModalProps> = ({
+  payslip,
+  canEdit = false,
+  onPayslipUpdated,
+  onClose,
+}) => {
+  const [livePayslip, setLivePayslip] = useState<OfficialPayslipData>(payslip);
+  const [tdsInput, setTdsInput] = useState<string>(Number(payslip.tds || 0).toFixed(2));
+  const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
+
+  // Sub-modals state
+  const [showEmpModal, setShowEmpModal] = useState(false);
+  const [empForm, setEmpForm] = useState({
+    employee_number: payslip.employee_number || '',
+    function_dept: payslip.function_dept || '',
+    designation: payslip.designation || '',
+    location: payslip.location || '',
+    tax_regime: payslip.tax_regime || 'Regular Tax Regime',
+  });
+
+  const [showBankModal, setShowBankModal] = useState(false);
+  const [bankForm, setBankForm] = useState({
+    bank_name: payslip.bank_name || '',
+    account_number: payslip.account_number || '',
+    ifsc_code: payslip.ifsc_code || '',
+    monthly_salary: String(payslip.basicPay ?? 0),
+    allowances: String(payslip.allowances ?? 0),
+  });
+
+  const [showAttModal, setShowAttModal] = useState(false);
+  const [attForm, setAttForm] = useState({
+    present_days: '',
+    absent_days: '',
+    paid_leave_days: '',
+    note: '',
+  });
+
+  useEffect(() => {
+    setLivePayslip(payslip);
+    setTdsInput(Number(payslip.tds || 0).toFixed(2));
+  }, [payslip]);
+
+  const staffKey = normalizeStaffKey({
+    staffKey: livePayslip.staffKey,
+    staff_id: livePayslip.employee_number,
+    name: livePayslip.name,
+  });
+
+  const showToast = (msg: string, ok = true) => {
+    setToast({ msg, ok });
+    setTimeout(() => {
+      setToast((prev) => (prev?.msg === msg ? null : prev));
+    }, 2600);
+  };
+
+  const applyAndNotify = (nextData: OfficialPayslipData) => {
+    const recalculated = recalculateTotals(nextData);
+    setLivePayslip(recalculated);
+    onPayslipUpdated?.(recalculated);
+  };
+
+  // 1. Toggle PT (₹200) per month
+  const handleTogglePT = (checked: boolean) => {
+    saveMonthlySalaryData(staffKey, livePayslip.month, { deduct_pt: checked });
+    applyAndNotify({
+      ...livePayslip,
+      deductPT: checked,
+      professionalTax: checked ? 200 : 0,
+    });
+    showToast('PT setting saved', true);
+  };
+
+  // 2. Save TDS (sticky per employee)
+  const handleSaveTds = () => {
+    const parsed = Math.max(0, parseFloat(tdsInput) || 0);
+    setTdsInput(parsed.toFixed(2));
+    saveEmployeePayrollInfo(staffKey, { tds_amount: parsed });
+    applyAndNotify({
+      ...livePayslip,
+      tds: parsed,
+    });
+    showToast('TDS saved', true);
+  };
+
+  // 3. Employee Info Modal handlers
+  const openEmpModal = () => {
+    setEmpForm({
+      employee_number: livePayslip.employee_number || '',
+      function_dept: livePayslip.function_dept || '',
+      designation: livePayslip.designation || '',
+      location: livePayslip.location || '',
+      tax_regime: livePayslip.tax_regime || 'Regular Tax Regime',
+    });
+    setShowEmpModal(true);
+  };
+
+  const handleSaveEmpInfo = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = {
+      employee_number: empForm.employee_number.trim(),
+      function_dept: empForm.function_dept.trim(),
+      designation: empForm.designation.trim(),
+      location: empForm.location.trim(),
+      tax_regime: empForm.tax_regime,
+    };
+    saveEmployeePayrollInfo(staffKey, cleaned);
+    applyAndNotify({
+      ...livePayslip,
+      ...cleaned,
+    });
+    setShowEmpModal(false);
+    showToast('Employee info saved', true);
+  };
+
+  // 4. Bank & Basic Pay Modal handlers
+  const openBankModal = () => {
+    setBankForm({
+      bank_name: livePayslip.bank_name || '',
+      account_number: livePayslip.account_number || '',
+      ifsc_code: livePayslip.ifsc_code || '',
+      monthly_salary: String(livePayslip.basicPay ?? 0),
+      allowances: String(livePayslip.allowances ?? 0),
+    });
+    setShowBankModal(true);
+  };
+
+  const handleSaveBankDetails = (e: React.FormEvent) => {
+    e.preventDefault();
+    const bank_name = bankForm.bank_name.trim();
+    const account_number = bankForm.account_number.trim();
+    const ifsc_code = bankForm.ifsc_code.trim().toUpperCase();
+    const monthly_salary = Math.max(0, parseFloat(bankForm.monthly_salary) || 0);
+    const allowances = Math.max(0, parseFloat(bankForm.allowances) || 0);
+
+    if (!bank_name || !account_number) {
+      showToast('Bank name and account number are required', false);
+      return;
+    }
+
+    saveEmployeePayrollInfo(staffKey, { bank_name, account_number, ifsc_code });
+    saveMonthlySalaryData(staffKey, livePayslip.month, { monthly_salary, allowances });
+
+    applyAndNotify({
+      ...livePayslip,
+      bank_name,
+      account_number,
+      ifsc_code,
+      basicPay: monthly_salary,
+      allowances,
+    });
+    setShowBankModal(false);
+    showToast('Bank and salary details saved', true);
+  };
+
+  // 5. Adjust Attendance Modal handlers
+  const openAttModal = () => {
+    const existing = getAttendanceAdjustment(staffKey, livePayslip.month);
+    setAttForm({
+      present_days: existing?.present_days !== null && existing?.present_days !== undefined ? String(existing.present_days) : '',
+      absent_days: existing?.absent_days !== null && existing?.absent_days !== undefined ? String(existing.absent_days) : '',
+      paid_leave_days: existing?.paid_leave_days !== null && existing?.paid_leave_days !== undefined ? String(existing.paid_leave_days) : '',
+      note: existing?.note || '',
+    });
+    setShowAttModal(true);
+  };
+
+  const handleSaveAttendance = (e: React.FormEvent) => {
+    e.preventDefault();
+    const present = attForm.present_days !== '' ? parseFloat(attForm.present_days) : null;
+    const absent = attForm.absent_days !== '' ? parseFloat(attForm.absent_days) : null;
+    const paidLeave = attForm.paid_leave_days !== '' ? parseFloat(attForm.paid_leave_days) : null;
+    const note = attForm.note.trim();
+
+    saveAttendanceAdjustment(staffKey, livePayslip.month, {
+      present_days: present,
+      absent_days: absent,
+      paid_leave_days: paidLeave,
+      note,
+    });
+
+    const isAdjusted = present !== null || absent !== null || paidLeave !== null;
+    const nextPresent = present !== null ? present : (payslip.present_days ?? 26);
+    const nextAbsent = absent !== null ? absent : (payslip.absent_days ?? 0);
+    const nextPaidLeave = paidLeave !== null ? paidLeave : (payslip.paid_leave_days ?? 2);
+
+    applyAndNotify({
+      ...livePayslip,
+      present_days: nextPresent,
+      absent_days: nextAbsent,
+      deduction_days: nextAbsent,
+      paid_leave_days: nextPaidLeave,
+      isAdjusted,
+      adjustmentNote: note,
+    });
+    setShowAttModal(false);
+    showToast('Attendance override saved', true);
+  };
+
+  const handleClearAttendance = () => {
+    clearAttendanceAdjustment(staffKey, livePayslip.month);
+    applyAndNotify({
+      ...livePayslip,
+      present_days: 26,
+      absent_days: 0,
+      deduction_days: 0,
+      paid_leave_days: 2,
+      isAdjusted: false,
+      adjustmentNote: '',
+    });
+    setShowAttModal(false);
+    showToast('Override cleared', true);
+  };
+
+  const formattedMonth = livePayslip.month.includes('-')
+    ? new Date(livePayslip.month + '-01').toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
+    : livePayslip.month;
+
+  const amountInWords = numberToWords(livePayslip.netPay);
+  const deductPT = livePayslip.deductPT ?? livePayslip.professionalTax > 0;
 
   const generatePrintHtml = (): string => {
     return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>Payslip – ${payslip.name}</title>
+  <title>Payslip – ${livePayslip.name}</title>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
     
@@ -394,7 +642,7 @@ export const OfficialPayslipModal: React.FC<OfficialPayslipModalProps> = ({ pays
 
     <!-- Staff Name Box -->
     <div class="staff-name-box">
-      <h3>${payslip.name}</h3>
+      <h3>${livePayslip.name}</h3>
     </div>
 
     <!-- Employee Details Grid -->
@@ -402,49 +650,49 @@ export const OfficialPayslipModal: React.FC<OfficialPayslipModalProps> = ({ pays
       <div>
         <div class="emp-row">
           <span class="label">Employee Number:</span>
-          <span class="val">${payslip.employee_number || '—'}</span>
+          <span class="val">${livePayslip.employee_number || '—'}</span>
         </div>
         <div class="emp-row">
           <span class="label">Function:</span>
-          <span class="val" style="text-transform: uppercase;">${payslip.function_dept || 'Sports Science & Medicine'}</span>
+          <span class="val" style="text-transform: uppercase;">${livePayslip.function_dept || 'Sports Science & Medicine'}</span>
         </div>
         <div class="emp-row">
           <span class="label">Designation:</span>
-          <span class="val" style="text-transform: uppercase;">${payslip.designation || 'Specialist'}</span>
+          <span class="val" style="text-transform: uppercase;">${livePayslip.designation || 'Specialist'}</span>
         </div>
         <div class="emp-row">
           <span class="label">Location:</span>
-          <span class="val" style="text-transform: uppercase;">${payslip.location || 'BLR-CENTRAL - BENGALURU'}</span>
+          <span class="val" style="text-transform: uppercase;">${livePayslip.location || 'BLR-CENTRAL - BENGALURU'}</span>
         </div>
         <div class="emp-row">
           <span class="label">Bank Details:</span>
-          <span class="val">${payslip.bank_name ? `${payslip.bank_name} - ${payslip.account_number || '••••••••'}` : 'HDFC Bank - 50100492817263'}</span>
+          <span class="val">${livePayslip.bank_name ? `${livePayslip.bank_name}${livePayslip.account_number ? ' - ' + livePayslip.account_number : ''}` : 'Not set'}</span>
         </div>
         <div class="emp-row">
           <span class="label">Date of Joining:</span>
-          <span class="val">${payslip.date_of_joining || '01-Nov-2026'}</span>
+          <span class="val">${livePayslip.date_of_joining || '01-Nov-2026'}</span>
         </div>
       </div>
 
       <div>
         <div class="emp-row">
           <span class="label">Tax Regime:</span>
-          <span class="val">${payslip.tax_regime || 'Regular Tax Regime'}</span>
+          <span class="val">${livePayslip.tax_regime || 'Regular Tax Regime'}</span>
         </div>
         <div class="emp-row">
           <span class="label">Aadhaar No:</span>
-          <span class="val">${payslip.aadhaar_no || 'XXXX XXXX XXXX'}</span>
+          <span class="val">${livePayslip.aadhaar_no || '—'}</span>
         </div>
         <div class="emp-row">
           <span class="label">PAN No:</span>
-          <span class="val">${payslip.pan_no || 'ABCDE1234F'}</span>
+          <span class="val">${livePayslip.pan_no || '—'}</span>
         </div>
         <div class="emp-row attendance-row">
           <span class="label">Attendance:</span>
           <span class="val">
-            Present ${payslip.present_days ?? 26} days
-            ${(payslip.paid_leave_days ?? 0) > 0 ? ` · Paid Leave ${payslip.paid_leave_days} d` : ''}
-            ${(payslip.deduction_days ?? 0) > 0 ? ` · Absent/UPL ${payslip.deduction_days} d` : ''}
+            Present ${livePayslip.present_days ?? 26} days
+            ${(livePayslip.paid_leave_days ?? 0) > 0 ? ` · Paid Leave ${livePayslip.paid_leave_days} d` : ''}
+            ${(livePayslip.deduction_days ?? 0) > 0 ? ` · Absent/UPL ${livePayslip.deduction_days} d` : ''}
           </span>
         </div>
       </div>
@@ -462,17 +710,17 @@ export const OfficialPayslipModal: React.FC<OfficialPayslipModalProps> = ({ pays
           <div class="salary-body">
             <div class="salary-row">
               <span class="label">Basic Pay</span>
-              <span class="val">${payslip.basicPay.toFixed(2)}</span>
+              <span class="val">${livePayslip.basicPay.toFixed(2)}</span>
             </div>
-            ${payslip.allowances ? `
+            ${livePayslip.allowances ? `
             <div class="salary-row">
               <span class="label">Special Allowance</span>
-              <span class="val">${payslip.allowances.toFixed(2)}</span>
+              <span class="val">${livePayslip.allowances.toFixed(2)}</span>
             </div>` : ''}
           </div>
           <div class="col-total">
             <span>Total Earnings</span>
-            <span>${(payslip.basicPay + (payslip.allowances || 0)).toFixed(2)}</span>
+            <span>${(livePayslip.basicPay + (livePayslip.allowances || 0)).toFixed(2)}</span>
           </div>
         </div>
 
@@ -485,20 +733,20 @@ export const OfficialPayslipModal: React.FC<OfficialPayslipModalProps> = ({ pays
           <div class="salary-body">
             <div class="salary-row">
               <span class="label">Professional Tax</span>
-              <span class="val">${payslip.professionalTax.toFixed(2)}</span>
+              <span class="val">${livePayslip.professionalTax.toFixed(2)}</span>
             </div>
             <div class="salary-row">
               <span class="label">TDS</span>
-              <span class="val">${payslip.tds.toFixed(2)}</span>
+              <span class="val">${livePayslip.tds.toFixed(2)}</span>
             </div>
             <div class="salary-row">
               <span class="label">Leave / Attendance Deduction <span style="font-size: 8.5px; color: #9ca3af; text-transform: uppercase; font-weight: 700;">(auto)</span></span>
-              <span class="val">${payslip.leaveDeduction.toFixed(2)}</span>
+              <span class="val">${livePayslip.leaveDeduction.toFixed(2)}</span>
             </div>
           </div>
           <div class="col-total">
             <span>Total Deductions</span>
-            <span>${payslip.totalDeductions.toFixed(2)}</span>
+            <span>${livePayslip.totalDeductions.toFixed(2)}</span>
           </div>
         </div>
       </div>
@@ -506,7 +754,7 @@ export const OfficialPayslipModal: React.FC<OfficialPayslipModalProps> = ({ pays
       <!-- Net Amount Bar -->
       <div class="net-amount-row">
         <span class="label">Net Amount</span>
-        <span class="val">₹ ${payslip.netPay.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+        <span class="val">₹ ${livePayslip.netPay.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
       </div>
     </div>
 
@@ -589,7 +837,7 @@ export const OfficialPayslipModal: React.FC<OfficialPayslipModalProps> = ({ pays
             </button>
             <div>
               <h3 className="font-bold text-sm">Official Employee Payslip</h3>
-              <p className="text-[11px] text-slate-400 font-mono">Format: SIXS Sports & Business Solutions Inc</p>
+              <p className="text-[11px] text-slate-400 font-mono">Format: SIXS Sports &amp; Business Solutions Inc</p>
             </div>
           </div>
 
@@ -649,64 +897,127 @@ export const OfficialPayslipModal: React.FC<OfficialPayslipModalProps> = ({ pays
             {/* Staff Name Box */}
             <div className="bg-gray-50 rounded-lg p-3.5 mb-5 border border-gray-200">
               <h3 className="text-lg md:text-xl font-bold text-gray-800 text-center uppercase tracking-wide">
-                {payslip.name}
+                {livePayslip.name}
               </h3>
             </div>
 
             {/* Employee Details Grid (2 columns matching legacy it_payslip.php) */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-2 text-xs md:text-sm mb-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-2 text-xs md:text-sm mb-5">
               <div className="space-y-1.5">
                 <div className="grid grid-cols-3">
                   <span className="font-semibold text-gray-600 col-span-1">Employee Number:</span>
-                  <span className="text-gray-900 col-span-2 font-medium">{payslip.employee_number || '—'}</span>
+                  <span className="text-gray-900 col-span-2 font-medium">{livePayslip.employee_number || '—'}</span>
                 </div>
                 <div className="grid grid-cols-3">
                   <span className="font-semibold text-gray-600 col-span-1">Function:</span>
-                  <span className="text-gray-900 col-span-2 uppercase font-medium">{payslip.function_dept || 'Sports Science & Medicine'}</span>
+                  <span className="text-gray-900 col-span-2 uppercase font-medium">{livePayslip.function_dept || 'Sports Science & Medicine'}</span>
                 </div>
                 <div className="grid grid-cols-3">
                   <span className="font-semibold text-gray-600 col-span-1">Designation:</span>
-                  <span className="text-gray-900 col-span-2 uppercase font-medium">{payslip.designation || 'Specialist'}</span>
+                  <span className="text-gray-900 col-span-2 uppercase font-medium">{livePayslip.designation || 'Specialist'}</span>
                 </div>
                 <div className="grid grid-cols-3">
                   <span className="font-semibold text-gray-600 col-span-1">Location:</span>
-                  <span className="text-gray-900 col-span-2 uppercase font-medium">{payslip.location || 'BLR-CENTRAL - BENGALURU'}</span>
+                  <span className="text-gray-900 col-span-2 uppercase font-medium">{livePayslip.location || 'BLR-CENTRAL - BENGALURU'}</span>
                 </div>
                 <div className="grid grid-cols-3">
                   <span className="font-semibold text-gray-600 col-span-1">Bank Details:</span>
-                  <span className="text-gray-900 col-span-2 font-medium">
-                    {payslip.bank_name ? `${payslip.bank_name} - ${payslip.account_number || '••••••••'}` : 'HDFC Bank - 50100492817263'}
+                  <span
+                    onClick={canEdit ? openBankModal : undefined}
+                    title={canEdit ? 'Click to edit Bank & Basic Pay' : undefined}
+                    className={`text-gray-900 col-span-2 font-medium ${
+                      canEdit ? 'cursor-pointer border-b border-dashed border-blue-300 hover:bg-blue-50 transition-colors rounded px-1 -mx-1 inline-block' : ''
+                    }`}
+                  >
+                    {livePayslip.bank_name
+                      ? `${livePayslip.bank_name}${livePayslip.account_number ? ' - ' + livePayslip.account_number : ''}`
+                      : canEdit ? 'Not set — click to add' : '—'}
                   </span>
                 </div>
                 <div className="grid grid-cols-3">
                   <span className="font-semibold text-gray-600 col-span-1">Date of Joining:</span>
-                  <span className="text-gray-900 col-span-2 font-medium">{payslip.date_of_joining || '01-Nov-2026'}</span>
+                  <span className="text-gray-900 col-span-2 font-medium">{livePayslip.date_of_joining || '01-Nov-2026'}</span>
                 </div>
               </div>
 
               <div className="space-y-1.5">
                 <div className="grid grid-cols-3">
                   <span className="font-semibold text-gray-600 col-span-1">Tax Regime:</span>
-                  <span className="text-gray-900 col-span-2 font-medium">{payslip.tax_regime || 'Regular Tax Regime'}</span>
+                  <span className="text-gray-900 col-span-2 font-medium">{livePayslip.tax_regime || 'Regular Tax Regime'}</span>
                 </div>
                 <div className="grid grid-cols-3">
                   <span className="font-semibold text-gray-600 col-span-1">Aadhaar No:</span>
-                  <span className="text-gray-900 col-span-2 font-medium">{payslip.aadhaar_no || 'XXXX XXXX XXXX'}</span>
+                  <span className="text-gray-900 col-span-2 font-medium">{livePayslip.aadhaar_no || '—'}</span>
                 </div>
                 <div className="grid grid-cols-3">
                   <span className="font-semibold text-gray-600 col-span-1">PAN No:</span>
-                  <span className="text-gray-900 col-span-2 font-medium">{payslip.pan_no || 'ABCDE1234F'}</span>
+                  <span className="text-gray-900 col-span-2 font-medium">{livePayslip.pan_no || '—'}</span>
                 </div>
                 <div className="grid grid-cols-3 mt-3 pt-3 border-t border-gray-200">
                   <span className="font-semibold text-gray-600 col-span-1">Attendance:</span>
                   <span className="text-gray-900 col-span-2 font-medium">
-                    Present {payslip.present_days ?? 26} days
-                    {(payslip.paid_leave_days ?? 0) > 0 ? ` · Paid Leave ${payslip.paid_leave_days} d` : ''}
-                    {(payslip.deduction_days ?? 0) > 0 ? ` · Absent/UPL ${payslip.deduction_days} d` : ''}
+                    Present {livePayslip.present_days ?? 26} days
+                    {(livePayslip.paid_leave_days ?? 0) > 0 ? ` · Paid Leave ${livePayslip.paid_leave_days} d` : ''}
+                    {(livePayslip.deduction_days ?? 0) > 0 ? ` · Absent/UPL ${livePayslip.deduction_days} d` : ''}
+                    {livePayslip.isAdjusted && (
+                      <span className="no-print text-amber-600 text-[10px] font-black uppercase ml-1">
+                        (Manually Adjusted)
+                      </span>
+                    )}
                   </span>
                 </div>
               </div>
             </div>
+
+            {/* Editable Admin Toolbar matching legacy-php/it_payslip.php lines 510-534 */}
+            {canEdit && (
+              <div className="flex flex-wrap gap-2 mb-6 no-print">
+                <button
+                  type="button"
+                  onClick={openEmpModal}
+                  className="px-3 py-1.5 text-[10px] font-black uppercase tracking-widest border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded-lg transition"
+                >
+                  ✎ Edit Employee Info
+                </button>
+                <button
+                  type="button"
+                  onClick={openBankModal}
+                  className="px-3 py-1.5 text-[10px] font-black uppercase tracking-widest border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded-lg transition"
+                >
+                  ✎ Bank &amp; Basic Pay
+                </button>
+                <button
+                  type="button"
+                  onClick={openAttModal}
+                  className="px-3 py-1.5 text-[10px] font-black uppercase tracking-widest border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 rounded-lg transition"
+                >
+                  ✎ Adjust Attendance
+                </button>
+                <label className="px-3 py-1.5 text-[10px] font-black uppercase tracking-widest border border-red-200 bg-red-50 text-red-700 rounded-lg transition flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={deductPT}
+                    onChange={(e) => handleTogglePT(e.target.checked)}
+                    className="h-3.5 w-3.5 accent-red-600"
+                  />
+                  Deduct PT (₹200)
+                </label>
+                <div className="px-3 py-1.5 text-[10px] font-black uppercase tracking-widest border border-red-200 bg-red-50 text-red-700 rounded-lg transition flex items-center gap-2">
+                  TDS ₹
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={tdsInput}
+                    onChange={(e) => setTdsInput(e.target.value)}
+                    className="w-20 bg-white border border-red-200 rounded px-1.5 py-0.5 text-red-700 font-bold outline-none focus:border-red-400"
+                  />
+                  <button type="button" onClick={handleSaveTds} className="underline hover:text-red-900">
+                    Save
+                  </button>
+                </div>
+              </div>
+            )}
 
             {/* Salary Details Box (Exact boxed table matching legacy it_payslip.php) */}
             <div className="border border-gray-800 rounded overflow-hidden mb-6">
@@ -721,12 +1032,12 @@ export const OfficialPayslipModal: React.FC<OfficialPayslipModalProps> = ({ pays
                   <div className="flex-grow divide-y divide-gray-100">
                     <div className="flex justify-between px-4 py-2.5 text-xs md:text-sm">
                       <span className="text-gray-700">Basic Pay</span>
-                      <span className="text-gray-900 font-semibold">{payslip.basicPay.toFixed(2)}</span>
+                      <span className="text-gray-900 font-semibold">{livePayslip.basicPay.toFixed(2)}</span>
                     </div>
-                    {payslip.allowances ? (
+                    {livePayslip.allowances ? (
                       <div className="flex justify-between px-4 py-2.5 text-xs md:text-sm">
                         <span className="text-gray-700">Special Allowance</span>
-                        <span className="text-gray-900 font-semibold">{payslip.allowances.toFixed(2)}</span>
+                        <span className="text-gray-900 font-semibold">{livePayslip.allowances.toFixed(2)}</span>
                       </div>
                     ) : null}
                     <div className="min-h-[36px] flex justify-between px-4 py-2 text-xs text-transparent select-none">
@@ -735,7 +1046,7 @@ export const OfficialPayslipModal: React.FC<OfficialPayslipModalProps> = ({ pays
                   </div>
                   <div className="bg-gray-50 flex justify-between px-4 py-2.5 border-t border-gray-800 font-bold text-gray-900 text-xs md:text-sm">
                     <span>Total Earnings</span>
-                    <span>{(payslip.basicPay + (payslip.allowances || 0)).toFixed(2)}</span>
+                    <span>{(livePayslip.basicPay + (livePayslip.allowances || 0)).toFixed(2)}</span>
                   </div>
                 </div>
 
@@ -748,22 +1059,22 @@ export const OfficialPayslipModal: React.FC<OfficialPayslipModalProps> = ({ pays
                   <div className="flex-grow divide-y divide-gray-100">
                     <div className="flex justify-between px-4 py-2.5 text-xs md:text-sm">
                       <span className="text-gray-700">Professional Tax</span>
-                      <span className="text-gray-900 font-semibold">{payslip.professionalTax.toFixed(2)}</span>
+                      <span className="text-gray-900 font-semibold">{livePayslip.professionalTax.toFixed(2)}</span>
                     </div>
                     <div className="flex justify-between px-4 py-2.5 text-xs md:text-sm">
                       <span className="text-gray-700">TDS</span>
-                      <span className="text-gray-900 font-semibold">{payslip.tds.toFixed(2)}</span>
+                      <span className="text-gray-900 font-semibold">{livePayslip.tds.toFixed(2)}</span>
                     </div>
                     <div className="flex justify-between px-4 py-2.5 text-xs md:text-sm">
                       <span className="text-gray-700">
                         Leave / Attendance Deduction <span className="text-[9px] text-slate-400 uppercase font-bold">(auto)</span>
                       </span>
-                      <span className="text-gray-900 font-semibold">{payslip.leaveDeduction.toFixed(2)}</span>
+                      <span className="text-gray-900 font-semibold">{livePayslip.leaveDeduction.toFixed(2)}</span>
                     </div>
                   </div>
                   <div className="bg-gray-50 flex justify-between px-4 py-2.5 border-t border-gray-800 font-bold text-gray-900 text-xs md:text-sm">
                     <span>Total Deductions</span>
-                    <span>{payslip.totalDeductions.toFixed(2)}</span>
+                    <span>{livePayslip.totalDeductions.toFixed(2)}</span>
                   </div>
                 </div>
               </div>
@@ -772,7 +1083,7 @@ export const OfficialPayslipModal: React.FC<OfficialPayslipModalProps> = ({ pays
               <div className="bg-blue-50 border-t border-gray-800 flex justify-between items-center px-4 py-3.5 w-full">
                 <span className="font-bold text-gray-800 uppercase text-sm md:text-base">Net Amount</span>
                 <span className="font-black text-gray-900 text-lg md:text-xl tracking-tight">
-                  ₹ {payslip.netPay.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  ₹ {livePayslip.netPay.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </span>
               </div>
             </div>
@@ -798,6 +1109,352 @@ export const OfficialPayslipModal: React.FC<OfficialPayslipModalProps> = ({ pays
           </div>
         </div>
       </div>
+
+      {/* SUB-MODAL 1: Edit Employee Info (matches legacy-php/it_payslip.php lines 628-675) */}
+      {showEmpModal && (
+        <div className="no-print fixed inset-0 z-[100] flex items-center justify-center p-4" role="dialog" aria-modal="true">
+          <div className="absolute inset-0 bg-black/60" onClick={() => setShowEmpModal(false)} />
+          <div className="relative z-10 w-full max-w-lg rounded-3xl border border-white/50 bg-white shadow-2xl overflow-hidden">
+            <div className="px-6 py-5 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-slate-50 to-slate-100/50">
+              <h3 className="text-sm font-black uppercase tracking-wider text-slate-800">Edit Employee Info</h3>
+              <button
+                type="button"
+                onClick={() => setShowEmpModal(false)}
+                className="w-8 h-8 rounded-xl flex items-center justify-center bg-white border border-slate-200 text-slate-400 hover:text-slate-800"
+              >
+                &times;
+              </button>
+            </div>
+            <form onSubmit={handleSaveEmpInfo} className="p-6 space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5">
+                    Employee Number
+                  </label>
+                  <input
+                    type="text"
+                    value={empForm.employee_number}
+                    onChange={(e) => setEmpForm({ ...empForm, employee_number: e.target.value })}
+                    className="w-full px-4 py-2.5 text-xs font-bold border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5">
+                    Function
+                  </label>
+                  <input
+                    type="text"
+                    value={empForm.function_dept}
+                    onChange={(e) => setEmpForm({ ...empForm, function_dept: e.target.value })}
+                    className="w-full px-4 py-2.5 text-xs font-bold border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5">
+                    Designation
+                  </label>
+                  <input
+                    type="text"
+                    value={empForm.designation}
+                    onChange={(e) => setEmpForm({ ...empForm, designation: e.target.value })}
+                    placeholder={livePayslip.designation || 'Specialist'}
+                    className="w-full px-4 py-2.5 text-xs font-bold border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5">
+                    Location
+                  </label>
+                  <input
+                    type="text"
+                    value={empForm.location}
+                    onChange={(e) => setEmpForm({ ...empForm, location: e.target.value })}
+                    className="w-full px-4 py-2.5 text-xs font-bold border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5">
+                    Tax Regime
+                  </label>
+                  <select
+                    value={empForm.tax_regime}
+                    onChange={(e) => setEmpForm({ ...empForm, tax_regime: e.target.value })}
+                    className="w-full px-4 py-2.5 text-xs font-bold border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500 bg-white"
+                  >
+                    <option value="Regular Tax Regime">Regular Tax Regime</option>
+                    <option value="New Tax Regime">New Tax Regime</option>
+                    <option value="Old Tax Regime">Old Tax Regime</option>
+                  </select>
+                </div>
+              </div>
+              <p className="text-[10px] text-slate-400 font-semibold leading-relaxed">
+                Aadhaar No, PAN No &amp; Date of Joining are pulled automatically from the staff member&apos;s My Profile page and can&apos;t be edited here. Function, Designation &amp; Location are saved once and apply to every month automatically.
+              </p>
+              <div className="pt-4 border-t border-slate-100 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setShowEmpModal(false)}
+                  className="px-4 py-2 border border-slate-200 hover:bg-slate-50 text-slate-500 rounded-xl font-bold text-xs"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-xs"
+                >
+                  Save
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* SUB-MODAL 2: Bank & Salary Details Modal (matches legacy-php/includes/bank_details_modal.php) */}
+      {showBankModal && (
+        <div className="no-print fixed inset-0 z-[100] flex items-center justify-center p-4" role="dialog" aria-modal="true">
+          <div className="absolute inset-0 bg-black/60" onClick={() => setShowBankModal(false)} />
+          <div className="relative z-10 w-full max-w-md rounded-3xl border border-white/50 bg-white/95 backdrop-blur-xl shadow-2xl overflow-hidden">
+            <div className="px-6 py-5 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-slate-50 to-slate-100/50">
+              <div>
+                <h3 className="text-sm font-black uppercase tracking-wider text-slate-800">Bank &amp; Salary Details</h3>
+                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mt-1">
+                  {livePayslip.name} ({livePayslip.month})
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowBankModal(false)}
+                className="w-8 h-8 rounded-xl flex items-center justify-center bg-white border border-slate-200 text-slate-400 hover:text-slate-800 shadow-sm transition-all"
+              >
+                &times;
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveBankDetails} className="p-6 space-y-4">
+              <p className="text-[10px] text-slate-400 font-semibold leading-relaxed -mt-1">
+                Bank Name, Account Number &amp; IFSC Code are saved once and apply to every month automatically.
+              </p>
+
+              <div>
+                <label className="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5">
+                  Bank Name
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={bankForm.bank_name}
+                  onChange={(e) => setBankForm({ ...bankForm, bank_name: e.target.value })}
+                  placeholder="e.g. HDFC Bank"
+                  className="w-full px-4 py-2.5 text-xs font-bold border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500 bg-white text-slate-800"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5">
+                  Account Number
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={bankForm.account_number}
+                  onChange={(e) => setBankForm({ ...bankForm, account_number: e.target.value })}
+                  placeholder="e.g. 50100123456789"
+                  pattern="\d{9,18}"
+                  title="Account number should be 9 to 18 digits."
+                  className="w-full px-4 py-2.5 text-xs font-bold border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500 bg-white text-slate-800"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5">
+                  IFSC Code
+                </label>
+                <input
+                  type="text"
+                  value={bankForm.ifsc_code}
+                  onChange={(e) => setBankForm({ ...bankForm, ifsc_code: e.target.value.toUpperCase() })}
+                  placeholder="e.g. HDFC0000123"
+                  pattern="^[A-Za-z]{4}0[A-Za-z0-9]{6}$"
+                  title="IFSC must be 11 characters (e.g. HDFC0000123: 4 letters, 0, and 6 alphanumeric digits)"
+                  className="w-full px-4 py-2.5 text-xs font-mono font-bold border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500 bg-white text-slate-800 uppercase"
+                />
+              </div>
+
+              <div className="pt-2 border-t border-slate-100 grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5">
+                    Monthly Salary / Basic Pay (₹)
+                    <span className="normal-case font-semibold text-slate-400 block">this month only</span>
+                  </label>
+                  <div className="relative">
+                    <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-xs">₹</span>
+                    <input
+                      type="number"
+                      required
+                      min="0"
+                      step="1"
+                      value={bankForm.monthly_salary}
+                      onChange={(e) => setBankForm({ ...bankForm, monthly_salary: e.target.value })}
+                      className="w-full pl-7 pr-3 py-2.5 text-xs font-bold border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500 bg-white text-slate-800"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5">
+                    Special Allowance (₹)
+                    <span className="normal-case font-semibold text-slate-400 block">this month only</span>
+                  </label>
+                  <div className="relative">
+                    <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-xs">₹</span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="1"
+                      value={bankForm.allowances}
+                      onChange={(e) => setBankForm({ ...bankForm, allowances: e.target.value })}
+                      className="w-full pl-7 pr-3 py-2.5 text-xs font-bold border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500 bg-white text-slate-800"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="pt-4 border-t border-slate-100 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setShowBankModal(false)}
+                  className="px-4 py-2 border border-slate-200 hover:bg-slate-50 text-slate-500 hover:text-slate-800 rounded-xl font-bold text-xs shadow-sm transition-all"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-xs shadow-sm transition-all"
+                >
+                  Save Details
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* SUB-MODAL 3: Adjust Attendance Modal (matches legacy-php/it_payslip.php lines 678-734) */}
+      {showAttModal && (
+        <div className="no-print fixed inset-0 z-[100] flex items-center justify-center p-4" role="dialog" aria-modal="true">
+          <div className="absolute inset-0 bg-black/60" onClick={() => setShowAttModal(false)} />
+          <div className="relative z-10 w-full max-w-md rounded-3xl border border-white/50 bg-white shadow-2xl overflow-hidden">
+            <div className="px-6 py-5 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-slate-50 to-slate-100/50">
+              <h3 className="text-sm font-black uppercase tracking-wider text-slate-800">Adjust Attendance</h3>
+              <button
+                type="button"
+                onClick={() => setShowAttModal(false)}
+                className="w-8 h-8 rounded-xl flex items-center justify-center bg-white border border-slate-200 text-slate-400 hover:text-slate-800"
+              >
+                &times;
+              </button>
+            </div>
+            <form onSubmit={handleSaveAttendance} className="p-6 space-y-4">
+              <p className="text-xs text-slate-500 leading-relaxed">
+                Overrides the auto-calculated attendance for {formattedMonth} only. Leave a field blank to keep it auto-calculated.
+              </p>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5">
+                    Present Days
+                  </label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min="0"
+                    value={attForm.present_days}
+                    onChange={(e) => setAttForm({ ...attForm, present_days: e.target.value })}
+                    className="w-full px-4 py-2.5 text-xs font-bold border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5">
+                    Absent Days (Deducted)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min="0"
+                    value={attForm.absent_days}
+                    onChange={(e) => setAttForm({ ...attForm, absent_days: e.target.value })}
+                    className="w-full px-4 py-2.5 text-xs font-bold border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5">
+                  Paid Leave Days
+                </label>
+                <input
+                  type="number"
+                  step="0.5"
+                  min="0"
+                  value={attForm.paid_leave_days}
+                  onChange={(e) => setAttForm({ ...attForm, paid_leave_days: e.target.value })}
+                  className="w-full px-4 py-2.5 text-xs font-bold border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
+                />
+              </div>
+              <div>
+                <label className="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5">
+                  Note (reason for override)
+                </label>
+                <input
+                  type="text"
+                  value={attForm.note}
+                  onChange={(e) => setAttForm({ ...attForm, note: e.target.value })}
+                  className="w-full px-4 py-2.5 text-xs font-bold border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
+                />
+              </div>
+              <div className="pt-4 border-t border-slate-100 flex items-center justify-between gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleClearAttendance}
+                  className="px-4 py-2 border border-red-200 bg-red-50 hover:bg-red-100 text-red-600 rounded-xl font-bold text-xs"
+                >
+                  Clear Override
+                </button>
+                <div className="flex gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setShowAttModal(false)}
+                    className="px-4 py-2 border border-slate-200 hover:bg-slate-50 text-slate-500 rounded-xl font-bold text-xs"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-xs"
+                  >
+                    Save
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Toast Notification */}
+      {toast && (
+        <div
+          className={`no-print fixed bottom-6 right-6 z-[120] px-5 py-3 rounded-2xl text-xs font-black uppercase tracking-widest shadow-xl border transition-all ${
+            toast.ok
+              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+              : 'bg-red-50 text-red-700 border-red-200'
+          }`}
+        >
+          {toast.msg}
+        </div>
+      )}
 
       {/* Embedded Print CSS to guarantee standard A4 portrait layout during native Ctrl+P */}
       <style>{`

@@ -1,6 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import { Invoice, TreatmentPrice, PackageItem, PatientPackage, ExpenditureRecord } from '../types';
 import { OfficialPayslipModal } from '../components/OfficialPayslipModal';
+import { useAuth } from '../context/AuthContext';
+import {
+  canUserEditPayslip,
+  buildMergedStaffDirectory,
+  resolveStaffPayslip,
+  isPayrollMonthPublished,
+  setPayrollMonthPublished,
+  ResolvedStaffPayslip,
+} from '../lib/payrollService';
 import { 
   DEMO_INVOICES, 
   DEMO_PACKAGES, 
@@ -38,6 +47,7 @@ export interface BillingViewProps {
 }
 
 export const BillingView: React.FC<BillingViewProps> = ({ initialTab = 'invoices' }) => {
+  const { user, role, usersList } = useAuth();
   const [activeMainTab, setActiveMainTab] = useState<'invoices' | 'prices' | 'packages' | 'expenses' | 'sponsorships' | 'payroll'>(initialTab);
 
   useEffect(() => {
@@ -147,43 +157,52 @@ export const BillingView: React.FC<BillingViewProps> = ({ initialTab = 'invoices
 
   // Payroll State
   const [payrollMonth, setPayrollMonth] = useState('2026-11');
-  const [selectedPayslip, setSelectedPayslip] = useState<any | null>(null);
+  const [selectedPayslip, setSelectedPayslip] = useState<ResolvedStaffPayslip | null>(null);
   const [payrollSearch, setPayrollSearch] = useState('');
+  const [payrollRevision, setPayrollRevision] = useState(0);
 
-  const payrollStaff = DEMO_STAFF.map((staff, idx) => {
-    const basePay = staff.designation === 'Specialist' ? 65000 : 55000;
-    const allowances = 5000;
-    const pfDeduction = Math.round(basePay * 0.12);
-    const professionalTax = 200;
-    const netPay = basePay + allowances - pfDeduction - professionalTax;
-    return {
-      id: staff.id,
-      staff_id: staff.staff_id,
-      name: staff.full_name,
-      email: staff.email,
-      role: staff.designation,
-      department: staff.department_name,
-      basePay,
-      allowances,
-      pfDeduction,
-      professionalTax,
-      totalDeductions: pfDeduction + professionalTax,
-      netPay,
-      status: 'Published' as const,
-      paymentStatus: idx === 0 ? 'Disbursed' : 'Processed'
-    };
-  });
+  useEffect(() => {
+    const handlePayrollUpdate = () => setPayrollRevision(r => r + 1);
+    window.addEventListener('sixs-payroll-updated', handlePayrollUpdate);
+    return () => window.removeEventListener('sixs-payroll-updated', handlePayrollUpdate);
+  }, []);
+
+  const canEditPayslip = canUserEditPayslip(role, user?.email, (user as any)?.username);
+  const isMonthPublished = isPayrollMonthPublished(payrollMonth);
+
+  const payrollStaff: ResolvedStaffPayslip[] = React.useMemo(() => {
+    void payrollRevision;
+    const directory = buildMergedStaffDirectory(usersList);
+    return directory.map((staff, idx) =>
+      resolveStaffPayslip(
+        {
+          id: staff.id,
+          staff_id: staff.staff_id,
+          name: staff.full_name,
+          email: staff.email,
+          role: staff.designation,
+          department: staff.department_name,
+          location: staff.location,
+        },
+        payrollMonth,
+        idx
+      )
+    );
+  }, [usersList, payrollMonth, payrollRevision]);
 
   const exportPayrollCSV = () => {
-    const headers = ['Staff ID', 'Name', 'Role', 'Department', 'Month', 'Basic Pay (INR)', 'Allowances (INR)', 'Deductions (INR)', 'Net Pay (INR)', 'Status'];
+    const headers = ['Staff ID', 'Name', 'Role', 'Department', 'Month', 'Basic Pay (INR)', 'Allowances (INR)', 'PT (INR)', 'TDS (INR)', 'Attendance Deduction (INR)', 'Total Deductions (INR)', 'Net Pay (INR)', 'Status'];
     const rows = payrollStaff.map(s => [
-      s.staff_id,
+      s.employee_number || s.staff_id,
       `"${s.name}"`,
-      `"${s.role}"`,
-      `"${s.department}"`,
+      `"${s.designation}"`,
+      `"${s.function_dept}"`,
       payrollMonth,
-      s.basePay,
+      s.basicPay,
       s.allowances,
+      s.professionalTax,
+      s.tds,
+      s.leaveDeduction,
       s.totalDeductions,
       s.netPay,
       s.paymentStatus
@@ -905,6 +924,33 @@ export const BillingView: React.FC<BillingViewProps> = ({ initialTab = 'invoices
                 />
               </div>
 
+              <div className={`flex items-center gap-2 text-[10px] font-black uppercase tracking-widest px-3 py-2 rounded-xl border ${
+                isMonthPublished
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  : 'bg-amber-50 text-amber-700 border-amber-200'
+              }`}>
+                <span className={`w-2 h-2 rounded-full ${isMonthPublished ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+                {isMonthPublished ? 'Published to Admin' : 'Not Published'}
+              </div>
+
+              {canEditPayslip && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !isMonthPublished;
+                    setPayrollMonthPublished(payrollMonth, next);
+                    setPayrollRevision(r => r + 1);
+                  }}
+                  className={`px-3.5 py-2 rounded-xl text-xs font-bold transition border ${
+                    isMonthPublished
+                      ? 'bg-red-50 hover:bg-red-100 text-red-700 border-red-200'
+                      : 'bg-blue-600 hover:bg-blue-700 text-white border-blue-600'
+                  }`}
+                >
+                  {isMonthPublished ? 'Unpublish' : 'Publish to Admin'}
+                </button>
+              )}
+
               <button
                 onClick={exportPayrollCSV}
                 className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-2 shadow-sm"
@@ -915,6 +961,16 @@ export const BillingView: React.FC<BillingViewProps> = ({ initialTab = 'invoices
             </div>
           </div>
 
+          {!isMonthPublished && !canEditPayslip ? (
+            <div className="bg-white/90 backdrop-blur-xl border border-slate-200 rounded-3xl shadow-sm p-12 text-center">
+              <div className="text-4xl mb-3">🔒</div>
+              <h2 className="text-lg font-black text-slate-900 mb-2">Payroll yet to be published</h2>
+              <p className="text-xs text-slate-500 max-w-md mx-auto">
+                Payslips for <strong>{payrollMonth}</strong> haven&apos;t been published by IT yet. Check back once IT finalises and publishes payroll for this month.
+              </p>
+            </div>
+          ) : (
+          <>
           {/* Payroll KPI Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs">
@@ -926,17 +982,17 @@ export const BillingView: React.FC<BillingViewProps> = ({ initialTab = 'invoices
             <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs">
               <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Gross Remuneration</p>
               <h4 className="text-2xl font-black text-slate-900 mt-1">
-                ₹{payrollStaff.reduce((acc, s) => acc + s.basePay + s.allowances, 0).toLocaleString()}
+                ₹{payrollStaff.reduce((acc, s) => acc + s.basicPay + s.allowances, 0).toLocaleString()}
               </h4>
-              <p className="text-3xs text-slate-500 mt-1">Basic pay + clinical incentives</p>
+              <p className="text-3xs text-slate-500 mt-1">Basic pay + allowances</p>
             </div>
 
             <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs">
-              <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Statutory Deductions</p>
+              <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Total Deductions</p>
               <h4 className="text-2xl font-black text-amber-600 mt-1">
                 ₹{payrollStaff.reduce((acc, s) => acc + s.totalDeductions, 0).toLocaleString()}
               </h4>
-              <p className="text-3xs text-slate-500 mt-1">12% PF & ₹200 Professional Tax</p>
+              <p className="text-3xs text-slate-500 mt-1">PT, TDS &amp; attendance deductions</p>
             </div>
 
             <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs">
@@ -944,8 +1000,10 @@ export const BillingView: React.FC<BillingViewProps> = ({ initialTab = 'invoices
               <h4 className="text-2xl font-black text-blue-600 mt-1">
                 ₹{payrollStaff.reduce((acc, s) => acc + s.netPay, 0).toLocaleString()}
               </h4>
-              <span className="inline-flex items-center gap-1 text-[9px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full mt-1">
-                <CheckCircle className="w-2.5 h-2.5" /> Published by IT
+              <span className={`inline-flex items-center gap-1 text-[9px] font-bold px-2 py-0.5 rounded-full mt-1 ${
+                isMonthPublished ? 'text-emerald-700 bg-emerald-50' : 'text-amber-700 bg-amber-50'
+              }`}>
+                <CheckCircle className="w-2.5 h-2.5" /> {isMonthPublished ? 'Published by IT' : 'Draft / Editable by IT'}
               </span>
             </div>
           </div>
@@ -964,7 +1022,7 @@ export const BillingView: React.FC<BillingViewProps> = ({ initialTab = 'invoices
                 />
               </div>
               <span className="text-xs text-slate-500 font-semibold">
-                Showing {payrollStaff.filter(s => s.name.toLowerCase().includes(payrollSearch.toLowerCase()) || s.role.toLowerCase().includes(payrollSearch.toLowerCase())).length} staff
+                Showing {payrollStaff.filter(s => s.name.toLowerCase().includes(payrollSearch.toLowerCase()) || s.designation.toLowerCase().includes(payrollSearch.toLowerCase())).length} staff
               </span>
             </div>
 
@@ -985,20 +1043,20 @@ export const BillingView: React.FC<BillingViewProps> = ({ initialTab = 'invoices
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {payrollStaff
-                    .filter(s => s.name.toLowerCase().includes(payrollSearch.toLowerCase()) || s.role.toLowerCase().includes(payrollSearch.toLowerCase()))
+                    .filter(s => s.name.toLowerCase().includes(payrollSearch.toLowerCase()) || s.designation.toLowerCase().includes(payrollSearch.toLowerCase()))
                     .map((staff) => (
                       <tr key={staff.id} className="hover:bg-slate-50/80 transition">
-                        <td className="px-5 py-4 font-mono font-bold text-slate-500 text-2xs">{staff.staff_id}</td>
+                        <td className="px-5 py-4 font-mono font-bold text-slate-500 text-2xs">{staff.employee_number || staff.staff_id}</td>
                         <td className="px-5 py-4">
                           <p className="font-bold text-slate-900">{staff.name}</p>
-                          <p className="text-3xs text-slate-400">{staff.department}</p>
+                          <p className="text-3xs text-slate-400">{staff.function_dept}</p>
                         </td>
                         <td className="px-5 py-4">
                           <span className="px-2.5 py-1 bg-slate-100 text-slate-700 rounded-md text-3xs font-black uppercase">
-                            {staff.role}
+                            {staff.designation}
                           </span>
                         </td>
-                        <td className="px-5 py-4 font-bold text-slate-700">₹{staff.basePay.toLocaleString()}</td>
+                        <td className="px-5 py-4 font-bold text-slate-700">₹{staff.basicPay.toLocaleString()}</td>
                         <td className="px-5 py-4 text-emerald-600 font-bold">+₹{staff.allowances.toLocaleString()}</td>
                         <td className="px-5 py-4 text-red-500 font-bold">-₹{staff.totalDeductions.toLocaleString()}</td>
                         <td className="px-5 py-4 font-black text-slate-900 text-sm">₹{staff.netPay.toLocaleString()}</td>
@@ -1017,7 +1075,7 @@ export const BillingView: React.FC<BillingViewProps> = ({ initialTab = 'invoices
                             className="px-3 py-1.5 bg-slate-100 hover:bg-blue-50 hover:text-blue-600 text-slate-700 rounded-xl text-3xs font-bold transition flex items-center gap-1.5 ml-auto"
                           >
                             <ReceiptText className="w-3 h-3" />
-                            View Payslip
+                            {canEditPayslip ? 'View / Edit Payslip' : 'View Payslip'}
                           </button>
                         </td>
                       </tr>
@@ -1026,6 +1084,8 @@ export const BillingView: React.FC<BillingViewProps> = ({ initialTab = 'invoices
               </table>
             </div>
           </div>
+          </>
+          )}
         </div>
       )}
 
@@ -1545,30 +1605,9 @@ export const BillingView: React.FC<BillingViewProps> = ({ initialTab = 'invoices
       {/* ------------------------------------------------------------- */}
       {selectedPayslip && (
         <OfficialPayslipModal
-          payslip={{
-            name: selectedPayslip.name,
-            employee_number: selectedPayslip.staff_id,
-            function_dept: selectedPayslip.department,
-            designation: selectedPayslip.role,
-            location: 'BLR-CENTRAL - BENGALURU',
-            bank_name: 'HDFC Bank',
-            account_number: '50100492817263',
-            date_of_joining: '01-Nov-2026',
-            tax_regime: 'Regular Tax Regime',
-            aadhaar_no: 'XXXX XXXX XXXX',
-            pan_no: 'ABCDE1234F',
-            present_days: 26,
-            paid_leave_days: 2,
-            deduction_days: 0,
-            basicPay: selectedPayslip.basePay,
-            allowances: selectedPayslip.allowances,
-            professionalTax: selectedPayslip.professionalTax,
-            tds: 0,
-            leaveDeduction: 0,
-            totalDeductions: selectedPayslip.totalDeductions,
-            netPay: selectedPayslip.netPay,
-            month: payrollMonth
-          }}
+          payslip={selectedPayslip}
+          canEdit={canEditPayslip}
+          onPayslipUpdated={() => setPayrollRevision(r => r + 1)}
           onClose={() => setSelectedPayslip(null)}
         />
       )}

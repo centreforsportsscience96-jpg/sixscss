@@ -24,9 +24,19 @@ import {
   Check, 
   X,
   UserPlus,
-  Trash2
+  Trash2,
+  ReceiptText
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { OfficialPayslipModal } from '../components/OfficialPayslipModal';
+import {
+  canUserEditPayslip,
+  buildMergedStaffDirectory,
+  resolveStaffPayslip,
+  isPayrollMonthPublished,
+  setPayrollMonthPublished,
+  ResolvedStaffPayslip,
+} from '../lib/payrollService';
 import { 
   DEMO_STAFF, 
   DEMO_IT_TICKETS, 
@@ -41,6 +51,8 @@ import { loadSpecialistDepartmentMappings } from '../lib/departmentManagement';
 
 export const ITControlView: React.FC = () => {
   const { 
+    user,
+    role,
     usersList, 
     createUser, 
     updateUser, 
@@ -57,6 +69,31 @@ export const ITControlView: React.FC = () => {
   const [tickets, setTickets] = useState<ITTicket[]>(DEMO_IT_TICKETS);
   const [unlocks, setUnlocks] = useState<ReportUnlockRequest[]>(DEMO_REPORT_UNLOCKS);
   const [search, setSearch] = useState('');
+  const [payrollMonth, setPayrollMonth] = useState('2026-11');
+  const [selectedPayslip, setSelectedPayslip] = useState<ResolvedStaffPayslip | null>(null);
+  const [payrollRevision, setPayrollRevision] = useState(0);
+
+  const canEditPayslip = canUserEditPayslip(role, user?.email, (user as any)?.username);
+  const isMonthPublished = isPayrollMonthPublished(payrollMonth);
+
+  const payrollStaff = React.useMemo(() => {
+    void payrollRevision;
+    return buildMergedStaffDirectory(usersList).map((s, idx) =>
+      resolveStaffPayslip(
+        {
+          id: s.id,
+          staff_id: s.staff_id,
+          name: s.full_name,
+          email: s.email,
+          role: s.designation,
+          department: s.department_name,
+          location: s.location,
+        },
+        payrollMonth,
+        idx
+      )
+    );
+  }, [usersList, payrollMonth, payrollRevision]);
 
   React.useEffect(() => {
     loadAuditLogs().then(setAuditLogs);
@@ -267,19 +304,15 @@ export const ITControlView: React.FC = () => {
   };
 
   const exportSalaryCSV = () => {
-    const headers = 'Staff ID,Name,Designation,Department,Basic Salary,Allowances,PF Deduction,Net Salary\n';
-    const rows = DEMO_STAFF.map((s, idx) => {
-      const basic = 70000 + (idx * 5000);
-      const allow = 15000;
-      const pf = 4500;
-      const net = basic + allow - pf;
-      return `"${s.staff_id}","${s.full_name}","${s.designation}","${s.department_name}",${basic},${allow},${pf},${net}`;
+    const headers = 'Staff ID,Name,Designation,Department,Month,Basic Salary,Allowances,Deductions,Net Salary\n';
+    const rows = payrollStaff.map((s) => {
+      return `"${s.employee_number}","${s.name}","${s.designation}","${s.function_dept}","${payrollMonth}",${s.basicPay},${s.allowances},${s.totalDeductions},${s.netPay}`;
     }).join('\n');
     const blob = new Blob([headers + rows], { type: 'text/csv' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `CSS_Staff_Payroll_Register.csv`;
+    a.download = `CSS_Staff_Payroll_Register_${payrollMonth}.csv`;
     a.click();
   };
 
@@ -785,17 +818,41 @@ export const ITControlView: React.FC = () => {
       {/* ------------------------------------------------------------- */}
       {activeTab === 'payroll' && (
         <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden p-5 space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
             <div>
               <h3 className="font-extrabold text-sm text-slate-900">Staff Monthly Salary Register & Payroll Master</h3>
-              <p className="text-3xs text-slate-400">Monthly compensation breakdowns, allowances, and statutory provident fund deductions</p>
+              <p className="text-3xs text-slate-400">Monthly compensation breakdowns, attendance adjustments, and editable payslips</p>
             </div>
-            <button
-              onClick={exportSalaryCSV}
-              className="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5"
-            >
-              <Download className="w-3.5 h-3.5" /> Export Payroll CSV
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="month"
+                value={payrollMonth}
+                onChange={(e) => setPayrollMonth(e.target.value)}
+                className="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 outline-none cursor-pointer"
+              />
+              {canEditPayslip && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPayrollMonthPublished(payrollMonth, !isMonthPublished);
+                    setPayrollRevision(r => r + 1);
+                  }}
+                  className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition border ${
+                    isMonthPublished
+                      ? 'bg-red-50 hover:bg-red-100 text-red-700 border-red-200'
+                      : 'bg-blue-600 hover:bg-blue-700 text-white border-blue-600'
+                  }`}
+                >
+                  {isMonthPublished ? 'Unpublish' : 'Publish to Admin'}
+                </button>
+              )}
+              <button
+                onClick={exportSalaryCSV}
+                className="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5"
+              >
+                <Download className="w-3.5 h-3.5" /> Export Payroll CSV
+              </button>
+            </div>
           </div>
 
           <table className="w-full text-left text-xs border border-slate-200 rounded-xl overflow-hidden">
@@ -805,27 +862,32 @@ export const ITControlView: React.FC = () => {
                 <th className="p-3">Designation</th>
                 <th className="p-3">Basic Salary</th>
                 <th className="p-3">Allowances</th>
-                <th className="p-3">PF / Deductions</th>
+                <th className="p-3">Total Deductions</th>
                 <th className="p-3 font-bold text-slate-900">Net Payable</th>
+                <th className="p-3 text-right">Payslip</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {DEMO_STAFF.map((staff, idx) => {
-                const basic = 70000 + (idx * 5000);
-                const allow = 15000;
-                const pf = 4500;
-                const net = basic + allow - pf;
-                return (
-                  <tr key={staff.id} className="hover:bg-slate-50/50">
-                    <td className="p-3 font-bold text-slate-900">{staff.full_name}</td>
-                    <td className="p-3 text-slate-600">{staff.designation}</td>
-                    <td className="p-3 font-mono">₹{basic.toLocaleString()}</td>
-                    <td className="p-3 font-mono text-emerald-600">+₹{allow.toLocaleString()}</td>
-                    <td className="p-3 font-mono text-rose-600">-₹{pf.toLocaleString()}</td>
-                    <td className="p-3 font-mono font-black text-slate-900">₹{net.toLocaleString()}</td>
-                  </tr>
-                );
-              })}
+              {payrollStaff.map((staff) => (
+                <tr key={staff.id} className="hover:bg-slate-50/50">
+                  <td className="p-3 font-bold text-slate-900">{staff.name}</td>
+                  <td className="p-3 text-slate-600">{staff.designation}</td>
+                  <td className="p-3 font-mono">₹{staff.basicPay.toLocaleString()}</td>
+                  <td className="p-3 font-mono text-emerald-600">+₹{staff.allowances.toLocaleString()}</td>
+                  <td className="p-3 font-mono text-rose-600">-₹{staff.totalDeductions.toLocaleString()}</td>
+                  <td className="p-3 font-mono font-black text-slate-900">₹{staff.netPay.toLocaleString()}</td>
+                  <td className="p-3 text-right">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedPayslip(staff)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-xl text-[11px] font-bold transition"
+                    >
+                      <ReceiptText className="w-3.5 h-3.5" />
+                      {canEditPayslip ? 'View / Edit Payslip' : 'View Payslip'}
+                    </button>
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
@@ -1302,6 +1364,14 @@ export const ITControlView: React.FC = () => {
             </form>
           </div>
         </div>
+      )}
+      {selectedPayslip && (
+        <OfficialPayslipModal
+          payslip={selectedPayslip}
+          canEdit={canEditPayslip}
+          onPayslipUpdated={() => setPayrollRevision(r => r + 1)}
+          onClose={() => setSelectedPayslip(null)}
+        />
       )}
     </div>
   );
