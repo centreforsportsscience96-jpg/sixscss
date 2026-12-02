@@ -19,21 +19,19 @@ import {
 } from 'lucide-react';
 import { 
   DEMO_STAFF, 
-  DEMO_ATHLETES, 
   DEMO_ATTENDANCE, 
-  DEMO_HOLIDAYS, 
-  DEMO_SESSIONS 
+  DEMO_HOLIDAYS 
 } from '../lib/supabase';
 import { StaffAttendanceRecord, StaffHoliday } from '../types';
 
 export interface AttendanceViewProps {
-  initialTab?: 'staff' | 'athletes' | 'interns' | 'holidays';
+  initialTab?: 'staff' | 'interns' | 'holidays';
 }
 
 export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'staff' }) => {
   const { role, user } = useAuth();
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().slice(0, 10));
-  const [activeTab, setActiveTab] = useState<'staff' | 'athletes' | 'interns' | 'holidays'>(initialTab);
+  const [activeTab, setActiveTab] = useState<'staff' | 'interns' | 'holidays'>(initialTab);
 
   useEffect(() => {
     if (initialTab) {
@@ -89,15 +87,6 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
   // Intern records
   const [internAttendance, setInternAttendance] = useState<any[]>([]);
 
-  // Athlete arrivals
-  const [athleteCheckIns, setAthleteCheckIns] = useState(
-    DEMO_SESSIONS.map(s => ({
-      ...s,
-      arrived: s.status === 'in_progress' || s.status === 'completed',
-      arrivalTime: s.status === 'in_progress' ? '09:50 AM' : null
-    }))
-  );
-
   const handleClockIn = () => {
     const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     setClockInTime(time);
@@ -117,16 +106,6 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
   const changeDutyStatus = (staffId: number, newStatus: StaffAttendanceRecord['status']) => {
     setStaffRecords(staffRecords.map(s =>
       s.staff_id === staffId ? { ...s, status: newStatus } : s
-    ));
-  };
-
-  const toggleAthleteArrival = (sessionId: number) => {
-    setAthleteCheckIns(athleteCheckIns.map(a =>
-      a.id === sessionId ? { 
-        ...a, 
-        arrived: !a.arrived, 
-        arrivalTime: !a.arrived ? new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : null 
-      } : a
     ));
   };
 
@@ -181,7 +160,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
             <h2 className="text-xl font-extrabold tracking-tight">Biometric & Duty Attendance Hub</h2>
           </div>
           <p className="text-xs text-blue-100 max-w-xl">
-            Record specialist clinic duty shifts, lunch breaks, intern punches, and athlete appointment arrivals.
+            Record specialist clinic duty shifts, lunch breaks, intern punches, and facility holidays.
           </p>
         </div>
 
@@ -221,18 +200,6 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
           >
             <UserCheck className="w-3.5 h-3.5" />
             Specialists ({staffRecords.length})
-          </button>
-
-          <button
-            onClick={() => setActiveTab('athletes')}
-            className={`px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition flex items-center gap-1.5 ${
-              activeTab === 'athletes'
-                ? 'bg-[#005af5] text-white shadow-sm'
-                : 'text-slate-600 hover:text-[#005af5] hover:bg-white/80'
-            }`}
-          >
-            <Calendar className="w-3.5 h-3.5" />
-            Patient Check-Ins ({athleteCheckIns.length})
           </button>
 
           <button
@@ -358,81 +325,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
       )}
 
       {/* ------------------------------------------------------------- */}
-      {/* TAB 2: ATHLETE & PATIENT SESSION CHECK-IN */}
-      {/* ------------------------------------------------------------- */}
-      {activeTab === 'athletes' && (
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-          <div className="p-4 border-b border-slate-100 flex items-center justify-between">
-            <h3 className="font-extrabold text-sm text-slate-900">Today's Scheduled Consultations & Arrival Register</h3>
-            <span className="text-2xs font-bold text-slate-400">
-              {athleteCheckIns.filter(a => a.arrived).length} of {athleteCheckIns.length} Arrived
-            </span>
-          </div>
-
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 text-slate-500 font-semibold border-b border-slate-200">
-              <tr>
-                <th className="px-5 py-3.5">Athlete / Patient</th>
-                <th className="px-5 py-3.5">Department</th>
-                <th className="px-5 py-3.5">Specialist</th>
-                <th className="px-5 py-3.5">Slot Time</th>
-                <th className="px-5 py-3.5">Arrival Timestamp</th>
-                <th className="px-5 py-3.5">Session Status</th>
-                <th className="px-5 py-3.5 text-right">Frontdesk Check-in</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {athleteCheckIns.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="px-5 py-8 text-center text-slate-400">
-                    <Calendar className="w-8 h-8 mx-auto mb-2 opacity-40" />
-                    <p className="font-semibold text-xs">No athlete consultation check-ins scheduled for today</p>
-                  </td>
-                </tr>
-              ) : (
-                athleteCheckIns.map(item => (
-                  <tr key={item.id} className="hover:bg-slate-50/50">
-                    <td className="px-5 py-3.5">
-                      <p className="font-bold text-slate-900">{item.athlete_name}</p>
-                      <p className="text-3xs text-slate-400 font-mono">{item.athlete_uid}</p>
-                    </td>
-                    <td className="px-5 py-3.5 text-slate-600">{item.department_name}</td>
-                    <td className="px-5 py-3.5 font-bold text-slate-800">{item.specialist_name}</td>
-                    <td className="px-5 py-3.5 font-mono text-slate-700">{item.scheduled_time}</td>
-                    <td className="px-5 py-3.5 font-mono text-emerald-600 font-bold">
-                      {item.arrivalTime || 'Awaiting Arrival'}
-                    </td>
-                    <td className="px-5 py-3.5">
-                      <span className={`px-2 py-0.5 rounded text-3xs font-bold ${
-                        item.status === 'in_progress' ? 'bg-emerald-100 text-emerald-800 animate-pulse' :
-                        item.status === 'completed' ? 'bg-blue-100 text-blue-800' :
-                        'bg-slate-100 text-slate-600'
-                      }`}>
-                        {item.status}
-                      </span>
-                    </td>
-                    <td className="px-5 py-3.5 text-right">
-                      <button
-                        onClick={() => toggleAthleteArrival(item.id)}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${
-                          item.arrived
-                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                            : 'bg-blue-600 text-white hover:bg-blue-700 shadow-xs'
-                        }`}
-                      >
-                        {item.arrived ? '✓ Check-in Confirmed' : 'Mark Arrived'}
-                      </button>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {/* ------------------------------------------------------------- */}
-      {/* TAB 3: INTERN ATTENDANCE & BIOMETRIC LOG */}
+      {/* TAB 2: INTERN ATTENDANCE & BIOMETRIC LOG */}
       {/* ------------------------------------------------------------- */}
       {activeTab === 'interns' && (
         <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
