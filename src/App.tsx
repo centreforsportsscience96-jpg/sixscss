@@ -8,6 +8,7 @@ import { ITDashboardView } from './views/ITDashboardView';
 import { AnalyticsView } from './views/AnalyticsView';
 import { AthletesView } from './views/AthletesView';
 import { AppointmentsView } from './views/AppointmentsView';
+import { BookedAppointmentsView } from './views/BookedAppointmentsView';
 import { SpecialistWorkspaceView } from './views/SpecialistWorkspaceView';
 import { SpecialistReportsHubView } from './views/SpecialistReportsHubView';
 import { HodAnalyticsView } from './views/HodAnalyticsView';
@@ -106,7 +107,7 @@ const MainLayout: React.FC = () => {
       case 'scheduler':
         return <AppointmentsView initialViewMode="month" />;
       case 'booked_appts':
-        return <AppointmentsView initialViewMode="roster" initialRosterTab="individual" />;
+        return <BookedAppointmentsView />;
       case 'telehealth':
         return <AppointmentsView initialViewMode="roster" initialRosterTab="telehealth" />;
       case 'group_sessions':

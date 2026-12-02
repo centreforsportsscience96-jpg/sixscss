@@ -91,7 +91,7 @@ export const Header: React.FC<HeaderProps> = ({ currentTab = 'dashboard', onTogg
       case 'scheduler':
         return 'Department Scheduler';
       case 'booked_appts':
-        return 'Appointments Roster';
+        return 'Booked Appointments';
       case 'telehealth':
         return 'Telehealth Video Slots';
       case 'group_sessions':
