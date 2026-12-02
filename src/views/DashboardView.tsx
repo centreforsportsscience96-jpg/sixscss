@@ -44,6 +44,23 @@ import {
   supabase,
   isSupabaseConfigured
 } from '../lib/supabase';
+import {
+  mergeRegistrationsWithOverrides,
+  saveWalkinWorkflowOverride,
+  formatCategoryLabel,
+  getCategoryBadgeClass,
+  formatLegacyPurposeSport,
+  formatLegacyDateRegistered,
+  formatLegacyDayAndSlot,
+  getWalkinRowState,
+} from '../lib/walkinWorkflowService';
+import {
+  RegistrationDetailsModal,
+  ExpressBookingModal,
+  AssignCounsellorModal,
+  BookAgainModal,
+  CounsellingNotesModal,
+} from '../components/FrontdeskWalkinsModals';
 
 interface DashboardViewProps {
   onNavigate?: (tab: string) => void;
@@ -70,23 +87,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
   const [invoicesList, setInvoicesList] = useState<any[]>([]);
   const [rescheduleQueue, setRescheduleQueue] = useState<any[]>([]);
 
-  // Modals state
-  const [allocateModalAthlete, setAllocateModalAthlete] = useState<any | null>(null);
-  const [allocateDeptId, setAllocateDeptId] = useState<number>(1);
-  const [allocateDate, setAllocateDate] = useState<string>('');
-  const [allocateTime, setAllocateTime] = useState<string>('');
-  const [isAllocating, setIsAllocating] = useState(false);
-
+  // Modals state (Legacy admin_dashboard.php walk-ins workflow)
+  const [detailsModalAthlete, setDetailsModalAthlete] = useState<any | null>(null);
+  const [expressModalAthlete, setExpressModalAthlete] = useState<any | null>(null);
   const [counsellorModalAthlete, setCounsellorModalAthlete] = useState<any | null>(null);
-  const [counsellorStaffId, setCounsellorStaffId] = useState<number>(3);
-  const [counsellingDate, setCounsellingDate] = useState<string>(new Date().toISOString().slice(0, 10));
-  const [counsellingTime, setCounsellingTime] = useState<string>('10:00');
-  const [isAssigningCounsellor, setIsAssigningCounsellor] = useState(false);
-
+  const [bookAgainModalAthlete, setBookAgainModalAthlete] = useState<any | null>(null);
   const [notesModalAthlete, setNotesModalAthlete] = useState<any | null>(null);
-  const [currentNotes, setCurrentNotes] = useState<string>('');
-  const [counsellingCompleted, setCounsellingCompleted] = useState<boolean>(false);
-  const [isSavingNotes, setIsSavingNotes] = useState(false);
+  const [nowTickMs, setNowTickMs] = useState<number>(() => Date.now());
 
   const [renewPackageItem, setRenewPackageItem] = useState<any | null>(null);
   const [isRenewingPackage, setIsRenewingPackage] = useState(false);
@@ -100,7 +107,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
   const [newGroupCapacity, setNewGroupCapacity] = useState(15);
   const [isCreatingGroup, setIsCreatingGroup] = useState(false);
 
-  // Synchronize real registrations, sessions, packages, etc. from Supabase
+  // Refresh walk-in urgency wait minutes every 30s (matches legacy admin_dashboard.php)
+  useEffect(() => {
+    const timer = setInterval(() => setNowTickMs(Date.now()), 30000);
+    return () => clearInterval(timer);
+  }, []);
+
+  // Synchronize real registrations, sessions, packages, etc. from Supabase + persisted walk-in workflow overrides
   useEffect(() => {
     let isMounted = true;
     const fetchRealData = async () => {
@@ -112,24 +125,36 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
               id: r.id,
               athlete_uid: r.athlete_uid || r.uhid || `ATH-${r.id}`,
               full_name: r.full_name,
+              email: r.email || '',
+              dob: r.dob || '',
+              gender: r.gender || '',
+              blood_group: r.blood_group || '',
               category: r.category || 'Athlete',
-              sport_type: r.sport_type || r.primary_sport || 'General Athletics',
+              sport_type: r.sport_type || r.primary_sport || '',
               visit_purpose: r.visit_purpose || '',
               phone: r.phone || '',
               created_at: r.created_at,
+              reg_date: r.reg_date || r.created_at,
+              preferred_date: r.preferred_date || null,
+              preferred_time_slot: r.preferred_time_slot || '',
               allotted_department_id: r.allotted_department_id,
               allotted_staff_id: r.allotted_staff_id,
               appointment_status: r.appointment_status || 'Pending',
               appointment_date: r.appointment_date,
               appointment_time: r.appointment_time,
+              referred_to_department: r.referred_to_department || '',
               counsellor_staff_id: r.counsellor_staff_id,
               counselling_completed: r.counselling_completed,
               counselling_notes: r.counselling_notes,
+              counselling_notes_summary: r.counselling_notes_summary || '',
               counselling_scheduled_date: r.counselling_scheduled_date,
               counselling_scheduled_time: r.counselling_scheduled_time,
-              billing_category: r.billing_category || 'Regular'
+              billing_category: r.billing_category || 'Regular',
+              amount_paid: r.amount_paid ?? null,
             }));
-            setAthletesList(mapped);
+            setAthletesList(mergeRegistrationsWithOverrides(mapped));
+          } else if (isMounted) {
+            setAthletesList(mergeRegistrationsWithOverrides([]));
           }
 
           const { data: sessData } = await supabase.from('session_allocations').select('*');
@@ -164,6 +189,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
         } catch (e) {
           console.warn('Dashboard real data load notice:', e);
         }
+      } else if (isMounted) {
+        setAthletesList(mergeRegistrationsWithOverrides([]));
       }
     };
     fetchRealData();
@@ -194,122 +221,296 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
     return found ? found.name : `Dept #${deptId}`;
   };
 
-  // Helper to resolve counsellor name
+  // Helper to resolve counsellor / specialist name
   const getCounsellorName = (staffId: number | null | undefined) => {
     if (!staffId) return null;
-    const found = staffList.find(s => s.id === staffId || s.staff_id === staffId);
+    const found = staffList.find(s => Number(s.id) === Number(staffId) || Number(s.staff_id) === Number(staffId));
     return found ? (found.full_name || found.name) : `Specialist #${staffId}`;
   };
 
-  // Action: Allocate Patient to Department (Legacy allocate_to_department.php / send_to_department.php)
-  const handleOpenAllocateModal = (athlete: any) => {
-    setAllocateModalAthlete(athlete);
-    setAllocateDeptId(athlete.allotted_department_id || departmentsList[0]?.id || 1);
-    setAllocateDate(athlete.appointment_date || todayStr);
-    setAllocateTime(athlete.appointment_time || '10:00');
-  };
+  // Walk-ins dataset (excludes interns matching legacy admin_dashboard.php line 643)
+  const walkinRegistrations = athletesList.filter(
+    (a) => (a.category || '').toLowerCase().trim() !== 'intern'
+  );
+  const urgentWalkinCount = walkinRegistrations.filter(
+    (a) => getWalkinRowState(a, nowTickMs).isUrgent
+  ).length;
 
-  const handleConfirmAllocation = async () => {
-    if (!allocateModalAthlete) return;
-    setIsAllocating(true);
-    try {
-      const updatePayload: any = {
-        allotted_department_id: Number(allocateDeptId),
-        allotted_staff_id: null,
-        appointment_status: 'Allocated to Dept'
-      };
-      if (allocateDate) updatePayload.appointment_date = allocateDate;
-      if (allocateTime) updatePayload.appointment_time = allocateTime;
+  const filteredWalkins = walkinRegistrations.filter((a) => {
+    const q = searchTerm.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      (a.full_name || '').toLowerCase().includes(q) ||
+      (a.phone || '').toLowerCase().includes(q) ||
+      (a.category || '').toLowerCase().includes(q) ||
+      (a.sport_type || '').toLowerCase().includes(q) ||
+      (a.visit_purpose || '').toLowerCase().includes(q) ||
+      (a.athlete_uid || '').toLowerCase().includes(q)
+    );
+  });
 
-      if (isSupabaseConfigured) {
-        await supabase.from('registrations').update(updatePayload).eq('id', allocateModalAthlete.id);
+  // Action: Express Booking / Same-Day Walk-In Assignment
+  const handleConfirmExpressBooking = async ({
+    departmentId,
+    staffId,
+    date,
+    time,
+  }: {
+    departmentId: number;
+    staffId: number | null;
+    date: string;
+    time: string;
+  }) => {
+    if (!expressModalAthlete) return;
+    const deptName = getDepartmentName(departmentId) || '';
+    const specName = staffId ? (getCounsellorName(staffId) || '') : '';
+    const updatePayload: any = {
+      allotted_department_id: departmentId,
+      allotted_staff_id: staffId,
+      specialist_name: specName,
+      referred_to_department: deptName,
+      appointment_status: 'Allotted',
+      appointment_date: date,
+      appointment_time: time,
+    };
+
+    if (isSupabaseConfigured) {
+      try {
+        await supabase.from('registrations').update({
+          allotted_department_id: departmentId,
+        }).eq('id', expressModalAthlete.id);
+        await supabase.from('session_allocations').insert({
+          registration_id: expressModalAthlete.id,
+          staff_id: staffId,
+          department_id: departmentId,
+          scheduled_date: date,
+          scheduled_time: time,
+          session_type: 'Consultation',
+          appointment_type: 'In-Person',
+          status: 'scheduled',
+        });
+      } catch (e) {
+        console.warn('Express booking sync notice:', e);
       }
-
-      setAthletesList(prev => prev.map(a => a.id === allocateModalAthlete.id ? { ...a, ...updatePayload } : a));
-      setAllocateModalAthlete(null);
-    } catch (err) {
-      console.error('Allocation error:', err);
-    } finally {
-      setIsAllocating(false);
     }
+
+    saveWalkinWorkflowOverride(expressModalAthlete.id, updatePayload);
+    setAthletesList(prev => prev.map(a => a.id === expressModalAthlete.id ? { ...a, ...updatePayload } : a));
+    setSessionsList(prev => [
+      {
+        id: Date.now(),
+        registration_id: expressModalAthlete.id,
+        athlete_name: expressModalAthlete.full_name,
+        athlete_uid: expressModalAthlete.athlete_uid,
+        department_name: deptName,
+        specialist_name: specName || 'Specialist',
+        scheduled_date: date,
+        scheduled_time: time,
+        status: 'scheduled',
+      },
+      ...prev,
+    ]);
+    setExpressModalAthlete(null);
   };
 
   // Action: Assign Counsellor (Legacy assign_counsellor.php)
-  const handleOpenCounsellorModal = (athlete: any) => {
-    setCounsellorModalAthlete(athlete);
-    setCounsellorStaffId(athlete.counsellor_staff_id || staffList[0]?.id || 3);
-    setCounsellingDate(athlete.counselling_scheduled_date || todayStr);
-    setCounsellingTime(athlete.counselling_scheduled_time || '10:00');
-  };
-
-  const handleConfirmCounsellor = async () => {
+  const handleConfirmCounsellor = async ({
+    staffId,
+    date,
+    time,
+  }: {
+    staffId: number;
+    date: string;
+    time: string;
+  }) => {
     if (!counsellorModalAthlete) return;
-    setIsAssigningCounsellor(true);
-    try {
-      const updatePayload = {
-        counsellor_staff_id: Number(counsellorStaffId),
-        counselling_completed: false,
-        counselling_scheduled_date: counsellingDate || todayStr,
-        counselling_scheduled_time: counsellingTime || '10:00:00'
-      };
+    const updatePayload = {
+      counsellor_staff_id: staffId,
+      counselling_completed: false,
+      counselling_scheduled_date: date,
+      counselling_scheduled_time: time,
+    };
 
-      if (isSupabaseConfigured) {
-        await supabase.from('registrations').update(updatePayload).eq('id', counsellorModalAthlete.id);
+    if (isSupabaseConfigured) {
+      try {
         await supabase.from('session_allocations').insert({
           registration_id: counsellorModalAthlete.id,
-          staff_id: Number(counsellorStaffId),
+          staff_id: staffId,
           session_type: 'counselling',
-          scheduled_date: counsellingDate || todayStr,
-          scheduled_time: counsellingTime || '10:00:00',
-          status: 'scheduled'
+          scheduled_date: date,
+          scheduled_time: time,
+          status: 'scheduled',
         });
+      } catch (e) {
+        console.warn('Assign counsellor sync notice:', e);
       }
-
-      setAthletesList(prev => prev.map(a => a.id === counsellorModalAthlete.id ? { ...a, ...updatePayload } : a));
-      setCounsellorModalAthlete(null);
-    } catch (err) {
-      console.error('Assign counsellor error:', err);
-    } finally {
-      setIsAssigningCounsellor(false);
     }
+
+    saveWalkinWorkflowOverride(counsellorModalAthlete.id, updatePayload);
+    setAthletesList(prev => prev.map(a => a.id === counsellorModalAthlete.id ? { ...a, ...updatePayload } : a));
+    setCounsellorModalAthlete(null);
   };
 
-  // Action: Counselling Notes View / Edit (Legacy counselling_notes_view.php)
-  const handleOpenNotesModal = (athlete: any) => {
-    setNotesModalAthlete(athlete);
-    setCurrentNotes(athlete.counselling_notes || '');
-    setCounsellingCompleted(Boolean(athlete.counselling_completed));
+  // Action: Book Again
+  const handleConfirmBookAgain = async ({
+    appointmentType,
+    departmentId,
+    staffId,
+    date,
+    time,
+  }: {
+    appointmentType: 'In-Person' | 'Online';
+    departmentId: number;
+    staffId: number | null;
+    date: string;
+    time: string;
+  }) => {
+    if (!bookAgainModalAthlete) return;
+    const deptName = getDepartmentName(departmentId) || '';
+    const specName = staffId ? (getCounsellorName(staffId) || '') : '';
+    const updatePayload = {
+      allotted_department_id: departmentId,
+      allotted_staff_id: staffId,
+      specialist_name: specName,
+      appointment_status: 'Allotted',
+      appointment_date: date,
+      appointment_time: time,
+    };
+
+    if (isSupabaseConfigured) {
+      try {
+        await supabase.from('session_allocations').insert({
+          registration_id: bookAgainModalAthlete.id,
+          staff_id: staffId,
+          department_id: departmentId,
+          scheduled_date: date,
+          scheduled_time: time,
+          session_type: 'Follow-up Consultation',
+          appointment_type: appointmentType,
+          status: 'scheduled',
+        });
+      } catch (e) {
+        console.warn('Book again sync notice:', e);
+      }
+    }
+
+    saveWalkinWorkflowOverride(bookAgainModalAthlete.id, updatePayload);
+    setAthletesList(prev => prev.map(a => a.id === bookAgainModalAthlete.id ? { ...a, ...updatePayload } : a));
+    setSessionsList(prev => [
+      {
+        id: Date.now(),
+        registration_id: bookAgainModalAthlete.id,
+        athlete_name: bookAgainModalAthlete.full_name,
+        athlete_uid: bookAgainModalAthlete.athlete_uid,
+        department_name: deptName,
+        specialist_name: specName || 'Specialist',
+        scheduled_date: date,
+        scheduled_time: time,
+        appointment_type: appointmentType,
+        status: 'scheduled',
+      },
+      ...prev,
+    ]);
+    setBookAgainModalAthlete(null);
   };
 
-  const handleSaveNotes = async () => {
+  // Action: Counselling Notes View / Save (Legacy get_registration_notes.php & counselling_notes_view.php)
+  const handleSaveNotes = async ({
+    noteText,
+    referToDept,
+    counsellingCompleted,
+  }: {
+    noteText: string;
+    referToDept: string;
+    counsellingCompleted: boolean;
+  }) => {
     if (!notesModalAthlete) return;
-    setIsSavingNotes(true);
-    try {
-      const updatePayload = {
-        counselling_notes: currentNotes,
-        counselling_completed: counsellingCompleted
-      };
-
-      if (isSupabaseConfigured) {
-        await supabase.from('registrations').update(updatePayload).eq('id', notesModalAthlete.id);
-        try {
-          await supabase.from('counselling_notes').insert({
-            registration_id: notesModalAthlete.id,
-            note_date: todayStr,
-            form_data: JSON.stringify({ notes: currentNotes, completed: counsellingCompleted })
-          });
-        } catch (e) {
-          // Schema variation fallback
+    const existingHistory = Array.isArray(notesModalAthlete.counselling_notes_history)
+      ? notesModalAthlete.counselling_notes_history
+      : [];
+    const newEntry = noteText.trim()
+      ? {
+          id: String(Date.now()),
+          note_date: new Date().toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric' }),
+          specialist_name: user?.full_name || 'Counsellor',
+          refer_to_department: referToDept || undefined,
+          note_text: noteText.trim(),
         }
-      }
+      : null;
+    const matchedDept = departmentsList.find((d) => d.name === referToDept);
+    const updatePayload = {
+      counselling_notes: noteText,
+      counselling_completed: counsellingCompleted,
+      referred_to_department: referToDept,
+      referred_to_department_id: matchedDept ? Number(matchedDept.id) : null,
+      counselling_notes_history: newEntry ? [newEntry, ...existingHistory] : existingHistory,
+    };
 
-      setAthletesList(prev => prev.map(a => a.id === notesModalAthlete.id ? { ...a, ...updatePayload } : a));
-      setNotesModalAthlete(null);
-    } catch (err) {
-      console.error('Save notes error:', err);
-    } finally {
-      setIsSavingNotes(false);
+    if (isSupabaseConfigured) {
+      try {
+        await supabase.from('counselling_notes').insert({
+          registration_id: notesModalAthlete.id,
+          note_date: todayStr,
+          form_data: JSON.stringify({ notes: noteText, completed: counsellingCompleted, refer_to_department: referToDept }),
+        });
+      } catch (e) {
+        // Schema variation fallback
+      }
     }
+
+    saveWalkinWorkflowOverride(notesModalAthlete.id, updatePayload);
+    setAthletesList(prev => prev.map(a => a.id === notesModalAthlete.id ? { ...a, ...updatePayload } : a));
+    setNotesModalAthlete(null);
+  };
+
+  // Action: Toggle VIP Status from Registration Details Modal
+  const handleToggleVipStatus = async (ath: any) => {
+    const nextVip = !getWalkinRowState(ath, nowTickMs).isVip;
+    const updatePayload = {
+      vip_flag: nextVip,
+      billing_category: nextVip ? 'VIP' : 'Regular',
+    };
+    if (isSupabaseConfigured) {
+      try {
+        await supabase.from('registrations').update({ billing_category: updatePayload.billing_category }).eq('id', ath.id);
+      } catch (e) {
+        console.warn('VIP update notice:', e);
+      }
+    }
+    saveWalkinWorkflowOverride(ath.id, updatePayload);
+    setAthletesList(prev => prev.map(a => a.id === ath.id ? { ...a, ...updatePayload } : a));
+    setDetailsModalAthlete((prev: any) => (prev && prev.id === ath.id ? { ...prev, ...updatePayload } : prev));
+  };
+
+  // Action: Assign Package from Registration Details Modal
+  const handleAssignPackageFromDetails = async (ath: any, pkgPayload: any) => {
+    if (isSupabaseConfigured && pkgPayload.package_id) {
+      try {
+        await supabase.from('patient_packages').insert({
+          registration_id: ath.id,
+          package_id: pkgPayload.package_id,
+          assigned_specialist_id: pkgPayload.assigned_specialist_id,
+          total_sessions: pkgPayload.total_sessions,
+          sessions_completed: 0,
+          status: 'Active',
+          start_date: pkgPayload.start_date,
+        });
+      } catch (e) {
+        console.warn('Assign package sync notice:', e);
+      }
+    }
+    setPackagesList(prev => [
+      {
+        id: Date.now(),
+        athlete_id: ath.id,
+        athlete_name: ath.full_name,
+        package_name: pkgPayload.package_name,
+        total_sessions: pkgPayload.total_sessions,
+        sessions_completed: 0,
+        status: 'active',
+      },
+      ...prev,
+    ]);
   };
 
   // Action: Renew Care Package (Legacy ajax_renew_package.php)
@@ -729,10 +930,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
                 : 'text-slate-600 hover:text-[#005af5] hover:bg-white/80'
             }`}
           >
-            Recent Walk-ins & Registrations
-            {athletesList.length > 0 && (
+            Recent Walk-ins &amp; Registrations
+            {urgentWalkinCount > 0 && (
               <span className="ml-2 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold">
-                {athletesList.length}
+                {urgentWalkinCount}
               </span>
             )}
           </button>
@@ -768,161 +969,213 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
         </div>
       </div>
 
-      {/* Frontdesk Panel (Matching Legacy PHP admin_dashboard.php lines 1964-2035) */}
+      {/* Frontdesk Panel (Matching Legacy PHP admin_dashboard.php lines 1964-2358) */}
       <div className="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
-        <div className="p-5 border-b border-white/50 flex flex-wrap items-center justify-between gap-4">
+        <div className="p-6 border-b border-white/50 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             <h2 className="text-lg font-bold text-[#0a192f]">
               {activeFrontdeskTab === 'walkins' && 'Recent Walk-ins & Registrations'}
-              {activeFrontdeskTab === 'groups' && 'High Performance Group Sessions'}
+              {activeFrontdeskTab === 'groups' && 'Group Sessions'}
               {activeFrontdeskTab === 'reschedule' && 'Reschedule Queue'}
             </h2>
             <div className="relative group">
-              <Search className="h-4 w-4 text-slate-400 absolute left-3 top-2.5" />
+              <Search className="h-4 w-4 text-slate-400 group-focus-within:text-[#005af5] transition-colors absolute left-3 top-2.5" />
               <input
                 type="text"
-                placeholder="Search by name, sport, or ID..."
+                placeholder="Search by name, phone or category..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="pl-9 pr-4 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none transition-all w-64 md:w-80"
+                className="pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none transition-all w-64 md:w-80"
               />
             </div>
           </div>
         </div>
 
-        {/* Sub-tab 1: Walk-ins */}
+        {/* Sub-tab 1: Walk-ins (Exact 9 columns & actions matching legacy-php/admin_dashboard.php lines 2006-2356) */}
         {activeFrontdeskTab === 'walkins' && (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="bg-slate-50/70 text-slate-500 font-semibold backdrop-blur-sm border-b border-slate-200 uppercase tracking-wider text-[11px]">
-                  <th className="py-3 px-4">Name</th>
-                  <th className="py-3 px-4">Category</th>
-                  <th className="py-3 px-4">Sport / Discipline</th>
-                  <th className="py-3 px-4">Contact</th>
-                  <th className="py-3 px-4">Registration Date</th>
-                  <th className="py-3 px-4">Slot / Time</th>
-                  <th className="py-3 px-4">Allotted Dept / Counsellor</th>
-                  <th className="py-3 px-4">Status & Notes</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
+          <div className="max-h-[60vh] overflow-y-auto overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur-sm">
+                <tr className="bg-slate-50/50 text-slate-500 text-xs border-b border-slate-200/70 uppercase tracking-wider">
+                  <th className="p-4 font-medium">Name</th>
+                  <th className="p-4 font-medium">Category</th>
+                  <th className="p-4 font-medium">Purpose/Sport</th>
+                  <th className="p-4 font-medium">Contact</th>
+                  <th className="p-4 font-medium">Date Registered</th>
+                  <th className="p-4 font-medium">Day &amp; Slot</th>
+                  <th className="p-4 font-medium">Referred to</th>
+                  <th className="p-4 font-medium">Notes &amp; Remarks</th>
+                  <th className="p-4 font-medium text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-sm">
-                {athletesList.filter(a => (a.full_name || '').toLowerCase().includes(searchTerm.toLowerCase())).length === 0 ? (
+                {filteredWalkins.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="py-12 text-center text-slate-400">
-                      <Users className="w-8 h-8 text-slate-300 stroke-[1.5] mx-auto mb-2" />
-                      <p className="text-xs font-semibold text-slate-600">No walk-ins or registrations recorded</p>
-                      <p className="text-3xs text-slate-400 mt-0.5">Click "+ New Registration" above to register an athlete or visitor.</p>
+                    <td colSpan={9} className="p-8 text-center text-slate-500 text-xs">
+                      No walk-ins or registrations (excluding interns). View{' '}
+                      <button
+                        type="button"
+                        onClick={() => navigate('interns')}
+                        className="text-blue-600 font-bold hover:underline"
+                      >
+                        Interns
+                      </button>{' '}
+                      for intern listings.
                     </td>
                   </tr>
                 ) : (
-                  athletesList.filter(a => (a.full_name || '').toLowerCase().includes(searchTerm.toLowerCase())).map((ath) => {
-                    const formattedDate = ath.created_at
-                      ? new Date(ath.created_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
-                      : 'Today';
-                    const formattedTime = ath.appointment_time || (ath.created_at ? new Date(ath.created_at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }) : 'Walk-in');
-                    const deptName = getDepartmentName(ath.allotted_department_id);
-                    const counsellorName = getCounsellorName(ath.counsellor_staff_id);
+                  filteredWalkins.map((ath) => {
+                    const rowState = getWalkinRowState(ath, nowTickMs);
+                    const referredTo = ath.referred_to_department || getDepartmentName(ath.allotted_department_id) || '—';
+                    const breakdownTags: string[] = Array.isArray(ath.package_breakdown) ? ath.package_breakdown : [];
 
                     return (
-                      <tr key={ath.id} className="hover:bg-blue-50/40 transition text-xs">
-                        <td className="py-3 px-4 font-bold text-[#0a192f]">
-                          <div className="flex items-center gap-2">
-                            <span>{ath.full_name}</span>
-                            {ath.billing_category === 'VIP' && (
-                              <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 font-extrabold text-[9px] uppercase">VIP</span>
-                            )}
-                          </div>
-                          <p className="text-[10px] font-mono text-slate-400 font-normal">{ath.athlete_uid}</p>
-                        </td>
-                        <td className="py-3 px-4">
-                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider ${
-                            ath.category === 'Athlete' ? 'bg-blue-100 text-blue-800' :
-                            ath.category === 'Intern' ? 'bg-yellow-100 text-yellow-800' :
-                            'bg-emerald-100 text-emerald-800'
-                          }`}>
-                            {ath.category || 'Athlete'}
-                          </span>
-                        </td>
-                        <td className="py-3 px-4 text-slate-700 font-medium">
-                          {ath.sport_type || 'General Conditioning'}
-                        </td>
-                        <td className="py-3 px-4 font-mono text-slate-600">
-                          {ath.phone || '—'}
-                        </td>
-                        <td className="py-3 px-4 text-slate-600">
-                          {formattedDate}
-                        </td>
-                        <td className="py-3 px-4 font-bold text-slate-800">
-                          {formattedTime}
-                        </td>
-                        <td className="py-3 px-4 text-blue-700 font-medium">
-                          {deptName ? (
-                            <div>
-                              <span className="font-bold text-slate-800">{deptName}</span>
-                              {counsellorName && (
-                                <p className="text-[10px] text-purple-700">Counsellor: {counsellorName}</p>
-                              )}
+                      <tr
+                        key={ath.id}
+                        className={`walkin-reg-row hover:bg-white/80 transition ${
+                          rowState.isUrgent ? 'urgent-glow' : ''
+                        }`}
+                      >
+                        {/* 1. Name (+ VIP badge + urgent waiting badge) */}
+                        <td className="p-4 font-bold text-[#0a192f]">
+                          <button
+                            type="button"
+                            onClick={() => setDetailsModalAthlete(ath)}
+                            className="text-left hover:text-blue-600 transition font-bold"
+                          >
+                            {ath.full_name}
+                          </button>
+                          {rowState.isVip && (
+                            <span
+                              title="VIP"
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 border border-amber-300 text-[10px] font-black uppercase tracking-wider align-middle ml-1.5"
+                            >
+                              👑 VIP
+                            </span>
+                          )}
+                          {rowState.isUrgent && (
+                            <div className="walkin-wait-label mt-1 text-[11px] font-semibold text-red-700">
+                              🕒 Waiting {rowState.waitMins}m
                             </div>
-                          ) : (
-                            <span className="text-slate-400 italic">Not Allocated</span>
                           )}
                         </td>
-                        <td className="py-3 px-4">
-                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
-                            ath.appointment_status === 'Allocated to Dept' ? 'bg-emerald-100 text-emerald-800' :
-                            ath.appointment_status === 'Scheduled' ? 'bg-blue-100 text-blue-800' : 'bg-slate-100 text-slate-600'
-                          }`}>
-                            {ath.appointment_status || 'Pending'}
+
+                        {/* 2. Category */}
+                        <td className="p-4 whitespace-nowrap">
+                          <span
+                            className={`px-3 py-1 rounded-full text-xs font-medium border ${getCategoryBadgeClass(
+                              ath.category
+                            )}`}
+                          >
+                            {formatCategoryLabel(ath.category)}
                           </span>
-                          {ath.counselling_notes && (
-                            <p className="text-[10px] text-slate-500 italic truncate max-w-xs mt-0.5" title={ath.counselling_notes}>
-                              "{ath.counselling_notes}"
-                            </p>
-                          )}
                         </td>
-                        <td className="py-3 px-4 text-right">
-                          <div className="inline-flex items-center gap-1.5 flex-wrap justify-end">
+
+                        {/* 3. Purpose/Sport */}
+                        <td className="p-4 text-slate-600">{formatLegacyPurposeSport(ath)}</td>
+
+                        {/* 4. Contact */}
+                        <td className="p-4 text-slate-500 whitespace-nowrap">{ath.phone || '—'}</td>
+
+                        {/* 5. Date Registered */}
+                        <td className="p-4 text-slate-500 whitespace-nowrap">
+                          {formatLegacyDateRegistered(ath.reg_date || ath.created_at)}
+                        </td>
+
+                        {/* 6. Day & Slot */}
+                        <td className="p-4 text-slate-600 whitespace-nowrap">{formatLegacyDayAndSlot(ath)}</td>
+
+                        {/* 7. Referred to */}
+                        <td className="p-4">
+                          <span className="text-cyan-600 font-medium">{referredTo}</span>
+                        </td>
+
+                        {/* 8. Notes & Remarks */}
+                        <td className="p-4">
+                          <div className="flex flex-col gap-1.5 max-w-[190px]">
+                            {breakdownTags.length > 0 && (
+                              <div className="flex flex-wrap gap-1 mb-0.5">
+                                {breakdownTags.map((b, i) => {
+                                  const bl = b.toLowerCase();
+                                  const color = bl.includes('physio')
+                                    ? 'bg-blue-50 text-blue-600 border-blue-200'
+                                    : bl.includes('s&c') || bl.includes('conditioning')
+                                    ? 'bg-indigo-50 text-indigo-600 border-indigo-200'
+                                    : bl.includes('psych')
+                                    ? 'bg-purple-50 text-purple-600 border-purple-200'
+                                    : 'bg-slate-100 text-slate-600 border-slate-200';
+                                  return (
+                                    <span
+                                      key={i}
+                                      className={`inline-block px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-tight border ${color}`}
+                                    >
+                                      {b}
+                                    </span>
+                                  );
+                                })}
+                              </div>
+                            )}
                             <button
                               type="button"
-                              onClick={() => handleOpenAllocateModal(ath)}
-                              className="px-2 py-1 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded-lg text-[11px] font-bold transition flex items-center gap-1"
-                              title="Allocate to Department (allocate_to_department.php)"
+                              onClick={() => setNotesModalAthlete(ath)}
+                              className={`inline-block text-white px-3 py-2 rounded border text-xs transition shadow-sm w-full text-center font-medium ${
+                                rowState.counsellingCompleted
+                                  ? 'bg-green-600 hover:bg-green-500 border-green-600'
+                                  : 'bg-red-600 hover:bg-red-500 border-red-600'
+                              }`}
                             >
-                              <Building2 className="w-3 h-3" /> Dept
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleOpenCounsellorModal(ath)}
-                              className="px-2 py-1 bg-purple-50 text-purple-700 hover:bg-purple-100 rounded-lg text-[11px] font-bold transition flex items-center gap-1"
-                              title="Assign Counsellor (assign_counsellor.php)"
-                            >
-                              <UserCheck className="w-3 h-3" /> Counsellor
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleOpenNotesModal(ath)}
-                              className="px-2 py-1 bg-amber-50 text-amber-700 hover:bg-amber-100 rounded-lg text-[11px] font-bold transition flex items-center gap-1"
-                              title="Counselling & Clearance Notes (counselling_notes_view.php)"
-                            >
-                              <FileText className="w-3 h-3" /> Notes
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => navigate('clinical')}
-                              className="bg-blue-600 hover:bg-blue-700 text-white text-[11px] px-2 py-1 rounded-lg font-bold shadow-xs transition"
-                            >
-                              Open
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => navigate('billing')}
-                              className="bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] px-2 py-1 rounded-lg font-bold shadow-xs transition"
-                            >
-                              Bill
+                              Notes
                             </button>
                           </div>
+                        </td>
+
+                        {/* 9. Action (matches legacy-php lines 2302-2337 state machine) */}
+                        <td className="p-4 text-right whitespace-nowrap">
+                          {rowState.hasInitialBooking ? (
+                            <button
+                              type="button"
+                              onClick={() => setBookAgainModalAthlete(ath)}
+                              className="inline-block bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white px-4 py-2 rounded-lg text-xs font-bold transition shadow-md hover:shadow-lg mr-2"
+                            >
+                              Book Again
+                            </button>
+                          ) : rowState.counsellingCompleted ? (
+                            !rowState.hasPayment ? (
+                              <button
+                                type="button"
+                                onClick={() => navigate('billing')}
+                                className="inline-block bg-green-600 hover:bg-green-500 text-white px-3 py-2 rounded border border-green-600 text-xs transition shadow font-medium mr-2"
+                              >
+                                Proceed to pay
+                              </button>
+                            ) : (
+                              <span className="inline-block bg-slate-100 text-slate-500 px-3 py-2 rounded border border-slate-200 text-xs shadow-sm font-medium mr-2">
+                                Payment completed
+                              </span>
+                            )
+                          ) : rowState.hasCounsellor ? (
+                            <span className="inline-block bg-indigo-100 text-indigo-700 px-3 py-2 rounded border border-indigo-200 text-xs font-semibold mr-2">
+                              With Counsellor
+                            </span>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => setCounsellorModalAthlete(ath)}
+                                className="inline-block bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white px-4 py-2 rounded-lg text-xs font-bold transition shadow-md hover:shadow-lg mr-2"
+                              >
+                                Assign for counselling
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setExpressModalAthlete(ath)}
+                                title="Same-day direct assignment"
+                                className="inline-block bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-600 hover:to-blue-600 text-white px-4 py-2 rounded-lg text-xs font-bold transition shadow-md hover:shadow-lg"
+                              >
+                                Express Booking
+                              </button>
+                            </>
+                          )}
                         </td>
                       </tr>
                     );
@@ -1171,265 +1424,79 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
       </div>
 
       {/* --------------------------------------------------------------------- */}
-      {/* MODAL 1: ALLOCATE PATIENT TO DEPARTMENT (allocate_to_department.php)  */}
+      {/* LEGACY WALK-INS MODALS (admin_dashboard.php)                          */}
       {/* --------------------------------------------------------------------- */}
-      {allocateModalAthlete && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-5 animate-in fade-in duration-200">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 bg-blue-50 text-blue-600 rounded-xl">
-                  <Building2 className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="font-extrabold text-slate-900 text-sm">Allocate to Clinical Department</h3>
-                  <p className="text-3xs text-slate-500">Legacy allocate_to_department.php & send_to_department.php</p>
-                </div>
-              </div>
-              <button 
-                onClick={() => setAllocateModalAthlete(null)}
-                className="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200/80 space-y-1">
-              <p className="text-xs font-bold text-slate-800">{allocateModalAthlete.full_name}</p>
-              <p className="text-3xs text-slate-500 font-mono">{allocateModalAthlete.athlete_uid} • {allocateModalAthlete.sport_type || 'General Athletics'}</p>
-            </div>
-
-            <div className="space-y-3.5 text-xs">
-              <div>
-                <label className="block text-3xs font-extrabold text-slate-500 uppercase tracking-wider mb-1">
-                  Target Department
-                </label>
-                <select
-                  value={allocateDeptId}
-                  onChange={(e) => setAllocateDeptId(Number(e.target.value))}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                >
-                  {departmentsList.map(d => (
-                    <option key={d.id} value={d.id}>{d.name}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-3xs font-extrabold text-slate-500 uppercase tracking-wider mb-1">
-                    Scheduled Date (Optional)
-                  </label>
-                  <input
-                    type="date"
-                    value={allocateDate}
-                    onChange={(e) => setAllocateDate(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                  />
-                </div>
-                <div>
-                  <label className="block text-3xs font-extrabold text-slate-500 uppercase tracking-wider mb-1">
-                    Slot Time (Optional)
-                  </label>
-                  <input
-                    type="time"
-                    value={allocateTime}
-                    onChange={(e) => setAllocateTime(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => setAllocateModalAthlete(null)}
-                className="px-4 py-2 border border-slate-200 text-slate-600 rounded-xl font-bold text-xs hover:bg-slate-50 transition"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={isAllocating}
-                onClick={handleConfirmAllocation}
-                className="px-4 py-2 bg-blue-600 text-white rounded-xl font-bold text-xs hover:bg-blue-700 shadow-md transition disabled:opacity-50"
-              >
-                {isAllocating ? 'Allocating...' : 'Confirm Allocation'}
-              </button>
-            </div>
-          </div>
-        </div>
+      {detailsModalAthlete && (
+        <RegistrationDetailsModal
+          athlete={detailsModalAthlete}
+          departmentsList={departmentsList}
+          staffList={staffList}
+          isVip={getWalkinRowState(detailsModalAthlete, nowTickMs).isVip}
+          onToggleVip={handleToggleVipStatus}
+          onAssignPackage={handleAssignPackageFromDetails}
+          onClose={() => setDetailsModalAthlete(null)}
+        />
       )}
 
-      {/* --------------------------------------------------------------------- */}
-      {/* MODAL 2: ASSIGN IN-OFFICE COUNSELLOR (assign_counsellor.php)          */}
-      {/* --------------------------------------------------------------------- */}
+      {expressModalAthlete && (
+        <ExpressBookingModal
+          athlete={expressModalAthlete}
+          departmentsList={departmentsList}
+          staffList={staffList}
+          onConfirm={handleConfirmExpressBooking}
+          onClose={() => setExpressModalAthlete(null)}
+        />
+      )}
+
       {counsellorModalAthlete && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-5 animate-in fade-in duration-200">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 bg-purple-50 text-purple-600 rounded-xl">
-                  <UserCheck className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="font-extrabold text-slate-900 text-sm">Assign In-Office Counsellor</h3>
-                  <p className="text-3xs text-slate-500">Legacy assign_counsellor.php</p>
-                </div>
-              </div>
-              <button 
-                onClick={() => setCounsellorModalAthlete(null)}
-                className="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200/80 space-y-1">
-              <p className="text-xs font-bold text-slate-800">{counsellorModalAthlete.full_name}</p>
-              <p className="text-3xs text-slate-500 font-mono">{counsellorModalAthlete.athlete_uid}</p>
-            </div>
-
-            <div className="space-y-3.5 text-xs">
-              <div>
-                <label className="block text-3xs font-extrabold text-slate-500 uppercase tracking-wider mb-1">
-                  Designated Specialist / Counsellor
-                </label>
-                <select
-                  value={counsellorStaffId}
-                  onChange={(e) => setCounsellorStaffId(Number(e.target.value))}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-purple-500/20"
-                >
-                  {staffList.map(s => (
-                    <option key={s.id} value={s.id}>
-                      {s.full_name || s.name} ({s.department_name || s.designation || 'Specialist'})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-3xs font-extrabold text-slate-500 uppercase tracking-wider mb-1">
-                    Counselling Date
-                  </label>
-                  <input
-                    type="date"
-                    value={counsellingDate}
-                    onChange={(e) => setCounsellingDate(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-purple-500/20"
-                  />
-                </div>
-                <div>
-                  <label className="block text-3xs font-extrabold text-slate-500 uppercase tracking-wider mb-1">
-                    Slot Time
-                  </label>
-                  <input
-                    type="time"
-                    value={counsellingTime}
-                    onChange={(e) => setCounsellingTime(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-purple-500/20"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => setCounsellorModalAthlete(null)}
-                className="px-4 py-2 border border-slate-200 text-slate-600 rounded-xl font-bold text-xs hover:bg-slate-50 transition"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={isAssigningCounsellor}
-                onClick={handleConfirmCounsellor}
-                className="px-4 py-2 bg-purple-600 text-white rounded-xl font-bold text-xs hover:bg-purple-700 shadow-md transition disabled:opacity-50"
-              >
-                {isAssigningCounsellor ? 'Assigning...' : 'Confirm Assignment'}
-              </button>
-            </div>
-          </div>
-        </div>
+        <AssignCounsellorModal
+          athlete={counsellorModalAthlete}
+          staffList={staffList}
+          onConfirm={handleConfirmCounsellor}
+          onClose={() => setCounsellorModalAthlete(null)}
+        />
       )}
 
-      {/* --------------------------------------------------------------------- */}
-      {/* MODAL 3: COUNSELLING NOTES & CLEARANCE (counselling_notes_view.php)   */}
-      {/* --------------------------------------------------------------------- */}
+      {bookAgainModalAthlete && (
+        <BookAgainModal
+          athlete={bookAgainModalAthlete}
+          departmentsList={departmentsList}
+          staffList={staffList}
+          onConfirm={handleConfirmBookAgain}
+          onClose={() => setBookAgainModalAthlete(null)}
+        />
+      )}
+
       {notesModalAthlete && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-5 animate-in fade-in duration-200">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 bg-amber-50 text-amber-600 rounded-xl">
-                  <FileText className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="font-extrabold text-slate-900 text-sm">Counselling & Clearance Notes</h3>
-                  <p className="text-3xs text-slate-500">Legacy counselling_notes_view.php</p>
-                </div>
-              </div>
-              <button 
-                onClick={() => setNotesModalAthlete(null)}
-                className="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200/80 space-y-1">
-              <p className="text-xs font-bold text-slate-800">{notesModalAthlete.full_name}</p>
-              <p className="text-3xs text-slate-500 font-mono">{notesModalAthlete.athlete_uid} • {notesModalAthlete.sport_type || 'General Athletics'}</p>
-            </div>
-
-            <div className="space-y-3.5 text-xs">
-              <div>
-                <label className="block text-3xs font-extrabold text-slate-500 uppercase tracking-wider mb-1">
-                  Counselling Observations, Goals & Restrictions
-                </label>
-                <textarea
-                  rows={4}
-                  value={currentNotes}
-                  onChange={(e) => setCurrentNotes(e.target.value)}
-                  placeholder="Record patient counselling outcome, clinical pathway recommendation, psychological focus points..."
-                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500/20"
-                />
-              </div>
-
-              <label className="flex items-center gap-2 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={counsellingCompleted}
-                  onChange={(e) => setCounsellingCompleted(e.target.checked)}
-                  className="rounded text-amber-600 focus:ring-amber-500 w-4 h-4"
-                />
-                <span className="text-xs font-bold text-slate-700">Mark Counselling Phase Complete & Cleared</span>
-              </label>
-            </div>
-
-            <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => setNotesModalAthlete(null)}
-                className="px-4 py-2 border border-slate-200 text-slate-600 rounded-xl font-bold text-xs hover:bg-slate-50 transition"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={isSavingNotes}
-                onClick={handleSaveNotes}
-                className="px-4 py-2 bg-amber-600 text-white rounded-xl font-bold text-xs hover:bg-amber-700 shadow-md transition disabled:opacity-50"
-              >
-                {isSavingNotes ? 'Saving...' : 'Save Notes'}
-              </button>
-            </div>
-          </div>
-        </div>
+        <CounsellingNotesModal
+          athlete={notesModalAthlete}
+          departmentsList={departmentsList}
+          isVip={getWalkinRowState(notesModalAthlete, nowTickMs).isVip}
+          onSave={handleSaveNotes}
+          onClose={() => setNotesModalAthlete(null)}
+        />
       )}
+
+      {/* Urgent Row Glow CSS matching legacy-php/admin_dashboard.php lines 1220-1241 */}
+      <style>{`
+        @keyframes urgentRowPulseBackground {
+          0%, 100% { background-color: rgba(254, 226, 226, 0.55); }
+          50% { background-color: rgba(254, 202, 202, 0.85); }
+        }
+        @keyframes urgentGlowShadow {
+          0%, 100% { box-shadow: inset 4px 0 0 #ef4444; }
+          50% { box-shadow: inset 6px 0 0 #dc2626, 0 0 12px rgba(239, 68, 68, 0.2); }
+        }
+        tr.walkin-reg-row.urgent-glow {
+          animation: urgentRowPulseBackground 2.0s ease-in-out infinite, urgentGlowShadow 2.0s ease-in-out infinite;
+          border-left: 4px solid #ef4444 !important;
+          position: relative;
+          z-index: 1;
+        }
+        tr.urgent-glow td {
+          background-color: transparent !important;
+        }
+      `}</style>
 
       {/* --------------------------------------------------------------------- */}
       {/* MODAL 4: RENEW CARE PACKAGE (ajax_renew_package.php)                  */}
