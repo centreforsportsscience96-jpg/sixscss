@@ -1,78 +1,103 @@
-import React, { useState, useEffect } from 'react';
-import { AthleteRegistration } from '../types';
-import { DEMO_PACKAGES, supabase, isSupabaseConfigured } from '../lib/supabase';
-import { loadRegistrations, registerAthlete } from '../lib/registrationService';
-import { 
-  Users, 
-  Search, 
-  Filter, 
-  UserPlus, 
-  Eye, 
-  Calendar, 
-  Check, 
-  X, 
-  Download,
-  Phone,
-  Mail,
-  Award,
-  Star,
-  FileText,
-  Upload,
-  Package,
-  Activity,
-  Heart,
-  ShieldCheck,
-  Copy,
-  ExternalLink,
-  Loader2,
-  CheckCircle2,
-  AlertTriangle
-} from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Calendar, CheckCircle2, Copy, Search, UserPlus, X } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { loadRegistrations } from '../lib/registrationService';
+import { mergeRegistrationsWithOverrides } from '../lib/walkinWorkflowService';
+import { DEMO_PACKAGES, isSupabaseConfigured, supabase } from '../lib/supabase';
+import {
+  addManualCompanyEntry,
+  AssignedPackageRecord,
+  generatePortalPassword,
+  loadAssignedPackagesMap,
+  loadManualCompanies,
+  loadOnboardAccessMap,
+  ManualCompanyEntry,
+  OnboardAccessRecord,
+  OnboardTabKey,
+  parseCounsellingSummaryNote,
+  saveAssignedPackageRecord,
+  saveOnboardAccessRecord,
+} from '../lib/onboardingService';
+import { FrontdeskBookAppointmentPanel } from '../components/FrontdeskBookAppointmentPanel';
 
 interface AthletesViewProps {
   onNavigate?: (tab: string) => void;
   onSelectTab?: (tab: string) => void;
 }
 
+const ONBOARD_TABS: Array<{ key: OnboardTabKey; label: string; searchPlaceholder: string }> = [
+  { key: 'athlete', label: 'Athlete', searchPlaceholder: 'Search athletes by name or email...' },
+  { key: 'visitor', label: 'Visitor', searchPlaceholder: 'Search visitors by name or email...' },
+  { key: 'college', label: 'College', searchPlaceholder: 'Search colleges by name or email...' },
+  { key: 'company', label: 'Company', searchPlaceholder: 'Search companies by name or email...' },
+  { key: 'coach', label: 'Coach', searchPlaceholder: 'Search coaches by name or email...' },
+];
+
 export const AthletesView: React.FC<AthletesViewProps> = ({ onNavigate, onSelectTab }) => {
+  const { role, usersList } = useAuth();
   const navigate = onNavigate || onSelectTab || (() => {});
-  
-  // Allocate & Counsellor modal state
-  const [showAllocateModal, setShowAllocateModal] = useState(false);
-  const [allocateDeptId, setAllocateDeptId] = useState(1);
-  const [allocateDate, setAllocateDate] = useState('');
-  const [allocateTime, setAllocateTime] = useState('');
-  const [isAllocating, setIsAllocating] = useState(false);
+  const isFrontDesk =
+    role === 'Admin' ||
+    role === ('Admin/Frontdesk' as any) ||
+    role === ('Frontdesk' as any) ||
+    role === ('Front Desk' as any);
 
-  const [showCounsellorModal, setShowCounsellorModal] = useState(false);
-  const [counsellorStaffId, setCounsellorStaffId] = useState(3);
-  const [counsellingDate, setCounsellingDate] = useState(new Date().toISOString().slice(0, 10));
-  const [counsellingTime, setCounsellingTime] = useState('10:00');
-  const [isAssigningCounsellor, setIsAssigningCounsellor] = useState(false);
-  const [athletes, setAthletes] = useState<AthleteRegistration[]>([]);
+  const [frontdeskMode, setFrontdeskMode] = useState<'onboard' | 'book'>('onboard');
+  const [activeTab, setActiveTab] = useState<OnboardTabKey>('athlete');
+  const [globalSearch, setGlobalSearch] = useState('');
+  const [tabSearches, setTabSearches] = useState<Record<OnboardTabKey, string>>({
+    athlete: '',
+    visitor: '',
+    college: '',
+    company: '',
+    coach: '',
+  });
+
+  const [registrations, setRegistrations] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [search, setSearch] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState('All');
-  const [showModal, setShowModal] = useState(false);
-  const [selectedAthlete, setSelectedAthlete] = useState<AthleteRegistration | null>(null);
-  const [copiedLink, setCopiedLink] = useState(false);
-  
-  // Document Upload Modal
-  const [showDocModal, setShowDocModal] = useState(false);
-  const [docForm, setDocForm] = useState({ name: '', type: 'Radiology / MRI', date: new Date().toISOString().split('T')[0] });
+  const [accessMap, setAccessMap] = useState<Record<string, OnboardAccessRecord>>(() =>
+    loadOnboardAccessMap()
+  );
+  const [manualCompanies, setManualCompanies] = useState<ManualCompanyEntry[]>(() =>
+    loadManualCompanies()
+  );
+  const [assignedPackages, setAssignedPackages] = useState<Record<string, AssignedPackageRecord>>(
+    () => loadAssignedPackagesMap()
+  );
 
-  // Load real registered athletes across Supabase and synchronized offline storage
+  const [banner, setBanner] = useState<{ type: 'success' | 'info' | 'error'; text: string } | null>(
+    null
+  );
+  const [copiedLink, setCopiedLink] = useState(false);
+
+  // Slide-out Package Assignment Drawer State (matching legacy-php/it_athlete_visitors.php lines 1211-1266)
+  const [pkgTarget, setPkgTarget] = useState<{ regId: string; name: string } | null>(null);
+  const [selectedPkgId, setSelectedPkgId] = useState<string>('');
+  const [pkgTotalSessions, setPkgTotalSessions] = useState<number>(0);
+  const [pkgCompletedSessions, setPkgCompletedSessions] = useState<number>(0);
+  const [pkgAlert, setPkgAlert] = useState<{ isError: boolean; msg: string } | null>(null);
+  const [isSavingPkg, setIsSavingPkg] = useState(false);
+
+  // Credential Modal State (lines 1563-1589)
+  const [credModal, setCredModal] = useState<{
+    name: string;
+    username: string;
+    password: string;
+  } | null>(null);
+
+  // Manual Add Company Modal State (lines 1591-1617)
+  const [showAddCompany, setShowAddCompany] = useState(false);
+  const [companyName, setCompanyName] = useState('');
+  const [companyEmail, setCompanyEmail] = useState('');
+
   useEffect(() => {
     let mounted = true;
-    const fetchAthletes = async () => {
+    const fetchAll = async () => {
       setIsLoading(true);
       try {
         const rows = await loadRegistrations();
         if (mounted) {
-          setAthletes(rows);
+          setRegistrations(mergeRegistrationsWithOverrides(rows));
         }
       } catch (err) {
         console.warn('Error loading registrations:', err);
@@ -80,886 +105,814 @@ export const AthletesView: React.FC<AthletesViewProps> = ({ onNavigate, onSelect
         if (mounted) setIsLoading(false);
       }
     };
-    fetchAthletes();
+    void fetchAll();
     return () => {
       mounted = false;
     };
   }, []);
 
-  useEffect(() => {
-    if (toastMessage) {
-      const timer = setTimeout(() => setToastMessage(null), 4000);
-      return () => clearTimeout(timer);
+  // Categorize registrations cleanly matching legacy-php/it_athlete_visitors.php queries
+  const categorizeTabRows = useMemo(() => {
+    const athleteRows: any[] = [];
+    const visitorRows: any[] = [];
+    const collegeRows: any[] = [];
+    const companyRows: any[] = [...manualCompanies.map((c) => ({ ...c, _isManualCompany: true }))];
+    const coachRows: any[] = [];
+
+    registrations.forEach((r) => {
+      const cat = String(r.category || 'athlete').trim().toLowerCase().replace(/\s+/g, '_');
+      if (cat === 'visitor') {
+        visitorRows.push(r);
+      } else if (cat === 'athlete' || cat === 'special_athlete' || cat === 'existing_registration') {
+        athleteRows.push(r);
+      }
+      if (r.coach_email || r.coach_name) {
+        if (String(r.college || '').trim() !== '') {
+          collegeRows.push(r);
+        } else {
+          coachRows.push(r);
+        }
+      }
+    });
+
+    return {
+      athlete: athleteRows,
+      visitor: visitorRows,
+      college: collegeRows,
+      company: companyRows,
+      coach: coachRows,
+    };
+  }, [registrations, manualCompanies]);
+
+  const currentTabConfig = ONBOARD_TABS.find((t) => t.key === activeTab) || ONBOARD_TABS[0];
+
+  const visibleRows = useMemo(() => {
+    const list = categorizeTabRows[activeTab] || [];
+    const gQ = globalSearch.trim().toLowerCase();
+    const tQ = (tabSearches[activeTab] || '').trim().toLowerCase();
+
+    return list.filter((row) => {
+      const name = String(
+        row.full_name || row.company_name || row.coach_name || row.college || ''
+      ).toLowerCase();
+      const email = String(
+        row.email || row.company_email || row.coach_email || row.athlete_uid || ''
+      ).toLowerCase();
+      const text = `${name} ${email}`;
+      return (!gQ || text.includes(gQ)) && (!tQ || text.includes(tQ));
+    });
+  }, [categorizeTabRows, activeTab, globalSearch, tabSearches]);
+
+  const resolveRowStatus = (row: any) => {
+    const rid = String(row.id);
+    const localRec = accessMap[rid];
+    const matchedUser = usersList.find(
+      (u) =>
+        (row.email && u.email && u.email.toLowerCase() === String(row.email).toLowerCase()) ||
+        (row.coach_email &&
+          u.username &&
+          u.username.toLowerCase() === String(row.coach_email).toLowerCase())
+    );
+
+    if (localRec) {
+      return localRec;
     }
-  }, [toastMessage]);
+    if (matchedUser) {
+      return {
+        registration_id: rid,
+        onboarded: true,
+        is_active: matchedUser.is_active !== false,
+        username: matchedUser.email || matchedUser.username,
+        password_display: matchedUser.password || 'Configured',
+        logged_date: String(row.reg_date || row.created_at || new Date().toISOString()).slice(0, 10),
+      };
+    }
+    return {
+      registration_id: rid,
+      onboarded: false,
+      is_active: false,
+      username: String(row.email || row.coach_email || row.company_email || '[No Email]'),
+      password_display: 'Not Set',
+      logged_date: String(row.reg_date || row.created_at || new Date().toISOString()).slice(0, 10),
+    };
+  };
 
-  // Form State for new registration
-  const [formData, setFormData] = useState({
-    full_name: '',
-    dob: '',
-    gender: 'Male',
-    phone: '',
-    email: '',
-    category: 'Athlete',
-    billing_category: 'Regular',
-    sport_type: '',
-    blood_group: 'O+',
-    dominant_side: 'Right',
-    current_role: '',
-    visit_purpose: '',
-    coach_name: '',
-    coach_phone: '',
-    payment_mode: 'UPI'
-  });
+  const handleOnboardAccess = (row: any) => {
+    const rid = String(row.id);
+    const current = resolveRowStatus(row);
+    const email = String(
+      row.email || row.coach_email || row.company_email || `${rid}@css.com`
+    ).trim();
+    const pwd =
+      current.password_display && current.password_display !== 'Not Set'
+        ? current.password_display
+        : generatePortalPassword();
 
-  const handleRegister = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!formData.full_name.trim() || !formData.phone.trim()) {
-      setFormError('Please enter athlete full name and valid phone number');
+    const nextMap = saveOnboardAccessRecord({
+      registration_id: rid,
+      onboarded: true,
+      is_active: true,
+      username: email,
+      password_display: pwd,
+      logged_date: current.logged_date || new Date().toISOString().slice(0, 10),
+    });
+    setAccessMap(nextMap);
+
+    setBanner({
+      type: current.onboarded ? 'info' : 'success',
+      text: current.onboarded
+        ? `Welcome dispatch / credentials refreshed for ${row.full_name || row.company_name || row.coach_name || email}.`
+        : `${row.full_name || row.company_name || row.coach_name || email} onboarded and portal access provisioned.`,
+    });
+  };
+
+  const handleDeactivateAccess = (row: any) => {
+    const rid = String(row.id);
+    const current = resolveRowStatus(row);
+    const nextMap = saveOnboardAccessRecord({
+      ...current,
+      registration_id: rid,
+      onboarded: true,
+      is_active: false,
+    });
+    setAccessMap(nextMap);
+    setBanner({
+      type: 'info',
+      text: `User access deactivated for ${row.full_name || row.company_name || row.coach_name || current.username}.`,
+    });
+  };
+
+  const handleOpenAssignPackage = (row: any) => {
+    const rid = String(row.id);
+    const existing = assignedPackages[rid];
+    const name = String(row.full_name || row.coach_name || 'Patient');
+    setPkgTarget({ regId: rid, name });
+    setPkgAlert(null);
+    if (existing) {
+      setSelectedPkgId(String(existing.package_id));
+      setPkgTotalSessions(existing.total_sessions);
+      setPkgCompletedSessions(existing.completed_sessions);
+    } else {
+      setSelectedPkgId('');
+      setPkgTotalSessions(0);
+      setPkgCompletedSessions(0);
+    }
+  };
+
+  const handlePkgSelectChange = (pkgIdVal: string) => {
+    setSelectedPkgId(pkgIdVal);
+    if (!pkgIdVal) {
+      setPkgTotalSessions(0);
+      setPkgCompletedSessions(0);
       return;
     }
-
-    setIsSubmitting(true);
-    setFormError(null);
-
-    try {
-      const res = await registerAthlete({
-        full_name: formData.full_name,
-        dob: formData.dob || '2004-01-01',
-        gender: formData.gender,
-        phone: formData.phone,
-        email: formData.email,
-        category: formData.category,
-        billing_category: formData.billing_category,
-        sport_type: formData.sport_type || 'General Athletics',
-        blood_group: formData.blood_group,
-        dominant_side: formData.dominant_side,
-        current_role: formData.current_role,
-        visit_purpose: formData.visit_purpose,
-        coach_name: formData.coach_name,
-        coach_phone: formData.coach_phone,
-        payment_mode: formData.payment_mode
-      });
-
-      if (res.success) {
-        setAthletes((prev) => [res.record, ...prev.filter((a) => a.id !== res.record.id)]);
-        setShowModal(false);
-        setToastMessage(`Patient ${res.record.full_name} (${res.record.athlete_uid}) registered successfully!`);
-        setFormData({
-          full_name: '',
-          dob: '',
-          gender: 'Male',
-          phone: '',
-          email: '',
-          category: 'Athlete',
-          billing_category: 'Regular',
-          sport_type: '',
-          blood_group: 'O+',
-          dominant_side: 'Right',
-          current_role: '',
-          visit_purpose: '',
-          coach_name: '',
-          coach_phone: '',
-          payment_mode: 'UPI'
-        });
-      } else {
-        setFormError(res.message || 'Registration failed');
-      }
-    } catch (err: any) {
-      setFormError(err?.message || 'Error occurred during registration');
-    } finally {
-      setIsSubmitting(false);
+    const pkg = DEMO_PACKAGES.find((p) => String(p.id) === pkgIdVal);
+    if (pkg) {
+      setPkgTotalSessions(pkg.total_sessions || 0);
+      setPkgCompletedSessions((prev) => Math.min(prev, pkg.total_sessions || 0));
     }
   };
 
-  const toggleVIP = async (id: number) => {
-    const target = athletes.find(a => a.id === id);
-    if (!target) return;
-    const newVip = !target.vip_flag;
-    const newCategory = newVip ? 'VIP' : 'Regular';
+  const isCustomPkgSelected = selectedPkgId === 'custom_package';
+  const pkgRemainingSessions = Math.max(0, (Number(pkgTotalSessions) || 0) - (Number(pkgCompletedSessions) || 0));
 
-    setAthletes(athletes.map(a => a.id === id ? { ...a, vip_flag: newVip, billing_category: newCategory } : a));
-    if (selectedAthlete && selectedAthlete.id === id) {
-      setSelectedAthlete({ ...selectedAthlete, vip_flag: newVip, billing_category: newCategory });
+  const handleApplyAndSyncPackage = async () => {
+    if (!pkgTarget || !selectedPkgId) {
+      setPkgAlert({ isError: true, msg: 'Please select a package.' });
+      return;
     }
+    setIsSavingPkg(true);
+    const pkgObj = DEMO_PACKAGES.find((p) => String(p.id) === selectedPkgId);
+    const pkgName = isCustomPkgSelected
+      ? 'Customizable Package'
+      : pkgObj?.display_name || pkgObj?.name || 'Package';
 
-    setToastMessage(newVip ? `★ VIP status granted to ${target.full_name}` : `VIP status removed for ${target.full_name}`);
-    setTimeout(() => setToastMessage(null), 3000);
-
-    if (isSupabaseConfigured) {
-      try {
-        await supabase.from('registrations').update({ billing_category: newCategory }).eq('id', id);
-        try {
-          await supabase.from('counselling_notes').insert({
-            registration_id: id,
-            note_date: new Date().toISOString().slice(0, 10),
-            form_data: JSON.stringify({ vip: newVip ? '1' : '0' })
-          });
-        } catch (e) {
-          // Schema variation fallback
-        }
-      } catch (err) {
-        console.warn('VIP persist notice:', err);
-      }
-    }
-  };
-
-  const handleConfirmAllocate = async () => {
-    if (!selectedAthlete) return;
-    setIsAllocating(true);
-    try {
-      const payload: any = {
-        allotted_department_id: Number(allocateDeptId),
-        allotted_staff_id: null,
-        appointment_status: 'Allocated to Dept'
-      };
-      if (allocateDate) payload.appointment_date = allocateDate;
-      if (allocateTime) payload.appointment_time = allocateTime;
-
-      if (isSupabaseConfigured) {
-        await supabase.from('registrations').update(payload).eq('id', selectedAthlete.id);
-      }
-
-      setAthletes(prev => prev.map(a => a.id === selectedAthlete.id ? { ...a, ...payload } : a));
-      setSelectedAthlete({ ...selectedAthlete, ...payload });
-      setShowAllocateModal(false);
-      setToastMessage(`Allocated ${selectedAthlete.full_name} to Department`);
-      setTimeout(() => setToastMessage(null), 3000);
-    } catch (e) {
-      console.warn('Allocate error:', e);
-    } finally {
-      setIsAllocating(false);
-    }
-  };
-
-  const handleConfirmCounsellor = async () => {
-    if (!selectedAthlete) return;
-    setIsAssigningCounsellor(true);
-    try {
-      const payload = {
-        counsellor_staff_id: Number(counsellorStaffId),
-        counselling_completed: false,
-        counselling_scheduled_date: counsellingDate,
-        counselling_scheduled_time: counsellingTime
-      };
-
-      if (isSupabaseConfigured) {
-        await supabase.from('registrations').update(payload).eq('id', selectedAthlete.id);
-        await supabase.from('session_allocations').insert({
-          registration_id: selectedAthlete.id,
-          staff_id: Number(counsellorStaffId),
-          session_type: 'counselling',
-          scheduled_date: counsellingDate,
-          scheduled_time: counsellingTime,
-          status: 'scheduled'
-        });
-      }
-
-      setAthletes(prev => prev.map(a => a.id === selectedAthlete.id ? { ...a, ...payload } : a));
-      setSelectedAthlete({ ...selectedAthlete, ...payload });
-      setShowCounsellorModal(false);
-      setToastMessage(`Assigned In-Office Counsellor to ${selectedAthlete.full_name}`);
-      setTimeout(() => setToastMessage(null), 3000);
-    } catch (e) {
-      console.warn('Counsellor error:', e);
-    } finally {
-      setIsAssigningCounsellor(false);
-    }
-  };
-
-  const handleAddDocument = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedAthlete || !docForm.name) return;
-
-    const newDoc = {
-      name: docForm.name,
-      url: '#',
-      date: docForm.date,
-      type: docForm.type
+    const record: AssignedPackageRecord = {
+      registration_id: pkgTarget.regId,
+      package_id: selectedPkgId,
+      package_name: pkgName,
+      total_sessions: Number(pkgTotalSessions) || 0,
+      completed_sessions: Math.min(Number(pkgCompletedSessions) || 0, Number(pkgTotalSessions) || 0),
+      remaining_sessions: pkgRemainingSessions,
+      updated_at: new Date().toISOString().slice(0, 10),
     };
 
-    const updatedAthletes = athletes.map(a => {
-      if (a.id === selectedAthlete.id) {
-        const existingDocs = a.medical_history_docs || [];
-        return { ...a, medical_history_docs: [...existingDocs, newDoc] };
+    const nextPkgs = saveAssignedPackageRecord(record);
+    setAssignedPackages(nextPkgs);
+
+    if (isSupabaseConfigured && Number(pkgTarget.regId) > 0) {
+      try {
+        await supabase.from('patient_packages').insert({
+          registration_id: Number(pkgTarget.regId),
+          athlete_name: pkgTarget.name,
+          package_id: isCustomPkgSelected ? null : Number(selectedPkgId),
+          package_name: pkgName,
+          total_sessions: record.total_sessions,
+          remaining_sessions: record.remaining_sessions,
+          status: 'active',
+        });
+      } catch (err) {
+        console.warn('Package sync note:', err);
       }
-      return a;
-    });
+    }
 
-    setAthletes(updatedAthletes);
-    setSelectedAthlete({
-      ...selectedAthlete,
-      medical_history_docs: [...(selectedAthlete.medical_history_docs || []), newDoc]
-    });
-    setShowDocModal(false);
-    setDocForm({ name: '', type: 'Radiology / MRI', date: new Date().toISOString().split('T')[0] });
+    setIsSavingPkg(false);
+    setPkgAlert({ isError: false, msg: 'Package assigned and synchronized.' });
+    setTimeout(() => setPkgTarget(null), 900);
   };
 
-  const exportAthletesCSV = () => {
-    const headers = 'UID,Name,DOB,Gender,Phone,Email,Category,Billing Category,Sport,Blood Group,Dominant Side,Coach,Payment Mode,Date\n';
-    const rows = athletes.map(a => `"${a.athlete_uid}","${a.full_name}",${a.dob},${a.gender},"${a.phone}","${a.email}","${a.category}","${a.billing_category}","${a.sport_type}","${a.blood_group || '-'}","${a.dominant_side || '-'}","${a.coach_name || '-'}","${a.payment_mode || '-'}",${a.created_at}`).join('\n');
-    const blob = new Blob([headers + rows], { type: 'text/csv' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `CSS_Athletes_Roster_${new Date().toISOString().split('T')[0]}.csv`;
-    a.click();
+  const handleAddCompanySubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!companyName.trim() || !companyEmail.trim()) return;
+    const next = addManualCompanyEntry(companyName, companyEmail);
+    setManualCompanies(next);
+    setCompanyName('');
+    setCompanyEmail('');
+    setShowAddCompany(false);
+    setBanner({
+      type: 'success',
+      text: 'Company added to registry successfully. You can now provision access.',
+    });
   };
 
-  const filteredAthletes = athletes.filter(a => {
-    const matchSearch = a.full_name.toLowerCase().includes(search.toLowerCase()) ||
-                        a.athlete_uid.toLowerCase().includes(search.toLowerCase()) ||
-                        a.sport_type.toLowerCase().includes(search.toLowerCase()) ||
-                        a.phone.includes(search);
-    const matchCategory = categoryFilter === 'All' || a.category === categoryFilter || (categoryFilter === 'VIP' && a.vip_flag);
-    return matchSearch && matchCategory;
-  });
+  const renderClassificationLabel = (row: any) => {
+    if (activeTab === 'college') return 'COLLEGE';
+    if (activeTab === 'company') return 'COMPANY';
+    if (activeTab === 'coach') return 'COACH';
+    return String(row.category || activeTab).toUpperCase().replace(/_/g, ' ');
+  };
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="space-y-6 animate-in fade-in duration-300">
+      {/* Top Toolbar: For Front Desk includes Book Appointment / Registrations switch + New Registration */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2">
-            <Users className="w-5 h-5 text-blue-600" />
-            Athletes, Visitors & Patient Registrations
-          </h1>
-          <p className="text-2xs text-slate-500 mt-0.5">
-            Maintain sports performance profiles, medical imaging archives, DYES sponsorships, and VIP flags
+          <h2 className="text-2xl font-black text-[#0a192f] tracking-tight">
+            {isFrontDesk && frontdeskMode === 'book' ? 'Book appointment' : 'Onboard Hub'}
+          </h2>
+          <p className="text-xs font-semibold text-slate-500 mt-0.5">
+            {isFrontDesk && frontdeskMode === 'book'
+              ? 'Schedule single or group appointments for registered athletes and visitors.'
+              : 'Lifecycle distribution, credentials and registry access.'}
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => {
-              const url = typeof window !== 'undefined' ? `${window.location.origin}${window.location.pathname}#register` : '#register';
-              navigator.clipboard.writeText(url);
-              setCopiedLink(true);
-              setTimeout(() => setCopiedLink(false), 2000);
-            }}
-            className="px-3.5 py-2 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-2xs"
-            title="Copy Public Shareable Registration Link (#register)"
-          >
-            {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5 text-slate-500" />}
-            <span>{copiedLink ? 'Link Copied!' : 'Copy Shareable Link'}</span>
-          </button>
-          <button
-            onClick={exportAthletesCSV}
-            className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5"
-          >
-            <Download className="w-3.5 h-3.5" />
-            Export CSV
-          </button>
-          <button
-            onClick={() => setShowModal(true)}
-            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-sm transition flex items-center gap-1.5"
-          >
-            <UserPlus className="w-4 h-4" />
-            Register Athlete
-          </button>
-        </div>
-      </div>
-
-      {/* Filter and Search Bar */}
-      <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs flex flex-col sm:flex-row items-center justify-between gap-4">
-        <div className="relative w-full sm:w-80">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-          <input
-            type="text"
-            placeholder="Search by name, sport, UID, phone..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full text-xs pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none"
-          />
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-          <span className="text-2xs font-bold text-slate-400 uppercase tracking-wider">Category:</span>
-          {['All', 'Athlete', 'Visitor', 'VIP', 'DYES'].map(cat => (
-            <button
-              key={cat}
-              onClick={() => setCategoryFilter(cat)}
-              className={`px-3 py-1.5 rounded-xl text-2xs font-bold transition ${
-                categoryFilter === cat
-                  ? 'bg-blue-600 text-white shadow-2xs'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              }`}
-            >
-              {cat}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Athletes Table */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-        <table className="w-full text-left text-xs">
-          <thead className="bg-slate-50 text-slate-500 font-semibold border-b border-slate-200">
-            <tr>
-              <th className="px-5 py-3.5">Athlete UID</th>
-              <th className="px-5 py-3.5">Full Name</th>
-              <th className="px-5 py-3.5">Sport / Discipline</th>
-              <th className="px-5 py-3.5">Category</th>
-              <th className="px-5 py-3.5">Contact</th>
-              <th className="px-5 py-3.5">Coach</th>
-              <th className="px-5 py-3.5">VIP Status</th>
-              <th className="px-5 py-3.5 text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {filteredAthletes.length === 0 ? (
-              <tr>
-                <td colSpan={8} className="py-12 text-center text-slate-400">
-                  <Users className="w-8 h-8 text-slate-300 stroke-[1.5] mx-auto mb-2" />
-                  <p className="text-sm font-semibold text-slate-600">No athletes registered yet</p>
-                  <p className="text-xs text-slate-400 mt-0.5">Click "+ Register Athlete" above to add your first athlete to the roster.</p>
-                </td>
-              </tr>
-            ) : (
-              filteredAthletes.map(ath => (
-              <tr key={ath.id} className="hover:bg-slate-50/50 transition">
-                <td className="px-5 py-3.5 font-mono font-bold text-blue-600">{ath.athlete_uid}</td>
-                <td className="px-5 py-3.5 font-bold text-slate-900">{ath.full_name}</td>
-                <td className="px-5 py-3.5 text-slate-700">{ath.sport_type}</td>
-                <td className="px-5 py-3.5">
-                  <span className={`px-2 py-0.5 rounded text-3xs font-extrabold ${
-                    ath.billing_category === 'DYES' ? 'bg-amber-100 text-amber-800' :
-                    ath.billing_category === 'VIP' ? 'bg-purple-100 text-purple-800' :
-                    'bg-slate-100 text-slate-700'
-                  }`}>
-                    {ath.billing_category}
-                  </span>
-                </td>
-                <td className="px-5 py-3.5 font-mono text-slate-600">{ath.phone}</td>
-                <td className="px-5 py-3.5 text-slate-600">{ath.coach_name || '-'}</td>
-                <td className="px-5 py-3.5">
-                  <button
-                    onClick={() => toggleVIP(ath.id)}
-                    className={`px-2 py-0.5 rounded text-3xs font-bold transition flex items-center gap-1 ${
-                      ath.vip_flag
-                        ? 'bg-purple-100 text-purple-800 border border-purple-200'
-                        : 'bg-slate-100 text-slate-400 hover:text-purple-600'
-                    }`}
-                  >
-                    <Star className="w-3 h-3 fill-current" />
-                    {ath.vip_flag ? 'VIP Active' : 'Normal'}
-                  </button>
-                </td>
-                <td className="px-5 py-3.5 text-right">
-                  <button
-                    onClick={() => setSelectedAthlete(ath)}
-                    className="px-3 py-1 bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-600 font-bold rounded-lg text-2xs transition inline-flex items-center gap-1"
-                  >
-                    <Eye className="w-3 h-3" /> View Dossier
-                  </button>
-                </td>
-              </tr>
-            )))}
-          </tbody>
-        </table>
-      </div>
-
-      {/* ------------------------------------------------------------- */}
-      {/* DRAWER / MODAL: ATHLETE DOSSIER & MEDICAL ARCHIVE */}
-      {/* ------------------------------------------------------------- */}
-      {selectedAthlete && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl space-y-6">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-4">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-blue-100 text-blue-700 flex items-center justify-center font-black text-sm">
-                  {selectedAthlete.full_name[0]}
-                </div>
-                <div>
-                  <h3 className="font-extrabold text-base text-slate-900 flex items-center gap-2">
-                    {selectedAthlete.full_name}
-                    {selectedAthlete.vip_flag && (
-                      <span className="px-2 py-0.5 bg-purple-100 text-purple-800 text-3xs font-black rounded-lg">
-                        ★ VIP
-                      </span>
-                    )}
-                  </h3>
-                  <p className="text-3xs font-mono text-slate-400">{selectedAthlete.athlete_uid} • {selectedAthlete.sport_type}</p>
-                </div>
-              </div>
-              <button onClick={() => setSelectedAthlete(null)} className="text-slate-400 hover:text-slate-600">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Demographics Details Grid */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-4 bg-slate-50 rounded-2xl border border-slate-200 text-xs">
-              <div>
-                <span className="text-3xs font-bold uppercase text-slate-400">Date of Birth</span>
-                <p className="font-bold text-slate-800">{selectedAthlete.dob}</p>
-              </div>
-              <div>
-                <span className="text-3xs font-bold uppercase text-slate-400">Blood Group</span>
-                <p className="font-bold text-slate-800">{selectedAthlete.blood_group || 'O+'}</p>
-              </div>
-              <div>
-                <span className="text-3xs font-bold uppercase text-slate-400">Dominant Side</span>
-                <p className="font-bold text-slate-800">{selectedAthlete.dominant_side || 'Right'}</p>
-              </div>
-              <div>
-                <span className="text-3xs font-bold uppercase text-slate-400">Billing Category</span>
-                <p className="font-bold text-blue-600">{selectedAthlete.billing_category}</p>
-              </div>
-              <div>
-                <span className="text-3xs font-bold uppercase text-slate-400">Phone</span>
-                <p className="font-mono text-slate-800">{selectedAthlete.phone}</p>
-              </div>
-              <div>
-                <span className="text-3xs font-bold uppercase text-slate-400">Coach Contact</span>
-                <p className="text-slate-800">{selectedAthlete.coach_name || 'Direct Entry'}</p>
-              </div>
-              <div className="col-span-2">
-                <span className="text-3xs font-bold uppercase text-slate-400">Visit Purpose</span>
-                <p className="text-slate-700 italic">{selectedAthlete.visit_purpose || 'Athletic performance & screening'}</p>
-              </div>
-            </div>
-
-            {/* Medical History & Radiology Documents Section */}
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <h4 className="font-extrabold text-xs uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
-                  <FileText className="w-4 h-4 text-blue-600" />
-                  Medical Records & Imaging Archive
-                </h4>
-                <button
-                  onClick={() => setShowDocModal(true)}
-                  className="px-2.5 py-1 bg-blue-50 text-blue-700 font-bold rounded-lg text-2xs hover:bg-blue-100 transition flex items-center gap-1"
-                >
-                  <Upload className="w-3 h-3" /> Upload Document
-                </button>
-              </div>
-
-              {selectedAthlete.medical_history_docs && selectedAthlete.medical_history_docs.length > 0 ? (
-                <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
-                  {selectedAthlete.medical_history_docs.map((doc, idx) => (
-                    <div key={idx} className="p-3 bg-white flex items-center justify-between text-xs hover:bg-slate-50">
-                      <div>
-                        <p className="font-bold text-slate-900">{doc.name}</p>
-                        <p className="text-3xs text-slate-400">{doc.type} • Uploaded {doc.date}</p>
-                      </div>
-                      <button
-                        onClick={() => alert(`Viewing document: ${doc.name}`)}
-                        className="px-2.5 py-1 bg-slate-100 text-slate-700 font-bold rounded text-3xs hover:bg-slate-200"
-                      >
-                        Open Scan
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 text-center text-xs text-slate-400">
-                  No medical imaging or investigation reports uploaded yet.
-                </div>
-              )}
-            </div>
-
-            {/* Footer Action Strip */}
-            <div className="pt-4 border-t border-slate-200 flex flex-wrap justify-between items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
+          {isFrontDesk && (
+            <div className="inline-flex bg-white border border-slate-200 rounded-2xl p-1 shadow-sm">
               <button
-                onClick={() => toggleVIP(selectedAthlete.id)}
-                className="px-3 py-1.5 bg-purple-50 text-purple-700 rounded-xl text-xs font-bold hover:bg-purple-100 transition flex items-center gap-1"
+                type="button"
+                onClick={() => setFrontdeskMode('onboard')}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider transition ${
+                  frontdeskMode === 'onboard'
+                    ? 'bg-blue-600 text-white shadow-sm'
+                    : 'text-slate-600 hover:bg-slate-50'
+                }`}
               >
-                <Star className="w-3.5 h-3.5" />
-                {selectedAthlete.vip_flag ? 'Remove VIP Flag' : 'Mark as VIP Patient'}
+                Registrations &amp; Onboard
               </button>
-
               <button
-                onClick={() => {
-                  alert(`Direct consultation slot triggered for ${selectedAthlete.full_name}.`);
-                  setSelectedAthlete(null);
-                }}
-                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition shadow-sm"
+                type="button"
+                onClick={() => setFrontdeskMode('book')}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider transition inline-flex items-center gap-1.5 ${
+                  frontdeskMode === 'book'
+                    ? 'bg-blue-600 text-white shadow-sm'
+                    : 'text-slate-600 hover:bg-slate-50'
+                }`}
               >
+                <Calendar size={13} />
                 Book Appointment
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          )}
 
-      {/* ------------------------------------------------------------- */}
-      {/* MODAL: DOCUMENT UPLOAD */}
-      {/* ------------------------------------------------------------- */}
-      {showDocModal && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="font-extrabold text-sm text-slate-900">Upload Medical Document / Scan</h3>
-              <button onClick={() => setShowDocModal(false)} className="text-slate-400 hover:text-slate-600">
-                <X className="w-5 h-5" />
+          {(!isFrontDesk || frontdeskMode === 'onboard') && (
+            <div className="relative">
+              <input
+                type="text"
+                value={globalSearch}
+                onChange={(e) => setGlobalSearch(e.target.value)}
+                placeholder="Filter identities..."
+                className="w-56 md:w-64 bg-white/90 border border-slate-200 rounded-xl py-2 px-4 text-xs font-semibold outline-none focus:ring-2 focus:ring-blue-500/20 shadow-sm"
+              />
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => {
+              const url =
+                typeof window !== 'undefined'
+                  ? `${window.location.origin}${window.location.pathname}#register`
+                  : '#register';
+              void navigator.clipboard.writeText(url);
+              setCopiedLink(true);
+              setTimeout(() => setCopiedLink(false), 2000);
+            }}
+            className="px-3.5 py-2 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm"
+          >
+            <Copy size={13} />
+            {copiedLink ? 'Copied Link!' : 'Copy Shareable Link'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigate('register')}
+            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-sm transition flex items-center gap-1.5"
+          >
+            <UserPlus size={14} />
+            + New Registration
+          </button>
+        </div>
+      </div>
+
+      {isFrontDesk && frontdeskMode === 'book' ? (
+        <FrontdeskBookAppointmentPanel athletesList={registrations} />
+      ) : (
+        <>
+          {banner && (
+            <div
+              className={`p-4 rounded-2xl border text-xs font-bold flex items-center justify-between ${
+                banner.type === 'success'
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                  : banner.type === 'error'
+                  ? 'bg-red-50 border-red-200 text-red-700'
+                  : 'bg-blue-50 border-blue-200 text-blue-700'
+              }`}
+            >
+              <span>{banner.text}</span>
+              <button type="button" onClick={() => setBanner(null)} className="opacity-70 hover:opacity-100">
+                <X size={15} />
               </button>
             </div>
+          )}
 
-            <form onSubmit={handleAddDocument} className="space-y-3 text-xs">
-              <div>
-                <label className="block text-2xs font-bold text-slate-600 mb-1">Document Title / Finding</label>
+          {/* 5 Category Tabs matching legacy-php/it_athlete_visitors.php lines 682-688 */}
+          <div className="flex flex-wrap gap-2 bg-white/90 backdrop-blur-2xl border border-slate-200/80 rounded-3xl shadow-sm p-2 w-fit">
+            {ONBOARD_TABS.map((t) => (
+              <button
+                key={t.key}
+                type="button"
+                onClick={() => setActiveTab(t.key)}
+                className={`px-4 py-2 rounded-2xl text-xs font-black tracking-widest transition-all ${
+                  activeTab === t.key
+                    ? 'bg-blue-600 text-white shadow-sm'
+                    : 'bg-white text-slate-600 hover:bg-blue-50'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Registry Table Card matching legacy-php/it_athlete_visitors.php lines 690-1207 */}
+          <div className="bg-white/95 backdrop-blur-2xl border border-slate-200/80 rounded-3xl shadow-sm overflow-hidden">
+            {/* Tab Search Bar (+ Add Company when in Company tab) */}
+            <div className="p-4 border-b border-slate-100 bg-slate-50/40 flex flex-wrap items-center justify-between gap-4">
+              <div className="relative flex-1 max-w-md">
+                <Search
+                  size={15}
+                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+                />
                 <input
                   type="text"
-                  required
-                  placeholder="e.g. Right Knee MRI 3T Report"
-                  value={docForm.name}
-                  onChange={(e) => setDocForm({ ...docForm, name: e.target.value })}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold"
+                  value={tabSearches[activeTab]}
+                  onChange={(e) =>
+                    setTabSearches((prev) => ({ ...prev, [activeTab]: e.target.value }))
+                  }
+                  placeholder={currentTabConfig.searchPlaceholder}
+                  className="w-full bg-white border border-slate-200 rounded-xl py-2.5 pl-10 pr-3 text-sm font-semibold outline-none focus:ring-2 focus:ring-blue-500/20 shadow-sm"
                 />
               </div>
 
-              <div>
-                <label className="block text-2xs font-bold text-slate-600 mb-1">Document Type</label>
-                <select
-                  value={docForm.type}
-                  onChange={(e) => setDocForm({ ...docForm, type: e.target.value })}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
-                >
-                  <option value="Radiology / MRI">Radiology (MRI / X-Ray / CT)</option>
-                  <option value="Laboratory">Biochemical Blood Profile</option>
-                  <option value="Surgical Record">Operative Discharge Summary</option>
-                  <option value="External Referral">External Physician Prescription</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-2xs font-bold text-slate-600 mb-1">Scan Date</label>
-                <input
-                  type="date"
-                  value={docForm.date}
-                  onChange={(e) => setDocForm({ ...docForm, date: e.target.value })}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
+              {activeTab === 'company' && (
                 <button
                   type="button"
-                  onClick={() => setShowDocModal(false)}
-                  className="px-4 py-2 bg-slate-100 text-slate-700 text-xs font-bold rounded-xl"
+                  onClick={() => setShowAddCompany(true)}
+                  className="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-black uppercase tracking-widest transition-all shadow-sm flex items-center gap-1.5"
                 >
-                  Cancel
+                  <span>+</span>
+                  <span>Add Company</span>
                 </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 bg-blue-600 text-white text-xs font-bold rounded-xl hover:bg-blue-700"
-                >
-                  Attach to Patient Record
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Toast Notification */}
-      {toastMessage && (
-        <div className="fixed top-5 right-5 z-50 bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-xl flex items-center gap-2.5 text-xs font-bold border border-slate-700 animate-in fade-in slide-in-from-top-4 duration-200">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-          <span>{toastMessage}</span>
-        </div>
-      )}
-
-      {/* ------------------------------------------------------------- */}
-      {/* MODAL: REGISTER ATHLETE */}
-      {/* ------------------------------------------------------------- */}
-      {showModal && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl space-y-4 animate-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
-                <UserPlus className="w-4 h-4 text-blue-600" />
-                Register New Athlete / Patient
-              </h3>
-              <button onClick={() => setShowModal(false)} className="text-slate-400 hover:text-slate-600">
-                <X className="w-5 h-5" />
-              </button>
+              )}
             </div>
 
-            {formError && (
-              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600" />
-                <span>{formError}</span>
-              </div>
-            )}
-
-            <form onSubmit={handleRegister} className="space-y-4 text-xs">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-2xs font-bold text-slate-600 mb-1">Full Legal Name</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="Athlete Full Name"
-                    value={formData.full_name}
-                    onChange={(e) => setFormData({ ...formData, full_name: e.target.value })}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold"
-                  />
-                </div>
-                <div>
-                  <label className="block text-2xs font-bold text-slate-600 mb-1">Phone Number</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="+91 98..."
-                    value={formData.phone}
-                    onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-2xs font-bold text-slate-600 mb-1">DOB</label>
-                  <input
-                    type="date"
-                    value={formData.dob}
-                    onChange={(e) => setFormData({ ...formData, dob: e.target.value })}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
-                  />
-                </div>
-                <div>
-                  <label className="block text-2xs font-bold text-slate-600 mb-1">Gender</label>
-                  <select
-                    value={formData.gender}
-                    onChange={(e) => setFormData({ ...formData, gender: e.target.value })}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
-                  >
-                    <option value="Male">Male</option>
-                    <option value="Female">Female</option>
-                    <option value="Other">Other</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-2xs font-bold text-slate-600 mb-1">Blood Group</label>
-                  <select
-                    value={formData.blood_group}
-                    onChange={(e) => setFormData({ ...formData, blood_group: e.target.value })}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold"
-                  >
-                    <option value="A+">A+</option>
-                    <option value="A-">A-</option>
-                    <option value="B+">B+</option>
-                    <option value="B-">B-</option>
-                    <option value="O+">O+</option>
-                    <option value="O-">O-</option>
-                    <option value="AB+">AB+</option>
-                    <option value="AB-">AB-</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-2xs font-bold text-slate-600 mb-1">Sport / Discipline</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Cricket (Fast Bowler)"
-                    value={formData.sport_type}
-                    onChange={(e) => setFormData({ ...formData, sport_type: e.target.value })}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold"
-                  />
-                </div>
-                <div>
-                  <label className="block text-2xs font-bold text-slate-600 mb-1">Billing Category</label>
-                  <select
-                    value={formData.billing_category}
-                    onChange={(e) => setFormData({ ...formData, billing_category: e.target.value })}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold"
-                  >
-                    <option value="Regular">Regular (Full Tariff)</option>
-                    <option value="DYES">DYES Government Sponsored</option>
-                    <option value="GETHNA">GETHNA University Concession</option>
-                    <option value="VIP">VIP Corporate / Elite</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-2xs font-bold text-slate-600 mb-1">Coach Name</label>
-                  <input
-                    type="text"
-                    placeholder="Coach Name"
-                    value={formData.coach_name}
-                    onChange={(e) => setFormData({ ...formData, coach_name: e.target.value })}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
-                  />
-                </div>
-                <div>
-                  <label className="block text-2xs font-bold text-slate-600 mb-1">Dominant Side</label>
-                  <select
-                    value={formData.dominant_side}
-                    onChange={(e) => setFormData({ ...formData, dominant_side: e.target.value })}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
-                  >
-                    <option value="Right">Right Handed / Footed</option>
-                    <option value="Left">Left Handed / Footed</option>
-                    <option value="Ambidextrous">Ambidextrous</option>
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-2xs font-bold text-slate-600 mb-1">Visit Purpose / Clinical Notes</label>
-                <textarea
-                  rows={2}
-                  placeholder="Primary reason for sports assessment..."
-                  value={formData.visit_purpose}
-                  onChange={(e) => setFormData({ ...formData, visit_purpose: e.target.value })}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowModal(false)}
-                  className="px-4 py-2 bg-slate-100 text-slate-700 text-xs font-bold rounded-xl"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="px-4 py-2 bg-blue-600 text-white text-xs font-bold rounded-xl hover:bg-blue-700 shadow-sm flex items-center gap-1.5 disabled:opacity-50"
-                >
-                  {isSubmitting ? (
-                    <>
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      <span>Saving Patient...</span>
-                    </>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left">
+                <thead>
+                  <tr className="bg-slate-50/50 border-b border-slate-100 text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                    <th className="p-5">Registry Identity</th>
+                    <th className="p-5">Classification</th>
+                    <th className="p-5 text-center">Dispatch Status</th>
+                    <th className="p-5 text-right">Access Control</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {isLoading ? (
+                    <tr>
+                      <td colSpan={4} className="p-16 text-center text-slate-400 font-bold text-sm">
+                        Loading registry identities...
+                      </td>
+                    </tr>
+                  ) : visibleRows.length === 0 ? (
+                    <tr>
+                      <td colSpan={4} className="p-16 text-center text-slate-400 font-bold text-sm">
+                        No {currentTabConfig.label.toLowerCase()} identities found.
+                      </td>
+                    </tr>
                   ) : (
-                    <span>Register Patient</span>
+                    visibleRows.map((row) => {
+                      const dispName = String(
+                        row.full_name ||
+                          row.company_name ||
+                          row.coach_name ||
+                          row.college ||
+                          `Unnamed #${row.id}`
+                      ).trim();
+                      const dispEmail = String(
+                        row.email || row.company_email || row.coach_email || '[No Email]'
+                      ).trim();
+                      const status = resolveRowStatus(row);
+                      const parsedNote = parseCounsellingSummaryNote(row.counselling_notes_summary);
+                      const assignedPkg = assignedPackages[String(row.id)];
+
+                      return (
+                        <tr
+                          key={`${activeTab}-${row.id}`}
+                          className="hover:bg-slate-50/60 transition-colors"
+                        >
+                          <td className="p-5">
+                            <div className="flex items-center gap-4">
+                              <div className="w-12 h-12 rounded-2xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-500 text-xs font-black shrink-0">
+                                {dispName.slice(0, 1).toUpperCase()}
+                              </div>
+                              <div className="flex flex-col">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setCredModal({
+                                      name: dispName,
+                                      username: status.username,
+                                      password: status.password_display,
+                                    })
+                                  }
+                                  className="text-left text-sm font-black text-[#0a192f] hover:text-blue-600 transition-colors"
+                                >
+                                  {dispName}
+                                </button>
+                                <span className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-0.5">
+                                  {dispEmail}
+                                </span>
+                                {assignedPkg && (
+                                  <span className="mt-1 inline-block w-fit px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-100 text-[9px] font-bold">
+                                    {assignedPkg.package_name} ({assignedPkg.remaining_sessions}/
+                                    {assignedPkg.total_sessions} left)
+                                  </span>
+                                )}
+                                {(parsedNote.breakdown.length > 0 || parsedNote.remarks) && (
+                                  <div className="mt-1.5 flex flex-col gap-1 max-w-[220px]">
+                                    {parsedNote.breakdown.length > 0 && (
+                                      <div className="flex flex-wrap gap-1">
+                                        {parsedNote.breakdown.map((b, idx) => (
+                                          <span
+                                            key={idx}
+                                            className="px-1.5 py-0.5 rounded text-[8px] font-black uppercase bg-blue-50 text-blue-600 border border-blue-100"
+                                          >
+                                            {b}
+                                          </span>
+                                        ))}
+                                      </div>
+                                    )}
+                                    {parsedNote.remarks && (
+                                      <p className="text-[9px] text-slate-400 italic border-l-2 border-slate-200 pl-2">
+                                        {parsedNote.remarks}
+                                      </p>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          </td>
+
+                          <td className="p-5">
+                            <span className="px-3 py-1 bg-white border border-slate-200 rounded-lg text-[9px] font-black uppercase tracking-widest text-slate-500">
+                              {renderClassificationLabel(row)}
+                            </span>
+                          </td>
+
+                          <td className="p-5 text-center">
+                            {status.onboarded && status.is_active ? (
+                              <div className="flex flex-col items-center">
+                                <span className="px-3 py-1 bg-emerald-50 text-emerald-600 border border-emerald-100 rounded-lg text-[9px] font-black uppercase tracking-widest">
+                                  Access Active
+                                </span>
+                                <span className="text-[9px] text-slate-400 font-bold mt-1">
+                                  Logged: {status.logged_date}
+                                </span>
+                              </div>
+                            ) : status.onboarded && !status.is_active ? (
+                              <span className="px-3 py-1 bg-red-50 text-red-600 border border-red-100 rounded-lg text-[9px] font-black uppercase tracking-widest">
+                                Deactivated
+                              </span>
+                            ) : (
+                              <span className="px-3 py-1 bg-slate-100 text-slate-400 border border-slate-200 rounded-lg text-[9px] font-black uppercase tracking-widest">
+                                Pending Onboard
+                              </span>
+                            )}
+                          </td>
+
+                          <td className="p-5 text-right">
+                            <div className="flex items-center justify-end gap-2 flex-wrap">
+                              {(activeTab === 'athlete' || activeTab === 'visitor') && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenAssignPackage(row)}
+                                  className="px-3.5 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all"
+                                >
+                                  Assign Package
+                                </button>
+                              )}
+
+                              <button
+                                type="button"
+                                onClick={() => handleOnboardAccess(row)}
+                                className={
+                                  !status.onboarded
+                                    ? 'px-5 py-2 bg-[#0a192f] hover:bg-slate-800 text-white rounded-xl text-[10px] font-black uppercase tracking-widest transition-all shadow-sm'
+                                    : 'px-4 py-2 bg-white hover:bg-blue-50 text-blue-600 border border-slate-200 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all'
+                                }
+                              >
+                                Onboard Access
+                              </button>
+
+                              {status.onboarded && status.is_active && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeactivateAccess(row)}
+                                  className="px-4 py-2 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all"
+                                >
+                                  Deactivate
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
-                </button>
-              </div>
-            </form>
+                </tbody>
+              </table>
+            </div>
           </div>
-        </div>
+        </>
       )}
-    
-      {/* ALLOCATE MODAL */}
-      {showAllocateModal && selectedAthlete && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="font-extrabold text-sm text-slate-900">Allocate to Clinical Department</h3>
-              <button onClick={() => setShowAllocateModal(false)} className="text-slate-400 hover:text-slate-600">
-                <X className="w-5 h-5" />
+
+      {/* Package Assignment Slide-Out Drawer (matching legacy-php/it_athlete_visitors.php lines 1211-1266) */}
+      {pkgTarget && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex justify-end"
+          onClick={() => setPkgTarget(null)}
+        >
+          <div
+            className="h-full w-full sm:w-[440px] bg-white shadow-2xl flex flex-col border-l border-slate-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="p-6 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+              <div>
+                <h3 className="text-xl font-black text-[#0a192f]">Assign Package</h3>
+                <p className="text-sm font-semibold text-slate-500 mt-0.5">
+                  For: {pkgTarget.name}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPkgTarget(null)}
+                className="w-8 h-8 flex items-center justify-center rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-600"
+              >
+                <X size={16} />
               </button>
             </div>
-            <p className="text-xs text-slate-600 font-bold">{selectedAthlete.full_name} ({selectedAthlete.athlete_uid})</p>
-            <div className="space-y-3 text-xs">
-              <div>
-                <label className="block text-3xs font-extrabold text-slate-500 uppercase tracking-wider mb-1">Department</label>
-                <select
-                  value={allocateDeptId}
-                  onChange={(e) => setAllocateDeptId(Number(e.target.value))}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800"
+
+            <div className="p-6 flex-1 overflow-y-auto space-y-5">
+              {pkgAlert && (
+                <div
+                  className={`p-3.5 rounded-xl border text-xs font-bold flex items-center gap-2 ${
+                    pkgAlert.isError
+                      ? 'border-red-200 bg-red-50 text-red-700'
+                      : 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                  }`}
                 >
-                  <option value={1}>Physiotherapy & Rehabilitation</option>
-                  <option value={2}>Biomechanics & Motion Analysis</option>
-                  <option value={3}>Strength & Conditioning</option>
-                  <option value={4}>Sports Nutrition</option>
-                  <option value={5}>Sports Psychology</option>
-                  <option value={6}>Sports Medicine & Consultation</option>
+                  <CheckCircle2 size={14} />
+                  <span>{pkgAlert.msg}</span>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">
+                  Package Selection
+                </label>
+                <select
+                  value={selectedPkgId}
+                  onChange={(e) => handlePkgSelectChange(e.target.value)}
+                  className="w-full bg-white border border-slate-300 rounded-xl px-4 py-3 text-sm font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-500/20"
+                >
+                  <option value="">-- Select a Package --</option>
+                  {DEMO_PACKAGES.map((pkg) => (
+                    <option key={pkg.id} value={String(pkg.id)}>
+                      {pkg.display_name || pkg.name} — ₹{pkg.price} ({pkg.total_sessions} sessions · {pkg.validity_days}d)
+                    </option>
+                  ))}
+                  <option value="custom_package">Customizable Package — Custom sessions</option>
                 </select>
               </div>
-              <div className="grid grid-cols-2 gap-2">
+
+              <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-3xs font-extrabold text-slate-500 uppercase tracking-wider mb-1">Slot Date</label>
+                  <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">
+                    Total Pack Sessions
+                  </label>
                   <input
-                    type="date"
-                    value={allocateDate}
-                    onChange={(e) => setAllocateDate(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                    type="number"
+                    min={0}
+                    readOnly={!isCustomPkgSelected}
+                    value={pkgTotalSessions}
+                    onChange={(e) => setPkgTotalSessions(Math.max(0, Number(e.target.value)))}
+                    className={`w-full border rounded-xl px-4 py-3 text-sm font-black outline-none ${
+                      isCustomPkgSelected
+                        ? 'bg-white border-slate-300 text-slate-800'
+                        : 'bg-slate-50 border-slate-200 text-slate-500'
+                    }`}
                   />
                 </div>
                 <div>
-                  <label className="block text-3xs font-extrabold text-slate-500 uppercase tracking-wider mb-1">Slot Time</label>
+                  <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">
+                    Completed Sessions
+                  </label>
                   <input
-                    type="time"
-                    value={allocateTime}
-                    onChange={(e) => setAllocateTime(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                    type="number"
+                    min={0}
+                    max={pkgTotalSessions || undefined}
+                    value={pkgCompletedSessions}
+                    onChange={(e) => {
+                      const val = Math.max(0, Number(e.target.value));
+                      setPkgCompletedSessions(
+                        pkgTotalSessions > 0 ? Math.min(val, pkgTotalSessions) : val
+                      );
+                    }}
+                    className="w-full bg-white border border-slate-300 rounded-xl px-4 py-3 text-sm font-black text-slate-800 outline-none"
                   />
                 </div>
               </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">
+                  Remaining Sessions
+                </label>
+                <input
+                  type="number"
+                  readOnly
+                  value={pkgRemainingSessions}
+                  className="w-full bg-blue-50 border border-blue-200 rounded-xl px-4 py-3 text-2xl font-black text-blue-700 text-center outline-none"
+                />
+              </div>
             </div>
-            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
-              <button onClick={() => setShowAllocateModal(false)} className="px-3 py-1.5 text-xs text-slate-600 font-bold">Cancel</button>
+
+            <div className="p-6 border-t border-slate-100 bg-white">
               <button
-                disabled={isAllocating}
-                onClick={handleConfirmAllocate}
-                className="px-4 py-2 bg-blue-600 text-white rounded-xl text-xs font-bold hover:bg-blue-700"
+                type="button"
+                disabled={isSavingPkg}
+                onClick={() => void handleApplyAndSyncPackage()}
+                className="w-full py-3.5 bg-[#0a192f] hover:bg-blue-800 text-white rounded-xl text-sm font-black uppercase tracking-widest shadow-lg transition-all disabled:opacity-60"
               >
-                {isAllocating ? 'Allocating...' : 'Confirm'}
+                {isSavingPkg ? 'Saving...' : 'Apply & Sync'}
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* COUNSELLOR MODAL */}
-      {showCounsellorModal && selectedAthlete && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="font-extrabold text-sm text-slate-900">Assign In-Office Counsellor</h3>
-              <button onClick={() => setShowCounsellorModal(false)} className="text-slate-400 hover:text-slate-600">
-                <X className="w-5 h-5" />
+      {/* User Credentials Modal (matching legacy-php/it_athlete_visitors.php lines 1563-1589) */}
+      {credModal && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setCredModal(null)}
+        >
+          <div
+            className="bg-white w-full max-w-sm rounded-3xl shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="p-6 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+              <h3 className="text-lg font-black text-[#0a192f]">User Credentials</h3>
+              <button
+                type="button"
+                onClick={() => setCredModal(null)}
+                className="w-8 h-8 flex items-center justify-center rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-600"
+              >
+                <X size={16} />
               </button>
             </div>
-            <p className="text-xs text-slate-600 font-bold">{selectedAthlete.full_name} ({selectedAthlete.athlete_uid})</p>
-            <div className="space-y-3 text-xs">
-              <div>
-                <label className="block text-3xs font-extrabold text-slate-500 uppercase tracking-wider mb-1">Specialist / Counsellor</label>
-                <select
-                  value={counsellorStaffId}
-                  onChange={(e) => setCounsellorStaffId(Number(e.target.value))}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800"
-                >
-                  <option value={3}>Rahul A S (Physiotherapy & Rehabilitation)</option>
-                  <option value={2}>Test Specialist (Physiotherapy & Rehabilitation)</option>
-                </select>
+            <div className="p-6 space-y-4">
+              <p className="text-center text-xs font-black text-slate-400 uppercase tracking-widest">
+                {credModal.name}
+              </p>
+              <div className="bg-slate-50 p-4 rounded-2xl border border-slate-100">
+                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">
+                  Username / Email
+                </p>
+                <p className="text-sm font-bold text-[#0a192f] break-all">{credModal.username}</p>
               </div>
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-3xs font-extrabold text-slate-500 uppercase tracking-wider mb-1">Date</label>
-                  <input
-                    type="date"
-                    value={counsellingDate}
-                    onChange={(e) => setCounsellingDate(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
-                  />
-                </div>
-                <div>
-                  <label className="block text-3xs font-extrabold text-slate-500 uppercase tracking-wider mb-1">Time</label>
-                  <input
-                    type="time"
-                    value={counsellingTime}
-                    onChange={(e) => setCounsellingTime(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
-                  />
-                </div>
+              <div className="bg-blue-50 p-4 rounded-2xl border border-blue-100">
+                <p className="text-[10px] font-black text-blue-400 uppercase tracking-widest mb-1">
+                  Current Password
+                </p>
+                <p className="text-sm font-black text-blue-700">{credModal.password}</p>
               </div>
             </div>
-            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
-              <button onClick={() => setShowCounsellorModal(false)} className="px-3 py-1.5 text-xs text-slate-600 font-bold">Cancel</button>
+            <div className="p-5 border-t border-slate-100 bg-slate-50 flex justify-center">
               <button
-                disabled={isAssigningCounsellor}
-                onClick={handleConfirmCounsellor}
-                className="px-4 py-2 bg-amber-600 text-white rounded-xl text-xs font-bold hover:bg-amber-700"
+                type="button"
+                onClick={() => setCredModal(null)}
+                className="px-8 py-2.5 bg-[#0a192f] text-white rounded-xl text-[10px] font-black uppercase tracking-widest"
               >
-                {isAssigningCounsellor ? 'Assigning...' : 'Confirm'}
+                Done
               </button>
             </div>
           </div>
         </div>
       )}
-</div>
+
+      {/* Manual Add Company Modal (matching legacy-php/it_athlete_visitors.php lines 1591-1617) */}
+      {showAddCompany && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setShowAddCompany(false)}
+        >
+          <div
+            className="bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="p-6 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+              <h3 className="text-lg font-black text-[#0a192f]">Add Manual Company</h3>
+              <button
+                type="button"
+                onClick={() => setShowAddCompany(false)}
+                className="w-8 h-8 flex items-center justify-center rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-600"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <form onSubmit={handleAddCompanySubmit}>
+              <div className="p-6 space-y-4">
+                <div>
+                  <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">
+                    Company Name
+                  </label>
+                  <input
+                    required
+                    type="text"
+                    value={companyName}
+                    onChange={(e) => setCompanyName(e.target.value)}
+                    placeholder="e.g. Acme Corporation"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-2xl p-3.5 text-sm font-bold text-[#0a192f] outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">
+                    Company Email
+                  </label>
+                  <input
+                    required
+                    type="email"
+                    value={companyEmail}
+                    onChange={(e) => setCompanyEmail(e.target.value)}
+                    placeholder="contact@acme.com"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-2xl p-3.5 text-sm font-bold text-[#0a192f] outline-none"
+                  />
+                </div>
+                <p className="text-[11px] text-slate-400 font-semibold italic">
+                  Identity will be added to the registry. You must still &quot;Onboard Access&quot;
+                  to provide portal credentials.
+                </p>
+              </div>
+              <div className="p-5 border-t border-slate-100 bg-slate-50 flex gap-3">
+                <button
+                  type="button"
+                  onClick={() => setShowAddCompany(false)}
+                  className="flex-1 px-5 py-3 bg-white border border-slate-200 text-slate-500 rounded-2xl text-[10px] font-black uppercase tracking-widest"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 px-5 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-2xl text-[10px] font-black uppercase tracking-widest"
+                >
+                  Add Company
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
   );
 };

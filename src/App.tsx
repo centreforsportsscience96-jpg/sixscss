@@ -91,6 +91,13 @@ const MainLayout: React.FC = () => {
         );
       case 'athletes':
         return <AthletesView onNavigate={setCurrentTab} />;
+      case 'register':
+        return (
+          <PublicRegistrationFormView
+            isStandalone={false}
+            onClose={() => setCurrentTab('dashboard')}
+          />
+        );
       case 'appointments':
       case 'scheduler':
         return <AppointmentsView initialViewMode="month" />;

@@ -74,7 +74,11 @@ export const Header: React.FC<HeaderProps> = ({ currentTab = 'dashboard', onTogg
       case 'management':
         return 'Departments & Facilities';
       case 'athletes':
-        return 'Onboarding & Athletes';
+        return role === 'IT Support' || role === 'Super Admin'
+          ? 'Onboard Hub'
+          : 'Book Appointment / Registrations';
+      case 'register':
+        return 'New Registration';
       case 'interns':
         return 'Intern Program Hub';
       case 'it_tickets':
@@ -263,7 +267,7 @@ export const Header: React.FC<HeaderProps> = ({ currentTab = 'dashboard', onTogg
       <div className="flex items-center gap-2 sm:gap-3 shrink-0">
         {/* + New Registration Action Button */}
         <button
-          onClick={() => onNavigate && onNavigate('athletes')}
+          onClick={() => onNavigate && onNavigate('register')}
           className="bg-[#005af5] hover:bg-blue-700 text-white px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl font-bold shadow-xs hover:shadow-md transition flex items-center gap-1.5 text-xs sm:text-sm active:scale-95 shrink-0"
         >
           <UserPlus className="w-4 h-4" />
