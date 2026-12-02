@@ -85,6 +85,7 @@ export interface UserProfile {
   full_name: string;
   name?: string;
   role: UserRole;
+  primary_role?: UserRole;
   phone?: string;
   avatar_url?: string;
   department_name?: string;

@@ -23,6 +23,7 @@ export const Header: React.FC<HeaderProps> = ({ currentTab = 'dashboard', onTogg
   const { 
     user, 
     role, 
+    canSwitchRole,
     setRole, 
     rolesList, 
     activeBranch, 
@@ -313,50 +314,59 @@ export const Header: React.FC<HeaderProps> = ({ currentTab = 'dashboard', onTogg
           )}
         </div>
 
-        {/* Role Switcher Pill */}
-        <div className="relative">
-          <button
-            onClick={() => {
-              setDropdownOpen(!dropdownOpen);
-              setBranchDropdownOpen(false);
-            }}
-            className="flex items-center gap-1.5 px-2.5 sm:px-3.5 py-2 sm:py-2.5 rounded-xl border border-slate-200/90 bg-white/90 hover:bg-white text-slate-800 text-xs sm:text-sm font-bold shadow-2xs hover:border-slate-300 transition shrink-0"
-            title="Switch workspace role"
-          >
-            <ShieldCheck className="w-4 h-4 text-blue-600 shrink-0" />
-            <span className="text-blue-700 font-bold truncate max-w-[70px] sm:max-w-[110px]">{role}</span>
-            <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-          </button>
+        {/* Role Switcher Pill (Strictly restricted to IT Support login only) */}
+        {canSwitchRole && (
+          <div className="relative">
+            <button
+              onClick={() => {
+                setDropdownOpen(!dropdownOpen);
+                setBranchDropdownOpen(false);
+              }}
+              className="flex items-center gap-1.5 px-2.5 sm:px-3.5 py-2 sm:py-2.5 rounded-xl border border-slate-200/90 bg-white/90 hover:bg-white text-slate-800 text-xs sm:text-sm font-bold shadow-2xs hover:border-slate-300 transition shrink-0"
+              title="Switch workspace role"
+            >
+              <ShieldCheck className="w-4 h-4 text-blue-600 shrink-0" />
+              <span className="text-blue-700 font-bold truncate max-w-[70px] sm:max-w-[110px]">{displayRole}</span>
+              <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+            </button>
 
-          {dropdownOpen && (
-            <div className="absolute right-0 mt-2 w-56 bg-white/95 backdrop-blur-2xl rounded-2xl shadow-xl border border-slate-200/80 py-1.5 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
-              <div className="px-3.5 py-2 border-b border-slate-100">
-                <p className="text-3xs uppercase tracking-wider font-extrabold text-slate-400">Switch Workspace Role</p>
+            {dropdownOpen && (
+              <div className="absolute right-0 mt-2 w-56 bg-white/95 backdrop-blur-2xl rounded-2xl shadow-xl border border-slate-200/80 py-1.5 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
+                <div className="px-3.5 py-2 border-b border-slate-100">
+                  <p className="text-3xs uppercase tracking-wider font-extrabold text-slate-400">Switch Workspace Role</p>
+                </div>
+                <div className="max-h-64 overflow-y-auto py-1 custom-scrollbar">
+                  {rolesList.map((r: any) => {
+                    const roleKey = typeof r === 'string' ? r : r.id;
+                    const roleLabel = typeof r === 'string' ? r : r.label || r.id;
+                    const normalizedOption =
+                      roleKey === 'Admin/Frontdesk' ? 'Admin' :
+                      roleKey === 'College/Company' ? 'Intern Coordinator' :
+                      roleKey === 'Visitor' ? 'Athlete' :
+                      roleKey === 'Intern' ? 'Interns' :
+                      roleKey;
+                    const isActive = role === roleKey || role === normalizedOption;
+                    return (
+                      <button
+                        key={roleKey}
+                        onClick={() => {
+                          setRole(roleKey);
+                          setDropdownOpen(false);
+                        }}
+                        className={`w-full text-left px-3.5 py-2 text-xs flex items-center justify-between hover:bg-blue-50 transition ${
+                          isActive ? 'font-bold text-blue-700 bg-blue-50/60' : 'text-slate-700'
+                        }`}
+                      >
+                        <span>{roleLabel}</span>
+                        {isActive && <Check className="w-3.5 h-3.5 text-blue-600" />}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-              <div className="max-h-64 overflow-y-auto py-1 custom-scrollbar">
-                {rolesList.map((r: any) => {
-                  const roleKey = typeof r === 'string' ? r : r.id;
-                  const roleLabel = typeof r === 'string' ? r : r.label || r.id;
-                  return (
-                    <button
-                      key={roleKey}
-                      onClick={() => {
-                        setRole(roleKey);
-                        setDropdownOpen(false);
-                      }}
-                      className={`w-full text-left px-3.5 py-2 text-xs flex items-center justify-between hover:bg-blue-50 transition ${
-                        role === roleKey ? 'font-bold text-blue-700 bg-blue-50/60' : 'text-slate-700'
-                      }`}
-                    >
-                      <span>{roleLabel}</span>
-                      {role === roleKey && <Check className="w-3.5 h-3.5 text-blue-600" />}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </div>
+            )}
+          </div>
+        )}
 
         {/* Hairline Vertical Divider */}
         <div className="hidden sm:block h-7 w-px bg-slate-200/90 mx-0.5 shrink-0" />

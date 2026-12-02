@@ -6,6 +6,7 @@ import { apiGetTable, apiInsertRecord, apiUpdateRecord, apiDeleteRecord } from '
 interface AuthContextType {
   user: UserProfile | null;
   role: UserRole;
+  canSwitchRole: boolean;
   setRole: (role: UserRole) => void;
   activeBranch: Branch;
   setActiveBranch: (branch: Branch) => void;
@@ -764,6 +765,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const [role, setRoleState] = useState<UserRole>(() => {
+    const rawRole = user?.role as string | undefined;
+    if (rawRole === 'Admin/Frontdesk') return 'Admin';
+    if (rawRole === 'College/Company') return 'Intern Coordinator';
+    if (rawRole === 'Visitor') return 'Athlete';
+    if (rawRole === 'Intern') return 'Interns';
     return user?.role || 'Admin';
   });
 
@@ -1056,27 +1062,55 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [usersList]);
 
+  const masterITEmail = (import.meta.env.VITE_IT_SUPPORT_USERNAME || 'itsupport@css.com').trim().toLowerCase();
+  const canSwitchRole = Boolean(
+    user && (
+      user.primary_role === 'IT Support' ||
+      (!user.primary_role && user.role === 'IT Support') ||
+      user.id === 'usr-it-master' ||
+      (user.email && user.email.toLowerCase() === masterITEmail)
+    )
+  );
+
   const setRole = (newRole: UserRole) => {
-    setRoleState(newRole);
+    if (!canSwitchRole) {
+      return;
+    }
+    let normalizedRole: string = newRole;
+    if (normalizedRole === 'Admin/Frontdesk') normalizedRole = 'Admin';
+    if (normalizedRole === 'College/Company') normalizedRole = 'Intern Coordinator';
+    if (normalizedRole === 'Visitor') normalizedRole = 'Athlete';
+    if (normalizedRole === 'Intern') normalizedRole = 'Interns';
+
+    const effectiveRole = normalizedRole as UserRole;
+    setRoleState(effectiveRole);
     if (user) {
-      const updated = { ...user, role: newRole };
-      // Customize default user display based on role
-      if (newRole === 'Specialist') {
+      const preservedPrimary = user.primary_role || (user.id === 'usr-it-master' ? 'IT Support' : user.role);
+      const updated: UserProfile = {
+        ...user,
+        role: effectiveRole,
+        primary_role: preservedPrimary,
+      };
+      // Customize preview user display based on switched workspace role
+      if (effectiveRole === 'Specialist') {
         updated.full_name = DEMO_STAFF[0]?.full_name || 'Dr. Specialist';
         updated.department_name = DEMO_STAFF[0]?.department_name || 'Physiotherapy';
-      } else if (newRole === 'Centre Head') {
+      } else if (effectiveRole === 'Centre Head') {
         updated.full_name = 'Dr. Rajesh (HOD)';
         updated.department_name = 'Biomechanics & Centre Operations';
-      } else if (newRole === 'Athlete') {
+      } else if (effectiveRole === 'Athlete') {
         updated.full_name = 'Rohan Sharma';
         updated.department_name = 'High Performance Athletics';
-      } else if (newRole === 'Accountant') {
+      } else if (effectiveRole === 'Accountant') {
         updated.full_name = 'Finance Officer';
         updated.department_name = 'Accounts & Invoicing';
-      } else if (newRole === 'Coach') {
+      } else if (effectiveRole === 'Coach') {
         updated.full_name = 'Coach Vikram';
         updated.department_name = 'State Cricket Academy';
-      } else if (newRole === 'IT Support') {
+      } else if (effectiveRole === 'Admin') {
+        updated.full_name = 'IT Support Team';
+        updated.department_name = 'Front Desk / Administration';
+      } else if (effectiveRole === 'IT Support') {
         updated.full_name = 'IT Support Team';
         updated.department_name = 'IT Infrastructure & Security';
       }
@@ -1234,6 +1268,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           email: masterITUser,
           full_name: 'IT Support Team',
           role: 'IT Support',
+          primary_role: 'IT Support',
           department_name: 'IT Infrastructure & Security',
           branch_id: activeBranch?.id || 1,
           branch_name: activeBranch?.name || 'Bengaluru - Main High Performance Centre'
@@ -1346,11 +1381,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     const matchedBranch = branchesList.find(b => b.id === found.branch_id) || activeBranch;
+    const resolvedRole = (found.role as UserRole) || 'Admin';
     const userProfile: UserProfile = {
       id: found.id,
       email: found.email || `${found.username}@sixscss.com`,
       full_name: found.full_name,
-      role: (found.role as UserRole) || 'Admin',
+      role: resolvedRole,
+      primary_role: resolvedRole,
       branch_id: matchedBranch.id,
       branch_name: matchedBranch.name,
       department_name: found.role === 'Specialist' ? 'Clinical Science' : undefined
@@ -1376,6 +1413,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       email,
       full_name: email && email.includes('@') ? email.split('@')[0] : (email || 'User'),
       role: selectedRole,
+      primary_role: selectedRole,
       branch_id: activeBranch.id,
       branch_name: activeBranch.name
     };
@@ -1400,6 +1438,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       value={{
         user,
         role,
+        canSwitchRole,
         setRole,
         activeBranch,
         setActiveBranch,
