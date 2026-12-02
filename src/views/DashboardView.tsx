@@ -68,7 +68,7 @@ interface DashboardViewProps {
 }
 
 export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSelectTab }) => {
-  const { user, role, activeBranch } = useAuth();
+  const { user, role } = useAuth();
   const navigate = onNavigate || onSelectTab || (() => {});
 
   const [activeFrontdeskTab, setActiveFrontdeskTab] = useState<'walkins' | 'groups' | 'reschedule'>('walkins');
@@ -585,140 +585,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
     setRescheduleQueue(rescheduleQueue.map(item => item.id === id ? { ...item, status: 'Rejected' } : item));
   };
 
-  const renderRoleActions = () => {
-    switch (role) {
-      case 'Specialist':
-        return (
-          <div className="flex flex-wrap gap-2.5 mt-5">
-            <button
-              onClick={() => navigate('clinical')}
-              className="px-4 py-2 bg-white text-blue-700 hover:bg-blue-50 rounded-xl font-bold text-xs shadow-md transition flex items-center gap-1.5"
-            >
-              <Stethoscope className="w-3.5 h-3.5" />
-              Open Clinical Workspace & SOAP
-            </button>
-            <button
-              onClick={() => navigate('appointments')}
-              className="px-4 py-2 bg-blue-800/80 hover:bg-blue-800 text-white border border-white/20 rounded-xl font-bold text-xs shadow-sm transition flex items-center gap-1.5"
-            >
-              <Calendar className="w-3.5 h-3.5" />
-              My Patient Schedule ({todaySessions})
-            </button>
-            <button
-              onClick={() => navigate('attendance')}
-              className="px-4 py-2 bg-blue-800/80 hover:bg-blue-800 text-white border border-white/20 rounded-xl font-bold text-xs shadow-sm transition flex items-center gap-1.5"
-            >
-              <Clock className="w-3.5 h-3.5" />
-              Biometric Clock In
-            </button>
-          </div>
-        );
-
-      case 'Centre Head':
-        return (
-          <div className="flex flex-wrap gap-2.5 mt-5">
-            <button
-              onClick={() => navigate('management')}
-              className="px-4 py-2 bg-white text-blue-700 hover:bg-blue-50 rounded-xl font-bold text-xs shadow-md transition flex items-center gap-1.5"
-            >
-              <Building2 className="w-3.5 h-3.5" />
-              Governance & Leave Approvals
-            </button>
-            <button
-              onClick={() => navigate('attendance')}
-              className="px-4 py-2 bg-blue-800/80 hover:bg-blue-800 text-white border border-white/20 rounded-xl font-bold text-xs shadow-sm transition flex items-center gap-1.5"
-            >
-              <Clock className="w-3.5 h-3.5" />
-              Specialist Attendance Hub
-            </button>
-            <button
-              onClick={() => navigate('clinical')}
-              className="px-4 py-2 bg-blue-800/80 hover:bg-blue-800 text-white border border-white/20 rounded-xl font-bold text-xs shadow-sm transition flex items-center gap-1.5"
-            >
-              <FileText className="w-3.5 h-3.5" />
-              Department KPI Reports
-            </button>
-          </div>
-        );
-
-      case 'Accountant':
-        return (
-          <div className="flex flex-wrap gap-2.5 mt-5">
-            <button
-              onClick={() => navigate('billing')}
-              className="px-4 py-2 bg-white text-blue-700 hover:bg-blue-50 rounded-xl font-bold text-xs shadow-md transition flex items-center gap-1.5"
-            >
-              <ReceiptText className="w-3.5 h-3.5" />
-              Generate Tax Invoice
-            </button>
-            <button
-              onClick={() => navigate('billing')}
-              className="px-4 py-2 bg-blue-800/80 hover:bg-blue-800 text-white border border-white/20 rounded-xl font-bold text-xs shadow-sm transition flex items-center gap-1.5"
-            >
-              <CreditCard className="w-3.5 h-3.5" />
-              Collections Ledger
-            </button>
-          </div>
-        );
-
-      default:
-        return (
-          <div className="flex flex-wrap gap-2.5 mt-5">
-            <button
-              onClick={() => navigate('athletes')}
-              className="px-4 py-2 bg-white text-blue-700 hover:bg-blue-50 rounded-xl font-bold text-xs shadow-md transition flex items-center gap-1.5"
-            >
-              <UserPlus className="w-3.5 h-3.5" />
-              Register New Athlete
-            </button>
-            <button
-              onClick={() => navigate('appointments')}
-              className="px-4 py-2 bg-blue-800/80 hover:bg-blue-800 text-white border border-white/20 rounded-xl font-bold text-xs shadow-sm transition flex items-center gap-1.5"
-            >
-              <Calendar className="w-3.5 h-3.5" />
-              Book Appointment
-            </button>
-            <button
-              onClick={() => navigate('billing')}
-              className="px-4 py-2 bg-blue-800/80 hover:bg-blue-800 text-white border border-white/20 rounded-xl font-bold text-xs shadow-sm transition flex items-center gap-1.5"
-            >
-              <ReceiptText className="w-3.5 h-3.5" />
-              Billing & Packages
-            </button>
-            <button
-              onClick={() => navigate('attendance')}
-              className="px-4 py-2 bg-blue-800/80 hover:bg-blue-800 text-white border border-white/20 rounded-xl font-bold text-xs shadow-sm transition flex items-center gap-1.5"
-            >
-              <Clock className="w-3.5 h-3.5" />
-              Staff Presence
-            </button>
-          </div>
-        );
-    }
-  };
-
   return (
     <div className="space-y-6">
-      {/* Welcome Banner */}
-      <div className="bg-gradient-to-r from-blue-700 via-blue-600 to-indigo-700 rounded-3xl p-6 md:p-8 text-white shadow-xl relative overflow-hidden">
-        <div className="absolute right-0 top-0 bottom-0 w-1/3 opacity-10 bg-radial from-white to-transparent pointer-events-none" />
-        <div className="relative z-10 max-w-2xl">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 backdrop-blur-md text-white text-3xs font-bold uppercase tracking-wider mb-3">
-            <span>Centre for Sports Science • {role} Hub</span>
-            <span>·</span>
-            <span>Node: {activeBranch.name}</span>
-          </div>
-          <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight">
-            Welcome back, {user?.full_name || user?.name || 'Team Member'}
-          </h1>
-          <p className="mt-2 text-blue-100 text-xs md:text-sm leading-relaxed">
-            All clinical and sports science systems running with full high performance capability on Supabase PostgreSQL.
-          </p>
-
-          {renderRoleActions()}
-        </div>
-      </div>
-
       {/* 4 Legacy KPI Stats Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         <div className="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl flex items-center justify-between">
