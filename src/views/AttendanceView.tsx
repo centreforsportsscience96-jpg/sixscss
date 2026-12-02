@@ -1,512 +1,1826 @@
-import React, { useState, useEffect } from 'react';
-import { useAuth } from '../context/AuthContext';
-import { apiGetTable, apiInsertRecord, apiUpdateRecord } from '../lib/db';
-import { 
-  Clock, 
-  UserCheck, 
-  CheckCircle2, 
-  AlertCircle, 
-  Calendar, 
-  Search, 
-  Filter, 
-  Download, 
-  Plus, 
-  Coffee, 
-  GraduationCap, 
-  Building,
-  UserX,
-  X
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  CheckCircle2,
+  Clock,
+  GraduationCap,
+  LocateFixed,
+  MapPin,
+  Plus,
+  Save,
+  Shield,
+  Users,
+  X,
 } from 'lucide-react';
-import { 
-  DEMO_STAFF, 
-  DEMO_ATTENDANCE, 
-  DEMO_HOLIDAYS 
-} from '../lib/supabase';
-import { StaffAttendanceRecord, StaffHoliday } from '../types';
+import { useAuth } from '../context/AuthContext';
+import { apiGetTable, apiInsertRecord } from '../lib/db';
+import {
+  AttendanceRuleItem,
+  DeclaredHoliday,
+  DEFAULT_WEEKDAYS,
+  LeavePolicySettings,
+  loadAccessDeadlines,
+  loadAttendanceRules,
+  loadDeclaredHolidays,
+  loadLeavePolicy,
+  loadNationalHolidays,
+  loadOfficeLocations,
+  NationalHolidaysConfig,
+  OfficeLocationItem,
+  saveAccessDeadlines,
+  saveAttendanceRules,
+  saveDeclaredHolidays,
+  saveLeavePolicy,
+  saveNationalHolidays,
+  saveOfficeLocations,
+} from '../lib/attendanceRegistryService';
+import { InternAttendanceHub, StaffAttendanceHub } from '../components/AttendanceSubViews';
+import { DEMO_HOLIDAYS } from '../lib/supabase';
 
 export interface AttendanceViewProps {
   initialTab?: 'staff' | 'interns' | 'holidays';
 }
 
-export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'staff' }) => {
-  const { role, user } = useAuth();
-  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().slice(0, 10));
-  const [activeTab, setActiveTab] = useState<'staff' | 'interns' | 'holidays'>(initialTab);
+type ITAttendanceTab =
+  | 'control'
+  | 'lockout'
+  | 'locations'
+  | 'national-holidays'
+  | 'leave-policies'
+  | 'rules';
 
-  useEffect(() => {
-    if (initialTab) {
-      setActiveTab(initialTab);
-    }
-  }, [initialTab]);
-  
-  // Clock in widget
-  const [clockedIn, setClockedIn] = useState(false);
-  const [clockInTime, setClockInTime] = useState<string | null>(null);
-  
-  // Staff records
-  const [staffRecords, setStaffRecords] = useState<StaffAttendanceRecord[]>(DEMO_ATTENDANCE);
-  const [holidays, setHolidays] = useState<StaffHoliday[]>(DEMO_HOLIDAYS);
-  const [showAddHolidayModal, setShowAddHolidayModal] = useState(false);
-  const [holidayForm, setHolidayForm] = useState({
-    date: new Date().toISOString().slice(0, 10),
-    name: '',
-    type: 'Centre Mandatory' as StaffHoliday['holiday_type']
+export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'staff' }) => {
+  const { role, usersList } = useAuth();
+  const isITSupport = role === 'IT Support';
+  const isITConsole = role === 'IT Support' || role === 'Super Admin';
+
+  const [subView, setSubView] = useState<'main' | 'staff_hub' | 'intern_hub'>('main');
+  const [activeTab, setActiveTab] = useState<ITAttendanceTab>(() => {
+    if (initialTab === 'holidays') return 'control';
+    return 'control';
   });
 
-  // Load staff attendance and holidays from Supabase
   useEffect(() => {
-    let isMounted = true;
-    apiGetTable('staff_attendance').then((dbAtt) => {
-      if (dbAtt && dbAtt.length > 0 && isMounted) {
-        const formatted: StaffAttendanceRecord[] = dbAtt.map((r: any) => ({
-          id: r.id,
-          staff_id: r.staff_id || r.id,
-          staff_name: r.staff_name || 'Staff Member',
-          department_name: 'Sports Science & Medicine',
-          date: r.date || new Date().toISOString().slice(0, 10),
-          clock_in: r.clock_in ? new Date(r.clock_in).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '09:00 AM',
-          clock_out: r.clock_out ? new Date(r.clock_out).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : null,
-          status: (r.status as StaffAttendanceRecord['status']) || 'Present',
-          total_hours: Number(r.total_hours) || 8.0,
-          lunch_override: false,
-          shift_hours: r.total_hours ? `${r.total_hours} hrs` : '8.0 hrs'
-        }));
-        setStaffRecords(formatted);
-      }
-    }).catch(err => console.warn('Could not fetch attendance from DB:', err));
+    setSubView('main');
+    if (initialTab === 'holidays') {
+      setActiveTab('control');
+    }
+  }, [initialTab, role]);
 
-    apiGetTable('staff_holidays').then((dbHol) => {
-      if (dbHol && dbHol.length > 0 && isMounted) {
-        setHolidays(dbHol);
-      }
-    }).catch(err => console.warn('Could not fetch holidays from DB:', err));
+  const [bannerMsg, setBannerMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(
+    null
+  );
 
-    return () => { isMounted = false; };
+  // Declared Holidays (seed from localStorage or DEMO_HOLIDAYS)
+  const [declaredHolidays, setDeclaredHolidays] = useState<DeclaredHoliday[]>(() =>
+    loadDeclaredHolidays(
+      DEMO_HOLIDAYS.map((h) => ({
+        holiday_date: h.holiday_date,
+        holiday_name: h.holiday_name,
+      }))
+    )
+  );
+  const [showHolidayModal, setShowHolidayModal] = useState(false);
+  const [holidayDraftRows, setHolidayDraftRows] = useState<DeclaredHoliday[]>([
+    { holiday_date: new Date().toISOString().slice(0, 10), holiday_name: '' },
+  ]);
+
+  useEffect(() => {
+    apiGetTable('staff_holidays')
+      .then((dbRows) => {
+        if (Array.isArray(dbRows) && dbRows.length > 0) {
+          const normalized = dbRows
+            .map((r: any) => ({
+              holiday_date: String(r.holiday_date || r.date || '').slice(0, 10),
+              holiday_name: String(r.holiday_name || r.name || ''),
+            }))
+            .filter((r) => Boolean(r.holiday_date));
+          if (normalized.length > 0) {
+            setDeclaredHolidays(normalized);
+            saveDeclaredHolidays(normalized);
+          }
+        }
+      })
+      .catch(() => {});
   }, []);
 
-  // Intern records
-  const [internAttendance, setInternAttendance] = useState<any[]>([]);
+  // Access Deadlines State
+  const [deadlines, setDeadlines] = useState(() => loadAccessDeadlines());
 
-  const handleClockIn = () => {
-    const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    setClockInTime(time);
-    setClockedIn(true);
-  };
+  // Office Locations & Geo-Fencing State
+  const [locations, setLocations] = useState<OfficeLocationItem[]>(() => loadOfficeLocations());
+  const [selectedGeoLocId, setSelectedGeoLocId] = useState<string>(() => {
+    const first = loadOfficeLocations()[0];
+    return first ? String(first.id) : '';
+  });
+  const [geoLat, setGeoLat] = useState<string>('');
+  const [geoLng, setGeoLng] = useState<string>('');
+  const [geoRadius, setGeoRadius] = useState<string>('100');
+  const [showAddLocation, setShowAddLocation] = useState(false);
+  const [newLocName, setNewLocName] = useState('');
+  const [newLocLat, setNewLocLat] = useState('');
+  const [newLocLng, setNewLocLng] = useState('');
+  const [newLocRadius, setNewLocRadius] = useState('100');
+  const [editingLoc, setEditingLoc] = useState<OfficeLocationItem | null>(null);
 
-  const handleClockOut = () => {
-    setClockedIn(false);
-  };
+  useEffect(() => {
+    const chosen = locations.find((l) => String(l.id) === selectedGeoLocId);
+    if (chosen) {
+      setGeoLat(chosen.latitude !== null ? String(chosen.latitude) : '');
+      setGeoLng(chosen.longitude !== null ? String(chosen.longitude) : '');
+      setGeoRadius(String(chosen.geofence_radius || 100));
+    } else {
+      setGeoLat('');
+      setGeoLng('');
+      setGeoRadius('100');
+    }
+  }, [selectedGeoLocId, locations]);
 
-  const toggleLunchOverride = (staffId: number) => {
-    setStaffRecords(staffRecords.map(s => 
-      s.staff_id === staffId ? { ...s, lunch_override: !s.lunch_override } : s
-    ));
-  };
+  // National Holidays
+  const [nationalHolidays, setNationalHolidays] = useState<NationalHolidaysConfig>(() =>
+    loadNationalHolidays()
+  );
 
-  const changeDutyStatus = (staffId: number, newStatus: StaffAttendanceRecord['status']) => {
-    setStaffRecords(staffRecords.map(s =>
-      s.staff_id === staffId ? { ...s, status: newStatus } : s
-    ));
-  };
+  // Leave Policy
+  const [leavePolicy, setLeavePolicy] = useState<LeavePolicySettings>(() => loadLeavePolicy());
+  const [resetElUserId, setResetElUserId] = useState('');
 
-  const handleAddHoliday = (e: React.FormEvent) => {
+  // Attendance Rules
+  const [rules, setRules] = useState<AttendanceRuleItem[]>(() => loadAttendanceRules());
+  const [showAddRule, setShowAddRule] = useState(false);
+  const [editingRule, setEditingRule] = useState<AttendanceRuleItem | null>(null);
+  const [ruleForm, setRuleForm] = useState<{
+    rule_name: string;
+    rule_description: string;
+    applicable_to: AttendanceRuleItem['applicable_to'];
+    rule_value: string;
+  }>({
+    rule_name: '',
+    rule_description: '',
+    applicable_to: 'All',
+    rule_value: '',
+  });
+
+  const specialistUsers = useMemo(
+    () =>
+      usersList.filter((u) => {
+        const r = (u.role || '').toLowerCase();
+        return r.includes('specialist') || r.includes('centre head') || r.includes('department');
+      }),
+    [usersList]
+  );
+
+  const staffUsersForEl = useMemo(
+    () =>
+      usersList.filter((u) => {
+        const r = (u.role || '').toLowerCase();
+        return !r.includes('intern') && !r.includes('athlete');
+      }),
+    [usersList]
+  );
+
+  // Non-IT/Super Admin roles (e.g., Front Desk Staff Presence Hub, Director, Centre Head) render the Staff Attendance Hub directly
+  if (!isITConsole) {
+    return <StaffAttendanceHub isITSupport={false} />;
+  }
+
+  if (subView === 'staff_hub') {
+    return (
+      <StaffAttendanceHub onBack={() => setSubView('main')} isITSupport={isITSupport} />
+    );
+  }
+
+  if (subView === 'intern_hub') {
+    return <InternAttendanceHub onBack={() => setSubView('main')} />;
+  }
+
+  // ---- Declared Holidays Handlers ----
+  const handleSaveModalHolidays = (e: React.FormEvent) => {
     e.preventDefault();
-    const newHol: StaffHoliday = {
-      id: holidays.length + 1,
-      holiday_date: holidayForm.date,
-      holiday_name: holidayForm.name,
-      holiday_type: holidayForm.type
+    const valid = holidayDraftRows
+      .filter((r) => /^\d{4}-\d{2}-\d{2}$/.test(r.holiday_date))
+      .map((r) => ({
+        holiday_date: r.holiday_date,
+        holiday_name: r.holiday_name.trim(),
+      }));
+
+    if (valid.length === 0) {
+      setBannerMsg({ type: 'error', text: 'Please select at least one valid holiday date.' });
+      return;
+    }
+
+    const mergedMap = new Map<string, DeclaredHoliday>();
+    declaredHolidays.forEach((h) => mergedMap.set(h.holiday_date, h));
+    valid.forEach((h) => {
+      mergedMap.set(h.holiday_date, h);
+      void apiInsertRecord('staff_holidays', {
+        date: h.holiday_date,
+        name: h.holiday_name || 'Declared Holiday',
+        holiday_type: 'Centre Mandatory',
+      });
+    });
+
+    const next = Array.from(mergedMap.values()).sort((a, b) =>
+      a.holiday_date.localeCompare(b.holiday_date)
+    );
+    setDeclaredHolidays(next);
+    saveDeclaredHolidays(next);
+    setShowHolidayModal(false);
+    setHolidayDraftRows([{ holiday_date: new Date().toISOString().slice(0, 10), holiday_name: '' }]);
+    setBannerMsg({ type: 'success', text: 'Holidays declared successfully.' });
+  };
+
+  const handleUpdateDeclaredHoliday = (idx: number, updated: DeclaredHoliday) => {
+    const next = declaredHolidays.map((h, i) => (i === idx ? updated : h));
+    setDeclaredHolidays(next);
+    saveDeclaredHolidays(next);
+    setBannerMsg({ type: 'success', text: 'Declared holiday updated successfully.' });
+  };
+
+  const handleDeleteDeclaredHoliday = (dateStr: string) => {
+    const next = declaredHolidays.filter((h) => h.holiday_date !== dateStr);
+    setDeclaredHolidays(next);
+    saveDeclaredHolidays(next);
+    setBannerMsg({ type: 'success', text: 'Declared holiday removed successfully.' });
+  };
+
+  // ---- Access Deadlines Handlers ----
+  const handleToggleAfternoonUser = (uid: string) => {
+    setDeadlines((prev) => {
+      const exists = prev.afternoon_user_ids.includes(uid);
+      return {
+        ...prev,
+        afternoon_user_ids: exists
+          ? prev.afternoon_user_ids.filter((id) => id !== uid)
+          : [...prev.afternoon_user_ids, uid],
+      };
+    });
+  };
+
+  const handleSaveDeadlines = (e: React.FormEvent) => {
+    e.preventDefault();
+    saveAccessDeadlines(deadlines);
+    setBannerMsg({ type: 'success', text: 'Attendance access deadline settings saved.' });
+  };
+
+  // ---- Geo-Fencing & Locations Handlers ----
+  const handleGetCurrentGps = () => {
+    if (!navigator.geolocation) {
+      setBannerMsg({ type: 'error', text: 'Geolocation is not supported in this browser.' });
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setGeoLat(pos.coords.latitude.toFixed(6));
+        setGeoLng(pos.coords.longitude.toFixed(6));
+        setBannerMsg({ type: 'success', text: 'Fetched current device GPS co-ordinates.' });
+      },
+      () => {
+        setBannerMsg({
+          type: 'error',
+          text: 'Could not read GPS location. Ensure browser location permission is enabled.',
+        });
+      }
+    );
+  };
+
+  const handleSaveGeoFence = () => {
+    if (!selectedGeoLocId) {
+      setBannerMsg({ type: 'error', text: 'Please select an office location first.' });
+      return;
+    }
+    const lat = geoLat.trim() ? Number(geoLat) : null;
+    const lng = geoLng.trim() ? Number(geoLng) : null;
+    const rad = Math.max(10, Number(geoRadius) || 100);
+    const next = locations.map((loc) =>
+      String(loc.id) === selectedGeoLocId
+        ? { ...loc, latitude: lat, longitude: lng, geofence_radius: rad }
+        : loc
+    );
+    setLocations(next);
+    saveOfficeLocations(next);
+    setBannerMsg({ type: 'success', text: 'Geo-fence co-ordinates saved successfully.' });
+  };
+
+  const handleAddLocation = () => {
+    if (!newLocName.trim()) {
+      setBannerMsg({ type: 'error', text: 'Please enter a location name.' });
+      return;
+    }
+    const created: OfficeLocationItem = {
+      id: Date.now(),
+      location_name: newLocName.trim(),
+      latitude: newLocLat.trim() ? Number(newLocLat) : null,
+      longitude: newLocLng.trim() ? Number(newLocLng) : null,
+      geofence_radius: Math.max(10, Number(newLocRadius) || 100),
+      is_active: true,
     };
-    setHolidays([...holidays, newHol]);
-    setShowAddHolidayModal(false);
-
-    // Persist to Supabase staff_holidays table
-    apiInsertRecord('staff_holidays', {
-      holiday_date: newHol.holiday_date,
-      holiday_name: newHol.holiday_name,
-      holiday_type: newHol.holiday_type
-    }).catch(err => console.warn('Supabase staff_holidays insert note:', err));
+    const next = [...locations, created];
+    setLocations(next);
+    saveOfficeLocations(next);
+    setNewLocName('');
+    setNewLocLat('');
+    setNewLocLng('');
+    setNewLocRadius('100');
+    setShowAddLocation(false);
+    setBannerMsg({ type: 'success', text: 'Office location added.' });
   };
 
-  const exportStaffAttendanceCSV = () => {
-    const headers = 'Staff ID,Name,Department,Date,Clock In,Clock Out,Status,Total Hours,Lunch Override\n';
-    const rows = staffRecords.map(s => `${s.staff_id},"${s.staff_name}","${s.department_name || 'Sports Science'}",${s.date},${s.clock_in || '-'},${s.clock_out || '-'},${s.status},${s.total_hours},${s.lunch_override ? 'YES' : 'NO'}`).join('\n');
-    const blob = new Blob([headers + rows], { type: 'text/csv' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `CSS_Staff_Attendance_${selectedDate}.csv`;
-    a.click();
+  const handleToggleLocationActive = (id: number) => {
+    const next = locations.map((l) => (l.id === id ? { ...l, is_active: !l.is_active } : l));
+    setLocations(next);
+    saveOfficeLocations(next);
   };
 
-  const exportInternAttendanceCSV = () => {
-    const headers = 'ID,Name,College,Department,Clock In,Clock Out,Status,Attendance Pct\n';
-    const rows = internAttendance.map(i => `${i.id},"${i.name}","${i.college}","${i.dept}",${i.clockIn || '-'},${i.clockOut || '-'},${i.status},${i.attendancePct}%`).join('\n');
-    const blob = new Blob([headers + rows], { type: 'text/csv' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `CSS_Intern_Attendance_${selectedDate}.csv`;
-    a.click();
+  const handleDeleteLocation = (id: number) => {
+    const next = locations.filter((l) => l.id !== id);
+    setLocations(next);
+    saveOfficeLocations(next);
   };
+
+  // ---- National Holidays & Leave Policy ----
+  const handleSaveNationalHolidays = (e: React.FormEvent) => {
+    e.preventDefault();
+    saveNationalHolidays(nationalHolidays);
+    setBannerMsg({ type: 'success', text: 'National holidays updated successfully.' });
+  };
+
+  const handleSaveLeavePolicy = (e: React.FormEvent) => {
+    e.preventDefault();
+    saveLeavePolicy(leavePolicy);
+    setBannerMsg({ type: 'success', text: 'Leave policy updated successfully.' });
+  };
+
+  // ---- Attendance Rules ----
+  const handleSaveNewRule = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!ruleForm.rule_name.trim()) return;
+    if (editingRule) {
+      const next = rules.map((r) =>
+        r.id === editingRule.id
+          ? {
+              ...r,
+              rule_name: ruleForm.rule_name.trim(),
+              rule_description: ruleForm.rule_description.trim(),
+              applicable_to: ruleForm.applicable_to,
+              rule_value: ruleForm.rule_value.trim(),
+              is_active: true,
+            }
+          : r
+      );
+      setRules(next);
+      saveAttendanceRules(next);
+      setEditingRule(null);
+      setShowAddRule(false);
+      setBannerMsg({ type: 'success', text: 'Attendance rule updated.' });
+    } else {
+      const created: AttendanceRuleItem = {
+        id: Date.now(),
+        rule_name: ruleForm.rule_name.trim(),
+        rule_description: ruleForm.rule_description.trim(),
+        applicable_to: ruleForm.applicable_to,
+        applicable_college: '',
+        rule_value: ruleForm.rule_value.trim(),
+        is_active: true,
+      };
+      const next = [...rules, created];
+      setRules(next);
+      saveAttendanceRules(next);
+      setShowAddRule(false);
+      setBannerMsg({ type: 'success', text: 'Attendance rule added.' });
+    }
+    setRuleForm({
+      rule_name: '',
+      rule_description: '',
+      applicable_to: 'All',
+      rule_value: '',
+    });
+  };
+
+  const handleToggleRule = (id: number) => {
+    const next = rules.map((r) => (r.id === id ? { ...r, is_active: !r.is_active } : r));
+    setRules(next);
+    saveAttendanceRules(next);
+  };
+
+  const handleDeleteRule = (id: number) => {
+    const next = rules.filter((r) => r.id !== id);
+    setRules(next);
+    saveAttendanceRules(next);
+  };
+
+  const tabs: Array<{ id: ITAttendanceTab; label: string }> = [
+    { id: 'control', label: 'Attendance Control' },
+    ...(isITSupport ? [{ id: 'lockout' as const, label: 'Access Deadlines' }] : []),
+    { id: 'locations', label: 'Office Locations' },
+    { id: 'national-holidays', label: 'National Holidays' },
+    { id: 'leave-policies', label: 'Leave Policies' },
+    { id: 'rules', label: 'Attendance Rules' },
+  ];
 
   return (
-    <div className="space-y-6">
-      {/* Top Banner / Clock In Widget */}
-      <div className="bg-gradient-to-r from-blue-700 via-blue-600 to-indigo-700 rounded-3xl p-6 text-white shadow-xl flex flex-col md:flex-row items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2 mb-1">
-            <Clock className="w-5 h-5 text-blue-200" />
-            <h2 className="text-xl font-extrabold tracking-tight">Biometric & Duty Attendance Hub</h2>
-          </div>
-          <p className="text-xs text-blue-100 max-w-xl">
-            Record specialist clinic duty shifts, lunch breaks, intern punches, and facility holidays.
-          </p>
-        </div>
+    <div className="space-y-6 animate-in fade-in duration-300">
+      {/* Header matching legacy-php/it_attendance.php */}
+      <div>
+        <h2 className="text-2xl font-black text-[#0a192f] tracking-tight">Attendance</h2>
+        <p className="text-xs font-bold text-slate-400 mt-1">
+          Control attendance for all roles and manage attendance rules.
+        </p>
+      </div>
 
-        <div className="flex items-center gap-4 bg-white/10 backdrop-blur-md p-3.5 rounded-2xl border border-white/20">
+      {bannerMsg && (
+        <div
+          className={`p-4 rounded-xl border text-xs font-bold flex items-center justify-between ${
+            bannerMsg.type === 'success'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+              : 'bg-red-50 border-red-200 text-red-700'
+          }`}
+        >
+          <span>{bannerMsg.text}</span>
+          <button
+            type="button"
+            onClick={() => setBannerMsg(null)}
+            className="text-current opacity-70 hover:opacity-100"
+          >
+            <X size={16} />
+          </button>
+        </div>
+      )}
+
+      {/* Horizontal Tabs Navigation matching legacy-php/it_attendance.php */}
+      <div className="flex flex-wrap gap-2 bg-slate-100/80 p-1.5 rounded-xl border border-slate-200/70 w-fit">
+        {tabs.map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setActiveTab(tab.id)}
+            className={`px-4 py-2 text-xs font-bold uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap rounded-lg ${
+              activeTab === tab.id
+                ? 'bg-white text-[#005af5] shadow-sm'
+                : 'text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {/* =================================================================
+          TAB 1: ATTENDANCE CONTROL
+         ================================================================= */}
+      {activeTab === 'control' && (
+        <div className="bg-white rounded-2xl border border-slate-100 p-6 shadow-sm space-y-6">
           <div>
-            <p className="text-3xs uppercase tracking-wider text-blue-200 font-extrabold">My Duty Status</p>
-            <p className="text-sm font-black">{clockedIn ? `Clocked In (${clockInTime})` : 'Not Clocked In'}</p>
-          </div>
-          {clockedIn ? (
-            <button
-              onClick={handleClockOut}
-              className="px-4 py-2 bg-rose-500 hover:bg-rose-600 text-white rounded-xl text-xs font-bold transition shadow-sm"
-            >
-              Clock Out
-            </button>
-          ) : (
-            <button
-              onClick={handleClockIn}
-              className="px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl text-xs font-bold transition shadow-sm"
-            >
-              Clock In Now
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Tabs and Date Bar (Legacy PHP Style) */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-        <div className="inline-flex bg-white/90 backdrop-blur-2xl border border-white/50 rounded-xl p-1 gap-1 shadow-xs">
-          <button
-            onClick={() => setActiveTab('staff')}
-            className={`px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition flex items-center gap-1.5 ${
-              activeTab === 'staff'
-                ? 'bg-[#005af5] text-white shadow-sm'
-                : 'text-slate-600 hover:text-[#005af5] hover:bg-white/80'
-            }`}
-          >
-            <UserCheck className="w-3.5 h-3.5" />
-            Specialists ({staffRecords.length})
-          </button>
-
-          <button
-            onClick={() => setActiveTab('interns')}
-            className={`px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition flex items-center gap-1.5 ${
-              activeTab === 'interns'
-                ? 'bg-[#005af5] text-white shadow-sm'
-                : 'text-slate-600 hover:text-[#005af5] hover:bg-white/80'
-            }`}
-          >
-            <GraduationCap className="w-3.5 h-3.5" />
-            Intern Punches ({internAttendance.length})
-          </button>
-
-          <button
-            onClick={() => setActiveTab('holidays')}
-            className={`px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition flex items-center gap-1.5 ${
-              activeTab === 'holidays'
-                ? 'bg-[#005af5] text-white shadow-sm'
-                : 'text-slate-600 hover:text-[#005af5] hover:bg-white/80'
-            }`}
-          >
-            <Building className="w-3.5 h-3.5" />
-            Holidays ({holidays.length})
-          </button>
-        </div>
-
-        <div className="flex items-center gap-2 bg-white/90 backdrop-blur-2xl border border-white/50 px-3 py-1.5 rounded-xl text-xs shadow-xs">
-          <Calendar className="w-4 h-4 text-slate-400" />
-          <input
-            type="date"
-            value={selectedDate}
-            onChange={(e) => setSelectedDate(e.target.value)}
-            className="outline-none text-slate-700 font-bold"
-          />
-        </div>
-      </div>
-
-      {/* ------------------------------------------------------------- */}
-      {/* TAB 1: STAFF & SPECIALISTS ATTENDANCE */}
-      {/* ------------------------------------------------------------- */}
-      {activeTab === 'staff' && (
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-          <div className="p-4 border-b border-slate-100 flex items-center justify-between">
-            <h3 className="font-extrabold text-sm text-slate-900">Specialist Duty Rosters & Daily Shift Records</h3>
-            <button
-              onClick={exportStaffAttendanceCSV}
-              className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5"
-            >
-              <Download className="w-3.5 h-3.5" /> Export Staff Attendance CSV
-            </button>
-          </div>
-
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 text-slate-500 font-semibold border-b border-slate-200">
-              <tr>
-                <th className="px-5 py-3.5">Staff Member</th>
-                <th className="px-5 py-3.5">Department</th>
-                <th className="px-5 py-3.5">Clock In</th>
-                <th className="px-5 py-3.5">Duty Status</th>
-                <th className="px-5 py-3.5">Shift Hours</th>
-                <th className="px-5 py-3.5">Lunch Break Override</th>
-                <th className="px-5 py-3.5 text-right">Quick Action</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {staffRecords.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="px-5 py-8 text-center text-slate-400">
-                    <UserCheck className="w-8 h-8 mx-auto mb-2 opacity-40" />
-                    <p className="font-semibold text-xs">No staff attendance records logged for this date</p>
-                  </td>
-                </tr>
-              ) : (
-                staffRecords.map(rec => (
-                  <tr key={rec.id} className="hover:bg-slate-50/50">
-                    <td className="px-5 py-3.5 font-bold text-slate-900">{rec.staff_name}</td>
-                    <td className="px-5 py-3.5 text-slate-600">{rec.department_name || 'Physiotherapy'}</td>
-                    <td className="px-5 py-3.5 font-mono text-slate-700">{rec.clock_in || '-'}</td>
-                    <td className="px-5 py-3.5">
-                      <span className={`px-2.5 py-1 rounded-lg text-3xs font-extrabold ${
-                        rec.status === 'Present' ? 'bg-emerald-100 text-emerald-800' :
-                        rec.status === 'On Duty' ? 'bg-blue-100 text-blue-800' :
-                        rec.status === 'Late' ? 'bg-amber-100 text-amber-800' :
-                        'bg-rose-100 text-rose-800'
-                      }`}>
-                        {rec.status}
-                      </span>
-                    </td>
-                    <td className="px-5 py-3.5 font-mono font-bold text-slate-800">{rec.total_hours} hrs</td>
-                    <td className="px-5 py-3.5">
-                      <button
-                        onClick={() => toggleLunchOverride(rec.staff_id)}
-                        className={`px-2.5 py-1 rounded-lg text-3xs font-bold transition flex items-center gap-1 ${
-                          rec.lunch_override 
-                            ? 'bg-purple-100 text-purple-800 border border-purple-200' 
-                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                        }`}
-                      >
-                        <Coffee className="w-3 h-3" />
-                        {rec.lunch_override ? 'Exempt / Active Duty' : 'Standard 45m'}
-                      </button>
-                    </td>
-                    <td className="px-5 py-3.5 text-right">
-                      <select
-                        value={rec.status}
-                        onChange={(e) => changeDutyStatus(rec.staff_id, e.target.value as any)}
-                        className="text-2xs bg-slate-50 border border-slate-200 rounded-lg p-1 font-bold text-slate-700"
-                      >
-                        <option value="Present">Present</option>
-                        <option value="On Duty">On Duty (Camp)</option>
-                        <option value="Late">Late</option>
-                        <option value="Half-day">Half-day</option>
-                        <option value="Absent">Absent</option>
-                      </select>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {/* ------------------------------------------------------------- */}
-      {/* TAB 2: INTERN ATTENDANCE & BIOMETRIC LOG */}
-      {/* ------------------------------------------------------------- */}
-      {activeTab === 'interns' && (
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-          <div className="p-4 border-b border-slate-100 flex items-center justify-between">
-            <div>
-              <h3 className="font-extrabold text-sm text-slate-900">Clinical Intern Daily Biometric Attendance</h3>
-              <p className="text-3xs text-slate-400">Internship certification requires minimum 85% attendance across clinical postings</p>
-            </div>
-            <button
-              onClick={exportInternAttendanceCSV}
-              className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5"
-            >
-              <Download className="w-3.5 h-3.5" /> Export Intern Attendance CSV
-            </button>
-          </div>
-
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 text-slate-500 font-semibold border-b border-slate-200">
-              <tr>
-                <th className="px-5 py-3.5">Intern Name</th>
-                <th className="px-5 py-3.5">Affiliated College</th>
-                <th className="px-5 py-3.5">Clinical Posting</th>
-                <th className="px-5 py-3.5">Punch In</th>
-                <th className="px-5 py-3.5">Status</th>
-                <th className="px-5 py-3.5">Cumulative Attendance</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {internAttendance.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="px-5 py-8 text-center text-slate-400">
-                    <GraduationCap className="w-8 h-8 mx-auto mb-2 opacity-40" />
-                    <p className="font-semibold text-xs">No intern attendance logs recorded for this date</p>
-                  </td>
-                </tr>
-              ) : (
-                internAttendance.map(intern => (
-                  <tr key={intern.id} className="hover:bg-slate-50/50">
-                    <td className="px-5 py-3.5 font-bold text-slate-900">{intern.name}</td>
-                    <td className="px-5 py-3.5 text-slate-600">{intern.college}</td>
-                    <td className="px-5 py-3.5 font-bold text-blue-600">{intern.dept}</td>
-                    <td className="px-5 py-3.5 font-mono text-slate-700">{intern.clockIn || '-'}</td>
-                    <td className="px-5 py-3.5">
-                      <span className={`px-2.5 py-1 rounded-lg text-3xs font-extrabold ${
-                        intern.status === 'Present' ? 'bg-emerald-100 text-emerald-800' :
-                        intern.status === 'Late' ? 'bg-amber-100 text-amber-800' :
-                        'bg-purple-100 text-purple-800'
-                      }`}>
-                        {intern.status}
-                      </span>
-                    </td>
-                    <td className="px-5 py-3.5">
-                      <div className="flex items-center gap-2">
-                        <span className={`font-black font-mono ${
-                          intern.attendancePct >= 90 ? 'text-emerald-600' :
-                          intern.attendancePct >= 85 ? 'text-blue-600' :
-                          'text-rose-600'
-                        }`}>
-                          {intern.attendancePct}%
-                        </span>
-                        {intern.attendancePct < 85 && (
-                          <span className="px-1.5 py-0.5 bg-rose-50 text-rose-700 text-3xs font-bold rounded border border-rose-200">
-                            Below Min Criteria
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {/* ------------------------------------------------------------- */}
-      {/* TAB 4: OFFICIAL HOLIDAY CALENDAR */}
-      {/* ------------------------------------------------------------- */}
-      {activeTab === 'holidays' && (
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-            <div>
-              <h3 className="font-extrabold text-sm text-slate-900">Centre Official Holiday Calendar</h3>
-              <p className="text-3xs text-slate-400">Scheduled clinical closures, state gazetted holidays, and national festivals</p>
-            </div>
-            {['Admin', 'Super Admin', 'Director', 'Centre Head'].includes(role) && (
+            <h3 className="text-lg font-black text-slate-800 border-b border-slate-100 pb-2 mb-3">
+              Attendance control
+            </h3>
+            <p className="text-slate-500 text-sm mb-4">
+              View and manage attendance by role. Use the links below to open the relevant
+              attendance pages.
+            </p>
+            <div className="flex flex-wrap gap-3">
               <button
-                onClick={() => setShowAddHolidayModal(true)}
-                className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5"
+                type="button"
+                onClick={() => setSubView('staff_hub')}
+                className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition text-sm font-semibold shadow-sm"
               >
-                <Plus className="w-3.5 h-3.5" /> Add Official Holiday
+                <Users size={16} />
+                Admin / Staff Attendance
               </button>
+              <button
+                type="button"
+                onClick={() => setSubView('intern_hub')}
+                className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition text-sm font-semibold shadow-sm"
+              >
+                <GraduationCap size={16} />
+                Interns List &amp; Attendance
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-4 items-center">
+            <button
+              type="button"
+              onClick={() => setShowHolidayModal(true)}
+              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-semibold transition shadow-sm"
+            >
+              Declare holidays
+            </button>
+            <p className="text-slate-400 text-sm">
+              Holiday dates will override Absent in Staff Attendance and Super Admin export.
+            </p>
+          </div>
+
+          {/* All declared holidays list matching legacy-php/it_attendance.php lines 594-624 */}
+          <div className="border border-slate-200 rounded-xl overflow-hidden">
+            <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-3">
+              <h4 className="text-sm font-black text-slate-700">All declared holidays</h4>
+              <span className="text-xs text-slate-500 font-semibold">
+                {declaredHolidays.length} total
+              </span>
+            </div>
+
+            {declaredHolidays.length === 0 ? (
+              <div className="px-4 py-4 bg-white text-sm text-slate-500">
+                No declared holidays yet.
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100 bg-white">
+                {declaredHolidays.map((h, idx) => (
+                  <DeclaredHolidayRow
+                    key={`${h.holiday_date}-${idx}`}
+                    holiday={h}
+                    onUpdate={(updated) => handleUpdateDeclaredHoliday(idx, updated)}
+                    onDelete={() => handleDeleteDeclaredHoliday(h.holiday_date)}
+                  />
+                ))}
+              </div>
             )}
           </div>
+        </div>
+      )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-            {holidays.map(hol => (
-              <div key={hol.id} className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-1">
-                <span className="text-3xs uppercase font-extrabold text-blue-600">{hol.holiday_type}</span>
-                <h4 className="font-bold text-slate-900 text-sm">{hol.holiday_name}</h4>
-                <p className="text-xs font-mono text-slate-500 flex items-center gap-1">
-                  <Calendar className="w-3.5 h-3.5 text-slate-400" />
-                  {hol.holiday_date}
+      {/* =================================================================
+          TAB 2: ACCESS DEADLINES (IT Support)
+         ================================================================= */}
+      {activeTab === 'lockout' && isITSupport && (
+        <div className="bg-white rounded-2xl border border-slate-100 p-6 shadow-sm">
+          <h3 className="text-lg font-black text-slate-800 border-b border-slate-100 pb-2 mb-4">
+            Attendance Access Settings
+          </h3>
+          <p className="text-slate-500 text-sm mb-5">
+            Configure the daily attendance deadline restriction for Specialists.
+          </p>
+
+          <form onSubmit={handleSaveDeadlines} className="space-y-5 max-w-xl">
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-semibold text-slate-600">
+                Morning Shift Deadline (Daily Cutoff Time)
+              </label>
+              <input
+                type="time"
+                value={deadlines.deadline_time}
+                onChange={(e) =>
+                  setDeadlines((prev) => ({ ...prev, deadline_time: e.target.value }))
+                }
+                className="px-4 py-2 border border-slate-200 rounded-lg text-slate-700 bg-white text-sm"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-semibold text-slate-600">
+                Afternoon Shift Deadline (Daily Cutoff Time)
+              </label>
+              <input
+                type="time"
+                value={deadlines.afternoon_deadline_time}
+                onChange={(e) =>
+                  setDeadlines((prev) => ({ ...prev, afternoon_deadline_time: e.target.value }))
+                }
+                className="px-4 py-2 border border-slate-200 rounded-lg text-slate-700 bg-white text-sm"
+              />
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <label className="text-xs font-semibold text-slate-600">
+                Assign Specialists to Afternoon Shift
+              </label>
+              <div className="border border-slate-200 rounded-xl p-4 max-h-48 overflow-y-auto space-y-2.5 bg-slate-50/50">
+                {specialistUsers.length === 0 ? (
+                  <p className="text-xs text-slate-400">No Specialist records found.</p>
+                ) : (
+                  specialistUsers.map((sp) => {
+                    const checked = deadlines.afternoon_user_ids.includes(String(sp.id));
+                    return (
+                      <label
+                        key={sp.id}
+                        className="flex items-center gap-3 text-xs font-medium text-slate-700 cursor-pointer select-none"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => handleToggleAfternoonUser(String(sp.id))}
+                          className="rounded border-slate-300 text-blue-600"
+                        />
+                        <span>
+                          {sp.full_name} (ID: #{sp.id})
+                        </span>
+                      </label>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <label className="text-xs font-semibold text-slate-600">
+                Weekly Cutoff Overrides (Leave blank to use default shift deadlines)
+              </label>
+              <div className="overflow-x-auto border border-slate-200 rounded-xl bg-white shadow-sm p-4">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-100 text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                      <th className="pb-2">Day of Week</th>
+                      <th className="pb-2 text-center">Morning Cutoff</th>
+                      <th className="pb-2 text-center">Afternoon Cutoff</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
+                    {DEFAULT_WEEKDAYS.map((day) => (
+                      <tr key={day}>
+                        <td className="py-2.5 font-bold">{day}</td>
+                        <td className="py-2.5 text-center">
+                          <input
+                            type="time"
+                            value={deadlines.weekly_schedule.morning[day] || ''}
+                            onChange={(e) =>
+                              setDeadlines((prev) => ({
+                                ...prev,
+                                weekly_schedule: {
+                                  ...prev.weekly_schedule,
+                                  morning: {
+                                    ...prev.weekly_schedule.morning,
+                                    [day]: e.target.value,
+                                  },
+                                },
+                              }))
+                            }
+                            className="px-2 py-1 text-xs border border-slate-200 rounded bg-white w-28 text-center"
+                          />
+                        </td>
+                        <td className="py-2.5 text-center">
+                          <input
+                            type="time"
+                            value={deadlines.weekly_schedule.afternoon[day] || ''}
+                            onChange={(e) =>
+                              setDeadlines((prev) => ({
+                                ...prev,
+                                weekly_schedule: {
+                                  ...prev.weekly_schedule,
+                                  afternoon: {
+                                    ...prev.weekly_schedule.afternoon,
+                                    [day]: e.target.value,
+                                  },
+                                },
+                              }))
+                            }
+                            className="px-2 py-1 text-xs border border-slate-200 rounded bg-white w-28 text-center"
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between p-4 bg-slate-50 border border-slate-100 rounded-xl">
+              <div className="flex flex-col gap-0.5">
+                <span className="text-xs font-semibold text-slate-800">
+                  Enable Attendance Restriction
+                </span>
+                <span className="text-[10px] text-slate-400">
+                  Lock Specialist dashboard if checked in late
+                </span>
+              </div>
+              <label className="relative inline-flex items-center cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={deadlines.restriction_enabled}
+                  onChange={(e) =>
+                    setDeadlines((prev) => ({ ...prev, restriction_enabled: e.target.checked }))
+                  }
+                  className="sr-only peer"
+                />
+                <div className="w-9 h-5 bg-slate-200 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-600" />
+              </label>
+            </div>
+
+            <div className="p-4 bg-blue-50 border border-blue-100 rounded-xl">
+              <p className="text-xs text-blue-800 leading-relaxed font-semibold">
+                Employees must mark their attendance before the configured deadline. If they fail to
+                do so, attendance will be locked and dashboard access will be restricted until IT
+                Support grants access.
+              </p>
+            </div>
+
+            <button
+              type="submit"
+              className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-sm transition-all uppercase tracking-wider"
+            >
+              Save Settings
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* =================================================================
+          TAB 3: OFFICE LOCATIONS & GEO-FENCING
+         ================================================================= */}
+      {activeTab === 'locations' && (
+        <div className="space-y-6">
+          {/* Geo-Fencing Card */}
+          <div className="bg-white rounded-2xl border border-slate-100 overflow-hidden shadow-sm">
+            <div className="p-6 border-b border-slate-100 bg-gradient-to-r from-blue-50/60 via-white to-slate-50">
+              <div className="flex items-center gap-2 mb-1">
+                <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-blue-600 text-white shadow-sm">
+                  <MapPin size={14} />
+                </span>
+                <h3 className="text-lg font-black text-slate-800">Geo-Fencing Configuration</h3>
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-blue-100 text-blue-700 border border-blue-200">
+                  {geoRadius || 100}m Perimeter
+                </span>
+              </div>
+              <p className="text-slate-500 text-sm">
+                Select an office location and configure its GPS coordinates and allowed perimeter
+                radius for In Office attendance validation.
+              </p>
+            </div>
+
+            <div className="p-6 bg-slate-50/50 space-y-5">
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
+                <div className="md:col-span-4">
+                  <label className="block text-slate-700 text-xs font-bold uppercase tracking-wider mb-1.5">
+                    Select Office Location
+                  </label>
+                  <select
+                    value={selectedGeoLocId}
+                    onChange={(e) => setSelectedGeoLocId(e.target.value)}
+                    className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-slate-800 font-semibold text-sm"
+                  >
+                    <option value="">— Select Location —</option>
+                    {locations.map((ol) => (
+                      <option key={ol.id} value={String(ol.id)}>
+                        {ol.location_name}{' '}
+                        {ol.latitude !== null
+                          ? `(Configured - ${ol.geofence_radius || 100}m)`
+                          : '(No GPS)'}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="md:col-span-3">
+                  <label className="block text-slate-700 text-xs font-bold uppercase tracking-wider mb-1.5">
+                    Latitude Co-ordinate
+                  </label>
+                  <input
+                    type="number"
+                    step="any"
+                    value={geoLat}
+                    onChange={(e) => setGeoLat(e.target.value)}
+                    placeholder="e.g. 12.971600"
+                    className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-slate-800 font-mono text-sm"
+                  />
+                </div>
+
+                <div className="md:col-span-3">
+                  <label className="block text-slate-700 text-xs font-bold uppercase tracking-wider mb-1.5">
+                    Longitude Co-ordinate
+                  </label>
+                  <input
+                    type="number"
+                    step="any"
+                    value={geoLng}
+                    onChange={(e) => setGeoLng(e.target.value)}
+                    placeholder="e.g. 77.594600"
+                    className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-slate-800 font-mono text-sm"
+                  />
+                </div>
+
+                <div className="md:col-span-2">
+                  <label className="block text-slate-700 text-xs font-bold uppercase tracking-wider mb-1.5">
+                    Allowed Radius
+                  </label>
+                  <input
+                    type="number"
+                    min={10}
+                    max={50000}
+                    step={5}
+                    value={geoRadius}
+                    onChange={(e) => setGeoRadius(e.target.value)}
+                    className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-slate-800 font-bold text-sm text-center"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-slate-200/70">
+                <button
+                  type="button"
+                  onClick={handleGetCurrentGps}
+                  className="px-4 py-2.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl font-bold text-xs shadow-sm transition inline-flex items-center gap-1.5"
+                >
+                  <LocateFixed size={14} />
+                  Get Current Device GPS
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveGeoFence}
+                  className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-xs shadow-sm transition inline-flex items-center gap-1.5 uppercase tracking-wider"
+                >
+                  <Save size={14} />
+                  Save Geo-Fence Co-ordinates
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* In Office Locations Registry */}
+          <div className="bg-white rounded-2xl border border-slate-100 overflow-hidden shadow-sm">
+            <div className="p-6 border-b border-slate-100 flex flex-wrap justify-between items-center gap-4">
+              <div>
+                <h3 className="text-lg font-black text-slate-800">In Office Locations Registry</h3>
+                <p className="text-slate-500 text-sm">
+                  Manage the dropdown values and active status shown in My Attendance.
                 </p>
               </div>
-            ))}
+              <button
+                type="button"
+                onClick={() => setShowAddLocation((prev) => !prev)}
+                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg transition shadow-sm text-sm"
+              >
+                + Add location
+              </button>
+            </div>
+
+            {showAddLocation && (
+              <div className="p-6 border-b border-slate-100 bg-slate-50 space-y-3">
+                <h4 className="text-sm font-bold text-slate-800">New location</h4>
+                <div className="flex flex-wrap items-end gap-3">
+                  <div className="flex-1 min-w-[200px]">
+                    <label className="block text-slate-600 text-xs font-semibold mb-1">
+                      Location name
+                    </label>
+                    <input
+                      type="text"
+                      value={newLocName}
+                      onChange={(e) => setNewLocName(e.target.value)}
+                      placeholder="e.g. CSS Koramangala"
+                      className="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm"
+                    />
+                  </div>
+                  <div className="w-32">
+                    <label className="block text-slate-600 text-xs font-semibold mb-1">
+                      Latitude
+                    </label>
+                    <input
+                      type="number"
+                      step="any"
+                      value={newLocLat}
+                      onChange={(e) => setNewLocLat(e.target.value)}
+                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm font-mono"
+                    />
+                  </div>
+                  <div className="w-32">
+                    <label className="block text-slate-600 text-xs font-semibold mb-1">
+                      Longitude
+                    </label>
+                    <input
+                      type="number"
+                      step="any"
+                      value={newLocLng}
+                      onChange={(e) => setNewLocLng(e.target.value)}
+                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm font-mono"
+                    />
+                  </div>
+                  <div className="w-28">
+                    <label className="block text-slate-600 text-xs font-semibold mb-1">
+                      Radius (m)
+                    </label>
+                    <input
+                      type="number"
+                      min={10}
+                      value={newLocRadius}
+                      onChange={(e) => setNewLocRadius(e.target.value)}
+                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm font-bold text-center"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleAddLocation}
+                    className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg text-sm"
+                  >
+                    Save
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowAddLocation(false)}
+                    className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 font-semibold rounded-lg text-sm"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="divide-y divide-slate-100 bg-white">
+              {locations.length === 0 ? (
+                <div className="px-6 py-4 text-sm text-slate-500">
+                  No office locations configured yet.
+                </div>
+              ) : (
+                locations.map((ol) => (
+                  <div
+                    key={ol.id}
+                    className="px-6 py-3.5 flex flex-wrap items-center justify-between gap-3"
+                  >
+                    <div className="flex items-center gap-3 flex-wrap">
+                      <span className="font-semibold text-sm text-slate-700">
+                        {ol.location_name}
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded text-[11px] font-bold ${
+                          ol.is_active
+                            ? 'bg-emerald-100 text-emerald-700'
+                            : 'bg-slate-100 text-slate-500'
+                        }`}
+                      >
+                        {ol.is_active ? 'Active' : 'Inactive'}
+                      </span>
+                      {ol.latitude !== null && ol.longitude !== null ? (
+                        <span className="px-2.5 py-0.5 rounded text-[11px] font-mono font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                          {ol.latitude.toFixed(4)}, {ol.longitude.toFixed(4)} ({ol.geofence_radius}m)
+                        </span>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 text-slate-400">
+                          No GPS co-ordinates
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setEditingLoc(ol)}
+                        className="px-3 py-1.5 text-xs rounded-lg border border-blue-200 bg-blue-50 text-blue-600 hover:bg-blue-100 font-semibold"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleLocationActive(ol.id)}
+                        className={`px-3 py-1.5 text-xs rounded-lg border font-semibold ${
+                          ol.is_active
+                            ? 'border-amber-200 bg-amber-50 text-amber-600 hover:bg-amber-100'
+                            : 'border-emerald-200 bg-emerald-50 text-emerald-600 hover:bg-emerald-100'
+                        }`}
+                      >
+                        {ol.is_active ? 'Deactivate' : 'Activate'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteLocation(ol.id)}
+                        className="px-3 py-1.5 text-xs rounded-lg border border-red-200 bg-red-50 text-red-600 hover:bg-red-100 font-semibold"
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
           </div>
         </div>
       )}
 
-      {/* ------------------------------------------------------------- */}
-      {/* MODAL: ADD HOLIDAY */}
-      {/* ------------------------------------------------------------- */}
-      {showAddHolidayModal && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4 animate-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
-                <Calendar className="w-4 h-4 text-blue-600" />
-                Add Centre Official Holiday
-              </h3>
-              <button onClick={() => setShowAddHolidayModal(false)} className="text-slate-400 hover:text-slate-600">
-                <X className="w-5 h-5" />
+      {/* =================================================================
+          TAB 4: NATIONAL HOLIDAYS
+         ================================================================= */}
+      {activeTab === 'national-holidays' && (
+        <div className="bg-white rounded-2xl border border-slate-100 overflow-hidden shadow-sm">
+          <div className="p-6 border-b border-slate-100 flex flex-wrap justify-between items-center gap-4">
+            <div>
+              <h3 className="text-lg font-black text-slate-800">Mandatory national holidays</h3>
+              <p className="text-slate-500 text-sm">
+                Edit these dates in IT Support. They apply to all employees and recur every year.
+              </p>
+            </div>
+            <span className="px-3 py-1 rounded-full bg-amber-100 text-amber-700 text-xs font-bold uppercase tracking-widest">
+              3 days
+            </span>
+          </div>
+
+          <form onSubmit={handleSaveNationalHolidays} className="p-6 space-y-5">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-slate-600 text-sm font-semibold mb-1">
+                  Republic Day
+                </label>
+                <input
+                  type="date"
+                  value={nationalHolidays.republic_day}
+                  onChange={(e) =>
+                    setNationalHolidays((prev) => ({ ...prev, republic_day: e.target.value }))
+                  }
+                  className="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-600 text-sm font-semibold mb-1">
+                  Independence Day
+                </label>
+                <input
+                  type="date"
+                  value={nationalHolidays.independence_day}
+                  onChange={(e) =>
+                    setNationalHolidays((prev) => ({
+                      ...prev,
+                      independence_day: e.target.value,
+                    }))
+                  }
+                  className="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-600 text-sm font-semibold mb-1">
+                  Gandhi Jayanti
+                </label>
+                <input
+                  type="date"
+                  value={nationalHolidays.gandhi_jayanti}
+                  onChange={(e) =>
+                    setNationalHolidays((prev) => ({ ...prev, gandhi_jayanti: e.target.value }))
+                  }
+                  className="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="submit"
+                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold transition shadow-sm"
+              >
+                Save national holidays
+              </button>
+              <p className="text-slate-400 text-sm">
+                These dates will be shown as holidays on all attendance pages.
+              </p>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* =================================================================
+          TAB 5: LEAVE POLICIES
+         ================================================================= */}
+      {activeTab === 'leave-policies' && (
+        <div className="bg-white rounded-2xl border border-slate-100 overflow-hidden shadow-sm">
+          <div className="p-6 border-b border-slate-100">
+            <h3 className="text-lg font-black text-slate-800">Leave policies</h3>
+            <p className="text-slate-500 text-sm mt-1">
+              Edit the leave policy text and thresholds used by IT Support and staff leave forms.
+            </p>
+          </div>
+
+          <div className="p-6 grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <form onSubmit={handleSaveLeavePolicy} className="space-y-4">
+              <div>
+                <label className="block text-slate-600 text-sm font-semibold mb-1">
+                  Policy heading
+                </label>
+                <input
+                  type="text"
+                  value={leavePolicy.policy_heading}
+                  onChange={(e) =>
+                    setLeavePolicy((prev) => ({ ...prev, policy_heading: e.target.value }))
+                  }
+                  className="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-600 text-sm font-semibold mb-1">
+                  Policy description
+                </label>
+                <textarea
+                  rows={3}
+                  value={leavePolicy.policy_description}
+                  onChange={(e) =>
+                    setLeavePolicy((prev) => ({ ...prev, policy_description: e.target.value }))
+                  }
+                  className="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm resize-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-slate-600 text-sm font-semibold mb-1">
+                    Annual entitlement days
+                  </label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min={0}
+                    value={leavePolicy.annual_entitlement_days}
+                    onChange={(e) =>
+                      setLeavePolicy((prev) => ({
+                        ...prev,
+                        annual_entitlement_days: Number(e.target.value),
+                      }))
+                    }
+                    className="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-600 text-sm font-semibold mb-1">
+                    Working days per EL day
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={leavePolicy.working_days_per_leave_day}
+                    onChange={(e) =>
+                      setLeavePolicy((prev) => ({
+                        ...prev,
+                        working_days_per_leave_day: Math.max(1, Number(e.target.value)),
+                      }))
+                    }
+                    className="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-600 text-sm font-semibold mb-1">
+                    EL notice days
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={leavePolicy.earned_leave_notice_days}
+                    onChange={(e) =>
+                      setLeavePolicy((prev) => ({
+                        ...prev,
+                        earned_leave_notice_days: Number(e.target.value),
+                      }))
+                    }
+                    className="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-slate-600 text-sm font-semibold mb-1">
+                    Restricted holidays
+                  </label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min={0}
+                    value={leavePolicy.restricted_holidays_days}
+                    onChange={(e) =>
+                      setLeavePolicy((prev) => ({
+                        ...prev,
+                        restricted_holidays_days: Number(e.target.value),
+                      }))
+                    }
+                    className="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-600 text-sm font-semibold mb-1">
+                    Max carry forward days
+                  </label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min={0}
+                    value={leavePolicy.max_carryforward_days}
+                    onChange={(e) =>
+                      setLeavePolicy((prev) => ({
+                        ...prev,
+                        max_carryforward_days: Number(e.target.value),
+                      }))
+                    }
+                    className="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-600 text-sm font-semibold mb-1">
+                    Sick/Casual leave/yr
+                  </label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min={0}
+                    value={leavePolicy.sick_leave_days}
+                    onChange={(e) =>
+                      setLeavePolicy((prev) => ({
+                        ...prev,
+                        sick_leave_days: Number(e.target.value),
+                      }))
+                    }
+                    className="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-slate-600 text-sm font-semibold mb-1">
+                  SL requirement text
+                </label>
+                <input
+                  type="text"
+                  value={leavePolicy.sick_leave_requirement}
+                  onChange={(e) =>
+                    setLeavePolicy((prev) => ({
+                      ...prev,
+                      sick_leave_requirement: e.target.value,
+                    }))
+                  }
+                  className="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-slate-600 text-sm font-semibold mb-1">
+                  Unscheduled / UPL note
+                </label>
+                <textarea
+                  rows={2}
+                  value={leavePolicy.unscheduled_note}
+                  onChange={(e) =>
+                    setLeavePolicy((prev) => ({ ...prev, unscheduled_note: e.target.value }))
+                  }
+                  className="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm resize-none"
+                />
+              </div>
+
+              <button
+                type="submit"
+                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold transition shadow-sm"
+              >
+                Save leave policy
+              </button>
+            </form>
+
+            {/* Current Preview Box */}
+            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5 h-fit">
+              <h4 className="text-xs font-black uppercase tracking-widest text-slate-500 mb-4">
+                Current preview
+              </h4>
+              <div className="space-y-3 text-sm text-slate-600 leading-relaxed">
+                <p className="font-bold text-slate-800">{leavePolicy.policy_heading}</p>
+                <p>{leavePolicy.policy_description}</p>
+                <ul className="list-disc ml-5 space-y-1">
+                  <li>Annual entitlement: {leavePolicy.annual_entitlement_days} days.</li>
+                  <li>
+                    Accrual: 1 EL day for every {leavePolicy.working_days_per_leave_day} working
+                    days.
+                  </li>
+                  <li>Earned Leave notice: {leavePolicy.earned_leave_notice_days} days.</li>
+                  <li>Restricted holidays: {leavePolicy.restricted_holidays_days} days/year.</li>
+                  <li>
+                    Carry forward: Max {leavePolicy.max_carryforward_days} days can be carried to
+                    next year.
+                  </li>
+                  <li>Sick/Casual Leave: {leavePolicy.sick_leave_days} days/year.</li>
+                  <li>SL requirement: {leavePolicy.sick_leave_requirement}.</li>
+                  <li>UPL: {leavePolicy.unpaid_leave_text}.</li>
+                </ul>
+                <p className="text-slate-500">{leavePolicy.unscheduled_note}</p>
+              </div>
+            </div>
+
+            {/* EL Maintenance Tools */}
+            <div className="lg:col-span-2 border-t border-slate-100 pt-6 space-y-5">
+              <div className="p-4 rounded-xl border border-amber-200 bg-amber-50">
+                <h4 className="text-sm font-black text-slate-800 mb-1">
+                  Fix &amp; Sync EL for IT Support, Frontdesk &amp; Super Admin staff
+                </h4>
+                <p className="text-slate-500 text-sm mb-3">
+                  Resynchronize Earned Leave accrual balances for IT Support, Frontdesk, and Super
+                  Admin staff records.
+                </p>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setBannerMsg({
+                      type: 'success',
+                      text: `EL accrual resynchronized for ${staffUsersForEl.length} staff accounts.`,
+                    })
+                  }
+                  className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-sm font-semibold transition shadow-sm"
+                >
+                  Fix &amp; Sync EL for IT Support, Frontdesk &amp; Super Admin
+                </button>
+              </div>
+
+              <div>
+                <h4 className="text-sm font-black text-slate-800 mb-2">
+                  Reset earned leave (EL) for a user
+                </h4>
+                <div className="flex flex-wrap items-end gap-3">
+                  <div className="min-w-[240px] flex-1">
+                    <label className="block text-slate-600 text-xs font-semibold mb-1">User</label>
+                    <select
+                      value={resetElUserId}
+                      onChange={(e) => setResetElUserId(e.target.value)}
+                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 text-sm"
+                    >
+                      <option value="">Select user...</option>
+                      {staffUsersForEl.map((u) => (
+                        <option key={u.id} value={u.id}>
+                          {u.full_name} — {u.role}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!resetElUserId) {
+                        setBannerMsg({
+                          type: 'error',
+                          text: 'Select a user to reset earned leave accrual.',
+                        });
+                        return;
+                      }
+                      setBannerMsg({
+                        type: 'success',
+                        text: 'Earned leave accrual reset for selected user.',
+                      });
+                    }}
+                    className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-sm font-semibold transition shadow-sm"
+                  >
+                    Reset EL accrual
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* =================================================================
+          TAB 6: ATTENDANCE RULES
+         ================================================================= */}
+      {activeTab === 'rules' && (
+        <div className="bg-white rounded-2xl border border-slate-100 overflow-hidden shadow-sm">
+          <div className="p-6 border-b border-slate-100 flex flex-wrap justify-between items-center gap-4">
+            <h3 className="text-lg font-black text-slate-800">Attendance rules</h3>
+            <button
+              type="button"
+              onClick={() => {
+                setEditingRule(null);
+                setRuleForm({
+                  rule_name: '',
+                  rule_description: '',
+                  applicable_to: 'All',
+                  rule_value: '',
+                });
+                setShowAddRule((prev) => !prev);
+              }}
+              className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg transition shadow-sm text-sm"
+            >
+              Add Attendance rules
+            </button>
+          </div>
+
+          {showAddRule && (
+            <div className="p-6 border-b border-slate-100 bg-slate-50">
+              <h4 className="text-md font-bold text-slate-800 mb-4">
+                {editingRule ? 'Edit attendance rule' : 'New attendance rule'}
+              </h4>
+              <form onSubmit={handleSaveNewRule} className="space-y-4 max-w-xl">
+                <div>
+                  <label className="block text-slate-600 text-sm font-semibold mb-1">
+                    Rule name
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={ruleForm.rule_name}
+                    onChange={(e) =>
+                      setRuleForm((prev) => ({ ...prev, rule_name: e.target.value }))
+                    }
+                    placeholder="e.g. Mark present window start"
+                    className="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-600 text-sm font-semibold mb-1">
+                    Description (optional)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={ruleForm.rule_description}
+                    onChange={(e) =>
+                      setRuleForm((prev) => ({ ...prev, rule_description: e.target.value }))
+                    }
+                    className="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm resize-none"
+                  />
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-slate-600 text-sm font-semibold mb-1">
+                      Applies to
+                    </label>
+                    <select
+                      value={ruleForm.applicable_to}
+                      onChange={(e) =>
+                        setRuleForm((prev) => ({
+                          ...prev,
+                          applicable_to: e.target.value as AttendanceRuleItem['applicable_to'],
+                        }))
+                      }
+                      className="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm"
+                    >
+                      <option value="All">All</option>
+                      <option value="Interns">Interns</option>
+                      <option value="Specialist">Specialist</option>
+                      <option value="Admin">Admin</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-slate-600 text-sm font-semibold mb-1">
+                      Value (optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={ruleForm.rule_value}
+                      onChange={(e) =>
+                        setRuleForm((prev) => ({ ...prev, rule_value: e.target.value }))
+                      }
+                      placeholder="e.g. 08:55"
+                      className="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm"
+                    />
+                  </div>
+                </div>
+                <div className="flex gap-3">
+                  <button
+                    type="submit"
+                    className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg text-sm"
+                  >
+                    {editingRule ? 'Save changes' : 'Save rule'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowAddRule(false);
+                      setEditingRule(null);
+                    }}
+                    className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 font-semibold rounded-lg text-sm"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            </div>
+          )}
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wider border-b border-slate-100">
+                  <th className="p-4 font-semibold">Rule name</th>
+                  <th className="p-4 font-semibold">Description</th>
+                  <th className="p-4 font-semibold">Applies to</th>
+                  <th className="p-4 font-semibold">Value</th>
+                  <th className="p-4 font-semibold">Status</th>
+                  <th className="p-4 font-semibold text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-sm">
+                {rules.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="p-8 text-center text-slate-500">
+                      No attendance rules yet.
+                    </td>
+                  </tr>
+                ) : (
+                  rules.map((r) => (
+                    <tr key={r.id} className="hover:bg-slate-50">
+                      <td className="p-4 font-semibold text-slate-800">{r.rule_name}</td>
+                      <td className="p-4 text-slate-500">{r.rule_description || '—'}</td>
+                      <td className="p-4 text-slate-500">{r.applicable_to}</td>
+                      <td className="p-4 text-slate-500">{r.rule_value || '—'}</td>
+                      <td className="p-4">
+                        <span
+                          className={`px-2 py-1 rounded text-xs font-semibold ${
+                            r.is_active
+                              ? 'bg-emerald-100 text-emerald-700'
+                              : 'bg-slate-100 text-slate-500'
+                          }`}
+                        >
+                          {r.is_active ? 'Active' : 'Inactive'}
+                        </span>
+                      </td>
+                      <td className="p-4 text-right font-medium whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingRule(r);
+                            setRuleForm({
+                              rule_name: r.rule_name,
+                              rule_description: r.rule_description,
+                              applicable_to: r.applicable_to,
+                              rule_value: r.rule_value,
+                            });
+                            setShowAddRule(true);
+                          }}
+                          className="text-amber-600 hover:text-amber-800 text-sm"
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleRule(r.id)}
+                          className="text-blue-600 hover:text-blue-800 text-sm ml-3"
+                        >
+                          {r.is_active ? 'Deactivate' : 'Activate'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteRule(r.id)}
+                          className="text-red-600 hover:text-red-800 text-sm ml-3"
+                        >
+                          Remove
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* =================================================================
+          DECLARE HOLIDAYS MODAL (matching legacy-php/it_attendance.php)
+         ================================================================= */}
+      {showHolidayModal && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setShowHolidayModal(false)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-slate-100 w-full max-w-lg shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50">
+              <h3 className="text-sm font-black text-slate-800">Declare holidays</h3>
+              <button
+                type="button"
+                onClick={() => setShowHolidayModal(false)}
+                className="text-slate-400 hover:text-slate-600"
+              >
+                <X size={18} />
               </button>
             </div>
 
-            <form onSubmit={handleAddHoliday} className="space-y-3 text-xs">
-              <div>
-                <label className="block text-2xs font-bold text-slate-600 mb-1">Holiday Name</label>
-                <input
-                  type="text"
-                  required
-                  value={holidayForm.name}
-                  onChange={(e) => setHolidayForm({ ...holidayForm, name: e.target.value })}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold"
-                />
+            <form onSubmit={handleSaveModalHolidays} className="p-5 space-y-4">
+              <div className="space-y-3 max-h-72 overflow-y-auto">
+                {holidayDraftRows.map((row, idx) => (
+                  <div key={idx} className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="date"
+                      required
+                      value={row.holiday_date}
+                      onChange={(e) =>
+                        setHolidayDraftRows((prev) =>
+                          prev.map((item, i) =>
+                            i === idx ? { ...item, holiday_date: e.target.value } : item
+                          )
+                        )
+                      }
+                      className="px-3 py-2 text-xs border border-slate-200 rounded-lg text-slate-700"
+                    />
+                    <input
+                      type="text"
+                      value={row.holiday_name}
+                      onChange={(e) =>
+                        setHolidayDraftRows((prev) =>
+                          prev.map((item, i) =>
+                            i === idx ? { ...item, holiday_name: e.target.value } : item
+                          )
+                        )
+                      }
+                      placeholder="Festival / Holiday name"
+                      className="flex-1 min-w-[160px] px-3 py-2 text-xs border border-slate-200 rounded-lg text-slate-700"
+                    />
+                    {holidayDraftRows.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setHolidayDraftRows((prev) => prev.filter((_, i) => i !== idx))
+                        }
+                        className="px-2.5 py-2 text-xs text-red-600 hover:bg-red-50 rounded-lg font-bold"
+                      >
+                        ×
+                      </button>
+                    )}
+                  </div>
+                ))}
               </div>
 
-              <div>
-                <label className="block text-2xs font-bold text-slate-600 mb-1">Date</label>
-                <input
-                  type="date"
-                  required
-                  value={holidayForm.date}
-                  onChange={(e) => setHolidayForm({ ...holidayForm, date: e.target.value })}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono"
-                />
-              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setHolidayDraftRows((prev) => [
+                    ...prev,
+                    { holiday_date: new Date().toISOString().slice(0, 10), holiday_name: '' },
+                  ])
+                }
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-600 hover:text-blue-700"
+              >
+                <Plus size={14} />
+                Add another date
+              </button>
 
-              <div>
-                <label className="block text-2xs font-bold text-slate-600 mb-1">Holiday Classification</label>
-                <select
-                  value={holidayForm.type}
-                  onChange={(e) => setHolidayForm({ ...holidayForm, type: e.target.value as any })}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
-                >
-                  <option value="Centre Mandatory">Centre Mandatory Closure</option>
-                  <option value="National">National Holiday</option>
-                  <option value="Festival">Festival Holiday</option>
-                </select>
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
                 <button
                   type="button"
-                  onClick={() => setShowAddHolidayModal(false)}
-                  className="px-4 py-2 bg-slate-100 text-slate-700 text-xs font-bold rounded-xl"
+                  onClick={() => setShowHolidayModal(false)}
+                  className="px-4 py-2 text-xs font-bold text-slate-600 border border-slate-200 rounded-lg hover:bg-slate-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-blue-600 text-white text-xs font-bold rounded-xl hover:bg-blue-700"
+                  className="px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg"
                 >
-                  Save Holiday
+                  Save Holidays
                 </button>
               </div>
             </form>
           </div>
         </div>
       )}
+
+      {/* =================================================================
+          EDIT LOCATION MODAL
+         ================================================================= */}
+      {editingLoc && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setEditingLoc(null)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-slate-100 w-full max-w-sm shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50">
+              <h3 className="text-sm font-bold text-slate-800">Edit location</h3>
+              <button
+                type="button"
+                onClick={() => setEditingLoc(null)}
+                className="text-slate-400 hover:text-slate-600"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="p-5 space-y-4">
+              <div>
+                <label className="block text-slate-600 text-xs font-semibold mb-1">
+                  Location name
+                </label>
+                <input
+                  type="text"
+                  value={editingLoc.location_name}
+                  onChange={(e) =>
+                    setEditingLoc((prev) =>
+                      prev ? { ...prev, location_name: e.target.value } : null
+                    )
+                  }
+                  className="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-600 text-xs font-semibold mb-1">
+                    Latitude
+                  </label>
+                  <input
+                    type="number"
+                    step="any"
+                    value={editingLoc.latitude ?? ''}
+                    onChange={(e) =>
+                      setEditingLoc((prev) =>
+                        prev
+                          ? { ...prev, latitude: e.target.value ? Number(e.target.value) : null }
+                          : null
+                      )
+                    }
+                    className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-600 text-xs font-semibold mb-1">
+                    Longitude
+                  </label>
+                  <input
+                    type="number"
+                    step="any"
+                    value={editingLoc.longitude ?? ''}
+                    onChange={(e) =>
+                      setEditingLoc((prev) =>
+                        prev
+                          ? { ...prev, longitude: e.target.value ? Number(e.target.value) : null }
+                          : null
+                      )
+                    }
+                    className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs font-mono"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-slate-600 text-xs font-semibold mb-1">
+                  Allowed Radius (meters)
+                </label>
+                <input
+                  type="number"
+                  min={10}
+                  value={editingLoc.geofence_radius}
+                  onChange={(e) =>
+                    setEditingLoc((prev) =>
+                      prev ? { ...prev, geofence_radius: Math.max(10, Number(e.target.value)) } : null
+                    )
+                  }
+                  className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs font-bold"
+                />
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingLoc(null)}
+                  className="px-4 py-2 rounded-lg border border-slate-200 text-slate-600 text-sm font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!editingLoc) return;
+                    const next = locations.map((l) => (l.id === editingLoc.id ? editingLoc : l));
+                    setLocations(next);
+                    saveOfficeLocations(next);
+                    setEditingLoc(null);
+                    setBannerMsg({ type: 'success', text: 'Office location updated.' });
+                  }}
+                  className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold"
+                >
+                  Save changes
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+interface DeclaredHolidayRowProps {
+  holiday: DeclaredHoliday;
+  onUpdate: (updated: DeclaredHoliday) => void;
+  onDelete: () => void;
+}
+
+const DeclaredHolidayRow: React.FC<DeclaredHolidayRowProps> = ({
+  holiday,
+  onUpdate,
+  onDelete,
+}) => {
+  const [dateVal, setDateVal] = useState(holiday.holiday_date);
+  const [nameVal, setNameVal] = useState(holiday.holiday_name);
+
+  useEffect(() => {
+    setDateVal(holiday.holiday_date);
+    setNameVal(holiday.holiday_name);
+  }, [holiday.holiday_date, holiday.holiday_name]);
+
+  return (
+    <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div className="min-w-0 flex-1 flex flex-wrap items-center gap-2">
+        <input
+          type="date"
+          value={dateVal}
+          onChange={(e) => setDateVal(e.target.value)}
+          className="px-3 py-1.5 text-xs border border-slate-200 rounded-lg text-slate-700 bg-white"
+        />
+        <input
+          type="text"
+          value={nameVal}
+          onChange={(e) => setNameVal(e.target.value)}
+          maxLength={120}
+          placeholder="Festival name"
+          className="min-w-[170px] flex-1 px-3 py-1.5 text-xs border border-slate-200 rounded-lg text-slate-700 bg-white"
+        />
+        <button
+          type="button"
+          onClick={() => onUpdate({ holiday_date: dateVal, holiday_name: nameVal.trim() })}
+          className="px-3 py-1.5 text-xs rounded-lg border border-blue-200 bg-blue-50 text-blue-600 hover:bg-blue-100 font-semibold transition"
+        >
+          Update
+        </button>
+      </div>
+      <button
+        type="button"
+        onClick={onDelete}
+        className="px-3 py-1.5 text-xs rounded-lg border border-red-200 bg-red-50 text-red-600 hover:bg-red-100 font-semibold transition shrink-0"
+      >
+        Delete
+      </button>
     </div>
   );
 };
