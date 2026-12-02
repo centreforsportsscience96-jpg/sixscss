@@ -34,7 +34,6 @@ import {
 import { 
   DEMO_ATHLETES, 
   DEMO_SESSIONS, 
-  DEMO_GROUP_SESSIONS,
   DEMO_INVOICES, 
   DEMO_DEPARTMENTS, 
   DEMO_LEAVE_REQUESTS,
@@ -61,6 +60,10 @@ import {
   BookAgainModal,
   CounsellingNotesModal,
 } from '../components/FrontdeskWalkinsModals';
+import {
+  FrontdeskGroupSessionsPanel,
+  loadLocalGroupSessions,
+} from '../components/FrontdeskGroupSessionsPanel';
 
 interface DashboardViewProps {
   onNavigate?: (tab: string) => void;
@@ -81,7 +84,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
   const [athletesList, setAthletesList] = useState<any[]>([]);
   const [sessionsList, setSessionsList] = useState<any[]>([]);
   const [packagesList, setPackagesList] = useState<any[]>([]);
-  const [groupSessionsList, setGroupSessionsList] = useState<any[]>([]);
+  const [groupSessionsList, setGroupSessionsList] = useState<any[]>(() => loadLocalGroupSessions());
   const [departmentsList, setDepartmentsList] = useState<any[]>(DEMO_DEPARTMENTS);
   const [staffList, setStaffList] = useState<any[]>(DEMO_STAFF);
   const [invoicesList, setInvoicesList] = useState<any[]>([]);
@@ -97,15 +100,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
 
   const [renewPackageItem, setRenewPackageItem] = useState<any | null>(null);
   const [isRenewingPackage, setIsRenewingPackage] = useState(false);
-
-  const [showCreateGroupModal, setShowCreateGroupModal] = useState(false);
-  const [newGroupName, setNewGroupName] = useState('');
-  const [newGroupSport, setNewGroupSport] = useState('Athletics');
-  const [newGroupCoach, setNewGroupCoach] = useState('Coach Vikram S&C');
-  const [newGroupTime, setNewGroupTime] = useState('07:00 AM - 08:30 AM');
-  const [newGroupLocation, setNewGroupLocation] = useState('High Performance Gym - Bay 1');
-  const [newGroupCapacity, setNewGroupCapacity] = useState(15);
-  const [isCreatingGroup, setIsCreatingGroup] = useState(false);
 
   // Refresh walk-in urgency wait minutes every 30s (matches legacy admin_dashboard.php)
   useEffect(() => {
@@ -169,7 +163,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
 
           const { data: gsData } = await supabase.from('group_sessions').select('*');
           if (gsData && isMounted) {
-            setGroupSessionsList(gsData);
+            const localGs = loadLocalGroupSessions();
+            const seen = new Set(localGs.map((g) => String(g.id)));
+            setGroupSessionsList([...localGs, ...gsData.filter((g: any) => !seen.has(String(g.id)))]);
           }
 
           const { data: deptData } = await supabase.from('departments').select('*');
@@ -537,46 +533,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
     }
   };
 
-  // Action: Create Group Session
-  const handleCreateGroupSession = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newGroupName.trim()) return;
-    setIsCreatingGroup(true);
-
-    const newGroup = {
-      id: Date.now(),
-      name: newGroupName,
-      sport: newGroupSport,
-      coach_specialist: newGroupCoach,
-      time: newGroupTime,
-      location: newGroupLocation,
-      capacity: Number(newGroupCapacity),
-      enrolled: 0,
-      date: todayStr
-    };
-
-    if (isSupabaseConfigured) {
-      try {
-        await supabase.from('group_sessions').insert({
-          title: newGroupName,
-          sport_type: newGroupSport,
-          lead_staff_name: newGroupCoach,
-          scheduled_time: newGroupTime,
-          location: newGroupLocation,
-          capacity: Number(newGroupCapacity),
-          status: 'scheduled'
-        });
-      } catch (e) {
-        console.warn('Group session insert notice:', e);
-      }
-    }
-
-    setGroupSessionsList(prev => [newGroup, ...prev]);
-    setShowCreateGroupModal(false);
-    setNewGroupName('');
-    setIsCreatingGroup(false);
-  };
-
   const handleApproveReschedule = (id: number) => {
     setRescheduleQueue(rescheduleQueue.map(item => item.id === id ? { ...item, status: 'Approved' } : item));
   };
@@ -837,27 +793,28 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
         </div>
       </div>
 
-      {/* Frontdesk Panel (Matching Legacy PHP admin_dashboard.php lines 1964-2358) */}
+      {/* Frontdesk Panel (Matching Legacy PHP admin_dashboard.php lines 1964-2550) */}
       <div className="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
-        <div className="p-6 border-b border-white/50 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <h2 className="text-lg font-bold text-[#0a192f]">
-              {activeFrontdeskTab === 'walkins' && 'Recent Walk-ins & Registrations'}
-              {activeFrontdeskTab === 'groups' && 'Group Sessions'}
-              {activeFrontdeskTab === 'reschedule' && 'Reschedule Queue'}
-            </h2>
-            <div className="relative group">
-              <Search className="h-4 w-4 text-slate-400 group-focus-within:text-[#005af5] transition-colors absolute left-3 top-2.5" />
-              <input
-                type="text"
-                placeholder="Search by name, phone or category..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none transition-all w-64 md:w-80"
-              />
+        {activeFrontdeskTab !== 'groups' && (
+          <div className="p-6 border-b border-white/50 flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-4">
+              <h2 className="text-lg font-bold text-[#0a192f]">
+                {activeFrontdeskTab === 'walkins' && 'Recent Walk-ins & Registrations'}
+                {activeFrontdeskTab === 'reschedule' && 'Reschedule Queue'}
+              </h2>
+              <div className="relative group">
+                <Search className="h-4 w-4 text-slate-400 group-focus-within:text-[#005af5] transition-colors absolute left-3 top-2.5" />
+                <input
+                  type="text"
+                  placeholder="Search by name, phone or category..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className="pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none transition-all w-64 md:w-80"
+                />
+              </div>
             </div>
           </div>
-        </div>
+        )}
 
         {/* Sub-tab 1: Walk-ins (Exact 9 columns & actions matching legacy-php/admin_dashboard.php lines 2006-2356) */}
         {activeFrontdeskTab === 'walkins' && (
@@ -1058,53 +1015,20 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
           </div>
         )}
 
-        {/* Sub-tab 2: Groups */}
+        {/* Sub-tab 2: Group Session Booking (Matching legacy-php/admin_dashboard.php lines 2362-2550) */}
         {activeFrontdeskTab === 'groups' && (
-          <div className="p-5 space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="text-sm font-bold text-slate-800">High Performance Group Conditioning Sessions</h3>
-                <p className="text-xs text-slate-500">Multi-athlete tactical conditioning and injury prevention drills</p>
-              </div>
-              <button
-                onClick={() => setShowCreateGroupModal(true)}
-                className="px-3.5 py-1.5 bg-blue-600 text-white rounded-xl text-xs font-bold hover:bg-blue-700 transition flex items-center gap-1.5 shadow-sm"
-              >
-                <Plus className="w-3.5 h-3.5" /> Create Group Session
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {groupSessionsList.length === 0 ? (
-                <div className="col-span-2 py-10 text-center text-slate-400 bg-slate-50/50 rounded-2xl border border-slate-200/60">
-                  <Users className="w-8 h-8 text-slate-300 stroke-[1.5] mx-auto mb-2" />
-                  <p className="text-xs font-semibold text-slate-600">No active group conditioning sessions</p>
-                  <p className="text-3xs text-slate-400 mt-0.5">Click "+ Create Group Session" to schedule group drills.</p>
-                </div>
-              ) : (
-                groupSessionsList.map((group) => (
-                  <div key={group.id} className="p-4 rounded-xl border border-slate-200/80 bg-slate-50/50 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <span className="font-mono text-3xs font-bold text-blue-700 bg-blue-50 px-2.5 py-1 rounded-md border border-blue-200">
-                        {group.sport || group.sport_type}
-                      </span>
-                      <span className="text-xs font-bold text-slate-600">
-                        {group.enrolled || 0}/{group.capacity || 15} Athletes
-                      </span>
-                    </div>
-                    <div>
-                      <h4 className="text-xs font-bold text-slate-900">{group.name || group.title}</h4>
-                      <p className="text-2xs text-slate-500 mt-0.5">Trainer: <b>{group.coach_specialist || group.lead_staff_name}</b></p>
-                    </div>
-                    <div className="pt-2 border-t border-slate-200 flex items-center justify-between text-2xs text-slate-600">
-                      <span>{group.time || group.scheduled_time}</span>
-                      <span className="font-semibold text-slate-700">{group.location}</span>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
+          <FrontdeskGroupSessionsPanel
+            athletesList={athletesList}
+            departmentsList={departmentsList}
+            staffList={staffList}
+            groupSessionsList={groupSessionsList}
+            onGroupSessionCreated={(created, memberAllocations) => {
+              setGroupSessionsList((prev) => [created, ...prev]);
+              if (memberAllocations.length > 0) {
+                setSessionsList((prev) => [...memberAllocations, ...prev]);
+              }
+            }}
+          />
         )}
 
         {/* Sub-tab 3: Reschedule Queue */}
@@ -1308,132 +1232,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
                 {isRenewingPackage ? 'Renewing...' : 'Confirm Renewal'}
               </button>
             </div>
-          </div>
-        </div>
-      )}
-
-      {/* --------------------------------------------------------------------- */}
-      {/* MODAL 5: CREATE GROUP SESSION                                         */}
-      {/* --------------------------------------------------------------------- */}
-      {showCreateGroupModal && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-5 animate-in fade-in duration-200">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 bg-blue-50 text-blue-600 rounded-xl">
-                  <Users className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="font-extrabold text-slate-900 text-sm">Schedule Group Training Session</h3>
-                  <p className="text-3xs text-slate-500">Multi-athlete tactical conditioning drills</p>
-                </div>
-              </div>
-              <button 
-                onClick={() => setShowCreateGroupModal(false)}
-                className="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleCreateGroupSession} className="space-y-3.5 text-xs">
-              <div>
-                <label className="block text-3xs font-extrabold text-slate-500 uppercase tracking-wider mb-1">
-                  Session Title
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Sprint Mechanics & Explosive Acceleration"
-                  value={newGroupName}
-                  onChange={(e) => setNewGroupName(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-bold focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-3xs font-extrabold text-slate-500 uppercase tracking-wider mb-1">
-                    Sport Type
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={newGroupSport}
-                    onChange={(e) => setNewGroupSport(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                  />
-                </div>
-                <div>
-                  <label className="block text-3xs font-extrabold text-slate-500 uppercase tracking-wider mb-1">
-                    Max Capacity
-                  </label>
-                  <input
-                    type="number"
-                    min={2}
-                    max={50}
-                    value={newGroupCapacity}
-                    onChange={(e) => setNewGroupCapacity(Number(e.target.value))}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-3xs font-extrabold text-slate-500 uppercase tracking-wider mb-1">
-                  Lead Coach / Specialist
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={newGroupCoach}
-                  onChange={(e) => setNewGroupCoach(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-3xs font-extrabold text-slate-500 uppercase tracking-wider mb-1">
-                    Time Window
-                  </label>
-                  <input
-                    type="text"
-                    value={newGroupTime}
-                    onChange={(e) => setNewGroupTime(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                  />
-                </div>
-                <div>
-                  <label className="block text-3xs font-extrabold text-slate-500 uppercase tracking-wider mb-1">
-                    Training Bay / Location
-                  </label>
-                  <input
-                    type="text"
-                    value={newGroupLocation}
-                    onChange={(e) => setNewGroupLocation(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                  />
-                </div>
-              </div>
-
-              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => setShowCreateGroupModal(false)}
-                  className="px-4 py-2 border border-slate-200 text-slate-600 rounded-xl font-bold text-xs hover:bg-slate-50 transition"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isCreatingGroup}
-                  className="px-4 py-2 bg-blue-600 text-white rounded-xl font-bold text-xs hover:bg-blue-700 shadow-md transition disabled:opacity-50"
-                >
-                  {isCreatingGroup ? 'Scheduling...' : 'Schedule Session'}
-                </button>
-              </div>
-            </form>
           </div>
         </div>
       )}
