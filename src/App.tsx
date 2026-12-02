@@ -90,7 +90,11 @@ const MainLayout: React.FC = () => {
           <AnalyticsView />
         );
       case 'athletes':
-        return <AthletesView onNavigate={setCurrentTab} />;
+        return role === 'IT Support' || role === 'Super Admin' ? (
+          <AthletesView onNavigate={setCurrentTab} />
+        ) : (
+          <DashboardView onNavigate={setCurrentTab} />
+        );
       case 'register':
         return (
           <PublicRegistrationFormView

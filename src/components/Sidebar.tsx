@@ -62,7 +62,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, mobil
             {
               items: [
                 { id: 'dashboard', label: 'Dashboard Hub', icon: LayoutDashboard },
-                { id: 'athletes', label: 'Book Appointment / Registrations', icon: Users },
                 { id: 'attendance', label: 'Staff Presence Hub', icon: Clock },
                 { id: 'messages', label: 'Messages & Notifications', icon: Mail },
                 { id: 'my_attendance', label: 'My Attendance', icon: Clock },
