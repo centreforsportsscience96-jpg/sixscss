@@ -51,8 +51,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, mobil
   const { user, role, activeBranch, logout } = useAuth();
 
   const getRoleNavItems = (): { sections: { title?: string; items: NavItem[] }[] } => {
-    switch (role) {
+    switch (role as string) {
       case 'Admin':
+      case 'Admin/Frontdesk':
+      case 'Frontdesk':
+      case 'Front Desk':
+      default:
         return {
           sections: [
             {
@@ -185,6 +189,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, mobil
         };
 
       case 'Interns':
+      case 'Intern':
         return {
           sections: [
             {
@@ -229,7 +234,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, mobil
         };
 
       case 'IT Support':
-      default:
         return {
           sections: [
             {

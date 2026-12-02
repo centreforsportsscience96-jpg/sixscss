@@ -231,10 +231,15 @@ export const LoginView: React.FC = () => {
     setSelectedRole(roleId);
     setErrorMessage('');
     
-    // Autofill username for quick testing if IT Support
-    if (roleId === 'IT Support' && !username) {
-      setUsername('itsupport@css.com');
-      setPassword('qwerty123');
+    // Autofill only when clicking IT Support; clear IT autofill when selecting any other role
+    if (roleId === 'IT Support') {
+      if (!username) {
+        setUsername('itsupport@css.com');
+        setPassword('qwerty123');
+      }
+    } else if (username.trim().toLowerCase() === 'itsupport@css.com') {
+      setUsername('');
+      setPassword('');
     }
   };
 

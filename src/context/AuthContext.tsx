@@ -194,6 +194,23 @@ const ROLES_LIST: UserRole[] = [
   'IT Support'
 ];
 
+export function normalizeSystemRole(rawRole?: string | null): UserRole {
+  const r = (rawRole || '').trim();
+  const low = r.toLowerCase();
+  if (low === 'admin/frontdesk' || low === 'admin / front desk' || low === 'frontdesk' || low === 'front desk' || low === 'admin') return 'Admin';
+  if (low === 'intern' || low === 'interns') return 'Interns';
+  if (low === 'college/company' || low === 'intern coordinator') return 'Intern Coordinator';
+  if (low === 'visitor' || low === 'athlete') return 'Athlete';
+  if (low === 'specialist' || low === 'physio' || low === 'physiotherapist') return 'Specialist';
+  if (low === 'centre head' || low === 'center head') return 'Centre Head';
+  if (low === 'super admin') return 'Super Admin';
+  if (low === 'director') return 'Director';
+  if (low === 'accountant') return 'Accountant';
+  if (low === 'coach') return 'Coach';
+  if (low === 'it support') return 'IT Support';
+  return (r || 'Admin') as UserRole;
+}
+
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -765,12 +782,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const [role, setRoleState] = useState<UserRole>(() => {
-    const rawRole = user?.role as string | undefined;
-    if (rawRole === 'Admin/Frontdesk') return 'Admin';
-    if (rawRole === 'College/Company') return 'Intern Coordinator';
-    if (rawRole === 'Visitor') return 'Athlete';
-    if (rawRole === 'Intern') return 'Interns';
-    return user?.role || 'Admin';
+    return normalizeSystemRole(user?.role);
   });
 
   const [isSupabaseConnected] = useState<boolean>(isSupabaseConfigured);
@@ -1076,13 +1088,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!canSwitchRole) {
       return;
     }
-    let normalizedRole: string = newRole;
-    if (normalizedRole === 'Admin/Frontdesk') normalizedRole = 'Admin';
-    if (normalizedRole === 'College/Company') normalizedRole = 'Intern Coordinator';
-    if (normalizedRole === 'Visitor') normalizedRole = 'Athlete';
-    if (normalizedRole === 'Intern') normalizedRole = 'Interns';
-
-    const effectiveRole = normalizedRole as UserRole;
+    const effectiveRole = normalizeSystemRole(newRole);
     setRoleState(effectiveRole);
     if (user) {
       const preservedPrimary = user.primary_role || (user.id === 'usr-it-master' ? 'IT Support' : user.role);
@@ -1108,7 +1114,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         updated.full_name = 'Coach Vikram';
         updated.department_name = 'State Cricket Academy';
       } else if (effectiveRole === 'Admin') {
-        updated.full_name = 'IT Support Team';
+        updated.full_name = 'Front Desk Preview';
         updated.department_name = 'Front Desk / Administration';
       } else if (effectiveRole === 'IT Support') {
         updated.full_name = 'IT Support Team';
@@ -1381,16 +1387,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     const matchedBranch = branchesList.find(b => b.id === found.branch_id) || activeBranch;
-    const resolvedRole = (found.role as UserRole) || 'Admin';
+    const resolvedRole = normalizeSystemRole(found.role || targetRole);
     const userProfile: UserProfile = {
       id: found.id,
       email: found.email || `${found.username}@sixscss.com`,
-      full_name: found.full_name,
+      full_name: found.full_name || found.username,
       role: resolvedRole,
       primary_role: resolvedRole,
       branch_id: matchedBranch.id,
       branch_name: matchedBranch.name,
-      department_name: found.role === 'Specialist' ? 'Clinical Science' : undefined
+      department_name: resolvedRole === 'Specialist' ? 'Clinical Science' : undefined
     };
 
     // Update last login timestamp
@@ -1431,6 +1437,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     localStorage.removeItem('sixs_user');
     setUser(null);
+    setRoleState('Admin');
   };
 
   return (
