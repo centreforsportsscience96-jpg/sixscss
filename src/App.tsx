@@ -4,6 +4,8 @@ import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
 
 import { DashboardView } from './views/DashboardView';
+import { ITDashboardView } from './views/ITDashboardView';
+import { AnalyticsView } from './views/AnalyticsView';
 import { AthletesView } from './views/AthletesView';
 import { AppointmentsView } from './views/AppointmentsView';
 import { SpecialistWorkspaceView } from './views/SpecialistWorkspaceView';
@@ -62,7 +64,7 @@ const MainLayout: React.FC = () => {
         setCurrentTab('billing');
         break;
       case 'IT Support':
-        setCurrentTab('it_control');
+        setCurrentTab('dashboard');
         break;
       case 'Director':
       case 'Super Admin':
@@ -76,12 +78,16 @@ const MainLayout: React.FC = () => {
   const renderContent = () => {
     switch (currentTab) {
       case 'dashboard':
-        return <DashboardView onNavigate={setCurrentTab} />;
+        return role === 'IT Support' ? (
+          <ITDashboardView onNavigate={setCurrentTab} />
+        ) : (
+          <DashboardView onNavigate={setCurrentTab} />
+        );
       case 'analytics':
         return role === 'Specialist' ? (
           <HodAnalyticsView />
         ) : (
-          <DashboardView onNavigate={setCurrentTab} />
+          <AnalyticsView />
         );
       case 'athletes':
         return <AthletesView onNavigate={setCurrentTab} />;

@@ -146,7 +146,11 @@ export const Header: React.FC<HeaderProps> = ({ currentTab = 'dashboard', onTogg
       case 'database':
         return 'Supabase Cloud Hub';
       case 'analytics':
-        return role === 'Specialist' ? 'HOD Analytics' : 'Executive Analytics';
+        return role === 'Specialist'
+          ? 'HOD Analytics'
+          : role === 'IT Support'
+          ? 'Patient Analytics'
+          : 'Executive Analytics';
       case 'dashboard':
       default:
         switch (role) {
@@ -155,7 +159,7 @@ export const Header: React.FC<HeaderProps> = ({ currentTab = 'dashboard', onTogg
           case 'Centre Head':
             return 'Centre Head Hub';
           case 'IT Support':
-            return 'IT System Control';
+            return 'IT Support Dashboard';
           case 'Director':
             return "Director's Desk";
           case 'Super Admin':
