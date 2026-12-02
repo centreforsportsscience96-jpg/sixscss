@@ -996,19 +996,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
           <div className="max-h-[60vh] overflow-y-auto overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur-sm">
-                <tr className="bg-slate-50/50 text-slate-500 text-xs border-b border-slate-200/70 uppercase tracking-wider">
-                  <th className="p-4 font-medium">Name</th>
-                  <th className="p-4 font-medium">Category</th>
-                  <th className="p-4 font-medium">Purpose/Sport</th>
-                  <th className="p-4 font-medium">Contact</th>
-                  <th className="p-4 font-medium">Date Registered</th>
-                  <th className="p-4 font-medium">Day &amp; Slot</th>
-                  <th className="p-4 font-medium">Referred to</th>
-                  <th className="p-4 font-medium">Notes &amp; Remarks</th>
-                  <th className="p-4 font-medium text-right">Action</th>
+                <tr className="bg-slate-50/50 text-slate-500 text-[11px] border-b border-slate-200/70 uppercase tracking-wider">
+                  <th className="pl-4 pr-2.5 py-3 font-semibold">Name</th>
+                  <th className="px-2.5 py-3 font-semibold">Category</th>
+                  <th className="px-2.5 py-3 font-semibold">Purpose/Sport</th>
+                  <th className="px-2.5 py-3 font-semibold">Contact</th>
+                  <th className="px-2.5 py-3 font-semibold">Date Registered</th>
+                  <th className="px-2.5 py-3 font-semibold">Day &amp; Slot</th>
+                  <th className="px-2.5 py-3 font-semibold">Referred to</th>
+                  <th className="px-2.5 py-3 font-semibold">Notes &amp; Remarks</th>
+                  <th className="pl-2.5 pr-4 py-3 font-semibold text-right">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 text-sm">
+              <tbody className="divide-y divide-slate-100 text-xs">
                 {filteredWalkins.length === 0 ? (
                   <tr>
                     <td colSpan={9} className="p-8 text-center text-slate-500 text-xs">
@@ -1037,33 +1037,33 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
                         }`}
                       >
                         {/* 1. Name (+ VIP badge + urgent waiting badge) */}
-                        <td className="p-4 font-bold text-[#0a192f]">
+                        <td className="pl-4 pr-2.5 py-3 font-bold text-[#0a192f] min-w-[105px]">
                           <button
                             type="button"
                             onClick={() => setDetailsModalAthlete(ath)}
-                            className="text-left hover:text-blue-600 transition font-bold"
+                            className="text-left hover:text-blue-600 transition font-bold leading-snug"
                           >
                             {ath.full_name}
                           </button>
                           {rowState.isVip && (
                             <span
                               title="VIP"
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 border border-amber-300 text-[10px] font-black uppercase tracking-wider align-middle ml-1.5"
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 border border-amber-300 text-[9px] font-black uppercase tracking-wider align-middle ml-1"
                             >
                               👑 VIP
                             </span>
                           )}
                           {rowState.isUrgent && (
-                            <div className="walkin-wait-label mt-1 text-[11px] font-semibold text-red-700">
+                            <div className="walkin-wait-label mt-1 text-[10px] font-semibold text-red-700 whitespace-nowrap">
                               🕒 Waiting {rowState.waitMins}m
                             </div>
                           )}
                         </td>
 
                         {/* 2. Category */}
-                        <td className="p-4 whitespace-nowrap">
+                        <td className="px-2.5 py-3 whitespace-nowrap">
                           <span
-                            className={`px-3 py-1 rounded-full text-xs font-medium border ${getCategoryBadgeClass(
+                            className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${getCategoryBadgeClass(
                               ath.category
                             )}`}
                           >
@@ -1072,27 +1072,29 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
                         </td>
 
                         {/* 3. Purpose/Sport */}
-                        <td className="p-4 text-slate-600">{formatLegacyPurposeSport(ath)}</td>
+                        <td className="px-2.5 py-3 text-slate-600 max-w-[130px] leading-snug">
+                          {formatLegacyPurposeSport(ath)}
+                        </td>
 
                         {/* 4. Contact */}
-                        <td className="p-4 text-slate-500 whitespace-nowrap">{ath.phone || '—'}</td>
+                        <td className="px-2.5 py-3 text-slate-500 text-[11px] whitespace-nowrap">{ath.phone || '—'}</td>
 
                         {/* 5. Date Registered */}
-                        <td className="p-4 text-slate-500 whitespace-nowrap">
+                        <td className="px-2.5 py-3 text-slate-500 text-[11px] min-w-[90px] leading-snug">
                           {formatLegacyDateRegistered(ath.reg_date || ath.created_at)}
                         </td>
 
                         {/* 6. Day & Slot */}
-                        <td className="p-4 text-slate-600 whitespace-nowrap">{formatLegacyDayAndSlot(ath)}</td>
+                        <td className="px-2.5 py-3 text-slate-600 text-[11px] leading-snug">{formatLegacyDayAndSlot(ath)}</td>
 
                         {/* 7. Referred to */}
-                        <td className="p-4">
+                        <td className="px-2.5 py-3 text-[11px] leading-snug">
                           <span className="text-cyan-600 font-medium">{referredTo}</span>
                         </td>
 
                         {/* 8. Notes & Remarks */}
-                        <td className="p-4">
-                          <div className="flex flex-col gap-1.5 max-w-[190px]">
+                        <td className="px-2.5 py-3">
+                          <div className="flex flex-col gap-1 max-w-[92px]">
                             {breakdownTags.length > 0 && (
                               <div className="flex flex-wrap gap-1 mb-0.5">
                                 {breakdownTags.map((b, i) => {
@@ -1107,7 +1109,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
                                   return (
                                     <span
                                       key={i}
-                                      className={`inline-block px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-tight border ${color}`}
+                                      className={`inline-block px-1 py-0.5 rounded text-[9px] font-black uppercase tracking-tight border ${color}`}
                                     >
                                       {b}
                                     </span>
@@ -1118,7 +1120,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
                             <button
                               type="button"
                               onClick={() => setNotesModalAthlete(ath)}
-                              className={`inline-block text-white px-3 py-2 rounded border text-xs transition shadow-sm w-full text-center font-medium ${
+                              className={`inline-block text-white px-2.5 py-1.5 rounded border text-[11px] transition shadow-sm w-full text-center font-medium whitespace-nowrap ${
                                 rowState.counsellingCompleted
                                   ? 'bg-green-600 hover:bg-green-500 border-green-600'
                                   : 'bg-red-600 hover:bg-red-500 border-red-600'
@@ -1129,53 +1131,55 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
                           </div>
                         </td>
 
-                        {/* 9. Action (matches legacy-php lines 2302-2337 state machine) */}
-                        <td className="p-4 text-right whitespace-nowrap">
-                          {rowState.hasInitialBooking ? (
-                            <button
-                              type="button"
-                              onClick={() => setBookAgainModalAthlete(ath)}
-                              className="inline-block bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white px-4 py-2 rounded-lg text-xs font-bold transition shadow-md hover:shadow-lg mr-2"
-                            >
-                              Book Again
-                            </button>
-                          ) : rowState.counsellingCompleted ? (
-                            !rowState.hasPayment ? (
+                        {/* 9. Action (matches legacy-php lines 2302-2337 state machine, wraps cleanly inside card) */}
+                        <td className="pl-2.5 pr-4 py-3 text-right">
+                          <div className="flex flex-wrap items-center justify-end gap-1.5">
+                            {rowState.hasInitialBooking ? (
                               <button
                                 type="button"
-                                onClick={() => navigate('billing')}
-                                className="inline-block bg-green-600 hover:bg-green-500 text-white px-3 py-2 rounded border border-green-600 text-xs transition shadow font-medium mr-2"
+                                onClick={() => setBookAgainModalAthlete(ath)}
+                                className="inline-block bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white px-3 py-1.5 rounded-lg text-[11px] font-bold transition shadow-sm whitespace-nowrap"
                               >
-                                Proceed to pay
+                                Book Again
                               </button>
-                            ) : (
-                              <span className="inline-block bg-slate-100 text-slate-500 px-3 py-2 rounded border border-slate-200 text-xs shadow-sm font-medium mr-2">
-                                Payment completed
+                            ) : rowState.counsellingCompleted ? (
+                              !rowState.hasPayment ? (
+                                <button
+                                  type="button"
+                                  onClick={() => navigate('billing')}
+                                  className="inline-block bg-green-600 hover:bg-green-500 text-white px-2.5 py-1.5 rounded border border-green-600 text-[11px] transition shadow-sm font-medium whitespace-nowrap"
+                                >
+                                  Proceed to pay
+                                </button>
+                              ) : (
+                                <span className="inline-block bg-slate-100 text-slate-500 px-2.5 py-1.5 rounded border border-slate-200 text-[11px] shadow-sm font-medium whitespace-nowrap">
+                                  Payment completed
+                                </span>
+                              )
+                            ) : rowState.hasCounsellor ? (
+                              <span className="inline-block bg-indigo-100 text-indigo-700 px-2.5 py-1.5 rounded border border-indigo-200 text-[11px] font-semibold whitespace-nowrap">
+                                With Counsellor
                               </span>
-                            )
-                          ) : rowState.hasCounsellor ? (
-                            <span className="inline-block bg-indigo-100 text-indigo-700 px-3 py-2 rounded border border-indigo-200 text-xs font-semibold mr-2">
-                              With Counsellor
-                            </span>
-                          ) : (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => setCounsellorModalAthlete(ath)}
-                                className="inline-block bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white px-4 py-2 rounded-lg text-xs font-bold transition shadow-md hover:shadow-lg mr-2"
-                              >
-                                Assign for counselling
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setExpressModalAthlete(ath)}
-                                title="Same-day direct assignment"
-                                className="inline-block bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-600 hover:to-blue-600 text-white px-4 py-2 rounded-lg text-xs font-bold transition shadow-md hover:shadow-lg"
-                              >
-                                Express Booking
-                              </button>
-                            </>
-                          )}
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => setCounsellorModalAthlete(ath)}
+                                  className="inline-block bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition shadow-sm whitespace-nowrap"
+                                >
+                                  Assign for counselling
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setExpressModalAthlete(ath)}
+                                  title="Same-day direct assignment"
+                                  className="inline-block bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-600 hover:to-blue-600 text-white px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition shadow-sm whitespace-nowrap"
+                                >
+                                  Express Booking
+                                </button>
+                              </>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     );
