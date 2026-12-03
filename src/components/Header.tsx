@@ -101,7 +101,7 @@ export const Header: React.FC<HeaderProps> = ({ currentTab = 'dashboard', onTogg
       case 'reports':
         return 'Clinical Reports Hub';
       case 'billing':
-        return 'Billing & Revenue';
+        return role === 'Admin' || role === 'IT Support' ? 'Billing' : 'Billing & Revenue';
       case 'tariffs':
         return 'Treatment Tariffs Master';
       case 'expenditures':
