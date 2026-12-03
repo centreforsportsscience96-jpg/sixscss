@@ -100,7 +100,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
           }
         }
       })
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   // Access Deadlines State
@@ -358,13 +358,13 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
       const next = rules.map((r) =>
         r.id === editingRule.id
           ? {
-              ...r,
-              rule_name: ruleForm.rule_name.trim(),
-              rule_description: ruleForm.rule_description.trim(),
-              applicable_to: ruleForm.applicable_to,
-              rule_value: ruleForm.rule_value.trim(),
-              is_active: true,
-            }
+            ...r,
+            rule_name: ruleForm.rule_name.trim(),
+            rule_description: ruleForm.rule_description.trim(),
+            applicable_to: ruleForm.applicable_to,
+            rule_value: ruleForm.rule_value.trim(),
+            is_active: true,
+          }
           : r
       );
       setRules(next);
@@ -429,11 +429,10 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
 
       {bannerMsg && (
         <div
-          className={`p-4 rounded-xl border text-xs font-bold flex items-center justify-between ${
-            bannerMsg.type === 'success'
-              ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
-              : 'bg-red-50 border-red-200 text-red-700'
-          }`}
+          className={`p-4 rounded-xl border text-xs font-bold flex items-center justify-between ${bannerMsg.type === 'success'
+            ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+            : 'bg-red-50 border-red-200 text-red-700'
+            }`}
         >
           <span>{bannerMsg.text}</span>
           <button
@@ -453,11 +452,10 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
             key={tab.id}
             type="button"
             onClick={() => setActiveTab(tab.id)}
-            className={`px-4 py-2 text-xs font-bold uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap rounded-lg ${
-              activeTab === tab.id
-                ? 'bg-white text-[#005af5] shadow-sm'
-                : 'text-slate-500 hover:text-slate-800'
-            }`}
+            className={`px-4 py-2 text-xs font-bold uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap rounded-lg ${activeTab === tab.id
+              ? 'bg-white text-[#005af5] shadow-sm'
+              : 'text-slate-500 hover:text-slate-800'
+              }`}
           >
             {tab.label}
           </button>
@@ -928,11 +926,10 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
                         {ol.location_name}
                       </span>
                       <span
-                        className={`px-2 py-0.5 rounded text-[11px] font-bold ${
-                          ol.is_active
-                            ? 'bg-emerald-100 text-emerald-700'
-                            : 'bg-slate-100 text-slate-500'
-                        }`}
+                        className={`px-2 py-0.5 rounded text-[11px] font-bold ${ol.is_active
+                          ? 'bg-emerald-100 text-emerald-700'
+                          : 'bg-slate-100 text-slate-500'
+                          }`}
                       >
                         {ol.is_active ? 'Active' : 'Inactive'}
                       </span>
@@ -958,11 +955,10 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
                       <button
                         type="button"
                         onClick={() => handleToggleLocationActive(ol.id)}
-                        className={`px-3 py-1.5 text-xs rounded-lg border font-semibold ${
-                          ol.is_active
-                            ? 'border-amber-200 bg-amber-50 text-amber-600 hover:bg-amber-100'
-                            : 'border-emerald-200 bg-emerald-50 text-emerald-600 hover:bg-emerald-100'
-                        }`}
+                        className={`px-3 py-1.5 text-xs rounded-lg border font-semibold ${ol.is_active
+                          ? 'border-amber-200 bg-amber-50 text-amber-600 hover:bg-amber-100'
+                          : 'border-emerald-200 bg-emerald-50 text-emerald-600 hover:bg-emerald-100'
+                          }`}
                       >
                         {ol.is_active ? 'Deactivate' : 'Activate'}
                       </button>
@@ -1495,11 +1491,10 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
                       <td className="p-4 text-slate-500">{r.rule_value || '—'}</td>
                       <td className="p-4">
                         <span
-                          className={`px-2 py-1 rounded text-xs font-semibold ${
-                            r.is_active
-                              ? 'bg-emerald-100 text-emerald-700'
-                              : 'bg-slate-100 text-slate-500'
-                          }`}
+                          className={`px-2 py-1 rounded text-xs font-semibold ${r.is_active
+                            ? 'bg-emerald-100 text-emerald-700'
+                            : 'bg-slate-100 text-slate-500'
+                            }`}
                         >
                           {r.is_active ? 'Active' : 'Inactive'}
                         </span>
