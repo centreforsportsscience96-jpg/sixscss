@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { apiGetTable, apiInsertRecord, apiUpdateRecord } from '../lib/db';
+import { FrontdeskLeaveRequests } from '../components/FrontdeskLeaveRequests';
 import {
   CalendarDays,
   Plus,
@@ -32,6 +33,9 @@ const DEMO_LEAVES: LeaveApplication[] = [];
 
 export const LeaveRequestsView: React.FC = () => {
   const { user, role, activeBranch } = useAuth();
+  if (['Admin', 'Admin/Frontdesk', 'Frontdesk', 'Front Desk'].includes(role)) {
+    return <FrontdeskLeaveRequests />;
+  }
   const [activeTab, setActiveTab] = useState<'pending' | 'apply' | 'history' | 'calendar'>('pending');
   const [leaves, setLeaves] = useState<LeaveApplication[]>(() => {
     try {
