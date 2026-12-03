@@ -78,7 +78,9 @@ export const Header: React.FC<HeaderProps> = ({ currentTab = 'dashboard', onTogg
       case 'register':
         return 'New Registration';
       case 'interns':
-        return 'Intern Program Hub';
+        return role === 'Admin' || role === 'Super Admin' || role === 'Director'
+          ? 'Interns'
+          : 'Intern Program Hub';
       case 'it_tickets':
         return 'IT Service Tickets';
       case 'it_requests':
