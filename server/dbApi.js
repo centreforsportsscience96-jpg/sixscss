@@ -113,6 +113,15 @@ export async function getTableRecords(table, options = {}) {
 }
 
 /**
+ * Extract unknown column name from PostgREST PGRST204 error message
+ */
+function extractMissingColumn(error) {
+  const msg = error?.message || '';
+  const m = msg.match(/Could not find the '([^']+)' column/i);
+  return m ? m[1] : null;
+}
+
+/**
  * Sanitize empty strings to null for date, uuid, and numeric fields
  */
 function sanitizeRecordForDb(record) {
@@ -120,7 +129,7 @@ function sanitizeRecordForDb(record) {
   const sanitized = { ...record };
 
   const nullableFields = [
-    'joining_date', 'dob', 'onboarded_at', 'created_at', 'updated_at', 
+    'joining_date', 'dob', 'onboarded_at', 'created_at', 'updated_at',
     'user_id', 'holiday_date', 'clock_in', 'clock_out', 'session_date',
     'start_date', 'end_date', 'reg_date', 'expense_date', 'payment_date',
     'initial_password', 'onboarded_role', 'onboarded_branch', 'onboarded_username'
@@ -152,27 +161,33 @@ export async function insertTableRecord(table, recordData, onConflict = '') {
 
   try {
     const rawPayload = Array.isArray(recordData) ? recordData : [recordData];
-    const payload = rawPayload.map(sanitizeRecordForDb);
+    let payload = rawPayload.map(sanitizeRecordForDb);
     const hasExplicitId = payload.every((row) => row && row.id !== undefined && row.id !== null);
     const conflictTarget = (onConflict || '').trim() || (hasExplicitId ? 'id' : '');
 
-    const builder = conflictTarget
-      ? supabaseAdmin.from(table).upsert(payload, { onConflict: conflictTarget }).select()
-      : supabaseAdmin.from(table).insert(payload).select();
+    const runBuilder = async (rows) => {
+      const builder = conflictTarget
+        ? supabaseAdmin.from(table).upsert(rows, { onConflict: conflictTarget }).select()
+        : supabaseAdmin.from(table).insert(rows).select();
+      return await builder;
+    };
 
-    const { data, error } = await builder;
+    let { data, error } = await runBuilder(payload);
+    for (let attempt = 0; error && attempt < 5; attempt++) {
+      const badCol = extractMissingColumn(error);
+      if (!badCol) break;
+      payload = payload.map((row) => {
+        if (!row || typeof row !== 'object' || !(badCol in row)) return row;
+        const copy = { ...row };
+        delete copy[badCol];
+        return copy;
+      });
+      const retry = await runBuilder(payload);
+      data = retry.data;
+      error = retry.error;
+    }
+
     if (error) {
-      // Graceful fallback for joining_submissions if extended columns are not yet migrated
-      if (table === 'joining_submissions' && (error.code === 'PGRST204' || (error.message || '').includes('column'))) {
-        const sanitized = payload.map(row => {
-          const { initial_password, onboarded_role, onboarded_branch, user_id, ...baseRow } = row;
-          return baseRow;
-        });
-        const retry = await supabaseAdmin.from(table).upsert(sanitized, { onConflict: 'id' }).select();
-        if (!retry.error) {
-          return { success: true, data: retry.data };
-        }
-      }
       return {
         success: false,
         missingTable: isMissingTableError(error),
@@ -194,26 +209,29 @@ export async function updateTableRecord(table, id, updates) {
   }
 
   try {
-    const safeUpdates = sanitizeRecordForDb(updates);
-    const { data, error } = await supabaseAdmin.from(table).update(safeUpdates).eq('id', id).select();
+    let safeUpdates = sanitizeRecordForDb(updates);
+    let { data, error } = await supabaseAdmin.from(table).update(safeUpdates).eq('id', id).select();
+
+    for (let attempt = 0; error && attempt < 5; attempt++) {
+      const badCol = extractMissingColumn(error);
+      if (!badCol || !(badCol in safeUpdates)) break;
+      const copy = { ...safeUpdates };
+      delete copy[badCol];
+      safeUpdates = copy;
+      if (Object.keys(safeUpdates).length === 0) break;
+      const retry = await supabaseAdmin.from(table).update(safeUpdates).eq('id', id).select();
+      data = retry.data;
+      error = retry.error;
+    }
+
     if (error) {
-      // Graceful fallback for joining_submissions if extended columns are not yet migrated
-      if (table === 'joining_submissions' && (error.code === 'PGRST204' || (error.message || '').includes('column'))) {
-        const { initial_password, onboarded_role, onboarded_branch, user_id, ...baseUpdates } = safeUpdates;
-        if (Object.keys(baseUpdates).length > 0) {
-          const retry = await supabaseAdmin.from(table).update(baseUpdates).eq('id', id).select();
-          if (!retry.error) {
-            return { success: true, data: retry.data };
-          }
-        }
-      }
       return {
         success: false,
         missingTable: isMissingTableError(error),
         message: error.message
       };
     }
-    return { success: true, data };
+    return { success: true, data, updatedCount: Array.isArray(data) ? data.length : 0 };
   } catch (err) {
     return { success: false, message: err.message };
   }

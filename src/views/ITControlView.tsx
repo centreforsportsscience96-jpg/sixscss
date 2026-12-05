@@ -35,6 +35,7 @@ import {
   resolveStaffPayslip,
   isPayrollMonthPublished,
   setPayrollMonthPublished,
+  fetchAllPayrollSettingsFromDb,
   ResolvedStaffPayslip,
 } from '../lib/payrollService';
 import { 
@@ -94,6 +95,13 @@ export const ITControlView: React.FC = () => {
       )
     );
   }, [usersList, payrollMonth, payrollRevision]);
+
+  React.useEffect(() => {
+    void fetchAllPayrollSettingsFromDb();
+    const onPayrollUpdated = () => setPayrollRevision((r) => r + 1);
+    window.addEventListener('sixs-payroll-updated', onPayrollUpdated);
+    return () => window.removeEventListener('sixs-payroll-updated', onPayrollUpdated);
+  }, []);
 
   React.useEffect(() => {
     loadAuditLogs().then(setAuditLogs);

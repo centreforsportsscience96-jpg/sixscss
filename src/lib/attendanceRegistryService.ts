@@ -225,18 +225,18 @@ export function loadNationalHolidays(): NationalHolidaysConfig {
   return readJson<NationalHolidaysConfig>(KEYS.nationalHolidays, DEFAULT_NATIONAL_HOLIDAYS);
 }
 
-export function saveNationalHolidays(cfg: NationalHolidaysConfig): void {
+export function saveNationalHolidays(cfg: NationalHolidaysConfig): Promise<{ success: boolean; error?: string }> {
   writeJson(KEYS.nationalHolidays, cfg);
-  void apiSaveAppSetting(SETTING_KEYS.nationalHolidays, cfg);
+  return apiSaveAppSetting(SETTING_KEYS.nationalHolidays, cfg);
 }
 
 export function loadAccessDeadlines(): AccessDeadlineSettings {
   return readJson<AccessDeadlineSettings>(KEYS.deadlines, DEFAULT_ACCESS_DEADLINES);
 }
 
-export function saveAccessDeadlines(cfg: AccessDeadlineSettings): void {
+export function saveAccessDeadlines(cfg: AccessDeadlineSettings): Promise<{ success: boolean; error?: string }> {
   writeJson(KEYS.deadlines, cfg);
-  void apiSaveAppSetting(SETTING_KEYS.deadlines, cfg);
+  return apiSaveAppSetting(SETTING_KEYS.deadlines, cfg);
 }
 
 export const OFFICE_LOCATIONS_UPDATED_EVENT = 'sixs:office-locations-updated';
@@ -305,13 +305,68 @@ export async function createOfficeLocationInDb(
 
 export async function updateOfficeLocationInDb(
   id: number,
-  updates: Partial<OfficeLocationItem>
-): Promise<boolean> {
-  const res = await apiUpdateRecord('office_locations', id, {
-    ...updates,
+  updates: Partial<OfficeLocationItem>,
+  fallbackFullLocation?: Omit<OfficeLocationItem, 'id'>
+): Promise<{ success: boolean; location?: OfficeLocationItem; error?: string }> {
+  const cleanUpdates: Record<string, any> = {
     updated_at: new Date().toISOString(),
-  });
-  return res.success;
+  };
+  if (updates.location_name !== undefined) cleanUpdates.location_name = updates.location_name;
+  if (updates.latitude !== undefined) cleanUpdates.latitude = updates.latitude;
+  if (updates.longitude !== undefined) cleanUpdates.longitude = updates.longitude;
+  if (updates.geofence_radius !== undefined) cleanUpdates.geofence_radius = updates.geofence_radius;
+  if (updates.is_active !== undefined) cleanUpdates.is_active = updates.is_active;
+
+  const res = await apiUpdateRecord<any>('office_locations', id, cleanUpdates);
+  if (!res.success) {
+    return { success: false, error: res.error };
+  }
+
+  if ((res.updatedCount ?? 0) > 0 && res.data) {
+    return {
+      success: true,
+      location: {
+        id: Number(res.data.id),
+        location_name: String(res.data.location_name || ''),
+        latitude: res.data.latitude !== null && res.data.latitude !== undefined ? Number(res.data.latitude) : null,
+        longitude: res.data.longitude !== null && res.data.longitude !== undefined ? Number(res.data.longitude) : null,
+        geofence_radius: Number(res.data.geofence_radius || 100),
+        is_active: res.data.is_active !== false,
+      },
+    };
+  }
+
+  // Row ID didn't exist yet in public.office_locations (e.g. unseeded default or local item): upsert by location_name
+  if (fallbackFullLocation?.location_name) {
+    const upsertRes = await apiInsertRecord<any>(
+      'office_locations',
+      {
+        location_name: updates.location_name ?? fallbackFullLocation.location_name,
+        latitude: updates.latitude !== undefined ? updates.latitude : fallbackFullLocation.latitude,
+        longitude: updates.longitude !== undefined ? updates.longitude : fallbackFullLocation.longitude,
+        geofence_radius: updates.geofence_radius ?? fallbackFullLocation.geofence_radius ?? 100,
+        is_active: updates.is_active !== undefined ? updates.is_active : fallbackFullLocation.is_active,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'location_name' }
+    );
+    if (upsertRes.success && upsertRes.data) {
+      return {
+        success: true,
+        location: {
+          id: Number(upsertRes.data.id),
+          location_name: String(upsertRes.data.location_name || ''),
+          latitude: upsertRes.data.latitude !== null && upsertRes.data.latitude !== undefined ? Number(upsertRes.data.latitude) : null,
+          longitude: upsertRes.data.longitude !== null && upsertRes.data.longitude !== undefined ? Number(upsertRes.data.longitude) : null,
+          geofence_radius: Number(upsertRes.data.geofence_radius || 100),
+          is_active: upsertRes.data.is_active !== false,
+        },
+      };
+    }
+    return { success: false, error: upsertRes.error || 'Could not update office location in database.' };
+  }
+
+  return { success: false, error: 'Office location record not found in database.' };
 }
 
 export async function deleteOfficeLocationInDb(id: number): Promise<boolean> {

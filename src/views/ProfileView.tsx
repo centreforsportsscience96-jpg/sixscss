@@ -22,7 +22,7 @@ import { resolveStaffPayslip } from '../lib/payrollService';
 import { apiLoadAppSetting, apiSaveAppSetting, apiUpdateRecord } from '../lib/db';
 
 export const ProfileView: React.FC = () => {
-  const { user, role, activeBranch } = useAuth();
+  const { user, role, activeBranch, updateUser } = useAuth();
 
   // Profile Form State initialized matching legacy-php/my_profile.php
   const [formData, setFormData] = useState({
@@ -154,7 +154,10 @@ export const ProfileView: React.FC = () => {
       return;
     }
 
-    setPasswordMessage({ type: 'success', text: 'Password updated successfully.' });
+    if (user?.id) {
+      updateUser(String(user.id), { password: passwordForm.newPassword });
+    }
+    setPasswordMessage({ type: 'success', text: 'Password updated in database successfully.' });
     setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
     setTimeout(() => setPasswordMessage(null), 4000);
   };

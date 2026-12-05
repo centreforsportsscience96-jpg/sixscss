@@ -113,6 +113,42 @@ export async function apiGetTable<T = any>(table: string, options: QueryOptions 
   return res.data;
 }
 
+function extractMissingColumn(error: any): string | null {
+  const msg = error?.message || '';
+  const m = msg.match(/Could not find the '([^']+)' column/i);
+  return m ? m[1] : null;
+}
+
+function sanitizeRecordForDb<T extends Record<string, any>>(record: T): T {
+  if (!record || typeof record !== 'object') return record;
+  const sanitized: Record<string, any> = { ...record };
+
+  const nullableFields = [
+    'joining_date', 'dob', 'onboarded_at', 'created_at', 'updated_at',
+    'user_id', 'holiday_date', 'clock_in', 'clock_out', 'session_date',
+    'start_date', 'end_date', 'reg_date', 'expense_date', 'payment_date',
+    'initial_password', 'onboarded_role', 'onboarded_branch', 'onboarded_username',
+  ];
+
+  for (const field of nullableFields) {
+    if (field in sanitized && (sanitized[field] === '' || sanitized[field] === undefined)) {
+      sanitized[field] = null;
+    }
+  }
+
+  const numericFields = [
+    'branch_id', 'department_id', 'total_sessions', 'consumed_sessions',
+    'price', 'latitude', 'longitude',
+  ];
+  for (const field of numericFields) {
+    if (field in sanitized && (sanitized[field] === '' || sanitized[field] === undefined)) {
+      sanitized[field] = null;
+    }
+  }
+
+  return sanitized as T;
+}
+
 /**
  * Insert or upsert record(s) into a table
  */
@@ -148,13 +184,33 @@ export async function apiInsertRecord<T = any>(
   // 2. Direct Supabase client fallback
   if (isSupabaseConfigured) {
     try {
-      const payload = Array.isArray(record) ? record : [record];
+      const rawPayload = Array.isArray(record) ? record : [record];
+      let payload = rawPayload.map(sanitizeRecordForDb);
       const hasExplicitId = payload.every((r) => r && r.id !== undefined && r.id !== null);
       const conflictTarget = insertOptions.onConflict || (hasExplicitId ? 'id' : '');
-      const builder = conflictTarget
-        ? supabase.from(table).upsert(payload, { onConflict: conflictTarget }).select()
-        : supabase.from(table).insert(payload).select();
-      const { data, error } = await builder;
+
+      const runBuilder = async (rows: any[]) => {
+        const builder = conflictTarget
+          ? supabase.from(table).upsert(rows, { onConflict: conflictTarget }).select()
+          : supabase.from(table).insert(rows).select();
+        return await builder;
+      };
+
+      let { data, error } = await runBuilder(payload);
+      for (let attempt = 0; error && attempt < 5; attempt++) {
+        const badCol = extractMissingColumn(error);
+        if (!badCol) break;
+        payload = payload.map((row) => {
+          if (!row || typeof row !== 'object' || !(badCol in row)) return row;
+          const copy = { ...row };
+          delete copy[badCol];
+          return copy;
+        });
+        const retry = await runBuilder(payload);
+        data = retry.data;
+        error = retry.error;
+      }
+
       if (error) {
         console.error(`[DB] Supabase insert on ${table} failed:`, error.message);
         return { success: false, error: error.message };
@@ -175,7 +231,7 @@ export async function apiUpdateRecord<T = any>(
   table: string,
   id: string | number,
   updates: any
-): Promise<{ success: boolean; data?: T; error?: string }> {
+): Promise<{ success: boolean; data?: T; updatedCount?: number; error?: string }> {
   let apiError: string | undefined;
 
   // 1. Try server backend API
@@ -187,7 +243,19 @@ export async function apiUpdateRecord<T = any>(
     });
     const data = await res.json().catch(() => null);
     if (res.ok && data?.success) {
-      return { success: true, data: Array.isArray(data.data) ? data.data[0] : data.data };
+      const updatedCount =
+        typeof data.updatedCount === 'number'
+          ? data.updatedCount
+          : Array.isArray(data.data)
+          ? data.data.length
+          : data.data
+          ? 1
+          : 0;
+      return {
+        success: true,
+        data: Array.isArray(data.data) ? data.data[0] : data.data,
+        updatedCount,
+      };
     }
     if (data?.message) {
       apiError = data.message;
@@ -200,12 +268,27 @@ export async function apiUpdateRecord<T = any>(
   // 2. Direct Supabase client fallback
   if (isSupabaseConfigured) {
     try {
-      const { data, error } = await supabase.from(table).update(updates).eq('id', id).select();
+      let safeUpdates = sanitizeRecordForDb(updates);
+      let { data, error } = await supabase.from(table).update(safeUpdates).eq('id', id).select();
+
+      for (let attempt = 0; error && attempt < 5; attempt++) {
+        const badCol = extractMissingColumn(error);
+        if (!badCol || !(badCol in safeUpdates)) break;
+        const copy = { ...safeUpdates };
+        delete copy[badCol];
+        safeUpdates = copy;
+        if (Object.keys(safeUpdates).length === 0) break;
+        const retry = await supabase.from(table).update(safeUpdates).eq('id', id).select();
+        data = retry.data;
+        error = retry.error;
+      }
+
       if (error) {
         console.error(`[DB] Supabase update on ${table}/${id} failed:`, error.message);
         return { success: false, error: error.message };
       }
-      return { success: true, data: data?.[0] as T };
+      const updatedCount = Array.isArray(data) ? data.length : 0;
+      return { success: true, data: data?.[0] as T, updatedCount };
     } catch (err: any) {
       return { success: false, error: err?.message || apiError || 'Update failed' };
     }

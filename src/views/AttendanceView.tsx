@@ -351,7 +351,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
     );
   };
 
-  const handleSaveGeoFence = () => {
+  const handleSaveGeoFence = async () => {
     if (!selectedGeoLocId) {
       setBannerMsg({ type: 'error', text: 'Please select an office location first.' });
       return;
@@ -360,6 +360,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
     const lng = geoLng.trim() ? Number(geoLng) : null;
     const rad = Math.max(10, Number(geoRadius) || 100);
     const targetId = Number(selectedGeoLocId);
+    const existingLoc = locations.find((loc) => String(loc.id) === selectedGeoLocId);
     const next = locations.map((loc) =>
       String(loc.id) === selectedGeoLocId
         ? { ...loc, latitude: lat, longitude: lng, geofence_radius: rad }
@@ -368,13 +369,35 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
     setLocations(next);
     saveOfficeLocations(next);
     if (!Number.isNaN(targetId)) {
-      void updateOfficeLocationInDb(targetId, {
-        latitude: lat,
-        longitude: lng,
-        geofence_radius: rad,
-      });
+      const dbRes = await updateOfficeLocationInDb(
+        targetId,
+        {
+          latitude: lat,
+          longitude: lng,
+          geofence_radius: rad,
+        },
+        existingLoc
+          ? {
+              location_name: existingLoc.location_name,
+              latitude: lat,
+              longitude: lng,
+              geofence_radius: rad,
+              is_active: existingLoc.is_active,
+            }
+          : undefined
+      );
+      if (!dbRes.success) {
+        setBannerMsg({ type: 'error', text: dbRes.error || 'Failed to save geo-fence to database.' });
+        return;
+      }
+      if (dbRes.location) {
+        const synced = next.map((l) => (String(l.id) === selectedGeoLocId ? dbRes.location! : l));
+        setLocations(synced);
+        saveOfficeLocations(synced);
+        setSelectedGeoLocId(String(dbRes.location.id));
+      }
     }
-    setBannerMsg({ type: 'success', text: 'Geo-fence co-ordinates saved successfully.' });
+    setBannerMsg({ type: 'success', text: 'Geo-fence co-ordinates saved to database.' });
   };
 
   const handleAddLocation = async () => {
@@ -390,11 +413,15 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
       is_active: true,
     };
     const dbCreated = await createOfficeLocationInDb(payload);
-    const created: OfficeLocationItem = dbCreated || {
-      id: Date.now(),
-      ...payload,
-    };
-    const next = [...locations, created];
+    if (!dbCreated) {
+      setBannerMsg({ type: 'error', text: 'Failed to save office location to database.' });
+      return;
+    }
+    const existingIdx = locations.findIndex((l) => l.id === dbCreated.id);
+    const next =
+      existingIdx >= 0
+        ? locations.map((l) => (l.id === dbCreated.id ? dbCreated : l))
+        : [...locations, dbCreated];
     setLocations(next);
     saveOfficeLocations(next);
     setNewLocName('');
@@ -404,24 +431,49 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
     setShowAddLocation(false);
     setBannerMsg({
       type: 'success',
-      text: dbCreated ? 'Office location saved to database.' : 'Office location added locally.',
+      text: 'Office location saved to database.',
     });
   };
 
-  const handleToggleLocationActive = (id: number) => {
+  const handleToggleLocationActive = async (id: number) => {
     const current = locations.find((l) => l.id === id);
     const nextActive = current ? !current.is_active : true;
     const next = locations.map((l) => (l.id === id ? { ...l, is_active: nextActive } : l));
     setLocations(next);
     saveOfficeLocations(next);
-    void updateOfficeLocationInDb(id, { is_active: nextActive });
+    const dbRes = await updateOfficeLocationInDb(
+      id,
+      { is_active: nextActive },
+      current
+        ? {
+            location_name: current.location_name,
+            latitude: current.latitude,
+            longitude: current.longitude,
+            geofence_radius: current.geofence_radius,
+            is_active: nextActive,
+          }
+        : undefined
+    );
+    if (!dbRes.success) {
+      setBannerMsg({ type: 'error', text: dbRes.error || 'Failed to update location status in database.' });
+      return;
+    }
+    if (dbRes.location) {
+      const synced = next.map((l) => (l.id === id ? dbRes.location! : l));
+      setLocations(synced);
+      saveOfficeLocations(synced);
+    }
   };
 
-  const handleDeleteLocation = (id: number) => {
+  const handleDeleteLocation = async (id: number) => {
+    const ok = await deleteOfficeLocationInDb(id);
+    if (!ok) {
+      setBannerMsg({ type: 'error', text: 'Failed to delete location from database.' });
+      return;
+    }
     const next = locations.filter((l) => l.id !== id);
     setLocations(next);
     saveOfficeLocations(next);
-    void deleteOfficeLocationInDb(id);
   };
 
   // ---- National Holidays & Leave Policy ----
@@ -1831,19 +1883,42 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
+                  onClick={async () => {
                     if (!editingLoc) return;
+                    const original = locations.find((l) => l.id === editingLoc.id) || editingLoc;
                     const next = locations.map((l) => (l.id === editingLoc.id ? editingLoc : l));
                     setLocations(next);
                     saveOfficeLocations(next);
-                    void updateOfficeLocationInDb(editingLoc.id, {
-                      location_name: editingLoc.location_name,
-                      latitude: editingLoc.latitude,
-                      longitude: editingLoc.longitude,
-                      geofence_radius: editingLoc.geofence_radius,
-                    });
+                    const dbRes = await updateOfficeLocationInDb(
+                      editingLoc.id,
+                      {
+                        location_name: editingLoc.location_name,
+                        latitude: editingLoc.latitude,
+                        longitude: editingLoc.longitude,
+                        geofence_radius: editingLoc.geofence_radius,
+                      },
+                      {
+                        location_name: editingLoc.location_name || original.location_name,
+                        latitude: editingLoc.latitude,
+                        longitude: editingLoc.longitude,
+                        geofence_radius: editingLoc.geofence_radius,
+                        is_active: editingLoc.is_active,
+                      }
+                    );
+                    if (!dbRes.success) {
+                      setBannerMsg({ type: 'error', text: dbRes.error || 'Failed to update office location in database.' });
+                      return;
+                    }
+                    if (dbRes.location) {
+                      const synced = next.map((l) => (l.id === editingLoc.id ? dbRes.location! : l));
+                      setLocations(synced);
+                      saveOfficeLocations(synced);
+                      if (selectedGeoLocId === String(editingLoc.id)) {
+                        setSelectedGeoLocId(String(dbRes.location.id));
+                      }
+                    }
                     setEditingLoc(null);
-                    setBannerMsg({ type: 'success', text: 'Office location updated.' });
+                    setBannerMsg({ type: 'success', text: 'Office location updated in database.' });
                   }}
                   className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold"
                 >

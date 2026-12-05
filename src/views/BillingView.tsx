@@ -9,6 +9,7 @@ import {
   resolveStaffPayslip,
   isPayrollMonthPublished,
   setPayrollMonthPublished,
+  fetchAllPayrollSettingsFromDb,
   ResolvedStaffPayslip,
 } from '../lib/payrollService';
 import { 
@@ -49,6 +50,10 @@ export interface BillingViewProps {
 export const BillingView: React.FC<BillingViewProps> = ({ initialTab = 'invoices' }) => {
   const { user, role, usersList } = useAuth();
   const [activeMainTab, setActiveMainTab] = useState<'invoices' | 'prices' | 'packages' | 'expenses' | 'sponsorships' | 'payroll'>(initialTab);
+
+  useEffect(() => {
+    void fetchAllPayrollSettingsFromDb();
+  }, []);
 
   useEffect(() => {
     if (initialTab) {

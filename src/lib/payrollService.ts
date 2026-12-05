@@ -1,5 +1,6 @@
 import { DEMO_STAFF } from './supabase';
 import { UserAccount } from '../types';
+import { apiLoadAppSetting, apiSaveAppSetting } from './db';
 
 export interface StaffEmployeePayrollInfo {
   staffKey: string;
@@ -69,6 +70,42 @@ const STORAGE_EMP_INFO = 'sixs_payroll_emp_info_v1';
 const STORAGE_MONTHLY_SAL = 'sixs_payroll_monthly_salary_v1';
 const STORAGE_ATT_ADJ = 'sixs_payroll_att_adj_v1';
 const STORAGE_PUBLISH = 'sixs_payroll_publish_v1';
+
+const PAYROLL_SETTING_KEYS = {
+  empInfo: 'payroll_employee_info',
+  monthlySalary: 'payroll_monthly_salary',
+  attAdj: 'payroll_attendance_adjustments',
+  publish: 'payroll_month_publish',
+};
+
+export async function fetchAllPayrollSettingsFromDb(): Promise<void> {
+  const [empRes, salRes, adjRes, pubRes] = await Promise.all([
+    apiLoadAppSetting<Record<string, StaffEmployeePayrollInfo>>(PAYROLL_SETTING_KEYS.empInfo),
+    apiLoadAppSetting<Record<string, StaffMonthlySalaryData>>(PAYROLL_SETTING_KEYS.monthlySalary),
+    apiLoadAppSetting<Record<string, StaffAttendanceAdjustment>>(PAYROLL_SETTING_KEYS.attAdj),
+    apiLoadAppSetting<Record<string, boolean>>(PAYROLL_SETTING_KEYS.publish),
+  ]);
+  let changed = false;
+  if (empRes.success && empRes.found && empRes.value) {
+    localStorage.setItem(STORAGE_EMP_INFO, JSON.stringify(empRes.value));
+    changed = true;
+  }
+  if (salRes.success && salRes.found && salRes.value) {
+    localStorage.setItem(STORAGE_MONTHLY_SAL, JSON.stringify(salRes.value));
+    changed = true;
+  }
+  if (adjRes.success && adjRes.found && adjRes.value) {
+    localStorage.setItem(STORAGE_ATT_ADJ, JSON.stringify(adjRes.value));
+    changed = true;
+  }
+  if (pubRes.success && pubRes.found && pubRes.value) {
+    localStorage.setItem(STORAGE_PUBLISH, JSON.stringify(pubRes.value));
+    changed = true;
+  }
+  if (changed && typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('sixs-payroll-updated'));
+  }
+}
 
 const AUTHORIZED_PAYROLL_EMAILS = new Set([
   'bennz@css.com',
@@ -160,6 +197,7 @@ export function saveEmployeePayrollInfo(
   };
   map[key] = next;
   writeJsonMap(STORAGE_EMP_INFO, map);
+  void apiSaveAppSetting(PAYROLL_SETTING_KEYS.empInfo, map);
   return next;
 }
 
@@ -196,6 +234,7 @@ export function saveMonthlySalaryData(
   };
   map[compositeKey] = next;
   writeJsonMap(STORAGE_MONTHLY_SAL, map);
+  void apiSaveAppSetting(PAYROLL_SETTING_KEYS.monthlySalary, map);
   return next;
 }
 
@@ -212,6 +251,7 @@ export function saveAttendanceAdjustment(
   const map = readJsonMap<StaffAttendanceAdjustment>(STORAGE_ATT_ADJ);
   map[`${staffKey.toLowerCase()}::${month}`] = adjustment;
   writeJsonMap(STORAGE_ATT_ADJ, map);
+  void apiSaveAppSetting(PAYROLL_SETTING_KEYS.attAdj, map);
   return adjustment;
 }
 
@@ -219,6 +259,7 @@ export function clearAttendanceAdjustment(staffKey: string, month: string): void
   const map = readJsonMap<StaffAttendanceAdjustment>(STORAGE_ATT_ADJ);
   delete map[`${staffKey.toLowerCase()}::${month}`];
   writeJsonMap(STORAGE_ATT_ADJ, map);
+  void apiSaveAppSetting(PAYROLL_SETTING_KEYS.attAdj, map);
 }
 
 export function isPayrollMonthPublished(month: string): boolean {
@@ -231,6 +272,7 @@ export function setPayrollMonthPublished(month: string, published: boolean): boo
   const map = readJsonMap<boolean>(STORAGE_PUBLISH);
   map[month] = published;
   writeJsonMap(STORAGE_PUBLISH, map);
+  void apiSaveAppSetting(PAYROLL_SETTING_KEYS.publish, map);
   return published;
 }
 

@@ -259,14 +259,15 @@ export const BranchesView: React.FC = () => {
     }
 
     updateBranch(editingBranch.id, {
-      ...editingBranch,
       branch_code: cleanCode,
-      code: cleanCode,
       name: editingBranch.name.trim(),
       address: editingBranch.address.trim(),
       contact_person: editingBranch.contact_person.trim(),
       phone: editingBranch.phone.trim(),
       email: editingBranch.email.trim(),
+      city: editingBranch.city || '',
+      state: editingBranch.state || '',
+      is_active: editingBranch.is_active,
     });
 
     setIsEditSuccess(true);

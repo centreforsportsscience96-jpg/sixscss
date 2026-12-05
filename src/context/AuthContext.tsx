@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { UserRole, UserProfile, Branch, UserAccount, JoiningSubmission, Department, AppRole } from '../types';
 import { supabase, isSupabaseConfigured, DEMO_STAFF, DEMO_BRANCHES, DEMO_USERS, DEMO_DEPARTMENTS } from '../lib/supabase';
-import { apiGetTable, apiInsertRecord, apiUpdateRecord, apiDeleteRecord } from '../lib/db';
+import { apiGetTable, apiGetTableResult, apiInsertRecord, apiUpdateRecord, apiDeleteRecord } from '../lib/db';
 
 interface AuthContextType {
   user: UserProfile | null;
@@ -211,6 +211,36 @@ export function normalizeSystemRole(rawRole?: string | null): UserRole {
   return (r || 'Admin') as UserRole;
 }
 
+async function fetchUsersFromApiOrProfiles(): Promise<UserAccount[] | null> {
+  try {
+    const res = await fetch('/api/users');
+    const data = await res.json().catch(() => null);
+    if (res.ok && data?.success && Array.isArray(data.users)) {
+      return data.users as UserAccount[];
+    }
+  } catch {
+    // Fall back to direct profiles table read (e.g. static deployments without Express /api/users)
+  }
+
+  const profRes = await apiGetTableResult<any>('profiles', { orderBy: 'created_at', ascending: false });
+  if (!profRes.success) return null;
+  return profRes.data.map((p: any) => ({
+    id: p.id,
+    username: p.username || (p.email ? String(p.email).split('@')[0] : p.full_name || 'user'),
+    email: p.email || '',
+    full_name: p.full_name || 'User',
+    role: p.role || 'Specialist',
+    password: p.initial_password || '',
+    branch_id: p.branch_id ?? 1,
+    branch_name: p.branch_name || 'Bengaluru - Main High Performance Centre',
+    is_active: p.is_active !== false,
+    is_locked: Boolean(p.is_suspended),
+    ams_permission: p.ams_permission !== false,
+    centre_head_permission: Boolean(p.centre_head_permission),
+    last_login: p.updated_at ? String(p.updated_at).split('T')[0] : 'Never',
+  }));
+}
+
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -248,20 +278,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // Fetch and synchronize user accounts directly from Supabase DB on startup
   useEffect(() => {
     let isMounted = true;
-    const fetchUsers = async () => {
-      try {
-        const res = await fetch('/api/users');
-        if (res.ok) {
-          const data = await res.json();
-          if (data.success && Array.isArray(data.users) && isMounted) {
-            setUsersList(data.users);
-          }
+    fetchUsersFromApiOrProfiles()
+      .then((users) => {
+        if (users && isMounted) {
+          setUsersList(users);
         }
-      } catch (err) {
-        console.warn('Could not sync users from /api/users:', err);
-      }
-    };
-    fetchUsers();
+      })
+      .catch((err) => console.warn('Could not sync users from DB:', err));
     return () => { isMounted = false; };
   }, []);
 
@@ -289,7 +312,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         console.warn('Could not sync branches from Supabase:', err);
       }
 
-      // 3. Roles
+      // 3. Roles (merge DB overrides/additions onto built-in INITIAL_APP_ROLES)
       try {
         const dbRoles = await apiGetTable<any>('app_roles');
         if (dbRoles && dbRoles.length > 0 && isMounted) {
@@ -307,7 +330,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             show_in_login: r.show_in_login !== undefined ? r.show_in_login : true,
             created_at: r.created_at
           }));
-          setRolesList(formatted);
+          const byId = new Map<string, AppRole>(INITIAL_APP_ROLES.map((r) => [r.id, r]));
+          formatted.forEach((r) => byId.set(r.id, r));
+          setRolesList(Array.from(byId.values()));
         }
       } catch (err) {
         console.warn('Could not sync roles from Supabase:', err);
@@ -498,6 +523,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const updateBranch = (id: number, updates: Partial<Branch>): { success: boolean; message?: string } => {
+    const existing = branchesList.find(b => b.id === id);
+    const merged = existing ? { ...existing, ...updates } : { ...updates };
     setBranchesList(prev =>
       prev.map(b => (b.id === id ? { ...b, ...updates } : b))
     );
@@ -505,8 +532,50 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setActiveBranch(prev => ({ ...prev, ...updates }));
     }
 
-    // Persist to Supabase branches table
-    apiUpdateRecord('branches', id, updates).catch(err => console.warn('Supabase branches update note:', err));
+    const dbUpdates: Record<string, any> = {
+      updated_at: new Date().toISOString(),
+    };
+    const nextCode = updates.branch_code ?? updates.code;
+    if (nextCode !== undefined) dbUpdates.branch_code = nextCode;
+    if (updates.name !== undefined) dbUpdates.name = updates.name;
+    if (updates.city !== undefined) dbUpdates.city = updates.city;
+    if (updates.state !== undefined) dbUpdates.state = updates.state;
+    if (updates.address !== undefined) dbUpdates.address = updates.address;
+    if (updates.contact_person !== undefined) dbUpdates.contact_person = updates.contact_person;
+    if (updates.phone !== undefined) dbUpdates.phone = updates.phone;
+    if (updates.email !== undefined) dbUpdates.email = updates.email;
+    if (updates.is_active !== undefined) dbUpdates.is_active = updates.is_active;
+    if (updates.staff_count !== undefined) dbUpdates.staff_count = updates.staff_count;
+    if (updates.athlete_count !== undefined) dbUpdates.athlete_count = updates.athlete_count;
+
+    // Persist to Supabase branches table; upsert if row wasn't yet in DB
+    apiUpdateRecord<any>('branches', id, dbUpdates)
+      .then(async (res) => {
+        if (res.success && (res.updatedCount ?? 0) === 0 && (merged.branch_code || merged.code || merged.name)) {
+          const ins = await apiInsertRecord<any>(
+            'branches',
+            {
+              branch_code: merged.branch_code || merged.code || `BR-${id}`,
+              name: merged.name || 'Branch',
+              city: merged.city || '',
+              state: merged.state || '',
+              address: merged.address || '',
+              contact_person: merged.contact_person || '',
+              phone: merged.phone || '',
+              email: merged.email || '',
+              is_active: merged.is_active !== undefined ? merged.is_active : true,
+              staff_count: merged.staff_count || 0,
+              athlete_count: merged.athlete_count || 0,
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: 'branch_code' }
+          );
+          if (ins.success && ins.data?.id) {
+            setBranchesList(prev => prev.map(b => b.id === id ? { ...b, id: Number(ins.data.id) } : b));
+          }
+        }
+      })
+      .catch(err => console.warn('Supabase branches update note:', err));
 
     return { success: true };
   };
@@ -576,8 +645,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       code: newDept.code,
       description: newDept.description,
       hod_name: newDept.hod_name,
-      is_active: newDept.is_active,
-      roles: newDept.roles
+      is_active: newDept.is_active
     }).then((res) => {
       if (res.success && res.data?.id) {
         setDepartmentsList(prev => prev.map(d => d.id === tempDeptId ? { ...d, id: Number(res.data.id) } : d));
@@ -614,14 +682,37 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     }
 
-    void apiUpdateRecord('departments', id, {
+    const existingDept = departmentsList.find(d => d.id === id);
+    const mergedDept = existingDept ? { ...existingDept, ...updates } : { ...updates };
+
+    apiUpdateRecord<any>('departments', id, {
       ...(updates.name ? { name: updates.name } : {}),
       ...(updates.code ? { code: updates.code } : {}),
       ...(updates.description !== undefined ? { description: updates.description } : {}),
       ...(updates.hod_name ? { hod_name: updates.hod_name } : {}),
       ...(updates.is_active !== undefined ? { is_active: updates.is_active } : {}),
-      ...(updates.roles ? { roles: updates.roles } : {})
-    });
+      updated_at: new Date().toISOString()
+    })
+      .then(async (res) => {
+        if (res.success && (res.updatedCount ?? 0) === 0 && (mergedDept.code || mergedDept.name)) {
+          const ins = await apiInsertRecord<any>(
+            'departments',
+            {
+              name: mergedDept.name || 'Department',
+              code: (mergedDept.code || mergedDept.name || `DEPT-${id}`).toString().trim().toUpperCase(),
+              description: mergedDept.description || '',
+              hod_name: mergedDept.hod_name || 'Unassigned',
+              is_active: mergedDept.is_active !== undefined ? mergedDept.is_active : true,
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: 'code' }
+          );
+          if (ins.success && ins.data?.id) {
+            setDepartmentsList(prev => prev.map(d => d.id === id ? { ...d, id: Number(ins.data.id) } : d));
+          }
+        }
+      })
+      .catch(err => console.warn('Supabase departments update note:', err));
 
     return { success: true };
   };
@@ -739,7 +830,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }));
     }
 
-    // Persist to Supabase app_roles table
+    const existingRole = rolesList.find(r => r.id === id);
+    const mergedRole: Partial<AppRole> = existingRole ? { ...existingRole, ...updates } : { id, ...updates };
+
+    // Persist to Supabase app_roles table (insert/upsert if default role isn't seeded yet)
     apiUpdateRecord('app_roles', id, {
       ...(updates.label ? { label: updates.label } : {}),
       ...(updates.department_name ? { department_name: updates.department_name } : {}),
@@ -749,8 +843,32 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       ...(updates.iconBg ? { icon_bg: updates.iconBg } : {}),
       ...(updates.iconColor ? { icon_color: updates.iconColor } : {}),
       ...(updates.is_active !== undefined ? { is_active: updates.is_active } : {}),
-      ...(updates.show_in_login !== undefined ? { show_in_login: updates.show_in_login } : {})
-    }).catch(err => console.warn('Supabase app_roles update note:', err));
+      ...(updates.show_in_login !== undefined ? { show_in_login: updates.show_in_login } : {}),
+      updated_at: new Date().toISOString()
+    })
+      .then((res) => {
+        if (res.success && (res.updatedCount ?? 0) === 0) {
+          void apiInsertRecord(
+            'app_roles',
+            {
+              id,
+              label: mergedRole.label || id,
+              department_id: mergedRole.department_id || null,
+              department_name: mergedRole.department_name || null,
+              description: mergedRole.description || null,
+              icon: mergedRole.icon || '💼',
+              icon_bg: mergedRole.iconBg || 'bg-blue-100/80',
+              icon_color: mergedRole.iconColor || 'text-blue-600',
+              is_system: mergedRole.is_system || false,
+              is_active: mergedRole.is_active !== undefined ? mergedRole.is_active : true,
+              show_in_login: mergedRole.show_in_login !== undefined ? mergedRole.show_in_login : true,
+              updated_at: new Date().toISOString()
+            },
+            { onConflict: 'id' }
+          );
+        }
+      })
+      .catch(err => console.warn('Supabase app_roles update note:', err));
 
     return { success: true };
   };
@@ -1198,20 +1316,53 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const updateUser = (id: string, updates: Partial<UserAccount>) => {
     setUsersList(prev => prev.map(u => (u.id === id ? { ...u, ...updates } : u)));
     if (/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(id)) {
-      fetch(`/api/users/${encodeURIComponent(id)}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(updates)
-      }).catch(err => console.warn('Error updating user in Supabase:', err));
+      const profileUpdates: Record<string, any> = {
+        updated_at: new Date().toISOString(),
+      };
+      if (updates.full_name !== undefined) profileUpdates.full_name = updates.full_name;
+      if (updates.username !== undefined) profileUpdates.username = updates.username;
+      if (updates.email !== undefined) profileUpdates.email = String(updates.email).trim().toLowerCase();
+      if (updates.role !== undefined) profileUpdates.role = updates.role;
+      if (updates.branch_id !== undefined) profileUpdates.branch_id = updates.branch_id;
+      if (updates.branch_name !== undefined) profileUpdates.branch_name = updates.branch_name;
+      if (updates.password !== undefined) profileUpdates.initial_password = updates.password;
+      if (updates.is_active !== undefined) profileUpdates.is_active = updates.is_active;
+      if (updates.is_locked !== undefined) profileUpdates.is_suspended = updates.is_locked;
+      if (updates.ams_permission !== undefined) profileUpdates.ams_permission = updates.ams_permission;
+      if (updates.centre_head_permission !== undefined) profileUpdates.centre_head_permission = updates.centre_head_permission;
+
+      void (async () => {
+        try {
+          const res = await fetch(`/api/users/${encodeURIComponent(id)}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(updates)
+          });
+          const data = await res.json().catch(() => null);
+          if (res.ok && data?.success) return;
+        } catch {
+          // Fallback to direct public.profiles update when /api/users backend is unavailable
+        }
+        await apiUpdateRecord('profiles', id, profileUpdates);
+      })();
     }
   };
 
   const deleteUser = (id: string) => {
     setUsersList(prev => prev.filter(u => u.id !== id));
     if (/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(id)) {
-      fetch(`/api/users/${encodeURIComponent(id)}`, {
-        method: 'DELETE'
-      }).catch(err => console.warn('Error deleting user from Supabase:', err));
+      void (async () => {
+        try {
+          const res = await fetch(`/api/users/${encodeURIComponent(id)}`, {
+            method: 'DELETE'
+          });
+          const data = await res.json().catch(() => null);
+          if (res.ok && data?.success) return;
+        } catch {
+          // Fallback to direct public.profiles delete when /api/users backend is unavailable
+        }
+        await apiDeleteRecord('profiles', id);
+      })();
     }
   };
 
@@ -1261,19 +1412,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       (u.email && u.email.toLowerCase() === cleanUser.toLowerCase())
     );
 
-    // If not found in local memory, perform live query to /api/users to ensure fresh Supabase DB sync
+    // If not found in local memory, perform live query to DB to ensure fresh Supabase DB sync
     if (!found) {
       try {
-        const res = await fetch('/api/users');
-        if (res.ok) {
-          const data = await res.json();
-          if (data.success && Array.isArray(data.users)) {
-            setUsersList(data.users);
-            found = data.users.find((u: any) => 
-              (u.username && u.username.toLowerCase() === cleanUser.toLowerCase()) || 
-              (u.email && u.email.toLowerCase() === cleanUser.toLowerCase())
-            );
-          }
+        const liveUsers = await fetchUsersFromApiOrProfiles();
+        if (liveUsers) {
+          setUsersList(liveUsers);
+          found = liveUsers.find((u: any) => 
+            (u.username && u.username.toLowerCase() === cleanUser.toLowerCase()) || 
+            (u.email && u.email.toLowerCase() === cleanUser.toLowerCase())
+          );
         }
       } catch (err) {
         console.warn('Live user lookup from Supabase error:', err);
