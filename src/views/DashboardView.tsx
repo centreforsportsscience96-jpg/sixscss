@@ -63,7 +63,9 @@ import {
 import {
   FrontdeskGroupSessionsPanel,
   loadLocalGroupSessions,
+  saveLocalGroupSessions,
 } from '../components/FrontdeskGroupSessionsPanel';
+import { apiGetTableResult, apiInsertRecord, apiUpdateRecord } from '../lib/db';
 
 interface DashboardViewProps {
   onNavigate?: (tab: string) => void;
@@ -84,7 +86,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
   const [athletesList, setAthletesList] = useState<any[]>([]);
   const [sessionsList, setSessionsList] = useState<any[]>([]);
   const [packagesList, setPackagesList] = useState<any[]>([]);
-  const [groupSessionsList, setGroupSessionsList] = useState<any[]>(() => loadLocalGroupSessions());
+  const [groupSessionsList, setGroupSessionsList] = useState<any[]>([]);
   const [departmentsList, setDepartmentsList] = useState<any[]>(DEMO_DEPARTMENTS);
   const [staffList, setStaffList] = useState<any[]>(DEMO_STAFF);
   const [invoicesList, setInvoicesList] = useState<any[]>([]);
@@ -107,89 +109,82 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
     return () => clearInterval(timer);
   }, []);
 
-  // Synchronize real registrations, sessions, packages, etc. from Supabase + persisted walk-in workflow overrides
+  // Synchronize real registrations, sessions, packages, etc. from Supabase (authoritative DB state)
   useEffect(() => {
     let isMounted = true;
     const fetchRealData = async () => {
-      if (isSupabaseConfigured) {
-        try {
-          const { data: regData } = await supabase.from('registrations').select('*').order('created_at', { ascending: false });
-          if (regData && isMounted) {
-            const mapped = regData.map((r: any) => ({
-              id: r.id,
-              athlete_uid: r.athlete_uid || r.uhid || `ATH-${r.id}`,
-              full_name: r.full_name,
-              email: r.email || '',
-              dob: r.dob || '',
-              gender: r.gender || '',
-              blood_group: r.blood_group || '',
-              category: r.category || 'Athlete',
-              sport_type: r.sport_type || r.primary_sport || '',
-              visit_purpose: r.visit_purpose || '',
-              phone: r.phone || '',
-              created_at: r.created_at,
-              reg_date: r.reg_date || r.created_at,
-              preferred_date: r.preferred_date || null,
-              preferred_time_slot: r.preferred_time_slot || '',
-              allotted_department_id: r.allotted_department_id,
-              allotted_staff_id: r.allotted_staff_id,
-              appointment_status: r.appointment_status || 'Pending',
-              appointment_date: r.appointment_date,
-              appointment_time: r.appointment_time,
-              referred_to_department: r.referred_to_department || '',
-              counsellor_staff_id: r.counsellor_staff_id,
-              counselling_completed: r.counselling_completed,
-              counselling_notes: r.counselling_notes,
-              counselling_notes_summary: r.counselling_notes_summary || '',
-              counselling_scheduled_date: r.counselling_scheduled_date,
-              counselling_scheduled_time: r.counselling_scheduled_time,
-              billing_category: r.billing_category || 'Regular',
-              amount_paid: r.amount_paid ?? null,
-            }));
-            setAthletesList(mergeRegistrationsWithOverrides(mapped));
-          } else if (isMounted) {
-            setAthletesList(mergeRegistrationsWithOverrides([]));
-          }
+      try {
+        const [regRes, sessRes, ppRes, gsRes, deptRes, stfRes, invRes] = await Promise.all([
+          apiGetTableResult<any>('registrations', { orderBy: 'created_at', ascending: false }),
+          apiGetTableResult<any>('session_allocations', { orderBy: 'id', ascending: false }),
+          apiGetTableResult<any>('patient_packages', { orderBy: 'id', ascending: false }),
+          apiGetTableResult<any>('group_sessions', { orderBy: 'created_at', ascending: false }),
+          apiGetTableResult<any>('departments', { orderBy: 'id', ascending: true }),
+          apiGetTableResult<any>('staff', { orderBy: 'id', ascending: true }),
+          apiGetTableResult<any>('invoices', { orderBy: 'created_at', ascending: false }),
+        ]);
+        if (!isMounted) return;
 
-          const { data: sessData } = await supabase.from('session_allocations').select('*');
-          if (sessData && isMounted) {
-            setSessionsList(sessData);
-          }
-
-          const { data: ppData } = await supabase.from('patient_packages').select('*');
-          if (ppData && isMounted) {
-            setPackagesList(ppData);
-          }
-
-          const { data: gsData } = await supabase.from('group_sessions').select('*');
-          if (gsData && isMounted) {
-            const localGs = loadLocalGroupSessions();
-            const seen = new Set(localGs.map((g) => String(g.id)));
-            setGroupSessionsList([...localGs, ...gsData.filter((g: any) => !seen.has(String(g.id)))]);
-          }
-
-          const { data: deptData } = await supabase.from('departments').select('*');
-          if (deptData && isMounted && deptData.length > 0) {
-            setDepartmentsList(deptData);
-          }
-
-          const { data: stfData } = await supabase.from('staff').select('*');
-          if (stfData && isMounted && stfData.length > 0) {
-            setStaffList(stfData);
-          }
-
-          const { data: invData } = await supabase.from('invoices').select('*');
-          if (invData && isMounted) {
-            setInvoicesList(invData);
-          }
-        } catch (e) {
-          console.warn('Dashboard real data load notice:', e);
+        if (regRes.success) {
+          const mapped = regRes.data.map((r: any) => ({
+            id: r.id,
+            athlete_uid: r.athlete_uid || r.uhid || `ATH-${r.id}`,
+            full_name: r.full_name,
+            email: r.email || '',
+            dob: r.dob || '',
+            gender: r.gender || '',
+            blood_group: r.blood_group || '',
+            category: r.category || 'Athlete',
+            sport_type: r.sport_type || r.primary_sport || '',
+            visit_purpose: r.visit_purpose || '',
+            phone: r.phone || '',
+            created_at: r.created_at,
+            reg_date: r.reg_date || r.created_at,
+            preferred_date: r.preferred_date || null,
+            preferred_time_slot: r.preferred_time_slot || '',
+            allotted_department_id: r.allotted_department_id,
+            allotted_staff_id: r.allotted_staff_id,
+            specialist_name: r.specialist_name || '',
+            appointment_status: r.appointment_status || 'Pending',
+            appointment_date: r.appointment_date,
+            appointment_time: r.appointment_time,
+            referred_to_department: r.referred_to_department || '',
+            referred_to_department_id: r.referred_to_department_id,
+            counsellor_staff_id: r.counsellor_staff_id,
+            counselling_completed: r.counselling_completed,
+            counselling_notes: r.counselling_notes,
+            counselling_notes_summary: r.counselling_notes_summary || '',
+            counselling_notes_history: Array.isArray(r.counselling_notes_history) ? r.counselling_notes_history : [],
+            counselling_scheduled_date: r.counselling_scheduled_date,
+            counselling_scheduled_time: r.counselling_scheduled_time,
+            vip_flag: Boolean(r.vip_flag),
+            billing_category: r.billing_category || 'Regular',
+            amount_paid: r.amount_paid ?? null,
+          }));
+          setAthletesList(mergeRegistrationsWithOverrides(mapped));
+        } else {
+          setAthletesList(mergeRegistrationsWithOverrides([]));
         }
-      } else if (isMounted) {
-        setAthletesList(mergeRegistrationsWithOverrides([]));
+
+        if (sessRes.success) setSessionsList(sessRes.data);
+        if (ppRes.success) setPackagesList(ppRes.data);
+        if (gsRes.success) {
+          setGroupSessionsList(gsRes.data);
+          saveLocalGroupSessions(gsRes.data);
+        } else {
+          setGroupSessionsList(loadLocalGroupSessions());
+        }
+        if (deptRes.success && deptRes.data.length > 0) setDepartmentsList(deptRes.data);
+        if (stfRes.success && stfRes.data.length > 0) setStaffList(stfRes.data);
+        if (invRes.success) setInvoicesList(invRes.data);
+      } catch (e) {
+        console.warn('Dashboard real data load notice:', e);
+        if (isMounted) {
+          setAthletesList(mergeRegistrationsWithOverrides([]));
+        }
       }
     };
-    fetchRealData();
+    void fetchRealData();
     return () => { isMounted = false; };
   }, []);
 
@@ -270,24 +265,26 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
       appointment_time: time,
     };
 
-    if (isSupabaseConfigured) {
-      try {
-        await supabase.from('registrations').update({
-          allotted_department_id: departmentId,
-        }).eq('id', expressModalAthlete.id);
-        await supabase.from('session_allocations').insert({
-          registration_id: expressModalAthlete.id,
-          staff_id: staffId,
-          department_id: departmentId,
-          scheduled_date: date,
-          scheduled_time: time,
-          session_type: 'Consultation',
-          appointment_type: 'In-Person',
-          status: 'scheduled',
-        });
-      } catch (e) {
-        console.warn('Express booking sync notice:', e);
-      }
+    if (Number(expressModalAthlete.id) > 0) {
+      await apiUpdateRecord('registrations', expressModalAthlete.id, {
+        allotted_department_id: departmentId,
+        allotted_staff_id: staffId,
+        specialist_name: specName,
+        referred_to_department: deptName,
+        appointment_status: 'Allotted',
+        appointment_date: date,
+        appointment_time: time,
+      });
+      await apiInsertRecord('session_allocations', {
+        registration_id: expressModalAthlete.id,
+        staff_id: staffId,
+        department_id: departmentId,
+        scheduled_date: date,
+        scheduled_time: time,
+        session_type: 'Consultation',
+        appointment_type: 'In-Person',
+        status: 'scheduled',
+      });
     }
 
     saveWalkinWorkflowOverride(expressModalAthlete.id, updatePayload);
@@ -327,19 +324,21 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
       counselling_scheduled_time: time,
     };
 
-    if (isSupabaseConfigured) {
-      try {
-        await supabase.from('session_allocations').insert({
-          registration_id: counsellorModalAthlete.id,
-          staff_id: staffId,
-          session_type: 'counselling',
-          scheduled_date: date,
-          scheduled_time: time,
-          status: 'scheduled',
-        });
-      } catch (e) {
-        console.warn('Assign counsellor sync notice:', e);
-      }
+    if (Number(counsellorModalAthlete.id) > 0) {
+      await apiUpdateRecord('registrations', counsellorModalAthlete.id, {
+        counsellor_staff_id: staffId,
+        counselling_completed: false,
+        counselling_scheduled_date: date,
+        counselling_scheduled_time: time,
+      });
+      await apiInsertRecord('session_allocations', {
+        registration_id: counsellorModalAthlete.id,
+        staff_id: staffId,
+        session_type: 'counselling',
+        scheduled_date: date,
+        scheduled_time: time,
+        status: 'scheduled',
+      });
     }
 
     saveWalkinWorkflowOverride(counsellorModalAthlete.id, updatePayload);
@@ -373,21 +372,25 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
       appointment_time: time,
     };
 
-    if (isSupabaseConfigured) {
-      try {
-        await supabase.from('session_allocations').insert({
-          registration_id: bookAgainModalAthlete.id,
-          staff_id: staffId,
-          department_id: departmentId,
-          scheduled_date: date,
-          scheduled_time: time,
-          session_type: 'Follow-up Consultation',
-          appointment_type: appointmentType,
-          status: 'scheduled',
-        });
-      } catch (e) {
-        console.warn('Book again sync notice:', e);
-      }
+    if (Number(bookAgainModalAthlete.id) > 0) {
+      await apiUpdateRecord('registrations', bookAgainModalAthlete.id, {
+        allotted_department_id: departmentId,
+        allotted_staff_id: staffId,
+        specialist_name: specName,
+        appointment_status: 'Allotted',
+        appointment_date: date,
+        appointment_time: time,
+      });
+      await apiInsertRecord('session_allocations', {
+        registration_id: bookAgainModalAthlete.id,
+        staff_id: staffId,
+        department_id: departmentId,
+        scheduled_date: date,
+        scheduled_time: time,
+        session_type: 'Follow-up Consultation',
+        appointment_type: appointmentType,
+        status: 'scheduled',
+      });
     }
 
     saveWalkinWorkflowOverride(bookAgainModalAthlete.id, updatePayload);
@@ -442,16 +445,21 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
       counselling_notes_history: newEntry ? [newEntry, ...existingHistory] : existingHistory,
     };
 
-    if (isSupabaseConfigured) {
-      try {
-        await supabase.from('counselling_notes').insert({
-          registration_id: notesModalAthlete.id,
-          note_date: todayStr,
-          form_data: JSON.stringify({ notes: noteText, completed: counsellingCompleted, refer_to_department: referToDept }),
-        });
-      } catch (e) {
-        // Schema variation fallback
-      }
+    if (Number(notesModalAthlete.id) > 0) {
+      await apiUpdateRecord('registrations', notesModalAthlete.id, {
+        counselling_notes: noteText,
+        counselling_completed: counsellingCompleted,
+        referred_to_department: referToDept,
+        referred_to_department_id: matchedDept ? Number(matchedDept.id) : null,
+        counselling_notes_history: updatePayload.counselling_notes_history,
+      });
+      await apiInsertRecord('counselling_notes', {
+        registration_id: notesModalAthlete.id,
+        note_date: todayStr,
+        refer_to_department_id: matchedDept ? Number(matchedDept.id) : null,
+        note_text: noteText,
+        mark_completed: counsellingCompleted,
+      });
     }
 
     saveWalkinWorkflowOverride(notesModalAthlete.id, updatePayload);
@@ -466,12 +474,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
       vip_flag: nextVip,
       billing_category: nextVip ? 'VIP' : 'Regular',
     };
-    if (isSupabaseConfigured) {
-      try {
-        await supabase.from('registrations').update({ billing_category: updatePayload.billing_category }).eq('id', ath.id);
-      } catch (e) {
-        console.warn('VIP update notice:', e);
-      }
+    if (Number(ath.id) > 0) {
+      await apiUpdateRecord('registrations', ath.id, {
+        vip_flag: nextVip,
+        billing_category: updatePayload.billing_category,
+      });
     }
     saveWalkinWorkflowOverride(ath.id, updatePayload);
     setAthletesList(prev => prev.map(a => a.id === ath.id ? { ...a, ...updatePayload } : a));
@@ -480,24 +487,23 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
 
   // Action: Assign Package from Registration Details Modal
   const handleAssignPackageFromDetails = async (ath: any, pkgPayload: any) => {
-    if (isSupabaseConfigured && pkgPayload.package_id) {
-      try {
-        await supabase.from('patient_packages').insert({
+    const dbRes = pkgPayload.package_id
+      ? await apiInsertRecord<any>('patient_packages', {
           registration_id: ath.id,
+          athlete_id: ath.id,
+          athlete_name: ath.full_name,
           package_id: pkgPayload.package_id,
+          package_name: pkgPayload.package_name,
           assigned_specialist_id: pkgPayload.assigned_specialist_id,
           total_sessions: pkgPayload.total_sessions,
           sessions_completed: 0,
           status: 'Active',
           start_date: pkgPayload.start_date,
-        });
-      } catch (e) {
-        console.warn('Assign package sync notice:', e);
-      }
-    }
+        })
+      : { success: false, data: null };
     setPackagesList(prev => [
       {
-        id: Date.now(),
+        id: dbRes.data?.id ?? Date.now(),
         athlete_id: ath.id,
         athlete_name: ath.full_name,
         package_name: pkgPayload.package_name,

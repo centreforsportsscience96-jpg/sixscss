@@ -1,3 +1,11 @@
+import {
+  apiDeleteRecord,
+  apiGetTableResult,
+  apiInsertRecord,
+  apiSaveAppSetting,
+  apiUpdateRecord,
+} from './db';
+
 export interface DeclaredHoliday {
   holiday_date: string;
   holiday_name: string;
@@ -219,6 +227,7 @@ export function loadNationalHolidays(): NationalHolidaysConfig {
 
 export function saveNationalHolidays(cfg: NationalHolidaysConfig): void {
   writeJson(KEYS.nationalHolidays, cfg);
+  void apiSaveAppSetting(SETTING_KEYS.nationalHolidays, cfg);
 }
 
 export function loadAccessDeadlines(): AccessDeadlineSettings {
@@ -227,10 +236,23 @@ export function loadAccessDeadlines(): AccessDeadlineSettings {
 
 export function saveAccessDeadlines(cfg: AccessDeadlineSettings): void {
   writeJson(KEYS.deadlines, cfg);
+  void apiSaveAppSetting(SETTING_KEYS.deadlines, cfg);
 }
 
 export const OFFICE_LOCATIONS_UPDATED_EVENT = 'sixs:office-locations-updated';
 export const OFFICE_LOCATIONS_STORAGE_KEY = KEYS.officeLocations;
+export const ATTENDANCE_SETTINGS_UPDATED_EVENT = 'sixs:attendance-settings-updated';
+
+const SETTING_KEYS = {
+  nationalHolidays: 'attendance_national_holidays',
+  deadlines: 'attendance_access_deadlines',
+  leavePolicy: 'attendance_leave_policy',
+  rules: 'attendance_rules',
+  superAdminAsStaff: 'attendance_super_admin_as_staff',
+  accessGrants: 'attendance_access_grants',
+  lunchLockClears: 'attendance_lunch_lock_clears',
+  internDailyStatus: 'attendance_intern_daily_status',
+};
 
 export function loadOfficeLocations(): OfficeLocationItem[] {
   return readJson<OfficeLocationItem[]>(KEYS.officeLocations, DEFAULT_OFFICE_LOCATIONS);
@@ -243,12 +265,116 @@ export function saveOfficeLocations(items: OfficeLocationItem[]): void {
   }
 }
 
+export async function fetchOfficeLocationsFromDb(): Promise<OfficeLocationItem[] | null> {
+  const res = await apiGetTableResult<any>('office_locations', { orderBy: 'id', ascending: true });
+  if (!res.success) return null;
+  const normalized: OfficeLocationItem[] = res.data.map((r) => ({
+    id: Number(r.id),
+    location_name: String(r.location_name || ''),
+    latitude: r.latitude !== null && r.latitude !== undefined ? Number(r.latitude) : null,
+    longitude: r.longitude !== null && r.longitude !== undefined ? Number(r.longitude) : null,
+    geofence_radius: Number(r.geofence_radius || 100),
+    is_active: r.is_active !== false,
+  }));
+  saveOfficeLocations(normalized);
+  return normalized;
+}
+
+export async function createOfficeLocationInDb(
+  loc: Omit<OfficeLocationItem, 'id'>
+): Promise<OfficeLocationItem | null> {
+  const res = await apiInsertRecord<any>('office_locations', {
+    location_name: loc.location_name,
+    latitude: loc.latitude,
+    longitude: loc.longitude,
+    geofence_radius: loc.geofence_radius,
+    is_active: loc.is_active,
+  });
+  if (res.success && res.data) {
+    return {
+      id: Number(res.data.id),
+      location_name: String(res.data.location_name),
+      latitude: res.data.latitude !== null ? Number(res.data.latitude) : null,
+      longitude: res.data.longitude !== null ? Number(res.data.longitude) : null,
+      geofence_radius: Number(res.data.geofence_radius || 100),
+      is_active: res.data.is_active !== false,
+    };
+  }
+  return null;
+}
+
+export async function updateOfficeLocationInDb(
+  id: number,
+  updates: Partial<OfficeLocationItem>
+): Promise<boolean> {
+  const res = await apiUpdateRecord('office_locations', id, {
+    ...updates,
+    updated_at: new Date().toISOString(),
+  });
+  return res.success;
+}
+
+export async function deleteOfficeLocationInDb(id: number): Promise<boolean> {
+  const res = await apiDeleteRecord('office_locations', id);
+  return res.success;
+}
+
+export async function fetchAllAttendanceSettingsFromDb(): Promise<Partial<{
+  nationalHolidays: NationalHolidaysConfig;
+  deadlines: AccessDeadlineSettings;
+  leavePolicy: LeavePolicySettings;
+  rules: AttendanceRuleItem[];
+  superAdminAsStaff: boolean;
+  accessGrants: Record<string, boolean>;
+  lunchLockClears: Record<string, boolean>;
+  internDailyStatus: Record<string, string>;
+}> | null> {
+  const res = await apiGetTableResult<{ setting_key: string; setting_value: any }>('app_settings');
+  if (!res.success) return null;
+  const byKey = new Map(res.data.map((r) => [r.setting_key, r.setting_value]));
+  const out: any = {};
+  if (byKey.has(SETTING_KEYS.nationalHolidays)) {
+    out.nationalHolidays = byKey.get(SETTING_KEYS.nationalHolidays);
+    writeJson(KEYS.nationalHolidays, out.nationalHolidays);
+  }
+  if (byKey.has(SETTING_KEYS.deadlines)) {
+    out.deadlines = byKey.get(SETTING_KEYS.deadlines);
+    writeJson(KEYS.deadlines, out.deadlines);
+  }
+  if (byKey.has(SETTING_KEYS.leavePolicy)) {
+    out.leavePolicy = byKey.get(SETTING_KEYS.leavePolicy);
+    writeJson(KEYS.leavePolicy, out.leavePolicy);
+  }
+  if (byKey.has(SETTING_KEYS.rules)) {
+    out.rules = byKey.get(SETTING_KEYS.rules);
+    writeJson(KEYS.rules, out.rules);
+  }
+  if (byKey.has(SETTING_KEYS.superAdminAsStaff)) {
+    out.superAdminAsStaff = Boolean(byKey.get(SETTING_KEYS.superAdminAsStaff));
+    writeJson(KEYS.superAdminAsStaff, out.superAdminAsStaff);
+  }
+  if (byKey.has(SETTING_KEYS.accessGrants)) {
+    out.accessGrants = byKey.get(SETTING_KEYS.accessGrants);
+    writeJson(KEYS.accessGrants, out.accessGrants);
+  }
+  if (byKey.has(SETTING_KEYS.lunchLockClears)) {
+    out.lunchLockClears = byKey.get(SETTING_KEYS.lunchLockClears);
+    writeJson(KEYS.lunchLockClears, out.lunchLockClears);
+  }
+  if (byKey.has(SETTING_KEYS.internDailyStatus)) {
+    out.internDailyStatus = byKey.get(SETTING_KEYS.internDailyStatus);
+    writeJson(KEYS.internDailyStatus, out.internDailyStatus);
+  }
+  return out;
+}
+
 export function loadLeavePolicy(): LeavePolicySettings {
   return readJson<LeavePolicySettings>(KEYS.leavePolicy, DEFAULT_LEAVE_POLICY);
 }
 
 export function saveLeavePolicy(policy: LeavePolicySettings): void {
   writeJson(KEYS.leavePolicy, policy);
+  void apiSaveAppSetting(SETTING_KEYS.leavePolicy, policy);
 }
 
 export function loadAttendanceRules(): AttendanceRuleItem[] {
@@ -257,6 +383,7 @@ export function loadAttendanceRules(): AttendanceRuleItem[] {
 
 export function saveAttendanceRules(rules: AttendanceRuleItem[]): void {
   writeJson(KEYS.rules, rules);
+  void apiSaveAppSetting(SETTING_KEYS.rules, rules);
 }
 
 export function loadSuperAdminAsStaff(): boolean {
@@ -265,6 +392,7 @@ export function loadSuperAdminAsStaff(): boolean {
 
 export function saveSuperAdminAsStaff(enabled: boolean): void {
   writeJson(KEYS.superAdminAsStaff, enabled);
+  void apiSaveAppSetting(SETTING_KEYS.superAdminAsStaff, enabled);
 }
 
 export function loadAttendanceGrants(): Record<string, boolean> {
@@ -273,6 +401,7 @@ export function loadAttendanceGrants(): Record<string, boolean> {
 
 export function saveAttendanceGrants(grants: Record<string, boolean>): void {
   writeJson(KEYS.accessGrants, grants);
+  void apiSaveAppSetting(SETTING_KEYS.accessGrants, grants);
 }
 
 export function loadLunchLockClears(): Record<string, boolean> {
@@ -281,6 +410,7 @@ export function loadLunchLockClears(): Record<string, boolean> {
 
 export function saveLunchLockClears(clears: Record<string, boolean>): void {
   writeJson(KEYS.lunchLockClears, clears);
+  void apiSaveAppSetting(SETTING_KEYS.lunchLockClears, clears);
 }
 
 export function loadInternDailyStatusMap(): Record<string, string> {
@@ -289,4 +419,5 @@ export function loadInternDailyStatusMap(): Record<string, string> {
 
 export function saveInternDailyStatusMap(map: Record<string, string>): void {
   writeJson(KEYS.internDailyStatus, map);
+  void apiSaveAppSetting(SETTING_KEYS.internDailyStatus, map);
 }

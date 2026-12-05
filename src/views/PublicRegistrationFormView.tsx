@@ -25,7 +25,8 @@ import {
   Upload,
   AlertCircle
 } from 'lucide-react';
-import { supabase, isSupabaseConfigured, DEMO_ATHLETES } from '../lib/supabase';
+import { DEMO_ATHLETES } from '../lib/supabase';
+import { apiInsertRecord } from '../lib/db';
 import { AthleteRegistration } from '../types';
 import { readLocalRecords, writeLocalRecords, STORAGE_KEYS } from '../lib/departmentHelpers';
 
@@ -388,32 +389,43 @@ export const PublicRegistrationFormView: React.FC<PublicRegistrationFormProps> =
       console.warn('Error persisting public registration:', err);
     }
 
-    // 3. Sync to Supabase if configured
-    if (isSupabaseConfigured) {
-      try {
-        await supabase.from('registrations').insert([{
-          athlete_uid: newUid,
-          full_name: formData.fullName.trim(),
-          dob: formData.dob,
-          gender: formData.gender,
-          phone: formData.phone.trim(),
-          email: formData.email.trim(),
-          category: categoryLabel,
-          billing_category: formData.category === 'special_athlete' ? 'GETHNA' : 'Regular',
-          sport_type: effectiveSport,
-          blood_group: formData.blood_group,
-          dominant_side: formData.dominantSide,
-          current_role: formData.currentRole,
-          visit_purpose: effectivePurpose,
-          address: formData.address,
-          city: formData.city,
-          state: formData.state,
-          postal_code: formData.postalCode,
-          college: formData.college
-        }]);
-      } catch (err) {
-        console.warn('Supabase sync note for public registration:', err);
-      }
+    // 3. Persist to Supabase registrations table via service-role API
+    const dbRes = await apiInsertRecord<any>('registrations', {
+      athlete_uid: newUid,
+      full_name: formData.fullName.trim(),
+      dob: formData.dob || null,
+      gender: formData.gender,
+      phone: formData.phone.trim(),
+      email: formData.email.trim(),
+      category: categoryLabel,
+      billing_category: formData.category === 'special_athlete' ? 'GETHNA' : 'Regular',
+      sport_type: effectiveSport,
+      blood_group: formData.blood_group,
+      dominant_side: formData.dominantSide,
+      current_role: formData.currentRole,
+      visit_purpose: effectivePurpose,
+      address: formData.address,
+      city: formData.city,
+      state: formData.state,
+      postal_code: formData.postalCode,
+      college: formData.category === 'intern' ? (formData.college === 'Other' ? formData.otherCollege : formData.college) : formData.college || null,
+      course_type: formData.courseType || null,
+      degree_year: formData.degreeYear || null,
+      coord_name: formData.coordinatorName || null,
+      coord_phone: formData.coordinatorPhone || null,
+      coord_email: formData.coordinatorEmail || null,
+      coach_name: formData.coachName || null,
+      coach_phone: formData.coachPhone || null,
+      referred_by: formData.referredBy || null,
+      payment_mode: formData.paymentMode || null,
+      utr_no: formData.utrNo || null,
+      preferred_date: formData.preferred_date || null,
+      preferred_time_slot: formData.preferred_time_slot || null,
+      vip_flag: formData.category === 'special_athlete',
+      reg_date: new Date().toISOString().split('T')[0],
+    });
+    if (dbRes.success && dbRes.data?.id) {
+      newRecord.id = dbRes.data.id;
     }
 
     setIsSubmitting(false);

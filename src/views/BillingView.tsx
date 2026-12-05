@@ -18,9 +18,8 @@ import {
   DEMO_TREATMENT_PRICES,
   DEMO_EXPENDITURES,
   DEMO_STAFF,
-  supabase, 
-  isSupabaseConfigured 
 } from '../lib/supabase';
+import { apiGetTableResult, apiInsertRecord } from '../lib/db';
 import { 
   ReceiptText, 
   Plus, 
@@ -80,18 +79,24 @@ export const BillingView: React.FC<BillingViewProps> = ({ initialTab = 'invoices
 
   useEffect(() => {
     let isMounted = true;
-    if (isSupabaseConfigured) {
-      // 1. Fetch Registrations
-      supabase.from('registrations').select('*').then(({ data }) => {
-        if (data && isMounted && data.length > 0) {
-          const mapped = data.map((r: any) => ({
-            id: r.id,
-            athlete_uid: r.athlete_uid || r.uhid || `ATH-${r.id}`,
-            full_name: r.full_name,
-            email: r.email,
-            phone: r.phone
-          }));
-          setAthletesList(mapped);
+    Promise.all([
+      apiGetTableResult<any>('registrations', { orderBy: 'created_at', ascending: false }),
+      apiGetTableResult<any>('invoices', { orderBy: 'created_at', ascending: false }),
+      apiGetTableResult<any>('treatment_prices', { orderBy: 'id', ascending: true }),
+      apiGetTableResult<any>('patient_packages', { orderBy: 'created_at', ascending: false }),
+      apiGetTableResult<any>('expenditures', { orderBy: 'created_at', ascending: false }),
+    ]).then(([regRes, invRes, tpRes, pkgRes, expRes]) => {
+      if (!isMounted) return;
+      if (regRes.success) {
+        const mapped = regRes.data.map((r: any) => ({
+          id: r.id,
+          athlete_uid: r.athlete_uid || r.uhid || `ATH-${r.id}`,
+          full_name: r.full_name,
+          email: r.email,
+          phone: r.phone
+        }));
+        setAthletesList(mapped);
+        if (mapped.length > 0) {
           setFormData(prev => ({
             ...prev,
             athlete_id: mapped[0].id,
@@ -102,36 +107,12 @@ export const BillingView: React.FC<BillingViewProps> = ({ initialTab = 'invoices
             athlete_id: mapped[0].id
           }));
         }
-      });
-
-      // 2. Fetch Invoices from Supabase
-      supabase.from('invoices').select('*').order('created_at', { ascending: false }).then(({ data }) => {
-        if (data && isMounted && data.length > 0) {
-          setInvoices(data as Invoice[]);
-        }
-      });
-
-      // 3. Fetch Treatment Prices from Supabase
-      supabase.from('treatment_prices').select('*').order('id', { ascending: true }).then(({ data }) => {
-        if (data && isMounted && data.length > 0) {
-          setTreatmentPrices(data as TreatmentPrice[]);
-        }
-      });
-
-      // 4. Fetch Patient Packages from Supabase
-      supabase.from('patient_packages').select('*').order('created_at', { ascending: false }).then(({ data }) => {
-        if (data && isMounted && data.length > 0) {
-          setPatientPackages(data as PatientPackage[]);
-        }
-      });
-
-      // 5. Fetch Expenditures from Supabase
-      supabase.from('expenditures').select('*').order('created_at', { ascending: false }).then(({ data }) => {
-        if (data && isMounted && data.length > 0) {
-          setExpenses(data as ExpenditureRecord[]);
-        }
-      });
-    }
+      }
+      if (invRes.success) setInvoices(invRes.data as Invoice[]);
+      if (tpRes.success && tpRes.data.length > 0) setTreatmentPrices(tpRes.data as TreatmentPrice[]);
+      if (pkgRes.success) setPatientPackages(pkgRes.data as PatientPackage[]);
+      if (expRes.success) setExpenses(expRes.data as ExpenditureRecord[]);
+    });
     return () => { isMounted = false; };
   }, []);
 
@@ -243,8 +224,27 @@ export const BillingView: React.FC<BillingViewProps> = ({ initialTab = 'invoices
     const balanceDue = formData.installment_plan ? Math.round(finalAmt * 0.5) : 0;
 
     const newInvId = `INV-2026-${1040 + invoices.length + 1}`;
+    const dbRes = await apiInsertRecord<any>('invoices', {
+      invoice_id: newInvId,
+      invoice_number: newInvId,
+      registration_id: athlete.id > 0 ? athlete.id : null,
+      athlete_id: athlete.id > 0 ? athlete.id : null,
+      athlete_name: athlete.full_name,
+      billed_to: formData.billed_to || athlete.full_name,
+      total_amount: total,
+      discount_amount: disc,
+      final_amount: finalAmt,
+      paid_amount: finalAmt,
+      payment_status: formData.payment_status,
+      status: formData.payment_status.toLowerCase(),
+      payment_mode: formData.payment_mode,
+      installment_plan: formData.installment_plan,
+      number_of_installments: formData.installment_plan ? Number(formData.installments) : 1,
+      description: formData.treatment_code,
+    });
+
     const newInvoice: Invoice = {
-      id: invoices.length + 1,
+      id: dbRes.data?.id ?? invoices.length + 1,
       invoice_id: newInvId,
       registration_id: athlete.id,
       athlete_name: athlete.full_name,
@@ -268,28 +268,33 @@ export const BillingView: React.FC<BillingViewProps> = ({ initialTab = 'invoices
       ]
     };
 
-    if (isSupabaseConfigured) {
-      try {
-        await supabase.from('invoices').insert([newInvoice]);
-      } catch (err) {
-        console.warn('Supabase sync note:', err);
-      }
-    }
-
     setInvoices([newInvoice, ...invoices]);
     setShowCreateModal(false);
   };
 
-  const handleAddTreatmentPrice = (e: React.FormEvent) => {
+  const handleAddTreatmentPrice = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newPriceForm.treatment_code || !newPriceForm.treatment_name) return;
 
-    const newPrice: TreatmentPrice = {
-      id: treatmentPrices.length + 1,
-      treatment_code: newPriceForm.treatment_code.toUpperCase(),
+    const codeUpper = newPriceForm.treatment_code.toUpperCase();
+    const amountNum = Number(newPriceForm.amount) || 1000;
+    const deptIdNum = Number(newPriceForm.department_id) || 1;
+    const dbRes = await apiInsertRecord<any>('treatment_prices', {
+      treatment_code: codeUpper,
       treatment_name: newPriceForm.treatment_name,
-      amount: Number(newPriceForm.amount) || 1000,
-      department_id: Number(newPriceForm.department_id),
+      amount: amountNum,
+      department_id: deptIdNum,
+      department_name: 'Physiotherapy',
+      is_extra_treatment: newPriceForm.is_extra,
+      is_active: true,
+    });
+
+    const newPrice: TreatmentPrice = {
+      id: dbRes.data?.id ?? treatmentPrices.length + 1,
+      treatment_code: codeUpper,
+      treatment_name: newPriceForm.treatment_name,
+      amount: amountNum,
+      department_id: deptIdNum,
       department_name: 'Physiotherapy',
       is_extra_treatment: newPriceForm.is_extra,
       is_active: true
@@ -306,8 +311,19 @@ export const BillingView: React.FC<BillingViewProps> = ({ initialTab = 'invoices
     const pkg = DEMO_PACKAGES.find(p => p.id === Number(assignPkgForm.package_id)) || DEMO_PACKAGES[0];
     if (!athlete || !pkg) return;
 
+    const dbRes = await apiInsertRecord<any>('patient_packages', {
+      registration_id: athlete.id,
+      athlete_id: athlete.id,
+      athlete_name: athlete.full_name,
+      package_id: pkg.id,
+      package_name: pkg.display_name,
+      total_sessions: pkg.total_sessions,
+      sessions_completed: 0,
+      status: 'Active',
+    });
+
     const newPkg: PatientPackage = {
-      id: Date.now(),
+      id: dbRes.data?.id ?? Date.now(),
       registration_id: athlete.id,
       athlete_name: athlete.full_name,
       package_id: pkg.id,
@@ -318,31 +334,29 @@ export const BillingView: React.FC<BillingViewProps> = ({ initialTab = 'invoices
       expiry_date: new Date(Date.now() + (pkg.validity_days || 60) * 86400000).toISOString().slice(0, 10)
     };
 
-    if (isSupabaseConfigured) {
-      try {
-        await supabase.from('patient_packages').insert({
-          athlete_id: athlete.id,
-          athlete_name: athlete.full_name,
-          package_name: pkg.display_name,
-          total_sessions: pkg.total_sessions,
-          sessions_completed: 0,
-          status: 'Active'
-        });
-      } catch (err) {
-        console.warn('Patient package persist notice:', err);
-      }
-    }
-
     setPatientPackages([newPkg, ...patientPackages]);
     setShowAssignPkgModal(false);
   };
 
-  const handleAddExpense = (e: React.FormEvent) => {
+  const handleAddExpense = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!expenseForm.description || !expenseForm.amount) return;
 
+    const dbRes = await apiInsertRecord<any>('expenditures', {
+      title: expenseForm.description,
+      bill_name: expenseForm.description,
+      expense_date: expenseForm.expense_date,
+      category: expenseForm.category,
+      description: expenseForm.description,
+      vendor: expenseForm.vendor || 'Local Vendor',
+      amount: Number(expenseForm.amount),
+      total_amount: Number(expenseForm.amount),
+      payment_mode: expenseForm.payment_mode,
+      authorized_by: expenseForm.authorized_by
+    });
+
     const newExp: ExpenditureRecord = {
-      id: expenses.length + 1,
+      id: dbRes.data?.id ?? expenses.length + 1,
       expense_date: expenseForm.expense_date,
       category: expenseForm.category,
       description: expenseForm.description,
@@ -351,22 +365,6 @@ export const BillingView: React.FC<BillingViewProps> = ({ initialTab = 'invoices
       payment_mode: expenseForm.payment_mode,
       authorized_by: expenseForm.authorized_by
     };
-
-    if (isSupabaseConfigured) {
-      try {
-        supabase.from('expenditures').insert({
-          expense_date: expenseForm.expense_date,
-          category: expenseForm.category,
-          description: expenseForm.description,
-          vendor: expenseForm.vendor || 'Local Vendor',
-          amount: Number(expenseForm.amount),
-          payment_mode: expenseForm.payment_mode,
-          authorized_by: expenseForm.authorized_by
-        }).then(() => {});
-      } catch (err) {
-        console.warn('Expenditure persist notice:', err);
-      }
-    }
     setExpenses([newExp, ...expenses]);
     setShowExpenseModal(false);
     setExpenseForm({

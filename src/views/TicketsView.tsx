@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { apiGetTable, apiInsertRecord, apiUpdateRecord } from '../lib/db';
+import { apiGetTableResult, apiInsertRecord, apiUpdateRecord } from '../lib/db';
 import {
   Ticket,
   Plus,
@@ -36,17 +36,9 @@ const DEMO_TICKETS: ITTicket[] = [];
 export const TicketsView: React.FC = () => {
   const { user, role, activeBranch } = useAuth();
   const [activeTab, setActiveTab] = useState<'open' | 'my_tickets' | 'resolved'>('open');
-  const [tickets, setTickets] = useState<ITTicket[]>(() => {
-    try {
-      const saved = localStorage.getItem('sixs_it_tickets');
-      if (saved) return JSON.parse(saved);
-    } catch (e) {
-      console.warn('Error reading saved tickets:', e);
-    }
-    return DEMO_TICKETS;
-  });
+  const [tickets, setTickets] = useState<ITTicket[]>([]);
 
-  // Sync tickets to localStorage
+  // Sync tickets mirror to localStorage
   useEffect(() => {
     try {
       localStorage.setItem('sixs_it_tickets', JSON.stringify(tickets));
@@ -55,12 +47,13 @@ export const TicketsView: React.FC = () => {
     }
   }, [tickets]);
 
-  // Load tickets from Supabase it_tickets table on mount
+  // Load tickets from Supabase it_tickets table on mount (authoritative DB state)
   useEffect(() => {
     let isMounted = true;
-    apiGetTable('it_tickets').then((dbTickets) => {
-      if (dbTickets && dbTickets.length > 0 && isMounted) {
-        const formatted: ITTicket[] = dbTickets.map((r: any) => ({
+    apiGetTableResult<any>('it_tickets', { orderBy: 'id', ascending: false }).then((res) => {
+      if (!isMounted) return;
+      if (res.success) {
+        const formatted: ITTicket[] = res.data.map((r: any) => ({
           id: r.id,
           ticket_number: r.ticket_code || `TCK-2026-${r.id}`,
           subject: r.title || r.subject || 'IT Support Ticket',
@@ -75,10 +68,17 @@ export const TicketsView: React.FC = () => {
           created_at: r.created_at ? new Date(r.created_at).toISOString().replace('T', ' ').substring(0, 16) : new Date().toISOString().substring(0, 16)
         }));
         setTickets(formatted);
+      } else {
+        try {
+          const saved = localStorage.getItem('sixs_it_tickets');
+          if (saved) setTickets(JSON.parse(saved));
+        } catch {
+          // Ignore offline cache errors
+        }
       }
     }).catch(err => console.warn('Could not fetch tickets from DB:', err));
     return () => { isMounted = false; };
-  }, []);
+  }, [activeBranch?.name]);
 
   const [search, setSearch] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -109,36 +109,39 @@ export const TicketsView: React.FC = () => {
     return matchesSearch && matchesBranch && t.submitted_by.toLowerCase().includes((user?.full_name || user?.name || '').toLowerCase());
   });
 
-  const handleCreateTicket = (e: React.FormEvent) => {
+  const handleCreateTicket = async (e: React.FormEvent) => {
     e.preventDefault();
+    const ticketNumber = `TCK-2026-${Math.floor(100 + Math.random() * 900)}`;
+    const submittedBy = user?.full_name || user?.name || 'Staff User';
+    const branchName = activeBranch?.name || 'Bengaluru - Main High Performance Centre';
+
+    const dbRes = await apiInsertRecord<any>('it_tickets', {
+      ticket_code: ticketNumber,
+      title: newTicket.subject,
+      description: newTicket.description,
+      category: newTicket.category,
+      priority: newTicket.priority,
+      status: 'Open',
+      requester_name: submittedBy,
+      department: branchName
+    });
+
     const created: ITTicket = {
-      id: Date.now(),
-      ticket_number: `TCK-2026-${Math.floor(100 + Math.random() * 900)}`,
+      id: dbRes.data?.id ?? Date.now(),
+      ticket_number: ticketNumber,
       subject: newTicket.subject,
       category: newTicket.category,
       priority: newTicket.priority,
       status: 'Open',
-      submitted_by: user?.full_name || user?.name || 'Staff User',
+      submitted_by: submittedBy,
       user_role: role,
-      branch_name: activeBranch?.name || 'Bengaluru - Main High Performance Centre',
+      branch_name: branchName,
       description: newTicket.description,
       created_at: new Date().toISOString().replace('T', ' ').substring(0, 16),
     };
     setTickets([created, ...tickets]);
     setIsModalOpen(false);
     setNewTicket({ subject: '', category: 'Hardware', priority: 'Medium', description: '' });
-
-    // Persist to Supabase it_tickets table
-    apiInsertRecord('it_tickets', {
-      ticket_code: created.ticket_number,
-      title: created.subject,
-      description: created.description,
-      category: created.category,
-      priority: created.priority,
-      status: 'Open',
-      requester_name: created.submitted_by,
-      department: created.branch_name
-    }).catch(err => console.warn('Supabase it_tickets insert note:', err));
   };
 
   const handleResolveTicket = (ticketId: number) => {

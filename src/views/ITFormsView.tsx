@@ -36,6 +36,7 @@ import { useAuth } from '../context/AuthContext';
 import { JoiningInformationFormView } from './JoiningInformationFormView';
 import { PublicRegistrationFormView } from './PublicRegistrationFormView';
 import { JoiningSubmission } from '../types';
+import { apiGetTableResult, apiLoadAppSetting, apiSaveAppSetting } from '../lib/db';
 
 interface RegistrationField {
   id: string;
@@ -202,18 +203,45 @@ export const ITFormsView: React.FC = () => {
     return true;
   });
 
+  // Load form settings & public registrations from Supabase on mount
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      const [schemaRes, fieldsRes, regRes] = await Promise.all([
+        apiLoadAppSetting<any>('it_joining_schema'),
+        apiLoadAppSetting<RegistrationField[]>('it_reg_fields'),
+        apiGetTableResult<any>('registrations', { orderBy: 'created_at', ascending: false }),
+      ]);
+      if (!active) return;
+      if (schemaRes.success && schemaRes.found && schemaRes.value) {
+        if (typeof schemaRes.value.section1Enabled === 'boolean') setSection1Enabled(schemaRes.value.section1Enabled);
+        if (typeof schemaRes.value.section2Enabled === 'boolean') setSection2Enabled(schemaRes.value.section2Enabled);
+        if (typeof schemaRes.value.section3Enabled === 'boolean') setSection3Enabled(schemaRes.value.section3Enabled);
+      }
+      if (fieldsRes.success && fieldsRes.found && Array.isArray(fieldsRes.value)) {
+        setFields(fieldsRes.value);
+      }
+      if (regRes.success) {
+        setSubmissions(regRes.data);
+      }
+    })();
+    return () => { active = false; };
+  }, []);
+
   // Auto-sync joining schema whenever toggles change
   useEffect(() => {
+    const schemaData = {
+      section1Enabled,
+      section2Enabled,
+      section3Enabled,
+      updatedAt: new Date().toISOString()
+    };
     try {
-      localStorage.setItem('sixs_joining_schema', JSON.stringify({
-        section1Enabled,
-        section2Enabled,
-        section3Enabled,
-        updatedAt: new Date().toISOString()
-      }));
+      localStorage.setItem('sixs_joining_schema', JSON.stringify(schemaData));
     } catch (err) {
       console.error('Error auto-syncing joining schema:', err);
     }
+    void apiSaveAppSetting('it_joining_schema', schemaData);
   }, [section1Enabled, section2Enabled, section3Enabled]);
 
   const [copiedJoinLink, setCopiedJoinLink] = useState(false);
@@ -297,6 +325,7 @@ export const ITFormsView: React.FC = () => {
   const saveFields = (newFields: RegistrationField[]) => {
     setFields(newFields);
     localStorage.setItem('sixs_reg_fields', JSON.stringify(newFields));
+    void apiSaveAppSetting('it_reg_fields', newFields);
   };
 
   const handleUpdateField = (e: React.FormEvent) => {
@@ -336,17 +365,18 @@ export const ITFormsView: React.FC = () => {
 
   const handleSaveSchema = (e: React.FormEvent) => {
     e.preventDefault();
+    const schemaData = {
+      section1Enabled,
+      section2Enabled,
+      section3Enabled,
+      updatedAt: new Date().toISOString()
+    };
     try {
-      const schemaData = {
-        section1Enabled,
-        section2Enabled,
-        section3Enabled,
-        updatedAt: new Date().toISOString()
-      };
       localStorage.setItem('sixs_joining_schema', JSON.stringify(schemaData));
     } catch (err) {
       console.error('Error saving schema to localStorage:', err);
     }
+    void apiSaveAppSetting('it_joining_schema', schemaData);
     setSchemaSavedAlert(true);
     setTimeout(() => setSchemaSavedAlert(false), 3000);
   };

@@ -20,9 +20,11 @@ import {
   ChevronRight
 } from 'lucide-react';
 import { DEMO_STAFF, DEMO_HOLIDAYS } from '../lib/supabase';
-import { apiInsertRecord } from '../lib/db';
+import { apiGetTableResult, apiInsertRecord, apiLoadAppSetting, apiUpdateRecord } from '../lib/db';
 import { recordSpecialistAttendancePunch } from '../lib/attendanceService';
 import {
+  DEFAULT_LEAVE_POLICY,
+  fetchOfficeLocationsFromDb,
   loadOfficeLocations,
   OfficeLocationItem,
   OFFICE_LOCATIONS_STORAGE_KEY,
@@ -56,32 +58,13 @@ export const MyAttendanceView: React.FC = () => {
 
   const storageKey = `sixs_my_attendance_${user?.id || 'it'}_${todayDateIso}`;
 
-  // Session state: 'pending' | 'in_office' | 'out_of_office' | 'completed'
-  const [sessionStatus, setSessionStatus] = useState<'pending' | 'in_office' | 'out_of_office' | 'completed'>(() => {
-    try {
-      const saved = localStorage.getItem(storageKey);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed.status) return parsed.status;
-      }
-    } catch (e) {
-      console.warn('Error reading saved attendance state:', e);
-    }
-    return 'pending';
-  });
+  const [todayAttendanceDbId, setTodayAttendanceDbId] = useState<number | null>(null);
+  const [declaredHolidays, setDeclaredHolidays] = useState<Array<{ name: string; date: string }>>([]);
 
-  const [logs, setLogs] = useState<AttendanceLogEntry[]>(() => {
-    try {
-      const saved = localStorage.getItem(storageKey);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed.logs)) return parsed.logs;
-      }
-    } catch (e) {
-      console.warn('Error reading saved attendance logs:', e);
-    }
-    return [];
-  });
+  // Session state: 'pending' | 'in_office' | 'out_of_office' | 'completed'
+  const [sessionStatus, setSessionStatus] = useState<'pending' | 'in_office' | 'out_of_office' | 'completed'>('pending');
+
+  const [logs, setLogs] = useState<AttendanceLogEntry[]>([]);
 
   // Dynamic Office Locations synced from Attendance Registry
   const [officeLocations, setOfficeLocations] = useState<OfficeLocationItem[]>(() =>
@@ -89,29 +72,34 @@ export const MyAttendanceView: React.FC = () => {
   );
 
   useEffect(() => {
-    const syncLocations = () => {
+    const syncLocationsFromStorage = () => {
       setOfficeLocations(loadOfficeLocations());
+    };
+    const refreshFromDb = () => {
+      void fetchOfficeLocationsFromDb().then((rows) => {
+        if (rows) setOfficeLocations(rows);
+      });
     };
     const handleStorage = (e: StorageEvent) => {
       if (!e.key || e.key === OFFICE_LOCATIONS_STORAGE_KEY) {
-        syncLocations();
+        syncLocationsFromStorage();
       }
     };
     const handleVisibility = () => {
       if (document.visibilityState === 'visible') {
-        syncLocations();
+        refreshFromDb();
       }
     };
 
-    syncLocations();
-    window.addEventListener(OFFICE_LOCATIONS_UPDATED_EVENT, syncLocations);
+    refreshFromDb();
+    window.addEventListener(OFFICE_LOCATIONS_UPDATED_EVENT, syncLocationsFromStorage);
     window.addEventListener('storage', handleStorage);
-    window.addEventListener('focus', syncLocations);
+    window.addEventListener('focus', refreshFromDb);
     document.addEventListener('visibilitychange', handleVisibility);
     return () => {
-      window.removeEventListener(OFFICE_LOCATIONS_UPDATED_EVENT, syncLocations);
+      window.removeEventListener(OFFICE_LOCATIONS_UPDATED_EVENT, syncLocationsFromStorage);
       window.removeEventListener('storage', handleStorage);
-      window.removeEventListener('focus', syncLocations);
+      window.removeEventListener('focus', refreshFromDb);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, []);
@@ -260,6 +248,154 @@ export const MyAttendanceView: React.FC = () => {
     return match?.id || 2;
   }, [user]);
 
+  // Load authoritative My Attendance state, holidays, and leave balances from Supabase DB on mount
+  useEffect(() => {
+    let active = true;
+    const loadFromDb = async () => {
+      // 1. Holidays
+      const holRes = await apiGetTableResult<any>('staff_holidays', {
+        orderBy: 'holiday_date',
+        ascending: true,
+      });
+      if (active) {
+        if (holRes.success) {
+          setDeclaredHolidays(
+            holRes.data.map((h: any) => ({
+              name: h.holiday_name || h.name || 'Declared Holiday',
+              date: h.holiday_date
+                ? new Date(`${String(h.holiday_date).slice(0, 10)}T00:00:00`).toLocaleDateString(
+                    'en-GB',
+                    { day: '2-digit', month: 'short', year: 'numeric' }
+                  )
+                : '',
+            }))
+          );
+        } else {
+          setDeclaredHolidays(
+            DEMO_HOLIDAYS.map((h) => ({
+              name: h.holiday_name,
+              date: h.holiday_date,
+            }))
+          );
+        }
+      }
+
+      // 2. Today's Staff Attendance Session
+      const attRes = await apiGetTableResult<any>('staff_attendance', {
+        eq: { date: todayDateIso },
+      });
+      if (!active) return;
+
+      if (attRes.success) {
+        const uidStr = String(user?.id || '');
+        const fullLower = (user?.full_name || user?.name || '').trim().toLowerCase();
+        const mine = attRes.data.find(
+          (r: any) =>
+            (uidStr && String(r.user_id || '') === uidStr) ||
+            (fullLower && String(r.staff_name || '').trim().toLowerCase() === fullLower) ||
+            (!uidStr && Number(r.staff_id) === currentStaffId)
+        );
+        if (mine) {
+          setTodayAttendanceDbId(Number(mine.id));
+          const stLower = String(mine.start_type || mine.status || '').toLowerCase();
+          if (mine.clock_out || stLower === 'completed') {
+            setSessionStatus('completed');
+          } else if (stLower.includes('out')) {
+            setSessionStatus('out_of_office');
+          } else if (mine.clock_in || stLower.includes('in') || stLower === 'present') {
+            setSessionStatus('in_office');
+          } else {
+            setSessionStatus('pending');
+          }
+          if (Array.isArray(mine.logs)) {
+            setLogs(mine.logs);
+          } else if (mine.clock_in) {
+            setLogs([
+              {
+                id: Number(mine.id),
+                action: stLower.includes('out') ? 'start_out_of_office' : 'start_in_office',
+                label: stLower.includes('out') ? 'Out of Office' : 'In Office',
+                time: new Date(mine.clock_in).toLocaleTimeString('en-US', {
+                  hour: 'numeric',
+                  minute: '2-digit',
+                  hour12: true,
+                }),
+                location: mine.location || mine.notes || '',
+                reason: mine.reason || undefined,
+              },
+            ]);
+          }
+          setLunchDeadlineEpochMs(mine.lunch_deadline ? Number(mine.lunch_deadline) : null);
+        } else {
+          setTodayAttendanceDbId(null);
+          setSessionStatus('pending');
+          setLogs([]);
+          setLunchDeadlineEpochMs(null);
+        }
+      } else {
+        // Offline fallback
+        try {
+          const saved = localStorage.getItem(storageKey);
+          if (saved) {
+            const parsed = JSON.parse(saved);
+            if (parsed.status) setSessionStatus(parsed.status);
+            if (Array.isArray(parsed.logs)) setLogs(parsed.logs);
+            if (parsed.lunchDeadline) setLunchDeadlineEpochMs(parsed.lunchDeadline);
+          }
+        } catch {
+          // Ignore
+        }
+      }
+
+      // 3. Policy check (ensures policy setting table synced)
+      await apiLoadAppSetting('attendance_leave_policy');
+    };
+
+    void loadFromDb();
+    return () => {
+      active = false;
+    };
+  }, [todayDateIso, user?.id, user?.full_name, user?.name, currentStaffId, storageKey]);
+
+  const persistSessionToDb = async (payload: {
+    status: string;
+    start_type: string;
+    location?: string;
+    reason?: string;
+    clock_in?: string | null;
+    clock_out?: string | null;
+    lunch_deadline?: number | null;
+    notes: string;
+    logs: AttendanceLogEntry[];
+  }) => {
+    const dbPayload: Record<string, any> = {
+      user_id: String(user?.id || currentStaffId),
+      staff_id: currentStaffId,
+      staff_name: user?.full_name || user?.name || 'Staff User',
+      role: role || 'Specialist',
+      date: todayDateIso,
+      status: payload.status,
+      start_type: payload.start_type,
+      location: payload.location || null,
+      reason: payload.reason || null,
+      lunch_deadline: payload.lunch_deadline ?? null,
+      notes: payload.notes,
+      logs: payload.logs,
+      updated_at: new Date().toISOString(),
+    };
+    if (payload.clock_in !== undefined) dbPayload.clock_in = payload.clock_in;
+    if (payload.clock_out !== undefined) dbPayload.clock_out = payload.clock_out;
+
+    if (todayAttendanceDbId) {
+      await apiUpdateRecord('staff_attendance', todayAttendanceDbId, dbPayload);
+    } else {
+      const ins = await apiInsertRecord<any>('staff_attendance', dbPayload);
+      if (ins.success && ins.data?.id) {
+        setTodayAttendanceDbId(Number(ins.data.id));
+      }
+    }
+  };
+
   // Handler: Start of Day
   const handleStartRecording = () => {
     setValidationError(null);
@@ -269,6 +405,7 @@ export const MyAttendanceView: React.FC = () => {
     }
 
     const time = getCurrentTimeFormatted();
+    const nowIso = new Date().toISOString();
     let finalLocation = '';
 
     if (startType === 'in_office') {
@@ -289,11 +426,11 @@ export const MyAttendanceView: React.FC = () => {
         time,
         location: finalLocation
       };
-      setLogs([newEntry]);
+      const nextLogs = [newEntry];
+      setLogs(nextLogs);
       setSessionStatus('in_office');
       setToastMessage('Started workday: In Office logged successfully.');
 
-      // Update centralized specialist attendance store for real-time scheduler & allotment
       recordSpecialistAttendancePunch({
         staffId: currentStaffId,
         date: todayDateIso,
@@ -302,14 +439,15 @@ export const MyAttendanceView: React.FC = () => {
         location: finalLocation
       });
 
-      // Persist clock in to Supabase staff_attendance table
-      apiInsertRecord('staff_attendance', {
-        staff_id: currentStaffId,
-        date: todayDateIso,
-        clock_in: new Date().toISOString(),
+      void persistSessionToDb({
         status: 'Present',
-        notes: `In Office: ${finalLocation}`
-      }).catch(err => console.warn('Supabase attendance clock-in note:', err));
+        start_type: 'in_office',
+        location: finalLocation,
+        clock_in: nowIso,
+        lunch_deadline: null,
+        notes: `In Office: ${finalLocation}`,
+        logs: nextLogs,
+      });
     } else {
       if (!oooFieldLocation.trim()) {
         setValidationError('Field Location is required when marking Out of Office.');
@@ -320,15 +458,17 @@ export const MyAttendanceView: React.FC = () => {
         return;
       }
       finalLocation = oooFieldLocation.trim();
+      const reasonVal = oooReason.trim();
       const newEntry: AttendanceLogEntry = {
         id: Date.now(),
         action: 'start_out_of_office',
         label: 'Out of Office',
         time,
         location: finalLocation,
-        reason: oooReason.trim()
+        reason: reasonVal
       };
-      setLogs([newEntry]);
+      const nextLogs = [newEntry];
+      setLogs(nextLogs);
       setSessionStatus('out_of_office');
       setToastMessage('Started workday: Out of Office logged successfully.');
 
@@ -338,7 +478,18 @@ export const MyAttendanceView: React.FC = () => {
         status: 'out_of_office',
         clockIn: time,
         location: finalLocation,
-        reason: oooReason.trim()
+        reason: reasonVal
+      });
+
+      void persistSessionToDb({
+        status: 'Out of Office',
+        start_type: 'out_of_office',
+        location: finalLocation,
+        reason: reasonVal,
+        clock_in: nowIso,
+        lunch_deadline: null,
+        notes: `Out of Office: ${finalLocation} (${reasonVal})`,
+        logs: nextLogs,
       });
     }
   };
@@ -362,12 +513,12 @@ export const MyAttendanceView: React.FC = () => {
 
     let deadline: number | null = null;
     if (isLunch) {
-      // 45 minute deadline
       deadline = Date.now() + 45 * 60 * 1000;
       setLunchDeadlineEpochMs(deadline);
     }
 
-    setLogs(prev => [...prev, newEntry]);
+    const nextLogs = [...logs, newEntry];
+    setLogs(nextLogs);
     setSessionStatus('out_of_office');
     setShowOooForm(false);
     setSwitchReasonCategory('');
@@ -382,6 +533,16 @@ export const MyAttendanceView: React.FC = () => {
       location: locText,
       reason: reasonText,
       lunchDeadline: deadline
+    });
+
+    void persistSessionToDb({
+      status: 'Out of Office',
+      start_type: 'out_of_office',
+      location: locText,
+      reason: reasonText,
+      lunch_deadline: deadline,
+      notes: isLunch ? `Lunch Break: ${locText}` : `Out of Office: ${locText}`,
+      logs: nextLogs,
     });
   };
 
@@ -409,7 +570,8 @@ export const MyAttendanceView: React.FC = () => {
       location: finalLocation
     };
 
-    setLogs(prev => [...prev, newEntry]);
+    const nextLogs = [...logs, newEntry];
+    setLogs(nextLogs);
     setSessionStatus('in_office');
     setLunchDeadlineEpochMs(null);
     setShowReturnForm(false);
@@ -421,11 +583,21 @@ export const MyAttendanceView: React.FC = () => {
       status: 'in_office',
       location: finalLocation
     });
+
+    void persistSessionToDb({
+      status: 'Present',
+      start_type: 'in_office',
+      location: finalLocation,
+      lunch_deadline: null,
+      notes: `In Office: ${finalLocation}`,
+      logs: nextLogs,
+    });
   };
 
   // Handler: Mark End of Day
   const handleMarkEndOfDay = () => {
     const time = getCurrentTimeFormatted();
+    const nowIso = new Date().toISOString();
     const newEntry: AttendanceLogEntry = {
       id: Date.now(),
       action: 'end_of_day',
@@ -434,7 +606,8 @@ export const MyAttendanceView: React.FC = () => {
       is_end: true
     };
 
-    setLogs(prev => [...prev, newEntry]);
+    const nextLogs = [...logs, newEntry];
+    setLogs(nextLogs);
     setSessionStatus('completed');
     setLunchDeadlineEpochMs(null);
     setShowOooForm(false);
@@ -448,27 +621,68 @@ export const MyAttendanceView: React.FC = () => {
       clockOut: time
     });
 
-    // Persist clock out to Supabase staff_attendance table
-    apiInsertRecord('staff_attendance', {
-      staff_id: currentStaffId,
-      date: todayDateIso,
-      clock_out: new Date().toISOString(),
+    void persistSessionToDb({
       status: 'Completed',
-      notes: 'End of Day Clock Out'
-    }).catch(err => console.warn('Supabase attendance clock-out note:', err));
+      start_type: logs[0]?.action === 'start_out_of_office' ? 'out_of_office' : 'in_office',
+      clock_out: nowIso,
+      lunch_deadline: null,
+      notes: 'End of Day Clock Out',
+      logs: nextLogs,
+    });
   };
 
   // Handler: Apply Leave submit
-  const handleApplyLeaveSubmit = (e: React.FormEvent) => {
+  const handleApplyLeaveSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setToastMessage(`Leave application (${leaveForm.type}) submitted successfully to Director.`);
+    const shortType = leaveForm.type.includes('(EL)')
+      ? 'EL'
+      : leaveForm.type.includes('(SL)')
+      ? 'SL'
+      : leaveForm.type.includes('(RH)')
+      ? 'RH'
+      : 'CMPL';
+    await apiInsertRecord('leave_requests', {
+      user_id: String(user?.id || currentStaffId),
+      staff_id: currentStaffId,
+      staff_name: user?.full_name || user?.name || 'Staff User',
+      applicant_role: role || 'Specialist',
+      department: user?.department_name || 'Administration',
+      leave_type: shortType,
+      start_date: leaveForm.startDate,
+      end_date: leaveForm.endDate,
+      no_of_days: 1,
+      handover_name: leaveForm.handover,
+      substitute_staff: leaveForm.handover,
+      reason: leaveForm.reason,
+      status: 'pending',
+      application_mode: 'scheduled',
+      branch_name: activeBranch?.name || 'Bengaluru - Main High Performance Centre',
+    });
+    setToastMessage(`Leave application (${leaveForm.type}) submitted to database.`);
     setShowLeaveModal(false);
   };
 
   // Handler: Apply Unscheduled Leave submit
-  const handleApplyUnscheduledSubmit = (e: React.FormEvent) => {
+  const handleApplyUnscheduledSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setToastMessage('Unscheduled emergency leave submitted. Notified Centre Head & Director.');
+    await apiInsertRecord('leave_requests', {
+      user_id: String(user?.id || currentStaffId),
+      staff_id: currentStaffId,
+      staff_name: user?.full_name || user?.name || 'Staff User',
+      applicant_role: role || 'Specialist',
+      department: user?.department_name || 'Administration',
+      leave_type: 'UPL',
+      start_date: unscheduledForm.date,
+      end_date: unscheduledForm.date,
+      no_of_days: 1,
+      handover_name: unscheduledForm.handover,
+      substitute_staff: unscheduledForm.handover,
+      reason: unscheduledForm.reason,
+      status: 'pending',
+      application_mode: 'unscheduled',
+      branch_name: activeBranch?.name || 'Bengaluru - Main High Performance Centre',
+    });
+    setToastMessage('Unscheduled emergency leave submitted to database.');
     setShowUnscheduledLeaveModal(false);
   };
 
@@ -486,15 +700,6 @@ export const MyAttendanceView: React.FC = () => {
         return { label: 'Pending', cls: 'bg-blue-50 text-blue-600 border-blue-200' };
     }
   }, [sessionStatus]);
-
-  // Declared holidays list matching legacy
-  const declaredHolidays = [
-    { name: "Children's Day Special Camp", date: '14 Nov, 2026' },
-    { name: 'Kannada Rajyotsava', date: '01 Nov, 2026' },
-    { name: 'Deepavali', date: '12 Nov, 2026' },
-    { name: 'Christmas Day', date: '25 Dec, 2026' },
-    { name: 'Republic Day', date: '26 Jan, 2027' }
-  ];
 
   return (
     <div className="space-y-6 max-w-6xl mx-auto pb-12 animate-in">
@@ -621,7 +826,9 @@ export const MyAttendanceView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => {
-                      setOfficeLocations(loadOfficeLocations());
+                      void fetchOfficeLocationsFromDb().then((rows) => {
+                        if (rows) setOfficeLocations(rows);
+                      });
                       setStartType('in_office');
                       setValidationError(null);
                     }}
@@ -792,7 +999,9 @@ export const MyAttendanceView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => {
-                      setOfficeLocations(loadOfficeLocations());
+                      void fetchOfficeLocationsFromDb().then((rows) => {
+                        if (rows) setOfficeLocations(rows);
+                      });
                       setShowReturnForm(!showReturnForm);
                       setShowOooForm(false);
                       setValidationError(null);

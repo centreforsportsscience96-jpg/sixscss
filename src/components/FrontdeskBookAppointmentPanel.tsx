@@ -6,7 +6,8 @@ import {
   parseTimeToMinutes,
 } from '../lib/schedulingRules';
 import { deptSessionDefaultDurationMinutes } from '../lib/departmentHelpers';
-import { DEMO_DEPARTMENTS, DEMO_STAFF, isSupabaseConfigured, supabase } from '../lib/supabase';
+import { DEMO_DEPARTMENTS, DEMO_STAFF } from '../lib/supabase';
+import { apiInsertRecord, apiUpdateRecord } from '../lib/db';
 import { useAuth } from '../context/AuthContext';
 
 interface FrontdeskBookAppointmentPanelProps {
@@ -184,23 +185,27 @@ export const FrontdeskBookAppointmentPanel: React.FC<FrontdeskBookAppointmentPan
         appointment_status: 'Allotted',
       });
 
-      if (isSupabaseConfigured && Number(member.id) > 0) {
-        try {
-          await supabase.from('session_allocations').insert({
-            registration_id: Number(member.id),
-            staff_id: staffId,
-            department_id: Number(deptId),
-            scheduled_date: bookDate,
-            scheduled_time: selectedTime,
-            session_type:
-              bookingMode === 'group'
-                ? `Group Session - ${bookDate} ${selectedTime}`
-                : deptObj?.name || 'Consultation',
-            status: 'scheduled',
-          });
-        } catch (err) {
-          console.warn('Appointment insert notice:', err);
-        }
+      if (Number(member.id) > 0) {
+        await apiUpdateRecord('registrations', Number(member.id), {
+          allotted_department_id: Number(deptId),
+          allotted_staff_id: staffId,
+          specialist_name: staffName,
+          appointment_date: bookDate,
+          appointment_time: selectedTime,
+          appointment_status: 'Allotted',
+        });
+        await apiInsertRecord('session_allocations', {
+          registration_id: Number(member.id),
+          staff_id: staffId,
+          department_id: Number(deptId),
+          scheduled_date: bookDate,
+          scheduled_time: selectedTime,
+          session_type:
+            bookingMode === 'group'
+              ? `Group Session - ${bookDate} ${selectedTime}`
+              : deptObj?.name || 'Consultation',
+          status: 'scheduled',
+        });
       }
     }
 

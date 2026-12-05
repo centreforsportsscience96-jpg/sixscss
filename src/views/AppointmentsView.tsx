@@ -15,6 +15,7 @@ import {
 } from '../lib/schedulingRules';
 import { deptSessionDefaultDurationMinutes } from '../lib/departmentHelpers';
 import { loadRegistrations, registerAthlete } from '../lib/registrationService';
+import { apiGetTableResult, apiInsertRecord, apiUpdateRecord } from '../lib/db';
 import { loadDayAttendanceMap, SpecialistDayAttendanceState } from '../lib/attendanceService';
 import { 
   Calendar as CalendarIcon, 
@@ -135,52 +136,44 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
   // Load from Supabase on mount
   useEffect(() => {
     const fetchSupabaseSessions = async () => {
-      if (isSupabaseConfigured) {
-        try {
-          const { data, error } = await supabase
-            .from('session_allocations')
-            .select('*')
-            .order('scheduled_date', { ascending: true });
+      try {
+        const [sessRes, registeredAthletes, staffRes, holRes, leaveRes] = await Promise.all([
+          apiGetTableResult<any>('session_allocations', { orderBy: 'scheduled_date', ascending: true }),
+          loadRegistrations(),
+          apiGetTableResult<any>('staff'),
+          apiGetTableResult<any>('staff_holidays'),
+          apiGetTableResult<any>('leave_requests'),
+        ]);
 
-          if (!error && data) {
-            setSessions(data);
-          }
-
-          // Fetch registered athletes via unified service (Supabase + offline cache)
-          const registeredAthletes = await loadRegistrations();
-          if (registeredAthletes && registeredAthletes.length > 0) {
-            setAthletesList(registeredAthletes);
-            setBookingForm(prev => ({ ...prev, athlete_id: prev.athlete_id || registeredAthletes[0].id }));
-          }
-
-          // Fetch real staff
-          const { data: staffData } = await supabase.from('staff').select('*');
-          if (staffData && staffData.length > 0) {
-            const mappedStaff = staffData.map((s: any) => ({
-              id: s.id,
-              staff_id: s.staff_id || `CSS-STF-${s.id}`,
-              full_name: s.full_name,
-              email: s.email,
-              phone: s.phone,
-              designation: s.designation || 'Specialist',
-              primary_department_id: s.primary_department_id || 1,
-              department_name: s.primary_department_id === 1 ? 'Physiotherapy & Rehabilitation' : 'Sports Science & Medicine',
-              is_active: s.is_active !== false
-            }));
-            setStaffList(mappedStaff);
-            setBookingForm(prev => ({ ...prev, staff_id: mappedStaff[0].id }));
-          }
-
-          // Fetch holidays and approved leaves for legacy slot-blocking rules
-          const [holRes, leaveRes] = await Promise.all([
-            supabase.from('staff_holidays').select('*'),
-            supabase.from('leave_requests').select('*')
-          ]);
-          if (holRes.data) setHolidays(holRes.data as StaffHoliday[]);
-          if (leaveRes.data) setLeaves(leaveRes.data as LeaveRequest[]);
-        } catch (err) {
-          console.warn('Supabase session_allocations load notice:', err);
+        if (sessRes.success) {
+          setSessions(sessRes.data);
         }
+
+        if (registeredAthletes && registeredAthletes.length > 0) {
+          setAthletesList(registeredAthletes);
+          setBookingForm(prev => ({ ...prev, athlete_id: prev.athlete_id || registeredAthletes[0].id }));
+        }
+
+        if (staffRes.success && staffRes.data.length > 0) {
+          const mappedStaff = staffRes.data.map((s: any) => ({
+            id: s.id,
+            staff_id: s.staff_id || `CSS-STF-${s.id}`,
+            full_name: s.full_name,
+            email: s.email,
+            phone: s.phone,
+            designation: s.designation || 'Specialist',
+            primary_department_id: s.primary_department_id || 1,
+            department_name: s.primary_department_id === 1 ? 'Physiotherapy & Rehabilitation' : 'Sports Science & Medicine',
+            is_active: s.is_active !== false
+          }));
+          setStaffList(mappedStaff);
+          setBookingForm(prev => ({ ...prev, staff_id: mappedStaff[0].id }));
+        }
+
+        if (holRes.success) setHolidays(holRes.data as StaffHoliday[]);
+        if (leaveRes.success) setLeaves(leaveRes.data as LeaveRequest[]);
+      } catch (err) {
+        console.warn('Supabase session_allocations load notice:', err);
       }
     };
     fetchSupabaseSessions();
@@ -501,8 +494,27 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
       sport_type: 'General Conditioning'
     };
 
+    const meetingLinkVal =
+      bookingForm.appointment_type === 'Online'
+        ? (bookingForm.meeting_link || 'https://meet.google.com/sixs-telehealth')
+        : undefined;
+
+    const dbRes = await apiInsertRecord<any>('session_allocations', {
+      registration_id: athlete.id > 0 ? athlete.id : null,
+      staff_id: staff.id > 0 ? staff.id : null,
+      department_id: dept.id > 0 ? dept.id : null,
+      scheduled_date: bookingForm.scheduled_date,
+      scheduled_time: bookingForm.scheduled_time,
+      session_type: bookingForm.session_type,
+      appointment_type: bookingForm.appointment_type,
+      meeting_platform: bookingForm.meeting_platform,
+      meeting_link: meetingLinkVal || null,
+      status: 'scheduled',
+      notes: bookingForm.notes
+    });
+
     const newSession: SessionAllocation = {
-      id: Date.now(),
+      id: dbRes.data?.id ?? Date.now(),
       registration_id: athlete.id,
       athlete_name: athlete.full_name,
       athlete_uid: athlete.athlete_uid,
@@ -516,19 +528,11 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
       session_type: bookingForm.session_type,
       appointment_type: bookingForm.appointment_type,
       meeting_platform: bookingForm.meeting_platform,
-      meeting_link: bookingForm.appointment_type === 'Online' ? (bookingForm.meeting_link || 'https://meet.google.com/sixs-telehealth') : undefined,
+      meeting_link: meetingLinkVal,
       resource_name: bookingForm.resource_name,
       status: 'scheduled',
       notes: bookingForm.notes
     };
-
-    if (isSupabaseConfigured) {
-      try {
-        await supabase.from('session_allocations').insert([newSession]);
-      } catch (err) {
-        console.warn('Supabase sync note:', err);
-      }
-    }
 
     setSessions([newSession, ...sessions]);
     setBookingError(null);
@@ -546,12 +550,25 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
   };
 
   // Group session submit
-  const handleCreateGroupSession = (e: React.FormEvent) => {
+  const handleCreateGroupSession = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!groupForm.title) return;
 
+    const dbGrp = await apiInsertRecord<any>('group_sessions', {
+      title: groupForm.title,
+      department_name: groupForm.department_name,
+      lead_staff_name: groupForm.coach_name,
+      scheduled_date: groupForm.scheduled_date,
+      scheduled_time: groupForm.scheduled_time,
+      location: groupForm.location,
+      athlete_names: groupForm.selected_athletes.join(', '),
+      athlete_count: groupForm.selected_athletes.length,
+      capacity: Number(groupForm.max_capacity),
+      status: 'Scheduled'
+    });
+
     const newGrp: GroupSession = {
-      id: groupSessions.length + 1,
+      id: dbGrp.data?.id ?? groupSessions.length + 1,
       title: groupForm.title,
       coach_name: groupForm.coach_name,
       department_name: groupForm.department_name,
@@ -589,13 +606,7 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
     if (selectedSession && selectedSession.id === id) {
       setSelectedSession({ ...selectedSession, status: newStatus });
     }
-    if (isSupabaseConfigured) {
-      try {
-        await supabase.from('session_allocations').update({ status: newStatus }).eq('id', id);
-      } catch (err) {
-        console.warn('Supabase status update error:', err);
-      }
-    }
+    await apiUpdateRecord('session_allocations', id, { status: newStatus });
   };
 
   // Compute month cells for Month View (Sunday - Saturday)

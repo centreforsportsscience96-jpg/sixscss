@@ -254,12 +254,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (res.ok) {
           const data = await res.json();
           if (data.success && Array.isArray(data.users) && data.users.length > 0 && isMounted) {
-            setUsersList(prev => {
-              const dbIds = new Set(data.users.map((u: any) => u.id));
-              const dbUsernames = new Set(data.users.map((u: any) => (u.username || '').toLowerCase()));
-              const nonDuplicateLocal = prev.filter(u => !dbIds.has(u.id) && !dbUsernames.has((u.username || '').toLowerCase()));
-              return [...data.users, ...nonDuplicateLocal];
-            });
+            setUsersList(data.users);
           }
         }
       } catch (err) {
@@ -467,9 +462,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (exists) {
       return { success: false, message: `A branch with code "${codeToCheck}" already exists.` };
     }
+    const tempId = branch.id || Date.now();
     const finalBranch: Branch = {
       ...branch,
-      id: branch.id || Date.now(),
+      id: tempId,
       branch_code: codeToCheck,
       code: codeToCheck,
       is_active: branch.is_active !== undefined ? branch.is_active : true,
@@ -479,8 +475,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
     setBranchesList(prev => [finalBranch, ...prev]);
 
-    // Persist to Supabase branches table
-    apiInsertRecord('branches', {
+    // Persist to Supabase branches table and replace temp id with DB id
+    apiInsertRecord<any>('branches', {
       branch_code: finalBranch.branch_code,
       name: finalBranch.name,
       city: finalBranch.city,
@@ -492,6 +488,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       is_active: finalBranch.is_active,
       staff_count: finalBranch.staff_count,
       athlete_count: finalBranch.athlete_count
+    }).then((res) => {
+      if (res.success && res.data?.id) {
+        setBranchesList(prev => prev.map(b => b.id === tempId ? { ...b, id: Number(res.data.id) } : b));
+      }
     }).catch(err => console.warn('Supabase branches insert note:', err));
 
     return { success: true };
@@ -559,8 +559,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (exists) {
       return { success: false, message: `A department with code "${codeToCheck}" already exists.` };
     }
+    const tempDeptId = dept.id || Date.now();
     const newDept: Department = {
-      id: dept.id || Date.now(),
+      id: tempDeptId,
       name: nameToCheck,
       code: codeToCheck,
       description: dept.description?.trim() || '',
@@ -570,17 +571,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
     setDepartmentsList(prev => [...prev, newDept]);
 
-    if (isSupabaseConfigured) {
-      supabase.from('departments').insert([{
-        name: newDept.name,
-        code: newDept.code,
-        description: newDept.description,
-        hod_name: newDept.hod_name,
-        is_active: newDept.is_active
-      }]).then(({ error }) => {
-        if (error) console.warn('Supabase departments insert sync error:', error.message);
-      });
-    }
+    apiInsertRecord<any>('departments', {
+      name: newDept.name,
+      code: newDept.code,
+      description: newDept.description,
+      hod_name: newDept.hod_name,
+      is_active: newDept.is_active,
+      roles: newDept.roles
+    }).then((res) => {
+      if (res.success && res.data?.id) {
+        setDepartmentsList(prev => prev.map(d => d.id === tempDeptId ? { ...d, id: Number(res.data.id) } : d));
+      }
+    }).catch(err => console.warn('Supabase departments insert sync error:', err));
 
     return { success: true };
   };
@@ -612,17 +614,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     }
 
-    if (isSupabaseConfigured) {
-      supabase.from('departments').update({
-        ...(updates.name ? { name: updates.name } : {}),
-        ...(updates.code ? { code: updates.code } : {}),
-        ...(updates.description !== undefined ? { description: updates.description } : {}),
-        ...(updates.hod_name ? { hod_name: updates.hod_name } : {}),
-        ...(updates.is_active !== undefined ? { is_active: updates.is_active } : {})
-      }).eq('id', id).then(({ error }) => {
-        if (error) console.warn('Supabase departments update sync error:', error.message);
-      });
-    }
+    void apiUpdateRecord('departments', id, {
+      ...(updates.name ? { name: updates.name } : {}),
+      ...(updates.code ? { code: updates.code } : {}),
+      ...(updates.description !== undefined ? { description: updates.description } : {}),
+      ...(updates.hod_name ? { hod_name: updates.hod_name } : {}),
+      ...(updates.is_active !== undefined ? { is_active: updates.is_active } : {}),
+      ...(updates.roles ? { roles: updates.roles } : {})
+    });
 
     return { success: true };
   };
@@ -637,11 +636,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     setDepartmentsList(prev => prev.filter(d => d.id !== id));
 
-    if (isSupabaseConfigured) {
-      supabase.from('departments').delete().eq('id', id).then(({ error }) => {
-        if (error) console.warn('Supabase departments delete sync error:', error.message);
-      });
-    }
+    void apiDeleteRecord('departments', id);
 
     return { success: true };
   };

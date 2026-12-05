@@ -90,14 +90,21 @@ function backendApiPlugin() {
               if (urlParams.get('orderBy')) options.orderBy = urlParams.get('orderBy');
               if (urlParams.get('ascending')) options.ascending = urlParams.get('ascending') === 'true';
               if (urlParams.get('limit')) options.limit = parseInt(urlParams.get('limit') || '100', 10);
+              const eq: Record<string, string> = {};
+              urlParams.forEach((val, key) => {
+                if (key.startsWith('eq_')) eq[key.slice(3)] = val;
+              });
+              if (Object.keys(eq).length > 0) options.eq = eq;
 
               const result = await getTableRecords(table, options);
               return sendJson(result.success ? 200 : 500, result);
             }
 
             if (req.method === 'POST') {
+              const urlParams = new URLSearchParams(queryString || '');
+              const onConflict = urlParams.get('onConflict') || '';
               const body = await readBody();
-              const result = await insertTableRecord(table, body);
+              const result = await insertTableRecord(table, body, onConflict);
               return sendJson(result.success ? 201 : 400, result);
             }
 

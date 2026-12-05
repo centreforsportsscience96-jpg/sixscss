@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { supabase, isSupabaseConfigured, DEMO_STAFF } from '../lib/supabase';
+import { apiGetTableResult, apiUpdateRecord } from '../lib/db';
 import { logAuditEvent } from '../lib/auditLogger';
 import { readLocalRecords, STORAGE_KEYS, writeLocalRecords } from '../lib/departmentHelpers';
 import { 
@@ -142,66 +143,62 @@ export const RequestsView: React.FC = () => {
     }
   }, [requests]);
 
-  // Load real records from Supabase on mount
+  // Load real records from Supabase on mount (authoritative DB state)
   useEffect(() => {
     let isMounted = true;
     const loadSupabaseData = async () => {
-      if (isSupabaseConfigured) {
-        try {
-          // 1. Fetch report edit requests from PostgreSQL table
-          const { data: dbRequests, error: rErr } = await supabase
-            .from('report_unlock_requests')
-            .select('*')
-            .order('created_at', { ascending: false });
+      try {
+        const [reqRes, stfRes, regRes] = await Promise.all([
+          apiGetTableResult<any>('report_unlock_requests', { orderBy: 'created_at', ascending: false }),
+          apiGetTableResult<any>('staff'),
+          apiGetTableResult<any>('registrations', { orderBy: 'created_at', ascending: false }),
+        ]);
 
-          if (!rErr && dbRequests && isMounted) {
-            const mapped: ReportEditRequest[] = dbRequests.map((r: any) => ({
-              id: r.id,
-              requester_user_id: r.specialist_id,
-              requester_name: r.specialist_name,
-              department: r.department || 'Sports Science & Medicine',
-              context_type: r.context_type,
-              context_id: r.context_id || 1,
-              athlete_name: r.athlete_name,
-              athlete_uid: r.athlete_uid,
-              subject: r.subject,
-              description: r.description,
-              status: (r.status || 'pending').toLowerCase() as any,
-              created_at: r.created_at,
-              resolved_at: r.resolved_at,
-              resolved_by_name: r.resolved_by,
-              decline_reason: r.decline_reason
-            }));
-            setRequests(mapped);
-          }
+        if (!isMounted) return;
 
-          // 2. Fetch staff for dropdown
-          const { data: dbStaff } = await supabase.from('staff').select('*');
-          if (dbStaff && dbStaff.length > 0 && isMounted) {
-            setStaffList(dbStaff);
-            setCreateForm(prev => ({
-              ...prev,
-              specialist_name: dbStaff[0].full_name,
-              department: dbStaff[0].designation || 'Specialist'
-            }));
-          }
-
-          // 3. Fetch registered athletes for dropdown
-          const { data: dbRegs } = await supabase.from('registrations').select('*');
-          if (dbRegs && dbRegs.length > 0 && isMounted) {
-            setAthletesList(dbRegs);
-            setCreateForm(prev => ({
-              ...prev,
-              athlete_name: dbRegs[0].full_name,
-              athlete_uid: dbRegs[0].uhid || `ATH-${dbRegs[0].id}`
-            }));
-          }
-        } catch (err) {
-          console.warn('Could not sync requests from Supabase:', err);
+        if (reqRes.success) {
+          const mapped: ReportEditRequest[] = reqRes.data.map((r: any) => ({
+            id: r.id,
+            requester_user_id: r.specialist_id,
+            requester_name: r.specialist_name,
+            department: r.department || 'Sports Science & Medicine',
+            context_type: r.context_type,
+            context_id: r.context_id || 1,
+            athlete_name: r.athlete_name,
+            athlete_uid: r.athlete_uid,
+            subject: r.subject,
+            description: r.description,
+            status: (r.status || 'pending').toLowerCase() as any,
+            created_at: r.created_at,
+            resolved_at: r.resolved_at,
+            resolved_by_name: r.resolved_by,
+            decline_reason: r.decline_reason
+          }));
+          setRequests(mapped);
         }
+
+        if (stfRes.success && stfRes.data.length > 0) {
+          setStaffList(stfRes.data);
+          setCreateForm(prev => ({
+            ...prev,
+            specialist_name: stfRes.data[0].full_name,
+            department: stfRes.data[0].designation || 'Specialist'
+          }));
+        }
+
+        if (regRes.success && regRes.data.length > 0) {
+          setAthletesList(regRes.data);
+          setCreateForm(prev => ({
+            ...prev,
+            athlete_name: regRes.data[0].full_name,
+            athlete_uid: regRes.data[0].uhid || regRes.data[0].athlete_uid || `ATH-${regRes.data[0].id}`
+          }));
+        }
+      } catch (err) {
+        console.warn('Could not sync requests from Supabase:', err);
       }
     };
-    loadSupabaseData();
+    void loadSupabaseData();
     return () => { isMounted = false; };
   }, []);
 
@@ -302,28 +299,16 @@ export const RequestsView: React.FC = () => {
     writeLocalRecords(STORAGE_KEYS.REPORT_EDIT_REQUESTS, nextEditReqs);
 
     // Sync to Supabase
-    if (isSupabaseConfigured) {
-      try {
-        await supabase
-          .from('report_unlock_requests')
-          .update({
-            status: 'approved',
-            resolved_at: timestamp,
-            resolved_by: resolvedByName
-          })
-          .eq('id', id);
-        await supabase
-          .from('report_edit_requests')
-          .update({
-            status: 'Granted',
-            reviewed_at: timestamp,
-            reviewed_by: resolvedByName
-          })
-          .eq('id', id);
-      } catch (err) {
-        console.warn('Supabase approval update notice:', err);
-      }
-    }
+    await apiUpdateRecord('report_unlock_requests', id, {
+      status: 'approved',
+      resolved_at: timestamp,
+      resolved_by: resolvedByName
+    });
+    await apiUpdateRecord('report_edit_requests', id, {
+      status: 'Granted',
+      reviewed_at: timestamp,
+      reviewed_by: resolvedByName
+    });
 
     await logAuditEvent({
       actor_name: resolvedByName,

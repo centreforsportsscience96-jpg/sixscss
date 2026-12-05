@@ -225,11 +225,16 @@ app.get('/api/db/status', async (req, res) => {
 
 app.get('/api/db/:table', async (req, res) => {
     const table = req.params.table;
+    const eq = {};
+    for (const [k, v] of Object.entries(req.query || {})) {
+        if (k.startsWith('eq_')) eq[k.slice(3)] = v;
+    }
     const options = {
         select: req.query.select,
         orderBy: req.query.orderBy,
         ascending: req.query.ascending === 'true',
-        limit: req.query.limit ? parseInt(req.query.limit, 10) : 100
+        limit: req.query.limit ? parseInt(req.query.limit, 10) : 100,
+        ...(Object.keys(eq).length > 0 ? { eq } : {})
     };
     const result = await getTableRecords(table, options);
     res.status(result.success ? 200 : 500).json(result);
@@ -237,7 +242,8 @@ app.get('/api/db/:table', async (req, res) => {
 
 app.post('/api/db/:table', async (req, res) => {
     const table = req.params.table;
-    const result = await insertTableRecord(table, req.body);
+    const onConflict = typeof req.query.onConflict === 'string' ? req.query.onConflict : '';
+    const result = await insertTableRecord(table, req.body, onConflict);
     res.status(result.success ? 201 : 400).json(result);
 });
 

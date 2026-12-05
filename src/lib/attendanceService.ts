@@ -10,6 +10,7 @@
 import { StaffAttendanceRecord, SpecialistStaff } from '../types';
 import { readLocalRecords, writeLocalRecords, STORAGE_KEYS } from './departmentHelpers';
 import { isSupabaseConfigured, supabase } from './supabase';
+import { apiGetTableResult } from './db';
 
 export interface SpecialistDayAttendanceState {
   staff_id: number;
@@ -188,8 +189,16 @@ export async function loadDayAttendanceMap(
     // Ignore storage iteration error
   }
 
-  // 3. Supabase staff_attendance check if live
-  if (isSupabaseConfigured) {
+  // 3. Supabase staff_attendance check via backend service-role API (authoritative DB state)
+  const dbRes = await apiGetTableResult<any>('staff_attendance', { eq: { date: targetDate } });
+  if (dbRes.success) {
+    for (const row of dbRes.data) {
+      const sid = Number(row.staff_id || row.user_id);
+      if (sid > 0) {
+        resultMap.set(sid, normalizeAttendanceState(row, targetDate));
+      }
+    }
+  } else if (isSupabaseConfigured) {
     try {
       const { data, error } = await supabase
         .from('staff_attendance')

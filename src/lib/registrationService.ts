@@ -6,8 +6,8 @@
 
 import { AthleteRegistration } from '../types';
 import { readLocalRecords, writeLocalRecords, STORAGE_KEYS } from './departmentHelpers';
-import { isSupabaseConfigured, supabase } from './supabase';
 import { logAuditEvent } from './auditLogger';
+import { apiGetTableResult, apiInsertRecord } from './db';
 
 export interface CreateRegistrationInput {
   full_name: string;
@@ -140,9 +140,19 @@ export function normalizeRegistrationRecord(raw: any, fallbackIndex?: number): A
  * Load all registered athletes/patients across Supabase and local cache.
  */
 export async function loadRegistrations(): Promise<AthleteRegistration[]> {
+  const res = await apiGetTableResult<any>('registrations', {
+    orderBy: 'created_at',
+    ascending: false,
+  });
+
+  if (res.success) {
+    const dbRows = res.data.map(normalizeRegistrationRecord);
+    writeLocalRecords(STORAGE_KEYS.REGISTRATIONS, dbRows);
+    return dbRows;
+  }
+
+  // Offline fallback only when DB is unreachable
   const local = readLocalRecords<any>(STORAGE_KEYS.REGISTRATIONS, []);
-  
-  // Also check if any exist in legacy public key
   try {
     const pubRaw = localStorage.getItem('sixs_public_registrations');
     if (pubRaw) {
@@ -155,44 +165,14 @@ export async function loadRegistrations(): Promise<AthleteRegistration[]> {
         }
       }
     }
-  } catch (e) {
+  } catch {
     // Ignore parse error
   }
 
   let finalRows: AthleteRegistration[] = local.map(normalizeRegistrationRecord);
-
-  if (isSupabaseConfigured) {
-    try {
-      const { data, error } = await supabase
-        .from('registrations')
-        .select('*')
-        .order('created_at', { ascending: false });
-
-      if (!error && Array.isArray(data) && data.length > 0) {
-        const remoteMapped = data.map(normalizeRegistrationRecord);
-        // Merge remote and local (remote takes precedence by athlete_uid or id)
-        const mergedMap = new Map<string, AthleteRegistration>();
-        for (const r of remoteMapped) {
-          mergedMap.set(r.athlete_uid || String(r.id), r);
-        }
-        for (const l of finalRows) {
-          const key = l.athlete_uid || String(l.id);
-          if (!mergedMap.has(key)) {
-            mergedMap.set(key, l);
-          }
-        }
-        finalRows = Array.from(mergedMap.values());
-      }
-    } catch (err) {
-      console.warn('loadRegistrations Supabase note:', err);
-    }
-  }
-
   if (finalRows.length === 0) {
     finalRows = [...SEEDED_DEFAULT_ATHLETES];
   }
-
-  // Persist merged cache locally
   writeLocalRecords(STORAGE_KEYS.REGISTRATIONS, finalRows);
   return finalRows;
 }
@@ -250,24 +230,14 @@ export async function registerAthlete(
   let createdId = Date.now();
   let createdDate = new Date().toISOString().split('T')[0];
 
-  if (isSupabaseConfigured) {
-    try {
-      const { data, error } = await supabase
-        .from('registrations')
-        .insert([dbPayload])
-        .select();
-
-      if (!error && Array.isArray(data) && data.length > 0) {
-        createdId = data[0].id;
-        if (data[0].created_at) {
-          createdDate = data[0].created_at.split('T')[0];
-        }
-      } else if (error) {
-        console.warn('Supabase registration insert note:', error.message);
-      }
-    } catch (err: any) {
-      console.warn('Supabase registration insert exception:', err?.message || err);
+  const dbRes = await apiInsertRecord<any>('registrations', dbPayload);
+  if (dbRes.success && dbRes.data) {
+    createdId = dbRes.data.id ?? createdId;
+    if (dbRes.data.created_at) {
+      createdDate = String(dbRes.data.created_at).split('T')[0];
     }
+  } else if (dbRes.error) {
+    console.warn('Supabase registration insert note:', dbRes.error);
   }
 
   const newRecord: AthleteRegistration = {

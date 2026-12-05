@@ -10,9 +10,10 @@ import {
   Users,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { apiGetTable } from '../lib/db';
+import { apiGetTableResult } from '../lib/db';
 import { loadDayAttendanceMap } from '../lib/attendanceService';
 import {
+  fetchAllAttendanceSettingsFromDb,
   loadAccessDeadlines,
   loadAttendanceGrants,
   loadInternDailyStatusMap,
@@ -58,9 +59,18 @@ export const StaffAttendanceHub: React.FC<StaffAttendanceHubProps> = ({
 
   useEffect(() => {
     let active = true;
-    apiGetTable('staff_attendance')
-      .then((rows) => {
-        if (active && Array.isArray(rows)) setDbRecords(rows);
+    apiGetTableResult<any>('staff_attendance')
+      .then((res) => {
+        if (active && res.success) setDbRecords(res.data);
+      })
+      .catch(() => {});
+
+    fetchAllAttendanceSettingsFromDb()
+      .then((settings) => {
+        if (!active || !settings) return;
+        if (settings.superAdminAsStaff !== undefined) setSuperAdminEnabled(settings.superAdminAsStaff);
+        if (settings.accessGrants) setGrants(settings.accessGrants);
+        if (settings.lunchLockClears) setClearedLocks(settings.lunchLockClears);
       })
       .catch(() => {});
 

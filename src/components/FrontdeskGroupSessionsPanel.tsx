@@ -6,7 +6,7 @@ import {
   parseTimeToMinutes,
 } from '../lib/schedulingRules';
 import { deptSessionDefaultDurationMinutes } from '../lib/departmentHelpers';
-import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { apiInsertRecord } from '../lib/db';
 import { useAuth } from '../context/AuthContext';
 
 export interface GroupSessionRecord {
@@ -273,62 +273,67 @@ export const FrontdeskGroupSessionsPanel: React.FC<FrontdeskGroupSessionsPanelPr
       member_ids: selectedMembers.map((m) => m.id),
     };
 
-    if (isSupabaseConfigured) {
-      try {
-        await supabase.from('group_sessions').insert({
-          title: groupName,
-          sport_type: selectedDeptObj?.name || 'Group Session',
-          lead_staff_name: selectedStaffName,
-          scheduled_time: `${selectedDate} ${selectedTime}`,
-          location: 'High Performance Centre',
-          capacity: Math.max(selectedMembers.length, 15),
-          status: 'scheduled',
-        });
-      } catch (err) {
-        console.warn('Group session Supabase insert notice:', err);
-      }
-    }
-
-    const existingLocal = loadLocalGroupSessions();
-    saveLocalGroupSessions([createdGroup, ...existingLocal]);
-
-    // Build session allocation entries for each selected athlete
-    const newAllocations = selectedMembers.map((member, idx) => ({
-      id: createdId + idx + 1,
-      registration_id: Number(member.id) || 0,
-      athlete_name: member.name,
-      staff_id: selectedStaffId,
-      specialist_name: selectedStaffName,
+    const dbGroupRes = await apiInsertRecord<any>('group_sessions', {
+      title: groupName,
+      sport_type: selectedDeptObj?.name || 'Group Session',
       department_id: Number(selectedDeptId),
       department_name: selectedDeptObj?.name || '',
+      lead_staff_id: selectedStaffId,
+      lead_staff_name: selectedStaffName,
       scheduled_date: selectedDate,
-      scheduled_time: selectedTime,
-      session_type: groupName,
-      appointment_type: 'Group Session',
+      scheduled_time: `${selectedDate} ${selectedTime}`,
+      location: 'High Performance Centre',
+      capacity: Math.max(selectedMembers.length, 15),
+      athlete_names: selectedMembers.map((m) => m.name).join(', '),
+      athlete_count: selectedMembers.length,
+      member_ids: selectedMembers.map((m) => m.id),
       status: 'scheduled',
-    }));
+    });
 
-    if (isSupabaseConfigured) {
-      for (const alloc of newAllocations) {
-        if (alloc.registration_id > 0) {
-          try {
-            await supabase.from('session_allocations').insert({
-              registration_id: alloc.registration_id,
-              staff_id: alloc.staff_id,
-              department_id: alloc.department_id,
-              scheduled_date: alloc.scheduled_date,
-              scheduled_time: alloc.scheduled_time,
-              session_type: alloc.session_type,
-              status: 'scheduled',
-            });
-          } catch (err) {
-            console.warn('Group member allocation insert notice:', err);
-          }
+    const resolvedGroup: GroupSessionRecord = {
+      ...createdGroup,
+      id: dbGroupRes.data?.id ?? createdId,
+    };
+
+    const existingLocal = loadLocalGroupSessions();
+    saveLocalGroupSessions([resolvedGroup, ...existingLocal]);
+
+    // Build session allocation entries for each selected athlete
+    const newAllocations = await Promise.all(
+      selectedMembers.map(async (member, idx) => {
+        const regIdNum = Number(member.id) || 0;
+        let dbAllocId: number | string = createdId + idx + 1;
+        if (regIdNum > 0) {
+          const allocRes = await apiInsertRecord<any>('session_allocations', {
+            registration_id: regIdNum,
+            staff_id: selectedStaffId,
+            department_id: Number(selectedDeptId),
+            scheduled_date: selectedDate,
+            scheduled_time: selectedTime,
+            session_type: groupName,
+            appointment_type: 'Group Session',
+            status: 'scheduled',
+          });
+          if (allocRes.data?.id) dbAllocId = allocRes.data.id;
         }
-      }
-    }
+        return {
+          id: dbAllocId,
+          registration_id: regIdNum,
+          athlete_name: member.name,
+          staff_id: selectedStaffId,
+          specialist_name: selectedStaffName,
+          department_id: Number(selectedDeptId),
+          department_name: selectedDeptObj?.name || '',
+          scheduled_date: selectedDate,
+          scheduled_time: selectedTime,
+          session_type: groupName,
+          appointment_type: 'Group Session',
+          status: 'scheduled',
+        };
+      })
+    );
 
-    onGroupSessionCreated(createdGroup, newAllocations);
+    onGroupSessionCreated(resolvedGroup, newAllocations);
     setFeedback({
       text: `Successfully booked ${selectedMembers.length} group appointment(s) with ${selectedStaffName}!`,
       ok: true,

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { apiGetTable, apiInsertRecord, apiUpdateRecord } from '../lib/db';
+import { apiGetTableResult, apiInsertRecord, apiUpdateRecord } from '../lib/db';
 import { loadLeavePolicy, LeavePolicySettings } from '../lib/attendanceRegistryService';
 import { FileText, X, Printer } from 'lucide-react';
 
@@ -127,20 +127,9 @@ export const FrontdeskLeaveRequests: React.FC = () => {
   const currentUserId = String(user?.id ?? '');
   const currentUserName = user?.full_name || user?.name || user?.email || 'Front Desk';
 
-  const [leaves, setLeaves] = useState<LegacyLeaveRecord[]>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        return Array.isArray(parsed) ? parsed : [];
-      }
-    } catch (e) {
-      console.warn('Error reading saved leave requests:', e);
-    }
-    return [];
-  });
+  const [leaves, setLeaves] = useState<LegacyLeaveRecord[]>([]);
 
-  // Sync changes to localStorage cleanly
+  // Sync mirror to localStorage
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(leaves));
@@ -149,51 +138,57 @@ export const FrontdeskLeaveRequests: React.FC = () => {
     }
   }, [leaves]);
 
-  // Fetch remote leave requests if Supabase is active
+  // Fetch leave requests from Supabase (authoritative DB state)
   useEffect(() => {
     let mounted = true;
-    apiGetTable('leave_requests')
-      .then((dbLeaves) => {
-        if (!mounted || !Array.isArray(dbLeaves) || dbLeaves.length === 0) return;
-        setLeaves((prev) => {
-          const byId = new Map<number, LegacyLeaveRecord>();
-          prev.forEach((item) => byId.set(Number(item.id), item));
-          dbLeaves.forEach((r: any) => {
+    apiGetTableResult<any>('leave_requests', { orderBy: 'id', ascending: false })
+      .then((res) => {
+        if (!mounted) return;
+        if (res.success) {
+          const formatted: LegacyLeaveRecord[] = res.data.map((r: any) => {
             const idNum = Number(r.id);
-            const existing = byId.get(idNum);
-            const start = r.start_date || existing?.start_date || '';
-            const end = r.end_date || existing?.end_date || start;
+            const start = r.start_date || '';
+            const end = r.end_date || start;
             const days =
-              existing?.no_of_days ??
-              (r.no_of_days !== undefined ? Number(r.no_of_days) : undefined) ??
-              (countWorkingDays(start, end) || 1);
-            byId.set(idNum, {
-              ...existing,
+              r.no_of_days !== undefined && r.no_of_days !== null
+                ? Number(r.no_of_days)
+                : countWorkingDays(start, end) || 1;
+            return {
               id: idNum,
-              user_id: existing?.user_id ?? (r.staff_id !== undefined ? String(r.staff_id) : undefined),
-              staff_id: r.staff_id ?? existing?.staff_id,
-              staff_name: r.staff_name || existing?.staff_name || 'Staff User',
-              applicant_role: existing?.applicant_role || r.role || r.department || '',
-              department: r.department || existing?.department || '',
-              leave_type: r.leave_type || existing?.leave_type || 'EL',
-              leave_sub_type: existing?.leave_sub_type || r.leave_sub_type || '',
+              user_id: r.user_id ? String(r.user_id) : (r.staff_id !== undefined ? String(r.staff_id) : undefined),
+              staff_id: r.staff_id,
+              staff_name: r.staff_name || 'Staff User',
+              applicant_role: r.applicant_role || r.role || r.department || '',
+              department: r.department || '',
+              leave_type: r.leave_type || 'EL',
+              leave_sub_type: r.leave_sub_type || '',
               start_date: start,
               end_date: end,
               no_of_days: days,
               total_days: days,
-              status: r.status || existing?.status || 'pending',
-              handover_name: existing?.handover_name || r.substitute_staff || '',
-              substitute_staff: existing?.substitute_staff || r.substitute_staff || '',
-              reviewed_by_name: existing?.reviewed_by_name || r.reviewed_by_name || '',
-              reason: r.reason || existing?.reason || '',
-              applied_at:
-                existing?.applied_at ||
-                (r.created_at ? new Date(r.created_at).toISOString() : new Date().toISOString()),
-              created_at: r.created_at || existing?.created_at || new Date().toISOString(),
-            });
+              status: r.status || 'pending',
+              handover_name: r.handover_name || r.substitute_staff || '',
+              substitute_staff: r.substitute_staff || r.handover_name || '',
+              request_leave_from_name: r.request_leave_from_name || '',
+              reviewed_by_name: r.reviewed_by_name || '',
+              reason: r.reason || '',
+              half_day: Boolean(r.half_day),
+              half_day_session: r.half_day_session,
+              application_mode: r.application_mode,
+              branch_name: r.branch_name,
+              applied_at: r.created_at ? new Date(r.created_at).toISOString() : new Date().toISOString(),
+              created_at: r.created_at || new Date().toISOString(),
+            };
           });
-          return Array.from(byId.values());
-        });
+          setLeaves(formatted);
+        } else {
+          try {
+            const saved = localStorage.getItem(STORAGE_KEY);
+            if (saved) setLeaves(JSON.parse(saved));
+          } catch {
+            // Ignore offline cache errors
+          }
+        }
       })
       .catch((err) => console.warn('Could not fetch leave requests from DB:', err));
     return () => {
@@ -458,7 +453,7 @@ export const FrontdeskLeaveRequests: React.FC = () => {
     setMedicalCertFileName(file.name);
   };
 
-  const handleApplySubmit = (e: React.FormEvent) => {
+  const handleApplySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!startDate || !endDate) {
       alert('Start date and end date are required.');
@@ -498,10 +493,34 @@ export const FrontdeskLeaveRequests: React.FC = () => {
     const approverObj = superAdminOptions.find((s) => s.id === requestLeaveFromId);
     const nowIso = new Date().toISOString();
 
+    const staffIdNum = !Number.isNaN(Number(currentUserId)) ? Number(currentUserId) : 1;
+    const dbRes = await apiInsertRecord<any>('leave_requests', {
+      user_id: currentUserId || String(staffIdNum),
+      staff_id: staffIdNum,
+      staff_name: currentUserName,
+      applicant_role: role || 'Frontdesk',
+      department: 'Administration',
+      leave_type: leaveType,
+      leave_sub_type: leaveType === 'SL' ? slSubType : '',
+      start_date: startDate,
+      end_date: endDate,
+      no_of_days: days,
+      handover_name: handoverObj?.name || '',
+      substitute_staff: handoverObj?.name || '',
+      request_leave_from_name: approverObj?.name || '',
+      reason: reason.trim(),
+      status: 'pending',
+      half_day: leaveDuration === 'half',
+      half_day_session: leaveDuration === 'half' ? halfDaySession : null,
+      application_mode: 'scheduled',
+      medical_certificate_name: medicalCertFileName || null,
+      branch_name: activeBranch?.name || 'Bengaluru - Main High Performance Centre',
+    });
+
     const record: LegacyLeaveRecord = {
-      id: Date.now(),
+      id: dbRes.data?.id ?? Date.now(),
       user_id: currentUserId,
-      staff_id: !Number.isNaN(Number(currentUserId)) ? Number(currentUserId) : 1,
+      staff_id: staffIdNum,
       staff_name: currentUserName,
       applicant_role: role || 'Frontdesk',
       department: 'Administration',
@@ -529,24 +548,17 @@ export const FrontdeskLeaveRequests: React.FC = () => {
 
     setLeaves((prev) => [record, ...prev]);
 
-    apiInsertRecord('leave_requests', {
-      staff_id: record.staff_id || 1,
-      start_date: record.start_date,
-      end_date: record.end_date,
-      leave_type: record.leave_type,
-      reason: record.reason,
-      status: 'Pending',
-    }).catch((err) => console.warn('Supabase leave_requests insert note:', err));
-
     setApplyModalOpen(false);
     setSubmitMessage({
       ok: true,
-      text: 'Leave application submitted successfully and routed for approval.',
+      text: dbRes.success
+        ? 'Leave application saved to database and routed for approval.'
+        : 'Leave application recorded locally.',
     });
     setTimeout(() => setSubmitMessage(null), 4000);
   };
 
-  const handleUnscheduledSubmit = (e: React.FormEvent) => {
+  const handleUnscheduledSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!uplStartDate || !uplEndDate) {
       alert('Start date and end date are required.');
@@ -565,18 +577,42 @@ export const FrontdeskLeaveRequests: React.FC = () => {
     const handoverObj = staffHandoverOptions.find((s) => s.id === uplHandoverUserId);
     const approverObj = superAdminOptions.find((s) => s.id === uplRequestLeaveFromId);
     const nowIso = new Date().toISOString();
+    const staffIdNum = !Number.isNaN(Number(currentUserId)) ? Number(currentUserId) : 1;
+    const effectiveEnd = uplDuration === 'half' ? uplStartDate : uplEndDate;
 
-    const record: LegacyLeaveRecord = {
-      id: Date.now(),
-      user_id: currentUserId,
-      staff_id: !Number.isNaN(Number(currentUserId)) ? Number(currentUserId) : 1,
+    const dbRes = await apiInsertRecord<any>('leave_requests', {
+      user_id: currentUserId || String(staffIdNum),
+      staff_id: staffIdNum,
       staff_name: currentUserName,
       applicant_role: role || 'Frontdesk',
       department: 'Administration',
       leave_type: 'UPL',
       leave_sub_type: '',
       start_date: uplStartDate,
-      end_date: uplDuration === 'half' ? uplStartDate : uplEndDate,
+      end_date: effectiveEnd,
+      no_of_days: days,
+      handover_name: handoverObj?.name || '',
+      substitute_staff: handoverObj?.name || '',
+      request_leave_from_name: approverObj?.name || '',
+      reason: uplReason.trim(),
+      status: 'pending',
+      half_day: uplDuration === 'half',
+      half_day_session: uplDuration === 'half' ? uplHalfDaySession : null,
+      application_mode: 'unscheduled',
+      branch_name: activeBranch?.name || 'Bengaluru - Main High Performance Centre',
+    });
+
+    const record: LegacyLeaveRecord = {
+      id: dbRes.data?.id ?? Date.now(),
+      user_id: currentUserId,
+      staff_id: staffIdNum,
+      staff_name: currentUserName,
+      applicant_role: role || 'Frontdesk',
+      department: 'Administration',
+      leave_type: 'UPL',
+      leave_sub_type: '',
+      start_date: uplStartDate,
+      end_date: effectiveEnd,
       no_of_days: days,
       total_days: days,
       status: 'pending',
@@ -596,19 +632,12 @@ export const FrontdeskLeaveRequests: React.FC = () => {
 
     setLeaves((prev) => [record, ...prev]);
 
-    apiInsertRecord('leave_requests', {
-      staff_id: record.staff_id || 1,
-      start_date: record.start_date,
-      end_date: record.end_date,
-      leave_type: 'UPL',
-      reason: record.reason,
-      status: 'Pending',
-    }).catch((err) => console.warn('Supabase leave_requests insert note:', err));
-
     setUnscheduledModalOpen(false);
     setSubmitMessage({
       ok: true,
-      text: 'Unscheduled Leave (UPL) request submitted for record-keeping.',
+      text: dbRes.success
+        ? 'Unscheduled Leave (UPL) saved to database.'
+        : 'Unscheduled Leave (UPL) request submitted.',
     });
     setTimeout(() => setSubmitMessage(null), 4000);
   };

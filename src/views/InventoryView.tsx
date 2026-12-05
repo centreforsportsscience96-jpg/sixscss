@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { apiGetTable, apiInsertRecord, apiUpdateRecord } from '../lib/db';
+import { apiGetTableResult, apiInsertRecord, apiUpdateRecord } from '../lib/db';
 import {
   Package,
   Plus,
@@ -34,23 +34,9 @@ const DEMO_ITEMS: InventoryItem[] = [];
 export const InventoryView: React.FC = () => {
   const { role, activeBranch } = useAuth();
   const [activeTab, setActiveTab] = useState<'catalog' | 'stock_movement' | 'allocations' | 'low_stock'>('catalog');
-  const [items, setItems] = useState<InventoryItem[]>(() => {
-    try {
-      const saved = localStorage.getItem('sixs_inventory_items');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          const fakeCodes = new Set(['MED-TAPE-01', 'MED-NDL-02', 'REH-BAND-03', 'SNC-BAR-01', 'NUT-WHEY-01']);
-          return parsed.filter(i => !fakeCodes.has(i.item_code));
-        }
-      }
-    } catch (e) {
-      console.warn('Error reading saved inventory:', e);
-    }
-    return DEMO_ITEMS;
-  });
+  const [items, setItems] = useState<InventoryItem[]>([]);
 
-  // Sync inventory to localStorage
+  // Sync inventory mirror to localStorage
   useEffect(() => {
     try {
       localStorage.setItem('sixs_inventory_items', JSON.stringify(items));
@@ -59,12 +45,13 @@ export const InventoryView: React.FC = () => {
     }
   }, [items]);
 
-  // Load items from Supabase inventory_items table on mount
+  // Load items from Supabase inventory_items table on mount (authoritative DB state)
   useEffect(() => {
     let isMounted = true;
-    apiGetTable('inventory_items').then((dbItems) => {
-      if (dbItems && dbItems.length > 0 && isMounted) {
-        const formatted: InventoryItem[] = dbItems.map((r: any) => ({
+    apiGetTableResult<any>('inventory_items', { orderBy: 'id', ascending: false }).then((res) => {
+      if (!isMounted) return;
+      if (res.success) {
+        const formatted: InventoryItem[] = res.data.map((r: any) => ({
           id: r.id,
           item_code: r.item_code || `INV-${r.id}`,
           name: r.item_name || r.name,
@@ -78,10 +65,17 @@ export const InventoryView: React.FC = () => {
           last_updated: r.updated_at ? new Date(r.updated_at).toISOString().replace('T', ' ').substring(0, 16) : new Date().toISOString().substring(0, 16)
         }));
         setItems(formatted);
+      } else {
+        try {
+          const saved = localStorage.getItem('sixs_inventory_items');
+          if (saved) setItems(JSON.parse(saved));
+        } catch {
+          // Ignore offline cache parse errors
+        }
       }
     }).catch(err => console.warn('Could not fetch inventory from DB:', err));
     return () => { isMounted = false; };
-  }, []);
+  }, [activeBranch?.name]);
 
   const [search, setSearch] = useState('');
   const [selectedDept, setSelectedDept] = useState<string>('All');
@@ -111,10 +105,24 @@ export const InventoryView: React.FC = () => {
   const lowStockItems = items.filter((i) => i.current_stock <= i.min_reorder_level);
   const outOfStockItems = items.filter((i) => i.current_stock === 0);
 
-  const handleAddItem = (e: React.FormEvent) => {
+  const handleAddItem = async (e: React.FormEvent) => {
     e.preventDefault();
+    const dbPayload = {
+      item_code: newItem.item_code,
+      item_name: newItem.name,
+      category: newItem.category,
+      department_name: newItem.department,
+      quantity: newItem.current_stock,
+      unit: newItem.unit,
+      reorder_level: newItem.min_reorder_level,
+      unit_price: newItem.unit_price,
+      status: newItem.current_stock > 0 ? 'In Stock' : 'Out of Stock'
+    };
+    const dbRes = await apiInsertRecord<any>('inventory_items', dbPayload);
+    void apiInsertRecord('frontdesk_inventory_items', dbPayload);
+
     const created: InventoryItem = {
-      id: Date.now(),
+      id: dbRes.data?.id ?? Date.now(),
       ...newItem,
       branch_name: activeBranch?.name || 'Bengaluru - Main High Performance Centre',
       last_updated: new Date().toISOString().replace('T', ' ').substring(0, 16),
@@ -131,19 +139,6 @@ export const InventoryView: React.FC = () => {
       unit: 'Units',
       unit_price: 500,
     });
-
-    // Persist to Supabase inventory_items table
-    apiInsertRecord('inventory_items', {
-      item_code: created.item_code,
-      item_name: created.name,
-      category: created.category,
-      department_name: created.department,
-      quantity: created.current_stock,
-      unit: created.unit,
-      reorder_level: created.min_reorder_level,
-      unit_price: created.unit_price,
-      status: created.current_stock > 0 ? 'In Stock' : 'Out of Stock'
-    }).catch(err => console.warn('Supabase inventory_items insert note:', err));
   };
 
   const handleExportCSV = () => {

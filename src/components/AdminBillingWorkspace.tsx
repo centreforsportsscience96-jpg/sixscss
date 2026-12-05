@@ -27,7 +27,7 @@ import {
   mergeRegistrationsWithOverrides,
   saveWalkinWorkflowOverride,
 } from '../lib/walkinWorkflowService';
-import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { apiGetTableResult, apiInsertRecord, apiUpdateRecord } from '../lib/db';
 
 interface AdminBillingWorkspaceProps {
   onSwitchAdvancedTab?: (tab: 'prices' | 'packages' | 'expenses') => void;
@@ -40,15 +40,9 @@ export const AdminBillingWorkspace: React.FC<AdminBillingWorkspaceProps> = () =>
   const [viewMonth, setViewMonth] = useState<number>(now.getMonth() + 1);
   const [viewYear, setViewYear] = useState<number>(now.getFullYear());
 
-  const [registrations, setRegistrations] = useState<any[]>(() =>
-    mergeRegistrationsWithOverrides([])
-  );
-  const [completedBills, setCompletedBills] = useState<CompletedBillRecord[]>(() =>
-    loadCompletedBills()
-  );
-  const [expenditures, setExpenditures] = useState<LegacyExpenditureRecord[]>(() =>
-    loadLegacyExpenditures()
-  );
+  const [registrations, setRegistrations] = useState<any[]>([]);
+  const [completedBills, setCompletedBills] = useState<CompletedBillRecord[]>([]);
+  const [expenditures, setExpenditures] = useState<LegacyExpenditureRecord[]>([]);
 
   // Filters matching legacy-php/billing.php
   const [pendingSearch, setPendingSearch] = useState('');
@@ -107,64 +101,72 @@ export const AdminBillingWorkspace: React.FC<AdminBillingWorkspaceProps> = () =>
     { product_name: '', amount: '' },
   ]);
 
-  // Sync Registrations & Invoices/Expenditures from Supabase if available
+  // Sync Registrations & Invoices/Expenditures from Supabase (authoritative DB state)
   useEffect(() => {
     let active = true;
     const loadData = async () => {
-      if (!isSupabaseConfigured) {
-        setRegistrations(mergeRegistrationsWithOverrides([]));
-        return;
-      }
       try {
         const [regRes, invRes, expRes] = await Promise.all([
-          supabase.from('registrations').select('*').order('reg_date', { ascending: false }),
-          supabase.from('invoices').select('*').order('created_at', { ascending: false }),
-          supabase.from('expenditures').select('*').order('created_at', { ascending: false }),
+          apiGetTableResult<any>('registrations', { orderBy: 'created_at', ascending: false }),
+          apiGetTableResult<any>('invoices', { orderBy: 'created_at', ascending: false }),
+          apiGetTableResult<any>('expenditures', { orderBy: 'created_at', ascending: false }),
         ]);
         if (!active) return;
-        const mergedRegs = mergeRegistrationsWithOverrides(regRes.data || []);
-        setRegistrations(mergedRegs);
 
-        if (invRes.data && invRes.data.length > 0) {
-          const localBills = loadCompletedBills();
-          const seen = new Set(localBills.map((b) => String(b.id)));
-          const dbBills: CompletedBillRecord[] = invRes.data
-            .filter((i: any) => !seen.has(String(i.id)))
-            .map((i: any) => ({
-              id: String(i.id),
-              registration_id: i.athlete_id || i.id,
-              full_name: i.athlete_name || 'Patient',
-              phone: '',
-              category: i.category || 'athlete',
-              amount_paid: Number(i.paid_amount ?? i.final_amount ?? i.total_amount ?? 0),
-              payment_mode: i.payment_mode || 'Cash',
-              payment_date: String(i.created_at || '').slice(0, 10) || new Date().toISOString().slice(0, 10),
-              description: i.description || 'Consultation / Assessment',
-              is_invoice_generated: true,
-              is_mail_sent: false,
-              invoice_id: i.invoice_number || `INV-${i.id}`,
-            }));
-          if (dbBills.length > 0) {
-            const combined = [...localBills, ...dbBills];
-            setCompletedBills(combined);
-          }
+        if (regRes.success) {
+          setRegistrations(mergeRegistrationsWithOverrides(regRes.data));
+        } else {
+          setRegistrations(mergeRegistrationsWithOverrides([]));
         }
 
-        if (expRes.data && expRes.data.length > 0) {
-          const localExp = loadLegacyExpenditures();
-          const seenExp = new Set(localExp.map((e) => String(e.id)));
-          const dbExps: LegacyExpenditureRecord[] = expRes.data
-            .filter((e: any) => !seenExp.has(String(e.id)))
-            .map((e: any) => ({
-              id: String(e.id),
-              bill_name: e.title || e.bill_name || 'Clinic Expense',
-              total_amount: Number(e.amount ?? e.total_amount ?? 0),
-              items: [{ product_name: e.category || 'General', amount: Number(e.amount ?? 0) }],
-              created_at: String(e.created_at || e.expense_date || '').slice(0, 16),
-            }));
-          if (dbExps.length > 0) {
-            setExpenditures([...localExp, ...dbExps]);
-          }
+        if (invRes.success) {
+          const dbBills: CompletedBillRecord[] = invRes.data.map((i: any) => ({
+            id: String(i.id),
+            registration_id: i.registration_id || i.athlete_id || i.id,
+            full_name: i.billed_to || i.athlete_name || 'Patient',
+            phone: i.phone || '',
+            category: i.category || 'athlete',
+            amount_paid: Number(i.paid_amount ?? i.final_amount ?? i.total_amount ?? 0),
+            payment_mode: i.payment_mode || 'Cash',
+            payment_date:
+              String(i.payment_date || i.created_at || '').slice(0, 10) ||
+              new Date().toISOString().slice(0, 10),
+            utr_no: i.utr_no || '',
+            description: i.description || i.notes || 'Consultation / Assessment',
+            address: i.address || '',
+            city: i.city || 'Bangalore',
+            state: i.state || '',
+            postal_code: i.postal_code || '',
+            is_invoice_generated: Boolean(i.is_invoice_generated ?? Boolean(i.invoice_id || i.invoice_number)),
+            is_mail_sent: Boolean(i.is_mail_sent),
+            invoice_id: i.invoice_id || i.invoice_number || undefined,
+            cgst_rate: Number(i.cgst_rate || 0),
+            sgst_rate: Number(i.sgst_rate || 0),
+            hsn_sac: i.hsn_sac || '9993',
+            bank_details: i.bank_details || DEFAULT_BANK_DETAILS,
+            remarks: i.remarks || '',
+          }));
+          setCompletedBills(dbBills);
+          saveCompletedBills(dbBills);
+        } else {
+          setCompletedBills(loadCompletedBills());
+        }
+
+        if (expRes.success) {
+          const dbExps: LegacyExpenditureRecord[] = expRes.data.map((e: any) => ({
+            id: String(e.id),
+            bill_name: e.bill_name || e.title || 'Clinic Expense',
+            total_amount: Number(e.total_amount ?? e.amount ?? 0),
+            items:
+              Array.isArray(e.items) && e.items.length > 0
+                ? e.items
+                : [{ product_name: e.category || e.description || 'General', amount: Number(e.amount ?? 0) }],
+            created_at: String(e.created_at || e.expense_date || '').slice(0, 16),
+          }));
+          setExpenditures(dbExps);
+          saveLegacyExpenditures(dbExps);
+        } else {
+          setExpenditures(loadLegacyExpenditures());
         }
       } catch (err) {
         console.warn('Billing load notice:', err);
@@ -295,8 +297,40 @@ export const AdminBillingWorkspace: React.FC<AdminBillingWorkspaceProps> = () =>
     const amt = Math.max(0, Number(receiptAmount) || 0);
     if (amt <= 0) return;
 
+    const regIdNum = Number(payTarget.id) > 0 ? Number(payTarget.id) : null;
+    const invCode = `RCP-${Date.now()}`;
+    const dbRes = await apiInsertRecord<any>('invoices', {
+      invoice_id: invCode,
+      invoice_number: invCode,
+      registration_id: regIdNum,
+      athlete_id: regIdNum,
+      billed_to: payTarget.full_name || 'Patient',
+      athlete_name: payTarget.full_name || 'Patient',
+      phone: payTarget.phone || '',
+      category: String(payTarget.category || 'athlete'),
+      total_amount: amt,
+      discount_amount: 0,
+      final_amount: amt,
+      paid_amount: amt,
+      payment_status: 'Paid',
+      status: 'paid',
+      payment_mode: receiptMode,
+      payment_date: receiptDate,
+      utr_no: receiptUtr,
+      description: receiptDescription,
+      address: payTarget.address || '',
+      city: payTarget.city || 'Bangalore',
+      is_invoice_generated: false,
+      is_mail_sent: false,
+    });
+
+    if (regIdNum) {
+      const nextPaid = Number(payTarget.amount_paid || 0) + amt;
+      void apiUpdateRecord('registrations', regIdNum, { amount_paid: nextPaid });
+    }
+
     const bill: CompletedBillRecord = {
-      id: `PAY-${Date.now()}`,
+      id: dbRes.data?.id ? String(dbRes.data.id) : `PAY-${Date.now()}`,
       registration_id: payTarget.id,
       full_name: payTarget.full_name || 'Patient',
       phone: payTarget.phone || '',
@@ -323,26 +357,10 @@ export const AdminBillingWorkspace: React.FC<AdminBillingWorkspaceProps> = () =>
     setRegistrations((prev) =>
       prev.map((r) =>
         String(r.id) === String(payTarget.id)
-          ? { ...r, amount_paid: Number(r.amount_paid || 0) + amt }
+          ? { ...r, amount_paid: Number(payTarget.amount_paid || 0) + amt }
           : r
       )
     );
-
-    if (isSupabaseConfigured && Number(payTarget.id) > 0) {
-      try {
-        await supabase.from('invoices').insert({
-          athlete_id: Number(payTarget.id),
-          athlete_name: bill.full_name,
-          total_amount: amt,
-          paid_amount: amt,
-          payment_mode: receiptMode,
-          status: 'paid',
-          description: receiptDescription,
-        });
-      } catch (err) {
-        console.warn('Invoice sync notice:', err);
-      }
-    }
 
     setCompletedReceipt(bill);
   };
@@ -363,9 +381,34 @@ export const AdminBillingWorkspace: React.FC<AdminBillingWorkspaceProps> = () =>
     const breakdown = computeGstBreakdown(amtNum, cbIncludeGst);
     const invId = `CSS-${viewYear}-${String(completedBills.length + 101).padStart(4, '0')}`;
 
+    const dbRes = await apiInsertRecord<any>('invoices', {
+      invoice_id: invId,
+      invoice_number: invId,
+      billed_to: cbName.trim(),
+      athlete_name: cbName.trim(),
+      phone: cbEmail.trim() || '',
+      category: 'visitor',
+      total_amount: breakdown.totalAmount,
+      discount_amount: 0,
+      final_amount: breakdown.totalAmount,
+      paid_amount: breakdown.totalAmount,
+      payment_status: 'Paid',
+      status: 'paid',
+      payment_mode: cbMode,
+      payment_date: cbDate,
+      utr_no: cbTxnId.trim(),
+      description: cbPurpose.trim(),
+      address: cbAddress.trim(),
+      city: 'Bangalore',
+      cgst_rate: cbIncludeGst ? 9 : 0,
+      sgst_rate: cbIncludeGst ? 9 : 0,
+      is_invoice_generated: true,
+      is_mail_sent: false,
+    });
+
     const directBill: CompletedBillRecord = {
-      id: `CB-${Date.now()}`,
-      registration_id: `CB-${Date.now()}`,
+      id: dbRes.data?.id ? String(dbRes.data.id) : `CB-${Date.now()}`,
+      registration_id: dbRes.data?.id ? String(dbRes.data.id) : `CB-${Date.now()}`,
       full_name: cbName.trim(),
       phone: cbEmail.trim() || '',
       category: 'visitor',
@@ -386,22 +429,6 @@ export const AdminBillingWorkspace: React.FC<AdminBillingWorkspaceProps> = () =>
     const next = [directBill, ...completedBills];
     setCompletedBills(next);
     saveCompletedBills(next);
-
-    if (isSupabaseConfigured) {
-      try {
-        await supabase.from('invoices').insert({
-          invoice_number: invId,
-          athlete_name: directBill.full_name,
-          total_amount: breakdown.totalAmount,
-          paid_amount: breakdown.totalAmount,
-          payment_mode: cbMode,
-          status: 'paid',
-          description: cbPurpose.trim(),
-        });
-      } catch (err) {
-        console.warn('Create bill Supabase notice:', err);
-      }
-    }
 
     setShowCreateBill(false);
     setShowCbSuccess(true);
@@ -457,6 +484,25 @@ export const AdminBillingWorkspace: React.FC<AdminBillingWorkspaceProps> = () =>
     );
     setCompletedBills(updated);
     saveCompletedBills(updated);
+    if (!Number.isNaN(Number(taxInvoiceTarget.id))) {
+      void apiUpdateRecord('invoices', Number(taxInvoiceTarget.id), {
+        is_invoice_generated: true,
+        invoice_id: invNo,
+        invoice_number: invNo,
+        address: invAddr,
+        city: invCity,
+        description: invDesc,
+        hsn_sac: invHsn,
+        payment_mode: invMode,
+        cgst_rate: invCgst,
+        sgst_rate: invSgst,
+        utr_no: invRef,
+        bank_details: invBank,
+        remarks: invRemarks,
+        final_amount: totalAmt || taxInvoiceTarget.amount_paid,
+        paid_amount: totalAmt || taxInvoiceTarget.amount_paid,
+      });
+    }
     setTaxInvoiceTarget(null);
   };
 
@@ -466,6 +512,9 @@ export const AdminBillingWorkspace: React.FC<AdminBillingWorkspaceProps> = () =>
     );
     setCompletedBills(updated);
     saveCompletedBills(updated);
+    if (!Number.isNaN(Number(billId))) {
+      void apiUpdateRecord('invoices', Number(billId), { is_mail_sent: true });
+    }
   };
 
   const handleSaveExpenditure = async (e: React.FormEvent) => {
@@ -476,8 +525,18 @@ export const AdminBillingWorkspace: React.FC<AdminBillingWorkspaceProps> = () =>
     if (!expBillName.trim() || validItems.length === 0) return;
 
     const total = validItems.reduce((sum, i) => sum + i.amount, 0);
+    const dbRes = await apiInsertRecord<any>('expenditures', {
+      title: expBillName.trim(),
+      bill_name: expBillName.trim(),
+      category: validItems.map((i) => i.product_name).join(', '),
+      amount: total,
+      total_amount: total,
+      items: validItems,
+      expense_date: new Date().toISOString().slice(0, 10),
+    });
+
     const record: LegacyExpenditureRecord = {
-      id: `EXP-${Date.now()}`,
+      id: dbRes.data?.id ? String(dbRes.data.id) : `EXP-${Date.now()}`,
       bill_name: expBillName.trim(),
       total_amount: total,
       items: validItems,
@@ -487,19 +546,6 @@ export const AdminBillingWorkspace: React.FC<AdminBillingWorkspaceProps> = () =>
     const next = [record, ...expenditures];
     setExpenditures(next);
     saveLegacyExpenditures(next);
-
-    if (isSupabaseConfigured) {
-      try {
-        await supabase.from('expenditures').insert({
-          title: record.bill_name,
-          category: validItems.map((i) => i.product_name).join(', '),
-          amount: total,
-          expense_date: new Date().toISOString().slice(0, 10),
-        });
-      } catch (err) {
-        console.warn('Expenditure sync notice:', err);
-      }
-    }
 
     setShowAddExp(false);
     setExpBillName('');

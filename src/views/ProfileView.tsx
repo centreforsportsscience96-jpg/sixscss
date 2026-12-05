@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { OfficialPayslipModal, OfficialPayslipData } from '../components/OfficialPayslipModal';
 import { resolveStaffPayslip } from '../lib/payrollService';
-import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { apiLoadAppSetting, apiSaveAppSetting, apiUpdateRecord } from '../lib/db';
 
 export const ProfileView: React.FC = () => {
   const { user, role, activeBranch } = useAuth();
@@ -61,19 +61,33 @@ export const ProfileView: React.FC = () => {
   const [showMyPayslip, setShowMyPayslip] = useState(false);
   const [payslipMonth] = useState('2026-11');
 
-  // Load persisted profile from localStorage or Supabase on mount
+  // Load persisted profile from Supabase (with offline fallback) on mount
   useEffect(() => {
-    const storageKey = `css_user_profile_${user?.id || user?.email || 'default'}`;
-    const saved = localStorage.getItem(storageKey);
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        setFormData(prev => ({ ...prev, ...parsed }));
-        if (parsed.photo_path) setImagePreview(parsed.photo_path);
-      } catch (e) {
-        console.warn('Error reading saved profile:', e);
+    let active = true;
+    const profileKey = `user_profile_${user?.id || user?.email || 'default'}`;
+    const storageKey = `css_${profileKey}`;
+
+    const loadProfile = async () => {
+      const dbRes = await apiLoadAppSetting<any>(profileKey);
+      if (!active) return;
+      if (dbRes.success && dbRes.found && dbRes.value) {
+        setFormData(prev => ({ ...prev, ...dbRes.value }));
+        if (dbRes.value.photo_path) setImagePreview(dbRes.value.photo_path);
+        return;
       }
-    }
+      const saved = localStorage.getItem(storageKey);
+      if (saved) {
+        try {
+          const parsed = JSON.parse(saved);
+          setFormData(prev => ({ ...prev, ...parsed }));
+          if (parsed.photo_path) setImagePreview(parsed.photo_path);
+        } catch (e) {
+          console.warn('Error reading saved profile:', e);
+        }
+      }
+    };
+    void loadProfile();
+    return () => { active = false; };
   }, [user]);
 
   // Handle Image Upload
@@ -101,22 +115,21 @@ export const ProfileView: React.FC = () => {
     setFormMessage(null);
 
     try {
-      const storageKey = `css_user_profile_${user?.id || user?.email || 'default'}`;
+      const profileKey = `user_profile_${user?.id || user?.email || 'default'}`;
+      const storageKey = `css_${profileKey}`;
       localStorage.setItem(storageKey, JSON.stringify(formData));
 
-      if (isSupabaseConfigured) {
-        try {
-          await supabase.from('profiles').update({
-            full_name: formData.full_name,
-            phone: formData.phone,
-            avatar_url: formData.photo_path
-          }).eq('id', user?.id);
-        } catch (dbErr) {
-          console.warn('Database profile sync notice:', dbErr);
-        }
+      await apiSaveAppSetting(profileKey, formData);
+      if (user?.id && /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(String(user.id))) {
+        await apiUpdateRecord('profiles', user.id, {
+          full_name: formData.full_name,
+          phone: formData.phone,
+          avatar_url: formData.photo_path,
+          updated_at: new Date().toISOString()
+        });
       }
 
-      setFormMessage({ type: 'success', text: 'Profile saved successfully.' });
+      setFormMessage({ type: 'success', text: 'Profile saved to database successfully.' });
       setTimeout(() => setFormMessage(null), 4000);
     } catch (err: any) {
       setFormMessage({ type: 'error', text: err?.message || 'Failed to save profile.' });

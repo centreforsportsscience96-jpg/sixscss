@@ -14,6 +14,11 @@ export const ALL_SCHEMA_TABLES = [
   'treatment_prices',
   'invoices',
   'invoice_lines',
+  'expenditures',
+  'group_sessions',
+  'office_locations',
+  'app_settings',
+  'frontdesk_inventory_items',
   'physio_cases',
   'physio_session_reports',
   'snc_session_reports',
@@ -29,6 +34,14 @@ export const ALL_SCHEMA_TABLES = [
   'promotions',
   'transfers',
   'appointment_requests',
+  'appointment_reassignments',
+  'assessment_reports',
+  'audit_logs',
+  'programmes',
+  'report_access_grants',
+  'report_unlock_requests',
+  'specialist_departments',
+  'system_notifications',
   'session_extensions',
   'reschedule_queue',
   'scheduler_activities',
@@ -72,6 +85,11 @@ export async function getTableRecords(table, options = {}) {
 
   try {
     let query = supabaseAdmin.from(table).select(options.select || '*');
+    if (options.eq && typeof options.eq === 'object') {
+      for (const [col, val] of Object.entries(options.eq)) {
+        if (val !== undefined) query = query.eq(col, val);
+      }
+    }
     if (options.orderBy) {
       query = query.order(options.orderBy, { ascending: options.ascending ?? false });
     }
@@ -104,6 +122,7 @@ function sanitizeRecordForDb(record) {
   const nullableFields = [
     'joining_date', 'dob', 'onboarded_at', 'created_at', 'updated_at', 
     'user_id', 'holiday_date', 'clock_in', 'clock_out', 'session_date',
+    'start_date', 'end_date', 'reg_date', 'expense_date', 'payment_date',
     'initial_password', 'onboarded_role', 'onboarded_branch', 'onboarded_username'
   ];
 
@@ -113,7 +132,7 @@ function sanitizeRecordForDb(record) {
     }
   }
 
-  const numericFields = ['branch_id', 'department_id', 'total_sessions', 'consumed_sessions', 'price'];
+  const numericFields = ['branch_id', 'department_id', 'total_sessions', 'consumed_sessions', 'price', 'latitude', 'longitude'];
   for (const field of numericFields) {
     if (field in sanitized && (sanitized[field] === '' || sanitized[field] === undefined)) {
       sanitized[field] = null;
@@ -124,9 +143,9 @@ function sanitizeRecordForDb(record) {
 }
 
 /**
- * Insert record(s) into a table
+ * Insert or upsert record(s) into a table
  */
-export async function insertTableRecord(table, recordData) {
+export async function insertTableRecord(table, recordData, onConflict = '') {
   if (!isSupabaseConfigured() || !supabaseAdmin) {
     return { success: false, configured: false, message: 'Supabase is not configured' };
   }
@@ -134,7 +153,14 @@ export async function insertTableRecord(table, recordData) {
   try {
     const rawPayload = Array.isArray(recordData) ? recordData : [recordData];
     const payload = rawPayload.map(sanitizeRecordForDb);
-    const { data, error } = await supabaseAdmin.from(table).upsert(payload, { onConflict: 'id' }).select();
+    const hasExplicitId = payload.every((row) => row && row.id !== undefined && row.id !== null);
+    const conflictTarget = (onConflict || '').trim() || (hasExplicitId ? 'id' : '');
+
+    const builder = conflictTarget
+      ? supabaseAdmin.from(table).upsert(payload, { onConflict: conflictTarget }).select()
+      : supabaseAdmin.from(table).insert(payload).select();
+
+    const { data, error } = await builder;
     if (error) {
       // Graceful fallback for joining_submissions if extended columns are not yet migrated
       if (table === 'joining_submissions' && (error.code === 'PGRST204' || (error.message || '').includes('column'))) {

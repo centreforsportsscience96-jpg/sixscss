@@ -5,9 +5,8 @@ import {
   DEMO_ATHLETES,
   DEMO_DEPARTMENTS,
   DEMO_STAFF,
-  isSupabaseConfigured,
-  supabase,
 } from '../lib/supabase';
+import { apiGetTableResult } from '../lib/db';
 import { mergeRegistrationsWithOverrides } from '../lib/walkinWorkflowService';
 
 interface BookedAppointmentItem {
@@ -45,35 +44,24 @@ export const BookedAppointmentsView: React.FC = () => {
         let reqs: any[] = [];
         let staffRows: any[] = DEMO_STAFF;
 
-        if (isSupabaseConfigured) {
-          const [regRes, saRes, stRes] = await Promise.all([
-            supabase.from('registrations').select('*'),
-            supabase.from('session_allocations').select('*').order('created_at', { ascending: false }),
-            supabase.from('staff').select('*'),
-          ]);
+        const [regRes, saRes, stRes, arRes] = await Promise.all([
+          apiGetTableResult<any>('registrations', { orderBy: 'created_at', ascending: false }),
+          apiGetTableResult<any>('session_allocations', { orderBy: 'created_at', ascending: false }),
+          apiGetTableResult<any>('staff'),
+          apiGetTableResult<any>('appointment_requests', { orderBy: 'created_at', ascending: false }),
+        ]);
 
-          if (regRes.data) {
-            regs = mergeRegistrationsWithOverrides(regRes.data);
-          }
-          if (saRes.data) {
-            allocations = saRes.data;
-          }
-          if (stRes.data && stRes.data.length > 0) {
-            staffRows = stRes.data;
-          }
-
-          // Optional appointment_requests table if present in Supabase
-          try {
-            const { data: arData, error: arErr } = await supabase
-              .from('appointment_requests')
-              .select('*')
-              .order('created_at', { ascending: false });
-            if (!arErr && arData) {
-              reqs = arData;
-            }
-          } catch {
-            // Table may not exist in minimal schemas; handled via allocations + registration bookings
-          }
+        if (regRes.success) {
+          regs = mergeRegistrationsWithOverrides(regRes.data);
+        }
+        if (saRes.success) {
+          allocations = saRes.data;
+        }
+        if (stRes.success && stRes.data.length > 0) {
+          staffRows = stRes.data;
+        }
+        if (arRes.success) {
+          reqs = arRes.data;
         }
 
         if (!active) return;

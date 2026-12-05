@@ -35,9 +35,8 @@ import {
   DEMO_PATIENT_PACKAGES,
   DEMO_SESSIONS,
   DEMO_STAFF,
-  isSupabaseConfigured,
-  supabase,
 } from '../lib/supabase';
+import { apiGetTableResult } from '../lib/db';
 import { mergeRegistrationsWithOverrides } from '../lib/walkinWorkflowService';
 import {
   buildPatientAnalyticsCsv,
@@ -141,27 +140,32 @@ export const AnalyticsView: React.FC = () => {
   useEffect(() => {
     let active = true;
     const loadAllData = async () => {
-      if (!isSupabaseConfigured) {
-        setRegistrations(mergeRegistrationsWithOverrides(DEMO_ATHLETES));
-        return;
-      }
       setLoading(true);
       try {
-        const [regRes, invRes, pkgRes, sessRes, invItemsRes, staffRes] = await Promise.all([
-          supabase.from('registrations').select('*').order('reg_date', { ascending: false }),
-          supabase.from('invoices').select('*').order('created_at', { ascending: false }),
-          supabase.from('patient_packages').select('*').order('id', { ascending: false }),
-          supabase.from('session_allocations').select('*').order('scheduled_date', { ascending: false }),
-          supabase.from('frontdesk_inventory_items').select('*'),
-          supabase.from('staff').select('*'),
+        const [regRes, invRes, pkgRes, sessRes, invItemsRes, fdInvRes, staffRes] = await Promise.all([
+          apiGetTableResult<any>('registrations', { orderBy: 'created_at', ascending: false }),
+          apiGetTableResult<any>('invoices', { orderBy: 'created_at', ascending: false }),
+          apiGetTableResult<any>('patient_packages', { orderBy: 'id', ascending: false }),
+          apiGetTableResult<any>('session_allocations', { orderBy: 'scheduled_date', ascending: false }),
+          apiGetTableResult<any>('inventory_items'),
+          apiGetTableResult<any>('frontdesk_inventory_items'),
+          apiGetTableResult<any>('staff'),
         ]);
         if (!active) return;
-        setRegistrations(mergeRegistrationsWithOverrides(regRes.data || DEMO_ATHLETES));
-        if (invRes.data) setInvoices(invRes.data);
-        if (pkgRes.data) setPatientPackages(pkgRes.data);
-        if (sessRes.data) setSessions(sessRes.data);
-        if (invItemsRes.data) setInventoryItems(invItemsRes.data);
-        if (staffRes.data && staffRes.data.length > 0) {
+        setRegistrations(
+          regRes.success ? mergeRegistrationsWithOverrides(regRes.data) : mergeRegistrationsWithOverrides(DEMO_ATHLETES)
+        );
+        if (invRes.success) setInvoices(invRes.data);
+        if (pkgRes.success) setPatientPackages(pkgRes.data);
+        if (sessRes.success) setSessions(sessRes.data);
+        if (fdInvRes.success || invItemsRes.success) {
+          const combinedInv = [
+            ...(invItemsRes.success ? invItemsRes.data : []),
+            ...(fdInvRes.success ? fdInvRes.data : []),
+          ];
+          setInventoryItems(combinedInv);
+        }
+        if (staffRes.success && staffRes.data.length > 0) {
           setStaffList(staffRes.data);
         }
       } catch (err) {

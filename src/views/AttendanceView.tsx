@@ -12,11 +12,15 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { apiGetTable, apiInsertRecord } from '../lib/db';
+import { apiDeleteRecord, apiGetTableResult, apiInsertRecord, apiUpdateRecord } from '../lib/db';
 import {
   AttendanceRuleItem,
+  createOfficeLocationInDb,
   DeclaredHoliday,
   DEFAULT_WEEKDAYS,
+  deleteOfficeLocationInDb,
+  fetchAllAttendanceSettingsFromDb,
+  fetchOfficeLocationsFromDb,
   LeavePolicySettings,
   loadAccessDeadlines,
   loadAttendanceRules,
@@ -31,6 +35,7 @@ import {
   saveDeclaredHolidays,
   saveLeavePolicy,
   saveNationalHolidays,
+  updateOfficeLocationInDb,
   saveOfficeLocations,
 } from '../lib/attendanceRegistryService';
 import { InternAttendanceHub, StaffAttendanceHub } from '../components/AttendanceSubViews';
@@ -85,22 +90,46 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
   ]);
 
   useEffect(() => {
-    apiGetTable('staff_holidays')
-      .then((dbRows) => {
-        if (Array.isArray(dbRows) && dbRows.length > 0) {
-          const normalized = dbRows
-            .map((r: any) => ({
-              holiday_date: String(r.holiday_date || r.date || '').slice(0, 10),
-              holiday_name: String(r.holiday_name || r.name || ''),
-            }))
-            .filter((r) => Boolean(r.holiday_date));
-          if (normalized.length > 0) {
-            setDeclaredHolidays(normalized);
-            saveDeclaredHolidays(normalized);
-          }
+    let active = true;
+    apiGetTableResult<any>('staff_holidays', { orderBy: 'holiday_date', ascending: true })
+      .then((res) => {
+        if (!active || !res.success) return;
+        const normalized = res.data
+          .map((r: any) => ({
+            holiday_date: String(r.holiday_date || r.date || '').slice(0, 10),
+            holiday_name: String(r.holiday_name || r.name || ''),
+          }))
+          .filter((r) => Boolean(r.holiday_date));
+        setDeclaredHolidays(normalized);
+        saveDeclaredHolidays(normalized);
+      })
+      .catch(() => {});
+
+    fetchOfficeLocationsFromDb()
+      .then((dbLocs) => {
+        if (!active || !dbLocs) return;
+        setLocations(dbLocs);
+        if (dbLocs.length > 0) {
+          setSelectedGeoLocId((prev) =>
+            dbLocs.some((l) => String(l.id) === prev) ? prev : String(dbLocs[0].id)
+          );
         }
       })
-      .catch(() => { });
+      .catch(() => {});
+
+    fetchAllAttendanceSettingsFromDb()
+      .then((settings) => {
+        if (!active || !settings) return;
+        if (settings.deadlines) setDeadlines(settings.deadlines);
+        if (settings.nationalHolidays) setNationalHolidays(settings.nationalHolidays);
+        if (settings.leavePolicy) setLeavePolicy(settings.leavePolicy);
+        if (settings.rules) setRules(settings.rules);
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   // Access Deadlines State
@@ -210,14 +239,19 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
 
     const mergedMap = new Map<string, DeclaredHoliday>();
     declaredHolidays.forEach((h) => mergedMap.set(h.holiday_date, h));
-    valid.forEach((h) => {
+    for (const h of valid) {
       mergedMap.set(h.holiday_date, h);
-      void apiInsertRecord('staff_holidays', {
-        date: h.holiday_date,
-        name: h.holiday_name || 'Declared Holiday',
-        holiday_type: 'Centre Mandatory',
-      });
-    });
+      void apiInsertRecord(
+        'staff_holidays',
+        {
+          holiday_date: h.holiday_date,
+          holiday_name: h.holiday_name || 'Declared Holiday',
+          holiday_type: 'Centre Mandatory',
+          is_active: true,
+        },
+        { onConflict: 'holiday_date' }
+      );
+    }
 
     const next = Array.from(mergedMap.values()).sort((a, b) =>
       a.holiday_date.localeCompare(b.holiday_date)
@@ -230,9 +264,33 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
   };
 
   const handleUpdateDeclaredHoliday = (idx: number, updated: DeclaredHoliday) => {
+    const prevRow = declaredHolidays[idx];
     const next = declaredHolidays.map((h, i) => (i === idx ? updated : h));
     setDeclaredHolidays(next);
     saveDeclaredHolidays(next);
+    void (async () => {
+      const dbRes = await apiGetTableResult<any>('staff_holidays', {
+        eq: { holiday_date: prevRow?.holiday_date || updated.holiday_date },
+      });
+      const existingId = dbRes.success ? dbRes.data[0]?.id : null;
+      if (existingId) {
+        await apiUpdateRecord('staff_holidays', existingId, {
+          holiday_date: updated.holiday_date,
+          holiday_name: updated.holiday_name || 'Declared Holiday',
+        });
+      } else {
+        await apiInsertRecord(
+          'staff_holidays',
+          {
+            holiday_date: updated.holiday_date,
+            holiday_name: updated.holiday_name || 'Declared Holiday',
+            holiday_type: 'Centre Mandatory',
+            is_active: true,
+          },
+          { onConflict: 'holiday_date' }
+        );
+      }
+    })();
     setBannerMsg({ type: 'success', text: 'Declared holiday updated successfully.' });
   };
 
@@ -240,6 +298,16 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
     const next = declaredHolidays.filter((h) => h.holiday_date !== dateStr);
     setDeclaredHolidays(next);
     saveDeclaredHolidays(next);
+    void (async () => {
+      const dbRes = await apiGetTableResult<any>('staff_holidays', {
+        eq: { holiday_date: dateStr },
+      });
+      if (dbRes.success) {
+        for (const row of dbRes.data) {
+          if (row.id) await apiDeleteRecord('staff_holidays', row.id);
+        }
+      }
+    })();
     setBannerMsg({ type: 'success', text: 'Declared holiday removed successfully.' });
   };
 
@@ -291,6 +359,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
     const lat = geoLat.trim() ? Number(geoLat) : null;
     const lng = geoLng.trim() ? Number(geoLng) : null;
     const rad = Math.max(10, Number(geoRadius) || 100);
+    const targetId = Number(selectedGeoLocId);
     const next = locations.map((loc) =>
       String(loc.id) === selectedGeoLocId
         ? { ...loc, latitude: lat, longitude: lng, geofence_radius: rad }
@@ -298,21 +367,32 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
     );
     setLocations(next);
     saveOfficeLocations(next);
+    if (!Number.isNaN(targetId)) {
+      void updateOfficeLocationInDb(targetId, {
+        latitude: lat,
+        longitude: lng,
+        geofence_radius: rad,
+      });
+    }
     setBannerMsg({ type: 'success', text: 'Geo-fence co-ordinates saved successfully.' });
   };
 
-  const handleAddLocation = () => {
+  const handleAddLocation = async () => {
     if (!newLocName.trim()) {
       setBannerMsg({ type: 'error', text: 'Please enter a location name.' });
       return;
     }
-    const created: OfficeLocationItem = {
-      id: Date.now(),
+    const payload = {
       location_name: newLocName.trim(),
       latitude: newLocLat.trim() ? Number(newLocLat) : null,
       longitude: newLocLng.trim() ? Number(newLocLng) : null,
       geofence_radius: Math.max(10, Number(newLocRadius) || 100),
       is_active: true,
+    };
+    const dbCreated = await createOfficeLocationInDb(payload);
+    const created: OfficeLocationItem = dbCreated || {
+      id: Date.now(),
+      ...payload,
     };
     const next = [...locations, created];
     setLocations(next);
@@ -322,19 +402,26 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
     setNewLocLng('');
     setNewLocRadius('100');
     setShowAddLocation(false);
-    setBannerMsg({ type: 'success', text: 'Office location added.' });
+    setBannerMsg({
+      type: 'success',
+      text: dbCreated ? 'Office location saved to database.' : 'Office location added locally.',
+    });
   };
 
   const handleToggleLocationActive = (id: number) => {
-    const next = locations.map((l) => (l.id === id ? { ...l, is_active: !l.is_active } : l));
+    const current = locations.find((l) => l.id === id);
+    const nextActive = current ? !current.is_active : true;
+    const next = locations.map((l) => (l.id === id ? { ...l, is_active: nextActive } : l));
     setLocations(next);
     saveOfficeLocations(next);
+    void updateOfficeLocationInDb(id, { is_active: nextActive });
   };
 
   const handleDeleteLocation = (id: number) => {
     const next = locations.filter((l) => l.id !== id);
     setLocations(next);
     saveOfficeLocations(next);
+    void deleteOfficeLocationInDb(id);
   };
 
   // ---- National Holidays & Leave Policy ----
@@ -1749,6 +1836,12 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
                     const next = locations.map((l) => (l.id === editingLoc.id ? editingLoc : l));
                     setLocations(next);
                     saveOfficeLocations(next);
+                    void updateOfficeLocationInDb(editingLoc.id, {
+                      location_name: editingLoc.location_name,
+                      latitude: editingLoc.latitude,
+                      longitude: editingLoc.longitude,
+                      geofence_radius: editingLoc.geofence_radius,
+                    });
                     setEditingLoc(null);
                     setBannerMsg({ type: 'success', text: 'Office location updated.' });
                   }}

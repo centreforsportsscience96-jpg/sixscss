@@ -39,6 +39,8 @@ const TABLE_METADATA: Record<string, { category: TableMeta['category']; desc: st
   treatment_prices: { category: 'Athletes & Billing', desc: 'Tariff master, procedural fees and clinical add-ons' },
   invoices: { category: 'Athletes & Billing', desc: 'Billing receipts, DYES sponsorships, and installments' },
   invoice_lines: { category: 'Athletes & Billing', desc: 'Itemized procedural lines, tax, and package lines' },
+  expenditures: { category: 'Athletes & Billing', desc: 'Clinic operational expenditure bills and vouchers' },
+  group_sessions: { category: 'Athletes & Billing', desc: 'High performance group conditioning and squad sessions' },
 
   physio_cases: { category: 'Clinical & Science', desc: 'Master clinical rehabilitation records and diagnoses' },
   physio_session_reports: { category: 'Clinical & Science', desc: 'SOAP notes, ROM/MMT dynamometry, subjective tests' },
@@ -47,10 +49,13 @@ const TABLE_METADATA: Record<string, { category: TableMeta['category']; desc: st
 
   leave_requests: { category: 'Operations & IT', desc: 'Staff leave applications, approvals and substitutions' },
   staff_attendance: { category: 'Operations & IT', desc: 'Duty clock-in / clock-out punches and duty logs' },
+  office_locations: { category: 'Operations & IT', desc: 'In Office workstation locations and geo-fence coordinates' },
+  app_settings: { category: 'Operations & IT', desc: 'Attendance deadlines, leave policy, rules, forms and profile settings' },
   staff_holidays: { category: 'Operations & IT', desc: 'National, festival, and centre mandatory holidays' },
   cross_department_meetings: { category: 'Operations & IT', desc: 'Interdisciplinary case conferences and clinical rounds' },
   it_tickets: { category: 'Operations & IT', desc: 'IT support requests, hardware faults & report unlocks' },
   inventory_items: { category: 'Operations & IT', desc: 'Medical consumables, clinical tape, and rehab supplies' },
+  frontdesk_inventory_items: { category: 'Operations & IT', desc: 'Front desk clinical supply catalog & stock levels' },
   joining_submissions: { category: 'Operations & IT', desc: 'Public joining form submissions, KYC, and candidate onboarding' },
   messages: { category: 'Operations & IT', desc: 'Internal staff notices, clinic broadcasts, dispatch alerts' },
   promotions: { category: 'Operations & IT', desc: 'Staff performance appraisals, salary revisions, promotions' },
