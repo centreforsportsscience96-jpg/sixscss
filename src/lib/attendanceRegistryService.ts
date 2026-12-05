@@ -229,12 +229,18 @@ export function saveAccessDeadlines(cfg: AccessDeadlineSettings): void {
   writeJson(KEYS.deadlines, cfg);
 }
 
+export const OFFICE_LOCATIONS_UPDATED_EVENT = 'sixs:office-locations-updated';
+export const OFFICE_LOCATIONS_STORAGE_KEY = KEYS.officeLocations;
+
 export function loadOfficeLocations(): OfficeLocationItem[] {
   return readJson<OfficeLocationItem[]>(KEYS.officeLocations, DEFAULT_OFFICE_LOCATIONS);
 }
 
 export function saveOfficeLocations(items: OfficeLocationItem[]): void {
   writeJson(KEYS.officeLocations, items);
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(OFFICE_LOCATIONS_UPDATED_EVENT, { detail: items }));
+  }
 }
 
 export function loadLeavePolicy(): LeavePolicySettings {

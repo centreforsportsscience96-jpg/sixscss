@@ -22,6 +22,12 @@ import {
 import { DEMO_STAFF, DEMO_HOLIDAYS } from '../lib/supabase';
 import { apiInsertRecord } from '../lib/db';
 import { recordSpecialistAttendancePunch } from '../lib/attendanceService';
+import {
+  loadOfficeLocations,
+  OfficeLocationItem,
+  OFFICE_LOCATIONS_STORAGE_KEY,
+  OFFICE_LOCATIONS_UPDATED_EVENT,
+} from '../lib/attendanceRegistryService';
 
 interface AttendanceLogEntry {
   id: number;
@@ -77,12 +83,51 @@ export const MyAttendanceView: React.FC = () => {
     return [];
   });
 
-  // Start of day form state
-  const [startType, setStartType] = useState<'in_office' | 'out_of_office'>('in_office');
-  const [selectedLocation, setSelectedLocation] = useState('Bengaluru - Main Campus (Room 102 - IT)');
+  // Dynamic Office Locations synced from Attendance Registry
+  const [officeLocations, setOfficeLocations] = useState<OfficeLocationItem[]>(() =>
+    loadOfficeLocations()
+  );
+
+  useEffect(() => {
+    const syncLocations = () => {
+      setOfficeLocations(loadOfficeLocations());
+    };
+    const handleStorage = (e: StorageEvent) => {
+      if (!e.key || e.key === OFFICE_LOCATIONS_STORAGE_KEY) {
+        syncLocations();
+      }
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        syncLocations();
+      }
+    };
+
+    syncLocations();
+    window.addEventListener(OFFICE_LOCATIONS_UPDATED_EVENT, syncLocations);
+    window.addEventListener('storage', handleStorage);
+    window.addEventListener('focus', syncLocations);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.removeEventListener(OFFICE_LOCATIONS_UPDATED_EVENT, syncLocations);
+      window.removeEventListener('storage', handleStorage);
+      window.removeEventListener('focus', syncLocations);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, []);
+
+  const activeOfficeLocations = useMemo(
+    () => officeLocations.filter((loc) => loc.is_active),
+    [officeLocations]
+  );
+
+  // Start of day form state (nothing selected until user clicks In Office or Out of Office)
+  const [startType, setStartType] = useState<'in_office' | 'out_of_office' | ''>('');
+  const [selectedLocation, setSelectedLocation] = useState('');
   const [customLocation, setCustomLocation] = useState('');
   const [oooFieldLocation, setOooFieldLocation] = useState('');
   const [oooReason, setOooReason] = useState('');
+  const [validationError, setValidationError] = useState<string | null>(null);
 
   // Switch Out of Office form state (during shift)
   const [showOooForm, setShowOooForm] = useState(false);
@@ -92,8 +137,19 @@ export const MyAttendanceView: React.FC = () => {
 
   // Return to Office form state (during shift)
   const [showReturnForm, setShowReturnForm] = useState(false);
-  const [returnLocation, setReturnLocation] = useState('Bengaluru - Main Campus (Room 102 - IT)');
+  const [returnLocation, setReturnLocation] = useState('');
   const [returnLocationCustom, setReturnLocationCustom] = useState('');
+
+  // Keep selected dropdown values valid if active office locations list changes
+  useEffect(() => {
+    const validNames = new Set(activeOfficeLocations.map((l) => l.location_name));
+    if (selectedLocation && selectedLocation !== 'Others' && !validNames.has(selectedLocation)) {
+      setSelectedLocation('');
+    }
+    if (returnLocation && returnLocation !== 'Others' && !validNames.has(returnLocation)) {
+      setReturnLocation('');
+    }
+  }, [activeOfficeLocations, selectedLocation, returnLocation]);
 
   // Lunch timer state (45 minutes countdown)
   const [lunchDeadlineEpochMs, setLunchDeadlineEpochMs] = useState<number | null>(() => {
@@ -206,11 +262,26 @@ export const MyAttendanceView: React.FC = () => {
 
   // Handler: Start of Day
   const handleStartRecording = () => {
+    setValidationError(null);
+    if (!startType) {
+      setValidationError('Please select In Office or Out of Office first.');
+      return;
+    }
+
     const time = getCurrentTimeFormatted();
     let finalLocation = '';
 
     if (startType === 'in_office') {
-      finalLocation = selectedLocation === 'Others' ? (customLocation.trim() || 'Workstation') : selectedLocation;
+      if (!selectedLocation) {
+        setValidationError('Please select a workstation location.');
+        return;
+      }
+      if (selectedLocation === 'Others' && !customLocation.trim()) {
+        setValidationError('Please specify the location (mandatory for Others).');
+        return;
+      }
+      finalLocation =
+        selectedLocation === 'Others' ? customLocation.trim() : selectedLocation;
       const newEntry: AttendanceLogEntry = {
         id: Date.now(),
         action: 'start_in_office',
@@ -240,14 +311,22 @@ export const MyAttendanceView: React.FC = () => {
         notes: `In Office: ${finalLocation}`
       }).catch(err => console.warn('Supabase attendance clock-in note:', err));
     } else {
-      finalLocation = oooFieldLocation.trim() || 'Out of Office Field';
+      if (!oooFieldLocation.trim()) {
+        setValidationError('Field Location is required when marking Out of Office.');
+        return;
+      }
+      if (!oooReason.trim()) {
+        setValidationError('Reason is required when marking Out of Office.');
+        return;
+      }
+      finalLocation = oooFieldLocation.trim();
       const newEntry: AttendanceLogEntry = {
         id: Date.now(),
         action: 'start_out_of_office',
         label: 'Out of Office',
         time,
         location: finalLocation,
-        reason: oooReason.trim() || 'Field Visit'
+        reason: oooReason.trim()
       };
       setLogs([newEntry]);
       setSessionStatus('out_of_office');
@@ -259,7 +338,7 @@ export const MyAttendanceView: React.FC = () => {
         status: 'out_of_office',
         clockIn: time,
         location: finalLocation,
-        reason: oooReason.trim() || 'Field Visit'
+        reason: oooReason.trim()
       });
     }
   };
@@ -308,8 +387,19 @@ export const MyAttendanceView: React.FC = () => {
 
   // Handler: Return to Office
   const handleConfirmReturnToOffice = () => {
+    setValidationError(null);
+    if (!returnLocation) {
+      setValidationError('Please select a workstation location.');
+      return;
+    }
+    if (returnLocation === 'Others' && !returnLocationCustom.trim()) {
+      setValidationError('Please specify your workstation location.');
+      return;
+    }
+
     const time = getCurrentTimeFormatted();
-    const finalLocation = returnLocation === 'Others' ? (returnLocationCustom.trim() || 'Workstation') : returnLocation;
+    const finalLocation =
+      returnLocation === 'Others' ? returnLocationCustom.trim() : returnLocation;
 
     const newEntry: AttendanceLogEntry = {
       id: Date.now(),
@@ -520,11 +610,21 @@ export const MyAttendanceView: React.FC = () => {
               </p>
 
               <div className="space-y-6">
+                {validationError && (
+                  <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">
+                    {validationError}
+                  </div>
+                )}
+
                 {/* Choice Buttons */}
                 <div className="flex flex-wrap gap-3">
                   <button
                     type="button"
-                    onClick={() => setStartType('in_office')}
+                    onClick={() => {
+                      setOfficeLocations(loadOfficeLocations());
+                      setStartType('in_office');
+                      setValidationError(null);
+                    }}
                     className={`px-8 py-3.5 font-black text-xs uppercase tracking-widest rounded-2xl border-2 transition active:scale-[0.98] ${
                       startType === 'in_office'
                         ? 'bg-emerald-500 text-white border-emerald-600 shadow-sm'
@@ -535,7 +635,10 @@ export const MyAttendanceView: React.FC = () => {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setStartType('out_of_office')}
+                    onClick={() => {
+                      setStartType('out_of_office');
+                      setValidationError(null);
+                    }}
                     className={`px-8 py-3.5 font-black text-xs uppercase tracking-widest rounded-2xl border-2 transition active:scale-[0.98] ${
                       startType === 'out_of_office'
                         ? 'bg-amber-500 text-white border-amber-600 shadow-sm'
@@ -546,7 +649,7 @@ export const MyAttendanceView: React.FC = () => {
                   </button>
                 </div>
 
-                {/* In Office Location Picker */}
+                {/* In Office Location Picker (appears only after clicking In Office) */}
                 {startType === 'in_office' && (
                   <div className="space-y-4 pt-4 border-t border-slate-100 animate-in">
                     <div>
@@ -555,22 +658,31 @@ export const MyAttendanceView: React.FC = () => {
                       </label>
                       <select
                         value={selectedLocation}
-                        onChange={e => setSelectedLocation(e.target.value)}
+                        onChange={e => {
+                          setSelectedLocation(e.target.value);
+                          setValidationError(null);
+                        }}
                         className="w-full bg-slate-50 border border-slate-200 rounded-2xl py-3 px-4 font-semibold text-sm text-slate-700 appearance-none cursor-pointer focus:ring-2 focus:ring-blue-500 outline-none"
                       >
-                        <option value="Bengaluru - Main Campus (Room 102 - IT)">Bengaluru - Main Campus (Room 102 - IT Operations)</option>
-                        <option value="Kanteerava Sports Complex - Server Bay">Kanteerava Sports Complex - Server Bay</option>
-                        <option value="Chennai Annex Facility">Chennai Annex Facility - Biomechanics Pod</option>
-                        <option value="Others">Others (Specify)</option>
+                        <option value="">— Select Location —</option>
+                        {activeOfficeLocations.map((loc) => (
+                          <option key={loc.id} value={loc.location_name}>
+                            {loc.location_name}
+                          </option>
+                        ))}
+                        <option value="Others">Others</option>
                       </select>
 
                       {selectedLocation === 'Others' && (
                         <div className="mt-3">
                           <input
                             type="text"
-                            placeholder="Specify workstation location..."
+                            placeholder="Specify Location"
                             value={customLocation}
-                            onChange={e => setCustomLocation(e.target.value)}
+                            onChange={e => {
+                              setCustomLocation(e.target.value);
+                              setValidationError(null);
+                            }}
                             className="w-full bg-slate-50 border border-slate-200 rounded-2xl py-3 px-4 font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none"
                           />
                         </div>
@@ -579,7 +691,7 @@ export const MyAttendanceView: React.FC = () => {
                   </div>
                 )}
 
-                {/* Out of Office Field & Reason */}
+                {/* Out of Office Field & Reason (appears only after clicking Out of Office) */}
                 {startType === 'out_of_office' && (
                   <div className="space-y-4 pt-4 border-t border-slate-100 animate-in">
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -591,7 +703,10 @@ export const MyAttendanceView: React.FC = () => {
                           type="text"
                           placeholder="e.g. Field visit, Client site, Home"
                           value={oooFieldLocation}
-                          onChange={e => setOooFieldLocation(e.target.value)}
+                          onChange={e => {
+                            setOooFieldLocation(e.target.value);
+                            setValidationError(null);
+                          }}
                           className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none"
                         />
                       </div>
@@ -603,7 +718,10 @@ export const MyAttendanceView: React.FC = () => {
                           rows={2}
                           placeholder="Purpose of visit / remote task"
                           value={oooReason}
-                          onChange={e => setOooReason(e.target.value)}
+                          onChange={e => {
+                            setOooReason(e.target.value);
+                            setValidationError(null);
+                          }}
                           className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm text-slate-700 resize-none focus:ring-2 focus:ring-blue-500 outline-none"
                         />
                       </div>
@@ -611,20 +729,22 @@ export const MyAttendanceView: React.FC = () => {
                   </div>
                 )}
 
-                {/* Start Recording Button */}
-                <div className="pt-4 border-t border-slate-100">
-                  <button
-                    type="button"
-                    onClick={handleStartRecording}
-                    className="bg-[#005af5] hover:bg-blue-700 text-white px-8 py-3.5 rounded-2xl font-black text-xs uppercase tracking-widest shadow-md shadow-blue-500/20 transition-all flex items-center gap-3 active:scale-95"
-                  >
-                    Start Recording
-                    <Check className="w-4 h-4 stroke-[3]" />
-                  </button>
-                  <p className="text-xs text-slate-400 mt-3">
-                    After saving, you can mark Out of Office or Mark End of Day.
-                  </p>
-                </div>
+                {/* Start Recording Button (appears only after clicking In Office or Out of Office) */}
+                {(startType === 'in_office' || startType === 'out_of_office') && (
+                  <div className="pt-4 border-t border-slate-100 animate-in">
+                    <button
+                      type="button"
+                      onClick={handleStartRecording}
+                      className="bg-[#005af5] hover:bg-blue-700 text-white px-8 py-3.5 rounded-2xl font-black text-xs uppercase tracking-widest shadow-md shadow-blue-500/20 transition-all flex items-center gap-3 active:scale-95"
+                    >
+                      Start Recording
+                      <Check className="w-4 h-4 stroke-[3]" />
+                    </button>
+                    <p className="text-xs text-slate-400 mt-3">
+                      After saving, you can mark Out of Office or Mark End of Day.
+                    </p>
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -672,8 +792,10 @@ export const MyAttendanceView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => {
+                      setOfficeLocations(loadOfficeLocations());
                       setShowReturnForm(!showReturnForm);
                       setShowOooForm(false);
+                      setValidationError(null);
                     }}
                     className="flex items-center justify-center gap-3 p-4 sm:p-5 rounded-2xl border-2 border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 transition-all font-black text-xs uppercase tracking-widest shadow-2xs"
                   >
@@ -760,18 +882,29 @@ export const MyAttendanceView: React.FC = () => {
               {/* Expandable: Return to Office Form */}
               {showReturnForm && sessionStatus === 'out_of_office' && (
                 <div className="mt-6 pt-6 border-t border-slate-100 space-y-4 animate-in">
+                  {validationError && (
+                    <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">
+                      {validationError}
+                    </div>
+                  )}
                   <div>
                     <label className="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">
                       New Workstation Location <span className="text-red-500">*</span>
                     </label>
                     <select
                       value={returnLocation}
-                      onChange={e => setReturnLocation(e.target.value)}
+                      onChange={e => {
+                        setReturnLocation(e.target.value);
+                        setValidationError(null);
+                      }}
                       className="w-full bg-slate-50 border border-slate-200 rounded-2xl py-3 px-4 font-semibold text-sm text-slate-700 appearance-none cursor-pointer focus:ring-2 focus:ring-blue-500 outline-none"
                     >
-                      <option value="Bengaluru - Main Campus (Room 102 - IT)">Bengaluru - Main Campus (Room 102 - IT Operations)</option>
-                      <option value="Kanteerava Sports Complex - Server Bay">Kanteerava Sports Complex - Server Bay</option>
-                      <option value="Chennai Annex Facility">Chennai Annex Facility - Biomechanics Pod</option>
+                      <option value="">— Select Location —</option>
+                      {activeOfficeLocations.map((loc) => (
+                        <option key={loc.id} value={loc.location_name}>
+                          {loc.location_name}
+                        </option>
+                      ))}
                       <option value="Others">Others</option>
                     </select>
 
@@ -781,7 +914,10 @@ export const MyAttendanceView: React.FC = () => {
                           type="text"
                           placeholder="Specify workstation location..."
                           value={returnLocationCustom}
-                          onChange={e => setReturnLocationCustom(e.target.value)}
+                          onChange={e => {
+                            setReturnLocationCustom(e.target.value);
+                            setValidationError(null);
+                          }}
                           className="w-full bg-slate-50 border border-slate-200 rounded-2xl py-3 px-4 font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none"
                         />
                       </div>
