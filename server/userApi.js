@@ -62,8 +62,16 @@ export async function createUserInSupabase(userData) {
     const cleanUsername = (userData.username || '').trim();
     const cleanFullName = (userData.full_name || '').trim();
     const cleanRole = (userData.role || 'Specialist').trim();
-    const cleanEmail = (userData.email || `${cleanUsername.toLowerCase()}@sixscss.com`).trim();
-    const cleanPassword = userData.password || 'password123';
+    const rawEmail = (userData.email || '').trim();
+    const cleanEmail = rawEmail
+      ? rawEmail.toLowerCase()
+      : cleanUsername.includes('@')
+      ? cleanUsername.toLowerCase()
+      : `${cleanUsername.toLowerCase().replace(/[^a-z0-9._-]/g, '') || 'user'}@sixscss.com`;
+    const cleanPassword = (userData.password || 'password123').trim();
+    if (cleanPassword.length < 6) {
+      return { success: false, message: 'Password must be at least 6 characters long.' };
+    }
     const branchId = userData.branch_id || 1;
     const branchName = userData.branch_name || 'Bengaluru - Main High Performance Centre';
 
@@ -90,32 +98,34 @@ export async function createUserInSupabase(userData) {
 
     const newUser = authRes.data.user;
 
-    // 2. Ensure profile details in public.profiles table
+    // 2. Upsert complete profile details into public.profiles table
     const baseProfile = {
+      id: newUser.id,
+      email: cleanEmail,
       full_name: cleanFullName,
       role: cleanRole,
       phone: userData.phone || null,
       is_active: userData.is_active !== undefined ? userData.is_active : true,
       is_suspended: userData.is_locked || false,
       ams_permission: userData.ams_permission !== undefined ? userData.ams_permission : true,
-      centre_head_permission: userData.centre_head_permission || false
+      centre_head_permission: userData.centre_head_permission || false,
+      username: cleanUsername,
+      branch_name: branchName,
+      initial_password: cleanPassword,
+      updated_at: new Date().toISOString()
     };
 
-    try {
-      // Try updating with extended columns (username, branch, initial_password)
-      const extendedProfile = {
-        ...baseProfile,
-        username: cleanUsername,
-        branch_id: branchId,
-        branch_name: branchName,
-        initial_password: cleanPassword
-      };
-      const { error: extErr } = await supabaseAdmin.from('profiles').update(extendedProfile).eq('id', newUser.id);
-      if (extErr) {
-        await supabaseAdmin.from('profiles').update(baseProfile).eq('id', newUser.id);
+    const { error: extErr } = await supabaseAdmin
+      .from('profiles')
+      .upsert({ ...baseProfile, branch_id: branchId }, { onConflict: 'id' });
+    if (extErr) {
+      // Retry without branch_id in case selected branch is not yet in public.branches
+      const { error: retryErr } = await supabaseAdmin
+        .from('profiles')
+        .upsert({ ...baseProfile, branch_id: null }, { onConflict: 'id' });
+      if (retryErr) {
+        console.warn('Profile upsert fallback notice:', retryErr.message);
       }
-    } catch {
-      await supabaseAdmin.from('profiles').update(baseProfile).eq('id', newUser.id);
     }
 
     // 3. If specialist/clinician/coach, also populate public.staff record
@@ -142,6 +152,7 @@ export async function createUserInSupabase(userData) {
       email: cleanEmail,
       full_name: cleanFullName,
       role: cleanRole,
+      password: cleanPassword,
       branch_id: branchId,
       branch_name: branchName,
       is_active: userData.is_active !== undefined ? userData.is_active : true,
@@ -169,14 +180,18 @@ export async function updateUserInSupabase(id, updates) {
   try {
     // 1. Update Auth metadata & password if provided
     const authUpdates = {};
-    if (updates.password) authUpdates.password = updates.password;
+    if (updates.password && String(updates.password).trim().length >= 6) {
+      authUpdates.password = String(updates.password).trim();
+    }
+    if (updates.email) authUpdates.email = String(updates.email).trim().toLowerCase();
 
     const meta = {};
     if (updates.full_name) meta.full_name = updates.full_name;
     if (updates.username) meta.username = updates.username;
     if (updates.role) meta.role = updates.role;
-    if (updates.branch_id) meta.branch_id = updates.branch_id;
+    if (updates.branch_id !== undefined) meta.branch_id = updates.branch_id;
     if (updates.branch_name) meta.branch_name = updates.branch_name;
+    if (updates.password) meta.initial_password = updates.password;
     if (updates.ams_permission !== undefined) meta.ams_permission = updates.ams_permission;
     if (updates.centre_head_permission !== undefined) meta.centre_head_permission = updates.centre_head_permission;
 
@@ -185,20 +200,33 @@ export async function updateUserInSupabase(id, updates) {
     }
 
     if (Object.keys(authUpdates).length > 0) {
-      await supabaseAdmin.auth.admin.updateUserById(id, authUpdates);
+      const { error: authUpdErr } = await supabaseAdmin.auth.admin.updateUserById(id, authUpdates);
+      if (authUpdErr) {
+        return { success: false, message: authUpdErr.message };
+      }
     }
 
-    // 2. Update profiles table
+    // 2. Update profiles table completely
     const profileUpdates = {};
     if (updates.full_name) profileUpdates.full_name = updates.full_name;
+    if (updates.username) profileUpdates.username = updates.username;
+    if (updates.email) profileUpdates.email = String(updates.email).trim().toLowerCase();
     if (updates.role) profileUpdates.role = updates.role;
+    if (updates.branch_id !== undefined) profileUpdates.branch_id = updates.branch_id;
+    if (updates.branch_name) profileUpdates.branch_name = updates.branch_name;
+    if (updates.password) profileUpdates.initial_password = updates.password;
     if (updates.is_active !== undefined) profileUpdates.is_active = updates.is_active;
     if (updates.is_locked !== undefined) profileUpdates.is_suspended = updates.is_locked;
     if (updates.ams_permission !== undefined) profileUpdates.ams_permission = updates.ams_permission;
     if (updates.centre_head_permission !== undefined) profileUpdates.centre_head_permission = updates.centre_head_permission;
 
     if (Object.keys(profileUpdates).length > 0) {
-      await supabaseAdmin.from('profiles').update(profileUpdates).eq('id', id);
+      profileUpdates.updated_at = new Date().toISOString();
+      const { error: profUpdErr } = await supabaseAdmin.from('profiles').update(profileUpdates).eq('id', id);
+      if (profUpdErr && 'branch_id' in profileUpdates) {
+        const { branch_id: _dropBranchId, ...restUpdates } = profileUpdates;
+        await supabaseAdmin.from('profiles').update(restUpdates).eq('id', id);
+      }
     }
 
     return { success: true };

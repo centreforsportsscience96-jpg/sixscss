@@ -405,7 +405,7 @@ export const ITFormsView: React.FC = () => {
     setSelectedCandidateToOnboard(candidate);
   };
 
-  const handleExecuteOnboard = (e: React.FormEvent) => {
+  const handleExecuteOnboard = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedCandidateToOnboard) return;
 
@@ -414,7 +414,7 @@ export const ITFormsView: React.FC = () => {
       return;
     }
 
-    const res = onboardCandidateSubmission(selectedCandidateToOnboard.id, {
+    const res = await onboardCandidateSubmission(selectedCandidateToOnboard.id, {
       username: onboardForm.username.trim(),
       password: onboardForm.password.trim(),
       role: onboardForm.role,

@@ -25,7 +25,7 @@ interface AuthContextType {
   updateRole: (id: string, updates: Partial<AppRole>) => { success: boolean; message?: string };
   deleteRole: (id: string) => { success: boolean; message?: string };
   usersList: UserAccount[];
-  createUser: (account: Omit<UserAccount, 'id' | 'last_login'> & { password?: string }) => { success: boolean; message?: string };
+  createUser: (account: Omit<UserAccount, 'id' | 'last_login'> & { password?: string }) => Promise<{ success: boolean; message?: string; user?: UserAccount }>;
   updateUser: (id: string, updates: Partial<UserAccount>) => void;
   deleteUser: (id: string) => void;
   loginWithCredentials: (
@@ -39,7 +39,7 @@ interface AuthContextType {
   onboardCandidateSubmission: (
     submissionId: string, 
     accountData: { username: string; password: string; role: string; branch_id: number }
-  ) => { success: boolean; message?: string };
+  ) => Promise<{ success: boolean; message?: string }>;
   syncSubmissionsToDatabase: () => Promise<{ success: boolean; count: number; message: string }>;
   login: (email: string, role?: UserRole) => void;
   logout: () => void;
@@ -253,7 +253,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const res = await fetch('/api/users');
         if (res.ok) {
           const data = await res.json();
-          if (data.success && Array.isArray(data.users) && data.users.length > 0 && isMounted) {
+          if (data.success && Array.isArray(data.users) && isMounted) {
             setUsersList(data.users);
           }
         }
@@ -865,10 +865,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }).catch(err => console.warn('Supabase joining_submissions insert note:', err));
   };
 
-  const onboardCandidateSubmission = (
+  const onboardCandidateSubmission = async (
     submissionId: string,
     accountData: { username: string; password: string; role: string; branch_id: number }
-  ): { success: boolean; message?: string } => {
+  ): Promise<{ success: boolean; message?: string }> => {
     const candidate = joiningSubmissions.find(s => s.id === submissionId);
     if (!candidate) {
       return { success: false, message: 'Candidate submission not found.' };
@@ -876,8 +876,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const branch = branchesList.find(b => b.id === accountData.branch_id) || activeBranch;
 
-    // Create user account
-    const createRes = createUser({
+    // Create user account directly in Supabase first
+    const createRes = await createUser({
       username: accountData.username.trim(),
       role: accountData.role,
       full_name: candidate.full_name,
@@ -1120,9 +1120,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   // Create user (called by IT Support in ITControlView or onboarding)
-  const createUser = (newUserData: Omit<UserAccount, 'id' | 'last_login'> & { password?: string }): { success: boolean; message?: string } => {
+  const createUser = async (
+    newUserData: Omit<UserAccount, 'id' | 'last_login'> & { password?: string }
+  ): Promise<{ success: boolean; message?: string; user?: UserAccount }> => {
     const cleanUsername = newUserData.username.trim();
-    const cleanEmail = (newUserData.email?.trim() || `${cleanUsername.toLowerCase()}@sixscss.com`).trim();
+    const rawEmail = (newUserData.email || '').trim();
+    const cleanEmail = rawEmail
+      ? rawEmail.toLowerCase()
+      : cleanUsername.includes('@')
+      ? cleanUsername.toLowerCase()
+      : `${cleanUsername.toLowerCase().replace(/[^a-z0-9._-]/g, '') || 'user'}@sixscss.com`;
+    const cleanPassword = (newUserData.password || '').trim();
+
+    if (!cleanUsername || !newUserData.full_name?.trim()) {
+      return { success: false, message: 'Full name and username are required.' };
+    }
+    if (cleanPassword.length < 6) {
+      return { success: false, message: 'Password must be at least 6 characters long.' };
+    }
 
     // Check if username or email already exists
     const exists = usersList.some(u => 
@@ -1133,111 +1148,71 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (exists) {
       return { 
         success: false, 
-        message: `An account with username "${cleanUsername}" or email already exists.` 
+        message: `An account with username "${cleanUsername}" or email "${cleanEmail}" already exists.` 
       };
     }
 
     const branch = branchesList.find(b => b.id === newUserData.branch_id) || branchesList[0] || activeBranch;
-
-    const tempId = 'usr-' + Date.now().toString(36) + '-' + Math.random().toString(36).substring(2, 6);
-    const newAccount: UserAccount = {
-      id: tempId,
+    const payload = {
       username: cleanUsername,
-      role: newUserData.role,
-      full_name: newUserData.full_name.trim(),
       email: cleanEmail,
-      password: newUserData.password || 'password123',
+      full_name: newUserData.full_name.trim(),
+      role: newUserData.role,
+      password: cleanPassword,
       branch_id: branch.id,
       branch_name: branch.name,
       is_active: newUserData.is_active !== undefined ? newUserData.is_active : true,
       is_locked: newUserData.is_locked || false,
       ams_permission: newUserData.ams_permission !== undefined ? newUserData.ams_permission : true,
-      centre_head_permission: newUserData.centre_head_permission || false,
-      last_login: 'Never'
+      centre_head_permission: newUserData.centre_head_permission || false
     };
 
-    // Immediate optimistic state update
-    setUsersList(prev => [newAccount, ...prev]);
-
-    // Asynchronously persist to Supabase Database
-    fetch('/api/users', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        username: newAccount.username,
-        email: newAccount.email,
-        full_name: newAccount.full_name,
-        role: newAccount.role,
-        password: newAccount.password,
-        branch_id: newAccount.branch_id,
-        branch_name: newAccount.branch_name,
-        is_active: newAccount.is_active,
-        is_locked: newAccount.is_locked,
-        ams_permission: newAccount.ams_permission,
-        centre_head_permission: newAccount.centre_head_permission
-      })
-    })
-      .then(res => res.json())
-      .then(data => {
-        if (data.success && data.user?.id) {
-          // Replace temporary ID with permanent Supabase UUID
-          setUsersList(prev => prev.map(u => u.id === tempId ? { ...u, id: data.user.id } : u));
-        } else {
-          console.warn('API error persisting user to Supabase:', data?.message);
-          // Fallback to client-side Supabase Auth signUp
-          if (isSupabaseConfigured) {
-            supabase.auth.signUp({
-              email: newAccount.email,
-              password: newAccount.password || 'password123',
-              options: {
-                data: {
-                  username: newAccount.username,
-                  full_name: newAccount.full_name,
-                  role: newAccount.role,
-                  branch_id: newAccount.branch_id,
-                  branch_name: newAccount.branch_name
-                }
-              }
-            }).catch(e => console.warn('Supabase client signup fallback error:', e));
-          }
-        }
-      })
-      .catch(err => {
-        console.warn('Network error saving user to Supabase:', err);
-        if (isSupabaseConfigured) {
-          supabase.auth.signUp({
-            email: newAccount.email,
-            password: newAccount.password || 'password123',
-            options: {
-              data: {
-                username: newAccount.username,
-                full_name: newAccount.full_name,
-                role: newAccount.role,
-                branch_id: newAccount.branch_id,
-                branch_name: newAccount.branch_name
-              }
-            }
-          }).catch(e => console.warn('Supabase client signup fallback error:', e));
-        }
+    try {
+      const res = await fetch('/api/users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
       });
-
-    return { success: true };
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success && data.user) {
+        const persistedUser: UserAccount = {
+          ...data.user,
+          password: cleanPassword
+        };
+        setUsersList(prev => [persistedUser, ...prev.filter(u => u.id !== persistedUser.id)]);
+        return { success: true, user: persistedUser };
+      }
+      return {
+        success: false,
+        message: data?.message || 'Failed to save user in database.'
+      };
+    } catch (err: any) {
+      console.error('Error saving user to /api/users:', err);
+      return {
+        success: false,
+        message: err?.message || 'Network error saving user to database.'
+      };
+    }
   };
 
   const updateUser = (id: string, updates: Partial<UserAccount>) => {
     setUsersList(prev => prev.map(u => (u.id === id ? { ...u, ...updates } : u)));
-    fetch(`/api/users/${id}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(updates)
-    }).catch(err => console.warn('Error updating user in Supabase:', err));
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(id)) {
+      fetch(`/api/users/${encodeURIComponent(id)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(updates)
+      }).catch(err => console.warn('Error updating user in Supabase:', err));
+    }
   };
 
   const deleteUser = (id: string) => {
     setUsersList(prev => prev.filter(u => u.id !== id));
-    fetch(`/api/users/${id}`, {
-      method: 'DELETE'
-    }).catch(err => console.warn('Error deleting user from Supabase:', err));
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(id)) {
+      fetch(`/api/users/${encodeURIComponent(id)}`, {
+        method: 'DELETE'
+      }).catch(err => console.warn('Error deleting user from Supabase:', err));
+    }
   };
 
   // Login handler supporting IT Support master credentials & created users

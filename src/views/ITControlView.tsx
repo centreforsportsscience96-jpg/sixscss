@@ -102,6 +102,7 @@ export const ITControlView: React.FC = () => {
   
   // New User Account Modal
   const [showUserModal, setShowUserModal] = useState(false);
+  const [isCreatingUser, setIsCreatingUser] = useState(false);
   const [userFormError, setUserFormError] = useState('');
   const [userForm, setUserForm] = useState({
     full_name: '',
@@ -168,48 +169,66 @@ export const ITControlView: React.FC = () => {
     });
   };
 
-  const handleCreateUser = (e: React.FormEvent) => {
+  const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
     setUserFormError('');
     if (!userForm.full_name.trim() || !userForm.username.trim() || !userForm.password.trim()) {
       setUserFormError('Please enter full name, username, and password.');
       return;
     }
-
-    const branch = branches.find(b => b.id === Number(userForm.branch_id)) || branches[0];
-    const res = createUser({
-      username: userForm.username.trim(),
-      role: userForm.role,
-      full_name: userForm.full_name.trim(),
-      email: userForm.email.trim() || `${userForm.username.trim().toLowerCase()}@sixscss.com`,
-      password: userForm.password.trim(),
-      branch_id: branch?.id || 1,
-      branch_name: branch?.name || 'Main Centre',
-      is_active: userForm.is_active,
-      is_locked: false,
-      ams_permission: userForm.ams_permission,
-      centre_head_permission: userForm.centre_head_permission
-    });
-
-    if (!res.success) {
-      setUserFormError(res.message || 'Failed to create user account.');
+    if (userForm.password.trim().length < 6) {
+      setUserFormError('Password must be at least 6 characters long.');
       return;
     }
 
-    setShowUserModal(false);
-    setUserForm({
-      full_name: '',
-      username: '',
-      email: '',
-      password: '',
-      role: 'Specialist',
-      branch_id: branches[0]?.id || 1,
-      ams_permission: true,
-      centre_head_permission: false,
-      is_active: true,
-      is_locked: false
-    });
-    alert(`User "${userForm.full_name}" (@${userForm.username}) created successfully! They can now log in under role "${userForm.role}".`);
+    const cleanUsername = userForm.username.trim();
+    const derivedEmail =
+      userForm.email.trim() ||
+      (cleanUsername.includes('@')
+        ? cleanUsername.toLowerCase()
+        : `${cleanUsername.toLowerCase().replace(/[^a-z0-9._-]/g, '') || 'user'}@sixscss.com`);
+
+    setIsCreatingUser(true);
+    try {
+      const branch = branches.find(b => b.id === Number(userForm.branch_id)) || branches[0];
+      const res = await createUser({
+        username: cleanUsername,
+        role: userForm.role,
+        full_name: userForm.full_name.trim(),
+        email: derivedEmail,
+        password: userForm.password.trim(),
+        branch_id: branch?.id || 1,
+        branch_name: branch?.name || 'Main Centre',
+        is_active: userForm.is_active,
+        is_locked: false,
+        ams_permission: userForm.ams_permission,
+        centre_head_permission: userForm.centre_head_permission
+      });
+
+      if (!res.success) {
+        setUserFormError(res.message || 'Failed to create user account in database.');
+        return;
+      }
+
+      const createdName = userForm.full_name;
+      const createdRole = userForm.role;
+      setShowUserModal(false);
+      setUserForm({
+        full_name: '',
+        username: '',
+        email: '',
+        password: '',
+        role: 'Specialist',
+        branch_id: branches[0]?.id || 1,
+        ams_permission: true,
+        centre_head_permission: false,
+        is_active: true,
+        is_locked: false
+      });
+      alert(`User "${createdName}" (@${cleanUsername}) saved to database! They can now log in under role "${createdRole}".`);
+    } finally {
+      setIsCreatingUser(false);
+    }
   };
 
   const handleDeleteUser = (id: string, name: string) => {
@@ -1276,7 +1295,8 @@ export const ITControlView: React.FC = () => {
                   <input
                     type="text"
                     required
-                    placeholder="Set strong password..."
+                    minLength={6}
+                    placeholder="Min 6 characters..."
                     value={userForm.password}
                     onChange={(e) => setUserForm({ ...userForm, password: e.target.value })}
                     className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold"
@@ -1356,9 +1376,10 @@ export const ITControlView: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 bg-blue-600 text-white text-xs font-bold rounded-xl hover:bg-blue-700 shadow-sm flex items-center gap-1.5 transition"
+                  disabled={isCreatingUser}
+                  className="px-5 py-2 bg-blue-600 text-white text-xs font-bold rounded-xl hover:bg-blue-700 disabled:opacity-60 shadow-sm flex items-center gap-1.5 transition"
                 >
-                  <UserPlus className="w-4 h-4" /> Create User &amp; Save
+                  <UserPlus className="w-4 h-4" /> {isCreatingUser ? 'Saving...' : 'Create User & Save'}
                 </button>
               </div>
             </form>
