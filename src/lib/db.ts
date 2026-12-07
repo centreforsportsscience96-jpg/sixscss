@@ -247,10 +247,10 @@ export async function apiUpdateRecord<T = any>(
         typeof data.updatedCount === 'number'
           ? data.updatedCount
           : Array.isArray(data.data)
-          ? data.data.length
-          : data.data
-          ? 1
-          : 0;
+            ? data.data.length
+            : data.data
+              ? 1
+              : 0;
       return {
         success: true,
         data: Array.isArray(data.data) ? data.data[0] : data.data,

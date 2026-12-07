@@ -1,17 +1,17 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { 
-  User, 
-  Save, 
-  KeyRound, 
-  CheckCircle2, 
-  Building2, 
-  FileText, 
-  Phone, 
-  Mail, 
-  Calendar, 
-  Award, 
-  Briefcase, 
+import {
+  User,
+  Save,
+  KeyRound,
+  CheckCircle2,
+  Building2,
+  FileText,
+  Phone,
+  Mail,
+  Calendar,
+  Award,
+  Briefcase,
   AlertCircle,
   Camera,
   Printer,
@@ -215,9 +215,8 @@ export const ProfileView: React.FC = () => {
 
       {/* Notification Banner */}
       {formMessage && (
-        <div className={`p-4 rounded-2xl text-xs font-bold flex items-center gap-2 animate-in fade-in duration-200 ${
-          formMessage.type === 'success' ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-red-50 text-red-800 border border-red-200'
-        }`}>
+        <div className={`p-4 rounded-2xl text-xs font-bold flex items-center gap-2 animate-in fade-in duration-200 ${formMessage.type === 'success' ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-red-50 text-red-800 border border-red-200'
+          }`}>
           {formMessage.type === 'success' ? <CheckCircle2 className="w-4 h-4 text-emerald-600" /> : <AlertCircle className="w-4 h-4 text-red-600" />}
           {formMessage.text}
         </div>
@@ -391,11 +390,10 @@ export const ProfileView: React.FC = () => {
                   key={bg}
                   type="button"
                   onClick={() => setFormData({ ...formData, blood_group: bg })}
-                  className={`px-4 py-2 border rounded-xl text-xs font-bold transition ${
-                    formData.blood_group === bg
+                  className={`px-4 py-2 border rounded-xl text-xs font-bold transition ${formData.blood_group === bg
                       ? 'bg-blue-600 text-white border-blue-500 shadow-xs'
                       : 'border-slate-200 text-slate-600 bg-white hover:bg-slate-50'
-                  }`}
+                    }`}
                 >
                   {bg}
                 </button>
@@ -534,9 +532,8 @@ export const ProfileView: React.FC = () => {
           </h2>
 
           {passwordMessage && (
-            <div className={`p-3 mb-4 rounded-xl text-xs font-bold flex items-center gap-2 ${
-              passwordMessage.type === 'success' ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-red-50 text-red-800 border border-red-200'
-            }`}>
+            <div className={`p-3 mb-4 rounded-xl text-xs font-bold flex items-center gap-2 ${passwordMessage.type === 'success' ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-red-50 text-red-800 border border-red-200'
+              }`}>
               {passwordMessage.text}
             </div>
           )}

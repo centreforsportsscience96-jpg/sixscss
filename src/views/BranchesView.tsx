@@ -24,16 +24,16 @@ import { Branch } from '../types';
 import { DEMO_STAFF } from '../lib/supabase';
 
 export const BranchesView: React.FC = () => {
-  const { 
-    branchesList, 
-    branches, 
-    addBranch, 
-    updateBranch, 
-    deleteBranch, 
-    activeBranch, 
+  const {
+    branchesList,
+    branches,
+    addBranch,
+    updateBranch,
+    deleteBranch,
+    activeBranch,
     setActiveBranch,
     usersList,
-    updateUser 
+    updateUser
   } = useAuth();
 
   const allBranches = branchesList || branches || [];
@@ -102,7 +102,7 @@ export const BranchesView: React.FC = () => {
   const filteredBranches = useMemo(() => {
     return allBranches.filter(b => {
       const q = searchTerm.toLowerCase();
-      const matchesSearch = 
+      const matchesSearch =
         !searchTerm ||
         b.name?.toLowerCase().includes(q) ||
         b.branch_code?.toLowerCase().includes(q) ||
@@ -112,7 +112,7 @@ export const BranchesView: React.FC = () => {
         b.phone?.toLowerCase().includes(q) ||
         b.email?.toLowerCase().includes(q);
 
-      const matchesStatus = 
+      const matchesStatus =
         statusFilter === 'all' ||
         (statusFilter === 'active' && b.is_active) ||
         (statusFilter === 'inactive' && !b.is_active);
@@ -124,7 +124,7 @@ export const BranchesView: React.FC = () => {
   // Combined staff assignment list (usersList + DEMO_STAFF)
   const staffListForAssignment = useMemo(() => {
     const list: Array<{ id: string | number; name: string; role: string; email: string; branch_id: number | string; isUserAccount: boolean }> = [];
-    
+
     // Add real accounts from IT usersList
     usersList.forEach(u => {
       list.push({
@@ -424,11 +424,10 @@ export const BranchesView: React.FC = () => {
         <div className="inline-flex bg-white/90 backdrop-blur-md border border-slate-200/80 rounded-xl p-1 gap-1 shadow-2xs">
           <button
             onClick={() => setActiveTab('network')}
-            className={`px-4 py-2 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
-              activeTab === 'network'
+            className={`px-4 py-2 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${activeTab === 'network'
                 ? 'bg-[#005af5] text-white shadow-xs'
                 : 'text-slate-600 hover:text-[#005af5] hover:bg-slate-50'
-            }`}
+              }`}
           >
             <Building2 className="w-3.5 h-3.5" />
             <span>All Branches ({allBranches.length})</span>
@@ -436,11 +435,10 @@ export const BranchesView: React.FC = () => {
 
           <button
             onClick={() => setActiveTab('add')}
-            className={`px-4 py-2 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
-              activeTab === 'add'
+            className={`px-4 py-2 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${activeTab === 'add'
                 ? 'bg-[#005af5] text-white shadow-xs'
                 : 'text-slate-600 hover:text-[#005af5] hover:bg-slate-50'
-            }`}
+              }`}
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Create Branch</span>
@@ -448,11 +446,10 @@ export const BranchesView: React.FC = () => {
 
           <button
             onClick={() => setActiveTab('assignments')}
-            className={`px-4 py-2 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
-              activeTab === 'assignments'
+            className={`px-4 py-2 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${activeTab === 'assignments'
                 ? 'bg-[#005af5] text-white shadow-xs'
                 : 'text-slate-600 hover:text-[#005af5] hover:bg-slate-50'
-            }`}
+              }`}
           >
             <Users className="w-3.5 h-3.5" />
             <span>Staff Allocations ({staffListForAssignment.length})</span>
@@ -460,11 +457,10 @@ export const BranchesView: React.FC = () => {
 
           <button
             onClick={() => setActiveTab('transfers')}
-            className={`px-4 py-2 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
-              activeTab === 'transfers'
+            className={`px-4 py-2 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${activeTab === 'transfers'
                 ? 'bg-[#005af5] text-white shadow-xs'
                 : 'text-slate-600 hover:text-[#005af5] hover:bg-slate-50'
-            }`}
+              }`}
           >
             <ArrowRightLeft className="w-3.5 h-3.5" />
             <span>Inter-Branch Referrals ({transfersList.length})</span>
@@ -511,25 +507,22 @@ export const BranchesView: React.FC = () => {
             <div className="inline-flex bg-slate-100 rounded-xl p-1 gap-1 border border-slate-200/70">
               <button
                 onClick={() => setStatusFilter('all')}
-                className={`px-3 py-1 rounded-lg text-3xs font-extrabold uppercase transition ${
-                  statusFilter === 'all' ? 'bg-white text-slate-800 shadow-2xs' : 'text-slate-500'
-                }`}
+                className={`px-3 py-1 rounded-lg text-3xs font-extrabold uppercase transition ${statusFilter === 'all' ? 'bg-white text-slate-800 shadow-2xs' : 'text-slate-500'
+                  }`}
               >
                 All ({allBranches.length})
               </button>
               <button
                 onClick={() => setStatusFilter('active')}
-                className={`px-3 py-1 rounded-lg text-3xs font-extrabold uppercase transition ${
-                  statusFilter === 'active' ? 'bg-emerald-600 text-white shadow-2xs' : 'text-slate-500'
-                }`}
+                className={`px-3 py-1 rounded-lg text-3xs font-extrabold uppercase transition ${statusFilter === 'active' ? 'bg-emerald-600 text-white shadow-2xs' : 'text-slate-500'
+                  }`}
               >
                 Active ({allBranches.filter(b => b.is_active).length})
               </button>
               <button
                 onClick={() => setStatusFilter('inactive')}
-                className={`px-3 py-1 rounded-lg text-3xs font-extrabold uppercase transition ${
-                  statusFilter === 'inactive' ? 'bg-rose-600 text-white shadow-2xs' : 'text-slate-500'
-                }`}
+                className={`px-3 py-1 rounded-lg text-3xs font-extrabold uppercase transition ${statusFilter === 'inactive' ? 'bg-rose-600 text-white shadow-2xs' : 'text-slate-500'
+                  }`}
               >
                 Inactive ({allBranches.filter(b => !b.is_active).length})
               </button>
@@ -563,11 +556,10 @@ export const BranchesView: React.FC = () => {
                 return (
                   <div
                     key={b.id}
-                    className={`bg-white rounded-2xl border transition-all duration-200 flex flex-col justify-between overflow-hidden shadow-xs hover:shadow-md ${
-                      isCurrentActive
+                    className={`bg-white rounded-2xl border transition-all duration-200 flex flex-col justify-between overflow-hidden shadow-xs hover:shadow-md ${isCurrentActive
                         ? 'border-blue-500 ring-2 ring-blue-500/10'
                         : 'border-slate-200/80 hover:border-blue-300'
-                    }`}
+                      }`}
                   >
                     {/* Top status bar */}
                     <div className="p-5 pb-4 space-y-3.5">
@@ -587,11 +579,10 @@ export const BranchesView: React.FC = () => {
                         <button
                           onClick={() => handleToggleStatus(b)}
                           title="Click to toggle operational status"
-                          className={`text-3xs font-black uppercase tracking-wider px-2.5 py-1 rounded-full border transition flex items-center gap-1 ${
-                            b.is_active
+                          className={`text-3xs font-black uppercase tracking-wider px-2.5 py-1 rounded-full border transition flex items-center gap-1 ${b.is_active
                               ? 'text-emerald-700 bg-emerald-50 border-emerald-200 hover:bg-emerald-100'
                               : 'text-rose-700 bg-rose-50 border-rose-200 hover:bg-rose-100'
-                          }`}
+                            }`}
                         >
                           <Power className="w-3 h-3" />
                           {b.is_active ? 'Active' : 'Inactive'}
@@ -965,11 +956,10 @@ export const BranchesView: React.FC = () => {
                 </div>
 
                 <div className="flex items-center gap-3">
-                  <span className={`px-3 py-1 rounded-full text-3xs font-black uppercase border ${
-                    t.status === 'Completed'
+                  <span className={`px-3 py-1 rounded-full text-3xs font-black uppercase border ${t.status === 'Completed'
                       ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                       : 'bg-amber-50 text-amber-700 border-amber-200'
-                  }`}>
+                    }`}>
                     {t.status}
                   </span>
                 </div>

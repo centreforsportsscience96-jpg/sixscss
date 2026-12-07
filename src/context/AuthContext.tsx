@@ -29,15 +29,15 @@ interface AuthContextType {
   updateUser: (id: string, updates: Partial<UserAccount>) => void;
   deleteUser: (id: string) => void;
   loginWithCredentials: (
-    username: string, 
-    password: string, 
-    selectedRole: string, 
+    username: string,
+    password: string,
+    selectedRole: string,
     extraCollege?: string
   ) => Promise<{ success: boolean; message?: string }>;
   joiningSubmissions: JoiningSubmission[];
   addJoiningSubmission: (submission: JoiningSubmission) => void;
   onboardCandidateSubmission: (
-    submissionId: string, 
+    submissionId: string,
     accountData: { username: string; password: string; role: string; branch_id: number }
   ) => Promise<{ success: boolean; message?: string }>;
   syncSubmissionsToDatabase: () => Promise<{ success: boolean; count: number; message: string }>;
@@ -341,7 +341,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // 4. Joining Submissions & Auto-Migration from localStorage to Supabase
       try {
         const rawDbSubs = await apiGetTable<JoiningSubmission>('joining_submissions') || [];
-        
+
         let localSubs: JoiningSubmission[] = [];
         try {
           const saved = localStorage.getItem('sixs_joining_submissions');
@@ -351,7 +351,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
 
         const DUMMY_IDS = new Set([
-          'sub-blr-2026-001', 'sub-blr-2026-002', 'sub-mys-2026-003', 
+          'sub-blr-2026-001', 'sub-blr-2026-002', 'sub-mys-2026-003',
           'join-test-1', 'join-test-anon', 'join-api-test-1', 'join-date-test', 'join-uuid-test', 'join-created-test'
         ]);
         const dbSubs = rawDbSubs.filter(s => !DUMMY_IDS.has(s.id));
@@ -428,7 +428,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) {
           const DUMMY_IDS = new Set([
-            'sub-blr-2026-001', 'sub-blr-2026-002', 'sub-mys-2026-003', 
+            'sub-blr-2026-001', 'sub-blr-2026-002', 'sub-mys-2026-003',
             'join-test-1', 'join-test-anon', 'join-api-test-1', 'join-date-test', 'join-uuid-test', 'join-created-test'
           ]);
           return parsed.filter(s => !DUMMY_IDS.has(s.id));
@@ -455,7 +455,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     return DEMO_BRANCHES;
   });
-  
+
   const [activeBranch, setActiveBranch] = useState<Branch>(() => {
     try {
       const savedBranchId = localStorage.getItem('sixs_branch_id');
@@ -1014,9 +1014,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     // Mark submission as onboarded
-    const nowStr = new Date().toLocaleString([], { 
-      year: 'numeric', month: 'short', day: 'numeric', 
-      hour: '2-digit', minute: '2-digit' 
+    const nowStr = new Date().toLocaleString([], {
+      year: 'numeric', month: 'short', day: 'numeric',
+      hour: '2-digit', minute: '2-digit'
     });
 
     const onboardedRole = accountData.role;
@@ -1074,7 +1074,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         // Backfill credentials from usersList if onboarded but missing details
         const isOnboarded = Boolean(candidateToSave.onboarded_at || candidateToSave.onboarded_username);
         if (isOnboarded && (!candidateToSave.initial_password || !candidateToSave.onboarded_role || !candidateToSave.onboarded_branch)) {
-          const matched = usersList.find(u => 
+          const matched = usersList.find(u =>
             (candidateToSave.onboarded_username && u.username.toLowerCase() === candidateToSave.onboarded_username.toLowerCase()) ||
             (candidateToSave.email && u.email && u.email.toLowerCase() === candidateToSave.email.toLowerCase())
           );
@@ -1161,7 +1161,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const updated = joiningSubmissions.map(sub => {
       const isOnboarded = Boolean(sub.onboarded_at || sub.onboarded_username);
       if (isOnboarded && (!sub.initial_password || !sub.onboarded_role || !sub.onboarded_branch)) {
-        const matched = usersList.find(u => 
+        const matched = usersList.find(u =>
           (sub.onboarded_username && u.username.toLowerCase() === sub.onboarded_username.toLowerCase()) ||
           (sub.email && u.email && u.email.toLowerCase() === sub.email.toLowerCase())
         );
@@ -1173,7 +1173,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             onboarded_branch: sub.onboarded_branch || matched.branch_name,
             user_id: sub.user_id || matched.id
           };
-          apiUpdateRecord('joining_submissions', sub.id, patch).catch(e => 
+          apiUpdateRecord('joining_submissions', sub.id, patch).catch(e =>
             console.warn('Backfill update to joining_submissions note:', e)
           );
           return { ...sub, ...patch };
@@ -1246,8 +1246,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const cleanEmail = rawEmail
       ? rawEmail.toLowerCase()
       : cleanUsername.includes('@')
-      ? cleanUsername.toLowerCase()
-      : `${cleanUsername.toLowerCase().replace(/[^a-z0-9._-]/g, '') || 'user'}@sixscss.com`;
+        ? cleanUsername.toLowerCase()
+        : `${cleanUsername.toLowerCase().replace(/[^a-z0-9._-]/g, '') || 'user'}@sixscss.com`;
     const cleanPassword = (newUserData.password || '').trim();
 
     if (!cleanUsername || !newUserData.full_name?.trim()) {
@@ -1258,15 +1258,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     // Check if username or email already exists
-    const exists = usersList.some(u => 
+    const exists = usersList.some(u =>
       u.username.toLowerCase() === cleanUsername.toLowerCase() ||
       (cleanEmail && u.email && u.email.toLowerCase() === cleanEmail.toLowerCase())
     );
 
     if (exists) {
-      return { 
-        success: false, 
-        message: `An account with username "${cleanUsername}" or email "${cleanEmail}" already exists.` 
+      return {
+        success: false,
+        message: `An account with username "${cleanUsername}" or email "${cleanEmail}" already exists.`
       };
     }
 
@@ -1368,8 +1368,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Login handler supporting IT Support master credentials & created users
   const loginWithCredentials = async (
-    username: string, 
-    password: string, 
+    username: string,
+    password: string,
     selectedRole: string,
     extraCollege?: string
   ): Promise<{ success: boolean; message?: string }> => {
@@ -1407,8 +1407,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     // 2. Check within registered users list (created by IT Support)
-    let found = usersList.find(u => 
-      u.username.toLowerCase() === cleanUser.toLowerCase() || 
+    let found = usersList.find(u =>
+      u.username.toLowerCase() === cleanUser.toLowerCase() ||
       (u.email && u.email.toLowerCase() === cleanUser.toLowerCase())
     );
 
@@ -1418,8 +1418,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const liveUsers = await fetchUsersFromApiOrProfiles();
         if (liveUsers) {
           setUsersList(liveUsers);
-          found = liveUsers.find((u: any) => 
-            (u.username && u.username.toLowerCase() === cleanUser.toLowerCase()) || 
+          found = liveUsers.find((u: any) =>
+            (u.username && u.username.toLowerCase() === cleanUser.toLowerCase()) ||
             (u.email && u.email.toLowerCase() === cleanUser.toLowerCase())
           );
         }
@@ -1430,7 +1430,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     // Fallback: check joining submissions registry for onboarded candidates
     if (!found) {
-      const sub = joiningSubmissions.find(s => 
+      const sub = joiningSubmissions.find(s =>
         (s.onboarded_username && s.onboarded_username.toLowerCase() === cleanUser.toLowerCase()) ||
         (s.email && s.email.toLowerCase() === cleanUser.toLowerCase())
       );
@@ -1455,36 +1455,36 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     if (!found) {
       if (selectedRole === 'IT Support') {
-        return { 
-          success: false, 
-          message: 'Invalid IT Support credentials. Please check your username and password.' 
+        return {
+          success: false,
+          message: 'Invalid IT Support credentials. Please check your username and password.'
         };
       }
-      return { 
-        success: false, 
-        message: `Account "${cleanUser}" was not found. Please contact IT Support to create your user access.` 
+      return {
+        success: false,
+        message: `Account "${cleanUser}" was not found. Please contact IT Support to create your user access.`
       };
     }
 
     if (found.is_locked) {
-      return { 
-        success: false, 
-        message: 'This account has been locked. Please contact IT Support.' 
+      return {
+        success: false,
+        message: 'This account has been locked. Please contact IT Support.'
       };
     }
 
     if (!found.is_active) {
-      return { 
-        success: false, 
-        message: 'This account is currently deactivated. Please contact IT Support.' 
+      return {
+        success: false,
+        message: 'This account is currently deactivated. Please contact IT Support.'
       };
     }
 
     // Verify password if set on account
     if (found.password && found.password !== cleanPassword) {
-      return { 
-        success: false, 
-        message: 'Incorrect password. Please verify and try again.' 
+      return {
+        success: false,
+        message: 'Incorrect password. Please verify and try again.'
       };
     }
 
@@ -1494,13 +1494,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const selectedRoleNorm = (selectedRole || '').toLowerCase();
 
     if (
-      userRoleNorm !== targetRoleNorm && 
-      userRoleNorm !== 'super admin' && 
+      userRoleNorm !== targetRoleNorm &&
+      userRoleNorm !== 'super admin' &&
       userRoleNorm !== selectedRoleNorm
     ) {
-      return { 
-        success: false, 
-        message: `This account is registered as "${found.role}". Please select "${found.role}" from the role options.` 
+      return {
+        success: false,
+        message: `This account is registered as "${found.role}". Please select "${found.role}" from the role options.`
       };
     }
 
@@ -1518,9 +1518,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
 
     // Update last login timestamp
-    const nowStr = new Date().toLocaleString([], { 
-      year: 'numeric', month: 'short', day: 'numeric', 
-      hour: '2-digit', minute: '2-digit' 
+    const nowStr = new Date().toLocaleString([], {
+      year: 'numeric', month: 'short', day: 'numeric',
+      hour: '2-digit', minute: '2-digit'
     });
     updateUser(found.id, { last_login: nowStr });
 

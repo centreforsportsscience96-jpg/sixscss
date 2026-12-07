@@ -103,7 +103,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
         setDeclaredHolidays(normalized);
         saveDeclaredHolidays(normalized);
       })
-      .catch(() => {});
+      .catch(() => { });
 
     fetchOfficeLocationsFromDb()
       .then((dbLocs) => {
@@ -115,7 +115,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
           );
         }
       })
-      .catch(() => {});
+      .catch(() => { });
 
     fetchAllAttendanceSettingsFromDb()
       .then((settings) => {
@@ -125,7 +125,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
         if (settings.leavePolicy) setLeavePolicy(settings.leavePolicy);
         if (settings.rules) setRules(settings.rules);
       })
-      .catch(() => {});
+      .catch(() => { });
 
     return () => {
       active = false;
@@ -378,12 +378,12 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
         },
         existingLoc
           ? {
-              location_name: existingLoc.location_name,
-              latitude: lat,
-              longitude: lng,
-              geofence_radius: rad,
-              is_active: existingLoc.is_active,
-            }
+            location_name: existingLoc.location_name,
+            latitude: lat,
+            longitude: lng,
+            geofence_radius: rad,
+            is_active: existingLoc.is_active,
+          }
           : undefined
       );
       if (!dbRes.success) {
@@ -446,12 +446,12 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
       { is_active: nextActive },
       current
         ? {
-            location_name: current.location_name,
-            latitude: current.latitude,
-            longitude: current.longitude,
-            geofence_radius: current.geofence_radius,
-            is_active: nextActive,
-          }
+          location_name: current.location_name,
+          latitude: current.latitude,
+          longitude: current.longitude,
+          geofence_radius: current.geofence_radius,
+          is_active: nextActive,
+        }
         : undefined
     );
     if (!dbRes.success) {
