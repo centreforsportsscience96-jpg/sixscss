@@ -1,39 +1,52 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
-
-import { DashboardView } from './views/DashboardView';
-import { ITDashboardView } from './views/ITDashboardView';
-import { AnalyticsView } from './views/AnalyticsView';
-import { AthletesView } from './views/AthletesView';
-import { AppointmentsView } from './views/AppointmentsView';
-import { BookedAppointmentsView } from './views/BookedAppointmentsView';
-import { SpecialistWorkspaceView } from './views/SpecialistWorkspaceView';
-import { SpecialistReportsHubView } from './views/SpecialistReportsHubView';
-import { HodAnalyticsView } from './views/HodAnalyticsView';
-import { BillingView } from './views/BillingView';
-import { AttendanceView } from './views/AttendanceView';
-import { ManagementView } from './views/ManagementView';
-import { DatabaseView } from './views/DatabaseView';
-import { InternsView } from './views/InternsView';
-import { CoachView } from './views/CoachView';
-import { ITControlView } from './views/ITControlView';
-import { InventoryView } from './views/InventoryView';
-import { TicketsView } from './views/TicketsView';
-import { MessagesView } from './views/MessagesView';
-import { ProfileView } from './views/ProfileView';
-import { ITFormsView } from './views/ITFormsView';
-import { RequestsView } from './views/RequestsView';
-import { AthletePortalView } from './views/AthletePortalView';
-import { LeaveRequestsView } from './views/LeaveRequestsView';
-import { BranchesView } from './views/BranchesView';
-import { RolesView } from './views/RolesView';
-import { LoginView } from './views/LoginView';
-import { JoiningInformationFormView } from './views/JoiningInformationFormView';
-import { PublicRegistrationFormView } from './views/PublicRegistrationFormView';
-import { MyAttendanceView } from './views/MyAttendanceView';
 import { ErrorBoundary } from './components/ErrorBoundary';
+
+function lazyView<T extends React.ComponentType<any>>(
+  loader: () => Promise<Record<string, any>>,
+  exportName: string
+): React.LazyExoticComponent<T> {
+  return lazy(() => loader().then((mod) => ({ default: mod[exportName] as T })));
+}
+
+const DashboardView = lazyView(() => import('./views/DashboardView'), 'DashboardView');
+const ITDashboardView = lazyView(() => import('./views/ITDashboardView'), 'ITDashboardView');
+const AnalyticsView = lazyView(() => import('./views/AnalyticsView'), 'AnalyticsView');
+const AthletesView = lazyView(() => import('./views/AthletesView'), 'AthletesView');
+const AppointmentsView = lazyView(() => import('./views/AppointmentsView'), 'AppointmentsView');
+const BookedAppointmentsView = lazyView(() => import('./views/BookedAppointmentsView'), 'BookedAppointmentsView');
+const SpecialistWorkspaceView = lazyView(() => import('./views/SpecialistWorkspaceView'), 'SpecialistWorkspaceView');
+const SpecialistReportsHubView = lazyView(() => import('./views/SpecialistReportsHubView'), 'SpecialistReportsHubView');
+const HodAnalyticsView = lazyView(() => import('./views/HodAnalyticsView'), 'HodAnalyticsView');
+const BillingView = lazyView(() => import('./views/BillingView'), 'BillingView');
+const AttendanceView = lazyView(() => import('./views/AttendanceView'), 'AttendanceView');
+const ManagementView = lazyView(() => import('./views/ManagementView'), 'ManagementView');
+const DatabaseView = lazyView(() => import('./views/DatabaseView'), 'DatabaseView');
+const InternsView = lazyView(() => import('./views/InternsView'), 'InternsView');
+const CoachView = lazyView(() => import('./views/CoachView'), 'CoachView');
+const ITControlView = lazyView(() => import('./views/ITControlView'), 'ITControlView');
+const InventoryView = lazyView(() => import('./views/InventoryView'), 'InventoryView');
+const TicketsView = lazyView(() => import('./views/TicketsView'), 'TicketsView');
+const MessagesView = lazyView(() => import('./views/MessagesView'), 'MessagesView');
+const ProfileView = lazyView(() => import('./views/ProfileView'), 'ProfileView');
+const ITFormsView = lazyView(() => import('./views/ITFormsView'), 'ITFormsView');
+const RequestsView = lazyView(() => import('./views/RequestsView'), 'RequestsView');
+const AthletePortalView = lazyView(() => import('./views/AthletePortalView'), 'AthletePortalView');
+const LeaveRequestsView = lazyView(() => import('./views/LeaveRequestsView'), 'LeaveRequestsView');
+const BranchesView = lazyView(() => import('./views/BranchesView'), 'BranchesView');
+const RolesView = lazyView(() => import('./views/RolesView'), 'RolesView');
+const LoginView = lazyView(() => import('./views/LoginView'), 'LoginView');
+const JoiningInformationFormView = lazyView(() => import('./views/JoiningInformationFormView'), 'JoiningInformationFormView');
+const PublicRegistrationFormView = lazyView(() => import('./views/PublicRegistrationFormView'), 'PublicRegistrationFormView');
+const MyAttendanceView = lazyView(() => import('./views/MyAttendanceView'), 'MyAttendanceView');
+
+const ViewFallback: React.FC = () => (
+  <div className="flex items-center justify-center min-h-[240px] text-sm font-medium text-slate-500">
+    Loading view...
+  </div>
+);
 
 const MainLayout: React.FC = () => {
   const { role } = useAuth();
@@ -226,7 +239,9 @@ const MainLayout: React.FC = () => {
         />
         <div id="dashboardMainArea" className="flex-1 overflow-y-auto p-4 md:p-8 custom-scrollbar">
           <div className="max-w-7xl mx-auto space-y-6">
-            {renderContent()}
+            <Suspense fallback={<ViewFallback />}>
+              {renderContent()}
+            </Suspense>
           </div>
         </div>
       </main>
@@ -304,7 +319,9 @@ export function App() {
   return (
     <ErrorBoundary>
       <AuthProvider>
-        <AppContent />
+        <Suspense fallback={<ViewFallback />}>
+          <AppContent />
+        </Suspense>
       </AuthProvider>
     </ErrorBoundary>
   );

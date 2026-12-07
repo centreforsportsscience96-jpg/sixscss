@@ -143,6 +143,30 @@ export default defineConfig({
     },
     dedupe: ['react', 'react-dom'],
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return;
+          if (id.includes('recharts') || id.includes('d3-') || id.includes('victory-vendor') || id.includes('decimal.js')) {
+            return 'charts';
+          }
+          if (id.includes('@supabase')) {
+            return 'supabase';
+          }
+          if (id.includes('lucide-react')) {
+            return 'icons';
+          }
+          if (id.includes('qrcode.react')) {
+            return 'qr';
+          }
+          if (id.includes('react-dom') || id.includes('react') || id.includes('scheduler')) {
+            return 'react-vendor';
+          }
+        },
+      },
+    },
+  },
   server: {
     port: 5173,
     host: true,
