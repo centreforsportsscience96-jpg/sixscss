@@ -38,6 +38,7 @@ const LeaveRequestsView = lazyView(() => import('./views/LeaveRequestsView'), 'L
 const BranchesView = lazyView(() => import('./views/BranchesView'), 'BranchesView');
 const RolesView = lazyView(() => import('./views/RolesView'), 'RolesView');
 const LoginView = lazyView(() => import('./views/LoginView'), 'LoginView');
+const HomeView = lazyView(() => import('./views/HomeView'), 'HomeView');
 const JoiningInformationFormView = lazyView(() => import('./views/JoiningInformationFormView'), 'JoiningInformationFormView');
 const PublicRegistrationFormView = lazyView(() => import('./views/PublicRegistrationFormView'), 'PublicRegistrationFormView');
 const MyAttendanceView = lazyView(() => import('./views/MyAttendanceView'), 'MyAttendanceView');
@@ -275,13 +276,33 @@ const getPublicFormType = (): 'join' | 'register' | null => {
   return null;
 };
 
+const getInitialUnauthPage = (): 'home' | 'login' => {
+  if (typeof window === 'undefined') return 'home';
+  const hash = (window.location.hash || '').toLowerCase();
+  const search = new URLSearchParams(window.location.search);
+  const viewParam = (search.get('view') || search.get('page') || '').toLowerCase();
+  const pathname = (window.location.pathname || '').toLowerCase();
+
+  if (
+    hash === '#login' ||
+    hash === '#/login' ||
+    viewParam === 'login' ||
+    pathname === '/login'
+  ) {
+    return 'login';
+  }
+  return 'home';
+};
+
 const AppContent: React.FC = () => {
   const { user } = useAuth();
   const [publicForm, setPublicForm] = useState<'join' | 'register' | null>(getPublicFormType);
+  const [unauthPage, setUnauthPage] = useState<'home' | 'login'>(getInitialUnauthPage);
 
   useEffect(() => {
     const handleUrlChange = () => {
       setPublicForm(getPublicFormType());
+      setUnauthPage(getInitialUnauthPage());
     };
     window.addEventListener('hashchange', handleUrlChange);
     window.addEventListener('popstate', handleUrlChange);
@@ -300,6 +321,20 @@ const AppContent: React.FC = () => {
     setPublicForm(null);
   };
 
+  const openLoginFromHome = () => {
+    if (typeof window !== 'undefined') {
+      window.history.pushState('', document.title, '#/login');
+    }
+    setUnauthPage('login');
+  };
+
+  const backToHome = () => {
+    if (typeof window !== 'undefined') {
+      window.history.pushState('', document.title, '/');
+    }
+    setUnauthPage('home');
+  };
+
   // Render standalone public forms if accessed via shareable link outside or inside the software
   if (publicForm === 'join') {
     return <JoiningInformationFormView isStandalone={true} onClose={handleClosePublicForm} />;
@@ -310,7 +345,16 @@ const AppContent: React.FC = () => {
   }
 
   if (!user) {
-    return <LoginView />;
+    if (unauthPage === 'home') {
+      return (
+        <HomeView
+          onLoginClick={openLoginFromHome}
+          onRegisterClick={() => setPublicForm('register')}
+          onJoiningFormClick={() => setPublicForm('join')}
+        />
+      );
+    }
+    return <LoginView onBackToHome={backToHome} />;
   }
   return <MainLayout />;
 };

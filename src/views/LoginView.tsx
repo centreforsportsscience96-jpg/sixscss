@@ -132,7 +132,11 @@ const ROLE_OPTIONS: RoleOption[] = [
   }
 ];
 
-export const LoginView: React.FC = () => {
+export interface LoginViewProps {
+  onBackToHome?: () => void;
+}
+
+export const LoginView: React.FC<LoginViewProps> = ({ onBackToHome }) => {
   const { loginWithCredentials, rolesList } = useAuth();
   
   const [selectedRole, setSelectedRole] = useState<string | null>(null);
@@ -288,10 +292,12 @@ export const LoginView: React.FC = () => {
         <div className="w-full lg:w-1/2 flex flex-col h-full flex-shrink-0">
           <div className="mb-6 md:mb-8">
             <div className="flex items-center justify-between mb-4 gap-2 flex-wrap">
-              <button 
+              <button
+                type="button"
                 onClick={() => {
                   setSelectedRole(null);
                   setErrorMessage('');
+                  onBackToHome?.();
                 }}
                 className="text-sm text-[#4b5563] font-semibold hover:text-[#005af5] flex items-center gap-1.5 transition-colors px-3 py-1.5 bg-gray-100/80 hover:bg-gray-200/80 rounded-full"
               >
