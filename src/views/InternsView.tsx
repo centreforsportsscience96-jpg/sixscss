@@ -27,6 +27,7 @@ import {
 } from '../lib/supabase';
 import { InternMentorAssignment, InternWeeklyEvaluation } from '../types';
 import { AdminInternsRegistry } from '../components/AdminInternsRegistry';
+import { BrandLogo } from '../components/BrandLogo';
 
 interface Intern {
   id: number;
@@ -876,7 +877,7 @@ export const InternsView: React.FC<InternsViewProps> = ({ initialSubTab = 'roste
             {/* Certificate Canvas */}
             <div className="border-8 border-double border-blue-900/40 p-8 rounded-2xl text-center space-y-4 bg-gradient-to-b from-amber-50/30 to-white">
               <div className="flex justify-center mb-2">
-                <Award className="w-12 h-12 text-blue-700" />
+                <BrandLogo size="lg" />
               </div>
 
               <h2 className="text-2xl font-black text-slate-900 tracking-tight font-serif">

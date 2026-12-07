@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { JoiningInformationFormView } from './JoiningInformationFormView';
 import { PublicRegistrationFormView } from './PublicRegistrationFormView';
+import { BrandLogo } from '../components/BrandLogo';
 
 interface RoleOption {
   id: string;
@@ -335,8 +336,13 @@ export const LoginView: React.FC<LoginViewProps> = ({ onBackToHome }) => {
               </div>
             </div>
             
-            <h2 className="text-3xl md:text-4xl font-extrabold tracking-tight text-[#0a192f]">Welcome Back</h2>
-            <p className="text-[#4b5563] text-sm mt-2 font-medium">Choose your account type to continue.</p>
+            <div className="flex items-center gap-3">
+              <BrandLogo size="sm" />
+              <div>
+                <h2 className="text-3xl md:text-4xl font-extrabold tracking-tight text-[#0a192f]">Welcome Back</h2>
+                <p className="text-[#4b5563] text-sm mt-1 font-medium">Choose your account type to continue.</p>
+              </div>
+            </div>
           </div>
 
           {/* Department Filter Tabs */}
@@ -510,11 +516,9 @@ export const LoginView: React.FC<LoginViewProps> = ({ onBackToHome }) => {
         >
           {!selectedRole ? (
             /* Placeholder when no role is picked yet */
-            <div className="text-center text-gray-400 py-12 flex flex-col items-center h-full justify-center opacity-80">
-              <div className="w-20 h-20 bg-white/70 rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-white flex items-center justify-center mb-6 backdrop-blur-sm">
-                <svg className="w-10 h-10 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M15 15l-2 5L9 9l11 4-5 2zm0 0l5 5M7.188 2.239l.777 2.897M5.136 7.965l-2.898-.777M13.95 4.05l-2.122 2.122m-5.657 5.656l-2.12 2.122" />
-                </svg>
+            <div className="text-center text-gray-500 py-12 flex flex-col items-center h-full justify-center">
+              <div className="bg-white/95 rounded-3xl shadow-[0_14px_35px_rgba(0,90,245,0.08)] border border-white px-6 py-4 flex items-center justify-center mb-6 backdrop-blur-sm">
+                <BrandLogo size="xl" withContainer={false} />
               </div>
               <p className="text-[1.05rem] font-medium text-[#4b5563] leading-relaxed">
                 Select your role from the list <br />to access your secure login.

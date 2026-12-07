@@ -1,5 +1,6 @@
 import React from 'react';
 import { useAuth } from '../context/AuthContext';
+import { BrandLogo } from './BrandLogo';
 import {
   LayoutDashboard,
   Users,
@@ -308,12 +309,17 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, mobil
       }`}
     >
       {/* Top Brand Bar: Perfectly aligned with main Header (80px) and border line */}
-      <div className="h-20 px-5 border-b border-slate-200/80 bg-white/70 backdrop-blur-xl flex items-center shrink-0">
+      <div className="h-20 px-4 border-b border-slate-200/80 bg-white/75 backdrop-blur-xl flex items-center shrink-0">
         <div className="flex items-center gap-2.5 text-[#0a192f] select-none min-w-0">
-          <span className="text-blue-500 text-2xl leading-none shrink-0">⚡</span>
-          <span className="text-lg font-black tracking-tight text-slate-900 whitespace-nowrap">
-            Sports Science Engine
-          </span>
+          <BrandLogo size="sm" />
+          <div className="min-w-0">
+            <span className="block text-sm font-black tracking-tight text-slate-900 truncate">
+              Sports Science Engine
+            </span>
+            <span className="block text-[9px] font-bold uppercase tracking-wider text-blue-600 truncate">
+              Centre for Sports Science
+            </span>
+          </div>
         </div>
       </div>
 

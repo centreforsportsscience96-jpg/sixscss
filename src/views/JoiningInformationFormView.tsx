@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { JoiningSubmission } from '../types';
+import { BrandLogo } from '../components/BrandLogo';
 
 interface JoiningFormProps {
   isStandalone?: boolean;
@@ -248,8 +249,11 @@ export const JoiningInformationFormView: React.FC<JoiningFormProps> = ({
       <div className="max-w-4xl mx-auto bg-white shadow-2xl rounded-3xl overflow-hidden border border-slate-100">
         {/* Header */}
         <div className="border-b border-gray-100 p-8 text-center bg-gradient-to-b from-slate-50/80 to-white relative">
+          <div className="flex justify-center mb-3">
+            <BrandLogo size="lg" />
+          </div>
           <div className="flex items-center justify-center gap-2 mb-2">
-            <Building2 className="w-7 h-7 text-blue-600" />
+            <Building2 className="w-6 h-6 text-blue-600" />
             <h1 className="text-2xl font-black uppercase tracking-wider text-slate-900">Joining Information</h1>
           </div>
           <p className="text-xs text-slate-500 font-medium">

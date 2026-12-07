@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { DEMO_DEPARTMENTS, supabase, isSupabaseConfigured } from '../lib/supabase';
+import { BrandLogo } from '../components/BrandLogo';
 import { 
   Stethoscope, 
   Activity, 
@@ -1261,12 +1262,15 @@ export const ClinicalWorkspaceView: React.FC<ClinicalWorkspaceViewProps> = ({ in
       {showReportPreview && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl max-w-3xl w-full max-h-[90vh] overflow-y-auto p-8 shadow-2xl space-y-6">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-4">
-              <div>
-                <h2 className="text-lg font-black text-slate-900">CENTRE FOR SPORTS SCIENCE (SIXS)</h2>
-                <p className="text-2xs font-semibold text-slate-500 uppercase tracking-widest">
-                  Official Clinical Examination & Performance Report
-                </p>
+            <div className="flex items-center justify-between border-b border-slate-200 pb-4 gap-4">
+              <div className="flex items-center gap-3">
+                <BrandLogo size="sm" />
+                <div>
+                  <h2 className="text-lg font-black text-slate-900">CENTRE FOR SPORTS SCIENCE (SIXS)</h2>
+                  <p className="text-2xs font-semibold text-slate-500 uppercase tracking-widest">
+                    Official Clinical Examination & Performance Report
+                  </p>
+                </div>
               </div>
               <div className="flex items-center gap-2">
                 <button

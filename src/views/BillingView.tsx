@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Invoice, TreatmentPrice, PackageItem, PatientPackage, ExpenditureRecord } from '../types';
 import { OfficialPayslipModal } from '../components/OfficialPayslipModal';
+import { BrandLogo } from '../components/BrandLogo';
 import { AdminBillingWorkspace } from '../components/AdminBillingWorkspace';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -1139,12 +1140,15 @@ export const BillingView: React.FC<BillingViewProps> = ({ initialTab = 'invoices
       {viewInvoice && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl max-w-2xl w-full p-8 shadow-2xl space-y-6">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-4">
-              <div>
-                <h2 className="text-lg font-black text-slate-900">CENTRE FOR SPORTS SCIENCE (SIXS)</h2>
-                <p className="text-2xs font-semibold text-slate-500 uppercase tracking-widest">
-                  Official GST Tax Invoice / Receipt
-                </p>
+            <div className="flex items-center justify-between border-b border-slate-200 pb-4 gap-4">
+              <div className="flex items-center gap-3">
+                <BrandLogo size="sm" />
+                <div>
+                  <h2 className="text-lg font-black text-slate-900">CENTRE FOR SPORTS SCIENCE (SIXS)</h2>
+                  <p className="text-2xs font-semibold text-slate-500 uppercase tracking-widest">
+                    Official GST Tax Invoice / Receipt
+                  </p>
+                </div>
               </div>
               <div className="flex items-center gap-2">
                 <button

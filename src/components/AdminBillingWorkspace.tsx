@@ -28,6 +28,7 @@ import {
   saveWalkinWorkflowOverride,
 } from '../lib/walkinWorkflowService';
 import { apiGetTableResult, apiInsertRecord, apiUpdateRecord } from '../lib/db';
+import { BrandLogo } from './BrandLogo';
 
 interface AdminBillingWorkspaceProps {
   onSwitchAdvancedTab?: (tab: 'prices' | 'packages' | 'expenses') => void;
@@ -1108,12 +1109,15 @@ export const AdminBillingWorkspace: React.FC<AdminBillingWorkspaceProps> = () =>
             ) : (
               <div className="p-6 space-y-4">
                 <div className="bg-white text-black p-5 border border-slate-200 rounded-xl space-y-3">
-                  <div className="flex justify-between items-start">
-                    <div>
-                      <p className="font-bold text-base">Sports Science Engine</p>
-                      <p className="text-xs text-slate-600">Sports &amp; Business Solutions Pvt. Ltd.</p>
-                      <p className="text-xs text-slate-600">Sri Kanteerava Outdoor Stadium · Bangalore</p>
-                      <p className="text-xs text-slate-600">+91 97311 28396</p>
+                  <div className="flex justify-between items-start gap-4">
+                    <div className="flex items-start gap-3">
+                      <BrandLogo size="sm" />
+                      <div>
+                        <p className="font-bold text-base">Sports Science Engine</p>
+                        <p className="text-xs text-slate-600">Sports &amp; Business Solutions Pvt. Ltd.</p>
+                        <p className="text-xs text-slate-600">Sri Kanteerava Outdoor Stadium · Bangalore</p>
+                        <p className="text-xs text-slate-600">+91 97311 28396</p>
+                      </div>
                     </div>
                     <div className="text-right">
                       <p className="font-bold text-sm">RECEIPT</p>
@@ -1552,10 +1556,13 @@ export const AdminBillingWorkspace: React.FC<AdminBillingWorkspaceProps> = () =>
 
               {/* Right Preview */}
               <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
-                <div className="flex justify-between items-start border-b border-slate-200 pb-4">
-                  <div>
-                    <p className="font-black text-base text-[#0a192f]">CENTRE FOR SPORTS SCIENCE</p>
-                    <p className="text-xs text-slate-500">Sri Kanteerava Outdoor Stadium, Bangalore</p>
+                <div className="flex justify-between items-start border-b border-slate-200 pb-4 gap-4">
+                  <div className="flex items-start gap-3">
+                    <BrandLogo size="sm" />
+                    <div>
+                      <p className="font-black text-base text-[#0a192f]">CENTRE FOR SPORTS SCIENCE</p>
+                      <p className="text-xs text-slate-500">Sri Kanteerava Outdoor Stadium, Bangalore</p>
+                    </div>
                   </div>
                   <div className="text-right">
                     <p className="font-black text-sm text-[#005af5]">TAX INVOICE</p>

@@ -14,12 +14,11 @@ import {
   ShieldCheck,
   Sparkles,
   Stethoscope,
-  User,
   Users,
   Utensils,
   X,
-  Zap,
 } from 'lucide-react';
+import { BrandLogo } from '../components/BrandLogo';
 
 interface HomeViewProps {
   onLoginClick: () => void;
@@ -141,18 +140,59 @@ const FLOW_GUIDES = [
   },
 ];
 
+const DISCIPLINE_MARQUEE = [
+  'Physiotherapy & Rehabilitation',
+  '3D Biomechanics & Force Plates',
+  'Strength & Conditioning',
+  'Sports Nutrition & Hydration',
+  'Sports Psychology',
+  'Clinical Internship Fellowships',
+  'High-Performance Dossiers',
+  'Cloud Scheduler & Billing',
+];
+
+function useCountUp(target: number, enabled: boolean, durationMs = 1100): number {
+  const [val, setVal] = useState(0);
+  useEffect(() => {
+    if (!enabled) return;
+    let rafId = 0;
+    const start = performance.now();
+    const step = (now: number) => {
+      const progress = Math.min(1, (now - start) / durationMs);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      setVal(Math.round(target * eased));
+      if (progress < 1) rafId = requestAnimationFrame(step);
+    };
+    rafId = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(rafId);
+  }, [enabled, target, durationMs]);
+  return val;
+}
+
 export const HomeView: React.FC<HomeViewProps> = ({
   onLoginClick,
   onRegisterClick,
   onJoiningFormClick,
 }) => {
   const [snapshotIdx, setSnapshotIdx] = useState(0);
+  const [cardTilt, setCardTilt] = useState<{ rx: number; ry: number }>({ rx: 0, ry: 0 });
   const [showDocsModal, setShowDocsModal] = useState(false);
   const [servicesVisible, setServicesVisible] = useState(false);
   const [aboutVisible, setAboutVisible] = useState(false);
 
   const servicesRef = useRef<HTMLElement | null>(null);
   const aboutRef = useRef<HTMLElement | null>(null);
+
+  const rolesCount = useCountUp(11, aboutVisible, 950);
+  const tablesCount = useCountUp(55, aboutVisible, 1200);
+  const deptsCount = useCountUp(6, aboutVisible, 850);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setSnapshotIdx((i) => (i + 1) % ATHLETE_SNAPSHOTS.length);
+    }, 5200);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     const observer = new IntersectionObserver(
@@ -178,6 +218,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
     ref.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
+  const handleCardMouseMove = (e: React.MouseEvent<HTMLButtonElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const px = (e.clientX - rect.left) / rect.width - 0.5;
+    const py = (e.clientY - rect.top) / rect.height - 0.5;
+    setCardTilt({ rx: Number((-py * 10).toFixed(2)), ry: Number((px * 10).toFixed(2)) });
+  };
+
   return (
     <div className="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] relative min-h-screen flex flex-col antialiased overflow-x-hidden">
       {/* Ambient floating gradient blobs */}
@@ -188,17 +235,24 @@ export const HomeView: React.FC<HomeViewProps> = ({
       <div className="absolute top-0 right-0 w-[55%] lg:w-[48%] h-[100vh] bg-white/50 backdrop-blur-2xl border-l border-white/60 shadow-[-20px_0_50px_-10px_rgba(0,0,0,0.02)] rounded-l-[4rem] hidden md:block z-0 pointer-events-none" />
 
       {/* Top Navigation */}
-      <nav className="flex justify-between items-center px-6 sm:px-8 py-5 md:py-7 max-w-[85rem] mx-auto relative z-10 w-full shrink-0">
+      <nav className="flex justify-between items-center px-6 sm:px-8 py-4 md:py-6 max-w-[85rem] mx-auto relative z-10 w-full shrink-0">
         <button
           type="button"
           onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-          className="text-lg md:text-xl font-extrabold tracking-wide flex items-center gap-3 text-[#0a192f] uppercase group"
+          className="text-base md:text-lg font-extrabold tracking-wide flex items-center gap-3 text-[#0a192f] group"
         >
-          <div className="bg-gradient-to-br from-[#005af5] to-blue-700 text-white rounded-[0.8rem] w-10 h-10 flex items-center justify-center shadow-[0_8px_16px_rgba(0,90,245,0.25)] group-hover:scale-105 group-hover:rotate-3 transition-transform duration-300">
-            <Zap className="w-5 h-5 fill-current" />
+          <BrandLogo
+            size="md"
+            className="group-hover:scale-105 group-hover:shadow-md transition-all duration-300"
+          />
+          <div className="hidden sm:flex flex-col items-start text-left leading-tight">
+            <span className="text-sm font-black uppercase tracking-wider text-[#0a192f]">
+              Sports Science Engine
+            </span>
+            <span className="text-[10px] font-bold uppercase tracking-widest text-[#005af5]">
+              Cloud Management Platform
+            </span>
           </div>
-          <span className="hidden sm:inline">Sports Science Engine</span>
-          <span className="sm:hidden">SSE</span>
         </button>
 
         <div className="hidden md:flex gap-8 lg:gap-10 items-center text-[#475569] font-medium text-[0.95rem]">
@@ -273,8 +327,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
           <h1 className="home-reveal-2 text-4xl sm:text-5xl md:text-6xl lg:text-7xl xl:text-[5.25rem] font-extrabold leading-[1.08] text-[#0a192f] tracking-tight">
             Unlock <br />
             Your <br />
-            <span className="home-gradient-text text-transparent bg-clip-text bg-gradient-to-r from-[#005af5] via-blue-400 to-[#005af5]">
-              Performance
+            <span className="relative inline-block">
+              <span className="home-gradient-text text-transparent bg-clip-text bg-gradient-to-r from-[#005af5] via-blue-400 to-[#005af5]">
+                Performance
+              </span>
+              <span className="home-underline-draw block h-1.5 w-full rounded-full bg-gradient-to-r from-[#005af5] via-blue-400 to-cyan-400 mt-1" />
             </span>
           </h1>
 
@@ -288,6 +345,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               onClick={onRegisterClick}
               className="relative overflow-hidden bg-gradient-to-r from-[#005af5] to-blue-600 px-8 py-4 rounded-[1.2rem] text-white font-bold hover:shadow-[0_18px_35px_-10px_rgba(0,90,245,0.45)] transition-all transform hover:-translate-y-1 text-center flex items-center justify-center gap-2.5 group"
             >
+              <span className="home-btn-sheen pointer-events-none absolute inset-y-0 left-0 w-16 bg-gradient-to-r from-transparent via-white/30 to-transparent" />
               <span className="relative z-10 flex items-center gap-2">
                 Register Now
                 <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
@@ -318,38 +376,52 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
         {/* Hero Right Floating Glassmorphism Card */}
         <div className="md:w-[46%] flex justify-center mt-4 md:mt-0 relative z-10 w-full overflow-visible">
-          <div className="relative w-full max-w-[380px] flex justify-center">
+          <div className="relative w-full max-w-[390px] flex justify-center items-center">
+            {/* Concentric orbiting kinetic rings behind showcase card */}
+            <div className="home-orbit-spin pointer-events-none absolute w-[340px] h-[340px] sm:w-[410px] sm:h-[410px] rounded-full border border-dashed border-blue-400/25" />
+            <div className="home-orbit-spin-reverse pointer-events-none absolute w-[280px] h-[280px] sm:w-[340px] sm:h-[340px] rounded-full border border-indigo-400/20">
+              <span className="absolute -top-1.5 left-1/2 -translate-x-1/2 w-3 h-3 rounded-full bg-[#005af5] shadow-[0_0_12px_rgba(0,90,245,0.6)]" />
+            </div>
+
             {/* Floating micro-pill top-left */}
-            <div className="home-float-pill hidden sm:flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-white/90 backdrop-blur-xl border border-white shadow-[0_12px_28px_-8px_rgba(0,90,245,0.18)] absolute -top-5 -left-4 z-20">
+            <div className="home-float-pill hidden sm:flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-white/95 backdrop-blur-xl border border-white shadow-[0_12px_28px_-8px_rgba(0,90,245,0.2)] absolute -top-5 -left-4 z-20">
               <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
               <span className="text-[11px] font-bold text-slate-700">6 Clinical Departments</span>
             </div>
 
             {/* Floating micro-pill bottom-right */}
-            <div className="home-float-pill-delay hidden sm:flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-white/90 backdrop-blur-xl border border-white shadow-[0_12px_28px_-8px_rgba(0,90,245,0.18)] absolute -bottom-4 -right-3 z-20">
+            <div className="home-float-pill-delay hidden sm:flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-white/95 backdrop-blur-xl border border-white shadow-[0_12px_28px_-8px_rgba(0,90,245,0.2)] absolute -bottom-4 -right-3 z-20">
               <Sparkles className="w-3.5 h-3.5 text-[#005af5]" />
               <span className="text-[11px] font-bold text-slate-700">Live Analytics</span>
             </div>
 
-            {/* Primary Showcase Card */}
+            {/* Primary Showcase Card with 3D hover tilt & company emblem */}
             <button
               type="button"
               onClick={() => setSnapshotIdx((i) => (i + 1) % ATHLETE_SNAPSHOTS.length)}
+              onMouseMove={handleCardMouseMove}
+              onMouseLeave={() => setCardTilt({ rx: 0, ry: 0 })}
+              style={{
+                transform: `perspective(900px) rotateX(${cardTilt.rx}deg) rotateY(${cardTilt.ry}deg)`,
+              }}
               title="Click to preview next athletic telemetry snapshot"
-              className="home-reveal-card relative w-full max-w-[360px] bg-white/70 backdrop-blur-3xl shadow-[0_30px_60px_-15px_rgba(0,90,245,0.12)] border border-white p-9 sm:p-10 flex flex-col items-center group transition-all duration-500 ease-out hover:shadow-[0_40px_80px_-20px_rgba(0,90,245,0.22)] hover:border-blue-100 rounded-[2.5rem] text-center cursor-pointer"
+              className="home-reveal-card relative w-full max-w-[360px] bg-white/80 backdrop-blur-3xl shadow-[0_30px_60px_-15px_rgba(0,90,245,0.14)] border border-white p-8 sm:p-10 flex flex-col items-center group transition-transform duration-200 ease-out hover:shadow-[0_40px_80px_-20px_rgba(0,90,245,0.25)] hover:border-blue-100 rounded-[2.5rem] text-center cursor-pointer"
             >
-              {/* Avatar badge */}
-              <div className="w-24 h-24 bg-gradient-to-br from-[#f8fafc] to-[#eef4fc] border border-white flex items-center justify-center mb-7 shadow-sm relative mt-1 rounded-[1.5rem] group-hover:scale-105 group-hover:-rotate-2 transition-transform duration-500">
-                <User className="w-10 h-10 text-[#005af5] stroke-[1.6]" />
-                <span className="absolute -bottom-1.5 -right-1.5 w-6 h-6 rounded-full bg-emerald-500 border-2 border-white flex items-center justify-center shadow-xs">
-                  <span className="w-2 h-2 rounded-full bg-white" />
-                </span>
+              {/* Company Brand Mark Showcase Badge with pulse ring */}
+              <div className="relative mb-6 mt-1 flex items-center justify-center">
+                <span className="home-pulse-ring absolute inset-0 rounded-[1.5rem] bg-blue-400/25 pointer-events-none" />
+                <div className="relative bg-white border border-slate-100 flex items-center justify-center px-4 py-3 shadow-sm rounded-[1.5rem] group-hover:scale-105 transition-transform duration-500">
+                  <BrandLogo size="lg" withContainer={false} />
+                  <span className="absolute -bottom-1.5 -right-1.5 w-6 h-6 rounded-full bg-emerald-500 border-2 border-white flex items-center justify-center shadow-xs">
+                    <span className="w-2 h-2 rounded-full bg-white" />
+                  </span>
+                </div>
               </div>
 
-              <p className="text-[0.65rem] font-bold text-slate-500 tracking-[0.2em] uppercase mb-2 transition-all">
+              <p className="text-[0.65rem] font-bold text-slate-500 tracking-[0.2em] uppercase mb-1.5 transition-all">
                 {currentSnapshot.badge}
               </p>
-              <p className="text-[1.45rem] font-extrabold text-[#0a192f] mb-9 transition-all">
+              <p className="text-[1.45rem] font-extrabold text-[#0a192f] mb-7 transition-all">
                 {currentSnapshot.title}
               </p>
 
@@ -373,7 +445,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </div>
 
               {/* Animated Decorative Wave */}
-              <div className="mt-6 flex items-center justify-center gap-2 opacity-60 group-hover:opacity-90 transition-opacity">
+              <div className="mt-4 flex items-center justify-center gap-2 opacity-70 group-hover:opacity-100 transition-opacity">
                 <svg
                   width="76"
                   height="18"
@@ -387,13 +459,34 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   <path className="home-wave-path" d="M2 9 Q 11 1, 20 9 T 38 9 T 56 9 T 74 9" />
                 </svg>
               </div>
-              <span className="mt-3 text-[10px] font-semibold text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity">
-                Click card to switch preview ({snapshotIdx + 1}/{ATHLETE_SNAPSHOTS.length})
-              </span>
+              <div className="mt-3 flex items-center gap-1.5">
+                {ATHLETE_SNAPSHOTS.map((snap, idx) => (
+                  <span
+                    key={snap.badge}
+                    className={`h-1.5 rounded-full transition-all duration-300 ${
+                      idx === snapshotIdx ? 'w-5 bg-[#005af5]' : 'w-1.5 bg-slate-300'
+                    }`}
+                  />
+                ))}
+              </div>
             </button>
           </div>
         </div>
       </section>
+
+      {/* Smooth Discipline Capabilities Marquee Strip */}
+      <div className="home-marquee-wrap w-full overflow-hidden border-y border-white/70 bg-white/45 backdrop-blur-md py-3.5 relative z-10">
+        <div className="home-marquee-track items-center gap-8">
+          {[...DISCIPLINE_MARQUEE, ...DISCIPLINE_MARQUEE].map((item, idx) => (
+            <div key={`${item}-${idx}`} className="flex items-center gap-3 shrink-0 px-2">
+              <span className="w-2 h-2 rounded-full bg-[#005af5]/70" />
+              <span className="text-xs font-extrabold uppercase tracking-widest text-slate-600">
+                {item}
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
 
       {/* Services & Sports Science Disciplines */}
       <section
@@ -488,16 +581,17 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
           <div className="lg:col-span-5 grid grid-cols-2 gap-4">
             {[
-              { icon: Building2, value: 'Multi-Branch', label: 'BLR & Regional Centres' },
-              { icon: Users, value: '11 Roles', label: 'Role-Based Access Control' },
-              { icon: Cpu, value: '55 Tables', label: 'Live Supabase Persistence' },
+              { icon: Building2, value: `${deptsCount} Depts`, label: 'Integrated Clinical Units' },
+              { icon: Users, value: `${rolesCount} Roles`, label: 'Role-Based Access Control' },
+              { icon: Cpu, value: `${tablesCount} Tables`, label: 'Live Supabase Persistence' },
               { icon: ShieldCheck, value: 'Geo-Fenced', label: 'Biometric & Attendance' },
-            ].map((stat) => {
+            ].map((stat, idx) => {
               const Icon = stat.icon;
               return (
                 <div
                   key={stat.label}
-                  className="bg-gradient-to-br from-[#f8fbff] to-white border border-slate-200/70 rounded-2xl p-5 hover:-translate-y-1 hover:border-blue-200 transition-all duration-300 shadow-2xs"
+                  style={{ transitionDelay: `${idx * 80}ms` }}
+                  className="bg-gradient-to-br from-[#f8fbff] to-white border border-slate-200/70 rounded-2xl p-5 hover:-translate-y-1.5 hover:border-blue-200 hover:shadow-md transition-all duration-300 shadow-2xs"
                 >
                   <Icon className="w-5 h-5 text-[#005af5] mb-3" />
                   <p className="text-lg font-extrabold text-[#0a192f]">{stat.value}</p>
@@ -511,7 +605,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
       {/* Footer */}
       <footer className="max-w-[85rem] mx-auto px-6 py-6 w-full relative z-10 border-t border-white/60 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500 font-medium">
-        <span>Centre for Sports Science • Sports Science Engine</span>
+        <div className="flex items-center gap-3">
+          <BrandLogo size="xs" />
+          <span>Centre for Sports Science • Sports Science Engine</span>
+        </div>
         <div className="flex items-center gap-5">
           <button type="button" onClick={onRegisterClick} className="hover:text-[#005af5] transition-colors">
             Public Registration
@@ -533,9 +630,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           <div className="bg-white rounded-3xl max-w-3xl w-full max-h-[85vh] overflow-hidden shadow-2xl border border-slate-200 flex flex-col">
             <div className="px-6 py-5 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-[#f4f8fb] to-white">
               <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-[#005af5] text-white flex items-center justify-center">
-                  <BookOpen className="w-4 h-4" />
-                </div>
+                <BrandLogo size="sm" />
                 <div>
                   <h3 className="text-lg font-extrabold text-[#0a192f]">Sports Science Engine • Flow Guide</h3>
                   <p className="text-xs text-slate-500 font-medium">Operational workflows & portal architecture</p>

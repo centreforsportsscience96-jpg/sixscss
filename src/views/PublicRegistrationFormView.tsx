@@ -28,6 +28,7 @@ import {
 import { DEMO_ATHLETES } from '../lib/supabase';
 import { apiInsertRecord } from '../lib/db';
 import { AthleteRegistration } from '../types';
+import { BrandLogo } from '../components/BrandLogo';
 import { readLocalRecords, writeLocalRecords, STORAGE_KEYS } from '../lib/departmentHelpers';
 
 interface PublicRegistrationFormProps {
@@ -574,14 +575,17 @@ export const PublicRegistrationFormView: React.FC<PublicRegistrationFormProps> =
       <div className="max-w-3xl mx-auto bg-white/90 backdrop-blur-3xl rounded-[2rem] md:rounded-[2.5rem] shadow-[0_20px_50px_-15px_rgba(0,90,245,0.1)] border border-white/60 overflow-hidden transition-all duration-300">
         
         {/* Banner */}
-        <div className="bg-gradient-to-r from-[#005af5] to-blue-600 p-6 md:p-10 text-white relative flex flex-col justify-center overflow-hidden">
+        <div className="bg-gradient-to-r from-[#005af5] to-blue-600 p-6 md:p-10 text-white relative flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 overflow-hidden">
           <div className="absolute top-0 right-[-10%] w-[40%] h-[200%] bg-white/10 blur-[50px] rotate-[-20deg] pointer-events-none" />
-          <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight relative z-10 drop-shadow-sm flex items-center gap-2.5">
-            <Building2 className="w-7 h-7" /> Registration Form
-          </h1>
-          <p className="mt-1 text-blue-100 font-medium text-xs md:text-sm relative z-10">
-            Professional registration for Athletes, Interns, and Visitors.
-          </p>
+          <div className="relative z-10">
+            <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight drop-shadow-sm flex items-center gap-2.5">
+              <Building2 className="w-7 h-7" /> Registration Form
+            </h1>
+            <p className="mt-1 text-blue-100 font-medium text-xs md:text-sm">
+              Professional registration for Athletes, Interns, and Visitors.
+            </p>
+          </div>
+          <BrandLogo size="lg" className="relative z-10 self-start sm:self-center" />
         </div>
 
         {/* Step Progress Pill Indicator */}

@@ -262,6 +262,93 @@
   animation: homeWaveDash 3.6s linear infinite;
 }
 
+@keyframes homeOrbitSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes homeOrbitSpinReverse {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes homeMarqueeScroll {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes homeUnderlineDraw {
+  from {
+    transform: scaleX(0);
+    opacity: 0;
+  }
+  to {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+}
+
+@keyframes homeBtnSheen {
+  0% {
+    transform: translateX(-140%) skewX(-20deg);
+  }
+  45%, 100% {
+    transform: translateX(320%) skewX(-20deg);
+  }
+}
+
+@keyframes homePulseRing {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.7;
+  }
+  70% {
+    transform: scale(1.18);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.18);
+    opacity: 0;
+  }
+}
+
+.home-orbit-spin {
+  animation: homeOrbitSpin 28s linear infinite;
+}
+.home-orbit-spin-reverse {
+  animation: homeOrbitSpinReverse 22s linear infinite;
+}
+.home-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: homeMarqueeScroll 34s linear infinite;
+}
+.home-marquee-wrap:hover .home-marquee-track {
+  animation-play-state: paused;
+}
+.home-underline-draw {
+  transform-origin: left center;
+  animation: homeUnderlineDraw 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.55s both;
+}
+.home-btn-sheen {
+  animation: homeBtnSheen 4s ease-in-out 1.2s infinite;
+}
+.home-pulse-ring {
+  animation: homePulseRing 2.6s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .home-reveal-1,
   .home-reveal-2,
@@ -275,7 +362,13 @@
   .home-progress-bar,
   .home-shimmer,
   .home-gradient-text,
-  .home-wave-path {
+  .home-wave-path,
+  .home-orbit-spin,
+  .home-orbit-spin-reverse,
+  .home-marquee-track,
+  .home-underline-draw,
+  .home-btn-sheen,
+  .home-pulse-ring {
     animation: none !important;
   }
 }
