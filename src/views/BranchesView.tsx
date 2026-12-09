@@ -392,8 +392,8 @@ export const BranchesView: React.FC = () => {
           <button
             onClick={() => setActiveTab('network')}
             className={`px-4 py-2 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${activeTab === 'network'
-                ? 'bg-[#005af5] text-white shadow-xs'
-                : 'text-slate-600 hover:text-[#005af5] hover:bg-slate-50'
+              ? 'bg-[#005af5] text-white shadow-xs'
+              : 'text-slate-600 hover:text-[#005af5] hover:bg-slate-50'
               }`}
           >
             <Building2 className="w-3.5 h-3.5" />
@@ -403,8 +403,8 @@ export const BranchesView: React.FC = () => {
           <button
             onClick={() => setActiveTab('add')}
             className={`px-4 py-2 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${activeTab === 'add'
-                ? 'bg-[#005af5] text-white shadow-xs'
-                : 'text-slate-600 hover:text-[#005af5] hover:bg-slate-50'
+              ? 'bg-[#005af5] text-white shadow-xs'
+              : 'text-slate-600 hover:text-[#005af5] hover:bg-slate-50'
               }`}
           >
             <Plus className="w-3.5 h-3.5" />
@@ -414,8 +414,8 @@ export const BranchesView: React.FC = () => {
           <button
             onClick={() => setActiveTab('assignments')}
             className={`px-4 py-2 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${activeTab === 'assignments'
-                ? 'bg-[#005af5] text-white shadow-xs'
-                : 'text-slate-600 hover:text-[#005af5] hover:bg-slate-50'
+              ? 'bg-[#005af5] text-white shadow-xs'
+              : 'text-slate-600 hover:text-[#005af5] hover:bg-slate-50'
               }`}
           >
             <Users className="w-3.5 h-3.5" />
@@ -425,8 +425,8 @@ export const BranchesView: React.FC = () => {
           <button
             onClick={() => setActiveTab('transfers')}
             className={`px-4 py-2 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${activeTab === 'transfers'
-                ? 'bg-[#005af5] text-white shadow-xs'
-                : 'text-slate-600 hover:text-[#005af5] hover:bg-slate-50'
+              ? 'bg-[#005af5] text-white shadow-xs'
+              : 'text-slate-600 hover:text-[#005af5] hover:bg-slate-50'
               }`}
           >
             <ArrowRightLeft className="w-3.5 h-3.5" />
@@ -524,8 +524,8 @@ export const BranchesView: React.FC = () => {
                   <div
                     key={b.id}
                     className={`bg-white rounded-2xl border transition-all duration-200 flex flex-col justify-between overflow-hidden shadow-xs hover:shadow-md ${isCurrentActive
-                        ? 'border-blue-500 ring-2 ring-blue-500/10'
-                        : 'border-slate-200/80 hover:border-blue-300'
+                      ? 'border-blue-500 ring-2 ring-blue-500/10'
+                      : 'border-slate-200/80 hover:border-blue-300'
                       }`}
                   >
                     {/* Top status bar */}
@@ -547,8 +547,8 @@ export const BranchesView: React.FC = () => {
                           onClick={() => handleToggleStatus(b)}
                           title="Click to toggle operational status"
                           className={`text-3xs font-black uppercase tracking-wider px-2.5 py-1 rounded-full border transition flex items-center gap-1 ${b.is_active
-                              ? 'text-emerald-700 bg-emerald-50 border-emerald-200 hover:bg-emerald-100'
-                              : 'text-rose-700 bg-rose-50 border-rose-200 hover:bg-rose-100'
+                            ? 'text-emerald-700 bg-emerald-50 border-emerald-200 hover:bg-emerald-100'
+                            : 'text-rose-700 bg-rose-50 border-rose-200 hover:bg-rose-100'
                             }`}
                         >
                           <Power className="w-3 h-3" />
@@ -933,8 +933,8 @@ export const BranchesView: React.FC = () => {
 
                 <div className="flex items-center gap-3">
                   <span className={`px-3 py-1 rounded-full text-3xs font-black uppercase border ${t.status === 'Completed'
-                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                      : 'bg-amber-50 text-amber-700 border-amber-200'
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    : 'bg-amber-50 text-amber-700 border-amber-200'
                     }`}>
                     {t.status}
                   </span>

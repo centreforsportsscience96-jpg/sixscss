@@ -1,13 +1,13 @@
 import { createClient } from '@supabase/supabase-js';
-import { 
-  Department, 
-  SpecialistStaff, 
-  AthleteRegistration, 
-  SessionAllocation, 
-  Invoice, 
-  PackageItem, 
+import {
+  Department,
+  SpecialistStaff,
+  AthleteRegistration,
+  SessionAllocation,
+  Invoice,
+  PackageItem,
   PatientPackage,
-  LeaveRequest, 
+  LeaveRequest,
   StaffAttendanceRecord,
   TreatmentPrice,
   ExpenditureRecord,
@@ -31,8 +31,8 @@ const supabaseAnonKey = (import.meta as { env?: Record<string, string | undefine
 
 // Check if valid credentials are provided (not default placeholders)
 export const isSupabaseConfigured = Boolean(
-  supabaseUrl && 
-  supabaseAnonKey && 
+  supabaseUrl &&
+  supabaseAnonKey &&
   !supabaseUrl.includes('your-project-ref') &&
   !supabaseAnonKey.includes('your-supabase-anon-key')
 );

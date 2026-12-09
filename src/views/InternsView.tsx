@@ -1,27 +1,27 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { 
-  GraduationCap, 
-  Users, 
-  Calendar, 
-  Award, 
-  Building, 
-  BookOpen, 
-  CheckCircle, 
-  Clock, 
-  Plus, 
-  Search, 
-  Filter, 
-  Printer, 
-  Download, 
-  RotateCw, 
+import {
+  GraduationCap,
+  Users,
+  Calendar,
+  Award,
+  Building,
+  BookOpen,
+  CheckCircle,
+  Clock,
+  Plus,
+  Search,
+  Filter,
+  Printer,
+  Download,
+  RotateCw,
   Star,
   FileCheck,
   ShieldCheck,
   X
 } from 'lucide-react';
-import { 
-  DEMO_INTERN_MENTORS, 
+import {
+  DEMO_INTERN_MENTORS,
   DEMO_WEEKLY_EVALUATIONS,
   getActiveStaffUsers,
 } from '../lib/supabase';
@@ -162,12 +162,12 @@ export const InternsView: React.FC<InternsViewProps> = ({ initialSubTab = 'roste
 
   // Feedback State (Legacy intern_feedback_responses.php)
   const [feedbackResponses] = useState<any[]>([]);
-  
+
   const collegeCount = new Set(interns.map(i => i.college)).size;
-  const avgAttendance = interns.length > 0 
-    ? (interns.reduce((s, i) => s + i.attendance_pct, 0) / interns.length).toFixed(1) + '%' 
+  const avgAttendance = interns.length > 0
+    ? (interns.reduce((s, i) => s + i.attendance_pct, 0) / interns.length).toFixed(1) + '%'
     : '0.0%';
-  
+
   // Certificate Preview Modal
   const [certIntern, setCertIntern] = useState<Intern | null>(null);
 
@@ -212,8 +212,8 @@ export const InternsView: React.FC<InternsViewProps> = ({ initialSubTab = 'roste
 
   const filteredInterns = interns.filter(i => {
     const matchesSearch = i.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                          i.college.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                          i.intern_id.toLowerCase().includes(searchQuery.toLowerCase());
+      i.college.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      i.intern_id.toLowerCase().includes(searchQuery.toLowerCase());
     const matchesBatch = selectedBatch === 'All' || i.batch === selectedBatch;
     return matchesSearch && matchesBatch;
   });
@@ -316,11 +316,10 @@ export const InternsView: React.FC<InternsViewProps> = ({ initialSubTab = 'roste
 
         <button
           onClick={() => setActiveSubTab('mentors')}
-          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
-            activeSubTab === 'mentors'
-              ? 'bg-blue-600 text-white shadow-sm'
-              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-          }`}
+          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${activeSubTab === 'mentors'
+            ? 'bg-blue-600 text-white shadow-sm'
+            : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+            }`}
         >
           <RotateCw className="w-4 h-4" />
           Mentor Rotation Matrix ({mentors.length})
@@ -328,11 +327,10 @@ export const InternsView: React.FC<InternsViewProps> = ({ initialSubTab = 'roste
 
         <button
           onClick={() => setActiveSubTab('evaluations')}
-          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
-            activeSubTab === 'evaluations'
-              ? 'bg-blue-600 text-white shadow-sm'
-              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-          }`}
+          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${activeSubTab === 'evaluations'
+            ? 'bg-blue-600 text-white shadow-sm'
+            : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+            }`}
         >
           <FileCheck className="w-4 h-4" />
           Weekly Competency Reviews ({evaluations.length})
@@ -340,11 +338,10 @@ export const InternsView: React.FC<InternsViewProps> = ({ initialSubTab = 'roste
 
         <button
           onClick={() => setActiveSubTab('certificate')}
-          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
-            activeSubTab === 'certificate'
-              ? 'bg-blue-600 text-white shadow-sm'
-              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-          }`}
+          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${activeSubTab === 'certificate'
+            ? 'bg-blue-600 text-white shadow-sm'
+            : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+            }`}
         >
           <Award className="w-4 h-4" />
           Certificate Issuer & Preview
@@ -352,11 +349,10 @@ export const InternsView: React.FC<InternsViewProps> = ({ initialSubTab = 'roste
 
         <button
           onClick={() => setActiveSubTab('rules')}
-          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
-            activeSubTab === 'rules'
-              ? 'bg-blue-600 text-white shadow-sm'
-              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-          }`}
+          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${activeSubTab === 'rules'
+            ? 'bg-blue-600 text-white shadow-sm'
+            : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+            }`}
         >
           <BookOpen className="w-4 h-4" />
           Clinical Guidelines & FAQ
@@ -364,11 +360,10 @@ export const InternsView: React.FC<InternsViewProps> = ({ initialSubTab = 'roste
 
         <button
           onClick={() => setActiveSubTab('batch_link')}
-          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
-            activeSubTab === 'batch_link'
-              ? 'bg-blue-600 text-white shadow-sm'
-              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-          }`}
+          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${activeSubTab === 'batch_link'
+            ? 'bg-blue-600 text-white shadow-sm'
+            : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+            }`}
         >
           <Building className="w-4 h-4" />
           Batch Link & Quotas
@@ -376,11 +371,10 @@ export const InternsView: React.FC<InternsViewProps> = ({ initialSubTab = 'roste
 
         <button
           onClick={() => setActiveSubTab('colleges')}
-          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
-            activeSubTab === 'colleges'
-              ? 'bg-blue-600 text-white shadow-sm'
-              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-          }`}
+          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${activeSubTab === 'colleges'
+            ? 'bg-blue-600 text-white shadow-sm'
+            : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+            }`}
         >
           <Users className="w-4 h-4" />
           Partner Colleges ({collegesList.length})
@@ -388,11 +382,10 @@ export const InternsView: React.FC<InternsViewProps> = ({ initialSubTab = 'roste
 
         <button
           onClick={() => setActiveSubTab('feedback')}
-          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
-            activeSubTab === 'feedback'
-              ? 'bg-blue-600 text-white shadow-sm'
-              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-          }`}
+          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${activeSubTab === 'feedback'
+            ? 'bg-blue-600 text-white shadow-sm'
+            : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+            }`}
         >
           <Star className="w-4 h-4" />
           Intern Feedback
@@ -927,7 +920,7 @@ export const InternsView: React.FC<InternsViewProps> = ({ initialSubTab = 'roste
           </div>
         </div>
       )}
-    
+
       {/* ------------------------------------------------------------- */}
       {/* MODAL: EVALUATE INTERN (save_specialist_intern_assessment.php) */}
       {/* ------------------------------------------------------------- */}
@@ -1165,6 +1158,6 @@ export const InternsView: React.FC<InternsViewProps> = ({ initialSubTab = 'roste
           </div>
         </div>
       )}
-</div>
+    </div>
   );
 };
