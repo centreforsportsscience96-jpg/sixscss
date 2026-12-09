@@ -139,7 +139,6 @@ export const LoginView: React.FC<LoginViewProps> = ({ onBackToHome }) => {
   const { loginWithCredentials, rolesList } = useAuth();
   
   const [selectedRole, setSelectedRole] = useState<string | null>(null);
-  const [selectedDeptFilter, setSelectedDeptFilter] = useState('All');
 
   // Available roles dynamically derived from AuthContext / created by IT Support
   const availableRoles: RoleOption[] = useMemo(() => {
@@ -157,20 +156,6 @@ export const LoginView: React.FC<LoginViewProps> = ({ onBackToHome }) => {
         department_name: r.department_name
       }));
   }, [rolesList]);
-
-  // Unique departments for filter tabs on login
-  const departmentsOnLogin = useMemo(() => {
-    const set = new Set<string>();
-    availableRoles.forEach(r => {
-      if (r.department_name) set.add(r.department_name);
-    });
-    return Array.from(set);
-  }, [availableRoles]);
-
-  const filteredRolesOnLogin = useMemo(() => {
-    if (selectedDeptFilter === 'All') return availableRoles;
-    return availableRoles.filter(r => r.department_name === selectedDeptFilter);
-  }, [availableRoles, selectedDeptFilter]);
 
   const selectedRoleObj = useMemo(() => {
     return availableRoles.find(r => r.id === selectedRole);
@@ -334,102 +319,32 @@ export const LoginView: React.FC<LoginViewProps> = ({ onBackToHome }) => {
             </div>
           </div>
 
-          {/* Department Filter Tabs */}
-          {departmentsOnLogin.length > 0 && (
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-2.5 mb-3 no-scrollbar">
-              <button
-                type="button"
-                onClick={() => setSelectedDeptFilter('All')}
-                className={`px-3 py-1 rounded-full text-xs font-bold transition shrink-0 ${
-                  selectedDeptFilter === 'All'
-                    ? 'bg-[#005af5] text-white shadow-xs'
-                    : 'bg-white/70 text-slate-600 hover:bg-white hover:text-slate-900 border border-slate-200/70'
-                }`}
-              >
-                All Roles ({availableRoles.length})
-              </button>
-              {departmentsOnLogin.map((dept) => {
-                const count = availableRoles.filter(r => r.department_name === dept).length;
-                const isSelected = selectedDeptFilter === dept;
-                return (
-                  <button
-                    key={dept}
-                    type="button"
-                    onClick={() => setSelectedDeptFilter(dept)}
-                    className={`px-3 py-1 rounded-full text-xs font-bold transition shrink-0 flex items-center gap-1.5 ${
-                      isSelected
-                        ? 'bg-[#005af5] text-white shadow-xs'
-                        : 'bg-white/70 text-slate-600 hover:bg-white hover:text-slate-900 border border-slate-200/70'
-                    }`}
-                  >
-                    <span className="truncate max-w-[130px]">{dept}</span>
-                    <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-black ${
-                      isSelected ? 'bg-blue-400/40 text-white' : 'bg-slate-200/70 text-slate-700'
-                    }`}>
-                      {count}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-3 lg:max-h-[500px] overflow-y-visible lg:overflow-y-auto lg:pr-3 custom-scrollbar">
-            {filteredRolesOnLogin.length === 0 ? (
-              <div className="text-center py-8 bg-white/40 rounded-2xl border border-dashed border-slate-300">
-                <p className="text-xs font-semibold text-slate-500">No roles found under this department filter.</p>
-                <button
-                  type="button"
-                  onClick={() => setSelectedDeptFilter('All')}
-                  className="mt-2 text-xs font-bold text-blue-600 hover:underline"
+            {availableRoles.map((item) => {
+              const isSelected = selectedRole === item.id;
+              return (
+                <div
+                  key={item.id}
+                  onClick={() => handleRoleSelect(item.id)}
+                  title={item.title}
+                  className={`role-card p-4 rounded-2xl border transition-all duration-300 flex items-center gap-4 group cursor-pointer ${
+                    isSelected
+                      ? 'border-[#005af5] bg-[#f2f7fc] shadow-[0_0_0_2px_rgba(0,90,245,0.2)]'
+                      : 'border-white/50 bg-white/40 backdrop-blur-sm shadow-[0_4px_12px_rgba(0,0,0,0.02)] hover:border-[#005af5] hover:bg-white hover:-translate-y-0.5 hover:shadow-[0_10px_25px_-5px_rgba(0,90,245,0.1)]'
+                  }`}
                 >
-                  Show all roles
-                </button>
-              </div>
-            ) : (
-              filteredRolesOnLogin.map((item) => {
-                const isSelected = selectedRole === item.id;
-                return (
                   <div
-                    key={item.id}
-                    onClick={() => handleRoleSelect(item.id)}
-                    title={item.title}
-                    className={`role-card p-4 rounded-2xl border transition-all duration-300 flex items-center gap-4 group cursor-pointer ${
-                      isSelected
-                        ? 'border-[#005af5] bg-[#f2f7fc] shadow-[0_0_0_2px_rgba(0,90,245,0.2)]'
-                        : 'border-white/50 bg-white/40 backdrop-blur-sm shadow-[0_4px_12px_rgba(0,0,0,0.02)] hover:border-[#005af5] hover:bg-white hover:-translate-y-0.5 hover:shadow-[0_10px_25px_-5px_rgba(0,90,245,0.1)]'
-                    }`}
+                    className={`w-12 h-12 rounded-xl flex items-center justify-center text-xl shadow-xs group-hover:scale-110 transition-transform ${item.iconBg} ${item.iconColor}`}
                   >
-                    <div
-                      className={`w-12 h-12 rounded-xl flex items-center justify-center text-xl shadow-xs group-hover:scale-110 transition-transform ${item.iconBg} ${item.iconColor}`}
-                    >
-                      {item.icon}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between gap-1.5">
-                        <div className="font-bold text-[1.05rem] text-[#0a192f] truncate">{item.label}</div>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          {item.department_name && (
-                            <span 
-                              className="text-[10px] font-bold text-blue-700 bg-blue-50/90 border border-blue-200/70 px-2 py-0.5 rounded-md truncate max-w-[130px]" 
-                              title={`Department: ${item.department_name}`}
-                            >
-                              {item.department_name}
-                            </span>
-                          )}
-                          {item.id === 'IT Support' && (
-                            <span className="text-[10px] uppercase font-black bg-blue-600 text-white px-2 py-0.5 rounded-full tracking-wider">
-                              Master
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                      <div className="text-xs text-gray-500 font-medium truncate">{item.description}</div>
-                    </div>
+                    {item.icon}
                   </div>
-                );
-              })
-            )}
+                  <div className="flex-1 min-w-0">
+                    <div className="font-bold text-[1.05rem] text-[#0a192f] truncate">{item.label}</div>
+                    <div className="text-xs text-gray-500 font-medium truncate">{item.description}</div>
+                  </div>
+                </div>
+              );
+            })}
           </div>
 
           {/* Public Shareable Forms Section */}
