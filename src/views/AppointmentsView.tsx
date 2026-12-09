@@ -2,8 +2,9 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { LeaveRequest, SessionAllocation, GroupSession, SpecialistStaff, StaffHoliday, StaffAttendanceRecord } from '../types';
 import { 
-  DEMO_STAFF, 
   DEMO_DEPARTMENTS, 
+  filterStaffByExistingUsers,
+  usersToStaffList,
   supabase, 
   isSupabaseConfigured 
 } from '../lib/supabase';
@@ -59,9 +60,9 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
   initialViewMode = 'month',
   initialRosterTab = 'individual'
 }) => {
-  const { departmentsList, role } = useAuth();
+  const { departmentsList, role, usersList } = useAuth();
   const allDepartments = departmentsList && departmentsList.length > 0 ? departmentsList : DEMO_DEPARTMENTS;
-  const [staffList, setStaffList] = useState<SpecialistStaff[]>(DEMO_STAFF);
+  const [staffList, setStaffList] = useState<SpecialistStaff[]>(() => usersToStaffList(usersList));
   const [athletesList, setAthletesList] = useState<any[]>([]);
 
   // View mode: month (calendar), week (timegrid), day, or roster (tabular list)
@@ -109,7 +110,7 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
   const [bookingForm, setBookingForm] = useState({
     athlete_id: 1,
     department_id: 1,
-    staff_id: DEMO_STAFF[0]?.id || 2,
+    staff_id: 0,
     scheduled_date: '2026-11-12',
     scheduled_time: '11:00 AM',
     duration_mins: 45,
@@ -155,19 +156,12 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
         }
 
         if (staffRes.success && staffRes.data.length > 0) {
-          const mappedStaff = staffRes.data.map((s: any) => ({
-            id: s.id,
-            staff_id: s.staff_id || `CSS-STF-${s.id}`,
-            full_name: s.full_name,
-            email: s.email,
-            phone: s.phone,
-            designation: s.designation || 'Specialist',
-            primary_department_id: s.primary_department_id || 1,
-            department_name: s.primary_department_id === 1 ? 'Physiotherapy & Rehabilitation' : 'Sports Science & Medicine',
-            is_active: s.is_active !== false
-          }));
-          setStaffList(mappedStaff);
-          setBookingForm(prev => ({ ...prev, staff_id: mappedStaff[0].id }));
+          const validStaff = filterStaffByExistingUsers(staffRes.data, usersList);
+          const resolvedStaff = validStaff.length > 0 ? validStaff : usersToStaffList(usersList);
+          setStaffList(resolvedStaff);
+          if (resolvedStaff.length > 0) {
+            setBookingForm(prev => ({ ...prev, staff_id: resolvedStaff[0].id }));
+          }
         }
 
         if (holRes.success) setHolidays(holRes.data as StaffHoliday[]);

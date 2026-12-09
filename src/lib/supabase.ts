@@ -79,18 +79,15 @@ export async function verifySupabasePassword(
 // ============================================================================
 
 export const DEMO_DEPARTMENTS: Department[] = [
-  { id: 1, name: 'Physiotherapy & Rehabilitation', code: 'PHYSIO', description: 'Injury management, manual therapy & rehab', hod_name: 'Dr. Arunkumar Physio', is_active: true, roles: ['Specialist', 'Physiotherapist', 'Senior Physiotherapist', 'Rehab Specialist'] },
-  { id: 2, name: 'Biomechanics & Motion Analysis', code: 'BIOMECH', description: '3D motion capture & force plate diagnostics', hod_name: 'Dr. Rajesh Biomechanics', is_active: true, roles: ['Biomechanist Lead', 'Motion Analyst'] },
-  { id: 3, name: 'Strength & Conditioning', code: 'SNC', description: 'Power, speed, agility and athletic conditioning', hod_name: 'Coach Vikram S&C', is_active: true, roles: ['Coach', 'Head Strength Coach', 'Conditioning Trainer'] },
-  { id: 4, name: 'Sports Nutrition', code: 'NUTRITION', description: 'Dietary planning and body composition assessment', hod_name: 'Dr. Sneha Nutrition', is_active: true, roles: ['Chief Sports Nutritionist', 'Performance Dietitian'] },
-  { id: 5, name: 'Sports Psychology', code: 'PSYCH', description: 'Mental resilience, focus & cognitive training', hod_name: 'Dr. Priya Psychology', is_active: true, roles: ['Performance Psychologist', 'Mental Conditioning Specialist'] },
-  { id: 6, name: 'Sports Medicine & Consultation', code: 'MEDICINE', description: 'Physician diagnosis, screening & injury clearance', hod_name: 'Dr. Ramanathan Medical', is_active: true, roles: ['Consultant Sports Physician', 'Medical Officer'] },
+  { id: 1, name: 'Physiotherapy & Rehabilitation', code: 'PHYSIO', description: 'Injury management, manual therapy & rehab', hod_name: 'Unassigned', is_active: true, roles: ['Specialist', 'Physiotherapist', 'Senior Physiotherapist', 'Rehab Specialist'] },
+  { id: 2, name: 'Biomechanics & Motion Analysis', code: 'BIOMECH', description: '3D motion capture & force plate diagnostics', hod_name: 'Unassigned', is_active: true, roles: ['Biomechanist Lead', 'Motion Analyst'] },
+  { id: 3, name: 'Strength & Conditioning', code: 'SNC', description: 'Power, speed, agility and athletic conditioning', hod_name: 'Unassigned', is_active: true, roles: ['Coach', 'Head Strength Coach', 'Conditioning Trainer'] },
+  { id: 4, name: 'Sports Nutrition', code: 'NUTRITION', description: 'Dietary planning and body composition assessment', hod_name: 'Unassigned', is_active: true, roles: ['Chief Sports Nutritionist', 'Performance Dietitian'] },
+  { id: 5, name: 'Sports Psychology', code: 'PSYCH', description: 'Mental resilience, focus & cognitive training', hod_name: 'Unassigned', is_active: true, roles: ['Performance Psychologist', 'Mental Conditioning Specialist'] },
+  { id: 6, name: 'Sports Medicine & Consultation', code: 'MEDICINE', description: 'Physician diagnosis, screening & injury clearance', hod_name: 'Unassigned', is_active: true, roles: ['Consultant Sports Physician', 'Medical Officer'] },
 ];
 
-export const DEMO_STAFF: SpecialistStaff[] = [
-  { id: 2, staff_id: 'CSS-STF-0087', full_name: 'Test Specialist', email: 'sp@gmail.com', phone: '8431855722', designation: 'Specialist', primary_department_id: 1, department_name: 'Physiotherapy & Rehabilitation', mapped_department_ids: [1], is_active: true },
-  { id: 3, staff_id: 'CSS-STF-5664', full_name: 'Rahul A S', email: 'rahulas0431@gmail.com', phone: '8431855738', designation: 'Specialist', primary_department_id: 1, department_name: 'Physiotherapy & Rehabilitation', mapped_department_ids: [1], is_active: true }
-];
+export const DEMO_STAFF: SpecialistStaff[] = [];
 
 export const DEMO_ATHLETES: AthleteRegistration[] = [];
 
@@ -154,7 +151,7 @@ export const DEMO_BRANCHES: Branch[] = [
     city: 'Bengaluru',
     state: 'Karnataka',
     address: 'Kanteerava Sports Complex, Kasturba Road, Bengaluru 560001',
-    contact_person: 'Dr. Rajesh (HOD)',
+    contact_person: 'Unassigned',
     phone: '+91 80 2221 4455',
     email: 'blr.central@sixscss.com',
     is_active: true,
@@ -169,7 +166,7 @@ export const DEMO_BRANCHES: Branch[] = [
     city: 'Chennai',
     state: 'Tamil Nadu',
     address: 'Nehru Stadium Sports Science Wing, Park Town, Chennai 600003',
-    contact_person: 'Dr. Ramanathan',
+    contact_person: 'Unassigned',
     phone: '+91 44 2538 1122',
     email: 'chn.annex@sixscss.com',
     is_active: true,
@@ -184,7 +181,7 @@ export const DEMO_BRANCHES: Branch[] = [
     city: 'Mysuru',
     state: 'Karnataka',
     address: 'Chamundi Vihar Sports Complex, Nazarbad, Mysuru 570010',
-    contact_person: 'Coach Vikram',
+    contact_person: 'Unassigned',
     phone: '+91 821 244 5566',
     email: 'mys.acad@sixscss.com',
     is_active: true,
@@ -197,3 +194,124 @@ export const DEMO_BRANCHES: Branch[] = [
 export const DEMO_USERS: UserAccount[] = [
   { id: '1', username: 'itsupport@css.com', role: 'IT Support', full_name: 'IT Support Team', email: 'itsupport@css.com', password: 'qwerty123', branch_id: 1, branch_name: 'Bengaluru - Main High Performance Centre', is_active: true, is_locked: false, ams_permission: true, centre_head_permission: true, last_login: '2026-11-12 09:00 AM' }
 ];
+
+/**
+ * Filter active, unlocked staff/system accounts from the Users & Access directory (excludes client roles).
+ */
+export function getActiveStaffUsers(usersList: UserAccount[]): UserAccount[] {
+  return (usersList || [])
+    .filter((u) => {
+      if (u.is_active === false || u.is_locked) return false;
+      const r = (u.role || '').trim().toLowerCase();
+      return r !== 'athlete' && r !== 'visitor';
+    })
+    .sort((a, b) => {
+      const nameA = ((a.full_name || '').trim() || a.username || '').toLowerCase();
+      const nameB = ((b.full_name || '').trim() || b.username || '').toLowerCase();
+      return nameA.localeCompare(nameB);
+    });
+}
+
+/**
+ * Verify whether a stored display/username string corresponds to a live user in Users & Access.
+ * Returns the live user's display name if found, or fallback (default 'Unassigned') otherwise.
+ */
+export function resolveExistingUserName(
+  storedName: string | null | undefined,
+  usersList: UserAccount[],
+  fallback = 'Unassigned'
+): string {
+  const clean = (storedName || '').trim();
+  if (!clean || clean.toLowerCase() === 'unassigned') return fallback;
+  if (!usersList || usersList.length === 0) return fallback;
+
+  const lower = clean.toLowerCase();
+  const matched = usersList.find((u) => {
+    if (u.is_active === false || u.is_locked) return false;
+    return (
+      (u.full_name && u.full_name.trim().toLowerCase() === lower) ||
+      (u.username && u.username.trim().toLowerCase() === lower) ||
+      (u.email && u.email.trim().toLowerCase() === lower)
+    );
+  });
+  return matched ? (matched.full_name || '').trim() || matched.username : fallback;
+}
+
+/**
+ * Derive SpecialistStaff entries strictly from live Users & Access accounts.
+ */
+export function usersToStaffList(usersList: UserAccount[]): SpecialistStaff[] {
+  return getActiveStaffUsers(usersList).map((u, idx) => ({
+    id: !isNaN(Number(u.id)) && Number(u.id) > 0 ? Number(u.id) : 1000 + idx,
+    user_id: !isNaN(Number(u.id)) ? Number(u.id) : undefined,
+    staff_id: `CSS-USR-${String(u.id).slice(0, 4).toUpperCase()}`,
+    full_name: (u.full_name || '').trim() || u.username,
+    email: u.email || u.username,
+    phone: (u as any).phone || '',
+    designation: u.role || 'Specialist',
+    primary_department_id: 1,
+    department_name: u.role === 'IT Support' ? 'IT Infrastructure & Security' : 'Clinical & Sports Science',
+    mapped_department_ids: [1],
+    is_active: u.is_active !== false,
+  }));
+}
+
+/**
+ * Reconcile Supabase `staff` table rows against live `usersList` so phantom/deleted users never appear.
+ */
+export function filterStaffByExistingUsers(
+  staffRows: any[],
+  usersList: UserAccount[]
+): SpecialistStaff[] {
+  const activeUsers = getActiveStaffUsers(usersList);
+  if (activeUsers.length === 0) return [];
+
+  const byId = new Map(activeUsers.map((u) => [String(u.id), u]));
+  const byEmail = new Map(activeUsers.filter((u) => u.email).map((u) => [u.email!.trim().toLowerCase(), u]));
+  const byName = new Map(
+    activeUsers.map((u) => [((u.full_name || '').trim() || u.username).toLowerCase(), u])
+  );
+
+  const validRows: SpecialistStaff[] = [];
+  const seenEmails = new Set<string>();
+
+  for (const row of staffRows || []) {
+    const matched =
+      (row.user_id && byId.get(String(row.user_id))) ||
+      (row.email && byEmail.get(String(row.email).trim().toLowerCase())) ||
+      (row.full_name && byName.get(String(row.full_name).trim().toLowerCase()));
+    if (!matched) continue;
+    const key = (matched.email || matched.username || '').toLowerCase();
+    if (key) seenEmails.add(key);
+    validRows.push({
+      ...row,
+      full_name: (matched.full_name || '').trim() || row.full_name || matched.username,
+      email: matched.email || row.email || '',
+      designation: row.designation || matched.role || 'Specialist',
+    });
+  }
+
+  // Append active clinical users not yet present in staffRows
+  const clinicalRoles = ['specialist', 'centre head', 'coach', 'doctor', 'department head'];
+  activeUsers.forEach((u, idx) => {
+    const r = (u.role || '').toLowerCase();
+    if (!clinicalRoles.some((cr) => r.includes(cr))) return;
+    const key = (u.email || u.username || '').toLowerCase();
+    if (key && seenEmails.has(key)) return;
+    if (key) seenEmails.add(key);
+    validRows.push({
+      id: 2000 + idx,
+      staff_id: `CSS-USR-${String(u.id).slice(0, 4).toUpperCase()}`,
+      full_name: (u.full_name || '').trim() || u.username,
+      email: u.email || u.username,
+      phone: (u as any).phone || '',
+      designation: u.role || 'Specialist',
+      primary_department_id: 1,
+      department_name: 'Clinical & Sports Science',
+      mapped_department_ids: [1],
+      is_active: true,
+    });
+  });
+
+  return validRows;
+}

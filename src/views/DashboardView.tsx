@@ -39,7 +39,8 @@ import {
   DEMO_LEAVE_REQUESTS,
   DEMO_TRANSFERS,
   DEMO_PATIENT_PACKAGES,
-  DEMO_STAFF,
+  filterStaffByExistingUsers,
+  usersToStaffList,
   supabase,
   isSupabaseConfigured
 } from '../lib/supabase';
@@ -73,7 +74,7 @@ interface DashboardViewProps {
 }
 
 export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSelectTab }) => {
-  const { user, role } = useAuth();
+  const { user, role, usersList } = useAuth();
   const navigate = onNavigate || onSelectTab || (() => {});
 
   const [activeFrontdeskTab, setActiveFrontdeskTab] = useState<'walkins' | 'groups' | 'reschedule'>('walkins');
@@ -88,7 +89,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
   const [packagesList, setPackagesList] = useState<any[]>([]);
   const [groupSessionsList, setGroupSessionsList] = useState<any[]>([]);
   const [departmentsList, setDepartmentsList] = useState<any[]>(DEMO_DEPARTMENTS);
-  const [staffList, setStaffList] = useState<any[]>(DEMO_STAFF);
+  const [staffList, setStaffList] = useState<any[]>(() => usersToStaffList(usersList));
   const [invoicesList, setInvoicesList] = useState<any[]>([]);
   const [rescheduleQueue, setRescheduleQueue] = useState<any[]>([]);
 
@@ -175,7 +176,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
           setGroupSessionsList(loadLocalGroupSessions());
         }
         if (deptRes.success && deptRes.data.length > 0) setDepartmentsList(deptRes.data);
-        if (stfRes.success && stfRes.data.length > 0) setStaffList(stfRes.data);
+        if (stfRes.success && stfRes.data.length > 0) {
+          const validStaff = filterStaffByExistingUsers(stfRes.data, usersList);
+          setStaffList(validStaff.length > 0 ? validStaff : usersToStaffList(usersList));
+        }
         if (invRes.success) setInvoicesList(invRes.data);
       } catch (e) {
         console.warn('Dashboard real data load notice:', e);

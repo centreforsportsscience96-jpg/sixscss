@@ -21,9 +21,9 @@ import {
   X
 } from 'lucide-react';
 import { 
-  DEMO_STAFF, 
   DEMO_INTERN_MENTORS, 
-  DEMO_WEEKLY_EVALUATIONS 
+  DEMO_WEEKLY_EVALUATIONS,
+  getActiveStaffUsers,
 } from '../lib/supabase';
 import { InternMentorAssignment, InternWeeklyEvaluation } from '../types';
 import { AdminInternsRegistry } from '../components/AdminInternsRegistry';
@@ -53,7 +53,14 @@ export interface InternsViewProps {
 }
 
 export const InternsView: React.FC<InternsViewProps> = ({ initialSubTab = 'roster' }) => {
-  const { role } = useAuth();
+  const { role, usersList } = useAuth();
+  const activeMentorCandidates = React.useMemo(() => getActiveStaffUsers(usersList), [usersList]);
+  const executiveHeadName = React.useMemo(() => {
+    const head = usersList.find(
+      (u) => u.is_active && (u.centre_head_permission || (u.role || '').toLowerCase().includes('centre head'))
+    );
+    return head?.full_name || 'Authorised Signatory';
+  }, [usersList]);
   const [interns, setInterns] = useState<Intern[]>(DEMO_INTERNS);
   const [mentors, setMentors] = useState<InternMentorAssignment[]>(DEMO_INTERN_MENTORS);
   const [evaluations, setEvaluations] = useState<InternWeeklyEvaluation[]>(DEMO_WEEKLY_EVALUATIONS);
@@ -90,7 +97,7 @@ export const InternsView: React.FC<InternsViewProps> = ({ initialSubTab = 'roste
   const [evalForm, setEvalForm] = useState({
     intern_name: '',
     week_number: 1,
-    mentor_name: 'Rahul A S (Physiotherapy)',
+    mentor_name: activeMentorCandidates[0]?.full_name || '',
     clinical_score: 4,
     professionalism_score: 5,
     documentation_score: 4,
@@ -128,7 +135,7 @@ export const InternsView: React.FC<InternsViewProps> = ({ initialSubTab = 'roste
     setEvalForm({
       intern_name: '',
       week_number: 1,
-      mentor_name: 'Rahul A S (Physiotherapy)',
+      mentor_name: activeMentorCandidates[0]?.full_name || '',
       clinical_score: 4,
       professionalism_score: 5,
       documentation_score: 4,
@@ -173,7 +180,7 @@ export const InternsView: React.FC<InternsViewProps> = ({ initialSubTab = 'roste
     college: 'Hosmat College of Physiotherapy',
     batch: 'Batch 2026-B',
     department: 'Physiotherapy',
-    mentor: 'Dr. Arunkumar',
+    mentor: '',
     duration_months: 6
   });
 
@@ -827,8 +834,9 @@ export const InternsView: React.FC<InternsViewProps> = ({ initialSubTab = 'roste
                   onChange={(e) => setEnrollForm({ ...enrollForm, mentor: e.target.value })}
                   className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold"
                 >
-                  {DEMO_STAFF.map(s => (
-                    <option key={s.id} value={s.full_name}>{s.full_name} ({s.designation})</option>
+                  <option value="">-- Select Mentor --</option>
+                  {activeMentorCandidates.map(s => (
+                    <option key={s.id} value={s.full_name}>{s.full_name} ({s.role})</option>
                   ))}
                 </select>
               </div>
@@ -911,7 +919,7 @@ export const InternsView: React.FC<InternsViewProps> = ({ initialSubTab = 'roste
 
                 <div className="text-center">
                   <div className="w-32 border-b border-slate-400 mb-1 mx-auto" />
-                  <p className="font-bold text-slate-800">Dr. Rajesh</p>
+                  <p className="font-bold text-slate-800">{executiveHeadName}</p>
                   <p className="text-3xs text-slate-400">Executive Centre Head</p>
                 </div>
               </div>

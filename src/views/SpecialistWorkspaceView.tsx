@@ -58,9 +58,10 @@ import {
 } from '../lib/schedulingRules';
 import {
   DEMO_DEPARTMENTS,
-  DEMO_STAFF,
+  filterStaffByExistingUsers,
   isSupabaseConfigured,
-  supabase
+  supabase,
+  usersToStaffList
 } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { PhysioClinicalModule } from '../components/clinical/PhysioClinicalModule';
@@ -74,14 +75,14 @@ interface SpecialistWorkspaceViewProps {
 }
 
 export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = ({ onNavigate }) => {
-  const { user, departmentsList } = useAuth();
+  const { user, departmentsList, usersList } = useAuth();
   const departments: Department[] = departmentsList?.length ? departmentsList : DEMO_DEPARTMENTS;
 
   const [roleMode, setRoleMode] = useState<'Specialist' | 'Counsellor'>('Specialist');
   const [subTab, setSubTab] = useState<'clients' | 'reports' | 'dept_queue' | 'requests'>('clients');
 
   // Staff / HOD context
-  const [staffList, setStaffList] = useState<SpecialistStaff[]>(DEMO_STAFF);
+  const [staffList, setStaffList] = useState<SpecialistStaff[]>([]);
   const [activeHodDeptId, setActiveHodDeptId] = useState<number>(departments[0]?.id || 1);
 
   // Core data
@@ -130,15 +131,15 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
       staffList.find((s) => s.email?.toLowerCase() === email) ||
       staffList.find((s) => s.full_name?.toLowerCase() === (user?.full_name || '').toLowerCase()) ||
       staffList[0] || {
-        id: 2,
-        staff_id: 'CSS-STF-0087',
-        full_name: user?.full_name || 'Test Specialist',
-        email: user?.email || 'sp@gmail.com',
+        id: Number(user?.id) || 0,
+        staff_id: `USR-${user?.id || '0'}`,
+        full_name: user?.full_name || 'Attending Specialist',
+        email: user?.email || '',
         phone: '',
-        designation: 'Specialist / HOD',
+        designation: user?.role || 'Specialist / HOD',
         primary_department_id: 1,
         department_name: departments[0]?.name || 'Physiotherapy & Rehabilitation',
-        mapped_department_ids: [1, 2, 3, 4, 5],
+        mapped_department_ids: [],
         is_active: true
       }
     );
@@ -176,7 +177,7 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
   useEffect(() => {
     let mounted = true;
     const loadWorkspace = async () => {
-      let loadedStaff = DEMO_STAFF;
+      let loadedStaff = usersToStaffList(usersList);
       let loadedRegs: ExtendedRegistration[] = [];
       let loadedSessions: SessionAllocation[] = [];
       let loadedLeaves: LeaveRequest[] = [];
@@ -193,7 +194,10 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
             supabase.from('staff_holidays').select('*'),
             supabase.from('staff_attendance').select('*')
           ]);
-          if (Array.isArray(sRes.data) && sRes.data.length > 0) loadedStaff = sRes.data as any;
+          if (Array.isArray(sRes.data) && sRes.data.length > 0) {
+            const filtered = filterStaffByExistingUsers(sRes.data as any, usersList);
+            if (filtered.length > 0) loadedStaff = filtered;
+          }
           if (Array.isArray(rRes.data)) loadedRegs = rRes.data as any;
           if (Array.isArray(saRes.data)) loadedSessions = saRes.data as any;
           if (Array.isArray(lRes.data)) loadedLeaves = lRes.data as any;

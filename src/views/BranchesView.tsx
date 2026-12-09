@@ -21,7 +21,7 @@ import {
   User
 } from 'lucide-react';
 import { Branch } from '../types';
-import { DEMO_STAFF } from '../lib/supabase';
+import { getActiveStaffUsers, resolveExistingUserName } from '../lib/supabase';
 
 export const BranchesView: React.FC = () => {
   const {
@@ -64,29 +64,17 @@ export const BranchesView: React.FC = () => {
   const [deletingBranch, setDeletingBranch] = useState<Branch | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
-  // Inter-branch Transfers Mock Data
-  const [transfersList, setTransfersList] = useState([
-    {
-      id: 1,
-      athlete_name: 'Rohan Sharma',
-      sport: 'Cricket (Fast Bowler)',
-      from_branch: 'BLR-CENTRAL',
-      to_branch: 'CHN-ANNEX',
-      reason: 'Ranji Trophy preparation & high-speed bowling biomechanics analysis',
-      date: '2026-11-10',
-      status: 'Active / In Progress'
-    },
-    {
-      id: 2,
-      athlete_name: 'Ananya Verma',
-      sport: 'Badminton (Singles)',
-      from_branch: 'BLR-CENTRAL',
-      to_branch: 'MYS-ACAD',
-      reason: 'Post-ACL reconstructive rehabilitation and hydrotherapy camp',
-      date: '2026-11-05',
-      status: 'Completed'
-    }
-  ]);
+  // Inter-branch Transfers (DB-backed)
+  const [transfersList, setTransfersList] = useState<Array<{
+    id: number;
+    athlete_name: string;
+    sport: string;
+    from_branch: string;
+    to_branch: string;
+    reason: string;
+    date: string;
+    status: string;
+  }>>([]);
 
   // New Transfer Modal State
   const [showNewTransferModal, setShowNewTransferModal] = useState(false);
@@ -121,40 +109,19 @@ export const BranchesView: React.FC = () => {
     });
   }, [allBranches, searchTerm, statusFilter]);
 
-  // Combined staff assignment list (usersList + DEMO_STAFF)
+  const activeBranchHeadCandidates = useMemo(() => getActiveStaffUsers(usersList), [usersList]);
+
+  // Staff assignment list strictly from Users & Access accounts
   const staffListForAssignment = useMemo(() => {
-    const list: Array<{ id: string | number; name: string; role: string; email: string; branch_id: number | string; isUserAccount: boolean }> = [];
-
-    // Add real accounts from IT usersList
-    usersList.forEach(u => {
-      list.push({
-        id: u.id,
-        name: u.full_name || u.username,
-        role: u.role,
-        email: u.email || `${u.username}@sixscss.com`,
-        branch_id: u.branch_id || allBranches[0]?.id || 1,
-        isUserAccount: true
-      });
-    });
-
-    // Add demo staff specialists if not already represented
-    DEMO_STAFF.forEach(s => {
-      const alreadyHasEmail = list.some(item => item.email.toLowerCase() === s.email.toLowerCase());
-      if (!alreadyHasEmail) {
-        const matched = allBranches.find(b => b.branch_code === 'BLR-CENTRAL') || allBranches[0];
-        list.push({
-          id: `staff-${s.id}`,
-          name: s.full_name,
-          role: s.designation,
-          email: s.email,
-          branch_id: matched?.id || 1,
-          isUserAccount: false
-        });
-      }
-    });
-
-    return list;
-  }, [usersList, allBranches]);
+    return activeBranchHeadCandidates.map(u => ({
+      id: u.id,
+      name: u.full_name || u.username,
+      role: u.role,
+      email: u.email || `${u.username}@sixscss.com`,
+      branch_id: u.branch_id || allBranches[0]?.id || 1,
+      isUserAccount: true
+    }));
+  }, [activeBranchHeadCandidates, allBranches]);
 
   // Handle Create Branch with ONLY the 6 specified fields
   const handleCreateBranch = (e: React.FormEvent) => {
@@ -550,7 +517,7 @@ export const BranchesView: React.FC = () => {
               {filteredBranches.map(b => {
                 const isCurrentActive = activeBranch?.id === b.id;
                 const assignedStaffCount = staffListForAssignment.filter(
-                  s => s.branch_id === b.id || s.branch_id === b.branch_code
+                  s => String(s.branch_id ?? '') === String(b.id) || String(s.branch_id ?? '') === String(b.branch_code)
                 ).length;
 
                 return (
@@ -613,7 +580,7 @@ export const BranchesView: React.FC = () => {
                           <div>
                             <span className="text-3xs font-extrabold uppercase text-slate-400 block">Branch Head</span>
                             <span className="text-slate-900 font-bold">
-                              {b.contact_person || 'Not Assigned'}
+                              {resolveExistingUserName(b.contact_person, usersList, 'Unassigned')}
                             </span>
                           </div>
                         </div>
@@ -766,14 +733,23 @@ export const BranchesView: React.FC = () => {
               <label className="block text-xs font-bold text-slate-700 mb-1">
                 Branch Head <span className="text-rose-500">*</span>
               </label>
-              <input
-                type="text"
+              <select
                 required
-                placeholder="e.g. Dr. Rajesh Varma"
                 value={newBranch.contact_person}
                 onChange={(e) => setNewBranch({ ...newBranch, contact_person: e.target.value })}
-                className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
-              />
+                className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-xs font-semibold bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
+              >
+                <option value="">-- Select User from Users &amp; Access --</option>
+                <option value="Unassigned">Unassigned</option>
+                {activeBranchHeadCandidates.map((u) => {
+                  const displayName = (u.full_name || '').trim() || u.username;
+                  return (
+                    <option key={u.id} value={displayName}>
+                      {displayName} ({u.username} • {u.role})
+                    </option>
+                  );
+                })}
+              </select>
             </div>
 
             {/* Field 5 & 6: Phone No & Email Address */}
@@ -1045,13 +1021,22 @@ export const BranchesView: React.FC = () => {
               {/* Field 4: Branch Head */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">Branch Head</label>
-                <input
-                  type="text"
+                <select
                   required
-                  value={editingBranch.contact_person || ''}
+                  value={resolveExistingUserName(editingBranch.contact_person, usersList, 'Unassigned')}
                   onChange={(e) => setEditingBranch({ ...editingBranch, contact_person: e.target.value })}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold"
-                />
+                  className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold bg-white"
+                >
+                  <option value="Unassigned">Unassigned</option>
+                  {activeBranchHeadCandidates.map((u) => {
+                    const displayName = (u.full_name || '').trim() || u.username;
+                    return (
+                      <option key={u.id} value={displayName}>
+                        {displayName} ({u.username} • {u.role})
+                      </option>
+                    );
+                  })}
+                </select>
               </div>
 
               {/* Field 5 & 6: Phone No & Email Address */}
@@ -1166,7 +1151,7 @@ export const BranchesView: React.FC = () => {
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Rohan Sharma"
+                  placeholder="Enter athlete name"
                   value={newTransferForm.athlete_name}
                   onChange={(e) => setNewTransferForm({ ...newTransferForm, athlete_name: e.target.value })}
                   className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold"

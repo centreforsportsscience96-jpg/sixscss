@@ -190,9 +190,9 @@ $$;
 -- ==============================================================================
 INSERT INTO public.branches (branch_code, name, city, state, address, contact_person, phone, email, is_active)
 VALUES
-    ('BLR-CENTRAL', 'Bengaluru - Main High Performance Centre', 'Bengaluru', 'Karnataka', 'Kanteerava Sports Complex, Kasturba Road, Bengaluru 560001', 'Dr. Rajesh (HOD)', '+91 80 2221 4455', 'blr.central@sixscss.com', true),
-    ('CHN-ANNEX', 'Chennai - Sports Science & Rehab Annex', 'Chennai', 'Tamil Nadu', 'Nehru Stadium Sports Science Wing, Park Town, Chennai 600003', 'Dr. Ramanathan', '+91 44 2538 1122', 'chn.annex@sixscss.com', true),
-    ('MYS-ACAD', 'Mysuru - Chamundi Athletic Performance Hub', 'Mysuru', 'Karnataka', 'Chamundi Vihar Sports Complex, Nazarbad, Mysuru 570010', 'Coach Vikram', '+91 821 244 5566', 'mys.acad@sixscss.com', true)
+    ('BLR-CENTRAL', 'Bengaluru - Main High Performance Centre', 'Bengaluru', 'Karnataka', 'Kanteerava Sports Complex, Kasturba Road, Bengaluru 560001', 'Unassigned', '+91 80 2221 4455', 'blr.central@sixscss.com', true),
+    ('CHN-ANNEX', 'Chennai - Sports Science & Rehab Annex', 'Chennai', 'Tamil Nadu', 'Nehru Stadium Sports Science Wing, Park Town, Chennai 600003', 'Unassigned', '+91 44 2538 1122', 'chn.annex@sixscss.com', true),
+    ('MYS-ACAD', 'Mysuru - Chamundi Athletic Performance Hub', 'Mysuru', 'Karnataka', 'Chamundi Vihar Sports Complex, Nazarbad, Mysuru 570010', 'Unassigned', '+91 821 244 5566', 'mys.acad@sixscss.com', true)
 ON CONFLICT (branch_code) DO NOTHING;
 
 INSERT INTO public.staff_holidays (holiday_date, holiday_name, holiday_type)

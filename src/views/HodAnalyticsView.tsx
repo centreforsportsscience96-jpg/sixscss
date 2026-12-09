@@ -25,9 +25,11 @@ import {
   YAxis
 } from 'recharts';
 import { Department, ExtendedRegistration, SessionAllocation, SpecialistStaff } from '../types';
+import { useAuth } from '../context/AuthContext';
 import {
   DEMO_DEPARTMENTS,
-  DEMO_STAFF,
+  filterStaffByExistingUsers,
+  usersToStaffList,
   isSupabaseConfigured,
   supabase
 } from '../lib/supabase';
@@ -54,116 +56,7 @@ interface InvoiceRow {
 
 const PIE_COLORS = ['#005af5', '#10b981', '#f59e0b', '#6366f1', '#ec4899', '#14b8a6'];
 
-const DEMO_HOD_SESSIONS: AnalyticsSessionRow[] = [
-  {
-    id: 901,
-    registration_id: 1,
-    athlete_name: 'Arjun Nair',
-    athlete_uid: 'CSS-ATH-2041',
-    sport_type: 'Athletics (400m)',
-    staff_id: 2,
-    specialist_name: 'Dr. Kavita Iyer',
-    department_id: 1,
-    department_name: 'Physiotherapy',
-    scheduled_date: '2026-11-10',
-    scheduled_time: '09:30 AM',
-    session_type: 'Manual Therapy',
-    appointment_type: 'In-Person',
-    status: 'completed',
-    dyes_flag: true,
-    fees_amount: 1500
-  },
-  {
-    id: 902,
-    registration_id: 2,
-    athlete_name: 'Meera Krishnan',
-    athlete_uid: 'CSS-ATH-2042',
-    sport_type: 'Badminton',
-    staff_id: 3,
-    specialist_name: 'Coach Vikram Rao',
-    department_id: 2,
-    department_name: 'Strength & Conditioning',
-    scheduled_date: '2026-11-11',
-    scheduled_time: '10:00 AM',
-    session_type: 'VBT Power Block',
-    appointment_type: 'In-Person',
-    status: 'completed',
-    dyes_flag: false,
-    fees_amount: 2200
-  },
-  {
-    id: 903,
-    registration_id: 3,
-    athlete_name: 'Rohan Sharma',
-    athlete_uid: 'CSS-ATH-2043',
-    sport_type: 'Swimming',
-    staff_id: 2,
-    specialist_name: 'Dr. Kavita Iyer',
-    department_id: 1,
-    department_name: 'Physiotherapy',
-    scheduled_date: '2026-11-12',
-    scheduled_time: '11:00 AM',
-    session_type: 'Shoulder Screening',
-    appointment_type: 'In-Person',
-    status: 'scheduled',
-    dyes_flag: false,
-    fees_amount: 1800
-  },
-  {
-    id: 904,
-    registration_id: 4,
-    athlete_name: 'Diya Patel',
-    athlete_uid: 'CSS-ATH-2044',
-    sport_type: 'Tennis',
-    staff_id: 4,
-    specialist_name: 'Dr. Sneha Kulkarni',
-    department_id: 3,
-    department_name: 'Biomechanics',
-    scheduled_date: '2026-11-09',
-    scheduled_time: '02:00 PM',
-    session_type: '3D Running Gait',
-    appointment_type: 'In-Person',
-    status: 'completed',
-    dyes_flag: true,
-    fees_amount: 3500
-  },
-  {
-    id: 905,
-    registration_id: 5,
-    athlete_name: 'Kabir Verma',
-    athlete_uid: 'CSS-ATH-2045',
-    sport_type: 'Football',
-    staff_id: 5,
-    specialist_name: 'Ananya Deshmukh',
-    department_id: 4,
-    department_name: 'Psychology',
-    scheduled_date: '2026-11-11',
-    scheduled_time: '03:00 PM',
-    session_type: 'Competition Anxiety',
-    appointment_type: 'Online',
-    status: 'completed',
-    dyes_flag: false,
-    fees_amount: 1600
-  },
-  {
-    id: 906,
-    registration_id: 6,
-    athlete_name: 'Sanya Mirza-Rao',
-    athlete_uid: 'CSS-ATH-2046',
-    sport_type: 'Track & Field',
-    staff_id: 6,
-    specialist_name: 'Neha Bhatia',
-    department_id: 5,
-    department_name: 'Nutrition',
-    scheduled_date: '2026-11-12',
-    scheduled_time: '04:00 PM',
-    session_type: '24h Recall & RED-S Screen',
-    appointment_type: 'In-Person',
-    status: 'completed',
-    dyes_flag: false,
-    fees_amount: 1400
-  }
-];
+const DEMO_HOD_SESSIONS: AnalyticsSessionRow[] = [];
 
 function computePresetDates(preset: DatePreset): { from: string; to: string } {
   const ref = new Date('2026-11-12T00:00:00');
@@ -189,8 +82,9 @@ function isDyesRegistration(r: ExtendedRegistration): boolean {
 }
 
 export const HodAnalyticsView: React.FC = () => {
+  const { usersList } = useAuth();
   const [departments, setDepartments] = useState<Department[]>(DEMO_DEPARTMENTS);
-  const [staffList, setStaffList] = useState<SpecialistStaff[]>(DEMO_STAFF);
+  const [staffList, setStaffList] = useState<SpecialistStaff[]>(() => usersToStaffList(usersList));
   const [sessions, setSessions] = useState<AnalyticsSessionRow[]>([]);
   const [registrations, setRegistrations] = useState<ExtendedRegistration[]>([]);
   const [invoices, setInvoices] = useState<InvoiceRow[]>([]);
@@ -217,7 +111,10 @@ export const HodAnalyticsView: React.FC = () => {
           ]);
 
           if (deptRes.data && deptRes.data.length > 0) setDepartments(deptRes.data as Department[]);
-          if (staffRes.data && staffRes.data.length > 0) setStaffList(staffRes.data as SpecialistStaff[]);
+          if (staffRes.data && staffRes.data.length > 0) {
+            const validStaff = filterStaffByExistingUsers(staffRes.data, usersList);
+            setStaffList(validStaff.length > 0 ? validStaff : usersToStaffList(usersList));
+          }
           setSessions(
             sessRes.data && sessRes.data.length > 0
               ? (sessRes.data as AnalyticsSessionRow[])

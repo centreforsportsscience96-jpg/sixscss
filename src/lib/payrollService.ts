@@ -1,4 +1,3 @@
-import { DEMO_STAFF } from './supabase';
 import { UserAccount } from '../types';
 import { apiLoadAppSetting, apiSaveAppSetting } from './db';
 
@@ -323,21 +322,8 @@ export function buildMergedStaffDirectory(usersList: UserAccount[] = []) {
     location: string;
   }> = [];
 
-  for (const s of DEMO_STAFF) {
-    const emailKey = (s.email || '').toLowerCase();
-    if (emailKey) seenEmails.add(emailKey);
-    combined.push({
-      id: s.id,
-      staff_id: s.staff_id,
-      full_name: s.full_name,
-      email: s.email,
-      designation: s.designation,
-      department_name: s.department_name,
-      location: 'BLR-CENTRAL - BENGALURU',
-    });
-  }
-
   for (const u of usersList) {
+    if (u.is_active === false || u.is_locked) continue;
     if (excludedRoles.has(u.role)) continue;
     const emailKey = (u.email || u.username || '').toLowerCase();
     if (emailKey && seenEmails.has(emailKey)) continue;

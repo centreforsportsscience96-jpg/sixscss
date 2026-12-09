@@ -6,7 +6,7 @@ import {
   parseTimeToMinutes,
 } from '../lib/schedulingRules';
 import { deptSessionDefaultDurationMinutes } from '../lib/departmentHelpers';
-import { DEMO_DEPARTMENTS, DEMO_STAFF } from '../lib/supabase';
+import { DEMO_DEPARTMENTS, usersToStaffList } from '../lib/supabase';
 import { apiInsertRecord, apiUpdateRecord } from '../lib/db';
 import { useAuth } from '../context/AuthContext';
 
@@ -62,7 +62,7 @@ export const FrontdeskBookAppointmentPanel: React.FC<FrontdeskBookAppointmentPan
   const specialists = useMemo(() => {
     if (!deptId) return [];
     const dName = String(deptObj?.name || '').toLowerCase();
-    const matched = DEMO_STAFF.filter(
+    const matched = usersToStaffList(usersList).filter(
       (s) =>
         String(s.primary_department_id) === deptId ||
         (s.mapped_department_ids && s.mapped_department_ids.map(String).includes(deptId)) ||

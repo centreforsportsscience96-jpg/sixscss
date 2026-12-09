@@ -39,7 +39,6 @@ import {
   ResolvedStaffPayslip,
 } from '../lib/payrollService';
 import { 
-  DEMO_STAFF, 
   DEMO_IT_TICKETS, 
   DEMO_REPORT_UNLOCKS, 
   DEMO_BRANCHES, 
@@ -145,7 +144,7 @@ export const ITControlView: React.FC = () => {
   // Ticket Modal
   const [showTicketModal, setShowTicketModal] = useState(false);
   const [ticketForm, setTicketForm] = useState({
-    requested_by: 'Dr. Arunkumar',
+    requested_by: user?.full_name || '',
     department: 'Physiotherapy',
     category: 'Hardware/Printer' as ITTicket['category'],
     priority: 'Medium' as ITTicket['priority'],
@@ -321,7 +320,7 @@ export const ITControlView: React.FC = () => {
     setTickets([...tickets, newTck]);
     setShowTicketModal(false);
     setTicketForm({
-      requested_by: 'Dr. Arunkumar',
+      requested_by: user?.full_name || '',
       department: 'Physiotherapy',
       category: 'Hardware/Printer',
       priority: 'Medium',
@@ -1039,7 +1038,7 @@ export const ITControlView: React.FC = () => {
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Dr. Rajesh Varma"
+                  placeholder="Enter branch head name"
                   value={branchForm.contact_person}
                   onChange={(e) => setBranchForm({ ...branchForm, contact_person: e.target.value })}
                   className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
@@ -1266,7 +1265,7 @@ export const ITControlView: React.FC = () => {
                   <input
                     type="text"
                     required
-                    placeholder="e.g. Dr. Priya Sharma"
+                    placeholder="Enter full name"
                     value={userForm.full_name}
                     onChange={(e) => setUserForm({ ...userForm, full_name: e.target.value })}
                     className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold"

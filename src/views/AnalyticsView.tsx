@@ -34,7 +34,8 @@ import {
   DEMO_INVOICES,
   DEMO_PATIENT_PACKAGES,
   DEMO_SESSIONS,
-  DEMO_STAFF,
+  filterStaffByExistingUsers,
+  usersToStaffList,
 } from '../lib/supabase';
 import { apiGetTableResult } from '../lib/db';
 import { mergeRegistrationsWithOverrides } from '../lib/walkinWorkflowService';
@@ -117,7 +118,7 @@ export const AnalyticsView: React.FC = () => {
   const [patientPackages, setPatientPackages] = useState<any[]>(DEMO_PATIENT_PACKAGES);
   const [sessions, setSessions] = useState<any[]>(DEMO_SESSIONS);
   const [inventoryItems, setInventoryItems] = useState<any[]>([]);
-  const [staffList, setStaffList] = useState<any[]>(DEMO_STAFF);
+  const [staffList, setStaffList] = useState<any[]>(() => usersToStaffList(usersList));
   const [loading, setLoading] = useState(false);
 
   // Patient Analytics state (matching legacy-php/it_patient_analytics.php)
@@ -166,7 +167,8 @@ export const AnalyticsView: React.FC = () => {
           setInventoryItems(combinedInv);
         }
         if (staffRes.success && staffRes.data.length > 0) {
-          setStaffList(staffRes.data);
+          const validStaff = filterStaffByExistingUsers(staffRes.data, usersList);
+          setStaffList(validStaff.length > 0 ? validStaff : usersToStaffList(usersList));
         }
       } catch (err) {
         console.warn('Analytics data fetch fallback:', err);

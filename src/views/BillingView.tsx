@@ -19,7 +19,6 @@ import {
   DEMO_PATIENT_PACKAGES,
   DEMO_TREATMENT_PRICES,
   DEMO_EXPENDITURES,
-  DEMO_STAFF,
 } from '../lib/supabase';
 import { apiGetTableResult, apiInsertRecord } from '../lib/db';
 import { 

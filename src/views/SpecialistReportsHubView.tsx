@@ -9,7 +9,7 @@ import {
   STORAGE_KEYS
 } from '../lib/departmentHelpers';
 import { loadReportAccessGrants } from '../lib/reportAccessGrants';
-import { DEMO_DEPARTMENTS, DEMO_STAFF, isSupabaseConfigured, supabase } from '../lib/supabase';
+import { DEMO_DEPARTMENTS, isSupabaseConfigured, supabase, usersToStaffList } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { PhysioClinicalModule } from '../components/clinical/PhysioClinicalModule';
 import { SncClinicalModule } from '../components/clinical/SncClinicalModule';
@@ -27,7 +27,7 @@ const DEPT_FILTER_TABS: { id: 'all' | DepartmentKind; label: string }[] = [
 ];
 
 export const SpecialistReportsHubView: React.FC = () => {
-  const { user, departmentsList } = useAuth();
+  const { user, departmentsList, usersList } = useAuth();
   const departments: Department[] = departmentsList?.length ? departmentsList : DEMO_DEPARTMENTS;
 
   const [deptFilter, setDeptFilter] = useState<'all' | DepartmentKind>('all');
@@ -43,12 +43,32 @@ export const SpecialistReportsHubView: React.FC = () => {
 
   const currentStaff = useMemo(() => {
     const email = (user?.email || '').toLowerCase();
-    return DEMO_STAFF.find((s) => s.email?.toLowerCase() === email) || DEMO_STAFF[0];
-  }, [user]);
+    const mappedStaff = usersToStaffList(usersList);
+    return (
+      mappedStaff.find((s) => s.email?.toLowerCase() === email) ||
+      mappedStaff.find((s) => s.full_name?.toLowerCase() === (user?.full_name || '').toLowerCase()) ||
+      mappedStaff[0] || {
+        id: Number(user?.id) || 0,
+        staff_id: `USR-${user?.id || '0'}`,
+        full_name: user?.full_name || 'Attending Specialist',
+        email: user?.email || '',
+        phone: '',
+        designation: user?.role || 'Specialist',
+        primary_department_id: 1,
+        department_name: departments[0]?.name || 'Physiotherapy & Rehabilitation',
+        mapped_department_ids: [],
+        is_active: true
+      }
+    );
+  }, [user, usersList, departments]);
 
   useEffect(() => {
+    if (!currentStaff?.id) {
+      setAccessGrants([]);
+      return;
+    }
     loadReportAccessGrants(currentStaff.id).then(setAccessGrants);
-  }, [currentStaff.id]);
+  }, [currentStaff?.id]);
 
   useEffect(() => {
     let mounted = true;

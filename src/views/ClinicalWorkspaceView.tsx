@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { DEMO_DEPARTMENTS, supabase, isSupabaseConfigured } from '../lib/supabase';
+import { useAuth } from '../context/AuthContext';
 import { BrandLogo } from '../components/BrandLogo';
 import { 
   Stethoscope, 
@@ -33,6 +34,7 @@ export interface ClinicalWorkspaceViewProps {
 }
 
 export const ClinicalWorkspaceView: React.FC<ClinicalWorkspaceViewProps> = ({ initialView = 'editor' }) => {
+  const { user } = useAuth();
   const [currentView, setCurrentView] = useState<'editor' | 'reports_list'>(initialView);
 
   useEffect(() => {
@@ -1347,8 +1349,8 @@ export const ClinicalWorkspaceView: React.FC<ClinicalWorkspaceViewProps> = ({ in
               </div>
               <div className="text-right">
                 <div className="w-36 border-b border-slate-400 mb-1" />
-                <p className="font-bold text-slate-900">Dr. Arunkumar, PT</p>
-                <p className="text-3xs text-slate-500">Senior Physiotherapist & HOD</p>
+                <p className="font-bold text-slate-900">{user?.full_name || 'Attending Specialist'}</p>
+                <p className="text-3xs text-slate-500">{user?.role || 'Clinical Specialist & HOD'}</p>
               </div>
             </div>
           </div>

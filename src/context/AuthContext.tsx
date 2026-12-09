@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { UserRole, UserProfile, Branch, UserAccount, JoiningSubmission, Department, AppRole } from '../types';
-import { supabase, isSupabaseConfigured, verifySupabasePassword, DEMO_STAFF, DEMO_BRANCHES, DEMO_USERS, DEMO_DEPARTMENTS } from '../lib/supabase';
+import { supabase, isSupabaseConfigured, verifySupabasePassword, DEMO_BRANCHES, DEMO_USERS, DEMO_DEPARTMENTS } from '../lib/supabase';
 import { apiGetTable, apiGetTableResult, apiInsertRecord, apiUpdateRecord, apiDeleteRecord } from '../lib/db';
 
 interface AuthContextType {
@@ -1234,28 +1234,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         role: effectiveRole,
         primary_role: preservedPrimary,
       };
-      // Customize preview user display based on switched workspace role
-      if (effectiveRole === 'Specialist') {
-        updated.full_name = DEMO_STAFF[0]?.full_name || 'Dr. Specialist';
-        updated.department_name = DEMO_STAFF[0]?.department_name || 'Physiotherapy';
-      } else if (effectiveRole === 'Centre Head') {
-        updated.full_name = 'Dr. Rajesh (HOD)';
-        updated.department_name = 'Biomechanics & Centre Operations';
-      } else if (effectiveRole === 'Athlete') {
-        updated.full_name = 'Rohan Sharma';
-        updated.department_name = 'High Performance Athletics';
-      } else if (effectiveRole === 'Accountant') {
-        updated.full_name = 'Finance Officer';
-        updated.department_name = 'Accounts & Invoicing';
-      } else if (effectiveRole === 'Coach') {
-        updated.full_name = 'Coach Vikram';
-        updated.department_name = 'State Cricket Academy';
-      } else if (effectiveRole === 'Admin') {
-        updated.full_name = 'Front Desk Preview';
-        updated.department_name = 'Front Desk / Administration';
-      } else if (effectiveRole === 'IT Support') {
-        updated.full_name = 'IT Support Team';
+      // Match real existing user with this role when switching workspace preview
+      const matchedPreviewUser = usersList.find(
+        (u) =>
+          u.is_active !== false &&
+          !u.is_locked &&
+          normalizeSystemRole(u.role) === effectiveRole
+      );
+      if (matchedPreviewUser) {
+        updated.full_name = matchedPreviewUser.full_name || matchedPreviewUser.username;
+      }
+      if (effectiveRole === 'IT Support') {
         updated.department_name = 'IT Infrastructure & Security';
+      } else {
+        updated.department_name = `${effectiveRole} Workspace`;
       }
       setUser(updated);
     }

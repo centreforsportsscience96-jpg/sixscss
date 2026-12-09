@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { resolveExistingUserName } from '../lib/supabase';
 import { apiGetTableResult, apiInsertRecord, apiUpdateRecord } from '../lib/db';
 import {
   Package,
@@ -32,7 +33,7 @@ interface InventoryItem {
 const DEMO_ITEMS: InventoryItem[] = [];
 
 export const InventoryView: React.FC = () => {
-  const { role, activeBranch } = useAuth();
+  const { role, activeBranch, departmentsList, usersList } = useAuth();
   const [activeTab, setActiveTab] = useState<'catalog' | 'stock_movement' | 'allocations' | 'low_stock'>('catalog');
   const [items, setItems] = useState<InventoryItem[]>([]);
 
@@ -419,22 +420,17 @@ export const InventoryView: React.FC = () => {
         <div className="bg-white rounded-b-2xl border border-t-0 border-slate-200/80 shadow-xs p-6 space-y-4">
           <h3 className="text-sm font-bold text-slate-800">Specialist Consumables Quota & Equipment Custody</h3>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {[
-              { dept: 'Physiotherapy', head: 'Dr. Arunkumar' },
-              { dept: 'Strength & Conditioning', head: 'Coach Vikram' },
-              { dept: 'Nutrition', head: 'Dr. Sneha' },
-              { dept: 'Psychology', head: 'Dr. Priya' },
-              { dept: 'Biomechanics', head: 'Dr. Rajesh' },
-            ].map((d, i) => {
-              const deptItems = items.filter(it => it.department.toLowerCase().includes(d.dept.toLowerCase()));
+            {departmentsList.map((dept) => {
+              const deptItems = items.filter(it => it.department.toLowerCase().includes(dept.name.toLowerCase()));
               const totalVal = deptItems.reduce((acc, it) => acc + (it.current_stock * it.unit_price), 0);
+              const resolvedHod = resolveExistingUserName(dept.hod_name, usersList, 'Unassigned');
               return (
-                <div key={i} className="p-4 rounded-xl border border-slate-200/70 bg-slate-50/50 space-y-2">
+                <div key={dept.id} className="p-4 rounded-xl border border-slate-200/70 bg-slate-50/50 space-y-2">
                   <div className="flex items-center justify-between">
-                    <h4 className="text-xs font-bold text-slate-800">{d.dept}</h4>
+                    <h4 className="text-xs font-bold text-slate-800">{dept.name}</h4>
                     <span className="px-2 py-0.5 rounded-full text-3xs font-bold bg-blue-100 text-blue-700">Active</span>
                   </div>
-                  <p className="text-2xs text-slate-500">HOD: {d.head}</p>
+                  <p className="text-2xs text-slate-500">HOD: {resolvedHod}</p>
                   <div className="pt-2 border-t border-slate-200/60 flex items-center justify-between text-2xs">
                     <span className="text-slate-600">Assets Assigned: <b>{deptItems.length}</b></span>
                     <span className="text-slate-600">Stock Value: <b>₹{totalVal.toLocaleString('en-IN')}</b></span>

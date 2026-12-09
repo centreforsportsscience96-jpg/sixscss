@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { supabase, isSupabaseConfigured, DEMO_STAFF } from '../lib/supabase';
+import { supabase, isSupabaseConfigured, filterStaffByExistingUsers, usersToStaffList } from '../lib/supabase';
 import { apiGetTableResult, apiUpdateRecord } from '../lib/db';
 import { logAuditEvent } from '../lib/auditLogger';
 import { readLocalRecords, STORAGE_KEYS, writeLocalRecords } from '../lib/departmentHelpers';
@@ -53,7 +53,7 @@ export interface ReportEditRequest {
 }
 
 export const RequestsView: React.FC = () => {
-  const { user, role } = useAuth();
+  const { user, role, usersList } = useAuth();
   
   // Requests list state (merges both sixs_report_unlock_requests and sixs_report_edit_requests_v1)
   const [requests, setRequests] = useState<ReportEditRequest[]>(() => {
@@ -111,12 +111,12 @@ export const RequestsView: React.FC = () => {
   });
 
   // Real staff and athletes lists from Supabase
-  const [staffList, setStaffList] = useState<any[]>(DEMO_STAFF);
+  const [staffList, setStaffList] = useState<any[]>(() => usersToStaffList(usersList));
   const [athletesList, setAthletesList] = useState<any[]>([]);
 
   // Create form state
   const [createForm, setCreateForm] = useState({
-    specialist_name: DEMO_STAFF[0]?.full_name || 'Test Specialist',
+    specialist_name: '',
     department: 'Physiotherapy & Rehabilitation',
     athlete_name: 'Test Athlete',
     athlete_uid: 'ATH-TEST-01',
@@ -178,12 +178,15 @@ export const RequestsView: React.FC = () => {
         }
 
         if (stfRes.success && stfRes.data.length > 0) {
-          setStaffList(stfRes.data);
-          setCreateForm(prev => ({
-            ...prev,
-            specialist_name: stfRes.data[0].full_name,
-            department: stfRes.data[0].designation || 'Specialist'
-          }));
+          const validStaff = filterStaffByExistingUsers(stfRes.data, usersList);
+          setStaffList(validStaff);
+          if (validStaff.length > 0) {
+            setCreateForm(prev => ({
+              ...prev,
+              specialist_name: validStaff[0].full_name,
+              department: validStaff[0].designation || 'Specialist'
+            }));
+          }
         }
 
         if (regRes.success && regRes.data.length > 0) {
@@ -483,40 +486,6 @@ export const RequestsView: React.FC = () => {
           <span>{toast.message}</span>
         </div>
       )}
-
-      {/* Hero Header Banner */}
-      <div className="bg-gradient-to-r from-blue-700 via-indigo-700 to-slate-900 rounded-3xl p-6 md:p-8 text-white shadow-xl shadow-blue-900/10 relative overflow-hidden">
-        <div className="absolute right-0 top-0 w-96 h-96 bg-blue-500/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-xs font-semibold text-blue-200">
-              <ShieldCheck className="w-3.5 h-3.5 text-blue-300" />
-              <span>IT Clinical Governance & Audit Protocol</span>
-              {pendingCount > 0 && (
-                <span className="ml-1 px-2 py-0.5 rounded-full bg-amber-400 text-amber-950 font-black text-3xs animate-pulse">
-                  {pendingCount} PENDING
-                </span>
-              )}
-            </div>
-            <h1 className="text-2xl md:text-3xl font-black tracking-tight text-white flex items-center gap-3">
-              <span>Report Edit Requests</span>
-            </h1>
-            <p className="text-blue-100/80 text-xs md:text-sm max-w-2xl leading-relaxed">
-              Specialists requesting authorization to edit finalized clinical reports. Approving grants a one-time cryptographic unlock so records can be updated and re-certified.
-            </p>
-          </div>
-
-          <div className="flex items-center gap-3 self-start md:self-center">
-            <button
-              onClick={() => setShowCreateModal(true)}
-              className="px-4 py-2.5 bg-white text-blue-700 hover:bg-blue-50 font-bold text-xs rounded-xl shadow-lg shadow-black/10 transition-all flex items-center gap-2"
-            >
-              <Plus className="w-4 h-4" />
-              <span>New Unlock Request</span>
-            </button>
-          </div>
-        </div>
-      </div>
 
       {/* KPI Stat Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">

@@ -19,7 +19,7 @@ import {
   ExternalLink,
   ChevronRight
 } from 'lucide-react';
-import { DEMO_STAFF, DEMO_HOLIDAYS } from '../lib/supabase';
+import { DEMO_HOLIDAYS, getActiveStaffUsers } from '../lib/supabase';
 import { apiGetTableResult, apiInsertRecord, apiLoadAppSetting, apiUpdateRecord } from '../lib/db';
 import { recordSpecialistAttendancePunch } from '../lib/attendanceService';
 import {
@@ -42,7 +42,8 @@ interface AttendanceLogEntry {
 }
 
 export const MyAttendanceView: React.FC = () => {
-  const { user, role, activeBranch } = useAuth();
+  const { user, role, activeBranch, usersList } = useAuth();
+  const activeHandoverStaff = useMemo(() => getActiveStaffUsers(usersList), [usersList]);
   
   // Format today's date
   const todayDateObj = useMemo(() => new Date(), []);
@@ -208,14 +209,14 @@ export const MyAttendanceView: React.FC = () => {
     startDate: todayDateIso,
     endDate: todayDateIso,
     reason: '',
-    handover: DEMO_STAFF[0]?.full_name || 'Specialist Staff'
+    handover: ''
   });
 
   // Unscheduled Leave Form
   const [unscheduledForm, setUnscheduledForm] = useState({
     date: todayDateIso,
     reason: '',
-    handover: DEMO_STAFF[0]?.full_name || 'Specialist Staff'
+    handover: ''
   });
 
   // Toast
@@ -240,13 +241,13 @@ export const MyAttendanceView: React.FC = () => {
     if (user?.id && !isNaN(Number(user.id)) && Number(user.id) > 0) {
       return Number(user.id);
     }
-    const match = DEMO_STAFF.find(
+    const match = usersList.find(
       (s) =>
         s.email?.toLowerCase() === (user?.email || '').toLowerCase() ||
         s.full_name?.toLowerCase() === (user?.full_name || '').toLowerCase()
     );
-    return match?.id || 2;
-  }, [user]);
+    return match && !isNaN(Number(match.id)) ? Number(match.id) : 0;
+  }, [user, usersList]);
 
   // Load authoritative My Attendance state, holidays, and leave balances from Supabase DB on mount
   useEffect(() => {
@@ -1321,9 +1322,10 @@ export const MyAttendanceView: React.FC = () => {
                   onChange={e => setLeaveForm({ ...leaveForm, handover: e.target.value })}
                   className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500"
                 >
-                  {DEMO_STAFF.map(s => (
+                  <option value="">-- Select Staff Member --</option>
+                  {activeHandoverStaff.map(s => (
                     <option key={s.id} value={s.full_name}>
-                      {s.full_name} ({s.designation})
+                      {s.full_name} ({s.role})
                     </option>
                   ))}
                 </select>
@@ -1411,9 +1413,10 @@ export const MyAttendanceView: React.FC = () => {
                   onChange={e => setUnscheduledForm({ ...unscheduledForm, handover: e.target.value })}
                   className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500"
                 >
-                  {DEMO_STAFF.map(s => (
+                  <option value="">-- Select Staff Member --</option>
+                  {activeHandoverStaff.map(s => (
                     <option key={s.id} value={s.full_name}>
-                      {s.full_name} ({s.designation})
+                      {s.full_name} ({s.role})
                     </option>
                   ))}
                 </select>

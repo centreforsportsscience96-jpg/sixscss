@@ -4,7 +4,8 @@ import { useAuth } from '../context/AuthContext';
 import {
   DEMO_ATHLETES,
   DEMO_DEPARTMENTS,
-  DEMO_STAFF,
+  filterStaffByExistingUsers,
+  usersToStaffList,
 } from '../lib/supabase';
 import { apiGetTableResult } from '../lib/db';
 import { mergeRegistrationsWithOverrides } from '../lib/walkinWorkflowService';
@@ -42,7 +43,7 @@ export const BookedAppointmentsView: React.FC = () => {
         let regs: any[] = mergeRegistrationsWithOverrides(DEMO_ATHLETES);
         let allocations: any[] = [];
         let reqs: any[] = [];
-        let staffRows: any[] = DEMO_STAFF;
+        let staffRows: any[] = usersToStaffList(usersList);
 
         const [regRes, saRes, stRes, arRes] = await Promise.all([
           apiGetTableResult<any>('registrations', { orderBy: 'created_at', ascending: false }),
@@ -58,7 +59,8 @@ export const BookedAppointmentsView: React.FC = () => {
           allocations = saRes.data;
         }
         if (stRes.success && stRes.data.length > 0) {
-          staffRows = stRes.data;
+          const validStaff = filterStaffByExistingUsers(stRes.data, usersList);
+          if (validStaff.length > 0) staffRows = validStaff;
         }
         if (arRes.success) {
           reqs = arRes.data;

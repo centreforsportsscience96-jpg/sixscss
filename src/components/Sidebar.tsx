@@ -49,7 +49,7 @@ interface NavItem {
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, mobileOpen, onCloseMobile }) => {
-  const { user, role, activeBranch, logout } = useAuth();
+  const { role, logout } = useAuth();
 
   const getRoleNavItems = (): { sections: { title?: string; items: NavItem[] }[] } => {
     switch (role as string) {
@@ -298,9 +298,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, mobil
   };
 
   const navConfig = getRoleNavItems();
-  const displayName = user?.full_name || user?.name || 'Admin';
-  const displayRole = role === 'Admin' ? 'Admin / Front Desk' : role;
-  const initial = displayName.charAt(0).toUpperCase();
 
   return (
     <aside
@@ -323,38 +320,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, mobil
         </div>
       </div>
 
-      {/* User & Node Profile Block */}
-      <div className="p-4 border-b border-slate-200/60 bg-white/40 shrink-0 space-y-2.5">
-        <div
-          onClick={() => {
-            onSelectTab('profile');
-            if (onCloseMobile) onCloseMobile();
-          }}
-          className="flex items-center gap-3 bg-white/90 hover:bg-white p-2.5 rounded-2xl border border-slate-200/60 shadow-2xs transition group cursor-pointer"
-          title="View Profile"
-        >
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white font-black flex items-center justify-center text-sm shadow-sm group-hover:scale-105 transition flex-shrink-0">
-            {initial}
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="text-xs font-black text-slate-800 truncate group-hover:text-blue-600 transition">
-              {displayName}
-            </p>
-            <p className="text-[10px] font-bold text-blue-600 uppercase tracking-wider truncate">
-              {displayRole}
-            </p>
-          </div>
-        </div>
-
-        {/* Current Branch indicator */}
-        <div className="px-3 py-1.5 rounded-xl bg-white/70 border border-slate-200/60 text-[10px] text-slate-700 flex items-center justify-between shadow-2xs">
-          <span className="text-slate-400 font-semibold uppercase tracking-wider text-[9px]">Node:</span>
-          <span className="font-extrabold text-[#005af5] truncate max-w-[140px]" title={activeBranch?.name || 'Main Branch'}>
-            {activeBranch?.name ? (activeBranch.name.includes('-') ? activeBranch.name.split('-')[0].trim() : activeBranch.name) : 'Main Branch'}
-          </span>
-        </div>
-      </div>
-
       {/* Nav List with custom scrollbar */}
       <nav className="p-3.5 space-y-1.5 flex-1 min-h-0 overflow-y-auto custom-scrollbar">
         {navConfig.sections.map((section, sIdx) => (
@@ -374,14 +339,28 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, mobil
                     onSelectTab(item.id);
                     if (onCloseMobile) onCloseMobile();
                   }}
-                  className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all text-xs font-semibold ${
+                  className={`sidebar-nav-btn group w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all duration-200 text-xs font-semibold ${
                     isActive
                       ? 'bg-blue-100 text-[#005af5] font-bold shadow-sm shadow-blue-500/10'
-                      : 'text-slate-600 hover:text-[#005af5] hover:bg-white'
+                      : 'text-slate-600 hover:text-[#005af5] hover:bg-white hover:translate-x-0.5'
                   }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-[#005af5]' : 'text-slate-400'}`} />
+                    <span
+                      className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors duration-200 ${
+                        isActive
+                          ? 'bg-white/90 shadow-2xs text-[#005af5]'
+                          : 'bg-transparent group-hover:bg-blue-50 text-slate-400 group-hover:text-[#005af5]'
+                      }`}
+                    >
+                      <Icon
+                        className={`sidebar-nav-icon w-4 h-4 shrink-0 ${
+                          isActive
+                            ? 'sidebar-nav-icon-active text-[#005af5]'
+                            : 'text-slate-400 group-hover:text-[#005af5]'
+                        }`}
+                      />
+                    </span>
                     <span className="truncate">{item.label}</span>
                   </div>
 
@@ -405,9 +384,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, mobil
       <div className="p-4 border-t border-white/60 bg-white/40 shrink-0">
         <button
           onClick={logout}
-          className="flex items-center justify-center gap-2 w-full text-center px-4 py-2.5 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/20 rounded-xl transition-all font-bold text-xs uppercase tracking-widest shadow-2xs"
+          className="group flex items-center justify-center gap-2 w-full text-center px-4 py-2.5 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/20 rounded-xl transition-all font-bold text-xs uppercase tracking-widest shadow-2xs"
         >
-          <LogOut className="w-3.5 h-3.5" />
+          <LogOut className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-1 group-hover:scale-110" />
           <span>Logout</span>
         </button>
       </div>
