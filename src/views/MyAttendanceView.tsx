@@ -1,20 +1,20 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { 
-  Clock, 
-  CheckCircle2, 
-  AlertCircle, 
-  Calendar, 
-  MapPin, 
-  Building, 
-  LogOut, 
-  Coffee, 
-  ArrowRight, 
-  FileText, 
-  X, 
-  AlertTriangle, 
-  Check, 
-  ShieldCheck, 
+import {
+  Clock,
+  CheckCircle2,
+  AlertCircle,
+  Calendar,
+  MapPin,
+  Building,
+  LogOut,
+  Coffee,
+  ArrowRight,
+  FileText,
+  X,
+  AlertTriangle,
+  Check,
+  ShieldCheck,
   Info,
   ExternalLink,
   ChevronRight
@@ -44,7 +44,7 @@ interface AttendanceLogEntry {
 export const MyAttendanceView: React.FC = () => {
   const { user, role, activeBranch, usersList } = useAuth();
   const activeHandoverStaff = useMemo(() => getActiveStaffUsers(usersList), [usersList]);
-  
+
   // Format today's date
   const todayDateObj = useMemo(() => new Date(), []);
   const todayFormatted = useMemo(() => {
@@ -265,9 +265,9 @@ export const MyAttendanceView: React.FC = () => {
               name: h.holiday_name || h.name || 'Declared Holiday',
               date: h.holiday_date
                 ? new Date(`${String(h.holiday_date).slice(0, 10)}T00:00:00`).toLocaleDateString(
-                    'en-GB',
-                    { day: '2-digit', month: 'short', year: 'numeric' }
-                  )
+                  'en-GB',
+                  { day: '2-digit', month: 'short', year: 'numeric' }
+                )
                 : '',
             }))
           );
@@ -638,10 +638,10 @@ export const MyAttendanceView: React.FC = () => {
     const shortType = leaveForm.type.includes('(EL)')
       ? 'EL'
       : leaveForm.type.includes('(SL)')
-      ? 'SL'
-      : leaveForm.type.includes('(RH)')
-      ? 'RH'
-      : 'CMPL';
+        ? 'SL'
+        : leaveForm.type.includes('(RH)')
+          ? 'RH'
+          : 'CMPL';
     await apiInsertRecord('leave_requests', {
       user_id: String(user?.id || currentStaffId),
       staff_id: currentStaffId,
@@ -709,9 +709,9 @@ export const MyAttendanceView: React.FC = () => {
         <div className="fixed bottom-6 right-6 z-50 bg-slate-900 text-white px-5 py-3.5 rounded-2xl shadow-2xl flex items-center gap-3 border border-slate-800 animate-slide-up">
           <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
           <span className="text-xs font-bold">{toastMessage}</span>
-          <button 
-            type="button" 
-            onClick={() => setToastMessage(null)} 
+          <button
+            type="button"
+            onClick={() => setToastMessage(null)}
             className="text-slate-400 hover:text-white p-1 ml-2"
           >
             <X className="w-4 h-4" />
@@ -744,8 +744,8 @@ export const MyAttendanceView: React.FC = () => {
         </p>
         <div className="mt-3.5 space-y-2">
           {declaredHolidays.map((h, i) => (
-            <div 
-              key={i} 
+            <div
+              key={i}
               className="grid grid-cols-[1fr_auto_auto] items-center gap-3 text-[#6f3c0f] text-xs sm:text-sm font-semibold"
             >
               <span className="min-w-0 truncate">{h.name}</span>
@@ -833,11 +833,10 @@ export const MyAttendanceView: React.FC = () => {
                       setStartType('in_office');
                       setValidationError(null);
                     }}
-                    className={`px-8 py-3.5 font-black text-xs uppercase tracking-widest rounded-2xl border-2 transition active:scale-[0.98] ${
-                      startType === 'in_office'
-                        ? 'bg-emerald-500 text-white border-emerald-600 shadow-sm'
-                        : 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
-                    }`}
+                    className={`px-8 py-3.5 font-black text-xs uppercase tracking-widest rounded-2xl border-2 transition active:scale-[0.98] ${startType === 'in_office'
+                      ? 'bg-emerald-500 text-white border-emerald-600 shadow-sm'
+                      : 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                      }`}
                   >
                     In Office
                   </button>
@@ -847,11 +846,10 @@ export const MyAttendanceView: React.FC = () => {
                       setStartType('out_of_office');
                       setValidationError(null);
                     }}
-                    className={`px-8 py-3.5 font-black text-xs uppercase tracking-widest rounded-2xl border-2 transition active:scale-[0.98] ${
-                      startType === 'out_of_office'
-                        ? 'bg-amber-500 text-white border-amber-600 shadow-sm'
-                        : 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100'
-                    }`}
+                    className={`px-8 py-3.5 font-black text-xs uppercase tracking-widest rounded-2xl border-2 transition active:scale-[0.98] ${startType === 'out_of_office'
+                      ? 'bg-amber-500 text-white border-amber-600 shadow-sm'
+                      : 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100'
+                      }`}
                   >
                     Out of Office
                   </button>

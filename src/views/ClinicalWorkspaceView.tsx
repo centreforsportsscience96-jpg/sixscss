@@ -2,14 +2,14 @@ import React, { useState, useEffect } from 'react';
 import { DEMO_DEPARTMENTS, supabase, isSupabaseConfigured } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { BrandLogo } from '../components/BrandLogo';
-import { 
-  Stethoscope, 
-  Activity, 
-  FileText, 
-  CheckCircle, 
-  Save, 
-  AlertCircle, 
-  TrendingUp, 
+import {
+  Stethoscope,
+  Activity,
+  FileText,
+  CheckCircle,
+  Save,
+  AlertCircle,
+  TrendingUp,
   Zap,
   Sliders,
   ChevronRight,
@@ -296,22 +296,20 @@ export const ClinicalWorkspaceView: React.FC<ClinicalWorkspaceViewProps> = ({ in
       <div className="flex items-center gap-2 p-1.5 bg-slate-200/60 rounded-2xl w-fit">
         <button
           onClick={() => setCurrentView('editor')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
-            currentView === 'editor'
-              ? 'bg-white text-blue-600 shadow-sm'
-              : 'text-slate-600 hover:text-slate-900'
-          }`}
+          className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 ${currentView === 'editor'
+            ? 'bg-white text-blue-600 shadow-sm'
+            : 'text-slate-600 hover:text-slate-900'
+            }`}
         >
           <Stethoscope className="w-4 h-4" />
           Live SOAP Workspace
         </button>
         <button
           onClick={() => setCurrentView('reports_list')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
-            currentView === 'reports_list'
-              ? 'bg-white text-blue-600 shadow-sm'
-              : 'text-slate-600 hover:text-slate-900'
-          }`}
+          className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 ${currentView === 'reports_list'
+            ? 'bg-white text-blue-600 shadow-sm'
+            : 'text-slate-600 hover:text-slate-900'
+            }`}
         >
           <FileText className="w-4 h-4" />
           Clinical Reports Archive (specialist_reports.php)
@@ -365,8 +363,8 @@ export const ClinicalWorkspaceView: React.FC<ClinicalWorkspaceViewProps> = ({ in
             </div>
             <h3 className="font-bold text-slate-900 text-sm">Clinical Reports Archive Ready</h3>
             <p className="text-xs text-slate-500 max-w-md mx-auto mt-1">
-              {athletesList.length > 0 
-                ? `Ready to view reports for ${athletesList.length} registered athletes. Select a patient from the Live SOAP Workspace to record or preview their clinical report.` 
+              {athletesList.length > 0
+                ? `Ready to view reports for ${athletesList.length} registered athletes. Select a patient from the Live SOAP Workspace to record or preview their clinical report.`
                 : 'No finalized reports on record. Reports will automatically index here upon saving SOAP consultations in the Live Workspace.'}
             </p>
             <div className="mt-4 flex items-center justify-center gap-3">
@@ -393,868 +391,860 @@ export const ClinicalWorkspaceView: React.FC<ClinicalWorkspaceViewProps> = ({ in
         <>
           {/* Top Session Timer & Active Status Bar */}
           <div className="bg-slate-900 rounded-2xl p-4 text-white shadow-md flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <div className="flex items-center gap-2">
-            <span className={`w-3 h-3 rounded-full ${sessionActive && !sessionPaused ? 'bg-emerald-500 animate-pulse' : sessionPaused ? 'bg-amber-500' : 'bg-rose-500'}`} />
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-300">
-              {sessionActive && !sessionPaused ? 'Session In Progress' : sessionPaused ? 'Session Paused' : 'Session Stopped'}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-2 bg-slate-800/80 px-4 py-1.5 rounded-xl border border-slate-700">
-            <Clock className="w-4 h-4 text-blue-400" />
-            <span className="text-base font-black font-mono text-emerald-400 tracking-wider">
-              {formatTimer(elapsedSeconds)}
-            </span>
-            <span className="text-3xs text-slate-400">Elapsed</span>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {sessionActive ? (
-            <>
-              <button
-                onClick={handlePauseTimer}
-                className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-bold transition flex items-center gap-1.5"
-              >
-                <Pause className="w-3.5 h-3.5" />
-                {sessionPaused ? 'Resume' : 'Pause'}
-              </button>
-              <button
-                onClick={handleStopTimer}
-                className="px-3 py-1.5 bg-rose-600/80 hover:bg-rose-600 text-white rounded-lg text-xs font-bold transition flex items-center gap-1.5"
-              >
-                <Square className="w-3.5 h-3.5" />
-                End Session
-              </button>
-            </>
-          ) : (
-            <button
-              onClick={handleStartTimer}
-              className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition flex items-center gap-1.5"
-            >
-              <Play className="w-3.5 h-3.5" />
-              Start Timer
-            </button>
-          )}
-
-          <button
-            onClick={() => setShowExtendModal(true)}
-            className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold transition flex items-center gap-1.5 shadow-xs"
-          >
-            <PlusCircle className="w-3.5 h-3.5" />
-            +15 Min Extension
-          </button>
-        </div>
-      </div>
-
-      {/* Patient Selector Strip */}
-      <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <span className="text-2xs font-bold uppercase tracking-wider text-slate-500">Active Patient:</span>
-          <select
-            value={selectedAthleteId}
-            onChange={(e) => setSelectedAthleteId(Number(e.target.value))}
-            className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-800 font-bold focus:ring-2 focus:ring-blue-500"
-          >
-            {athletesList.length === 0 ? (
-              <option value="0">No registered athletes</option>
-            ) : (
-              athletesList.map(a => (
-                <option key={a.id} value={a.id}>{a.full_name} ({a.athlete_uid}) - {a.sport_type}</option>
-              ))
-            )}
-          </select>
-        </div>
-
-        <div className="flex items-center gap-3 text-xs">
-          <span className="px-2.5 py-1 bg-blue-50 text-blue-700 font-bold rounded-lg border border-blue-100">
-            {athlete?.sport_type || 'General Athletics'}
-          </span>
-          <span className="px-2.5 py-1 bg-slate-100 text-slate-700 font-semibold rounded-lg">
-            Role: {athlete?.current_role || 'Athlete'}
-          </span>
-          {athlete?.billing_category && (
-            <span className="px-2.5 py-1 bg-amber-50 text-amber-700 font-bold rounded-lg border border-amber-200">
-              Category: {athlete.billing_category}
-            </span>
-          )}
-          {athlete?.vip_flag && (
-            <span className="px-2.5 py-1 bg-purple-100 text-purple-800 font-black rounded-lg">
-              ★ VIP PATIENT
-            </span>
-          )}
-        </div>
-      </div>
-
-      {/* Department Workspace Selector Tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
-        <button
-          onClick={() => setActiveTab('physio')}
-          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
-            activeTab === 'physio'
-              ? 'bg-blue-600 text-white shadow-sm'
-              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-          }`}
-        >
-          <Stethoscope className="w-4 h-4" />
-          Physiotherapy & SOAP
-        </button>
-
-        <button
-          onClick={() => setActiveTab('snc')}
-          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
-            activeTab === 'snc'
-              ? 'bg-blue-600 text-white shadow-sm'
-              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-          }`}
-        >
-          <Dumbbell className="w-4 h-4" />
-          Strength & Conditioning (S&C)
-        </button>
-
-        <button
-          onClick={() => setActiveTab('nutrition')}
-          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
-            activeTab === 'nutrition'
-              ? 'bg-blue-600 text-white shadow-sm'
-              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-          }`}
-        >
-          <Apple className="w-4 h-4" />
-          Sports Nutrition (24h Recall)
-        </button>
-
-        <button
-          onClick={() => setActiveTab('psychology')}
-          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
-            activeTab === 'psychology'
-              ? 'bg-blue-600 text-white shadow-sm'
-              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-          }`}
-        >
-          <Brain className="w-4 h-4" />
-          Sports Psychology & Mindset
-        </button>
-
-        <button
-          onClick={() => setActiveTab('biomech')}
-          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
-            activeTab === 'biomech'
-              ? 'bg-blue-600 text-white shadow-sm'
-              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-          }`}
-        >
-          <Gauge className="w-4 h-4" />
-          3D Biomechanics & MoCap
-        </button>
-      </div>
-
-      {/* ------------------------------------------------------------- */}
-      {/* TAB 1: PHYSIOTHERAPY WORKSPACE & SOAP */}
-      {/* ------------------------------------------------------------- */}
-      {activeTab === 'physio' && (
-        <div className="space-y-6">
-          {/* 5-Phase Clinical Pathway Stepper */}
-          <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-2xs font-extrabold uppercase tracking-wider text-slate-500">
-                5-Step Clinical Rehabilitation Pathway
-              </span>
-              <span className="text-2xs font-bold text-blue-600">
-                Current: Phase {physioPhase} of 5
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-5 gap-2">
-              {[
-                { step: 1, name: 'Phase 1: Acute Protection', desc: 'Pain reduction & tissue rest' },
-                { step: 2, name: 'Phase 2: Mobility & Healing', desc: 'Controlled ROM & tissue loading' },
-                { step: 3, name: 'Phase 3: Strength & Neuro', desc: 'Neuromuscular retraining & force' },
-                { step: 4, name: 'Phase 4: Sport Conditioning', desc: 'Agility, plyometrics & energy systems' },
-                { step: 5, name: 'Phase 5: Return to Play', desc: 'Full clearance & performance' },
-              ].map(phase => (
-                <button
-                  key={phase.step}
-                  onClick={() => setPhysioPhase(phase.step)}
-                  className={`p-3 rounded-xl text-left border transition ${
-                    physioPhase === phase.step
-                      ? 'bg-blue-50 border-blue-500 shadow-xs'
-                      : physioPhase > phase.step
-                      ? 'bg-emerald-50/60 border-emerald-200 text-slate-700'
-                      : 'bg-slate-50 border-slate-200 text-slate-400'
-                  }`}
-                >
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="text-2xs font-black">Step {phase.step}</span>
-                    {physioPhase > phase.step && <CheckCircle className="w-3.5 h-3.5 text-emerald-600" />}
-                  </div>
-                  <p className="text-xs font-bold text-slate-800 leading-tight">
-                    {phase.name ? (phase.name.includes(':') ? phase.name.split(':')[1].trim() : phase.name) : ''}
-                  </p>
-                  <p className="text-3xs text-slate-500 mt-1 line-clamp-1">{phase.desc}</p>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* VAS Pain Slider & Body Region Selector */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-800">Visual Analogue Scale (VAS) Pain Score</span>
-                <span className={`px-3 py-1 rounded-xl text-xs font-black ${
-                  soapData.vas_score >= 7 ? 'bg-rose-100 text-rose-800' :
-                  soapData.vas_score >= 4 ? 'bg-amber-100 text-amber-800' :
-                  'bg-emerald-100 text-emerald-800'
-                }`}>
-                  VAS: {soapData.vas_score} / 10
+            <div className="flex items-center gap-4">
+              <div className="flex items-center gap-2">
+                <span className={`w-3 h-3 rounded-full ${sessionActive && !sessionPaused ? 'bg-emerald-500 animate-pulse' : sessionPaused ? 'bg-amber-500' : 'bg-rose-500'}`} />
+                <span className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                  {sessionActive && !sessionPaused ? 'Session In Progress' : sessionPaused ? 'Session Paused' : 'Session Stopped'}
                 </span>
               </div>
-              <input
-                type="range"
-                min="0"
-                max="10"
-                value={soapData.vas_score}
-                onChange={(e) => setSoapData({ ...soapData, vas_score: Number(e.target.value) })}
-                className="w-full accent-blue-600 cursor-pointer"
-              />
-              <div className="flex justify-between text-3xs text-slate-400 font-semibold px-1">
-                <span>0 (No Pain)</span>
-                <span>3 (Mild)</span>
-                <span>5 (Moderate)</span>
-                <span>7 (Severe)</span>
-                <span>10 (Worst Pain)</span>
+
+              <div className="flex items-center gap-2 bg-slate-800/80 px-4 py-1.5 rounded-xl border border-slate-700">
+                <Clock className="w-4 h-4 text-blue-400" />
+                <span className="text-base font-black font-mono text-emerald-400 tracking-wider">
+                  {formatTimer(elapsedSeconds)}
+                </span>
+                <span className="text-3xs text-slate-400">Elapsed</span>
               </div>
             </div>
 
-            <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-3">
-              <span className="text-xs font-bold text-slate-800">Primary Anatomical Region</span>
-              <div className="flex flex-wrap gap-1.5">
-                {['Cervical', 'Shoulder', 'Lumbar Spine', 'Hip', 'Knee', 'Ankle/Foot', 'Elbow/Wrist'].map(region => (
+            <div className="flex items-center gap-2">
+              {sessionActive ? (
+                <>
                   <button
-                    key={region}
-                    onClick={() => setBodyRegion(region)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${
-                      bodyRegion === region
-                        ? 'bg-blue-600 text-white shadow-2xs'
-                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                    }`}
+                    onClick={handlePauseTimer}
+                    className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-bold transition flex items-center gap-1.5"
                   >
-                    {region}
+                    <Pause className="w-3.5 h-3.5" />
+                    {sessionPaused ? 'Resume' : 'Pause'}
                   </button>
-                ))}
-              </div>
-              <p className="text-3xs text-slate-400">Selected: {bodyRegion} joint complex</p>
+                  <button
+                    onClick={handleStopTimer}
+                    className="px-3 py-1.5 bg-rose-600/80 hover:bg-rose-600 text-white rounded-lg text-xs font-bold transition flex items-center gap-1.5"
+                  >
+                    <Square className="w-3.5 h-3.5" />
+                    End Session
+                  </button>
+                </>
+              ) : (
+                <button
+                  onClick={handleStartTimer}
+                  className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition flex items-center gap-1.5"
+                >
+                  <Play className="w-3.5 h-3.5" />
+                  Start Timer
+                </button>
+              )}
+
+              <button
+                onClick={() => setShowExtendModal(true)}
+                className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold transition flex items-center gap-1.5 shadow-xs"
+              >
+                <PlusCircle className="w-3.5 h-3.5" />
+                +15 Min Extension
+              </button>
             </div>
           </div>
 
-          {/* SOAP Clinical Assessment Form */}
-          <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-5">
-            <h3 className="font-extrabold text-sm text-slate-900 border-b border-slate-100 pb-3 flex items-center gap-2">
-              <FileText className="w-4 h-4 text-blue-600" />
-              SOAP Clinical Evaluation Protocol
-            </h3>
+          {/* Patient Selector Strip */}
+          <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <span className="text-2xs font-bold uppercase tracking-wider text-slate-500">Active Patient:</span>
+              <select
+                value={selectedAthleteId}
+                onChange={(e) => setSelectedAthleteId(Number(e.target.value))}
+                className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-800 font-bold focus:ring-2 focus:ring-blue-500"
+              >
+                {athletesList.length === 0 ? (
+                  <option value="0">No registered athletes</option>
+                ) : (
+                  athletesList.map(a => (
+                    <option key={a.id} value={a.id}>{a.full_name} ({a.athlete_uid}) - {a.sport_type}</option>
+                  ))
+                )}
+              </select>
+            </div>
 
-            {/* S: Subjective */}
-            <div className="space-y-3">
-              <span className="text-xs font-black uppercase text-blue-700 bg-blue-50 px-2 py-0.5 rounded">
-                S - Subjective History
+            <div className="flex items-center gap-3 text-xs">
+              <span className="px-2.5 py-1 bg-blue-50 text-blue-700 font-bold rounded-lg border border-blue-100">
+                {athlete?.sport_type || 'General Athletics'}
               </span>
+              <span className="px-2.5 py-1 bg-slate-100 text-slate-700 font-semibold rounded-lg">
+                Role: {athlete?.current_role || 'Athlete'}
+              </span>
+              {athlete?.billing_category && (
+                <span className="px-2.5 py-1 bg-amber-50 text-amber-700 font-bold rounded-lg border border-amber-200">
+                  Category: {athlete.billing_category}
+                </span>
+              )}
+              {athlete?.vip_flag && (
+                <span className="px-2.5 py-1 bg-purple-100 text-purple-800 font-black rounded-lg">
+                  ★ VIP PATIENT
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* Department Workspace Selector Tabs */}
+          <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
+            <button
+              onClick={() => setActiveTab('physio')}
+              className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${activeTab === 'physio'
+                ? 'bg-blue-600 text-white shadow-sm'
+                : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+                }`}
+            >
+              <Stethoscope className="w-4 h-4" />
+              Physiotherapy & SOAP
+            </button>
+
+            <button
+              onClick={() => setActiveTab('snc')}
+              className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${activeTab === 'snc'
+                ? 'bg-blue-600 text-white shadow-sm'
+                : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+                }`}
+            >
+              <Dumbbell className="w-4 h-4" />
+              Strength & Conditioning (S&C)
+            </button>
+
+            <button
+              onClick={() => setActiveTab('nutrition')}
+              className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${activeTab === 'nutrition'
+                ? 'bg-blue-600 text-white shadow-sm'
+                : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+                }`}
+            >
+              <Apple className="w-4 h-4" />
+              Sports Nutrition (24h Recall)
+            </button>
+
+            <button
+              onClick={() => setActiveTab('psychology')}
+              className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${activeTab === 'psychology'
+                ? 'bg-blue-600 text-white shadow-sm'
+                : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+                }`}
+            >
+              <Brain className="w-4 h-4" />
+              Sports Psychology & Mindset
+            </button>
+
+            <button
+              onClick={() => setActiveTab('biomech')}
+              className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${activeTab === 'biomech'
+                ? 'bg-blue-600 text-white shadow-sm'
+                : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+                }`}
+            >
+              <Gauge className="w-4 h-4" />
+              3D Biomechanics & MoCap
+            </button>
+          </div>
+
+          {/* ------------------------------------------------------------- */}
+          {/* TAB 1: PHYSIOTHERAPY WORKSPACE & SOAP */}
+          {/* ------------------------------------------------------------- */}
+          {activeTab === 'physio' && (
+            <div className="space-y-6">
+              {/* 5-Phase Clinical Pathway Stepper */}
+              <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
+                <div className="flex items-center justify-between mb-3">
+                  <span className="text-2xs font-extrabold uppercase tracking-wider text-slate-500">
+                    5-Step Clinical Rehabilitation Pathway
+                  </span>
+                  <span className="text-2xs font-bold text-blue-600">
+                    Current: Phase {physioPhase} of 5
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-5 gap-2">
+                  {[
+                    { step: 1, name: 'Phase 1: Acute Protection', desc: 'Pain reduction & tissue rest' },
+                    { step: 2, name: 'Phase 2: Mobility & Healing', desc: 'Controlled ROM & tissue loading' },
+                    { step: 3, name: 'Phase 3: Strength & Neuro', desc: 'Neuromuscular retraining & force' },
+                    { step: 4, name: 'Phase 4: Sport Conditioning', desc: 'Agility, plyometrics & energy systems' },
+                    { step: 5, name: 'Phase 5: Return to Play', desc: 'Full clearance & performance' },
+                  ].map(phase => (
+                    <button
+                      key={phase.step}
+                      onClick={() => setPhysioPhase(phase.step)}
+                      className={`p-3 rounded-xl text-left border transition ${physioPhase === phase.step
+                        ? 'bg-blue-50 border-blue-500 shadow-xs'
+                        : physioPhase > phase.step
+                          ? 'bg-emerald-50/60 border-emerald-200 text-slate-700'
+                          : 'bg-slate-50 border-slate-200 text-slate-400'
+                        }`}
+                    >
+                      <div className="flex items-center justify-between mb-1">
+                        <span className="text-2xs font-black">Step {phase.step}</span>
+                        {physioPhase > phase.step && <CheckCircle className="w-3.5 h-3.5 text-emerald-600" />}
+                      </div>
+                      <p className="text-xs font-bold text-slate-800 leading-tight">
+                        {phase.name ? (phase.name.includes(':') ? phase.name.split(':')[1].trim() : phase.name) : ''}
+                      </p>
+                      <p className="text-3xs text-slate-500 mt-1 line-clamp-1">{phase.desc}</p>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* VAS Pain Slider & Body Region Selector */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-800">Visual Analogue Scale (VAS) Pain Score</span>
+                    <span className={`px-3 py-1 rounded-xl text-xs font-black ${soapData.vas_score >= 7 ? 'bg-rose-100 text-rose-800' :
+                      soapData.vas_score >= 4 ? 'bg-amber-100 text-amber-800' :
+                        'bg-emerald-100 text-emerald-800'
+                      }`}>
+                      VAS: {soapData.vas_score} / 10
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min="0"
+                    max="10"
+                    value={soapData.vas_score}
+                    onChange={(e) => setSoapData({ ...soapData, vas_score: Number(e.target.value) })}
+                    className="w-full accent-blue-600 cursor-pointer"
+                  />
+                  <div className="flex justify-between text-3xs text-slate-400 font-semibold px-1">
+                    <span>0 (No Pain)</span>
+                    <span>3 (Mild)</span>
+                    <span>5 (Moderate)</span>
+                    <span>7 (Severe)</span>
+                    <span>10 (Worst Pain)</span>
+                  </div>
+                </div>
+
+                <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-3">
+                  <span className="text-xs font-bold text-slate-800">Primary Anatomical Region</span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {['Cervical', 'Shoulder', 'Lumbar Spine', 'Hip', 'Knee', 'Ankle/Foot', 'Elbow/Wrist'].map(region => (
+                      <button
+                        key={region}
+                        onClick={() => setBodyRegion(region)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${bodyRegion === region
+                          ? 'bg-blue-600 text-white shadow-2xs'
+                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                          }`}
+                      >
+                        {region}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="text-3xs text-slate-400">Selected: {bodyRegion} joint complex</p>
+                </div>
+              </div>
+
+              {/* SOAP Clinical Assessment Form */}
+              <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-5">
+                <h3 className="font-extrabold text-sm text-slate-900 border-b border-slate-100 pb-3 flex items-center gap-2">
+                  <FileText className="w-4 h-4 text-blue-600" />
+                  SOAP Clinical Evaluation Protocol
+                </h3>
+
+                {/* S: Subjective */}
+                <div className="space-y-3">
+                  <span className="text-xs font-black uppercase text-blue-700 bg-blue-50 px-2 py-0.5 rounded">
+                    S - Subjective History
+                  </span>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-2xs font-bold text-slate-600 mb-1">Chief Complaints</label>
+                      <textarea
+                        rows={2}
+                        value={soapData.chief_complaint}
+                        onChange={(e) => setSoapData({ ...soapData, chief_complaint: e.target.value })}
+                        className="w-full text-xs p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-2xs font-bold text-slate-600 mb-1">History of Present Illness (HOPI)</label>
+                      <textarea
+                        rows={2}
+                        value={soapData.hopi}
+                        onChange={(e) => setSoapData({ ...soapData, hopi: e.target.value })}
+                        className="w-full text-xs p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* O: Objective */}
+                <div className="space-y-3 pt-3 border-t border-slate-100">
+                  <span className="text-xs font-black uppercase text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded">
+                    O - Objective Physical Examination
+                  </span>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div>
+                      <label className="block text-2xs font-bold text-slate-600 mb-1">Range of Motion (ROM)</label>
+                      <textarea
+                        rows={3}
+                        value={soapData.rom_findings}
+                        onChange={(e) => setSoapData({ ...soapData, rom_findings: e.target.value })}
+                        className="w-full text-xs p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-2xs font-bold text-slate-600 mb-1">Manual Muscle Testing (MMT)</label>
+                      <textarea
+                        rows={3}
+                        value={soapData.mmt_findings}
+                        onChange={(e) => setSoapData({ ...soapData, mmt_findings: e.target.value })}
+                        className="w-full text-xs p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-2xs font-bold text-slate-600 mb-1">Special Orthopedic Tests</label>
+                      <textarea
+                        rows={3}
+                        value={soapData.special_tests}
+                        onChange={(e) => setSoapData({ ...soapData, special_tests: e.target.value })}
+                        className="w-full text-xs p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* A: Assessment */}
+                <div className="space-y-3 pt-3 border-t border-slate-100">
+                  <span className="text-xs font-black uppercase text-purple-700 bg-purple-50 px-2 py-0.5 rounded">
+                    A - Clinical Assessment & Diagnosis
+                  </span>
+                  <div>
+                    <label className="block text-2xs font-bold text-slate-600 mb-1">Provisional / Final Diagnosis</label>
+                    <input
+                      type="text"
+                      value={soapData.provisional_diagnosis}
+                      onChange={(e) => setSoapData({ ...soapData, provisional_diagnosis: e.target.value })}
+                      className="w-full text-xs p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none font-bold text-slate-900"
+                    />
+                  </div>
+                </div>
+
+                {/* P: Plan */}
+                <div className="space-y-3 pt-3 border-t border-slate-100">
+                  <span className="text-xs font-black uppercase text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">
+                    P - Treatment Plan & Home Advice
+                  </span>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-2xs font-bold text-slate-600 mb-1">Treatment Plan & Clinic Interventions</label>
+                      <textarea
+                        rows={3}
+                        value={soapData.treatment_plan}
+                        onChange={(e) => setSoapData({ ...soapData, treatment_plan: e.target.value })}
+                        className="w-full text-xs p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none font-mono"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-2xs font-bold text-slate-600 mb-1">Home Exercise Prescription & Advice</label>
+                      <textarea
+                        rows={3}
+                        value={soapData.home_advice}
+                        onChange={(e) => setSoapData({ ...soapData, home_advice: e.target.value })}
+                        className="w-full text-xs p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none font-mono"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Multi-Disciplinary Referral Actions */}
+                <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                  <span className="text-2xs font-bold uppercase tracking-wider text-slate-500">Cross-Department Referrals:</span>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleReferral('Strength & Conditioning')}
+                      className="px-3 py-1.5 bg-sky-50 hover:bg-sky-100 text-sky-700 font-bold rounded-xl text-xs transition border border-sky-200 flex items-center gap-1"
+                    >
+                      <Share2 className="w-3.5 h-3.5" /> Refer to S&C
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleReferral('Sports Nutrition')}
+                      className="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold rounded-xl text-xs transition border border-emerald-200 flex items-center gap-1"
+                    >
+                      <Share2 className="w-3.5 h-3.5" /> Refer to Nutritionist
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleReferral('Sports Psychology')}
+                      className="px-3 py-1.5 bg-purple-50 hover:bg-purple-100 text-purple-700 font-bold rounded-xl text-xs transition border border-purple-200 flex items-center gap-1"
+                    >
+                      <Share2 className="w-3.5 h-3.5" /> Refer to Psychology
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleReferral('Biomechanics Lab')}
+                      className="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-700 font-bold rounded-xl text-xs transition border border-amber-200 flex items-center gap-1"
+                    >
+                      <Share2 className="w-3.5 h-3.5" /> Refer to Biomechanics
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ------------------------------------------------------------- */}
+          {/* TAB 2: STRENGTH & CONDITIONING (S&C) */}
+          {/* ------------------------------------------------------------- */}
+          {activeTab === 'snc' && (
+            <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-6">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div>
+                  <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
+                    <Dumbbell className="w-4 h-4 text-sky-600" />
+                    Athletic Conditioning & Load Protocol
+                  </h3>
+                  <p className="text-3xs text-slate-400">Prescribe volume, intensity, sets, reps, and RPE for athletic performance</p>
+                </div>
+                <div className="flex items-center gap-2 bg-sky-50 px-3 py-1 rounded-xl text-sky-800 text-xs font-bold border border-sky-200">
+                  <span>Overall RPE: {sncData.rpe_score} / 10</span>
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-2xs font-bold text-slate-600 mb-1">Chief Complaints</label>
-                  <textarea
-                    rows={2}
-                    value={soapData.chief_complaint}
-                    onChange={(e) => setSoapData({ ...soapData, chief_complaint: e.target.value })}
-                    className="w-full text-xs p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none"
+                  <label className="block text-2xs font-bold text-slate-600 mb-1">Session Primary Focus</label>
+                  <input
+                    type="text"
+                    value={sncData.session_focus}
+                    onChange={(e) => setSncData({ ...sncData, session_focus: e.target.value })}
+                    className="w-full text-xs p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 font-bold text-slate-900"
                   />
                 </div>
                 <div>
-                  <label className="block text-2xs font-bold text-slate-600 mb-1">History of Present Illness (HOPI)</label>
-                  <textarea
-                    rows={2}
-                    value={soapData.hopi}
-                    onChange={(e) => setSoapData({ ...soapData, hopi: e.target.value })}
-                    className="w-full text-xs p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none"
+                  <label className="block text-2xs font-bold text-slate-600 mb-1">Warmup & Dynamic Activation</label>
+                  <input
+                    type="text"
+                    value={sncData.warmup}
+                    onChange={(e) => setSncData({ ...sncData, warmup: e.target.value })}
+                    className="w-full text-xs p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+              </div>
+
+              {/* Exercise Table */}
+              <div className="space-y-3">
+                <span className="text-xs font-black uppercase tracking-wider text-slate-700">Prescribed Exercise Matrix</span>
+                <table className="w-full text-left text-xs border border-slate-200 rounded-xl overflow-hidden">
+                  <thead className="bg-slate-50 text-slate-500 font-semibold border-b border-slate-200">
+                    <tr>
+                      <th className="px-4 py-2.5">Exercise Name</th>
+                      <th className="px-3 py-2.5">Sets</th>
+                      <th className="px-3 py-2.5">Reps</th>
+                      <th className="px-3 py-2.5">Load</th>
+                      <th className="px-3 py-2.5">RPE</th>
+                      <th className="px-4 py-2.5">Clinical Coaching Notes</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {sncData.exercises.map((ex, idx) => (
+                      <tr key={idx} className="hover:bg-slate-50/50">
+                        <td className="px-4 py-2.5 font-bold text-slate-800">{ex.name}</td>
+                        <td className="px-3 py-2.5">{ex.sets}</td>
+                        <td className="px-3 py-2.5">{ex.reps}</td>
+                        <td className="px-3 py-2.5 font-mono text-blue-600 font-bold">{ex.load}</td>
+                        <td className="px-3 py-2.5 font-bold text-amber-700">{ex.rpe}</td>
+                        <td className="px-4 py-2.5 text-slate-600">{ex.notes}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+
+                {/* Add Exercise Row */}
+                <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/80 flex flex-wrap items-center gap-2 text-xs">
+                  <input
+                    type="text"
+                    placeholder="Exercise (e.g. Bulgarian Split Squat)"
+                    value={newExercise.name}
+                    onChange={(e) => setNewExercise({ ...newExercise, name: e.target.value })}
+                    className="flex-1 min-w-[150px] p-2 bg-white border border-slate-200 rounded-lg text-xs"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Sets"
+                    value={newExercise.sets}
+                    onChange={(e) => setNewExercise({ ...newExercise, sets: e.target.value })}
+                    className="w-16 p-2 bg-white border border-slate-200 rounded-lg text-xs"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Reps"
+                    value={newExercise.reps}
+                    onChange={(e) => setNewExercise({ ...newExercise, reps: e.target.value })}
+                    className="w-16 p-2 bg-white border border-slate-200 rounded-lg text-xs"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Load (kg)"
+                    value={newExercise.load}
+                    onChange={(e) => setNewExercise({ ...newExercise, load: e.target.value })}
+                    className="w-20 p-2 bg-white border border-slate-200 rounded-lg text-xs"
+                  />
+                  <input
+                    type="text"
+                    placeholder="RPE"
+                    value={newExercise.rpe}
+                    onChange={(e) => setNewExercise({ ...newExercise, rpe: e.target.value })}
+                    className="w-16 p-2 bg-white border border-slate-200 rounded-lg text-xs"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Coaching cue / Notes"
+                    value={newExercise.notes}
+                    onChange={(e) => setNewExercise({ ...newExercise, notes: e.target.value })}
+                    className="flex-1 min-w-[150px] p-2 bg-white border border-slate-200 rounded-lg text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddExercise}
+                    className="px-3 py-2 bg-blue-600 text-white rounded-lg text-xs font-bold hover:bg-blue-700 transition"
+                  >
+                    + Add
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-2xs font-bold text-slate-600 mb-1">Recovery & Regeneration Protocol</label>
+                <textarea
+                  rows={2}
+                  value={sncData.recovery}
+                  onChange={(e) => setSncData({ ...sncData, recovery: e.target.value })}
+                  className="w-full text-xs p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+            </div>
+          )}
+
+          {/* ------------------------------------------------------------- */}
+          {/* TAB 3: SPORTS NUTRITION & 24H DIETARY RECALL */}
+          {/* ------------------------------------------------------------- */}
+          {activeTab === 'nutrition' && (
+            <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-6">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div>
+                  <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
+                    <Apple className="w-4 h-4 text-emerald-600" />
+                    Sports Nutrition & 24-Hour Dietary Recall Review
+                  </h3>
+                  <p className="text-3xs text-slate-400">Nutritional fueling, macronutrient targets, and supplement dosing schedule</p>
+                </div>
+              </div>
+
+              {/* Macro Targets Banner */}
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                <div className="p-3 bg-blue-50 rounded-xl border border-blue-200">
+                  <span className="text-3xs uppercase tracking-wider font-bold text-blue-600">Daily Calories</span>
+                  <p className="text-lg font-black text-slate-900">{nutritionData.target_calories} kcal</p>
+                </div>
+                <div className="p-3 bg-emerald-50 rounded-xl border border-emerald-200">
+                  <span className="text-3xs uppercase tracking-wider font-bold text-emerald-600">Target Protein</span>
+                  <p className="text-lg font-black text-slate-900">{nutritionData.target_protein} g</p>
+                  <span className="text-3xs text-slate-400">~2.2 g/kg BW</span>
+                </div>
+                <div className="p-3 bg-amber-50 rounded-xl border border-amber-200">
+                  <span className="text-3xs uppercase tracking-wider font-bold text-amber-600">Carbohydrates</span>
+                  <p className="text-lg font-black text-slate-900">{nutritionData.target_carbs} g</p>
+                  <span className="text-3xs text-slate-400">High glycogen fuel</span>
+                </div>
+                <div className="p-3 bg-purple-50 rounded-xl border border-purple-200">
+                  <span className="text-3xs uppercase tracking-wider font-bold text-purple-600">Dietary Fats</span>
+                  <p className="text-lg font-black text-slate-900">{nutritionData.target_fats} g</p>
+                  <span className="text-3xs text-slate-400">Essential lipids</span>
+                </div>
+                <div className="p-3 bg-cyan-50 rounded-xl border border-cyan-200 col-span-2 sm:col-span-1">
+                  <span className="text-3xs uppercase tracking-wider font-bold text-cyan-600">Hydration Target</span>
+                  <p className="text-lg font-black text-slate-900">{nutritionData.hydration_liters} Liters</p>
+                  <span className="text-3xs text-slate-400">Electrolytes included</span>
+                </div>
+              </div>
+
+              {/* 24-Hour Recall Fields */}
+              <div className="space-y-4">
+                <span className="text-xs font-black uppercase tracking-wider text-slate-700">24-Hour Meal Breakdown</span>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-2xs font-bold text-slate-600 mb-1">1. Breakfast (07:30 - 08:30 AM)</label>
+                    <textarea
+                      rows={2}
+                      value={nutritionData.breakfast}
+                      onChange={(e) => setNutritionData({ ...nutritionData, breakfast: e.target.value })}
+                      className="w-full text-xs p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-2xs font-bold text-slate-600 mb-1">2. Mid-Morning Snack (11:00 AM)</label>
+                    <textarea
+                      rows={2}
+                      value={nutritionData.mid_morning}
+                      onChange={(e) => setNutritionData({ ...nutritionData, mid_morning: e.target.value })}
+                      className="w-full text-xs p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-2xs font-bold text-slate-600 mb-1">3. Lunch (01:00 - 02:00 PM)</label>
+                    <textarea
+                      rows={2}
+                      value={nutritionData.lunch}
+                      onChange={(e) => setNutritionData({ ...nutritionData, lunch: e.target.value })}
+                      className="w-full text-xs p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-2xs font-bold text-slate-600 mb-1">4. Evening Pre/Post-Training Snack (05:00 PM)</label>
+                    <textarea
+                      rows={2}
+                      value={nutritionData.evening_snack}
+                      onChange={(e) => setNutritionData({ ...nutritionData, evening_snack: e.target.value })}
+                      className="w-full text-xs p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-2xs font-bold text-slate-600 mb-1">5. Dinner (08:30 PM)</label>
+                    <textarea
+                      rows={2}
+                      value={nutritionData.dinner}
+                      onChange={(e) => setNutritionData({ ...nutritionData, dinner: e.target.value })}
+                      className="w-full text-xs p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-2xs font-bold text-slate-600 mb-1">6. Post-Dinner / Night Recovery Snack</label>
+                    <textarea
+                      rows={2}
+                      value={nutritionData.post_dinner}
+                      onChange={(e) => setNutritionData({ ...nutritionData, post_dinner: e.target.value })}
+                      className="w-full text-xs p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1">Supplements & Ergogenic Aids Prescribed</label>
+                  <input
+                    type="text"
+                    value={nutritionData.supplements}
+                    onChange={(e) => setNutritionData({ ...nutritionData, supplements: e.target.value })}
+                    className="w-full text-xs p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 font-mono"
                   />
                 </div>
               </div>
             </div>
+          )}
 
-            {/* O: Objective */}
-            <div className="space-y-3 pt-3 border-t border-slate-100">
-              <span className="text-xs font-black uppercase text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded">
-                O - Objective Physical Examination
-              </span>
+          {/* ------------------------------------------------------------- */}
+          {/* TAB 4: SPORTS PSYCHOLOGY & MINDSET */}
+          {/* ------------------------------------------------------------- */}
+          {activeTab === 'psychology' && (
+            <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-6">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div>
+                  <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
+                    <Brain className="w-4 h-4 text-purple-600" />
+                    Sports Psychology & Performance Mindset
+                  </h3>
+                  <p className="text-3xs text-slate-400">Mental conditioning, arousal regulation, anxiety management, and biofeedback</p>
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
+                  <div className="flex justify-between items-center">
+                    <span className="text-xs font-bold text-slate-700">Arousal Level</span>
+                    <span className="text-xs font-black text-purple-700">{psychologyData.arousal_level} / 10</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="1"
+                    max="10"
+                    value={psychologyData.arousal_level}
+                    onChange={(e) => setPsychologyData({ ...psychologyData, arousal_level: Number(e.target.value) })}
+                    className="w-full accent-purple-600 cursor-pointer"
+                  />
+                  <span className="text-3xs text-slate-400">Optimal arousal range: 6-7</span>
+                </div>
+
+                <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
+                  <div className="flex justify-between items-center">
+                    <span className="text-xs font-bold text-slate-700">Anxiety Index</span>
+                    <span className="text-xs font-black text-rose-700">{psychologyData.anxiety_index} / 10</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="1"
+                    max="10"
+                    value={psychologyData.anxiety_index}
+                    onChange={(e) => setPsychologyData({ ...psychologyData, anxiety_index: Number(e.target.value) })}
+                    className="w-full accent-rose-600 cursor-pointer"
+                  />
+                  <span className="text-3xs text-slate-400">Somatic & cognitive anxiety</span>
+                </div>
+
+                <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
+                  <div className="flex justify-between items-center">
+                    <span className="text-xs font-bold text-slate-700">Stress & Recovery Score</span>
+                    <span className="text-xs font-black text-blue-700">{psychologyData.stress_score} / 10</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="1"
+                    max="10"
+                    value={psychologyData.stress_score}
+                    onChange={(e) => setPsychologyData({ ...psychologyData, stress_score: Number(e.target.value) })}
+                    className="w-full accent-blue-600 cursor-pointer"
+                  />
+                  <span className="text-3xs text-slate-400">Perceived life & training strain</span>
+                </div>
+              </div>
+
+              <div className="space-y-4">
                 <div>
-                  <label className="block text-2xs font-bold text-slate-600 mb-1">Range of Motion (ROM)</label>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1">Mental State & Clinical Impression</label>
+                  <textarea
+                    rows={2}
+                    value={psychologyData.mental_state}
+                    onChange={(e) => setPsychologyData({ ...psychologyData, mental_state: e.target.value })}
+                    className="w-full text-xs p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1">Cognitive Drills & Breathing Techniques Prescribed</label>
+                  <textarea
+                    rows={2}
+                    value={psychologyData.cognitive_drills}
+                    onChange={(e) => setPsychologyData({ ...psychologyData, cognitive_drills: e.target.value })}
+                    className="w-full text-xs p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1">Biofeedback / HRV Coherence Notes</label>
+                  <textarea
+                    rows={2}
+                    value={psychologyData.biofeedback_notes}
+                    onChange={(e) => setPsychologyData({ ...psychologyData, biofeedback_notes: e.target.value })}
+                    className="w-full text-xs p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ------------------------------------------------------------- */}
+          {/* TAB 5: 3D BIOMECHANICS & MOCAP */}
+          {/* ------------------------------------------------------------- */}
+          {activeTab === 'biomech' && (
+            <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-6">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div>
+                  <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
+                    <Gauge className="w-4 h-4 text-amber-600" />
+                    3D Biomechanics & Motion Analysis Laboratory
+                  </h3>
+                  <p className="text-3xs text-slate-400">Force plate kinetics, 3D kinematic tracking, and bilateral asymmetry profiling</p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                <div className="p-4 bg-slate-50 rounded-xl border border-slate-200">
+                  <span className="text-3xs uppercase tracking-wider font-bold text-slate-500">Contact Time</span>
+                  <p className="text-base font-black text-slate-900 mt-1">{biomechData.contact_time}</p>
+                </div>
+                <div className="p-4 bg-slate-50 rounded-xl border border-slate-200">
+                  <span className="text-3xs uppercase tracking-wider font-bold text-slate-500">Flight Time</span>
+                  <p className="text-base font-black text-slate-900 mt-1">{biomechData.flight_time}</p>
+                </div>
+                <div className="p-4 bg-amber-50 rounded-xl border border-amber-200">
+                  <span className="text-3xs uppercase tracking-wider font-bold text-amber-700">Asymmetry Index</span>
+                  <p className="text-base font-black text-amber-800 mt-1">{biomechData.asymmetry_index}</p>
+                </div>
+                <div className="p-4 bg-blue-50 rounded-xl border border-blue-200">
+                  <span className="text-3xs uppercase tracking-wider font-bold text-blue-700">Peak Power</span>
+                  <p className="text-base font-black text-blue-800 mt-1">{biomechData.peak_power}</p>
+                </div>
+              </div>
+
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1">Assessment Protocol</label>
+                  <input
+                    type="text"
+                    value={biomechData.test_type}
+                    onChange={(e) => setBiomechData({ ...biomechData, test_type: e.target.value })}
+                    className="w-full text-xs p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 font-bold"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1">Kinematic Recommendations & Return-to-Play Criteria</label>
                   <textarea
                     rows={3}
-                    value={soapData.rom_findings}
-                    onChange={(e) => setSoapData({ ...soapData, rom_findings: e.target.value })}
+                    value={biomechData.recommendations}
+                    onChange={(e) => setBiomechData({ ...biomechData, recommendations: e.target.value })}
+                    className="w-full text-xs p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 font-mono"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ------------------------------------------------------------- */}
+          {/* MODAL 1: 15-MINUTE SESSION EXTENSION */}
+          {/* ------------------------------------------------------------- */}
+          {showExtendModal && (
+            <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+              <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4 animate-in zoom-in-95 duration-200">
+                <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                  <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
+                    <Clock className="w-4 h-4 text-blue-600" />
+                    Request 15-Minute Session Extension
+                  </h3>
+                  <button onClick={() => setShowExtendModal(false)} className="text-slate-400 hover:text-slate-600">
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+
+                <p className="text-xs text-slate-600">
+                  Extends current consultation for <span className="font-bold text-slate-900">{athlete.full_name}</span> by 15 minutes. This will be automatically recorded in the clinical timesheet and billing register.
+                </p>
+
+                <div>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1">Clinical Justification / Reason</label>
+                  <textarea
+                    rows={3}
+                    value={extensionReason}
+                    onChange={(e) => setExtensionReason(e.target.value)}
                     className="w-full text-xs p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none"
                   />
                 </div>
-                <div>
-                  <label className="block text-2xs font-bold text-slate-600 mb-1">Manual Muscle Testing (MMT)</label>
-                  <textarea
-                    rows={3}
-                    value={soapData.mmt_findings}
-                    onChange={(e) => setSoapData({ ...soapData, mmt_findings: e.target.value })}
-                    className="w-full text-xs p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-2xs font-bold text-slate-600 mb-1">Special Orthopedic Tests</label>
-                  <textarea
-                    rows={3}
-                    value={soapData.special_tests}
-                    onChange={(e) => setSoapData({ ...soapData, special_tests: e.target.value })}
-                    className="w-full text-xs p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none"
-                  />
-                </div>
-              </div>
-            </div>
 
-            {/* A: Assessment */}
-            <div className="space-y-3 pt-3 border-t border-slate-100">
-              <span className="text-xs font-black uppercase text-purple-700 bg-purple-50 px-2 py-0.5 rounded">
-                A - Clinical Assessment & Diagnosis
-              </span>
-              <div>
-                <label className="block text-2xs font-bold text-slate-600 mb-1">Provisional / Final Diagnosis</label>
-                <input
-                  type="text"
-                  value={soapData.provisional_diagnosis}
-                  onChange={(e) => setSoapData({ ...soapData, provisional_diagnosis: e.target.value })}
-                  className="w-full text-xs p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none font-bold text-slate-900"
-                />
-              </div>
-            </div>
-
-            {/* P: Plan */}
-            <div className="space-y-3 pt-3 border-t border-slate-100">
-              <span className="text-xs font-black uppercase text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">
-                P - Treatment Plan & Home Advice
-              </span>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-2xs font-bold text-slate-600 mb-1">Treatment Plan & Clinic Interventions</label>
-                  <textarea
-                    rows={3}
-                    value={soapData.treatment_plan}
-                    onChange={(e) => setSoapData({ ...soapData, treatment_plan: e.target.value })}
-                    className="w-full text-xs p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="block text-2xs font-bold text-slate-600 mb-1">Home Exercise Prescription & Advice</label>
-                  <textarea
-                    rows={3}
-                    value={soapData.home_advice}
-                    onChange={(e) => setSoapData({ ...soapData, home_advice: e.target.value })}
-                    className="w-full text-xs p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none font-mono"
-                  />
+                <div className="flex justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowExtendModal(false)}
+                    className="px-4 py-2 bg-slate-100 text-slate-700 text-xs font-bold rounded-xl hover:bg-slate-200"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleExtend15Min}
+                    className="px-4 py-2 bg-blue-600 text-white text-xs font-bold rounded-xl hover:bg-blue-700 shadow-sm"
+                  >
+                    Approve +15 Min
+                  </button>
                 </div>
               </div>
             </div>
-
-            {/* Multi-Disciplinary Referral Actions */}
-            <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
-              <span className="text-2xs font-bold uppercase tracking-wider text-slate-500">Cross-Department Referrals:</span>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleReferral('Strength & Conditioning')}
-                  className="px-3 py-1.5 bg-sky-50 hover:bg-sky-100 text-sky-700 font-bold rounded-xl text-xs transition border border-sky-200 flex items-center gap-1"
-                >
-                  <Share2 className="w-3.5 h-3.5" /> Refer to S&C
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleReferral('Sports Nutrition')}
-                  className="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold rounded-xl text-xs transition border border-emerald-200 flex items-center gap-1"
-                >
-                  <Share2 className="w-3.5 h-3.5" /> Refer to Nutritionist
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleReferral('Sports Psychology')}
-                  className="px-3 py-1.5 bg-purple-50 hover:bg-purple-100 text-purple-700 font-bold rounded-xl text-xs transition border border-purple-200 flex items-center gap-1"
-                >
-                  <Share2 className="w-3.5 h-3.5" /> Refer to Psychology
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleReferral('Biomechanics Lab')}
-                  className="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-700 font-bold rounded-xl text-xs transition border border-amber-200 flex items-center gap-1"
-                >
-                  <Share2 className="w-3.5 h-3.5" /> Refer to Biomechanics
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ------------------------------------------------------------- */}
-      {/* TAB 2: STRENGTH & CONDITIONING (S&C) */}
-      {/* ------------------------------------------------------------- */}
-      {activeTab === 'snc' && (
-        <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-6">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-            <div>
-              <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
-                <Dumbbell className="w-4 h-4 text-sky-600" />
-                Athletic Conditioning & Load Protocol
-              </h3>
-              <p className="text-3xs text-slate-400">Prescribe volume, intensity, sets, reps, and RPE for athletic performance</p>
-            </div>
-            <div className="flex items-center gap-2 bg-sky-50 px-3 py-1 rounded-xl text-sky-800 text-xs font-bold border border-sky-200">
-              <span>Overall RPE: {sncData.rpe_score} / 10</span>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-2xs font-bold text-slate-600 mb-1">Session Primary Focus</label>
-              <input
-                type="text"
-                value={sncData.session_focus}
-                onChange={(e) => setSncData({ ...sncData, session_focus: e.target.value })}
-                className="w-full text-xs p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 font-bold text-slate-900"
-              />
-            </div>
-            <div>
-              <label className="block text-2xs font-bold text-slate-600 mb-1">Warmup & Dynamic Activation</label>
-              <input
-                type="text"
-                value={sncData.warmup}
-                onChange={(e) => setSncData({ ...sncData, warmup: e.target.value })}
-                className="w-full text-xs p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-          </div>
-
-          {/* Exercise Table */}
-          <div className="space-y-3">
-            <span className="text-xs font-black uppercase tracking-wider text-slate-700">Prescribed Exercise Matrix</span>
-            <table className="w-full text-left text-xs border border-slate-200 rounded-xl overflow-hidden">
-              <thead className="bg-slate-50 text-slate-500 font-semibold border-b border-slate-200">
-                <tr>
-                  <th className="px-4 py-2.5">Exercise Name</th>
-                  <th className="px-3 py-2.5">Sets</th>
-                  <th className="px-3 py-2.5">Reps</th>
-                  <th className="px-3 py-2.5">Load</th>
-                  <th className="px-3 py-2.5">RPE</th>
-                  <th className="px-4 py-2.5">Clinical Coaching Notes</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {sncData.exercises.map((ex, idx) => (
-                  <tr key={idx} className="hover:bg-slate-50/50">
-                    <td className="px-4 py-2.5 font-bold text-slate-800">{ex.name}</td>
-                    <td className="px-3 py-2.5">{ex.sets}</td>
-                    <td className="px-3 py-2.5">{ex.reps}</td>
-                    <td className="px-3 py-2.5 font-mono text-blue-600 font-bold">{ex.load}</td>
-                    <td className="px-3 py-2.5 font-bold text-amber-700">{ex.rpe}</td>
-                    <td className="px-4 py-2.5 text-slate-600">{ex.notes}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-
-            {/* Add Exercise Row */}
-            <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/80 flex flex-wrap items-center gap-2 text-xs">
-              <input
-                type="text"
-                placeholder="Exercise (e.g. Bulgarian Split Squat)"
-                value={newExercise.name}
-                onChange={(e) => setNewExercise({ ...newExercise, name: e.target.value })}
-                className="flex-1 min-w-[150px] p-2 bg-white border border-slate-200 rounded-lg text-xs"
-              />
-              <input
-                type="text"
-                placeholder="Sets"
-                value={newExercise.sets}
-                onChange={(e) => setNewExercise({ ...newExercise, sets: e.target.value })}
-                className="w-16 p-2 bg-white border border-slate-200 rounded-lg text-xs"
-              />
-              <input
-                type="text"
-                placeholder="Reps"
-                value={newExercise.reps}
-                onChange={(e) => setNewExercise({ ...newExercise, reps: e.target.value })}
-                className="w-16 p-2 bg-white border border-slate-200 rounded-lg text-xs"
-              />
-              <input
-                type="text"
-                placeholder="Load (kg)"
-                value={newExercise.load}
-                onChange={(e) => setNewExercise({ ...newExercise, load: e.target.value })}
-                className="w-20 p-2 bg-white border border-slate-200 rounded-lg text-xs"
-              />
-              <input
-                type="text"
-                placeholder="RPE"
-                value={newExercise.rpe}
-                onChange={(e) => setNewExercise({ ...newExercise, rpe: e.target.value })}
-                className="w-16 p-2 bg-white border border-slate-200 rounded-lg text-xs"
-              />
-              <input
-                type="text"
-                placeholder="Coaching cue / Notes"
-                value={newExercise.notes}
-                onChange={(e) => setNewExercise({ ...newExercise, notes: e.target.value })}
-                className="flex-1 min-w-[150px] p-2 bg-white border border-slate-200 rounded-lg text-xs"
-              />
-              <button
-                type="button"
-                onClick={handleAddExercise}
-                className="px-3 py-2 bg-blue-600 text-white rounded-lg text-xs font-bold hover:bg-blue-700 transition"
-              >
-                + Add
-              </button>
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-2xs font-bold text-slate-600 mb-1">Recovery & Regeneration Protocol</label>
-            <textarea
-              rows={2}
-              value={sncData.recovery}
-              onChange={(e) => setSncData({ ...sncData, recovery: e.target.value })}
-              className="w-full text-xs p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
-        </div>
-      )}
-
-      {/* ------------------------------------------------------------- */}
-      {/* TAB 3: SPORTS NUTRITION & 24H DIETARY RECALL */}
-      {/* ------------------------------------------------------------- */}
-      {activeTab === 'nutrition' && (
-        <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-6">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-            <div>
-              <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
-                <Apple className="w-4 h-4 text-emerald-600" />
-                Sports Nutrition & 24-Hour Dietary Recall Review
-              </h3>
-              <p className="text-3xs text-slate-400">Nutritional fueling, macronutrient targets, and supplement dosing schedule</p>
-            </div>
-          </div>
-
-          {/* Macro Targets Banner */}
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-            <div className="p-3 bg-blue-50 rounded-xl border border-blue-200">
-              <span className="text-3xs uppercase tracking-wider font-bold text-blue-600">Daily Calories</span>
-              <p className="text-lg font-black text-slate-900">{nutritionData.target_calories} kcal</p>
-            </div>
-            <div className="p-3 bg-emerald-50 rounded-xl border border-emerald-200">
-              <span className="text-3xs uppercase tracking-wider font-bold text-emerald-600">Target Protein</span>
-              <p className="text-lg font-black text-slate-900">{nutritionData.target_protein} g</p>
-              <span className="text-3xs text-slate-400">~2.2 g/kg BW</span>
-            </div>
-            <div className="p-3 bg-amber-50 rounded-xl border border-amber-200">
-              <span className="text-3xs uppercase tracking-wider font-bold text-amber-600">Carbohydrates</span>
-              <p className="text-lg font-black text-slate-900">{nutritionData.target_carbs} g</p>
-              <span className="text-3xs text-slate-400">High glycogen fuel</span>
-            </div>
-            <div className="p-3 bg-purple-50 rounded-xl border border-purple-200">
-              <span className="text-3xs uppercase tracking-wider font-bold text-purple-600">Dietary Fats</span>
-              <p className="text-lg font-black text-slate-900">{nutritionData.target_fats} g</p>
-              <span className="text-3xs text-slate-400">Essential lipids</span>
-            </div>
-            <div className="p-3 bg-cyan-50 rounded-xl border border-cyan-200 col-span-2 sm:col-span-1">
-              <span className="text-3xs uppercase tracking-wider font-bold text-cyan-600">Hydration Target</span>
-              <p className="text-lg font-black text-slate-900">{nutritionData.hydration_liters} Liters</p>
-              <span className="text-3xs text-slate-400">Electrolytes included</span>
-            </div>
-          </div>
-
-          {/* 24-Hour Recall Fields */}
-          <div className="space-y-4">
-            <span className="text-xs font-black uppercase tracking-wider text-slate-700">24-Hour Meal Breakdown</span>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-2xs font-bold text-slate-600 mb-1">1. Breakfast (07:30 - 08:30 AM)</label>
-                <textarea
-                  rows={2}
-                  value={nutritionData.breakfast}
-                  onChange={(e) => setNutritionData({ ...nutritionData, breakfast: e.target.value })}
-                  className="w-full text-xs p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-              <div>
-                <label className="block text-2xs font-bold text-slate-600 mb-1">2. Mid-Morning Snack (11:00 AM)</label>
-                <textarea
-                  rows={2}
-                  value={nutritionData.mid_morning}
-                  onChange={(e) => setNutritionData({ ...nutritionData, mid_morning: e.target.value })}
-                  className="w-full text-xs p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-              <div>
-                <label className="block text-2xs font-bold text-slate-600 mb-1">3. Lunch (01:00 - 02:00 PM)</label>
-                <textarea
-                  rows={2}
-                  value={nutritionData.lunch}
-                  onChange={(e) => setNutritionData({ ...nutritionData, lunch: e.target.value })}
-                  className="w-full text-xs p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-              <div>
-                <label className="block text-2xs font-bold text-slate-600 mb-1">4. Evening Pre/Post-Training Snack (05:00 PM)</label>
-                <textarea
-                  rows={2}
-                  value={nutritionData.evening_snack}
-                  onChange={(e) => setNutritionData({ ...nutritionData, evening_snack: e.target.value })}
-                  className="w-full text-xs p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-              <div>
-                <label className="block text-2xs font-bold text-slate-600 mb-1">5. Dinner (08:30 PM)</label>
-                <textarea
-                  rows={2}
-                  value={nutritionData.dinner}
-                  onChange={(e) => setNutritionData({ ...nutritionData, dinner: e.target.value })}
-                  className="w-full text-xs p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-              <div>
-                <label className="block text-2xs font-bold text-slate-600 mb-1">6. Post-Dinner / Night Recovery Snack</label>
-                <textarea
-                  rows={2}
-                  value={nutritionData.post_dinner}
-                  onChange={(e) => setNutritionData({ ...nutritionData, post_dinner: e.target.value })}
-                  className="w-full text-xs p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-2xs font-bold text-slate-600 mb-1">Supplements & Ergogenic Aids Prescribed</label>
-              <input
-                type="text"
-                value={nutritionData.supplements}
-                onChange={(e) => setNutritionData({ ...nutritionData, supplements: e.target.value })}
-                className="w-full text-xs p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 font-mono"
-              />
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ------------------------------------------------------------- */}
-      {/* TAB 4: SPORTS PSYCHOLOGY & MINDSET */}
-      {/* ------------------------------------------------------------- */}
-      {activeTab === 'psychology' && (
-        <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-6">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-            <div>
-              <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
-                <Brain className="w-4 h-4 text-purple-600" />
-                Sports Psychology & Performance Mindset
-              </h3>
-              <p className="text-3xs text-slate-400">Mental conditioning, arousal regulation, anxiety management, and biofeedback</p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
-              <div className="flex justify-between items-center">
-                <span className="text-xs font-bold text-slate-700">Arousal Level</span>
-                <span className="text-xs font-black text-purple-700">{psychologyData.arousal_level} / 10</span>
-              </div>
-              <input
-                type="range"
-                min="1"
-                max="10"
-                value={psychologyData.arousal_level}
-                onChange={(e) => setPsychologyData({ ...psychologyData, arousal_level: Number(e.target.value) })}
-                className="w-full accent-purple-600 cursor-pointer"
-              />
-              <span className="text-3xs text-slate-400">Optimal arousal range: 6-7</span>
-            </div>
-
-            <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
-              <div className="flex justify-between items-center">
-                <span className="text-xs font-bold text-slate-700">Anxiety Index</span>
-                <span className="text-xs font-black text-rose-700">{psychologyData.anxiety_index} / 10</span>
-              </div>
-              <input
-                type="range"
-                min="1"
-                max="10"
-                value={psychologyData.anxiety_index}
-                onChange={(e) => setPsychologyData({ ...psychologyData, anxiety_index: Number(e.target.value) })}
-                className="w-full accent-rose-600 cursor-pointer"
-              />
-              <span className="text-3xs text-slate-400">Somatic & cognitive anxiety</span>
-            </div>
-
-            <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
-              <div className="flex justify-between items-center">
-                <span className="text-xs font-bold text-slate-700">Stress & Recovery Score</span>
-                <span className="text-xs font-black text-blue-700">{psychologyData.stress_score} / 10</span>
-              </div>
-              <input
-                type="range"
-                min="1"
-                max="10"
-                value={psychologyData.stress_score}
-                onChange={(e) => setPsychologyData({ ...psychologyData, stress_score: Number(e.target.value) })}
-                className="w-full accent-blue-600 cursor-pointer"
-              />
-              <span className="text-3xs text-slate-400">Perceived life & training strain</span>
-            </div>
-          </div>
-
-          <div className="space-y-4">
-            <div>
-              <label className="block text-2xs font-bold text-slate-600 mb-1">Mental State & Clinical Impression</label>
-              <textarea
-                rows={2}
-                value={psychologyData.mental_state}
-                onChange={(e) => setPsychologyData({ ...psychologyData, mental_state: e.target.value })}
-                className="w-full text-xs p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-
-            <div>
-              <label className="block text-2xs font-bold text-slate-600 mb-1">Cognitive Drills & Breathing Techniques Prescribed</label>
-              <textarea
-                rows={2}
-                value={psychologyData.cognitive_drills}
-                onChange={(e) => setPsychologyData({ ...psychologyData, cognitive_drills: e.target.value })}
-                className="w-full text-xs p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-
-            <div>
-              <label className="block text-2xs font-bold text-slate-600 mb-1">Biofeedback / HRV Coherence Notes</label>
-              <textarea
-                rows={2}
-                value={psychologyData.biofeedback_notes}
-                onChange={(e) => setPsychologyData({ ...psychologyData, biofeedback_notes: e.target.value })}
-                className="w-full text-xs p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ------------------------------------------------------------- */}
-      {/* TAB 5: 3D BIOMECHANICS & MOCAP */}
-      {/* ------------------------------------------------------------- */}
-      {activeTab === 'biomech' && (
-        <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-6">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-            <div>
-              <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
-                <Gauge className="w-4 h-4 text-amber-600" />
-                3D Biomechanics & Motion Analysis Laboratory
-              </h3>
-              <p className="text-3xs text-slate-400">Force plate kinetics, 3D kinematic tracking, and bilateral asymmetry profiling</p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-            <div className="p-4 bg-slate-50 rounded-xl border border-slate-200">
-              <span className="text-3xs uppercase tracking-wider font-bold text-slate-500">Contact Time</span>
-              <p className="text-base font-black text-slate-900 mt-1">{biomechData.contact_time}</p>
-            </div>
-            <div className="p-4 bg-slate-50 rounded-xl border border-slate-200">
-              <span className="text-3xs uppercase tracking-wider font-bold text-slate-500">Flight Time</span>
-              <p className="text-base font-black text-slate-900 mt-1">{biomechData.flight_time}</p>
-            </div>
-            <div className="p-4 bg-amber-50 rounded-xl border border-amber-200">
-              <span className="text-3xs uppercase tracking-wider font-bold text-amber-700">Asymmetry Index</span>
-              <p className="text-base font-black text-amber-800 mt-1">{biomechData.asymmetry_index}</p>
-            </div>
-            <div className="p-4 bg-blue-50 rounded-xl border border-blue-200">
-              <span className="text-3xs uppercase tracking-wider font-bold text-blue-700">Peak Power</span>
-              <p className="text-base font-black text-blue-800 mt-1">{biomechData.peak_power}</p>
-            </div>
-          </div>
-
-          <div className="space-y-4">
-            <div>
-              <label className="block text-2xs font-bold text-slate-600 mb-1">Assessment Protocol</label>
-              <input
-                type="text"
-                value={biomechData.test_type}
-                onChange={(e) => setBiomechData({ ...biomechData, test_type: e.target.value })}
-                className="w-full text-xs p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 font-bold"
-              />
-            </div>
-
-            <div>
-              <label className="block text-2xs font-bold text-slate-600 mb-1">Kinematic Recommendations & Return-to-Play Criteria</label>
-              <textarea
-                rows={3}
-                value={biomechData.recommendations}
-                onChange={(e) => setBiomechData({ ...biomechData, recommendations: e.target.value })}
-                className="w-full text-xs p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 font-mono"
-              />
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ------------------------------------------------------------- */}
-      {/* MODAL 1: 15-MINUTE SESSION EXTENSION */}
-      {/* ------------------------------------------------------------- */}
-      {showExtendModal && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4 animate-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
-                <Clock className="w-4 h-4 text-blue-600" />
-                Request 15-Minute Session Extension
-              </h3>
-              <button onClick={() => setShowExtendModal(false)} className="text-slate-400 hover:text-slate-600">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <p className="text-xs text-slate-600">
-              Extends current consultation for <span className="font-bold text-slate-900">{athlete.full_name}</span> by 15 minutes. This will be automatically recorded in the clinical timesheet and billing register.
-            </p>
-
-            <div>
-              <label className="block text-2xs font-bold text-slate-600 mb-1">Clinical Justification / Reason</label>
-              <textarea
-                rows={3}
-                value={extensionReason}
-                onChange={(e) => setExtensionReason(e.target.value)}
-                className="w-full text-xs p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none"
-              />
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setShowExtendModal(false)}
-                className="px-4 py-2 bg-slate-100 text-slate-700 text-xs font-bold rounded-xl hover:bg-slate-200"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleExtend15Min}
-                className="px-4 py-2 bg-blue-600 text-white text-xs font-bold rounded-xl hover:bg-blue-700 shadow-sm"
-              >
-                Approve +15 Min
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+          )}
         </>
       )}
 
