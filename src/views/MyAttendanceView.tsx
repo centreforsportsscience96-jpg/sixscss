@@ -1198,9 +1198,9 @@ export const MyAttendanceView: React.FC = () => {
                   else if (isReturn) dotBg = 'bg-emerald-600 text-white';
 
                   return (
-                    <div key={entry.id} className="relative pl-13 group">
+                    <div key={entry.id} className="relative pl-14 min-h-[44px] group">
                       {/* Node circle */}
-                      <div className={`absolute left-0 top-0.5 w-11 h-11 rounded-full border-4 border-white shadow-xs flex items-center justify-center z-10 ${dotBg}`}>
+                      <div className={`absolute left-0 top-0 w-11 h-11 rounded-full border-4 border-white shadow-xs flex items-center justify-center z-10 ${dotBg}`}>
                         {isEnd ? (
                           <Check className="w-5 h-5 stroke-[2.5]" />
                         ) : isOoo ? (
@@ -1211,11 +1211,11 @@ export const MyAttendanceView: React.FC = () => {
                       </div>
 
                       {/* Header line */}
-                      <div className="flex justify-between items-start mb-1">
+                      <div className="flex justify-between items-start gap-2 mb-1 min-w-0">
                         <h4 className="font-black text-slate-800 text-sm leading-tight">
                           {entry.label}
                         </h4>
-                        <span className="text-[0.65rem] font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-100 whitespace-nowrap">
+                        <span className="text-[0.65rem] font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-100 whitespace-nowrap shrink-0">
                           {entry.time}
                         </span>
                       </div>
