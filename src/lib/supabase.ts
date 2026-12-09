@@ -43,6 +43,37 @@ export const supabase = createClient(
   isSupabaseConfigured ? supabaseAnonKey : 'placeholder-anon-key'
 );
 
+/**
+ * Verify a user's email & password directly against Supabase Auth without mutating the client session.
+ */
+export async function verifySupabasePassword(
+  email: string,
+  password: string
+): Promise<'valid' | 'invalid_credentials' | 'unavailable'> {
+  if (!isSupabaseConfigured || !email || !password) {
+    return 'unavailable';
+  }
+  try {
+    const res = await fetch(`${supabaseUrl}/auth/v1/token?grant_type=password`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: supabaseAnonKey,
+      },
+      body: JSON.stringify({ email: email.trim(), password }),
+    });
+    if (res.ok) return 'valid';
+    const body = await res.json().catch(() => null);
+    const errText = `${body?.error_code || ''} ${body?.msg || ''} ${body?.error_description || ''}`;
+    if (res.status === 400 && /invalid_credentials|invalid login credentials/i.test(errText)) {
+      return 'invalid_credentials';
+    }
+    return 'unavailable';
+  } catch {
+    return 'unavailable';
+  }
+}
+
 // ============================================================================
 // DEMO / MASTER DATA (Full Fidelity matching legacy PHP features)
 // ============================================================================

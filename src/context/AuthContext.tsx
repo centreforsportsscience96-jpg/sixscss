@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { UserRole, UserProfile, Branch, UserAccount, JoiningSubmission, Department, AppRole } from '../types';
-import { supabase, isSupabaseConfigured, DEMO_STAFF, DEMO_BRANCHES, DEMO_USERS, DEMO_DEPARTMENTS } from '../lib/supabase';
+import { supabase, isSupabaseConfigured, verifySupabasePassword, DEMO_STAFF, DEMO_BRANCHES, DEMO_USERS, DEMO_DEPARTMENTS } from '../lib/supabase';
 import { apiGetTable, apiGetTableResult, apiInsertRecord, apiUpdateRecord, apiDeleteRecord } from '../lib/db';
 
 interface AuthContextType {
@@ -239,6 +239,30 @@ async function fetchUsersFromApiOrProfiles(): Promise<UserAccount[] | null> {
     centre_head_permission: Boolean(p.centre_head_permission),
     last_login: p.updated_at ? String(p.updated_at).split('T')[0] : 'Never',
   }));
+}
+
+function pickMatchingUser(
+  list: UserAccount[],
+  cleanUser: string,
+  targetRole: string,
+  selectedRole: string
+): UserAccount | undefined {
+  const lower = cleanUser.toLowerCase();
+  const matches = list.filter(
+    (u) =>
+      u.username?.toLowerCase() === lower ||
+      (u.email && u.email.toLowerCase() === lower)
+  );
+  if (matches.length <= 1) return matches[0];
+
+  const targetNorm = targetRole.toLowerCase();
+  const selectedNorm = selectedRole.toLowerCase();
+  return (
+    matches.find((u) => {
+      const r = (u.role || '').toLowerCase();
+      return r === targetNorm || r === selectedNorm || r === 'super admin';
+    }) || matches[0]
+  );
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -1406,27 +1430,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     }
 
-    // 2. Check within registered users list (created by IT Support)
-    let found = usersList.find(u =>
-      u.username.toLowerCase() === cleanUser.toLowerCase() ||
-      (u.email && u.email.toLowerCase() === cleanUser.toLowerCase())
-    );
-
-    // If not found in local memory, perform live query to DB to ensure fresh Supabase DB sync
-    if (!found) {
-      try {
-        const liveUsers = await fetchUsersFromApiOrProfiles();
-        if (liveUsers) {
-          setUsersList(liveUsers);
-          found = liveUsers.find((u: any) =>
-            (u.username && u.username.toLowerCase() === cleanUser.toLowerCase()) ||
-            (u.email && u.email.toLowerCase() === cleanUser.toLowerCase())
-          );
-        }
-      } catch (err) {
-        console.warn('Live user lookup from Supabase error:', err);
+    // 2. Fetch fresh user accounts from Supabase/API first so stale localStorage passwords never block login
+    let activeUsersList = usersList;
+    try {
+      const liveUsers = await fetchUsersFromApiOrProfiles();
+      if (liveUsers) {
+        setUsersList(liveUsers);
+        activeUsersList = liveUsers;
       }
+    } catch (err) {
+      console.warn('Live user lookup from Supabase error:', err);
     }
+
+    let found = pickMatchingUser(activeUsersList, cleanUser, targetRole, selectedRole);
 
     // Fallback: check joining submissions registry for onboarded candidates
     if (!found) {
@@ -1480,8 +1496,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       };
     }
 
-    // Verify password if set on account
-    if (found.password && found.password !== cleanPassword) {
+    // Verify password against Supabase Auth first (handles existing users without stored initial_password),
+    // falling back to stored password when offline or for unconfirmed/legacy rows.
+    const authVerdict = found.email
+      ? await verifySupabasePassword(found.email, cleanPassword)
+      : 'unavailable';
+
+    const passwordMatches =
+      authVerdict === 'valid' ||
+      (Boolean(found.password) && found.password === cleanPassword);
+
+    if (!passwordMatches && (authVerdict === 'invalid_credentials' || Boolean(found.password))) {
       return {
         success: false,
         message: 'Incorrect password. Please verify and try again.'

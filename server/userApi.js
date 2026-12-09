@@ -31,7 +31,7 @@ export async function getUsersFromSupabase() {
         email: u.email || '',
         full_name: prof.full_name || meta.full_name || u.email || 'User',
         role: prof.role || meta.role || 'Specialist',
-        password: meta.initial_password || prof.initial_password || 'password123',
+        password: meta.initial_password || prof.initial_password || '',
         branch_id: prof.branch_id || meta.branch_id || 1,
         branch_name: prof.branch_name || meta.branch_name || 'Bengaluru - Main High Performance Centre',
         is_active: prof.is_active !== undefined ? prof.is_active : true,
