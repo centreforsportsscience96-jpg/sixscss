@@ -74,6 +74,183 @@ export async function verifySupabasePassword(
   }
 }
 
+export async function createSupabaseUserDirect(userData: {
+  username: string;
+  email?: string;
+  full_name: string;
+  role: string;
+  password: string;
+  phone?: string;
+  branch_id?: number;
+  branch_name?: string;
+  department_id?: number;
+  is_active?: boolean;
+  is_locked?: boolean;
+  ams_permission?: boolean;
+  centre_head_permission?: boolean;
+}): Promise<{ success: boolean; message?: string; user?: UserAccount }> {
+  if (!isSupabaseConfigured) {
+    return { success: false, message: 'Supabase is not configured.' };
+  }
+
+  const cleanUsername = (userData.username || '').trim();
+  const cleanFullName = (userData.full_name || '').trim();
+  const cleanRole = (userData.role || 'Specialist').trim();
+  const rawEmail = (userData.email || '').trim();
+  const cleanEmail = rawEmail
+    ? rawEmail.toLowerCase()
+    : cleanUsername.includes('@')
+      ? cleanUsername.toLowerCase()
+      : `${cleanUsername.toLowerCase().replace(/[^a-z0-9._-]/g, '') || 'user'}@sixscss.com`;
+  const cleanPassword = (userData.password || '').trim();
+
+  if (!cleanUsername || !cleanFullName) {
+    return { success: false, message: 'Full name and username are required.' };
+  }
+  if (cleanPassword.length < 6) {
+    return { success: false, message: 'Password must be at least 6 characters long.' };
+  }
+
+  const branchId = userData.branch_id ?? 1;
+  const branchName = userData.branch_name || 'Bengaluru - Main High Performance Centre';
+  const amsPermission = userData.ams_permission !== undefined ? userData.ams_permission : true;
+  const centreHeadPermission = Boolean(userData.centre_head_permission);
+  const isActive = userData.is_active !== undefined ? userData.is_active : true;
+  const isLocked = Boolean(userData.is_locked);
+
+  try {
+    // Use raw REST signup so the logged-in admin's client session is never altered
+    const signupRes = await fetch(`${supabaseUrl}/auth/v1/signup`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: supabaseAnonKey,
+      },
+      body: JSON.stringify({
+        email: cleanEmail,
+        password: cleanPassword,
+        data: {
+          username: cleanUsername,
+          full_name: cleanFullName,
+          role: cleanRole,
+          branch_id: branchId,
+          branch_name: branchName,
+          initial_password: cleanPassword,
+          ams_permission: amsPermission,
+          centre_head_permission: centreHeadPermission,
+        },
+      }),
+    });
+
+    const signupBody = await signupRes.json().catch(() => null);
+    if (!signupRes.ok) {
+      const errCode = String(signupBody?.error_code || signupBody?.code || '');
+      const rawMsg =
+        signupBody?.msg ||
+        signupBody?.message ||
+        signupBody?.error_description ||
+        signupBody?.error ||
+        `Supabase signup failed (${signupRes.status})`;
+      if (/over_email_send_rate_limit|rate limit/i.test(`${errCode} ${rawMsg}`)) {
+        return {
+          success: false,
+          message:
+            'Supabase Auth signup rate limit reached. Add SUPABASE_SERVICE_ROLE_KEY in your deployment environment variables or increase Auth rate limits in Supabase.',
+        };
+      }
+      return { success: false, message: rawMsg };
+    }
+
+    if (Array.isArray(signupBody?.identities) && signupBody.identities.length === 0) {
+      return {
+        success: false,
+        message: `An account with email "${cleanEmail}" is already registered.`,
+      };
+    }
+
+    const newUserId = signupBody?.user?.id || signupBody?.id;
+    if (!newUserId) {
+      return { success: false, message: 'Failed to create Auth user record in Supabase.' };
+    }
+
+    const baseProfile = {
+      id: newUserId,
+      email: cleanEmail,
+      full_name: cleanFullName,
+      role: cleanRole,
+      phone: userData.phone || null,
+      is_active: isActive,
+      is_suspended: isLocked,
+      ams_permission: amsPermission,
+      centre_head_permission: centreHeadPermission,
+      username: cleanUsername,
+      branch_name: branchName,
+      initial_password: cleanPassword,
+      updated_at: new Date().toISOString(),
+    };
+
+    let { error: profErr } = await supabase
+      .from('profiles')
+      .upsert({ ...baseProfile, branch_id: branchId }, { onConflict: 'id' })
+      .select();
+
+    if (profErr) {
+      // Retry without branch_id FK in case branch row does not exist yet
+      const retry = await supabase
+        .from('profiles')
+        .upsert({ ...baseProfile, branch_id: null }, { onConflict: 'id' })
+        .select();
+      profErr = retry.error;
+    }
+
+    if (profErr) {
+      return { success: false, message: `User profile save failed: ${profErr.message}` };
+    }
+
+    const clinicalRoles = ['specialist', 'physio', 'doctor', 'coach', 'centre head', 'nutrition', 'psychology'];
+    if (clinicalRoles.some((r) => cleanRole.toLowerCase().includes(r))) {
+      try {
+        await supabase.from('staff').insert([
+          {
+            user_id: newUserId,
+            staff_id: 'CSS-STF-' + String(Date.now()).slice(-4),
+            full_name: cleanFullName,
+            email: cleanEmail,
+            designation: cleanRole,
+            primary_department_id: userData.department_id || 1,
+            is_active: true,
+          },
+        ]);
+      } catch {
+        // Non-blocking staff row mirror
+      }
+    }
+
+    const persistedUser: UserAccount = {
+      id: newUserId,
+      username: cleanUsername,
+      email: cleanEmail,
+      full_name: cleanFullName,
+      role: cleanRole,
+      password: cleanPassword,
+      branch_id: branchId,
+      branch_name: branchName,
+      is_active: isActive,
+      is_locked: isLocked,
+      ams_permission: amsPermission,
+      centre_head_permission: centreHeadPermission,
+      last_login: 'Never',
+    };
+
+    return { success: true, user: persistedUser };
+  } catch (err: any) {
+    return {
+      success: false,
+      message: err?.message || 'Failed to save user in database.',
+    };
+  }
+}
+
 // ============================================================================
 // DEMO / MASTER DATA (Full Fidelity matching legacy PHP features)
 // ============================================================================

@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { UserRole, UserProfile, Branch, UserAccount, JoiningSubmission, Department, AppRole } from '../types';
-import { supabase, isSupabaseConfigured, verifySupabasePassword, DEMO_BRANCHES, DEMO_USERS, DEMO_DEPARTMENTS } from '../lib/supabase';
+import { supabase, isSupabaseConfigured, createSupabaseUserDirect, verifySupabasePassword, DEMO_BRANCHES, DEMO_USERS, DEMO_DEPARTMENTS } from '../lib/supabase';
 import { apiGetTable, apiGetTableResult, apiInsertRecord, apiUpdateRecord, apiDeleteRecord } from '../lib/db';
 
 interface AuthContextType {
@@ -1068,7 +1068,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       onboarded_username: onboardedUsername,
       initial_password: initialPassword,
       onboarded_role: onboardedRole,
-      onboarded_branch: onboardedBranch
+      onboarded_branch: onboardedBranch,
+      user_id: createRes.user?.id || null
     }).catch(err => {
       console.warn('Supabase joining_submissions extended update note, attempting base update:', err);
       apiUpdateRecord('joining_submissions', submissionId, {
@@ -1316,17 +1317,35 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setUsersList(prev => [persistedUser, ...prev.filter(u => u.id !== persistedUser.id)]);
         return { success: true, user: persistedUser };
       }
-      return {
-        success: false,
-        message: data?.message || 'Failed to save user in database.'
-      };
-    } catch (err: any) {
-      console.error('Error saving user to /api/users:', err);
-      return {
-        success: false,
-        message: err?.message || 'Network error saving user to database.'
-      };
+
+      const apiMsg = String(data?.message || '');
+      const backendUnavailable =
+        !data ||
+        res.status === 404 ||
+        res.status === 405 ||
+        res.status >= 500 ||
+        /not allowed|not_admin|not configured/i.test(apiMsg);
+
+      if (!backendUnavailable && apiMsg) {
+        return {
+          success: false,
+          message: apiMsg
+        };
+      }
+    } catch {
+      // Backend /api/users unavailable (e.g. static deployment); fall through to direct Supabase
     }
+
+    const directRes = await createSupabaseUserDirect(payload);
+    if (directRes.success && directRes.user) {
+      setUsersList(prev => [directRes.user!, ...prev.filter(u => u.id !== directRes.user!.id)]);
+      return { success: true, user: directRes.user };
+    }
+
+    return {
+      success: false,
+      message: directRes.message || 'Failed to save user in database.'
+    };
   };
 
   const updateUser = (id: string, updates: Partial<UserAccount>) => {

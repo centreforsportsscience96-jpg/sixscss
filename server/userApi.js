@@ -1,4 +1,4 @@
-import { supabaseAdmin, isSupabaseConfigured } from './supabase.js';
+import { supabase, supabaseAdmin, isSupabaseConfigured } from './supabase.js';
 
 /**
  * Fetch all users from Supabase (combining auth.users and public.profiles)
@@ -75,28 +75,48 @@ export async function createUserInSupabase(userData) {
     const branchId = userData.branch_id || 1;
     const branchName = userData.branch_name || 'Bengaluru - Main High Performance Centre';
 
-    // 1. Create user in Supabase Auth
-    const authRes = await supabaseAdmin.auth.admin.createUser({
-      email: cleanEmail,
-      password: cleanPassword,
-      email_confirm: true,
-      user_metadata: {
-        username: cleanUsername,
-        full_name: cleanFullName,
-        role: cleanRole,
-        branch_id: branchId,
-        branch_name: branchName,
-        initial_password: cleanPassword,
-        ams_permission: userData.ams_permission !== undefined ? userData.ams_permission : true,
-        centre_head_permission: userData.centre_head_permission || false
-      }
-    });
+    // 1. Create user in Supabase Auth (use Admin API when service role key is set; else signUp fallback)
+    const metadata = {
+      username: cleanUsername,
+      full_name: cleanFullName,
+      role: cleanRole,
+      branch_id: branchId,
+      branch_name: branchName,
+      initial_password: cleanPassword,
+      ams_permission: userData.ams_permission !== undefined ? userData.ams_permission : true,
+      centre_head_permission: userData.centre_head_permission || false
+    };
 
-    if (authRes.error) {
-      return { success: false, message: authRes.error.message };
+    let newUser = null;
+    if (process.env.SUPABASE_SERVICE_ROLE_KEY) {
+      const authRes = await supabaseAdmin.auth.admin.createUser({
+        email: cleanEmail,
+        password: cleanPassword,
+        email_confirm: true,
+        user_metadata: metadata
+      });
+      if (!authRes.error && authRes.data?.user) {
+        newUser = authRes.data.user;
+      } else if (authRes.error && !/not allowed|not_admin/i.test(authRes.error.message || '')) {
+        return { success: false, message: authRes.error.message };
+      }
     }
 
-    const newUser = authRes.data.user;
+    if (!newUser && supabase) {
+      const signupRes = await supabase.auth.signUp({
+        email: cleanEmail,
+        password: cleanPassword,
+        options: { data: metadata }
+      });
+      if (signupRes.error) {
+        return { success: false, message: signupRes.error.message };
+      }
+      newUser = signupRes.data?.user || null;
+    }
+
+    if (!newUser) {
+      return { success: false, message: 'Failed to create Auth user in Supabase.' };
+    }
 
     // 2. Upsert complete profile details into public.profiles table
     const baseProfile = {
