@@ -198,7 +198,7 @@ export async function updateUserInSupabase(id, updates) {
   }
 
   try {
-    // 1. Update Auth metadata & password if provided
+    // 1. Update Auth metadata & password if provided (requires service role key)
     const authUpdates = {};
     if (updates.password && String(updates.password).trim().length >= 6) {
       authUpdates.password = String(updates.password).trim();
@@ -219,9 +219,9 @@ export async function updateUserInSupabase(id, updates) {
       authUpdates.user_metadata = meta;
     }
 
-    if (Object.keys(authUpdates).length > 0) {
+    if (Object.keys(authUpdates).length > 0 && process.env.SUPABASE_SERVICE_ROLE_KEY) {
       const { error: authUpdErr } = await supabaseAdmin.auth.admin.updateUserById(id, authUpdates);
-      if (authUpdErr) {
+      if (authUpdErr && !/not allowed|not_admin/i.test(authUpdErr.message || '')) {
         return { success: false, message: authUpdErr.message };
       }
     }
@@ -246,6 +246,60 @@ export async function updateUserInSupabase(id, updates) {
       if (profUpdErr && 'branch_id' in profileUpdates) {
         const { branch_id: _dropBranchId, ...restUpdates } = profileUpdates;
         await supabaseAdmin.from('profiles').update(restUpdates).eq('id', id);
+      } else if (profUpdErr) {
+        return { success: false, message: profUpdErr.message };
+      }
+    }
+
+    // 3. Keep public.staff and joining_submissions aligned when role changes
+    if (updates.role) {
+      const cleanRole = String(updates.role).trim();
+      const clinicalRoles = ['specialist', 'physio', 'doctor', 'coach', 'centre head', 'nutrition', 'psychology'];
+      const isClinical = clinicalRoles.some((r) => cleanRole.toLowerCase().includes(r));
+
+      try {
+        const { data: existingStaff } = await supabaseAdmin
+          .from('staff')
+          .select('id')
+          .eq('user_id', id)
+          .limit(1);
+
+        if (existingStaff && existingStaff.length > 0) {
+          await supabaseAdmin
+            .from('staff')
+            .update({ designation: cleanRole, is_active: isClinical, updated_at: new Date().toISOString() })
+            .eq('user_id', id);
+        } else if (isClinical) {
+          const { data: prof } = await supabaseAdmin
+            .from('profiles')
+            .select('full_name, email')
+            .eq('id', id)
+            .maybeSingle();
+          if (prof?.full_name) {
+            await supabaseAdmin.from('staff').insert([
+              {
+                user_id: id,
+                staff_id: 'CSS-STF-' + String(Date.now()).slice(-4),
+                full_name: prof.full_name,
+                email: prof.email || null,
+                designation: cleanRole,
+                primary_department_id: 1,
+                is_active: true,
+              },
+            ]);
+          }
+        }
+      } catch (staffSyncErr) {
+        console.warn('Staff role sync notice:', staffSyncErr?.message || staffSyncErr);
+      }
+
+      try {
+        await supabaseAdmin
+          .from('joining_submissions')
+          .update({ onboarded_role: cleanRole })
+          .eq('user_id', id);
+      } catch {
+        // Ignore if submission is not linked by user_id
       }
     }
 

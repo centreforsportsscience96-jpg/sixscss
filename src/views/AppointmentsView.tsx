@@ -1,10 +1,9 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { LeaveRequest, SessionAllocation, GroupSession, SpecialistStaff, StaffHoliday, StaffAttendanceRecord } from '../types';
 import { 
   DEMO_DEPARTMENTS, 
   filterStaffByExistingUsers,
-  usersToStaffList,
   supabase, 
   isSupabaseConfigured 
 } from '../lib/supabase';
@@ -38,6 +37,7 @@ import {
   AlertTriangle,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   RotateCcw,
   Sparkles,
   Phone,
@@ -62,7 +62,11 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
 }) => {
   const { departmentsList, role, usersList } = useAuth();
   const allDepartments = departmentsList && departmentsList.length > 0 ? departmentsList : DEMO_DEPARTMENTS;
-  const [staffList, setStaffList] = useState<SpecialistStaff[]>(() => usersToStaffList(usersList));
+  const [dbStaffRows, setDbStaffRows] = useState<any[]>([]);
+  const staffList = useMemo<SpecialistStaff[]>(
+    () => filterStaffByExistingUsers(dbStaffRows, usersList),
+    [dbStaffRows, usersList]
+  );
   const [athletesList, setAthletesList] = useState<any[]>([]);
 
   // View mode: month (calendar), week (timegrid), day, or roster (tabular list)
@@ -93,6 +97,9 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
 
   // Modals
   const [showBookModal, setShowBookModal] = useState(false);
+  const [athleteDropdownOpen, setAthleteDropdownOpen] = useState(false);
+  const [athleteSearchQuery, setAthleteSearchQuery] = useState('');
+  const athleteDropdownRef = useRef<HTMLDivElement | null>(null);
   const [showGroupModal, setShowGroupModal] = useState(false);
   const [selectedSession, setSelectedSession] = useState<SessionAllocation | null>(null);
 
@@ -152,16 +159,16 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
 
         if (registeredAthletes && registeredAthletes.length > 0) {
           setAthletesList(registeredAthletes);
-          setBookingForm(prev => ({ ...prev, athlete_id: prev.athlete_id || registeredAthletes[0].id }));
+          setBookingForm(prev => ({
+            ...prev,
+            athlete_id: registeredAthletes.some((a: any) => Number(a.id) === Number(prev.athlete_id))
+              ? prev.athlete_id
+              : registeredAthletes[0].id
+          }));
         }
 
         if (staffRes.success && staffRes.data.length > 0) {
-          const validStaff = filterStaffByExistingUsers(staffRes.data, usersList);
-          const resolvedStaff = validStaff.length > 0 ? validStaff : usersToStaffList(usersList);
-          setStaffList(resolvedStaff);
-          if (resolvedStaff.length > 0) {
-            setBookingForm(prev => ({ ...prev, staff_id: resolvedStaff[0].id }));
-          }
+          setDbStaffRows(staffRes.data);
         }
 
         if (holRes.success) setHolidays(holRes.data as StaffHoliday[]);
@@ -309,6 +316,7 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
   const eligibleSpecialistsForBooking = useMemo(() => {
     const deptId = Number(bookingForm.department_id);
     const deptStaff = staffList.filter((s) => {
+      if (s.is_active === false) return false;
       const isPrimary = Number(s.primary_department_id) === deptId;
       const isMapped = Array.isArray(s.mapped_department_ids) && s.mapped_department_ids.includes(deptId);
       return isPrimary || isMapped;
@@ -405,6 +413,8 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
       if (res.success) {
         setAthletesList((prev) => [res.record, ...prev]);
         setBookingForm((prev) => ({ ...prev, athlete_id: res.record.id }));
+        setAthleteDropdownOpen(false);
+        setAthleteSearchQuery('');
         setShowQuickRegModal(false);
         setActionNotice(`Registered and selected patient ${res.record.full_name} (${res.record.athlete_uid})`);
         setQuickRegForm({
@@ -424,6 +434,38 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
       setQuickRegSubmitting(false);
     }
   };
+
+  useEffect(() => {
+    if (!athleteDropdownOpen) return;
+    const handleClickOutside = (event: MouseEvent) => {
+      if (athleteDropdownRef.current && !athleteDropdownRef.current.contains(event.target as Node)) {
+        setAthleteDropdownOpen(false);
+      }
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setAthleteDropdownOpen(false);
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [athleteDropdownOpen]);
+
+  const selectedAthleteForBooking = useMemo(
+    () => athletesList.find((a) => Number(a.id) === Number(bookingForm.athlete_id)) || null,
+    [athletesList, bookingForm.athlete_id]
+  );
+
+  const filteredAthletesForBooking = useMemo(() => {
+    const q = athleteSearchQuery.trim().toLowerCase();
+    if (!q) return athletesList;
+    return athletesList.filter((a) => {
+      const hay = `${a.full_name || ''} ${a.athlete_uid || ''} ${a.sport_type || ''} ${a.phone || ''} ${a.email || ''}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }, [athletesList, athleteSearchQuery]);
 
   const selectedBookingDept =
     allDepartments.find((d) => d.id === Number(bookingForm.department_id)) || allDepartments[0];
@@ -1535,31 +1577,125 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
               )}
 
               {/* Athlete Selection with Quick Register shortcut */}
-              <div>
+              <div ref={athleteDropdownRef} className="relative">
                 <div className="flex items-center justify-between mb-1">
                   <label className="block text-2xs font-bold text-slate-600">Select Athlete / Patient</label>
                   <button
                     type="button"
-                    onClick={() => setShowQuickRegModal(true)}
+                    onClick={() => {
+                      setAthleteDropdownOpen(false);
+                      setShowQuickRegModal(true);
+                    }}
                     className="text-2xs font-black text-blue-600 hover:text-blue-700 flex items-center gap-1 transition"
                   >
                     <Plus className="w-3 h-3" />
                     <span>Quick Register Patient</span>
                   </button>
                 </div>
-                <select
-                  value={bookingForm.athlete_id}
-                  onChange={(e) => setBookingForm({ ...bookingForm, athlete_id: Number(e.target.value) })}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800 outline-none"
+
+                <button
+                  type="button"
+                  onClick={() => setAthleteDropdownOpen((open) => !open)}
+                  aria-expanded={athleteDropdownOpen}
+                  aria-haspopup="listbox"
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800 outline-none flex items-center justify-between gap-2 text-left hover:border-slate-300 focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition"
                 >
-                  {athletesList.length === 0 ? (
-                    <option value={0}>No registered athletes (Register via Quick Register)</option>
-                  ) : (
-                    athletesList.map(a => (
-                      <option key={a.id} value={a.id}>{a.full_name} ({a.athlete_uid}) — {a.sport_type || 'Athlete'}</option>
-                    ))
-                  )}
-                </select>
+                  <span className="truncate">
+                    {selectedAthleteForBooking
+                      ? `${selectedAthleteForBooking.full_name} (${selectedAthleteForBooking.athlete_uid}) — ${selectedAthleteForBooking.sport_type || 'Athlete'}`
+                      : athletesList.length === 0
+                        ? 'No registered athletes (Register via Quick Register)'
+                        : 'Search & select athlete / patient...'}
+                  </span>
+                  <ChevronDown
+                    className={`w-4 h-4 text-slate-500 shrink-0 transition-transform duration-150 ${
+                      athleteDropdownOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+
+                {athleteDropdownOpen && (
+                  <div className="absolute left-0 right-0 mt-1.5 z-50 bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+                    <div className="p-2 border-b border-slate-100 bg-slate-50/70">
+                      <div className="relative flex items-center">
+                        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 pointer-events-none" />
+                        <input
+                          type="text"
+                          autoFocus
+                          value={athleteSearchQuery}
+                          onChange={(e) => setAthleteSearchQuery(e.target.value)}
+                          placeholder="Search name, UHID, phone, or sport..."
+                          className="w-full pl-8 pr-8 py-2 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 placeholder-slate-400 outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+                        />
+                        {athleteSearchQuery && (
+                          <button
+                            type="button"
+                            onClick={() => setAthleteSearchQuery('')}
+                            className="absolute right-2.5 text-slate-400 hover:text-slate-600"
+                            aria-label="Clear athlete search"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div role="listbox" className="max-h-56 overflow-y-auto divide-y divide-slate-100 custom-scrollbar">
+                      {filteredAthletesForBooking.length === 0 ? (
+                        <div className="p-4 text-center text-xs text-slate-500 space-y-1.5">
+                          <p>
+                            {athletesList.length === 0
+                              ? 'No registered athletes yet.'
+                              : `No athletes matching "${athleteSearchQuery}".`}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAthleteDropdownOpen(false);
+                              setShowQuickRegModal(true);
+                            }}
+                            className="text-blue-600 font-bold hover:underline inline-flex items-center gap-1"
+                          >
+                            <Plus className="w-3 h-3" /> Quick Register Patient
+                          </button>
+                        </div>
+                      ) : (
+                        filteredAthletesForBooking.map((a) => {
+                          const isSelected = Number(a.id) === Number(bookingForm.athlete_id);
+                          return (
+                            <button
+                              key={a.id}
+                              type="button"
+                              role="option"
+                              aria-selected={isSelected}
+                              onClick={() => {
+                                setBookingForm({ ...bookingForm, athlete_id: Number(a.id) });
+                                setAthleteDropdownOpen(false);
+                                setAthleteSearchQuery('');
+                              }}
+                              className={`w-full px-3.5 py-2.5 text-left flex items-center justify-between gap-2 transition ${
+                                isSelected
+                                  ? 'bg-blue-50 text-blue-900'
+                                  : 'hover:bg-slate-50 text-slate-800'
+                              }`}
+                            >
+                              <div className="min-w-0">
+                                <p className="text-xs font-bold truncate">
+                                  {a.full_name} <span className="text-slate-500 font-mono font-semibold">({a.athlete_uid})</span>
+                                </p>
+                                <p className="text-[11px] text-slate-500 truncate">
+                                  {a.sport_type || 'Athlete'}
+                                  {a.phone ? ` • ${a.phone}` : ''}
+                                </p>
+                              </div>
+                              {isSelected && <Check className="w-4 h-4 text-blue-600 shrink-0" />}
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Department & Specialist with Live Attendance Indicators */}

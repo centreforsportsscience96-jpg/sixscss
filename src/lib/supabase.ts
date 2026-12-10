@@ -373,6 +373,28 @@ export const DEMO_USERS: UserAccount[] = [
 ];
 
 /**
+ * Return true only for clinical / coaching / department-head roles who appear as bookable Specialists.
+ */
+export function isClinicalSpecialistRole(role?: string | null): boolean {
+  const r = (role || '').trim().toLowerCase();
+  if (!r) return false;
+  const clinicalKeywords = [
+    'specialist',
+    'physio',
+    'doctor',
+    'coach',
+    'centre head',
+    'center head',
+    'department head',
+    'nutrition',
+    'psychology',
+    'biomechan',
+    'counsellor',
+  ];
+  return clinicalKeywords.some((kw) => r.includes(kw));
+}
+
+/**
  * Filter active, unlocked staff/system accounts from the Users & Access directory (excludes client roles).
  */
 export function getActiveStaffUsers(usersList: UserAccount[]): UserAccount[] {
@@ -415,32 +437,37 @@ export function resolveExistingUserName(
 }
 
 /**
- * Derive SpecialistStaff entries strictly from live Users & Access accounts.
+ * Derive clinical SpecialistStaff entries strictly from active Specialists/Coaches/HODs in Users & Access.
  */
 export function usersToStaffList(usersList: UserAccount[]): SpecialistStaff[] {
-  return getActiveStaffUsers(usersList).map((u, idx) => ({
-    id: !isNaN(Number(u.id)) && Number(u.id) > 0 ? Number(u.id) : 1000 + idx,
-    user_id: !isNaN(Number(u.id)) ? Number(u.id) : undefined,
-    staff_id: `CSS-USR-${String(u.id).slice(0, 4).toUpperCase()}`,
-    full_name: (u.full_name || '').trim() || u.username,
-    email: u.email || u.username,
-    phone: (u as any).phone || '',
-    designation: u.role || 'Specialist',
-    primary_department_id: 1,
-    department_name: u.role === 'IT Support' ? 'IT Infrastructure & Security' : 'Clinical & Sports Science',
-    mapped_department_ids: [1],
-    is_active: u.is_active !== false,
-  }));
+  return getActiveStaffUsers(usersList)
+    .filter((u) => isClinicalSpecialistRole(u.role))
+    .map((u, idx) => ({
+      id: !isNaN(Number(u.id)) && Number(u.id) > 0 ? Number(u.id) : 1000 + idx,
+      user_id: !isNaN(Number(u.id)) ? Number(u.id) : undefined,
+      staff_id: `CSS-USR-${String(u.id).slice(0, 4).toUpperCase()}`,
+      full_name: (u.full_name || '').trim() || u.username,
+      email: u.email || u.username,
+      phone: (u as any).phone || '',
+      designation: u.role || 'Specialist',
+      primary_department_id: 1,
+      department_name: 'Clinical & Sports Science',
+      mapped_department_ids: [1],
+      is_active: u.is_active !== false,
+    }));
 }
 
 /**
- * Reconcile Supabase `staff` table rows against live `usersList` so phantom/deleted users never appear.
+ * Reconcile Supabase `staff` table rows against live `usersList` so phantom, deleted,
+ * inactive, or non-specialist users never appear in Specialist lists.
  */
 export function filterStaffByExistingUsers(
   staffRows: any[],
   usersList: UserAccount[]
 ): SpecialistStaff[] {
-  const activeUsers = getActiveStaffUsers(usersList);
+  const activeUsers = getActiveStaffUsers(usersList).filter((u) =>
+    isClinicalSpecialistRole(u.role)
+  );
   if (activeUsers.length === 0) return [];
 
   const byId = new Map(activeUsers.map((u) => [String(u.id), u]));
@@ -453,6 +480,7 @@ export function filterStaffByExistingUsers(
   const seenEmails = new Set<string>();
 
   for (const row of staffRows || []) {
+    if (row.is_active === false) continue;
     const matched =
       (row.user_id && byId.get(String(row.user_id))) ||
       (row.email && byEmail.get(String(row.email).trim().toLowerCase())) ||
@@ -464,15 +492,13 @@ export function filterStaffByExistingUsers(
       ...row,
       full_name: (matched.full_name || '').trim() || row.full_name || matched.username,
       email: matched.email || row.email || '',
-      designation: row.designation || matched.role || 'Specialist',
+      designation: matched.role || row.designation || 'Specialist',
+      is_active: true,
     });
   }
 
-  // Append active clinical users not yet present in staffRows
-  const clinicalRoles = ['specialist', 'centre head', 'coach', 'doctor', 'department head'];
+  // Append active clinical specialists not yet present in staffRows
   activeUsers.forEach((u, idx) => {
-    const r = (u.role || '').toLowerCase();
-    if (!clinicalRoles.some((cr) => r.includes(cr))) return;
     const key = (u.email || u.username || '').toLowerCase();
     if (key && seenEmails.has(key)) return;
     if (key) seenEmails.add(key);

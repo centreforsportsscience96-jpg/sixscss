@@ -1,1405 +1,1455 @@
-import React, { useState } from 'react';
-import { 
-  ShieldCheck, 
-  Key, 
-  Lock, 
-  Unlock, 
-  Server, 
-  Database, 
-  RefreshCw, 
-  AlertCircle, 
-  CheckCircle, 
-  Search, 
-  LifeBuoy, 
-  FileEdit, 
-  DollarSign, 
-  Download, 
-  Plus, 
-  MapPin, 
-  Building, 
-  Users, 
-  Phone, 
-  Mail, 
-  UserCheck, 
-  Check, 
-  X,
-  UserPlus,
-  Trash2,
-  ReceiptText
-} from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
-import { OfficialPayslipModal } from '../components/OfficialPayslipModal';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
-  canUserEditPayslip,
-  buildMergedStaffDirectory,
-  resolveStaffPayslip,
-  isPayrollMonthPublished,
-  setPayrollMonthPublished,
-  fetchAllPayrollSettingsFromDb,
-  ResolvedStaffPayslip,
-} from '../lib/payrollService';
-import { 
-  DEMO_IT_TICKETS, 
-  DEMO_REPORT_UNLOCKS, 
-  DEMO_BRANCHES, 
-  DEMO_USERS, 
-  isSupabaseConfigured 
-} from '../lib/supabase';
-import { ITTicket, ReportUnlockRequest, Branch, UserAccount, SystemAuditLog, SpecialistDepartmentMapping } from '../types';
-import { loadAuditLogs } from '../lib/auditLogger';
-import { loadSpecialistDepartmentMappings } from '../lib/departmentManagement';
+  CheckCircle2,
+  AlertCircle,
+  Download,
+  Plus,
+  RotateCcw,
+  ShieldCheck,
+  Terminal,
+  Trash2,
+  UserPlus,
+  X,
+} from 'lucide-react';
+import { normalizeSystemRole, useAuth } from '../context/AuthContext';
+import { loadAuditLogs, logAuditEvent } from '../lib/auditLogger';
+import { apiGetTableResult, apiInsertRecord, apiLoadAppSetting, apiSaveAppSetting, apiUpdateRecord } from '../lib/db';
+import { isSupabaseConfigured } from '../lib/supabase';
+import { SystemAuditLog } from '../types';
+
+const LEGACY_IT_PERMISSIONS: Array<{ id: string; label: string }> = [
+  { id: 'ams', label: 'AMS' },
+  { id: 'appointment_requests', label: 'Booked Appointments' },
+  { id: 'centre_head', label: 'Centre Head' },
+  { id: 'counsellor', label: 'Counsellor' },
+  { id: 'internship_coordinator', label: 'Internship Co-ordinator Role' },
+  { id: 'mentor', label: 'Mentor' },
+  { id: 'people_allocated_to_department', label: 'People Allocated to the Department' },
+];
+
+const USER_PERMISSIONS_SETTING_KEY = 'it_user_permissions';
+
+interface StoppedSessionQueueRow {
+  id: number;
+  registration_id: number;
+  athlete_name: string;
+  original_appointment_date: string;
+  original_appointment_time: string;
+  flagged_by_staff_id: number;
+  appointment_status: string;
+  created_at: string;
+}
+
+interface PackageRecord {
+  id: number;
+  name: string;
+  display_name: string;
+  price: number;
+  duration_info: string;
+  category: string;
+  is_active?: boolean;
+}
+
+interface ActiveLoginRow {
+  id: string;
+  full_name: string;
+  username: string;
+  role: string;
+  total_seconds: number;
+  first_seen_at: string;
+  last_seen_at: string;
+}
+
+function formatSlotDateLabel(dateStr: string): string {
+  if (!dateStr || dateStr === '0000-00-00') return 'Not on file';
+  const parsed = new Date(`${dateStr.slice(0, 10)}T00:00:00`);
+  if (isNaN(parsed.getTime())) return dateStr;
+  return parsed.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+function formatSlotTimeLabel(dateStr: string, timeStr: string): string {
+  if (!timeStr || timeStr === '00:00:00') return '';
+  if (/\b(am|pm)\b/i.test(timeStr)) return timeStr;
+  const baseDate = dateStr && dateStr !== '0000-00-00' ? dateStr.slice(0, 10) : new Date().toISOString().slice(0, 10);
+  const parsed = new Date(`${baseDate}T${timeStr}`);
+  if (isNaN(parsed.getTime())) return timeStr;
+  return parsed.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+}
+
+function formatUsageHms(seconds: number): string {
+  const safe = Math.max(0, Math.floor(seconds || 0));
+  const h = Math.floor(safe / 3600);
+  const m = Math.floor((safe % 3600) / 60);
+  const s = safe % 60;
+  return `${h} h ${m} m ${s} s`;
+}
 
 export const ITControlView: React.FC = () => {
-  const { 
+  const {
     user,
     role,
-    usersList, 
-    createUser, 
-    updateUser, 
-    deleteUser, 
-    branchesList, 
-    addBranch 
+    usersList,
+    rolesList,
+    branchesList,
+    createUser,
+    updateUser,
+    deleteUser,
   } = useAuth();
 
-  const [activeTab, setActiveTab] = useState<'matrix' | 'branches' | 'tickets' | 'unlocks' | 'payroll' | 'audit'>('matrix');
+  const [mainTab, setMainTab] = useState<'users' | 'packages' | 'logs'>('users');
+  const [logSubTab, setLogSubTab] = useState<'diagnostic' | 'active_login'>('diagnostic');
+
+  const [successMsg, setSuccessMsg] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
+
+  // Role options combining legacy PHP $roles_for_select + active custom roles
+  const systemRoleOptions = useMemo(() => {
+    const baseOptions: Array<{ value: string; label: string }> = [
+      { value: 'Super Admin', label: 'Super Admin' },
+      { value: 'IT Support', label: 'IT Support' },
+      { value: 'Admin', label: 'Admin' },
+      { value: 'Specialist', label: 'Specialist' },
+      { value: 'Centre Head', label: 'Centre Head' },
+      { value: 'Frontdesk', label: 'Frontdesk' },
+      { value: 'Department Head', label: 'Department Head' },
+      { value: 'Athlete', label: 'Athlete' },
+      { value: 'Visitor', label: 'Visitor' },
+      { value: 'Coach', label: 'Coach' },
+      { value: 'Accountant', label: 'Accountant' },
+      { value: 'Director', label: 'Director' },
+      { value: 'Intern Coordinator', label: 'Intern Coordinator' },
+      { value: 'Interns', label: 'Interns' },
+    ];
+    const seen = new Set(baseOptions.map((o) => o.value.toLowerCase()));
+    for (const r of rolesList || []) {
+      if (r.is_active === false) continue;
+      const canonical = normalizeSystemRole(r.id);
+      if (!seen.has(canonical.toLowerCase())) {
+        seen.add(canonical.toLowerCase());
+        baseOptions.push({ value: canonical, label: r.label || canonical });
+      }
+    }
+    return baseOptions;
+  }, [rolesList]);
+
+  // User permissions map stored per user ID
+  const [userPermissionsMap, setUserPermissionsMap] = useState<Record<string, string[]>>(() => {
+    try {
+      const saved = localStorage.getItem('sixs_it_user_permissions');
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  // Stopped sessions recovery queue
+  const [stoppedQueue, setStoppedQueue] = useState<StoppedSessionQueueRow[]>([]);
+  const [revokingRegId, setRevokingRegId] = useState<number | null>(null);
+
+  // Create new user inline form (legacy it_dashboard.php lines 519-556)
+  const [newUserName, setNewUserName] = useState('');
+  const [newUserEmail, setNewUserEmail] = useState('');
+  const [newUserRole, setNewUserRole] = useState('Specialist');
+  const [newUserBranchId, setNewUserBranchId] = useState<number>(branchesList[0]?.id || 1);
+  const [newUserPassword, setNewUserPassword] = useState('');
+  const [newUserPerms, setNewUserPerms] = useState<string[]>([]);
+  const [isCreatingUser, setIsCreatingUser] = useState(false);
+
+  // All users filter & search (legacy lines 558-616 & 856-884)
+  const [roleFilter, setRoleFilter] = useState('');
+  const [userSearch, setUserSearch] = useState('');
+  const [updatingRoleUserId, setUpdatingRoleUserId] = useState<string | null>(null);
+
+  // Modals: Reset password, Edit permissions, Package Add/Edit
+  const [resetPwdModal, setResetPwdModal] = useState<{ userId: string; username: string } | null>(null);
+  const [resetPwdValue, setResetPwdValue] = useState('');
+  const [editPermModal, setEditPermModal] = useState<{ userId: string; label: string; perms: string[] } | null>(null);
+
+  // Master Data (Packages) state
+  const [packagesList, setPackagesList] = useState<PackageRecord[]>([]);
+  const [packageModal, setPackageModal] = useState<{
+    id: number;
+    name: string;
+    display_name: string;
+    price: string;
+    duration_info: string;
+    category: string;
+  } | null>(null);
+
+  // Diagnostic Logs & Active Login state
   const [auditLogs, setAuditLogs] = useState<SystemAuditLog[]>([]);
-  const [mappings, setMappings] = useState<SpecialistDepartmentMapping[]>([]);
-  const users = usersList;
-  const branches = branchesList;
-  const [tickets, setTickets] = useState<ITTicket[]>(DEMO_IT_TICKETS);
-  const [unlocks, setUnlocks] = useState<ReportUnlockRequest[]>(DEMO_REPORT_UNLOCKS);
-  const [search, setSearch] = useState('');
-  const [payrollMonth, setPayrollMonth] = useState('2026-11');
-  const [selectedPayslip, setSelectedPayslip] = useState<ResolvedStaffPayslip | null>(null);
-  const [payrollRevision, setPayrollRevision] = useState(0);
+  const [usageDateFilter, setUsageDateFilter] = useState(() => new Date().toISOString().slice(0, 10));
+  const [appliedUsageDate, setAppliedUsageDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [attendanceRows, setAttendanceRows] = useState<any[]>([]);
 
-  const canEditPayslip = canUserEditPayslip(role, user?.email, (user as any)?.username);
-  const isMonthPublished = isPayrollMonthPublished(payrollMonth);
+  const clearFeedback = () => {
+    setSuccessMsg('');
+    setErrorMsg('');
+  };
 
-  const payrollStaff = React.useMemo(() => {
-    void payrollRevision;
-    return buildMergedStaffDirectory(usersList).map((s, idx) =>
-      resolveStaffPayslip(
-        {
-          id: s.id,
-          staff_id: s.staff_id,
-          name: s.full_name,
-          email: s.email,
-          role: s.designation,
-          department: s.department_name,
-          location: s.location,
-        },
-        payrollMonth,
-        idx
-      )
-    );
-  }, [usersList, payrollMonth, payrollRevision]);
+  const getEffectivePermsForUser = (u: { id: string; ams_permission?: boolean; centre_head_permission?: boolean }): string[] => {
+    const stored = userPermissionsMap[u.id];
+    if (Array.isArray(stored)) return stored;
+    const derived: string[] = [];
+    if (u.ams_permission) derived.push('ams');
+    if (u.centre_head_permission) derived.push('centre_head');
+    return derived;
+  };
 
-  React.useEffect(() => {
-    void fetchAllPayrollSettingsFromDb();
-    const onPayrollUpdated = () => setPayrollRevision((r) => r + 1);
-    window.addEventListener('sixs-payroll-updated', onPayrollUpdated);
-    return () => window.removeEventListener('sixs-payroll-updated', onPayrollUpdated);
+  const persistUserPermsMap = async (nextMap: Record<string, string[]>) => {
+    setUserPermissionsMap(nextMap);
+    try {
+      localStorage.setItem('sixs_it_user_permissions', JSON.stringify(nextMap));
+    } catch {
+      // Ignore storage quota issues
+    }
+    await apiSaveAppSetting(USER_PERMISSIONS_SETTING_KEY, nextMap);
+  };
+
+  const loadRevokeQueue = async () => {
+    const [rqRes, regRes] = await Promise.all([
+      apiGetTableResult<any>('reschedule_queue', { orderBy: 'created_at', ascending: true }),
+      apiGetTableResult<any>('registrations'),
+    ]);
+    if (!rqRes.success) return;
+    const regMap = new Map<number, any>((regRes.data || []).map((r: any) => [Number(r.id), r]));
+    const rows: StoppedSessionQueueRow[] = (rqRes.data || [])
+      .filter((rq: any) => String(rq.status || '').toLowerCase() === 'pending' && rq.reason === 'session_stopped')
+      .map((rq: any) => {
+        const reg = regMap.get(Number(rq.registration_id));
+        return {
+          id: Number(rq.id),
+          registration_id: Number(rq.registration_id),
+          athlete_name: reg?.full_name || rq.athlete_name || 'Athlete',
+          original_appointment_date: String(rq.original_appointment_date || ''),
+          original_appointment_time: String(rq.original_appointment_time || ''),
+          flagged_by_staff_id: Number(rq.flagged_by_staff_id || 0),
+          appointment_status: String(reg?.appointment_status || ''),
+          created_at: String(rq.created_at || '—'),
+        };
+      });
+    setStoppedQueue(rows);
+  };
+
+  const loadPackages = async () => {
+    const pkgRes = await apiGetTableResult<any>('packages', { orderBy: 'id', ascending: true });
+    if (pkgRes.success) {
+      setPackagesList(
+        (pkgRes.data || []).map((p: any) => ({
+          id: Number(p.id),
+          name: p.name || '',
+          display_name: p.display_name || p.name || 'Package',
+          price: Number(p.price || 0),
+          duration_info: p.duration_info || '',
+          category: p.category || '',
+          is_active: p.is_active !== false,
+        }))
+      );
+    }
+  };
+
+  useEffect(() => {
+    let active = true;
+    const bootstrap = async () => {
+      const [permsSetting, logs, attRes] = await Promise.all([
+        apiLoadAppSetting<Record<string, string[]>>(USER_PERMISSIONS_SETTING_KEY),
+        loadAuditLogs(50),
+        apiGetTableResult<any>('staff_attendance', { orderBy: 'created_at', ascending: false }),
+      ]);
+      if (!active) return;
+      if (permsSetting.success && permsSetting.found && permsSetting.value && typeof permsSetting.value === 'object') {
+        setUserPermissionsMap(permsSetting.value);
+      }
+      setAuditLogs(logs);
+      if (attRes.success) setAttendanceRows(attRes.data || []);
+      await Promise.all([loadRevokeQueue(), loadPackages()]);
+    };
+    void bootstrap();
+    return () => {
+      active = false;
+    };
   }, []);
 
-  React.useEffect(() => {
-    loadAuditLogs().then(setAuditLogs);
-    loadSpecialistDepartmentMappings().then(setMappings);
-  }, [activeTab]);
-  
-  // New User Account Modal
-  const [showUserModal, setShowUserModal] = useState(false);
-  const [isCreatingUser, setIsCreatingUser] = useState(false);
-  const [userFormError, setUserFormError] = useState('');
-  const [userForm, setUserForm] = useState({
-    full_name: '',
-    username: '',
-    email: '',
-    password: '',
-    role: 'Specialist',
-    branch_id: branchesList[0]?.id || 1,
-    ams_permission: true,
-    centre_head_permission: false,
-    is_active: true,
-    is_locked: false
-  });
+  // Legacy revoke_stopped_session.php logic
+  const handleRevokeStoppedSession = async (row: StoppedSessionQueueRow) => {
+    clearFeedback();
+    if (!confirm('Revoke this stopped session and restore the original slot?')) return;
 
-  // New Branch Modal
-  const [showBranchModal, setShowBranchModal] = useState(false);
-  const [branchForm, setBranchForm] = useState({
-    branch_code: '',
-    name: '',
-    address: '',
-    contact_person: '',
-    phone: '',
-    email: '',
-    is_active: true
-  });
-
-  // Assign User to Branch Modal
-  const [showAssignUserModal, setShowAssignUserModal] = useState(false);
-  const [selectedBranchForAssign, setSelectedBranchForAssign] = useState<Branch | null>(null);
-  const [userToAssignId, setUserToAssignId] = useState<string>(usersList[0]?.id || '1');
-
-  // Ticket Modal
-  const [showTicketModal, setShowTicketModal] = useState(false);
-  const [ticketForm, setTicketForm] = useState({
-    requested_by: user?.full_name || '',
-    department: 'Physiotherapy',
-    category: 'Hardware/Printer' as ITTicket['category'],
-    priority: 'Medium' as ITTicket['priority'],
-    subject: '',
-    description: ''
-  });
-
-  const togglePermission = (id: string, field: 'ams_permission' | 'centre_head_permission' | 'is_active') => {
-    const userToUpdate = users.find(u => u.id === id);
-    if (userToUpdate) {
-      updateUser(id, { [field]: !userToUpdate[field] });
-    }
-  };
-
-  const toggleLock = (id: string) => {
-    const userToUpdate = users.find(u => u.id === id);
-    if (userToUpdate) {
-      updateUser(id, { is_locked: !userToUpdate.is_locked });
-    }
-  };
-
-  const assignUserToBranch = (userId: string, branchId: number) => {
-    const targetBranch = branches.find(b => b.id === branchId);
-    if (!targetBranch) return;
-
-    updateUser(userId, {
-      branch_id: targetBranch.id,
-      branch_name: targetBranch.name
-    });
-  };
-
-  const handleCreateUser = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setUserFormError('');
-    if (!userForm.full_name.trim() || !userForm.username.trim() || !userForm.password.trim()) {
-      setUserFormError('Please enter full name, username, and password.');
-      return;
-    }
-    if (userForm.password.trim().length < 6) {
-      setUserFormError('Password must be at least 6 characters long.');
-      return;
-    }
-
-    const cleanUsername = userForm.username.trim();
-    const derivedEmail =
-      userForm.email.trim() ||
-      (cleanUsername.includes('@')
-        ? cleanUsername.toLowerCase()
-        : `${cleanUsername.toLowerCase().replace(/[^a-z0-9._-]/g, '') || 'user'}@sixscss.com`);
-
-    setIsCreatingUser(true);
+    setRevokingRegId(row.registration_id);
     try {
-      const branch = branches.find(b => b.id === Number(userForm.branch_id)) || branches[0];
-      const res = await createUser({
-        username: cleanUsername,
-        role: userForm.role,
-        full_name: userForm.full_name.trim(),
-        email: derivedEmail,
-        password: userForm.password.trim(),
-        branch_id: branch?.id || 1,
-        branch_name: branch?.name || 'Main Centre',
-        is_active: userForm.is_active,
-        is_locked: false,
-        ams_permission: userForm.ams_permission,
-        centre_head_permission: userForm.centre_head_permission
-      });
-
-      if (!res.success) {
-        setUserFormError(res.message || 'Failed to create user account in database.');
+      if (row.appointment_status.toLowerCase() !== 'stopped') {
+        setErrorMsg('Session is no longer in stopped state.');
+        return;
+      }
+      const origDate = row.original_appointment_date.trim();
+      const origTime = row.original_appointment_time.trim();
+      if (row.flagged_by_staff_id <= 0 || !origDate || origDate === '0000-00-00' || !origTime || origTime === '00:00:00') {
+        setErrorMsg('Missing original slot details; cannot restore automatically.');
         return;
       }
 
-      const createdName = userForm.full_name;
-      const createdRole = userForm.role;
-      setShowUserModal(false);
-      setUserForm({
-        full_name: '',
-        username: '',
-        email: '',
-        password: '',
-        role: 'Specialist',
-        branch_id: branches[0]?.id || 1,
-        ams_permission: true,
-        centre_head_permission: false,
-        is_active: true,
-        is_locked: false
+      const regRes = await apiGetTableResult<any>('registrations');
+      if (regRes.success) {
+        const conflict = (regRes.data || []).find(
+          (r: any) =>
+            Number(r.id) !== row.registration_id &&
+            Number(r.allotted_staff_id) === row.flagged_by_staff_id &&
+            String(r.appointment_date || '').slice(0, 10) === origDate.slice(0, 10) &&
+            String(r.appointment_time || '').slice(0, 5) === origTime.slice(0, 5) &&
+            String(r.appointment_status || '').toLowerCase() === 'allotted'
+        );
+        if (conflict) {
+          setErrorMsg('Original slot is now occupied. Please reschedule manually.');
+          return;
+        }
+      }
+
+      const updReg = await apiUpdateRecord('registrations', row.registration_id, {
+        appointment_status: 'Allotted',
+        appointment_date: origDate,
+        appointment_time: origTime,
+        allotted_staff_id: row.flagged_by_staff_id,
       });
-      alert(`User "${createdName}" (@${cleanUsername}) saved to database! They can now log in under role "${createdRole}".`);
+      if (!updReg.success) {
+        setErrorMsg(updReg.error || 'Could not restore session.');
+        return;
+      }
+
+      await apiUpdateRecord('reschedule_queue', row.id, {
+        status: 'resolved',
+        resolved_at: new Date().toISOString(),
+      });
+
+      setStoppedQueue((prev) => prev.filter((item) => item.id !== row.id));
+      setSuccessMsg(`Stopped session revoked and original slot restored for ${row.athlete_name}.`);
+    } finally {
+      setRevokingRegId(null);
+    }
+  };
+
+  // Create new user (legacy lines 519-556 + Supabase persistence)
+  const handleCreateUserSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    clearFeedback();
+
+    const fullName = newUserName.trim();
+    const emailInput = newUserEmail.trim();
+    if (!fullName || !emailInput || !newUserRole || !newUserPassword) {
+      setErrorMsg('Fill Name, Email, Role, and Password.');
+      return;
+    }
+    if (newUserPassword.trim().length < 6) {
+      setErrorMsg('Password must be at least 6 characters long.');
+      return;
+    }
+
+    setIsCreatingUser(true);
+    try {
+      const branch = branchesList.find((b) => b.id === Number(newUserBranchId)) || branchesList[0];
+      const amsEnabled = newUserPerms.includes('ams');
+      const centreHeadEnabled = newUserPerms.includes('centre_head') || newUserRole === 'Centre Head';
+
+      const res = await createUser({
+        username: emailInput,
+        email: emailInput.includes('@') ? emailInput : `${emailInput}@sixscss.com`,
+        full_name: fullName,
+        role: newUserRole,
+        password: newUserPassword.trim(),
+        branch_id: branch?.id || 1,
+        branch_name: branch?.name || 'Bengaluru - Main High Performance Centre',
+        is_active: true,
+        is_locked: false,
+        ams_permission: amsEnabled,
+        centre_head_permission: centreHeadEnabled,
+      });
+
+      if (!res.success || !res.user) {
+        setErrorMsg(res.message || 'Could not create user.');
+        return;
+      }
+
+      if (newUserPerms.length > 0) {
+        const nextMap = { ...userPermissionsMap, [res.user.id]: newUserPerms };
+        await persistUserPermsMap(nextMap);
+      }
+
+      setSuccessMsg(`User created: ${fullName} (${res.user.email || emailInput}) as ${newUserRole}.`);
+      setNewUserName('');
+      setNewUserEmail('');
+      setNewUserRole('Specialist');
+      setNewUserPassword('');
+      setNewUserPerms([]);
     } finally {
       setIsCreatingUser(false);
     }
   };
 
-  const handleDeleteUser = (id: string, name: string) => {
-    if (confirm(`Are you sure you want to remove user account "${name}"?`)) {
-      deleteUser(id);
+  const handleRoleChange = async (userId: string, nextRole: string) => {
+    clearFeedback();
+    const targetUser = usersList.find((u) => u.id === userId);
+    if (!targetUser || !nextRole || targetUser.role === nextRole) return;
+
+    const prevRole = targetUser.role;
+    setUpdatingRoleUserId(userId);
+    try {
+      const res = await updateUser(userId, {
+        role: nextRole,
+        ...(nextRole === 'Centre Head' ? { centre_head_permission: true } : {}),
+      });
+      if (!res.success) {
+        setErrorMsg(res.message || `Failed to update ${targetUser.full_name}'s role.`);
+        return;
+      }
+
+      const log = await logAuditEvent({
+        actor_id: user?.id ?? null,
+        actor_name: user?.full_name || 'IT Support',
+        actor_role: role,
+        action_type: 'specialist_profile_edited',
+        affected_record_type: 'user_account',
+        affected_record_id: userId,
+        previous_value: { role: prevRole },
+        new_value: { role: nextRole },
+        reason: `System role changed for ${targetUser.full_name} (@${targetUser.username}) from ${prevRole} to ${nextRole}`,
+      });
+      setAuditLogs((prev) => [log, ...prev]);
+      setSuccessMsg(`Role updated for ${targetUser.full_name}: ${prevRole} -> ${nextRole}.`);
+    } finally {
+      setUpdatingRoleUserId(null);
     }
   };
 
-  const handleCreateBranch = (e: React.FormEvent) => {
+  const handleBranchChange = async (userId: string, branchId: number) => {
+    clearFeedback();
+    const targetBranch = branchesList.find((b) => b.id === branchId);
+    const targetUser = usersList.find((u) => u.id === userId);
+    if (!targetBranch || !targetUser) return;
+
+    const res = await updateUser(userId, {
+      branch_id: targetBranch.id,
+      branch_name: targetBranch.name,
+    });
+    if (!res.success) {
+      setErrorMsg(res.message || 'Could not update assigned branch.');
+      return;
+    }
+    setSuccessMsg(`Assigned ${targetUser.full_name} to ${targetBranch.branch_code} - ${targetBranch.city}.`);
+  };
+
+  const handleResetPasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!branchForm.branch_code || !branchForm.name || !branchForm.address || !branchForm.contact_person || !branchForm.phone || !branchForm.email) {
-      alert('Please fill in all 6 branch fields.');
+    if (!resetPwdModal) return;
+    clearFeedback();
+
+    if (resetPwdValue.trim().length < 6) {
+      setErrorMsg('Provide a password of at least 6 characters.');
       return;
     }
 
-    const newBranch: Branch = {
-      id: branches.length + 1,
-      branch_code: branchForm.branch_code.toUpperCase().trim(),
-      name: branchForm.name.trim(),
-      city: '',
-      state: '',
-      address: branchForm.address.trim(),
-      contact_person: branchForm.contact_person.trim(),
-      phone: branchForm.phone.trim(),
-      email: branchForm.email.trim(),
-      is_active: true,
-      staff_count: 0,
-      athlete_count: 0,
-      created_at: new Date().toISOString().split('T')[0]
+    const res = await updateUser(resetPwdModal.userId, { password: resetPwdValue.trim() });
+    if (!res.success) {
+      setErrorMsg(res.message || 'Could not reset password.');
+      return;
+    }
+    setSuccessMsg(`Password reset for user ${resetPwdModal.username}.`);
+    setResetPwdModal(null);
+    setResetPwdValue('');
+  };
+
+  const handleSuspendToggle = async (targetUser: { id: string; full_name: string; is_locked?: boolean }) => {
+    clearFeedback();
+    if (!confirm('Suspend or activate this user?')) return;
+    const nextLocked = !targetUser.is_locked;
+    const res = await updateUser(targetUser.id, { is_locked: nextLocked });
+    if (!res.success) {
+      setErrorMsg(res.message || 'Could not update suspension status.');
+      return;
+    }
+    setSuccessMsg(nextLocked ? `User suspended: ${targetUser.full_name}.` : `User activated: ${targetUser.full_name}.`);
+  };
+
+  const handleSavePermissions = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editPermModal) return;
+    clearFeedback();
+
+    const nextMap = { ...userPermissionsMap, [editPermModal.userId]: editPermModal.perms };
+    await persistUserPermsMap(nextMap);
+
+    const res = await updateUser(editPermModal.userId, {
+      ams_permission: editPermModal.perms.includes('ams'),
+      centre_head_permission: editPermModal.perms.includes('centre_head'),
+    });
+
+    if (!res.success) {
+      setErrorMsg(res.message || 'Could not save permissions.');
+      return;
+    }
+
+    setSuccessMsg(`Permissions saved for ${editPermModal.label}.`);
+    setEditPermModal(null);
+  };
+
+  const handleDeleteAccount = (userId: string, fullName: string) => {
+    clearFeedback();
+    if (!confirm(`Are you sure you want to remove user account "${fullName}"?`)) return;
+    deleteUser(userId);
+    setSuccessMsg(`Removed user account: ${fullName}.`);
+  };
+
+  const handleSavePackage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!packageModal) return;
+    clearFeedback();
+
+    const displayName = packageModal.display_name.trim();
+    if (!displayName) {
+      setErrorMsg('Display name required.');
+      return;
+    }
+
+    const slug =
+      packageModal.name.trim() ||
+      displayName
+        .replace(/[^a-zA-Z0-9]+/g, '_')
+        .replace(/^_|_$/g, '');
+
+    const payload = {
+      name: slug,
+      display_name: displayName,
+      price: Number(packageModal.price) || 0,
+      duration_info: packageModal.duration_info.trim() || null,
+      category: packageModal.category.trim() || null,
     };
 
-    addBranch(newBranch);
-    setShowBranchModal(false);
-    setBranchForm({
-      branch_code: '',
-      name: '',
-      address: '',
-      contact_person: '',
-      phone: '',
-      email: '',
-      is_active: true
-    });
-    alert(`Branch "${newBranch.name}" created successfully! Users can now be assigned to this branch.`);
+    if (packageModal.id > 0) {
+      const upd = await apiUpdateRecord('packages', packageModal.id, payload);
+      if (!upd.success) {
+        setErrorMsg(upd.error || 'Could not update package.');
+        return;
+      }
+      setSuccessMsg('Package updated.');
+    } else {
+      const ins = await apiInsertRecord('packages', payload);
+      if (!ins.success) {
+        setErrorMsg(ins.error || 'Could not add package.');
+        return;
+      }
+      setSuccessMsg('Package added.');
+    }
+
+    setPackageModal(null);
+    await loadPackages();
   };
 
-  const handleExecuteAssignUser = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedBranchForAssign) return;
-
-    assignUserToBranch(userToAssignId, selectedBranchForAssign.id);
-    const assignedUser = users.find(u => u.id === userToAssignId);
-    setShowAssignUserModal(false);
-    alert(`Assigned ${assignedUser?.full_name || 'User'} to "${selectedBranchForAssign.name}".`);
+  const handleExportPackagesCsv = () => {
+    const header = 'Display Name,Slug Name,Price,Duration,Category\n';
+    const body = packagesList
+      .map((p) =>
+        [p.display_name, p.name, p.price, p.duration_info || '', p.category || '']
+          .map((v) => `"${String(v).replace(/"/g, '""')}"`)
+          .join(',')
+      )
+      .join('\n');
+    const blob = new Blob([header + body], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = `Packages_Pricing_${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
   };
 
-  const handleResolveTicket = (id: number) => {
-    setTickets(tickets.map(t => t.id === id ? { ...t, status: 'Resolved' } : t));
-  };
+  // Filtered & sorted users list matching legacy lines 240 & 856-880
+  const filteredUsers = useMemo(() => {
+    const roleQ = roleFilter.trim().toLowerCase();
+    const searchQ = userSearch.trim().toLowerCase();
 
-  const handleUnlockDecision = (id: number, decision: 'Granted' | 'Rejected') => {
-    setUnlocks(unlocks.map(u => u.id === id ? { ...u, status: decision } : u));
-    alert(`Report unlock request ${decision.toLowerCase()}! Specialist will be notified.`);
-  };
+    return [...usersList]
+      .filter((u) => {
+        const uRole = String(u.role || '').toLowerCase();
+        let roleMatch = !roleQ || uRole === roleQ;
+        if (!roleMatch && (roleQ === 'admin' || roleQ === 'frontdesk' || roleQ === 'admin/frontdesk')) {
+          if (uRole === 'admin' || uRole === 'frontdesk' || uRole === 'admin/frontdesk' || uRole === 'admin / frontdesk') {
+            roleMatch = true;
+          }
+        }
+        const searchTarget = `${u.full_name || ''} ${u.username || ''} ${u.email || ''}`.toLowerCase();
+        const searchMatch = !searchQ || searchTarget.includes(searchQ);
+        return roleMatch && searchMatch;
+      })
+      .sort((a, b) => {
+        const rCmp = String(a.role || '').localeCompare(String(b.role || ''));
+        if (rCmp !== 0) return rCmp;
+        return String(a.username || '').localeCompare(String(b.username || ''));
+      });
+  }, [usersList, roleFilter, userSearch]);
 
-  const handleCreateTicket = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!ticketForm.subject) return;
+  // Active login rows matching legacy lines 329-347 & 657-691
+  const activeLoginRows = useMemo<ActiveLoginRow[]>(() => {
+    const allowedRoles = new Set([
+      'super admin',
+      'it support',
+      'admin',
+      'specialist',
+      'admin/frontdesk',
+      'department head',
+      'frontdesk',
+      'centre head',
+    ]);
+    return usersList
+      .filter((u) => allowedRoles.has(normalizeSystemRole(u.role).toLowerCase()) || allowedRoles.has(String(u.role || '').toLowerCase()))
+      .map((u) => {
+        const dayRecords = attendanceRows.filter((att: any) => {
+          const attDate = String(att.attendance_date || att.created_at || '').slice(0, 10);
+          const sameUser =
+            String(att.user_id || '') === String(u.id) ||
+            String(att.staff_name || '').toLowerCase() === String(u.full_name || '').toLowerCase();
+          return sameUser && attDate === appliedUsageDate;
+        });
 
-    const newTck: ITTicket = {
-      id: tickets.length + 1,
-      ticket_code: `IT-TCK-${100 + tickets.length + 1}`,
-      requested_by: ticketForm.requested_by,
-      department: ticketForm.department,
-      category: ticketForm.category,
-      priority: ticketForm.priority,
-      subject: ticketForm.subject,
-      description: ticketForm.description,
-      status: 'Open',
-      created_at: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-    };
+        let totalSecs = 0;
+        let firstSeen = '';
+        let lastSeen = '';
+        if (dayRecords.length > 0) {
+          const rec = dayRecords[0];
+          const logs = Array.isArray(rec.logs) ? rec.logs : [];
+          if (rec.clock_in || rec.created_at) {
+            firstSeen = String(rec.clock_in || rec.created_at).replace('T', ' ').slice(0, 19);
+          }
+          if (rec.clock_out || rec.updated_at) {
+            lastSeen = String(rec.clock_out || rec.updated_at).replace('T', ' ').slice(0, 19);
+          }
+          if (firstSeen && lastSeen) {
+            const diff = Math.floor((new Date(lastSeen).getTime() - new Date(firstSeen).getTime()) / 1000);
+            if (!isNaN(diff) && diff > 0) totalSecs = diff;
+          } else if (logs.length > 0) {
+            totalSecs = logs.length * 900;
+          }
+        }
 
-    setTickets([...tickets, newTck]);
-    setShowTicketModal(false);
-    setTicketForm({
-      requested_by: user?.full_name || '',
-      department: 'Physiotherapy',
-      category: 'Hardware/Printer',
-      priority: 'Medium',
-      subject: '',
-      description: ''
-    });
-  };
-
-  const exportSalaryCSV = () => {
-    const headers = 'Staff ID,Name,Designation,Department,Month,Basic Salary,Allowances,Deductions,Net Salary\n';
-    const rows = payrollStaff.map((s) => {
-      return `"${s.employee_number}","${s.name}","${s.designation}","${s.function_dept}","${payrollMonth}",${s.basicPay},${s.allowances},${s.totalDeductions},${s.netPay}`;
-    }).join('\n');
-    const blob = new Blob([headers + rows], { type: 'text/csv' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `CSS_Staff_Payroll_Register_${payrollMonth}.csv`;
-    a.click();
-  };
+        const roleDisp = u.role === 'Admin/Frontdesk' ? 'Admin / Frontdesk' : u.role;
+        return {
+          id: u.id,
+          full_name: u.full_name || u.username,
+          username: u.username || u.email,
+          role: roleDisp,
+          total_seconds: totalSecs,
+          first_seen_at: firstSeen || '—',
+          last_seen_at: lastSeen || '—',
+        };
+      });
+  }, [usersList, attendanceRows, appliedUsageDate]);
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+      {/* Header matching legacy-php/it_dashboard.php Systems Hub */}
+      <div className="bg-white/90 backdrop-blur-md border border-slate-200/80 rounded-2xl px-6 py-4 flex flex-wrap justify-between items-center gap-4 shadow-2xs">
         <div>
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="w-6 h-6 text-slate-800" />
-            <h2 className="text-xl font-extrabold text-slate-900 tracking-tight">IT Control Panel & Security Console</h2>
-          </div>
-          <p className="text-2xs text-slate-500 mt-0.5">
-            System administration, branch regional node creation, user branch assignments, permission matrix, and helpdesk tickets
+          <h1 className="text-xl md:text-2xl font-black text-slate-900 tracking-tight">Systems Hub</h1>
+          <p className="text-xs md:text-sm font-medium text-slate-500 mt-0.5">
+            Lifecycle distribution, permissions, and infrastructure metrics.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap gap-2 items-center">
           <button
-            onClick={() => setShowUserModal(true)}
-            className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm"
+            type="button"
+            onClick={() => setMainTab('users')}
+            className={`px-4 py-2 rounded-xl font-bold text-xs uppercase tracking-widest transition-all ${mainTab === 'users'
+              ? 'bg-[#0a192f] text-white shadow-sm'
+              : 'bg-white/80 text-slate-500 hover:bg-white border border-slate-200'
+              }`}
           >
-            <UserPlus className="w-4 h-4" /> Create User
+            User &amp; Access
           </button>
           <button
-            onClick={() => setShowBranchModal(true)}
-            className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm"
+            type="button"
+            onClick={() => setMainTab('packages')}
+            className={`px-4 py-2 rounded-xl font-bold text-xs uppercase tracking-widest transition-all ${mainTab === 'packages'
+              ? 'bg-[#0a192f] text-white shadow-sm'
+              : 'bg-white/80 text-slate-500 hover:bg-white border border-slate-200'
+              }`}
           >
-            <Plus className="w-4 h-4" /> Create New Branch
+            Master Data
           </button>
           <button
-            onClick={() => setShowTicketModal(true)}
-            className="px-4 py-2 bg-slate-900 hover:bg-black text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm"
+            type="button"
+            onClick={() => setMainTab('logs')}
+            className={`px-4 py-2 rounded-xl font-bold text-xs uppercase tracking-widest transition-all ${mainTab === 'logs'
+              ? 'bg-[#0a192f] text-white shadow-sm'
+              : 'bg-white/80 text-slate-500 hover:bg-white border border-slate-200'
+              }`}
           >
-            <LifeBuoy className="w-4 h-4 text-emerald-400" /> Submit IT Help Ticket
+            Diagnostic Logs
           </button>
         </div>
       </div>
 
-      {/* Infrastructure Status Banner */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs">
-          <div className="flex items-center justify-between">
-            <span className="text-2xs font-bold uppercase tracking-wider text-slate-500">Database Engine</span>
-            <Database className="w-4 h-4 text-emerald-600" />
-          </div>
-          <p className="text-base font-black text-slate-900 mt-2">Supabase PostgreSQL</p>
-          <span className="inline-flex items-center gap-1 text-3xs font-semibold text-emerald-600 mt-1">
-            <CheckCircle className="w-3 h-3" /> Cloud Hosted (Production Active)
+      {successMsg && (
+        <div className="p-4 bg-emerald-50 border border-emerald-300 text-emerald-900 rounded-xl text-sm font-medium flex items-center justify-between gap-3">
+          <span className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            {successMsg}
           </span>
-        </div>
-
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs">
-          <div className="flex items-center justify-between">
-            <span className="text-2xs font-bold uppercase tracking-wider text-slate-500">Active Branches</span>
-            <Building className="w-4 h-4 text-emerald-600" />
-          </div>
-          <p className="text-base font-black text-slate-900 mt-2">{branches.length} Regional Facilities</p>
-          <span className="text-3xs text-slate-400 mt-1">Multi-location user allocation active</span>
-        </div>
-
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs">
-          <div className="flex items-center justify-between">
-            <span className="text-2xs font-bold uppercase tracking-wider text-slate-500">Security Architecture</span>
-            <Key className="w-4 h-4 text-blue-600" />
-          </div>
-          <p className="text-base font-black text-slate-900 mt-2">RLS & Role Matrix</p>
-          <span className="text-3xs text-slate-400 mt-1">11 System Access Roles Protected</span>
-        </div>
-      </div>
-
-      {/* Tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
-        <button
-          onClick={() => setActiveTab('matrix')}
-          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
-            activeTab === 'matrix'
-              ? 'bg-slate-900 text-white shadow-sm'
-              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-          }`}
-        >
-          <ShieldCheck className="w-4 h-4" />
-          User Permissions & Branch Mapping ({users.length})
-        </button>
-
-        <button
-          onClick={() => setActiveTab('branches')}
-          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
-            activeTab === 'branches'
-              ? 'bg-slate-900 text-white shadow-sm'
-              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-          }`}
-        >
-          <Building className="w-4 h-4" />
-          Branches & Regional Centres ({branches.length})
-        </button>
-
-        <button
-          onClick={() => setActiveTab('tickets')}
-          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
-            activeTab === 'tickets'
-              ? 'bg-slate-900 text-white shadow-sm'
-              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-          }`}
-        >
-          <LifeBuoy className="w-4 h-4" />
-          IT Helpdesk Tickets ({tickets.filter(t => t.status !== 'Resolved').length} Open)
-        </button>
-
-        <button
-          onClick={() => setActiveTab('unlocks')}
-          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
-            activeTab === 'unlocks'
-              ? 'bg-slate-900 text-white shadow-sm'
-              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-          }`}
-        >
-          <FileEdit className="w-4 h-4" />
-          Clinical Report Unlock Requests ({unlocks.filter(u => u.status === 'Pending').length} Pending)
-        </button>
-
-        <button
-          onClick={() => setActiveTab('payroll')}
-          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
-            activeTab === 'payroll'
-              ? 'bg-slate-900 text-white shadow-sm'
-              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-          }`}
-        >
-          <DollarSign className="w-4 h-4" />
-          Staff Payroll & Salary Structure
-        </button>
-
-        <button
-          onClick={() => setActiveTab('audit')}
-          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
-            activeTab === 'audit'
-              ? 'bg-slate-900 text-white shadow-sm'
-              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-          }`}
-        >
-          <ShieldCheck className="w-4 h-4" />
-          System Audit Logs ({auditLogs.length})
-        </button>
-      </div>
-
-      {/* ------------------------------------------------------------- */}
-      {/* TAB 1: USERS & PERMISSIONS MATRIX + BRANCH ASSIGNMENT */}
-      {/* ------------------------------------------------------------- */}
-      {activeTab === 'matrix' && (
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-          <div className="p-4 border-b border-slate-100 flex items-center justify-between">
-            <div>
-              <h3 className="font-extrabold text-slate-900 text-sm">System Users & Assigned Branches</h3>
-              <p className="text-3xs text-slate-400">Assign users to their designated facility branch to prevent cross-location confusion</p>
-            </div>
-            <div className="flex items-center gap-3">
-              <span className="text-2xs font-bold text-slate-400">{users.length} Active System Accounts</span>
-              <button
-                onClick={() => setShowUserModal(true)}
-                className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-xs"
-              >
-                <Plus className="w-3.5 h-3.5" /> + Create User Account
-              </button>
-            </div>
-          </div>
-
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 text-slate-500 font-semibold border-b border-slate-200">
-              <tr>
-                <th className="px-5 py-3.5">User</th>
-                <th className="px-5 py-3.5">System Role</th>
-                <th className="px-5 py-3.5">Assigned Branch (Facility)</th>
-                <th className="px-5 py-3.5">Centre Head Authority</th>
-                <th className="px-5 py-3.5">Lockout Status</th>
-                <th className="px-5 py-3.5 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {users.map(u => (
-                <tr key={u.id} className="hover:bg-slate-50/50">
-                  <td className="px-5 py-3.5">
-                    <p className="font-bold text-slate-900">{u.full_name}</p>
-                    <p className="text-3xs text-slate-400 font-mono">@{u.username} • {u.email}</p>
-                    {u.password && (
-                      <p className="text-3xs text-slate-500 font-mono">
-                        Pwd: <span className="font-semibold text-slate-700">{u.password}</span>
-                      </p>
-                    )}
-                  </td>
-                  <td className="px-5 py-3.5 font-bold text-slate-700">{u.role}</td>
-                  <td className="px-5 py-3.5">
-                    <select
-                      value={u.branch_id}
-                      onChange={(e) => assignUserToBranch(u.id, Number(e.target.value))}
-                      className="text-xs bg-slate-50 border border-slate-200 rounded-xl p-1.5 font-bold text-slate-800 outline-none focus:ring-2 focus:ring-emerald-500"
-                    >
-                      {branches.map(b => (
-                        <option key={b.id} value={b.id}>
-                          {b.branch_code} - {b.city}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                  <td className="px-5 py-3.5">
-                    <button
-                      onClick={() => togglePermission(u.id, 'centre_head_permission')}
-                      className={`px-2.5 py-1 rounded-lg text-3xs font-bold transition ${
-                        u.centre_head_permission
-                          ? 'bg-blue-100 text-blue-800'
-                          : 'bg-slate-100 text-slate-400'
-                      }`}
-                    >
-                      {u.centre_head_permission ? 'Granted' : 'Revoked'}
-                    </button>
-                  </td>
-                  <td className="px-5 py-3.5">
-                    {u.is_locked ? (
-                      <span className="inline-flex items-center gap-1 text-rose-600 font-bold text-3xs">
-                        <Lock className="w-3 h-3" /> Locked Out
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 text-emerald-600 font-bold text-3xs">
-                        <Unlock className="w-3 h-3" /> Normal
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-5 py-3.5 text-right">
-                    <div className="flex items-center justify-end gap-1.5">
-                      <button
-                        onClick={() => toggleLock(u.id)}
-                        className={`px-3 py-1 rounded-xl font-bold text-2xs transition ${
-                          u.is_locked
-                            ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                            : 'bg-slate-100 text-slate-700 hover:bg-rose-50 hover:text-rose-600'
-                        }`}
-                      >
-                        {u.is_locked ? 'Unlock' : 'Lock'}
-                      </button>
-                      {u.id !== '1' && (
-                        <button
-                          onClick={() => handleDeleteUser(u.id, u.full_name)}
-                          title="Delete User Account"
-                          className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <button type="button" onClick={() => setSuccessMsg('')} className="text-emerald-700 hover:text-emerald-950">
+            <X className="w-4 h-4" />
+          </button>
         </div>
       )}
 
-      {/* ------------------------------------------------------------- */}
-      {/* TAB 2: BRANCHES & REGIONAL CENTRES */}
-      {/* ------------------------------------------------------------- */}
-      {activeTab === 'branches' && (
+      {errorMsg && (
+        <div className="p-4 bg-rose-50 border border-rose-300 text-rose-800 rounded-xl text-sm font-medium flex items-center justify-between gap-3">
+          <span className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+            {errorMsg}
+          </span>
+          <button type="button" onClick={() => setErrorMsg('')} className="text-rose-700 hover:text-rose-950">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* =================================================================== */}
+      {/* TAB 1: USER ONBOARDING & ACCESS CONTROL (legacy ?tab=users)         */}
+      {/* =================================================================== */}
+      {mainTab === 'users' && (
         <div className="space-y-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <h3 className="font-extrabold text-sm text-slate-900">Configured Branches & Regional Facility Nodes</h3>
-              <p className="text-3xs text-slate-400">Created by IT Support to partition staff, clinical schedules, and patient files across physical centres</p>
+          {/* 1. Revoke Stopped Sessions */}
+          <div className="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
+            <div className="p-6 border-b border-slate-100 flex items-center justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-bold text-[#0a192f] flex items-center gap-2">
+                  <RotateCcw className="w-4 h-4 text-slate-600" />
+                  Revoke Stopped Sessions
+                </h2>
+                <p className="text-slate-500 text-sm mt-1">
+                  IT-only recovery action for sessions incorrectly marked as stopped.
+                </p>
+              </div>
+              <span className="text-xs font-bold text-slate-400">
+                {stoppedQueue.length} pending
+              </span>
             </div>
-            <button
-              onClick={() => setShowBranchModal(true)}
-              className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm"
-            >
-              <Plus className="w-4 h-4" /> Add Regional Branch
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {branches.map(branch => {
-              const assignedStaff = users.filter(u => u.branch_id === branch.id);
-              return (
-                <div key={branch.id} className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs space-y-4 flex flex-col justify-between">
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <span className="font-mono text-3xs font-extrabold uppercase px-2 py-0.5 bg-emerald-50 text-emerald-800 rounded border border-emerald-200">
-                        {branch.branch_code}
-                      </span>
-                      <span className={`px-2 py-0.5 rounded text-3xs font-bold ${
-                        branch.is_active ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-500'
-                      }`}>
-                        {branch.is_active ? 'Active Centre' : 'Inactive'}
-                      </span>
-                    </div>
-
-                    <div>
-                      <h4 className="font-extrabold text-slate-900 text-base">{branch.name}</h4>
-                      <p className="text-xs text-slate-600 font-semibold">{branch.city}, {branch.state}</p>
-                    </div>
-
-                    <div className="space-y-1.5 text-xs bg-slate-50 p-3 rounded-xl border border-slate-100">
-                      <p className="text-3xs text-slate-500 leading-relaxed">{branch.address}</p>
-                      <div className="pt-1.5 border-t border-slate-200/60 flex items-center justify-between text-3xs text-slate-600">
-                        <span>Lead: <strong className="text-slate-800">{branch.contact_person}</strong></span>
-                        <span className="font-mono">{branch.phone}</span>
-                      </div>
-                    </div>
-
-                    <div className="space-y-1.5 pt-1">
-                      <div className="flex justify-between items-center text-2xs font-bold text-slate-600">
-                        <span>Assigned Staff & Specialists ({assignedStaff.length})</span>
-                      </div>
-                      <div className="flex flex-wrap gap-1">
-                        {assignedStaff.map(s => (
-                          <span key={s.id} className="px-2 py-0.5 bg-blue-50 text-blue-700 text-3xs font-bold rounded-lg border border-blue-100">
-                            {s.full_name}
-                          </span>
-                        ))}
-                        {assignedStaff.length === 0 && (
-                          <span className="text-3xs text-slate-400 italic">No users currently assigned</span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
-                    <button
-                      onClick={() => {
-                        setSelectedBranchForAssign(branch);
-                        setShowAssignUserModal(true);
-                      }}
-                      className="px-3 py-1.5 bg-slate-100 hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 rounded-lg text-2xs font-bold transition flex items-center gap-1"
-                    >
-                      <UserCheck className="w-3.5 h-3.5" /> Assign Users
-                    </button>
-                    <span className="text-3xs text-slate-400 font-mono">Created {branch.created_at}</span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* ------------------------------------------------------------- */}
-      {/* TAB 3: IT HELPDESK TICKETS */}
-      {/* ------------------------------------------------------------- */}
-      {activeTab === 'tickets' && (
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden p-5 space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-            <div>
-              <h3 className="font-extrabold text-sm text-slate-900">Internal Helpdesk & Hardware/Software Tickets</h3>
-              <p className="text-3xs text-slate-400">Issues reported by clinical specialists, frontdesk staff, and laboratory technicians</p>
-            </div>
-            <button
-              onClick={() => setShowTicketModal(true)}
-              className="px-3.5 py-1.5 bg-slate-900 hover:bg-black text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5"
-            >
-              <Plus className="w-3.5 h-3.5" /> Submit Ticket
-            </button>
-          </div>
-
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 text-slate-500 font-semibold border-b border-slate-200">
-              <tr>
-                <th className="p-3">Ticket ID</th>
-                <th className="p-3">Reported By</th>
-                <th className="p-3">Category</th>
-                <th className="p-3">Priority</th>
-                <th className="p-3">Subject / Issue</th>
-                <th className="p-3">Status</th>
-                <th className="p-3 text-right">Action</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {tickets.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="p-8 text-center text-slate-400">
-                    <LifeBuoy className="w-8 h-8 mx-auto mb-2 opacity-40" />
-                    <p className="font-semibold text-xs">No IT helpdesk tickets currently logged</p>
-                  </td>
-                </tr>
-              ) : (
-                tickets.map(t => (
-                  <tr key={t.id} className="hover:bg-slate-50/50">
-                    <td className="p-3 font-mono font-bold text-blue-600">{t.ticket_code}</td>
-                    <td className="p-3 font-bold text-slate-900">{t.requested_by}</td>
-                    <td className="p-3 text-slate-600">{t.category}</td>
-                    <td className="p-3">
-                      <span className={`px-2 py-0.5 rounded text-3xs font-extrabold ${
-                        t.priority === 'High' || t.priority === 'Urgent' ? 'bg-rose-100 text-rose-800' :
-                        t.priority === 'Medium' ? 'bg-amber-100 text-amber-800' :
-                        'bg-slate-100 text-slate-700'
-                      }`}>
-                        {t.priority}
-                      </span>
-                    </td>
-                    <td className="p-3">
-                      <p className="font-bold text-slate-800">{t.subject}</p>
-                      <p className="text-3xs text-slate-500 mt-0.5 max-w-sm">{t.description}</p>
-                    </td>
-                    <td className="p-3">
-                      <span className={`px-2 py-0.5 rounded text-3xs font-extrabold ${
-                        t.status === 'Resolved' ? 'bg-emerald-100 text-emerald-800' :
-                        t.status === 'In Progress' ? 'bg-blue-100 text-blue-800' :
-                        'bg-amber-100 text-amber-800'
-                      }`}>
-                        {t.status}
-                      </span>
-                    </td>
-                    <td className="p-3 text-right">
-                      {t.status !== 'Resolved' ? (
-                        <button
-                          onClick={() => handleResolveTicket(t.id)}
-                          className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-2xs font-bold transition"
-                        >
-                          Resolve
-                        </button>
-                      ) : (
-                        <span className="text-3xs text-slate-400 italic">Resolved</span>
-                      )}
-                    </td>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="bg-slate-50/70 text-slate-500 uppercase tracking-wider text-xs">
+                  <tr>
+                    <th className="p-4 font-medium">Athlete</th>
+                    <th className="p-4 font-medium">Original Slot</th>
+                    <th className="p-4 font-medium">Queued At</th>
+                    <th className="p-4 font-medium text-right">Action</th>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {/* ------------------------------------------------------------- */}
-      {/* TAB 4: REPORT UNLOCK REQUESTS */}
-      {/* ------------------------------------------------------------- */}
-      {activeTab === 'unlocks' && (
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden p-5 space-y-4">
-          <div className="border-b border-slate-100 pb-3">
-            <h3 className="font-extrabold text-sm text-slate-900">Clinical Report Unlock & Edit Authorization</h3>
-            <p className="text-3xs text-slate-400">Finalized patient reports are locked for compliance; specialists require IT clearance to amend</p>
-          </div>
-
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 text-slate-500 font-semibold border-b border-slate-200">
-              <tr>
-                <th className="p-3">Report Code</th>
-                <th className="p-3">Athlete</th>
-                <th className="p-3">Requesting Specialist</th>
-                <th className="p-3">Clinical Justification</th>
-                <th className="p-3">Status</th>
-                <th className="p-3 text-right">Action</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {unlocks.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="p-8 text-center text-slate-400">
-                    <Unlock className="w-8 h-8 mx-auto mb-2 opacity-40" />
-                    <p className="font-semibold text-xs">No report unlock requests pending</p>
-                  </td>
-                </tr>
-              ) : (
-                unlocks.map(u => (
-                  <tr key={u.id} className="hover:bg-slate-50/50">
-                    <td className="p-3 font-mono font-bold text-slate-800">{u.report_code}</td>
-                    <td className="p-3 font-bold text-slate-900">{u.athlete_name}</td>
-                    <td className="p-3 text-slate-700">{u.specialist_name} ({u.department})</td>
-                    <td className="p-3 text-slate-600 max-w-sm">{u.reason}</td>
-                    <td className="p-3">
-                      <span className={`px-2 py-0.5 rounded text-3xs font-extrabold ${
-                        u.status === 'Granted' ? 'bg-emerald-100 text-emerald-800' :
-                        u.status === 'Rejected' ? 'bg-rose-100 text-rose-800' :
-                        'bg-amber-100 text-amber-800'
-                      }`}>
-                        {u.status}
-                      </span>
-                    </td>
-                    <td className="p-3 text-right">
-                      {u.status === 'Pending' ? (
-                        <div className="flex items-center justify-end gap-2">
-                          <button
-                            onClick={() => handleUnlockDecision(u.id, 'Granted')}
-                            className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-2xs font-bold transition"
-                          >
-                            Unlock Report
-                          </button>
-                          <button
-                            onClick={() => handleUnlockDecision(u.id, 'Rejected')}
-                            className="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-2xs font-bold transition"
-                          >
-                            Decline
-                          </button>
-                        </div>
-                      ) : (
-                        <span className="text-3xs text-slate-400 italic">Actioned</span>
-                      )}
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {/* ------------------------------------------------------------- */}
-      {/* TAB 5: PAYROLL & SALARY */}
-      {/* ------------------------------------------------------------- */}
-      {activeTab === 'payroll' && (
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
-            <div>
-              <h3 className="font-extrabold text-sm text-slate-900">Staff Monthly Salary Register & Payroll Master</h3>
-              <p className="text-3xs text-slate-400">Monthly compensation breakdowns, attendance adjustments, and editable payslips</p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                type="month"
-                value={payrollMonth}
-                onChange={(e) => setPayrollMonth(e.target.value)}
-                className="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 outline-none cursor-pointer"
-              />
-              {canEditPayslip && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPayrollMonthPublished(payrollMonth, !isMonthPublished);
-                    setPayrollRevision(r => r + 1);
-                  }}
-                  className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition border ${
-                    isMonthPublished
-                      ? 'bg-red-50 hover:bg-red-100 text-red-700 border-red-200'
-                      : 'bg-blue-600 hover:bg-blue-700 text-white border-blue-600'
-                  }`}
-                >
-                  {isMonthPublished ? 'Unpublish' : 'Publish to Admin'}
-                </button>
-              )}
-              <button
-                onClick={exportSalaryCSV}
-                className="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5"
-              >
-                <Download className="w-3.5 h-3.5" /> Export Payroll CSV
-              </button>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {stoppedQueue.length > 0 ? (
+                    stoppedQueue.map((rr) => {
+                      const slotDateLabel = formatSlotDateLabel(rr.original_appointment_date);
+                      const slotTimeLabel = formatSlotTimeLabel(rr.original_appointment_date, rr.original_appointment_time);
+                      return (
+                        <tr key={rr.id} className="hover:bg-slate-50/70">
+                          <td className="p-4">
+                            <div className="font-semibold text-[#0a192f]">{rr.athlete_name}</div>
+                            <div className="text-xs text-slate-400">ID: #{rr.registration_id}</div>
+                          </td>
+                          <td className="p-4 text-slate-600">
+                            {slotDateLabel}
+                            {slotTimeLabel && (
+                              <>
+                                <br />
+                                <span className="text-xs">{slotTimeLabel}</span>
+                              </>
+                            )}
+                          </td>
+                          <td className="p-4 text-slate-500 whitespace-nowrap">{rr.created_at}</td>
+                          <td className="p-4 text-right">
+                            <button
+                              type="button"
+                              disabled={revokingRegId === rr.registration_id}
+                              onClick={() => void handleRevokeStoppedSession(rr)}
+                              className="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white px-4 py-2 rounded-lg text-xs font-bold shadow-sm transition"
+                            >
+                              {revokingRegId === rr.registration_id ? 'Revoking...' : 'Revoke Stop'}
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  ) : (
+                    <tr>
+                      <td colSpan={4} className="p-8 text-center text-slate-500">
+                        No pending stopped sessions to revoke.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
             </div>
           </div>
 
-          <table className="w-full text-left text-xs border border-slate-200 rounded-xl overflow-hidden">
-            <thead className="bg-slate-50 text-slate-500 font-semibold border-b border-slate-200">
-              <tr>
-                <th className="p-3">Staff Member</th>
-                <th className="p-3">Designation</th>
-                <th className="p-3">Basic Salary</th>
-                <th className="p-3">Allowances</th>
-                <th className="p-3">Total Deductions</th>
-                <th className="p-3 font-bold text-slate-900">Net Payable</th>
-                <th className="p-3 text-right">Payslip</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {payrollStaff.map((staff) => (
-                <tr key={staff.id} className="hover:bg-slate-50/50">
-                  <td className="p-3 font-bold text-slate-900">{staff.name}</td>
-                  <td className="p-3 text-slate-600">{staff.designation}</td>
-                  <td className="p-3 font-mono">₹{staff.basicPay.toLocaleString()}</td>
-                  <td className="p-3 font-mono text-emerald-600">+₹{staff.allowances.toLocaleString()}</td>
-                  <td className="p-3 font-mono text-rose-600">-₹{staff.totalDeductions.toLocaleString()}</td>
-                  <td className="p-3 font-mono font-black text-slate-900">₹{staff.netPay.toLocaleString()}</td>
-                  <td className="p-3 text-right">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedPayslip(staff)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-xl text-[11px] font-bold transition"
-                    >
-                      <ReceiptText className="w-3.5 h-3.5" />
-                      {canEditPayslip ? 'View / Edit Payslip' : 'View Payslip'}
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {/* ------------------------------------------------------------- */}
-      {/* TAB 6: SYSTEM AUDIT LOGS */}
-      {/* ------------------------------------------------------------- */}
-      {activeTab === 'audit' && (
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden p-5 space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-            <div>
-              <h3 className="font-extrabold text-sm text-slate-900">System Security &amp; Administrative Audit Ledger</h3>
-              <p className="text-3xs text-slate-400">
-                Immutable chronological log of department mappings, reassignment actions, leave approvals, and clinical unlocks
-              </p>
-            </div>
-            <span className="text-2xs font-bold text-slate-400">{auditLogs.length} Events Captured</span>
-          </div>
-
-          <table className="w-full text-left text-xs border border-slate-200 rounded-xl overflow-hidden">
-            <thead className="bg-slate-50 text-slate-500 font-semibold border-b border-slate-200">
-              <tr>
-                <th className="p-3">Timestamp</th>
-                <th className="p-3">Action Event</th>
-                <th className="p-3">Actor / Role</th>
-                <th className="p-3">Target Entity</th>
-                <th className="p-3">Reason / Audit Details</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {auditLogs.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="p-6 text-center text-slate-400 font-medium">
-                    No system audit logs recorded yet.
-                  </td>
-                </tr>
-              ) : (
-                auditLogs.map((log) => (
-                  <tr key={log.id} className="hover:bg-slate-50/50">
-                    <td className="p-3 font-mono text-slate-500 text-3xs whitespace-nowrap">
-                      {new Date(log.created_at).toLocaleString()}
-                    </td>
-                    <td className="p-3">
-                      <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-800 text-[10px] font-black uppercase">
-                        {log.action_type.replace(/_/g, ' ')}
-                      </span>
-                    </td>
-                    <td className="p-3">
-                      <span className="font-bold text-slate-900">{log.actor_name}</span>
-                      <span className="text-3xs text-slate-400 block">{log.actor_role}</span>
-                    </td>
-                    <td className="p-3 font-mono text-3xs text-slate-700">
-                      {log.affected_record_type} #{log.affected_record_id}
-                    </td>
-                    <td className="p-3 text-slate-600 max-w-md">
-                      {log.reason || (log.new_value ? JSON.stringify(log.new_value).slice(0, 100) : '—')}
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {/* ------------------------------------------------------------- */}
-      {/* MODAL 1: CREATE NEW BRANCH */}
-      {/* ------------------------------------------------------------- */}
-      {showBranchModal && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl space-y-4 animate-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
-                <Building className="w-4 h-4 text-emerald-600" />
-                Create New Regional Facility / Branch
-              </h3>
-              <button onClick={() => setShowBranchModal(false)} className="text-slate-400 hover:text-slate-600">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleCreateBranch} className="space-y-3 text-xs">
+          {/* Create new user (Inline Card matching legacy max-w-2xl) */}
+          <div className="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl p-6 max-w-2xl">
+            <h2 className="text-lg font-bold text-[#0a192f] border-b border-slate-100 pb-2 mb-4 flex items-center gap-2">
+              <UserPlus className="w-4 h-4 text-[#005af5]" />
+              Create new user
+            </h2>
+            <form onSubmit={handleCreateUserSubmit} className="space-y-4">
               <div>
-                <label className="block text-2xs font-bold text-slate-600 mb-1">Branch Code <span className="text-rose-500">*</span></label>
+                <label className="block text-slate-500 text-sm mb-1">Name</label>
                 <input
                   type="text"
                   required
-                  placeholder="e.g. MUM-01"
-                  value={branchForm.branch_code}
-                  onChange={(e) => setBranchForm({ ...branchForm, branch_code: e.target.value })}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold uppercase"
+                  value={newUserName}
+                  onChange={(e) => setNewUserName(e.target.value)}
+                  className="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] focus:ring-2 focus:ring-blue-500 outline-none text-sm"
+                  placeholder="Full name"
                 />
               </div>
 
               <div>
-                <label className="block text-2xs font-bold text-slate-600 mb-1">Branch Name <span className="text-rose-500">*</span></label>
+                <label className="block text-slate-500 text-sm mb-1">Email (username)</label>
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Mumbai Centre for Sports Science"
-                  value={branchForm.name}
-                  onChange={(e) => setBranchForm({ ...branchForm, name: e.target.value })}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold"
+                  value={newUserEmail}
+                  onChange={(e) => setNewUserEmail(e.target.value)}
+                  className="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] focus:ring-2 focus:ring-blue-500 outline-none text-sm"
+                  placeholder="user@example.com"
                 />
               </div>
 
-              <div>
-                <label className="block text-2xs font-bold text-slate-600 mb-1">Branch Address <span className="text-rose-500">*</span></label>
-                <textarea
-                  required
-                  rows={2}
-                  placeholder="e.g. Coastal Sports Complex, Worli, Mumbai 400018"
-                  value={branchForm.address}
-                  onChange={(e) => setBranchForm({ ...branchForm, address: e.target.value })}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
-                />
-              </div>
-
-              <div>
-                <label className="block text-2xs font-bold text-slate-600 mb-1">Branch Head <span className="text-rose-500">*</span></label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Enter branch head name"
-                  value={branchForm.contact_person}
-                  onChange={(e) => setBranchForm({ ...branchForm, contact_person: e.target.value })}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-2xs font-bold text-slate-600 mb-1">Phone No <span className="text-rose-500">*</span></label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="+91 22 28..."
-                    value={branchForm.phone}
-                    onChange={(e) => setBranchForm({ ...branchForm, phone: e.target.value })}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="block text-2xs font-bold text-slate-600 mb-1">Email Address <span className="text-rose-500">*</span></label>
-                  <input
-                    type="email"
-                    required
-                    placeholder="branch@sixscss.com"
-                    value={branchForm.email}
-                    onChange={(e) => setBranchForm({ ...branchForm, email: e.target.value })}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
-                  />
-                </div>
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowBranchModal(false)}
-                  className="px-4 py-2 bg-slate-100 text-slate-700 text-xs font-bold rounded-xl"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 bg-emerald-600 text-white text-xs font-bold rounded-xl hover:bg-emerald-700 shadow-sm"
-                >
-                  Create Branch
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* ------------------------------------------------------------- */}
-      {/* MODAL 2: ASSIGN USER TO BRANCH */}
-      {/* ------------------------------------------------------------- */}
-      {showAssignUserModal && selectedBranchForAssign && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4 animate-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
-                <UserCheck className="w-4 h-4 text-emerald-600" />
-                Assign User to {selectedBranchForAssign.name ? (selectedBranchForAssign.name.includes('-') ? selectedBranchForAssign.name.split('-')[0].trim() : selectedBranchForAssign.name) : 'Branch'}
-              </h3>
-              <button onClick={() => setShowAssignUserModal(false)} className="text-slate-400 hover:text-slate-600">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleExecuteAssignUser} className="space-y-4 text-xs">
-              <p className="text-slate-600">
-                Assigning a staff member or specialist to <strong className="text-slate-900">{selectedBranchForAssign.name}</strong> ensures that their clinical patient rosters and attendance are linked to this facility.
-              </p>
-
-              <div>
-                <label className="block text-2xs font-bold text-slate-600 mb-1">Select User Account</label>
-                <select
-                  value={userToAssignId}
-                  onChange={(e) => setUserToAssignId(e.target.value)}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold"
-                >
-                  {users.map(u => (
-                    <option key={u.id} value={u.id}>
-                      {u.full_name} ({u.role}) - Current: {u.branch_name ? (u.branch_name.includes('-') ? u.branch_name.split('-')[0].trim() : u.branch_name) : 'Unassigned'}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowAssignUserModal(false)}
-                  className="px-4 py-2 bg-slate-100 text-slate-700 text-xs font-bold rounded-xl"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 bg-emerald-600 text-white text-xs font-bold rounded-xl hover:bg-emerald-700 shadow-sm"
-                >
-                  Confirm Assignment
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* ------------------------------------------------------------- */}
-      {/* MODAL 3: SUBMIT IT TICKET */}
-      {/* ------------------------------------------------------------- */}
-      {showTicketModal && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4 animate-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
-                <LifeBuoy className="w-4 h-4 text-emerald-600" />
-                Submit IT Support Helpdesk Ticket
-              </h3>
-              <button onClick={() => setShowTicketModal(false)} className="text-slate-400 hover:text-slate-600">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleCreateTicket} className="space-y-3 text-xs">
-              <div>
-                <label className="block text-2xs font-bold text-slate-600 mb-1">Issue Category</label>
-                <select
-                  value={ticketForm.category}
-                  onChange={(e) => setTicketForm({ ...ticketForm, category: e.target.value as any })}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
-                >
-                  <option value="Hardware/Printer">Hardware / Lab Printer / Scanner</option>
-                  <option value="Software/Bug">Software Error / Form Glitch</option>
-                  <option value="Account Lockout">Password Reset / Account Lockout</option>
-                  <option value="Network">Clinic Wi-Fi / Subnet Network</option>
-                  <option value="Data Correction">Patient Data Correction Request</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-2xs font-bold text-slate-600 mb-1">Priority</label>
-                <select
-                  value={ticketForm.priority}
-                  onChange={(e) => setTicketForm({ ...ticketForm, priority: e.target.value as any })}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold"
-                >
-                  <option value="Low">Low</option>
-                  <option value="Medium">Medium</option>
-                  <option value="High">High</option>
-                  <option value="Urgent">Urgent (Affecting Live Clinical Care)</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-2xs font-bold text-slate-600 mb-1">Subject</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Brief description of the problem..."
-                  value={ticketForm.subject}
-                  onChange={(e) => setTicketForm({ ...ticketForm, subject: e.target.value })}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold"
-                />
-              </div>
-
-              <div>
-                <label className="block text-2xs font-bold text-slate-600 mb-1">Detailed Description</label>
-                <textarea
-                  rows={3}
-                  required
-                  placeholder="Provide steps to reproduce or device serial number..."
-                  value={ticketForm.description}
-                  onChange={(e) => setTicketForm({ ...ticketForm, description: e.target.value })}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowTicketModal(false)}
-                  className="px-4 py-2 bg-slate-100 text-slate-700 text-xs font-bold rounded-xl"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 bg-slate-900 text-white text-xs font-bold rounded-xl hover:bg-black shadow-sm"
-                >
-                  Submit Ticket
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* ------------------------------------------------------------- */}
-      {/* MODAL 4: CREATE NEW USER ACCOUNT (IT SUPPORT EXCLUSIVE) */}
-      {/* ------------------------------------------------------------- */}
-      {showUserModal && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4 animate-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
-                <UserPlus className="w-4 h-4 text-blue-600" />
-                Create New System User Account
-              </h3>
-              <button onClick={() => setShowUserModal(false)} className="text-slate-400 hover:text-slate-600">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleCreateUser} className="space-y-3.5 text-xs">
-              {userFormError && (
-                <div className="p-3 bg-red-50 border border-red-200 text-red-700 rounded-xl text-2xs font-semibold">
-                  {userFormError}
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-2xs font-bold text-slate-600 mb-1">Full Name *</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="Enter full name"
-                    value={userForm.full_name}
-                    onChange={(e) => setUserForm({ ...userForm, full_name: e.target.value })}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-2xs font-bold text-slate-600 mb-1">Username / Login ID *</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. priya.physio"
-                    value={userForm.username}
-                    onChange={(e) => setUserForm({ ...userForm, username: e.target.value })}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-2xs font-bold text-slate-600 mb-1">Email ID</label>
-                  <input
-                    type="email"
-                    placeholder="priya@sixscss.com"
-                    value={userForm.email}
-                    onChange={(e) => setUserForm({ ...userForm, email: e.target.value })}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-2xs font-bold text-slate-600 mb-1">Login Password *</label>
-                  <input
-                    type="text"
-                    required
-                    minLength={6}
-                    placeholder="Min 6 characters..."
-                    value={userForm.password}
-                    onChange={(e) => setUserForm({ ...userForm, password: e.target.value })}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-2xs font-bold text-slate-600 mb-1">Assigned Role *</label>
+                  <label className="block text-slate-500 text-sm mb-1">Role</label>
                   <select
-                    value={userForm.role}
-                    onChange={(e) => setUserForm({ ...userForm, role: e.target.value })}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800"
+                    required
+                    value={newUserRole}
+                    onChange={(e) => setNewUserRole(e.target.value)}
+                    className="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] focus:ring-2 focus:ring-blue-500 outline-none text-sm"
                   >
-                    <option value="Specialist">Specialist (Physio / S&amp;C / Nutrition)</option>
-                    <option value="Admin">Admin / Frontdesk</option>
-                    <option value="Centre Head">Centre Head</option>
-                    <option value="Super Admin">Super Admin</option>
-                    <option value="Director">Director</option>
-                    <option value="Accountant">Accountant</option>
-                    <option value="Coach">Coach</option>
-                    <option value="Interns">Intern</option>
-                    <option value="Intern Coordinator">Intern Coordinator (College/Company)</option>
-                    <option value="Athlete">Athlete / Visitor</option>
-                    <option value="IT Support">IT Support</option>
+                    {systemRoleOptions.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
                   </select>
                 </div>
 
                 <div>
-                  <label className="block text-2xs font-bold text-slate-600 mb-1">Assigned Facility Branch *</label>
+                  <label className="block text-slate-500 text-sm mb-1">Branch</label>
                   <select
-                    value={userForm.branch_id}
-                    onChange={(e) => setUserForm({ ...userForm, branch_id: Number(e.target.value) })}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800"
+                    value={newUserBranchId}
+                    onChange={(e) => setNewUserBranchId(Number(e.target.value))}
+                    className="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] focus:ring-2 focus:ring-blue-500 outline-none text-sm"
                   >
-                    {branches.map((b) => (
+                    {branchesList.map((b) => (
                       <option key={b.id} value={b.id}>
-                        {b.branch_code} - {b.name}
+                        {b.branch_code} - {b.city}
                       </option>
                     ))}
                   </select>
                 </div>
               </div>
 
-              <div className="p-3 bg-slate-50 rounded-2xl border border-slate-100 space-y-2">
-                <p className="text-3xs uppercase font-extrabold text-slate-400 tracking-wider">Access Privileges</p>
-                <div className="flex flex-wrap gap-4 text-xs font-semibold text-slate-700">
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={userForm.centre_head_permission}
-                      onChange={(e) => setUserForm({ ...userForm, centre_head_permission: e.target.checked })}
-                      className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500"
-                    />
-                    Centre Head Approvals
-                  </label>
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={userForm.is_active}
-                      onChange={(e) => setUserForm({ ...userForm, is_active: e.target.checked })}
-                      className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500"
-                    />
-                    Account Active
-                  </label>
+              <div>
+                <label className="block text-slate-500 text-sm mb-1">Password</label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={newUserPassword}
+                  onChange={(e) => setNewUserPassword(e.target.value)}
+                  className="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] focus:ring-2 focus:ring-blue-500 outline-none text-sm"
+                  placeholder="••••••••"
+                />
+              </div>
+
+              <div>
+                <label className="block text-slate-500 text-sm mb-2">Permissions</label>
+                <div className="flex flex-wrap gap-3">
+                  {LEGACY_IT_PERMISSIONS.map((perm) => {
+                    const checked = newUserPerms.includes(perm.id);
+                    return (
+                      <label key={perm.id} className="flex items-center gap-2 text-sm text-slate-600 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) => {
+                            if (e.target.checked) {
+                              setNewUserPerms((prev) => [...prev, perm.id]);
+                            } else {
+                              setNewUserPerms((prev) => prev.filter((id) => id !== perm.id));
+                            }
+                          }}
+                          className="rounded text-blue-500"
+                        />
+                        {perm.label}
+                      </label>
+                    );
+                  })}
                 </div>
               </div>
 
-              <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="submit"
+                disabled={isCreatingUser}
+                className="px-4 py-2 bg-[#005af5] hover:bg-blue-700 disabled:opacity-60 text-white font-medium rounded-lg transition text-sm"
+              >
+                {isCreatingUser ? 'Creating...' : 'Create user'}
+              </button>
+            </form>
+          </div>
+
+          {/* 4. All users (Filter by Role, Search, Inline Role Selector, Reset Password, Suspend/Activate, Edit Permissions) */}
+          <div className="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
+            <div className="p-4 border-b border-slate-100">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-lg font-bold text-[#0a192f]">All users</h2>
+                <span className="text-xs font-semibold text-slate-400">
+                  {filteredUsers.length} user{filteredUsers.length === 1 ? '' : 's'}
+                </span>
+              </div>
+              <p className="text-slate-500 text-sm mt-1 mb-4">
+                Reset password, suspend, or edit permissions.
+              </p>
+              <div className="flex flex-wrap items-center gap-4">
+                <div className="flex items-center gap-2">
+                  <label htmlFor="user-role-filter" className="text-slate-500 text-sm whitespace-nowrap">
+                    Role
+                  </label>
+                  <select
+                    id="user-role-filter"
+                    value={roleFilter}
+                    onChange={(e) => setRoleFilter(e.target.value)}
+                    className="px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] focus:ring-2 focus:ring-blue-500 outline-none text-sm"
+                  >
+                    <option value="">All roles</option>
+                    {systemRoleOptions.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="flex items-center gap-2 flex-1 min-w-[200px] max-w-md">
+                  <label htmlFor="user-search" className="text-slate-500 text-sm whitespace-nowrap">
+                    Search
+                  </label>
+                  <input
+                    id="user-search"
+                    type="text"
+                    value={userSearch}
+                    onChange={(e) => setUserSearch(e.target.value)}
+                    placeholder="Search by name or email…"
+                    className="flex-1 px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] placeholder-slate-500 focus:ring-2 focus:ring-blue-500 outline-none text-sm"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto max-h-[420px] overflow-y-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="bg-slate-50/90 backdrop-blur-sm text-slate-500 uppercase tracking-wider text-xs sticky top-0 z-10 border-b border-slate-200">
+                  <tr>
+                    <th className="p-3 font-medium">User</th>
+                    <th className="p-3 font-medium">Role</th>
+                    <th className="p-3 font-medium">Branch</th>
+                    <th className="p-3 font-medium text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredUsers.map((u) => {
+                    const displayName = u.full_name || u.username;
+                    const effectivePerms = getEffectivePermsForUser(u);
+                    return (
+                      <tr key={u.id} className="hover:bg-slate-50/80">
+                        <td className="p-3">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-medium text-[#0a192f]">{displayName}</span>
+                            {u.is_locked && (
+                              <span className="text-xs bg-red-100 text-red-700 font-semibold px-2 py-0.5 rounded">
+                                Suspended
+                              </span>
+                            )}
+                          </div>
+                          <span className="text-slate-500 text-xs">
+                            {u.username}{u.email && u.email.toLowerCase() !== String(u.username || '').toLowerCase() ? ` • ${u.email}` : ''}
+                          </span>
+                        </td>
+                        <td className="p-3">
+                          <select
+                            aria-label={`System role for ${displayName}`}
+                            value={u.role}
+                            disabled={updatingRoleUserId === u.id}
+                            onChange={(e) => void handleRoleChange(u.id, e.target.value)}
+                            className="px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-xs font-semibold text-[#0a192f] focus:ring-2 focus:ring-blue-500 outline-none disabled:opacity-60"
+                          >
+                            {!systemRoleOptions.some((opt) => opt.value === u.role) && u.role && (
+                              <option value={u.role}>{u.role}</option>
+                            )}
+                            {systemRoleOptions.map((opt) => (
+                              <option key={opt.value} value={opt.value}>
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                        <td className="p-3">
+                          <select
+                            aria-label={`Assigned branch for ${displayName}`}
+                            value={u.branch_id}
+                            onChange={(e) => void handleBranchChange(u.id, Number(e.target.value))}
+                            className="px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-xs font-medium text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none"
+                          >
+                            {branchesList.map((b) => (
+                              <option key={b.id} value={b.id}>
+                                {b.branch_code} - {b.city}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                        <td className="p-3 text-right whitespace-nowrap space-x-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setResetPwdModal({ userId: u.id, username: u.username || u.email || displayName });
+                              setResetPwdValue('');
+                            }}
+                            className="text-xs px-2.5 py-1 rounded bg-[#005af5] hover:bg-blue-700 text-white font-medium transition"
+                          >
+                            Reset password
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleSuspendToggle(u)}
+                            className={`text-xs px-2.5 py-1 rounded font-medium transition text-white ${u.is_locked
+                              ? 'bg-emerald-600 hover:bg-emerald-700'
+                              : 'bg-rose-600 hover:bg-rose-700'
+                              }`}
+                          >
+                            {u.is_locked ? 'Activate' : 'Suspend'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEditPermModal({
+                                userId: u.id,
+                                label: displayName,
+                                perms: effectivePerms,
+                              })
+                            }
+                            className="text-xs px-2.5 py-1 rounded bg-blue-600 hover:bg-blue-700 text-white font-medium transition"
+                          >
+                            Edit permissions
+                          </button>
+                          {u.id !== '1' && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteAccount(u.id, displayName)}
+                              title="Delete User Account"
+                              className="p-1.5 text-slate-400 hover:text-rose-600 rounded hover:bg-rose-50 transition align-middle"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              {filteredUsers.length === 0 && (
+                <p className="p-6 text-slate-500 text-sm text-center">No users match the filter.</p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* =================================================================== */}
+      {/* TAB 2: MASTER DATA (PACKAGES) (legacy ?tab=packages)                */}
+      {/* =================================================================== */}
+      {mainTab === 'packages' && (
+        <div className="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
+          <div className="p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-4">
+            <h2 className="text-lg font-bold text-[#0a192f]">Packages &amp; Pricing</h2>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleExportPackagesCsv}
+                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-medium transition inline-flex items-center gap-2 text-sm"
+              >
+                <Download className="w-4 h-4" />
+                Export to Excel
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setPackageModal({
+                    id: 0,
+                    name: '',
+                    display_name: '',
+                    price: '0',
+                    duration_info: '',
+                    category: '',
+                  })
+                }
+                className="px-4 py-2 bg-[#005af5] hover:bg-blue-700 text-white rounded-lg font-medium transition inline-flex items-center gap-1.5 text-sm"
+              >
+                <Plus className="w-4 h-4" /> Add package
+              </button>
+            </div>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-slate-50/70 text-slate-500 uppercase tracking-wider text-xs border-b border-slate-200">
+                <tr>
+                  <th className="p-3 font-medium">Display name</th>
+                  <th className="p-3 font-medium">Name (slug)</th>
+                  <th className="p-3 font-medium">Price</th>
+                  <th className="p-3 font-medium">Duration</th>
+                  <th className="p-3 font-medium">Category</th>
+                  <th className="p-3 font-medium text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {packagesList.map((pkg) => (
+                  <tr key={pkg.id} className="hover:bg-slate-50/70">
+                    <td className="p-3 font-medium text-[#0a192f]">{pkg.display_name}</td>
+                    <td className="p-3 text-slate-500">{pkg.name}</td>
+                    <td className="p-3 text-slate-700">₹{pkg.price.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                    <td className="p-3 text-slate-500">{pkg.duration_info || '—'}</td>
+                    <td className="p-3 text-slate-500">{pkg.category || '—'}</td>
+                    <td className="p-3 text-right">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPackageModal({
+                            id: pkg.id,
+                            name: pkg.name,
+                            display_name: pkg.display_name,
+                            price: String(pkg.price),
+                            duration_info: pkg.duration_info || '',
+                            category: pkg.category || '',
+                          })
+                        }
+                        className="text-xs px-3 py-1 rounded bg-slate-200 hover:bg-slate-300 text-[#0a192f] font-medium"
+                      >
+                        Edit
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+                {packagesList.length === 0 && (
+                  <tr>
+                    <td colSpan={6} className="p-8 text-center text-slate-500">
+                      No packages yet. Add one above.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* =================================================================== */}
+      {/* TAB 3: DIAGNOSTIC LOGS & ACTIVE LOGIN (legacy ?tab=logs)            */}
+      {/* =================================================================== */}
+      {mainTab === 'logs' && (
+        <div className="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
+          <div className="p-4 border-b border-slate-100 flex flex-wrap gap-2 items-center">
+            <button
+              type="button"
+              onClick={() => setLogSubTab('diagnostic')}
+              className={`px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition-all ${logSubTab === 'diagnostic'
+                ? 'bg-[#0a192f] text-white shadow'
+                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+            >
+              System Logs &amp; Troubleshooting
+            </button>
+            <button
+              type="button"
+              onClick={() => setLogSubTab('active_login')}
+              className={`px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition-all ${logSubTab === 'active_login'
+                ? 'bg-[#0a192f] text-white shadow'
+                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+            >
+              Active Login
+            </button>
+          </div>
+
+          {logSubTab === 'diagnostic' ? (
+            <>
+              <div className="p-4 border-b border-slate-100 flex items-center justify-between flex-wrap gap-2">
+                <h2 className="text-lg font-bold text-[#0a192f] flex items-center gap-2">
+                  <Terminal className="w-4 h-4 text-slate-600" />
+                  System audit &amp; diagnostic log (last 50 entries)
+                </h2>
+                <span className="text-slate-500 text-xs">
+                  {isSupabaseConfigured ? 'Supabase Connected' : 'Local Storage Mode'} • {auditLogs.length} entries
+                </span>
+              </div>
+              <div className="bg-slate-50 border-t border-slate-200 font-mono text-xs text-slate-700 p-4 min-h-[360px] max-h-[65vh] overflow-auto">
+                {auditLogs.length === 0 ? (
+                  <p className="text-slate-500">No diagnostic or audit entries recorded yet.</p>
+                ) : (
+                  <pre className="whitespace-pre-wrap break-all m-0 leading-relaxed">
+                    {auditLogs
+                      .slice(0, 50)
+                      .map(
+                        (l) =>
+                          `[${l.created_at}] (${l.actor_role}) ${l.actor_name} -> ${l.action_type} on ${l.affected_record_type}#${l.affected_record_id}${l.reason ? ` :: ${l.reason}` : ''
+                          }`
+                      )
+                      .join('\n')}
+                  </pre>
+                )}
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="p-4 md:p-6 border-b border-slate-100">
+                <h2 className="text-lg font-bold text-[#0a192f] mb-1 flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-[#005af5]" />
+                  Active Login
+                </h2>
+                <p className="text-slate-500 text-sm mb-4">
+                  Estimated time in the application per day for staff accounts. Data accumulates as users punch in and use the system.
+                </p>
+                <div className="flex flex-wrap items-end gap-3">
+                  <div>
+                    <label htmlFor="usage_date" className="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-1">
+                      Date
+                    </label>
+                    <input
+                      type="date"
+                      id="usage_date"
+                      value={usageDateFilter}
+                      onChange={(e) => setUsageDateFilter(e.target.value)}
+                      className="px-3 py-2 border border-slate-300 rounded-lg text-[#0a192f] text-sm"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setAppliedUsageDate(usageDateFilter)}
+                    className="px-4 py-2 bg-[#005af5] hover:bg-blue-700 text-white rounded-lg text-sm font-semibold"
+                  >
+                    Apply
+                  </button>
+                </div>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-slate-50/70 text-slate-500 uppercase tracking-wider text-xs border-b border-slate-200">
+                    <tr>
+                      <th className="p-3 md:p-4 font-medium">User</th>
+                      <th className="p-3 md:p-4 font-medium">Role</th>
+                      <th className="p-3 md:p-4 font-medium">Usage time</th>
+                      <th className="p-3 md:p-4 font-medium">First activity</th>
+                      <th className="p-3 md:p-4 font-medium">Last activity</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {activeLoginRows.map((alr) => (
+                      <tr key={alr.id} className="hover:bg-slate-50/80">
+                        <td className="p-3 md:p-4 text-[#0a192f] font-medium">
+                          {alr.full_name}
+                          <br />
+                          <span className="text-xs text-slate-400 font-normal">{alr.username}</span>
+                        </td>
+                        <td className="p-3 md:p-4 text-slate-700">{alr.role}</td>
+                        <td className="p-3 md:p-4 font-mono text-slate-800">{formatUsageHms(alr.total_seconds)}</td>
+                        <td className="p-3 md:p-4 text-slate-600 whitespace-nowrap">{alr.first_seen_at}</td>
+                        <td className="p-3 md:p-4 text-slate-600 whitespace-nowrap">{alr.last_seen_at}</td>
+                      </tr>
+                    ))}
+                    {activeLoginRows.length === 0 && (
+                      <tr>
+                        <td colSpan={5} className="p-8 text-center text-slate-500">
+                          No matching users found.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* =================================================================== */}
+      {/* MODAL 1: RESET PASSWORD                                             */}
+      {/* =================================================================== */}
+      {resetPwdModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm">
+          <div className="bg-white border border-slate-200 rounded-2xl shadow-xl w-full max-w-md p-6">
+            <h3 className="text-lg font-bold text-[#0a192f] mb-1">Reset password</h3>
+            <p className="text-slate-500 text-sm mb-4">User: {resetPwdModal.username}</p>
+            <form onSubmit={handleResetPasswordSubmit}>
+              <input
+                type="password"
+                required
+                minLength={6}
+                value={resetPwdValue}
+                onChange={(e) => setResetPwdValue(e.target.value)}
+                placeholder="New password (min 6 characters)"
+                className="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] mb-4 focus:ring-2 focus:ring-blue-500 outline-none text-sm"
+              />
+              <div className="flex justify-end gap-2">
                 <button
                   type="button"
-                  onClick={() => setShowUserModal(false)}
-                  className="px-4 py-2 bg-slate-100 text-slate-700 text-xs font-bold rounded-xl hover:bg-slate-200 transition"
+                  onClick={() => setResetPwdModal(null)}
+                  className="px-4 py-2 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-50 text-sm font-medium"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  disabled={isCreatingUser}
-                  className="px-5 py-2 bg-blue-600 text-white text-xs font-bold rounded-xl hover:bg-blue-700 disabled:opacity-60 shadow-sm flex items-center gap-1.5 transition"
+                  className="px-4 py-2 bg-[#005af5] hover:bg-blue-700 text-white rounded-lg text-sm font-medium"
                 >
-                  <UserPlus className="w-4 h-4" /> {isCreatingUser ? 'Saving...' : 'Create User & Save'}
+                  Reset
                 </button>
               </div>
             </form>
           </div>
         </div>
       )}
-      {selectedPayslip && (
-        <OfficialPayslipModal
-          payslip={selectedPayslip}
-          canEdit={canEditPayslip}
-          onPayslipUpdated={() => setPayrollRevision(r => r + 1)}
-          onClose={() => setSelectedPayslip(null)}
-        />
+
+      {/* =================================================================== */}
+      {/* MODAL 2: EDIT PERMISSIONS                                           */}
+      {/* =================================================================== */}
+      {editPermModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm">
+          <div className="bg-white border border-slate-200 rounded-2xl shadow-xl w-full max-w-md p-6">
+            <h3 className="text-lg font-bold text-[#0a192f] mb-1">Edit permissions</h3>
+            <p className="text-slate-500 text-sm mb-4">User: {editPermModal.label}</p>
+            <form onSubmit={handleSavePermissions}>
+              <div className="flex flex-wrap gap-3 mb-5">
+                {LEGACY_IT_PERMISSIONS.map((perm) => {
+                  const checked = editPermModal.perms.includes(perm.id);
+                  return (
+                    <label key={perm.id} className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={(e) => {
+                          setEditPermModal((cur) => {
+                            if (!cur) return null;
+                            const nextPerms = e.target.checked
+                              ? [...cur.perms, perm.id]
+                              : cur.perms.filter((id) => id !== perm.id);
+                            return { ...cur, perms: nextPerms };
+                          });
+                        }}
+                        className="rounded text-blue-500"
+                      />
+                      {perm.label}
+                    </label>
+                  );
+                })}
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditPermModal(null)}
+                  className="px-4 py-2 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-50 text-sm font-medium"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-[#005af5] hover:bg-blue-700 text-white rounded-lg text-sm font-medium"
+                >
+                  Save
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* =================================================================== */}
+      {/* MODAL 3: ADD / EDIT PACKAGE                                         */}
+      {/* =================================================================== */}
+      {packageModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm">
+          <div className="bg-white border border-slate-200 rounded-2xl shadow-xl w-full max-w-md p-6">
+            <h3 className="text-lg font-bold text-[#0a192f] mb-4">
+              {packageModal.id > 0 ? 'Edit package' : 'Add package'}
+            </h3>
+            <form onSubmit={handleSavePackage} className="space-y-4">
+              <div>
+                <label className="block text-slate-500 text-sm mb-1">Display name</label>
+                <input
+                  type="text"
+                  required
+                  value={packageModal.display_name}
+                  onChange={(e) => setPackageModal({ ...packageModal, display_name: e.target.value })}
+                  className="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] focus:ring-2 focus:ring-blue-500 outline-none text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-500 text-sm mb-1">Name (slug)</label>
+                <input
+                  type="text"
+                  value={packageModal.name}
+                  onChange={(e) => setPackageModal({ ...packageModal, name: e.target.value })}
+                  placeholder="e.g. rehab_1week"
+                  className="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] focus:ring-2 focus:ring-blue-500 outline-none text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-500 text-sm mb-1">Price (₹)</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={packageModal.price}
+                  onChange={(e) => setPackageModal({ ...packageModal, price: e.target.value })}
+                  className="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] focus:ring-2 focus:ring-blue-500 outline-none text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-500 text-sm mb-1">Duration info</label>
+                <input
+                  type="text"
+                  value={packageModal.duration_info}
+                  onChange={(e) => setPackageModal({ ...packageModal, duration_info: e.target.value })}
+                  placeholder="e.g. 7 sessions"
+                  className="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] focus:ring-2 focus:ring-blue-500 outline-none text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-500 text-sm mb-1">Category</label>
+                <input
+                  type="text"
+                  value={packageModal.category}
+                  onChange={(e) => setPackageModal({ ...packageModal, category: e.target.value })}
+                  placeholder="physio, snc, psych"
+                  className="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] focus:ring-2 focus:ring-blue-500 outline-none text-sm"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setPackageModal(null)}
+                  className="px-4 py-2 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-50 text-sm font-medium"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-[#005af5] hover:bg-blue-700 text-white rounded-lg text-sm font-medium"
+                >
+                  Save
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </div>
   );

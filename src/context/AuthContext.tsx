@@ -26,7 +26,7 @@ interface AuthContextType {
   deleteRole: (id: string) => { success: boolean; message?: string };
   usersList: UserAccount[];
   createUser: (account: Omit<UserAccount, 'id' | 'last_login'> & { password?: string }) => Promise<{ success: boolean; message?: string; user?: UserAccount }>;
-  updateUser: (id: string, updates: Partial<UserAccount>) => void;
+  updateUser: (id: string, updates: Partial<UserAccount>) => Promise<{ success: boolean; message?: string }>;
   deleteUser: (id: string) => void;
   loginWithCredentials: (
     username: string,
@@ -1348,8 +1348,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   };
 
-  const updateUser = (id: string, updates: Partial<UserAccount>) => {
+  const updateUser = async (
+    id: string,
+    updates: Partial<UserAccount>
+  ): Promise<{ success: boolean; message?: string }> => {
+    const targetUser = usersList.find(u => u.id === id);
     setUsersList(prev => prev.map(u => (u.id === id ? { ...u, ...updates } : u)));
+
+    if (updates.role !== undefined) {
+      const nextRole = updates.role;
+      setJoiningSubmissions(prev =>
+        prev.map(s => {
+          const matched =
+            s.user_id === id ||
+            (targetUser?.email && s.email?.toLowerCase() === targetUser.email.toLowerCase()) ||
+            (targetUser?.username && s.onboarded_username?.toLowerCase() === targetUser.username.toLowerCase());
+          if (!matched) return s;
+          void apiUpdateRecord('joining_submissions', s.id, { onboarded_role: nextRole }).catch(() => {});
+          return { ...s, onboarded_role: nextRole };
+        })
+      );
+    }
+
     if (/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(id)) {
       const profileUpdates: Record<string, any> = {
         updated_at: new Date().toISOString(),
@@ -1366,21 +1386,61 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (updates.ams_permission !== undefined) profileUpdates.ams_permission = updates.ams_permission;
       if (updates.centre_head_permission !== undefined) profileUpdates.centre_head_permission = updates.centre_head_permission;
 
-      void (async () => {
-        try {
-          const res = await fetch(`/api/users/${encodeURIComponent(id)}`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(updates)
-          });
-          const data = await res.json().catch(() => null);
-          if (res.ok && data?.success) return;
-        } catch {
-          // Fallback to direct public.profiles update when /api/users backend is unavailable
+      try {
+        const res = await fetch(`/api/users/${encodeURIComponent(id)}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(updates)
+        });
+        const data = await res.json().catch(() => null);
+        if (res.ok && data?.success) return { success: true };
+      } catch {
+        // Fallback to direct public.profiles update when /api/users backend is unavailable
+      }
+
+      const profRes = await apiUpdateRecord('profiles', id, profileUpdates);
+      if (!profRes.success) {
+        if (targetUser) {
+          setUsersList(prev => prev.map(u => (u.id === id ? targetUser : u)));
         }
-        await apiUpdateRecord('profiles', id, profileUpdates);
-      })();
+        return { success: false, message: profRes.error || 'Failed to update user in database.' };
+      }
+
+      if (updates.role !== undefined && isSupabaseConfigured) {
+        const cleanRole = String(updates.role).trim();
+        const clinicalRoles = ['specialist', 'physio', 'doctor', 'coach', 'centre head', 'nutrition', 'psychology'];
+        const isClinical = clinicalRoles.some(r => cleanRole.toLowerCase().includes(r));
+        try {
+          const { data: existingStaff } = await supabase
+            .from('staff')
+            .select('id')
+            .eq('user_id', id)
+            .limit(1);
+          if (existingStaff && existingStaff.length > 0) {
+            await supabase
+              .from('staff')
+              .update({ designation: cleanRole, is_active: isClinical, updated_at: new Date().toISOString() })
+              .eq('user_id', id);
+          } else if (isClinical && targetUser) {
+            await supabase.from('staff').insert([
+              {
+                user_id: id,
+                staff_id: 'CSS-STF-' + String(Date.now()).slice(-4),
+                full_name: updates.full_name || targetUser.full_name,
+                email: updates.email || targetUser.email,
+                designation: cleanRole,
+                primary_department_id: 1,
+                is_active: true,
+              },
+            ]);
+          }
+        } catch {
+          // Non-blocking staff sync
+        }
+      }
     }
+
+    return { success: true };
   };
 
   const deleteUser = (id: string) => {

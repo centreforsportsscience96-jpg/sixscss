@@ -6,7 +6,7 @@ import {
   parseTimeToMinutes,
 } from '../lib/schedulingRules';
 import { deptSessionDefaultDurationMinutes } from '../lib/departmentHelpers';
-import { DEMO_DEPARTMENTS, usersToStaffList } from '../lib/supabase';
+import { DEMO_DEPARTMENTS, isClinicalSpecialistRole, usersToStaffList } from '../lib/supabase';
 import { apiInsertRecord, apiUpdateRecord } from '../lib/db';
 import { useAuth } from '../context/AuthContext';
 
@@ -72,10 +72,7 @@ export const FrontdeskBookAppointmentPanel: React.FC<FrontdeskBookAppointmentPan
     if (matched.length > 0) return matched;
 
     return usersList
-      .filter((u) => {
-        const r = (u.role || '').toLowerCase();
-        return r.includes('specialist') || r.includes('centre head');
-      })
+      .filter((u) => u.is_active !== false && !u.is_locked && isClinicalSpecialistRole(u.role))
       .map((u, i) => ({ id: Number(u.id) || 600 + i, full_name: u.full_name || u.username }));
   }, [deptId, deptObj, usersList]);
 
