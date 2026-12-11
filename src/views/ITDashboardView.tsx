@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Activity,
   BarChart3,
   Calendar,
   ChevronRight,
@@ -19,16 +18,11 @@ import {
   Users,
 } from 'lucide-react';
 import {
-  Area,
-  AreaChart,
-  CartesianGrid,
   Cell,
   Pie,
   PieChart,
   ResponsiveContainer,
   Tooltip,
-  XAxis,
-  YAxis,
 } from 'recharts';
 import { useAuth } from '../context/AuthContext';
 import { DEMO_PACKAGES, isSupabaseConfigured, supabase } from '../lib/supabase';
@@ -133,25 +127,6 @@ export const ITDashboardView: React.FC<ITDashboardViewProps> = ({ onNavigate }) 
       }))
       .sort((a, b) => b.value - a.value);
   }, [usersList]);
-
-  const telemetrySeries = useMemo(() => {
-    const baseLatency = latencyMs ?? 12;
-    const activeRatio =
-      usersList.length > 0 ? Math.round((todaysActiveUsers / usersList.length) * 100) : 0;
-    const now = new Date();
-    return Array.from({ length: 6 }, (_, i) => {
-      const pointTime = new Date(now.getTime() - (5 - i) * 5 * 60_000);
-      const label = pointTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      const loadScore =
-        i === 5
-          ? Math.min(100, Math.max(8, Math.round(activeRatio * 0.45 + Math.min(50, baseLatency))))
-          : Math.min(100, Math.max(8, Math.round(activeRatio * 0.4 + ((i + 1) * 3) % 14)));
-      return {
-        time: label,
-        load: loadScore,
-      };
-    });
-  }, [latencyMs, todaysActiveUsers, usersList.length]);
 
   const quickNavItems = [
     {
@@ -342,109 +317,65 @@ export const ITDashboardView: React.FC<ITDashboardViewProps> = ({ onNavigate }) 
         </div>
       </div>
 
-      {/* Charts Row matching legacy-php/it_main_dashboard.php */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Staff Role Distribution Donut */}
-        <div className="bg-white rounded-2xl p-6 border border-slate-100 shadow-sm">
-          <div className="flex items-center justify-between mb-5">
-            <div>
-              <h3 className="text-base font-black text-slate-800">Staff Role Distribution</h3>
-              <p className="text-xs text-slate-400 font-semibold mt-0.5">
-                Registered users grouped by system role
-              </p>
-            </div>
-            <span className="text-xs font-bold text-slate-500 bg-slate-100 px-3 py-1 rounded-lg">
-              {usersList.length} Accounts
-            </span>
+      {/* Staff Role Distribution Donut */}
+      <div className="bg-white rounded-2xl p-6 border border-slate-100 shadow-sm">
+        <div className="flex items-center justify-between mb-5">
+          <div>
+            <h3 className="text-base font-black text-slate-800">Staff Role Distribution</h3>
+            <p className="text-xs text-slate-400 font-semibold mt-0.5">
+              Registered users grouped by system role
+            </p>
           </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
-            <div className="h-56">
-              {roleDistribution.length > 0 ? (
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie
-                      data={roleDistribution}
-                      dataKey="value"
-                      nameKey="name"
-                      cx="50%"
-                      cy="50%"
-                      innerRadius={56}
-                      outerRadius={84}
-                      paddingAngle={2}
-                    >
-                      {roleDistribution.map((entry) => (
-                        <Cell key={entry.name} fill={entry.color} />
-                      ))}
-                    </Pie>
-                    <Tooltip />
-                  </PieChart>
-                </ResponsiveContainer>
-              ) : (
-                <div className="h-full flex items-center justify-center text-xs font-bold text-slate-400">
-                  No user accounts loaded
-                </div>
-              )}
-            </div>
-
-            <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
-              {roleDistribution.map((item) => (
-                <div
-                  key={item.name}
-                  className="flex items-center justify-between text-xs font-semibold px-3 py-2 rounded-xl bg-slate-50 border border-slate-100"
-                >
-                  <span className="flex items-center gap-2 text-slate-700 truncate">
-                    <span
-                      className="w-2.5 h-2.5 rounded-full shrink-0"
-                      style={{ backgroundColor: item.color }}
-                    />
-                    <span className="truncate">{item.name}</span>
-                  </span>
-                  <span className="font-black text-slate-900">{item.value}</span>
-                </div>
-              ))}
-            </div>
-          </div>
+          <span className="text-xs font-bold text-slate-500 bg-slate-100 px-3 py-1 rounded-lg">
+            {usersList.length} Accounts
+          </span>
         </div>
 
-        {/* System Load Average Area Chart */}
-        <div className="bg-white rounded-2xl p-6 border border-slate-100 shadow-sm">
-          <div className="flex items-center justify-between mb-5">
-            <div>
-              <h3 className="text-base font-black text-slate-800">System Load Average</h3>
-              <p className="text-xs text-slate-400 font-semibold mt-0.5">
-                Active session pressure &amp; database health index (%)
-              </p>
-            </div>
-            <div className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-600 bg-blue-50 px-3 py-1 rounded-lg">
-              <Activity size={14} />
-              <span>{pendingTicketsCount} Open Tickets</span>
-            </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
+          <div className="h-56">
+            {roleDistribution.length > 0 ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={roleDistribution}
+                    dataKey="value"
+                    nameKey="name"
+                    cx="50%"
+                    cy="50%"
+                    innerRadius={56}
+                    outerRadius={84}
+                    paddingAngle={2}
+                  >
+                    {roleDistribution.map((entry) => (
+                      <Cell key={entry.name} fill={entry.color} />
+                    ))}
+                  </Pie>
+                  <Tooltip />
+                </PieChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="h-full flex items-center justify-center text-xs font-bold text-slate-400">
+                No user accounts loaded
+              </div>
+            )}
           </div>
 
-          <div className="h-56">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={telemetrySeries} margin={{ top: 10, right: 12, left: -16, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="itLoadGradient" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.22} />
-                    <stop offset="95%" stopColor="#3b82f6" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                <XAxis dataKey="time" tick={{ fontSize: 11, fill: '#94a3b8' }} axisLine={false} tickLine={false} />
-                <YAxis domain={[0, 100]} tick={{ fontSize: 11, fill: '#94a3b8' }} axisLine={false} tickLine={false} />
-                <Tooltip />
-                <Area
-                  type="monotone"
-                  dataKey="load"
-                  name="System Load (%)"
-                  stroke="#3b82f6"
-                  strokeWidth={2.5}
-                  fill="url(#itLoadGradient)"
-                />
-              </AreaChart>
-            </ResponsiveContainer>
+          <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+            {roleDistribution.map((item) => (
+              <div
+                key={item.name}
+                className="flex items-center justify-between text-xs font-semibold px-3 py-2 rounded-xl bg-slate-50 border border-slate-100"
+              >
+                <span className="flex items-center gap-2 text-slate-700 truncate">
+                  <span
+                    className="w-2.5 h-2.5 rounded-full shrink-0"
+                    style={{ backgroundColor: item.color }}
+                  />
+                  <span className="truncate">{item.name}</span>
+                </span>
+                <span className="font-black text-slate-900">{item.value}</span>
+              </div>
+            ))}
           </div>
         </div>
       </div>

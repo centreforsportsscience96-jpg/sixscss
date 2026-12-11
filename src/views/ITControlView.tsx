@@ -785,38 +785,40 @@ export const ITControlView: React.FC = () => {
             </div>
           </div>
 
-          {/* Create new user (Inline Card matching legacy max-w-2xl) */}
-          <div className="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl p-6 max-w-2xl">
+          {/* Create new user (Full-width Card matching sibling panels) */}
+          <div className="w-full bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl p-6">
             <h2 className="text-lg font-bold text-[#0a192f] border-b border-slate-100 pb-2 mb-4 flex items-center gap-2">
               <UserPlus className="w-4 h-4 text-[#005af5]" />
               Create new user
             </h2>
             <form onSubmit={handleCreateUserSubmit} className="space-y-4">
-              <div>
-                <label className="block text-slate-500 text-sm mb-1">Name</label>
-                <input
-                  type="text"
-                  required
-                  value={newUserName}
-                  onChange={(e) => setNewUserName(e.target.value)}
-                  className="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] focus:ring-2 focus:ring-blue-500 outline-none text-sm"
-                  placeholder="Full name"
-                />
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-slate-500 text-sm mb-1">Name</label>
+                  <input
+                    type="text"
+                    required
+                    value={newUserName}
+                    onChange={(e) => setNewUserName(e.target.value)}
+                    className="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] focus:ring-2 focus:ring-blue-500 outline-none text-sm"
+                    placeholder="Full name"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-slate-500 text-sm mb-1">Email (username)</label>
+                  <input
+                    type="text"
+                    required
+                    value={newUserEmail}
+                    onChange={(e) => setNewUserEmail(e.target.value)}
+                    className="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] focus:ring-2 focus:ring-blue-500 outline-none text-sm"
+                    placeholder="user@example.com"
+                  />
+                </div>
               </div>
 
-              <div>
-                <label className="block text-slate-500 text-sm mb-1">Email (username)</label>
-                <input
-                  type="text"
-                  required
-                  value={newUserEmail}
-                  onChange={(e) => setNewUserEmail(e.target.value)}
-                  className="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] focus:ring-2 focus:ring-blue-500 outline-none text-sm"
-                  placeholder="user@example.com"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
                   <label className="block text-slate-500 text-sm mb-1">Role</label>
                   <select
@@ -847,19 +849,19 @@ export const ITControlView: React.FC = () => {
                     ))}
                   </select>
                 </div>
-              </div>
 
-              <div>
-                <label className="block text-slate-500 text-sm mb-1">Password</label>
-                <input
-                  type="password"
-                  required
-                  minLength={6}
-                  value={newUserPassword}
-                  onChange={(e) => setNewUserPassword(e.target.value)}
-                  className="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] focus:ring-2 focus:ring-blue-500 outline-none text-sm"
-                  placeholder="••••••••"
-                />
+                <div>
+                  <label className="block text-slate-500 text-sm mb-1">Password</label>
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    value={newUserPassword}
+                    onChange={(e) => setNewUserPassword(e.target.value)}
+                    className="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] focus:ring-2 focus:ring-blue-500 outline-none text-sm"
+                    placeholder="••••••••"
+                  />
+                </div>
               </div>
 
               <div>
