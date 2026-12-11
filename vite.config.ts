@@ -128,6 +128,19 @@ function backendApiPlugin() {
           }
         }
 
+        // 3. /api/pincode/:pin lookup proxy (avoids browser CORS issues with India Post API)
+        if (req.url?.startsWith('/api/pincode/')) {
+          try {
+            const { lookupIndianPincode } = await import('./server/pincodeApi.js');
+            const urlParts = req.url.split('?')[0].split('/').filter(Boolean);
+            const pin = urlParts[2] || '';
+            const result = await lookupIndianPincode(pin);
+            return sendJson(result.success ? 200 : 404, result);
+          } catch (err: any) {
+            return sendJson(500, { success: false, message: err?.message || 'Postal lookup failed' });
+          }
+        }
+
         return next();
       });
     },

@@ -37,6 +37,7 @@ import { JoiningInformationFormView } from './JoiningInformationFormView';
 import { PublicRegistrationFormView } from './PublicRegistrationFormView';
 import { JoiningSubmission } from '../types';
 import { apiGetTableResult, apiLoadAppSetting, apiSaveAppSetting } from '../lib/db';
+import { WORLD_SPORTS } from '../lib/worldSports';
 
 interface RegistrationField {
   id: string;
@@ -82,12 +83,7 @@ const DEFAULT_REGISTRATION_FIELDS: RegistrationField[] = [
     field_key: 'sportType', 
     field_label: 'Type of Sport', 
     field_type: 'select', 
-    field_options: [
-      'Athletics (Track & Field)', 'Badminton', 'Basketball', 'Boxing', 'Cricket', 
-      'Football (Soccer)', 'Golf', 'Gymnastics', 'Hockey', 'Kabaddi', 
-      'Rowing', 'Rugby', 'Shooting', 'Squash', 'Swimming', 'Table Tennis', 
-      'Tennis', 'Volleyball', 'Weightlifting', 'Wrestling', 'Other'
-    ] 
+    field_options: WORLD_SPORTS
   },
   { id: '14', field_key: 'currentRole', field_label: 'Current Role', field_type: 'select', field_options: ['Athlete', 'Coach', 'Support Staff', 'Visitor', 'Other'] },
   { id: '15', field_key: 'level', field_label: 'Level of Play', field_type: 'select', field_options: ['International', 'National', 'State', 'District', 'Institutional (School/College/Club)'] },

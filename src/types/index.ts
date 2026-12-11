@@ -166,6 +166,7 @@ export interface AthleteRegistration {
   payment_mode?: string;
   created_at: string;
   vip_flag?: boolean;
+  photo_path?: string;
   allotted_department_id?: number | null;
   medical_history_docs?: { name: string; url: string; date: string; type: string }[];
 }

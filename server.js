@@ -34,6 +34,7 @@ import {
     updateTableRecord,
     deleteTableRecord
 } from './server/dbApi.js';
+import { lookupIndianPincode } from './server/pincodeApi.js';
 
 dotenv.config();
 
@@ -259,6 +260,11 @@ app.delete('/api/db/:table/:id', async (req, res) => {
     const id = req.params.id;
     const result = await deleteTableRecord(table, id);
     res.status(result.success ? 200 : 400).json(result);
+});
+
+app.get('/api/pincode/:pin', async (req, res) => {
+    const result = await lookupIndianPincode(req.params.pin);
+    res.status(result.success ? 200 : 404).json(result);
 });
 
 // ==============================================================================

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
   Building2, 
   User, 
@@ -23,13 +23,19 @@ import {
   GraduationCap,
   CreditCard,
   Upload,
-  AlertCircle
+  AlertCircle,
+  Search,
+  ChevronDown,
+  X
 } from 'lucide-react';
 import { DEMO_ATHLETES } from '../lib/supabase';
 import { apiInsertRecord } from '../lib/db';
 import { AthleteRegistration } from '../types';
 import { BrandLogo } from '../components/BrandLogo';
 import { readLocalRecords, writeLocalRecords, STORAGE_KEYS } from '../lib/departmentHelpers';
+import { WORLD_SPORTS, getRolesForSport } from '../lib/worldSports';
+import { lookupPostalCode } from '../lib/postalLookup';
+import { ALL_COUNTRY_CODES } from '../lib/countryCodes';
 
 interface PublicRegistrationFormProps {
   isStandalone?: boolean;
@@ -38,6 +44,8 @@ interface PublicRegistrationFormProps {
 }
 
 type RegistrationCategory = 'athlete' | 'intern' | 'visitor' | 'special_athlete';
+
+const MAX_INTERN_PHOTO_BYTES = 50 * 1024; // 50 KB strict upload limit
 
 // Seeded Colleges and Coordinators (from legacy-php/get_colleges.php)
 const SEEDED_COLLEGES = [
@@ -55,62 +63,6 @@ const SEEDED_COLLEGES = [
   { name: 'Other', coordName: '', coordPhone: '', coordEmail: '' }
 ];
 
-// Seeded Sports to Roles mapping (from legacy register.html line 2056)
-const SPORT_TO_ROLES: Record<string, string[]> = {
-  'Football (Soccer)': ['Goalkeeper', 'Defender', 'Midfielder', 'Forward', 'Winger'],
-  'Basketball': ['Point Guard', 'Shooting Guard', 'Small Forward', 'Power Forward', 'Center'],
-  'Cricket': ['Batsman', 'Bowler', 'All-rounder', 'Wicket-keeper'],
-  'Kabbadi': ['Raider', 'Defender', 'All-rounder', 'Left Corner', 'Right Corner', 'Left Cover', 'Right Cover'],
-  'Rugby (Union and Sevens)': ['Scrum-half', 'Fly-half', 'Centre', 'Wing', 'Fullback', 'Prop', 'Hooker', 'Lock', 'Flanker', 'Number 8'],
-  'Field Hockey': ['Goalkeeper', 'Defender', 'Midfielder', 'Forward'],
-  'Ice Hockey': ['Goalkeeper', 'Defence', 'Centre', 'Winger'],
-  'Volleyball': ['Setter', 'Outside Hitter', 'Middle Blocker', 'Opposite Hitter', 'Libero'],
-  'Baseball': ['Pitcher', 'Catcher', 'First Base', 'Second Base', 'Third Base', 'Shortstop', 'Outfielder'],
-  'Softball': ['Pitcher', 'Catcher', 'First Base', 'Second Base', 'Third Base', 'Shortstop', 'Outfielder'],
-  'Handball': ['Goalkeeper', 'Left Back', 'Center Back', 'Right Back', 'Left Wing', 'Right Wing', 'Pivot'],
-  'Water Polo': ['Goalkeeper', 'Centre Forward', 'Field Player'],
-  'Lacrosse': ['Attack', 'Midfield', 'Defence', 'Goalkeeper'],
-  'Running (Sprints, Middle Distance, Long Distance, Marathon)': ['Sprint', 'Middle Distance', 'Long Distance', 'Marathon'],
-  'Jumping (High Jump, Long Jump, Triple Jump, Pole Vault)': ['High Jump', 'Long Jump', 'Triple Jump', 'Pole Vault'],
-  'Throwing (Shot Put, Discus, Hammer, Javelin)': ['Shot Put', 'Discus', 'Hammer', 'Javelin'],
-  'Combined (Decathlon, Heptathlon)': ['Decathlon', 'Heptathlon'],
-  'Tennis': ['Singles', 'Doubles'],
-  'Badminton': ['Singles', 'Doubles', 'Mixed Doubles'],
-  'Table Tennis': ['Singles', 'Doubles'],
-  'Squash': ['Singles', 'Doubles'],
-  'Pickleball': ['Singles', 'Doubles'],
-  'Boxing': ['Flyweight', 'Bantamweight', 'Featherweight', 'Lightweight', 'Welterweight', 'Middleweight', 'Light Heavyweight', 'Heavyweight'],
-  'Wrestling': ['Freestyle', 'Greco-Roman'],
-  'Judo': ['Extra Lightweight', 'Half Lightweight', 'Lightweight', 'Half Middleweight', 'Middleweight', 'Half Heavyweight', 'Heavyweight'],
-  'Taekwondo': ['Fly', 'Feather', 'Light', 'Welter', 'Middle', 'Heavy'],
-  'Karate': ['Kata', 'Kumite'],
-  'Mixed Martial Arts (MMA)': ['Flyweight', 'Bantamweight', 'Featherweight', 'Lightweight', 'Welterweight', 'Middleweight', 'Light Heavyweight', 'Heavyweight'],
-  'Fencing': ['Foil', 'Épée', 'Sabre'],
-  'Swimming': ['Freestyle', 'Backstroke', 'Breaststroke', 'Butterfly', 'Individual Medley', 'Open Water'],
-  'Diving': ['Springboard', 'Platform', 'Synchronized'],
-  'Artistic Swimming': ['Solo', 'Duet', 'Team'],
-  'Rowing': ['Sculling', 'Sweep', 'Coxed', 'Coxless'],
-  'Canoeing and Kayaking': ['Sprint', 'Slalom', 'Marathon', 'Kayak', 'Canoe'],
-  'Sailing': ['Dinghy', 'Keelboat', 'Windsurfing', 'Kiteboarding'],
-  'Surfing': ['Shortboard', 'Longboard', 'Bodyboard'],
-  'Alpine Skiing': ['Downhill', 'Super-G', 'Giant Slalom', 'Slalom', 'Combined'],
-  'Cross-Country Skiing': ['Sprint', 'Distance', 'Relay'],
-  'Snowboarding': ['Halfpipe', 'Slopestyle', 'Big Air', 'Snowboard Cross', 'Parallel Giant Slalom'],
-  'Figure Skating': ["Men's Singles", "Women's Singles", 'Pairs', 'Ice Dance'],
-  'Speed Skating': ['Long Track', 'Short Track'],
-  'Bobsleigh': ['Pilot', 'Brakeman'],
-  'Skeleton': ['Men', 'Women'],
-  'Luge': ['Singles', 'Doubles'],
-  'Curling': ['Skip', 'Third', 'Second', 'Lead'],
-  'Golf': ['Professional', 'Amateur', 'Coach'],
-  'Archery': ['Recurve', 'Compound', 'Barebow'],
-  'Shooting': ['Pistol', 'Rifle', 'Shotgun'],
-  'Gymnastics': ['Artistic', 'Rhythmic', 'Trampoline', 'Acrobatic'],
-  'Weightlifting': ['Snatch', 'Clean and Jerk', 'Combined'],
-  'Cycling (Road, Track, Mountain, BMX)': ['Road', 'Track', 'Mountain', 'BMX', 'Cyclocross'],
-  'Equestrian': ['Dressage', 'Jumping', 'Eventing', 'Driving', 'Vaulting']
-};
-
 export const PublicRegistrationFormView: React.FC<PublicRegistrationFormProps> = ({ 
   isStandalone = false,
   onClose, 
@@ -123,6 +75,17 @@ export const PublicRegistrationFormView: React.FC<PublicRegistrationFormProps> =
   const [copiedUid, setCopiedUid] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
+  const [sportDropdownOpen, setSportDropdownOpen] = useState(false);
+  const [sportSearchQuery, setSportSearchQuery] = useState('');
+  const sportDropdownRef = useRef<HTMLDivElement | null>(null);
+  const [countryDropdownOpen, setCountryDropdownOpen] = useState(false);
+  const [countrySearchQuery, setCountrySearchQuery] = useState('');
+  const countryDropdownRef = useRef<HTMLDivElement | null>(null);
+  const [postalLookupStatus, setPostalLookupStatus] = useState<'idle' | 'loading' | 'found' | 'not_found'>('idle');
+  const [postalLookupNote, setPostalLookupNote] = useState('');
+  const [internPhotoError, setInternPhotoError] = useState('');
+  const [internPhotoSizeBytes, setInternPhotoSizeBytes] = useState<number | null>(null);
+  const internPhotoInputRef = useRef<HTMLInputElement | null>(null);
 
   // Form State
   const [formData, setFormData] = useState({
@@ -135,9 +98,12 @@ export const PublicRegistrationFormView: React.FC<PublicRegistrationFormProps> =
     dob: '',
     gender: 'Male',
     blood_group: 'O+',
+    phoneCountryIso: 'IN',
+    phoneCountryCode: '+91',
     phone: '',
     email: '',
     aadhaarNumber: '',
+    passportNumber: '',
     address: '',
     postalCode: '',
     state: 'Karnataka',
@@ -145,6 +111,7 @@ export const PublicRegistrationFormView: React.FC<PublicRegistrationFormProps> =
 
     // Athlete / Special Athlete Specific
     referredBy: 'Self / Walk-in',
+    disabilityDetails: '',
     coachName: '',
     coachPhone: '',
     coachEmail: '',
@@ -175,6 +142,7 @@ export const PublicRegistrationFormView: React.FC<PublicRegistrationFormProps> =
     paymentMode: 'Cash',
     utrNo: '',
     intern_photo_name: '',
+    intern_photo_data: '',
     noc_brought: true,
     reason_for_internship: ''
   });
@@ -195,8 +163,92 @@ export const PublicRegistrationFormView: React.FC<PublicRegistrationFormProps> =
   // Roles available for currently chosen sport
   const availableRoles = useMemo(() => {
     if (!formData.sportType) return [];
-    return SPORT_TO_ROLES[formData.sportType] || ['Athlete', 'Captain', 'Player', 'Other'];
+    return getRolesForSport(formData.sportType);
   }, [formData.sportType]);
+
+  const filteredSports = useMemo(() => {
+    const q = sportSearchQuery.trim().toLowerCase();
+    if (!q) return WORLD_SPORTS;
+    const matches = WORLD_SPORTS.filter((sp) => sp.toLowerCase().includes(q));
+    if (!matches.includes('Other')) matches.push('Other');
+    return matches;
+  }, [sportSearchQuery]);
+
+  const filteredCountryCodes = useMemo(() => {
+    const q = countrySearchQuery.trim().toLowerCase();
+    if (!q) return ALL_COUNTRY_CODES;
+    const strippedQ = q.replace(/^\+/, '');
+    return ALL_COUNTRY_CODES.filter((c) => {
+      const codeNorm = c.dialCode.toLowerCase();
+      return (
+        c.name.toLowerCase().includes(q) ||
+        c.iso.toLowerCase().includes(q) ||
+        codeNorm.includes(q) ||
+        codeNorm.replace(/[^0-9]/g, '').includes(strippedQ)
+      );
+    });
+  }, [countrySearchQuery]);
+
+  useEffect(() => {
+    if (!sportDropdownOpen && !countryDropdownOpen) return;
+    const handleClickOutside = (event: MouseEvent) => {
+      if (sportDropdownOpen && sportDropdownRef.current && !sportDropdownRef.current.contains(event.target as Node)) {
+        setSportDropdownOpen(false);
+      }
+      if (countryDropdownOpen && countryDropdownRef.current && !countryDropdownRef.current.contains(event.target as Node)) {
+        setCountryDropdownOpen(false);
+      }
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setSportDropdownOpen(false);
+        setCountryDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [sportDropdownOpen, countryDropdownOpen]);
+
+  useEffect(() => {
+    const cleanPin = formData.postalCode.replace(/[^0-9]/g, '');
+    if (cleanPin.length !== 6) {
+      setPostalLookupStatus('idle');
+      setPostalLookupNote('');
+      return;
+    }
+
+    const controller = new AbortController();
+    setPostalLookupStatus('loading');
+    setPostalLookupNote('Looking up city & state...');
+
+    lookupPostalCode(cleanPin, controller.signal)
+      .then((res) => {
+        if (controller.signal.aborted) return;
+        if (res.success && (res.city || res.state)) {
+          setFormData((prev) => ({
+            ...prev,
+            city: res.city || prev.city,
+            state: res.state || prev.state,
+          }));
+          setPostalLookupStatus('found');
+          setPostalLookupNote(`Detected: ${[res.city, res.state].filter(Boolean).join(', ')}`);
+        } else {
+          setPostalLookupStatus('not_found');
+          setPostalLookupNote(res.message || 'PIN not found — enter City & State manually.');
+        }
+      })
+      .catch((err) => {
+        if (err?.name === 'AbortError') return;
+        setPostalLookupStatus('not_found');
+        setPostalLookupNote('Could not verify PIN — please enter City & State manually.');
+      });
+
+    return () => controller.abort();
+  }, [formData.postalCode]);
 
   // Auto-fill coordinator when college changes
   const handleCollegeChange = (colName: string) => {
@@ -208,6 +260,61 @@ export const PublicRegistrationFormView: React.FC<PublicRegistrationFormProps> =
       coordinatorPhone: found?.coordPhone || '',
       coordinatorEmail: found?.coordEmail || ''
     }));
+  };
+
+  const handleInternPhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    setInternPhotoError('');
+    if (!file) {
+      return;
+    }
+
+    const isSupportedImage =
+      file.type.startsWith('image/') || /\.(jpe?g|png|webp)$/i.test(file.name);
+    if (!isSupportedImage) {
+      setInternPhotoError('Please upload a valid image file (JPG, PNG, or WEBP).');
+      e.target.value = '';
+      return;
+    }
+
+    if (file.size > MAX_INTERN_PHOTO_BYTES) {
+      const fileSizeKb = (file.size / 1024).toFixed(1);
+      setInternPhotoError(
+        `Selected file (${fileSizeKb} KB) exceeds the 50 KB limit. Please upload a passport-size photograph up to 50 KB.`
+      );
+      e.target.value = '';
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+      setFormData((prev) => ({
+        ...prev,
+        intern_photo_name: file.name,
+        intern_photo_data: result,
+      }));
+      setInternPhotoSizeBytes(file.size);
+      setInternPhotoError('');
+    };
+    reader.onerror = () => {
+      setInternPhotoError('Could not read the selected image file. Please try another file.');
+      e.target.value = '';
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleRemoveInternPhoto = () => {
+    setFormData((prev) => ({
+      ...prev,
+      intern_photo_name: '',
+      intern_photo_data: '',
+    }));
+    setInternPhotoSizeBytes(null);
+    setInternPhotoError('');
+    if (internPhotoInputRef.current) {
+      internPhotoInputRef.current.value = '';
+    }
   };
 
   // Degree year options depending on course
@@ -277,8 +384,14 @@ export const PublicRegistrationFormView: React.FC<PublicRegistrationFormProps> =
       setFormError('Please select your Date of Birth.');
       return;
     }
-    if (!/^[0-9]{10}$/.test(formData.phone.replace(/[^0-9]/g, ''))) {
-      setFormError('Please enter a valid 10-digit phone number (numbers only).');
+    const cleanDigits = formData.phone.replace(/[^0-9]/g, '');
+    if (formData.phoneCountryCode === '+91') {
+      if (!/^[0-9]{10}$/.test(cleanDigits)) {
+        setFormError('Please enter a valid 10-digit phone number (numbers only).');
+        return;
+      }
+    } else if (!/^[0-9]{6,15}$/.test(cleanDigits)) {
+      setFormError('Please enter a valid phone number (6 to 15 digits).');
       return;
     }
     if (!formData.address.trim()) {
@@ -299,6 +412,14 @@ export const PublicRegistrationFormView: React.FC<PublicRegistrationFormProps> =
       }
       if (formData.paymentMode === 'Online payment' && !formData.utrNo.trim()) {
         setFormError('Please provide the UTR Number for your online payment.');
+        return;
+      }
+      if (!formData.intern_photo_data) {
+        setFormError('Please upload your passport-size photograph (maximum 50 KB).');
+        return;
+      }
+      if (internPhotoSizeBytes !== null && internPhotoSizeBytes > MAX_INTERN_PHOTO_BYTES) {
+        setFormError('Passport-size photograph must be 50 KB or less.');
         return;
       }
     }
@@ -324,9 +445,20 @@ export const PublicRegistrationFormView: React.FC<PublicRegistrationFormProps> =
       : formData.category === 'visitor' ? 'Visitor'
       : 'Special Athlete';
 
-    const effectivePurpose = formData.category === 'intern' 
-      ? 'Internship' 
+    const derivedBillingCategory: 'DYES' | 'GETHNA' | 'VIP' | 'Regular' =
+      formData.referredBy === 'DYES'
+        ? 'DYES'
+        : formData.referredBy === 'GETHNA'
+          ? 'GETHNA'
+          : 'Regular';
+
+    const effectivePurposeBase = formData.category === 'intern'
+      ? 'Internship'
       : (formData.purpose === 'Other' ? (formData.otherPurpose || 'Other') : formData.purpose);
+    const effectivePurpose =
+      formData.category === 'special_athlete' && formData.disabilityDetails.trim()
+        ? `${effectivePurposeBase} (${formData.disabilityDetails.trim()})`
+        : effectivePurposeBase;
 
     const effectiveSport = formData.category === 'intern' 
       ? 'Academic Internship'
@@ -338,10 +470,10 @@ export const PublicRegistrationFormView: React.FC<PublicRegistrationFormProps> =
       full_name: formData.fullName.trim(),
       dob: formData.dob || '2004-01-01',
       gender: formData.gender,
-      phone: formData.phone.trim(),
+      phone: formData.phoneCountryCode === '+91' ? formData.phone.trim() : `${formData.phoneCountryCode} ${formData.phone.trim()}`,
       email: formData.email.trim(),
-      category: (formData.category === 'intern' ? 'Intern' : formData.category === 'visitor' ? 'Visitor' : 'Athlete') as any,
-      billing_category: formData.category === 'special_athlete' ? 'GETHNA' : 'Regular',
+      category: categoryLabel as any,
+      billing_category: derivedBillingCategory,
       sport_type: effectiveSport,
       blood_group: formData.blood_group,
       dominant_side: formData.dominantSide,
@@ -350,8 +482,9 @@ export const PublicRegistrationFormView: React.FC<PublicRegistrationFormProps> =
       college: formData.category === 'intern' ? (formData.college === 'Other' ? formData.otherCollege : formData.college) : undefined,
       coach_name: formData.coachName,
       coach_phone: formData.coachPhone,
+      photo_path: formData.category === 'intern' && formData.intern_photo_data ? formData.intern_photo_data : undefined,
       created_at: new Date().toISOString().split('T')[0],
-      vip_flag: formData.category === 'special_athlete'
+      vip_flag: false
     };
 
     // 1. Sync to DEMO_ATHLETES in-memory
@@ -369,6 +502,8 @@ export const PublicRegistrationFormView: React.FC<PublicRegistrationFormProps> =
         city: formData.city,
         state: formData.state,
         postal_code: formData.postalCode,
+        aadhaar_number: formData.aadhaarNumber || null,
+        passport_number: formData.passportNumber.trim() || null,
         strong_areas: [formData.strongArea1, formData.strongArea2, formData.strongArea3].filter(Boolean),
         preferred_date: formData.preferred_date,
         preferred_time_slot: formData.preferred_time_slot,
@@ -381,6 +516,8 @@ export const PublicRegistrationFormView: React.FC<PublicRegistrationFormProps> =
         coordinator_email: formData.coordinatorEmail,
         payment_mode: formData.paymentMode,
         utr_no: formData.utrNo,
+        intern_photo_name: formData.category === 'intern' ? formData.intern_photo_name || null : null,
+        photo_path: formData.category === 'intern' ? formData.intern_photo_data || null : null,
         how_know_css: formData.howKnowCss
       });
       localStorage.setItem('sixs_public_registrations', JSON.stringify(list));
@@ -396,10 +533,10 @@ export const PublicRegistrationFormView: React.FC<PublicRegistrationFormProps> =
       full_name: formData.fullName.trim(),
       dob: formData.dob || null,
       gender: formData.gender,
-      phone: formData.phone.trim(),
+      phone: formData.phoneCountryCode === '+91' ? formData.phone.trim() : `${formData.phoneCountryCode} ${formData.phone.trim()}`,
       email: formData.email.trim(),
       category: categoryLabel,
-      billing_category: formData.category === 'special_athlete' ? 'GETHNA' : 'Regular',
+      billing_category: derivedBillingCategory,
       sport_type: effectiveSport,
       blood_group: formData.blood_group,
       dominant_side: formData.dominantSide,
@@ -409,6 +546,8 @@ export const PublicRegistrationFormView: React.FC<PublicRegistrationFormProps> =
       city: formData.city,
       state: formData.state,
       postal_code: formData.postalCode,
+      aadhaar_number: formData.aadhaarNumber || null,
+      passport_number: formData.passportNumber.trim() || null,
       college: formData.category === 'intern' ? (formData.college === 'Other' ? formData.otherCollege : formData.college) : formData.college || null,
       course_type: formData.courseType || null,
       degree_year: formData.degreeYear || null,
@@ -420,9 +559,10 @@ export const PublicRegistrationFormView: React.FC<PublicRegistrationFormProps> =
       referred_by: formData.referredBy || null,
       payment_mode: formData.paymentMode || null,
       utr_no: formData.utrNo || null,
+      photo_path: formData.category === 'intern' ? formData.intern_photo_data || null : null,
       preferred_date: formData.preferred_date || null,
       preferred_time_slot: formData.preferred_time_slot || null,
-      vip_flag: formData.category === 'special_athlete',
+      vip_flag: false,
       reg_date: new Date().toISOString().split('T')[0],
     });
     if (dbRes.success && dbRes.data?.id) {
@@ -665,7 +805,7 @@ export const PublicRegistrationFormView: React.FC<PublicRegistrationFormProps> =
                     { id: 'athlete', label: 'Athlete', desc: 'High performance sports training', icon: '🏃' },
                     { id: 'intern', label: 'Intern', desc: 'Clinical & sports science internship', icon: '🎓' },
                     { id: 'visitor', label: 'Visitor', desc: 'General fitness & health checkup', icon: '👤' },
-                    { id: 'special_athlete', label: 'Special Athlete', desc: 'DYES / GETHNAA / Sponsored', icon: '⭐' }
+                    { id: 'special_athlete', label: 'Special Athlete', desc: 'Para-athletes & differently-abled athletes', icon: '♿' }
                   ].map((item) => (
                     <label
                       key={item.id}
@@ -828,14 +968,103 @@ export const PublicRegistrationFormView: React.FC<PublicRegistrationFormProps> =
                       Phone Number <span className="text-rose-500">*</span>
                     </label>
                     <div className="flex gap-2">
-                      <span className="px-3 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-xs font-bold text-slate-600 flex items-center">
-                        +91
-                      </span>
+                      <div ref={countryDropdownRef} className="relative shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setCountryDropdownOpen((open) => !open)}
+                          aria-expanded={countryDropdownOpen}
+                          aria-haspopup="listbox"
+                          title="Select country calling code"
+                          className="h-full px-3 py-2.5 bg-slate-100 hover:bg-slate-200/70 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 flex items-center gap-1.5 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition"
+                        >
+                          <span>{formData.phoneCountryCode}</span>
+                          <ChevronDown
+                            className={`w-3.5 h-3.5 text-slate-500 transition-transform duration-150 ${
+                              countryDropdownOpen ? 'rotate-180' : ''
+                            }`}
+                          />
+                        </button>
+
+                        {countryDropdownOpen && (
+                          <div className="absolute left-0 top-full mt-1.5 w-72 z-50 bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+                            <div className="p-2 border-b border-slate-100 bg-slate-50/70">
+                              <div className="relative flex items-center">
+                                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 pointer-events-none" />
+                                <input
+                                  type="text"
+                                  autoFocus
+                                  value={countrySearchQuery}
+                                  onChange={(e) => setCountrySearchQuery(e.target.value)}
+                                  placeholder="Search country or code (e.g. +91, US)..."
+                                  className="w-full pl-8 pr-8 py-2 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 placeholder-slate-400 outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+                                />
+                                {countrySearchQuery && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setCountrySearchQuery('')}
+                                    className="absolute right-2.5 text-slate-400 hover:text-slate-600"
+                                    aria-label="Clear country search"
+                                  >
+                                    <X className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+
+                            <div role="listbox" className="max-h-60 overflow-y-auto divide-y divide-slate-100 custom-scrollbar">
+                              {filteredCountryCodes.length === 0 ? (
+                                <p className="p-4 text-center text-xs text-slate-500">
+                                  No countries match &quot;{countrySearchQuery}&quot;.
+                                </p>
+                              ) : (
+                                filteredCountryCodes.map((c) => {
+                                  const isSelected =
+                                    formData.phoneCountryIso === c.iso && formData.phoneCountryCode === c.dialCode;
+                                  return (
+                                    <button
+                                      key={c.iso}
+                                      type="button"
+                                      role="option"
+                                      aria-selected={isSelected}
+                                      onClick={() => {
+                                        setFormData((prev) => ({
+                                          ...prev,
+                                          phoneCountryIso: c.iso,
+                                          phoneCountryCode: c.dialCode,
+                                        }));
+                                        setCountryDropdownOpen(false);
+                                        setCountrySearchQuery('');
+                                      }}
+                                      className={`w-full px-3.5 py-2 text-left text-xs flex items-center justify-between gap-2 transition ${
+                                        isSelected
+                                          ? 'bg-blue-50 text-blue-900 font-bold'
+                                          : 'hover:bg-slate-50 text-slate-800 font-medium'
+                                      }`}
+                                    >
+                                      <span className="truncate flex items-center gap-2">
+                                        <span className="text-[10px] font-mono font-bold text-slate-400 w-6 shrink-0">
+                                          {c.iso}
+                                        </span>
+                                        <span className="truncate">{c.name}</span>
+                                      </span>
+                                      <span className="font-mono font-bold text-slate-600 shrink-0 flex items-center gap-1.5">
+                                        {c.dialCode}
+                                        {isSelected && <Check className="w-3.5 h-3.5 text-blue-600" />}
+                                      </span>
+                                    </button>
+                                  );
+                                })
+                              )}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
                       <input
                         type="tel"
                         required
-                        maxLength={10}
-                        placeholder="10 digits only"
+                        maxLength={formData.phoneCountryCode === '+91' ? 10 : 15}
+                        placeholder={formData.phoneCountryCode === '+91' ? '10 digits only' : 'Enter phone number'}
                         value={formData.phone}
                         onChange={(e) => setFormData({ ...formData, phone: e.target.value.replace(/[^0-9]/g, '') })}
                         className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 outline-none focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
@@ -878,6 +1107,23 @@ export const PublicRegistrationFormView: React.FC<PublicRegistrationFormProps> =
 
                   <div className="md:col-span-2">
                     <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Passport Number <span className="text-slate-400 font-normal">(Optional)</span>
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={20}
+                      placeholder="Enter passport number (if applicable)"
+                      value={formData.passportNumber}
+                      onChange={(e) => {
+                        const cleaned = e.target.value.replace(/[^a-zA-Z0-9-\s]/g, '').toUpperCase().slice(0, 20);
+                        setFormData({ ...formData, passportNumber: cleaned });
+                      }}
+                      className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 outline-none focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+                    />
+                  </div>
+
+                  <div className="md:col-span-2">
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
                       Residential Address <span className="text-rose-500">*</span>
                     </label>
                     <textarea
@@ -893,12 +1139,26 @@ export const PublicRegistrationFormView: React.FC<PublicRegistrationFormProps> =
                     <label className="block text-xs font-bold text-slate-700 mb-1">Postal Code</label>
                     <input
                       type="text"
+                      inputMode="numeric"
                       maxLength={6}
                       placeholder="6 digits PIN"
                       value={formData.postalCode}
                       onChange={(e) => setFormData({ ...formData, postalCode: e.target.value.replace(/[^0-9]/g, '') })}
                       className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 outline-none focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
                     />
+                    {postalLookupNote && (
+                      <p
+                        className={`text-[11px] font-medium mt-1 ${
+                          postalLookupStatus === 'found'
+                            ? 'text-emerald-600'
+                            : postalLookupStatus === 'not_found'
+                              ? 'text-amber-600'
+                              : 'text-slate-500'
+                        }`}
+                      >
+                        {postalLookupNote}
+                      </p>
+                    )}
                   </div>
 
                   <div>
@@ -989,29 +1249,100 @@ export const PublicRegistrationFormView: React.FC<PublicRegistrationFormProps> =
                       </div>
                     )}
 
-                    {/* Type of Sport & Role: Shown for Athlete (Hidden/preset for special_athlete per legacy) */}
-                    {formData.category === 'athlete' && (
+                    {formData.category === 'special_athlete' && (
+                      <div className="md:col-span-2">
+                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                          Disability / Adaptive Support Category
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="e.g. Mobility / Wheelchair access, Visual impairment, Hearing impairment, Limb difference"
+                          value={formData.disabilityDetails}
+                          onChange={(e) => setFormData({ ...formData, disabilityDetails: e.target.value })}
+                          className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 outline-none focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+                        />
+                      </div>
+                    )}
+
+                    {/* Type of Sport & Role */}
+                    {(formData.category === 'athlete' || formData.category === 'special_athlete') && (
                       <>
-                        <div className="md:col-span-2">
+                        <div ref={sportDropdownRef} className="md:col-span-2 relative">
                           <label className="block text-xs font-bold text-slate-700 mb-1">Type of Sport</label>
-                          <select
-                            value={formData.sportType}
-                            onChange={(e) => {
-                              const newSport = e.target.value;
-                              const roles = SPORT_TO_ROLES[newSport] || ['Athlete'];
-                              setFormData({
-                                ...formData,
-                                sportType: newSport,
-                                currentRole: roles[0] || 'Athlete'
-                              });
-                            }}
-                            className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 outline-none focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+                          <button
+                            type="button"
+                            onClick={() => setSportDropdownOpen((open) => !open)}
+                            aria-expanded={sportDropdownOpen}
+                            aria-haspopup="listbox"
+                            className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 outline-none flex items-center justify-between gap-2 text-left hover:border-slate-300 focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition"
                           >
-                            {Object.keys(SPORT_TO_ROLES).map(sp => (
-                              <option key={sp} value={sp}>{sp}</option>
-                            ))}
-                            <option value="Other">Other</option>
-                          </select>
+                            <span className="truncate">{formData.sportType || 'Search & select sport...'}</span>
+                            <ChevronDown
+                              className={`w-4 h-4 text-slate-500 shrink-0 transition-transform duration-150 ${
+                                sportDropdownOpen ? 'rotate-180' : ''
+                              }`}
+                            />
+                          </button>
+
+                          {sportDropdownOpen && (
+                            <div className="absolute left-0 right-0 mt-1.5 z-40 bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+                              <div className="p-2 border-b border-slate-100 bg-slate-50/70">
+                                <div className="relative flex items-center">
+                                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 pointer-events-none" />
+                                  <input
+                                    type="text"
+                                    autoFocus
+                                    value={sportSearchQuery}
+                                    onChange={(e) => setSportSearchQuery(e.target.value)}
+                                    placeholder="Search sport (e.g. Athletics, Table Tennis, Swimming)..."
+                                    className="w-full pl-8 pr-8 py-2 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 placeholder-slate-400 outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+                                  />
+                                  {sportSearchQuery && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setSportSearchQuery('')}
+                                      className="absolute right-2.5 text-slate-400 hover:text-slate-600"
+                                      aria-label="Clear sport search"
+                                    >
+                                      <X className="w-3.5 h-3.5" />
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+
+                              <div role="listbox" className="max-h-56 overflow-y-auto divide-y divide-slate-100 custom-scrollbar">
+                                {filteredSports.map((sp) => {
+                                  const isSelected = formData.sportType === sp;
+                                  return (
+                                    <button
+                                      key={sp}
+                                      type="button"
+                                      role="option"
+                                      aria-selected={isSelected}
+                                      onClick={() => {
+                                        const roles = getRolesForSport(sp);
+                                        setFormData({
+                                          ...formData,
+                                          sportType: sp,
+                                          currentRole: roles[0] || 'Athlete'
+                                        });
+                                        setSportDropdownOpen(false);
+                                        setSportSearchQuery('');
+                                      }}
+                                      className={`w-full px-3.5 py-2.5 text-left text-xs font-semibold flex items-center justify-between gap-2 transition ${
+                                        isSelected
+                                          ? 'bg-blue-50 text-blue-900'
+                                          : 'hover:bg-slate-50 text-slate-800'
+                                      }`}
+                                    >
+                                      <span className="truncate">{sp}</span>
+                                      {isSelected && <Check className="w-4 h-4 text-blue-600 shrink-0" />}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
 
                           {formData.sportType === 'Other' && (
                             <input
@@ -1282,6 +1613,95 @@ export const PublicRegistrationFormView: React.FC<PublicRegistrationFormProps> =
                     <p className="text-3xs uppercase tracking-widest font-black text-slate-500">
                       Document Verification
                     </p>
+
+                    {/* Passport Size Photograph Upload (Max 50 KB) */}
+                    <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <label className="block text-xs font-bold text-slate-800">
+                            Passport Size Photograph <span className="text-rose-500">*</span>
+                          </label>
+                          <p className="text-3xs text-slate-500 font-medium">
+                            Upload a recent passport-size photo (JPG, PNG, or WEBP &bull; Max size: 50 KB)
+                          </p>
+                        </div>
+                        <span className="text-3xs font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
+                          Max 50 KB
+                        </span>
+                      </div>
+
+                      <input
+                        ref={internPhotoInputRef}
+                        type="file"
+                        accept="image/jpeg,image/jpg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+                        onChange={handleInternPhotoChange}
+                        className="hidden"
+                        id="intern-passport-photo-upload"
+                      />
+
+                      {formData.intern_photo_data ? (
+                        <div className="flex flex-col sm:flex-row sm:items-center gap-4 p-3 bg-white border border-slate-200 rounded-xl">
+                          <div className="w-20 h-24 rounded-xl overflow-hidden border border-slate-200 bg-slate-100 shrink-0 shadow-sm">
+                            <img
+                              src={formData.intern_photo_data}
+                              alt="Intern passport size preview"
+                              className="w-full h-full object-cover"
+                            />
+                          </div>
+                          <div className="flex-1 min-w-0 space-y-1">
+                            <p className="text-xs font-bold text-slate-800 truncate">
+                              {formData.intern_photo_name}
+                            </p>
+                            {internPhotoSizeBytes !== null && (
+                              <p className="text-3xs font-semibold text-emerald-700">
+                                Uploaded &bull; {(internPhotoSizeBytes / 1024).toFixed(1)} KB / 50 KB
+                              </p>
+                            )}
+                            <div className="flex items-center gap-2 pt-1">
+                              <button
+                                type="button"
+                                onClick={() => internPhotoInputRef.current?.click()}
+                                className="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-3xs font-bold transition"
+                              >
+                                Replace Photo
+                              </button>
+                              <button
+                                type="button"
+                                onClick={handleRemoveInternPhoto}
+                                className="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-3xs font-bold transition"
+                              >
+                                Remove
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      ) : (
+                        <label
+                          htmlFor="intern-passport-photo-upload"
+                          className="flex flex-col items-center justify-center gap-2 p-5 bg-white border-2 border-dashed border-slate-300 hover:border-blue-500 hover:bg-blue-50/30 rounded-xl cursor-pointer transition text-center"
+                        >
+                          <div className="w-10 h-10 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center">
+                            <Upload className="w-5 h-5" />
+                          </div>
+                          <div>
+                            <p className="text-xs font-bold text-slate-800">
+                              Click to upload passport size photograph
+                            </p>
+                            <p className="text-3xs text-slate-500 font-medium mt-0.5">
+                              Supported formats: JPG, PNG, WEBP &bull; Maximum file size: 50 KB
+                            </p>
+                          </div>
+                        </label>
+                      )}
+
+                      {internPhotoError && (
+                        <div className="flex items-start gap-2 p-2.5 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 text-xs font-semibold">
+                          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                          <span>{internPhotoError}</span>
+                        </div>
+                      )}
+                    </div>
+
                     <label className="flex items-start gap-2.5 p-3.5 bg-slate-50 border border-slate-200 rounded-2xl cursor-pointer">
                       <input
                         type="checkbox"
@@ -1436,10 +1856,13 @@ export const PublicRegistrationFormView: React.FC<PublicRegistrationFormProps> =
                       <p><span className="text-slate-400">Age:</span> <strong>{calculatedAge}</strong></p>
                     )}
                     <p><span className="text-slate-400">Gender / Blood:</span> <strong>{formData.gender} ({formData.blood_group})</strong></p>
-                    <p><span className="text-slate-400">Phone:</span> <strong>+91 {formData.phone}</strong></p>
+                    <p><span className="text-slate-400">Phone:</span> <strong>{formData.phoneCountryCode} {formData.phone}</strong></p>
                     <p><span className="text-slate-400">Email:</span> <strong>{formData.email || '—'}</strong></p>
                     {formData.aadhaarNumber && (
                       <p><span className="text-slate-400">Aadhaar:</span> <strong>{formData.aadhaarNumber}</strong></p>
+                    )}
+                    {formData.passportNumber && (
+                      <p><span className="text-slate-400">Passport:</span> <strong>{formData.passportNumber}</strong></p>
                     )}
                     <p className="col-span-2"><span className="text-slate-400">Address:</span> {formData.address}, {formData.city}, {formData.state} - {formData.postalCode}</p>
                   </div>
@@ -1454,7 +1877,13 @@ export const PublicRegistrationFormView: React.FC<PublicRegistrationFormProps> =
                       {formData.referredBy === 'Coach' && (
                         <p><span className="text-slate-400">Coach:</span> <strong>{formData.coachName} ({formData.coachPhone})</strong></p>
                       )}
-                      {formData.category === 'athlete' && (
+                      {formData.category === 'special_athlete' && formData.disabilityDetails && (
+                        <p className="sm:col-span-2">
+                          <span className="text-slate-400">Disability / Adaptive Support:</span>{' '}
+                          <strong>{formData.disabilityDetails}</strong>
+                        </p>
+                      )}
+                      {(formData.category === 'athlete' || formData.category === 'special_athlete') && (
                         <>
                           <p><span className="text-slate-400">Sport:</span> <strong>{formData.sportType === 'Other' ? formData.otherSport : formData.sportType}</strong></p>
                           <p><span className="text-slate-400">Role / Position:</span> <strong>{formData.currentRole}</strong></p>
@@ -1480,6 +1909,19 @@ export const PublicRegistrationFormView: React.FC<PublicRegistrationFormProps> =
                       <p><span className="text-slate-400">Coordinator:</span> <strong>{formData.coordinatorName} ({formData.coordinatorPhone})</strong></p>
                       <p><span className="text-slate-400">Payment Mode:</span> <strong>{formData.paymentMode} {formData.utrNo ? `(UTR: ${formData.utrNo})` : ''}</strong></p>
                       <p><span className="text-slate-400">NOC:</span> <strong>Brought Along (Acknowledged)</strong></p>
+                      {formData.intern_photo_data && (
+                        <div className="sm:col-span-2 flex items-center gap-3 pt-1">
+                          <img
+                            src={formData.intern_photo_data}
+                            alt="Uploaded passport size preview"
+                            className="w-12 h-14 rounded-lg object-cover border border-slate-200 bg-white shrink-0"
+                          />
+                          <div>
+                            <p className="text-3xs text-slate-400">Passport Size Photograph:</p>
+                            <p className="font-bold text-slate-800">{formData.intern_photo_name}</p>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}

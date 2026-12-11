@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Building2,
   Calendar,
@@ -21,6 +21,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { JoiningSubmission } from '../types';
 import { BrandLogo } from '../components/BrandLogo';
+import { lookupPostalCode } from '../lib/postalLookup';
 
 interface JoiningFormProps {
   isStandalone?: boolean;
@@ -103,6 +104,46 @@ export const JoiningInformationFormView: React.FC<JoiningFormProps> = ({
     emergency_contact_phone: '',
     emergency_contact_relation: 'Parent / Spouse'
   });
+
+  const [postalLookupStatus, setPostalLookupStatus] = useState<'idle' | 'loading' | 'found' | 'not_found'>('idle');
+  const [postalLookupNote, setPostalLookupNote] = useState('');
+
+  useEffect(() => {
+    const cleanPin = formData.permanent_postal_code.replace(/[^0-9]/g, '');
+    if (cleanPin.length !== 6) {
+      setPostalLookupStatus('idle');
+      setPostalLookupNote('');
+      return;
+    }
+
+    const controller = new AbortController();
+    setPostalLookupStatus('loading');
+    setPostalLookupNote('Looking up PIN...');
+
+    lookupPostalCode(cleanPin, controller.signal)
+      .then((res) => {
+        if (controller.signal.aborted) return;
+        if (res.success && (res.city || res.state)) {
+          setFormData((prev) => ({
+            ...prev,
+            permanent_city: res.city || prev.permanent_city,
+            permanent_state: res.state || prev.permanent_state,
+          }));
+          setPostalLookupStatus('found');
+          setPostalLookupNote(`Detected: ${[res.city, res.state].filter(Boolean).join(', ')}`);
+        } else {
+          setPostalLookupStatus('not_found');
+          setPostalLookupNote(res.message || 'PIN not found — enter City & State manually.');
+        }
+      })
+      .catch((err) => {
+        if (err?.name === 'AbortError') return;
+        setPostalLookupStatus('not_found');
+        setPostalLookupNote('Could not verify PIN — please enter City & State manually.');
+      });
+
+    return () => controller.abort();
+  }, [formData.permanent_postal_code]);
 
   const handleEmploymentTypeToggle = (type: string) => {
     setFormData(prev => ({
@@ -409,14 +450,31 @@ export const JoiningInformationFormView: React.FC<JoiningFormProps> = ({
                     onChange={(e) => setFormData({ ...formData, permanent_state: e.target.value })}
                     className="p-3 bg-slate-50 border border-slate-200 rounded-xl font-semibold"
                   />
-                  <input
-                    type="text"
-                    required
-                    placeholder="PIN / Postal Code"
-                    value={formData.permanent_postal_code}
-                    onChange={(e) => setFormData({ ...formData, permanent_postal_code: e.target.value })}
-                    className="p-3 bg-slate-50 border border-slate-200 rounded-xl font-semibold"
-                  />
+                  <div>
+                    <input
+                      type="text"
+                      required
+                      inputMode="numeric"
+                      maxLength={6}
+                      placeholder="PIN / Postal Code"
+                      value={formData.permanent_postal_code}
+                      onChange={(e) => setFormData({ ...formData, permanent_postal_code: e.target.value.replace(/[^0-9]/g, '') })}
+                      className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-semibold"
+                    />
+                    {postalLookupNote && (
+                      <p
+                        className={`text-[11px] font-medium mt-1 ${
+                          postalLookupStatus === 'found'
+                            ? 'text-emerald-600'
+                            : postalLookupStatus === 'not_found'
+                              ? 'text-amber-600'
+                              : 'text-slate-500'
+                        }`}
+                      >
+                        {postalLookupNote}
+                      </p>
+                    )}
+                  </div>
                 </div>
               </div>
             </section>
