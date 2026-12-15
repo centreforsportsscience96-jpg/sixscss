@@ -166,6 +166,12 @@ ALTER TABLE public.messages
 -- Relax overly strict FKs pointing to clinical staff(id) so Admin, Front Desk, IT Support,
 -- and Auth-backed users can record attendance, leave requests, and allocations without FK errors.
 ALTER TABLE public.staff_attendance DROP CONSTRAINT IF EXISTS staff_attendance_staff_id_fkey;
+ALTER TABLE public.staff_attendance DROP CONSTRAINT IF EXISTS staff_attendance_staff_id_date_key;
+DROP INDEX IF EXISTS public.staff_attendance_staff_id_date_key;
+CREATE UNIQUE INDEX IF NOT EXISTS staff_attendance_user_id_date_uidx
+    ON public.staff_attendance (user_id, date) WHERE user_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS staff_attendance_staff_id_pos_date_uidx
+    ON public.staff_attendance (staff_id, date) WHERE staff_id IS NOT NULL AND staff_id > 0;
 ALTER TABLE public.leave_requests DROP CONSTRAINT IF EXISTS leave_requests_staff_id_fkey;
 ALTER TABLE public.leave_requests DROP CONSTRAINT IF EXISTS leave_requests_reviewed_by_fkey;
 ALTER TABLE public.session_allocations DROP CONSTRAINT IF EXISTS session_allocations_staff_id_fkey;
