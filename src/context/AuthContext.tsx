@@ -1,7 +1,54 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { UserRole, UserProfile, Branch, UserAccount, JoiningSubmission, Department, AppRole } from '../types';
 import { supabase, isSupabaseConfigured, createSupabaseUserDirect, verifySupabasePassword, DEMO_BRANCHES, DEMO_USERS, DEMO_DEPARTMENTS } from '../lib/supabase';
 import { apiGetTable, apiGetTableResult, apiInsertRecord, apiUpdateRecord, apiDeleteRecord } from '../lib/db';
+
+const DUMMY_JOINING_IDS = new Set([
+  'sub-blr-2026-001',
+  'sub-blr-2026-002',
+  'sub-mys-2026-003',
+  'join-test-1',
+  'join-test-anon',
+  'join-api-test-1',
+  'join-date-test',
+  'join-uuid-test',
+  'join-created-test',
+]);
+
+function readCleanLocalJoiningSubmissions(): JoiningSubmission[] {
+  try {
+    const saved = localStorage.getItem('sixs_joining_submissions');
+    if (!saved) return [];
+    const parsed = JSON.parse(saved);
+    return Array.isArray(parsed) ? parsed.filter((s) => s && !DUMMY_JOINING_IDS.has(s.id)) : [];
+  } catch (e) {
+    console.warn('Error reading local joining submissions:', e);
+    return [];
+  }
+}
+
+function mergeJoiningSubmissionLists(
+  rawDbSubs: JoiningSubmission[],
+  localSubs: JoiningSubmission[]
+): { merged: JoiningSubmission[]; missingInDb: JoiningSubmission[] } {
+  const dbSubs = rawDbSubs.filter((s) => s && !DUMMY_JOINING_IDS.has(s.id));
+  const cleanLocalSubs = localSubs.filter((s) => s && !DUMMY_JOINING_IDS.has(s.id));
+  const dbMap = new Map<string, JoiningSubmission>();
+  dbSubs.forEach((s) => dbMap.set(s.id, s));
+
+  const merged: JoiningSubmission[] = [...dbSubs];
+  const missingInDb: JoiningSubmission[] = [];
+
+  for (const localSub of cleanLocalSubs) {
+    if (!dbMap.has(localSub.id)) {
+      missingInDb.push(localSub);
+      merged.push(localSub);
+      dbMap.set(localSub.id, localSub);
+    }
+  }
+
+  return { merged, missingInDb };
+}
 
 interface AuthContextType {
   user: UserProfile | null;
@@ -36,6 +83,7 @@ interface AuthContextType {
   ) => Promise<{ success: boolean; message?: string }>;
   joiningSubmissions: JoiningSubmission[];
   addJoiningSubmission: (submission: JoiningSubmission) => void;
+  deleteJoiningSubmission: (submissionId: string) => Promise<{ success: boolean; message?: string }>;
   onboardCandidateSubmission: (
     submissionId: string,
     accountData: { username: string; password: string; role: string; branch_id: number }
@@ -364,36 +412,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       // 4. Joining Submissions & Auto-Migration from localStorage to Supabase
       try {
-        const rawDbSubs = await apiGetTable<JoiningSubmission>('joining_submissions') || [];
-
-        let localSubs: JoiningSubmission[] = [];
-        try {
-          const saved = localStorage.getItem('sixs_joining_submissions');
-          if (saved) localSubs = JSON.parse(saved);
-        } catch (e) {
-          console.warn('Error reading local joining submissions:', e);
-        }
-
-        const DUMMY_IDS = new Set([
-          'sub-blr-2026-001', 'sub-blr-2026-002', 'sub-mys-2026-003',
-          'join-test-1', 'join-test-anon', 'join-api-test-1', 'join-date-test', 'join-uuid-test', 'join-created-test'
-        ]);
-        const dbSubs = rawDbSubs.filter(s => !DUMMY_IDS.has(s.id));
-        const cleanLocalSubs = localSubs.filter(s => !DUMMY_IDS.has(s.id));
-
-        const dbMap = new Map<string, JoiningSubmission>();
-        dbSubs.forEach(s => dbMap.set(s.id, s));
-
-        const merged: JoiningSubmission[] = [...dbSubs];
-        const missingInDb: JoiningSubmission[] = [];
-
-        for (const localSub of cleanLocalSubs) {
-          if (!dbMap.has(localSub.id)) {
-            missingInDb.push(localSub);
-            merged.push(localSub);
-            dbMap.set(localSub.id, localSub);
-          }
-        }
+        const rawDbSubs = (await apiGetTable<JoiningSubmission>('joining_submissions')) || [];
+        const localSubs = readCleanLocalJoiningSubmissions();
+        const { merged, missingInDb } = mergeJoiningSubmissionLists(rawDbSubs, localSubs);
 
         // Auto-push any submissions previously saved only in localStorage up to Supabase
         if (missingInDb.length > 0) {
@@ -445,24 +466,84 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   // Joining form submissions list (filled via public joining form, reviewed by IT Support)
-  const [joiningSubmissions, setJoiningSubmissions] = useState<JoiningSubmission[]>(() => {
+  const [joiningSubmissions, setJoiningSubmissions] = useState<JoiningSubmission[]>(() =>
+    readCleanLocalJoiningSubmissions()
+  );
+
+  const refreshJoiningSubmissions = useCallback(async () => {
     try {
-      const saved = localStorage.getItem('sixs_joining_submissions');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          const DUMMY_IDS = new Set([
-            'sub-blr-2026-001', 'sub-blr-2026-002', 'sub-mys-2026-003',
-            'join-test-1', 'join-test-anon', 'join-api-test-1', 'join-date-test', 'join-uuid-test', 'join-created-test'
-          ]);
-          return parsed.filter(s => !DUMMY_IDS.has(s.id));
+      const rawDbSubs = (await apiGetTable<JoiningSubmission>('joining_submissions')) || [];
+      const localSubs = readCleanLocalJoiningSubmissions();
+      const { merged } = mergeJoiningSubmissionLists(rawDbSubs, localSubs);
+      setJoiningSubmissions((prev) => {
+        if (prev.length === merged.length) {
+          const prevKey = prev
+            .map((s) => `${s.id}:${s.onboarded_at || ''}:${s.onboarded_username || ''}`)
+            .sort()
+            .join('|');
+          const nextKey = merged
+            .map((s) => `${s.id}:${s.onboarded_at || ''}:${s.onboarded_username || ''}`)
+            .sort()
+            .join('|');
+          if (prevKey === nextKey) return prev;
         }
-      }
-    } catch (e) {
-      console.warn('Error reading saved joining submissions:', e);
+        return merged;
+      });
+    } catch {
+      // Non-fatal background sync error
     }
-    return [];
-  });
+  }, []);
+
+  // Keep joining submissions fresh across tabs, focus switches, background polling, and Supabase Realtime
+  useEffect(() => {
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === 'sixs_joining_submissions') {
+        setJoiningSubmissions(readCleanLocalJoiningSubmissions());
+      }
+    };
+    const handleFocus = () => {
+      void refreshJoiningSubmissions();
+    };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshJoiningSubmissions();
+      }
+    };
+
+    window.addEventListener('storage', handleStorage);
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    const pollInterval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void refreshJoiningSubmissions();
+      }
+    }, 15000);
+
+    let realtimeChannel: any = null;
+    if (isSupabaseConfigured) {
+      realtimeChannel = supabase
+        .channel('joining-submissions-live')
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'joining_submissions' },
+          () => {
+            void refreshJoiningSubmissions();
+          }
+        )
+        .subscribe();
+    }
+
+    return () => {
+      window.removeEventListener('storage', handleStorage);
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.clearInterval(pollInterval);
+      if (realtimeChannel) {
+        void supabase.removeChannel(realtimeChannel);
+      }
+    };
+  }, [refreshJoiningSubmissions]);
 
   // Branches list
   const [branchesList, setBranchesList] = useState<Branch[]>(() => {
@@ -1005,6 +1086,32 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       emergency_contact_relation: sub.emergency_contact_relation || null,
       documents: sub.documents || []
     }).catch(err => console.warn('Supabase joining_submissions insert note:', err));
+  };
+
+  const deleteJoiningSubmission = async (
+    submissionId: string
+  ): Promise<{ success: boolean; message?: string }> => {
+    if (isSupabaseConfigured) {
+      const dbRes = await apiDeleteRecord('joining_submissions', submissionId);
+      if (!dbRes.success) {
+        return {
+          success: false,
+          message: dbRes.error || 'Failed to delete joining submission from database.',
+        };
+      }
+    }
+
+    setJoiningSubmissions((prev) => {
+      const next = prev.filter((s) => s.id !== submissionId);
+      try {
+        localStorage.setItem('sixs_joining_submissions', JSON.stringify(next));
+      } catch {
+        // Ignore storage error
+      }
+      return next;
+    });
+
+    return { success: true };
   };
 
   const onboardCandidateSubmission = async (
@@ -1683,6 +1790,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         deleteUser,
         joiningSubmissions,
         addJoiningSubmission,
+        deleteJoiningSubmission,
         onboardCandidateSubmission,
         syncSubmissionsToDatabase,
         loginWithCredentials,
