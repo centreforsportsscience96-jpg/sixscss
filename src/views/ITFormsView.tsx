@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { 
   ClipboardList, 
   Search, 
@@ -117,6 +117,7 @@ export const ITFormsView: React.FC = () => {
   const { 
     activeBranch, 
     joiningSubmissions, 
+    deleteJoiningSubmission,
     onboardCandidateSubmission, 
     syncSubmissionsToDatabase,
     branchesList 
@@ -128,6 +129,13 @@ export const ITFormsView: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [isSyncingSubmissions, setIsSyncingSubmissions] = useState(false);
   const [syncFeedback, setSyncFeedback] = useState<string | null>(null);
+  const [deletingJoiningId, setDeletingJoiningId] = useState<string | null>(null);
+  const [confirmDeleteJoiningCandidate, setConfirmDeleteJoiningCandidate] = useState<JoiningSubmission | null>(null);
+  const [deleteJoiningError, setDeleteJoiningError] = useState<string | null>(null);
+  const pendingJoiningCount = useMemo(
+    () => joiningSubmissions.filter((sub) => !sub.onboarded_at && !sub.onboarded_username).length,
+    [joiningSubmissions]
+  );
 
   const handleSyncToDatabase = async () => {
     setIsSyncingSubmissions(true);
@@ -141,6 +149,29 @@ export const ITFormsView: React.FC = () => {
       setTimeout(() => setSyncFeedback(null), 5000);
     } finally {
       setIsSyncingSubmissions(false);
+    }
+  };
+
+  const handleConfirmDeleteJoining = async () => {
+    if (!confirmDeleteJoiningCandidate) return;
+    const target = confirmDeleteJoiningCandidate;
+    setDeletingJoiningId(target.id);
+    setDeleteJoiningError(null);
+    setSyncFeedback(null);
+    try {
+      const res = await deleteJoiningSubmission(target.id);
+      if (res.success) {
+        if (viewingJoiningCandidate?.id === target.id) {
+          setViewingJoiningCandidate(null);
+        }
+        setConfirmDeleteJoiningCandidate(null);
+        setSyncFeedback(`Deleted joining form submission for ${target.full_name}.`);
+        setTimeout(() => setSyncFeedback(null), 5000);
+      } else {
+        setDeleteJoiningError(res.message || 'Failed to delete joining form submission.');
+      }
+    } finally {
+      setDeletingJoiningId(null);
     }
   };
   
@@ -506,7 +537,12 @@ export const ITFormsView: React.FC = () => {
           }`}
         >
           <Users className="w-4 h-4" />
-          Joining Form ({joiningSubmissions.length})
+          <span>Joining Form ({joiningSubmissions.length})</span>
+          {pendingJoiningCount > 0 && (
+            <span className="min-w-[18px] h-[18px] px-1.5 rounded-full bg-red-600 text-white text-[10px] font-black inline-flex items-center justify-center">
+              {pendingJoiningCount > 99 ? '99+' : pendingJoiningCount}
+            </span>
+          )}
         </button>
 
         <button
@@ -894,7 +930,14 @@ export const ITFormsView: React.FC = () => {
           <div className="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-3xl shadow-xl shadow-slate-200/50 overflow-hidden">
             <div className="p-6 md:p-8 border-b border-slate-100 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
               <div>
-                <h2 className="text-lg font-black text-[#0a192f]">Registry Submissions ({joiningSubmissions.length})</h2>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <h2 className="text-lg font-black text-[#0a192f]">Registry Submissions ({joiningSubmissions.length})</h2>
+                  {pendingJoiningCount > 0 && (
+                    <span className="px-2.5 py-0.5 rounded-full bg-red-100 text-red-700 border border-red-200 text-[10px] font-black uppercase tracking-wider">
+                      {pendingJoiningCount} Pending Onboarding
+                    </span>
+                  )}
+                </div>
                 <p className="text-slate-400 text-[10px] font-black uppercase tracking-widest mt-0.5">
                   Full-service lifecycle logs • Review submitted forms and click "Onboard" to generate login credentials
                 </p>
@@ -1022,6 +1065,20 @@ export const ITFormsView: React.FC = () => {
                                   Login Active
                                 </span>
                               )}
+
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDeleteJoiningError(null);
+                                  setConfirmDeleteJoiningCandidate(row);
+                                }}
+                                disabled={deletingJoiningId === row.id}
+                                title={`Delete submission for ${row.full_name}`}
+                                className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/80 rounded-xl text-2xs font-bold transition inline-flex items-center gap-1 disabled:opacity-50"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                <span>Delete</span>
+                              </button>
                             </div>
                           </td>
                         </tr>
@@ -1298,25 +1355,101 @@ export const ITFormsView: React.FC = () => {
               </div>
             </div>
 
-            <div className="flex justify-end gap-3 pt-3 border-t">
+            <div className="flex justify-between items-center gap-3 pt-3 border-t">
               <button
-                onClick={() => setViewingJoiningCandidate(null)}
-                className="px-5 py-2.5 bg-slate-100 text-slate-700 rounded-xl text-xs font-bold hover:bg-slate-200"
+                type="button"
+                onClick={() => {
+                  setDeleteJoiningError(null);
+                  setConfirmDeleteJoiningCandidate(viewingJoiningCandidate);
+                }}
+                className="px-4 py-2.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl text-xs font-bold inline-flex items-center gap-1.5"
               >
-                Close
+                <Trash2 className="w-4 h-4" />
+                Delete Submission
               </button>
-              {!viewingJoiningCandidate.onboarded_at && (
+              <div className="flex items-center gap-3">
                 <button
-                  onClick={() => {
-                    const c = viewingJoiningCandidate;
-                    setViewingJoiningCandidate(null);
-                    handleOpenOnboard(c);
-                  }}
-                  className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-sm flex items-center gap-1.5"
+                  onClick={() => setViewingJoiningCandidate(null)}
+                  className="px-5 py-2.5 bg-slate-100 text-slate-700 rounded-xl text-xs font-bold hover:bg-slate-200"
                 >
-                  <UserCheck className="w-4 h-4" /> Onboard This Candidate
+                  Close
                 </button>
-              )}
+                {!viewingJoiningCandidate.onboarded_at && (
+                  <button
+                    onClick={() => {
+                      const c = viewingJoiningCandidate;
+                      setViewingJoiningCandidate(null);
+                      handleOpenOnboard(c);
+                    }}
+                    className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-sm flex items-center gap-1.5"
+                  >
+                    <UserCheck className="w-4 h-4" /> Onboard This Candidate
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* MODAL: CONFIRM DELETE JOINING SUBMISSION */}
+      {/* ------------------------------------------------------------- */}
+      {confirmDeleteJoiningCandidate && (
+        <div className="fixed inset-0 z-[60] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 animate-in">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                  <Trash2 className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-slate-900">Delete Joining Submission?</h3>
+                  <p className="text-2xs text-slate-500 font-medium mt-0.5">
+                    This action removes the submission record from the registry and database.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteJoiningCandidate(null)}
+                disabled={deletingJoiningId !== null}
+                className="text-slate-400 hover:text-slate-600"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-xs space-y-1">
+              <p className="font-bold text-slate-900">{confirmDeleteJoiningCandidate.full_name}</p>
+              <p className="text-slate-500">{confirmDeleteJoiningCandidate.email} &bull; {confirmDeleteJoiningCandidate.department}</p>
+            </div>
+
+            {deleteJoiningError && (
+              <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs font-semibold text-rose-700 flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{deleteJoiningError}</span>
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteJoiningCandidate(null)}
+                disabled={deletingJoiningId !== null}
+                className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleConfirmDeleteJoining()}
+                disabled={deletingJoiningId === confirmDeleteJoiningCandidate.id}
+                className="px-4 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold transition inline-flex items-center gap-1.5 shadow-sm disabled:opacity-60"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>{deletingJoiningId === confirmDeleteJoiningCandidate.id ? 'Deleting...' : 'Delete Submission'}</span>
+              </button>
             </div>
           </div>
         </div>

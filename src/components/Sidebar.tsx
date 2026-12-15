@@ -49,7 +49,11 @@ interface NavItem {
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, mobileOpen, onCloseMobile }) => {
-  const { role, logout } = useAuth();
+  const { role, logout, joiningSubmissions } = useAuth();
+  const pendingJoiningCount = React.useMemo(
+    () => joiningSubmissions.filter((sub) => !sub.onboarded_at && !sub.onboarded_username).length,
+    [joiningSubmissions]
+  );
 
   const getRoleNavItems = (): { sections: { title?: string; items: NavItem[] }[] } => {
     switch (role as string) {
@@ -274,7 +278,13 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, mobil
               items: [
                 { id: 'athletes', label: 'Onboard', icon: Users },
                 { id: 'interns', label: 'Interns', icon: GraduationCap },
-                { id: 'forms', label: 'Forms', icon: ClipboardList },
+                {
+                  id: 'forms',
+                  label: 'Forms',
+                  icon: ClipboardList,
+                  badge: pendingJoiningCount > 0 ? (pendingJoiningCount > 99 ? '99+' : pendingJoiningCount) : undefined,
+                  badgeColor: 'bg-red-600',
+                },
                 { id: 'billing', label: 'Billing', icon: ReceiptText },
                 { id: 'payroll', label: 'Payroll', icon: DollarSign },
                 { id: 'attendance', label: 'Attendance Registry', icon: Clock },
@@ -366,11 +376,17 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, mobil
 
                   {item.badge !== undefined && (
                     <span
-                      className={`min-w-[18px] h-[18px] px-1 rounded-full text-white text-[10px] font-bold flex items-center justify-center shrink-0 ${
-                        item.badgeColor || 'bg-red-600'
-                      }`}
+                      className="relative flex items-center justify-center shrink-0"
+                      title={`${item.badge} pending Joining Form submission${item.badge === 1 ? '' : 's'}`}
                     >
-                      {item.badge}
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-60" />
+                      <span
+                        className={`relative min-w-[20px] h-[20px] px-1.5 rounded-full text-white text-[10px] font-bold flex items-center justify-center shadow-xs ${
+                          item.badgeColor || 'bg-red-600'
+                        }`}
+                      >
+                        {item.badge}
+                      </span>
                     </span>
                   )}
                 </button>
