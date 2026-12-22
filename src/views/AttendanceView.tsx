@@ -26,6 +26,11 @@ import {
   loadAttendanceRules,
   loadDeclaredHolidays,
   loadLeavePolicy,
+  loadCmplBalances,
+  saveCmplBalances,
+  buildCmplAllocation,
+  CMPL_ELIGIBLE_ROLES,
+  CmplBalanceEntry,
   loadNationalHolidays,
   loadOfficeLocations,
   NationalHolidaysConfig,
@@ -172,6 +177,68 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
   // Leave Policy
   const [leavePolicy, setLeavePolicy] = useState<LeavePolicySettings>(() => loadLeavePolicy());
   const [resetElUserId, setResetElUserId] = useState('');
+
+  // Complimentary leave allocations (Supabase app_settings attendance_cmpl_balances; IT Support / Super Admin write)
+  const canAllocateCmpl = role === 'IT Support' || role === 'Super Admin';
+  const [cmplBalances, setCmplBalances] = useState<Record<string, CmplBalanceEntry>>({});
+  const [cmplDrafts, setCmplDrafts] = useState<Record<string, string>>({});
+  const [cmplSaving, setCmplSaving] = useState(false);
+  const cmplStaff = useMemo(
+    () =>
+      (usersList || [])
+        .filter((u) => u.is_active !== false && CMPL_ELIGIBLE_ROLES.includes(u.role))
+        .sort(
+          (a, b) =>
+            CMPL_ELIGIBLE_ROLES.indexOf(a.role) - CMPL_ELIGIBLE_ROLES.indexOf(b.role) ||
+            String(a.full_name || '').localeCompare(String(b.full_name || ''))
+        ),
+    [usersList]
+  );
+  const applyCmplBalances = (map: Record<string, CmplBalanceEntry>) => {
+    setCmplBalances(map);
+    const drafts: Record<string, string> = {};
+    Object.entries(map).forEach(([uid, entry]) => {
+      drafts[uid] = entry && entry.balance > 0 ? String(entry.balance) : '0';
+    });
+    setCmplDrafts(drafts);
+  };
+  useEffect(() => {
+    let active = true;
+    loadCmplBalances()
+      .then((map) => { if (active) applyCmplBalances(map); })
+      .catch(() => { });
+    return () => { active = false; };
+  }, []);
+  const handleSaveCmplBalances = async () => {
+    if (!canAllocateCmpl) return;
+    setCmplSaving(true);
+    try {
+      // Re-read first so allocations saved elsewhere since this page loaded are kept.
+      const latest = await loadCmplBalances();
+      const now = new Date();
+      const next: Record<string, CmplBalanceEntry> = { ...latest };
+      let changed = 0;
+      cmplStaff.forEach((u) => {
+        const uid = String(u.id);
+        const raw = cmplDrafts[uid];
+        if (raw === undefined || raw === '') return;
+        next[uid] = buildCmplAllocation(Number(raw), now);
+        changed++;
+      });
+      const res = await saveCmplBalances(next);
+      if (!res.success) {
+        setBannerMsg({ type: 'error', text: res.error || 'Could not save complimentary leave.' });
+        return;
+      }
+      applyCmplBalances(next);
+      setBannerMsg({
+        type: 'success',
+        text: changed > 0 ? `Updated complimentary leave for ${changed} staff member(s).` : 'Nothing updated.',
+      });
+    } finally {
+      setCmplSaving(false);
+    }
+  };
 
   // Attendance Rules
   const [rules, setRules] = useState<AttendanceRuleItem[]>(() => loadAttendanceRules());
@@ -1480,6 +1547,83 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
                   </button>
                 </div>
               </div>
+            </div>
+          </div>
+
+          {/* Complimentary leave (legacy it_leave_management.php "Complimentary Leave" tab) */}
+          <div className="p-6 border-t border-slate-100">
+            <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
+              <div>
+                <h4 className="text-sm font-black text-slate-800">Complimentary leave</h4>
+                <p className="text-slate-500 text-xs mt-1 max-w-2xl">
+                  Enter days per person and save. Each save sets a new 1-month expiry; unused balance is cleared
+                  after expiry. Balance is deducted when staff apply and restored if the request is rejected.
+                </p>
+              </div>
+              {canAllocateCmpl && (
+                <button
+                  type="button"
+                  disabled={cmplSaving}
+                  onClick={handleSaveCmplBalances}
+                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white rounded-lg text-sm font-semibold transition shadow-sm"
+                >
+                  {cmplSaving ? 'Saving…' : 'Save complimentary leave'}
+                </button>
+              )}
+            </div>
+            <div className="overflow-x-auto border border-slate-100 rounded-xl">
+              <table className="min-w-full text-sm">
+                <thead>
+                  <tr className="text-left text-xs font-black uppercase tracking-wider text-slate-500 bg-slate-50 border-b border-slate-200">
+                    <th className="px-4 py-3">Staff</th>
+                    <th className="px-4 py-3">Role</th>
+                    <th className="px-4 py-3 w-40">Complimentary days</th>
+                    <th className="px-4 py-3">Expires</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {cmplStaff.length === 0 && (
+                    <tr>
+                      <td colSpan={4} className="px-4 py-6 text-center text-slate-400">
+                        No IT Support, Specialist, Centre Head or Department Head accounts.
+                      </td>
+                    </tr>
+                  )}
+                  {cmplStaff.map((u) => {
+                    const entry = cmplBalances[String(u.id)];
+                    const expired = Boolean(
+                      entry && entry.balance > 0 && entry.expires_at && new Date(entry.expires_at).getTime() <= Date.now()
+                    );
+                    return (
+                      <tr key={u.id}>
+                        <td className="px-4 py-3 font-semibold text-slate-800">{u.full_name || u.username}</td>
+                        <td className="px-4 py-3 text-slate-600">{u.role}</td>
+                        <td className="px-4 py-3">
+                          <input
+                            type="number"
+                            min={0}
+                            max={99}
+                            step={0.5}
+                            disabled={!canAllocateCmpl}
+                            value={cmplDrafts[String(u.id)] ?? ''}
+                            onChange={(e) =>
+                              setCmplDrafts((prev) => ({ ...prev, [String(u.id)]: e.target.value }))
+                            }
+                            className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm disabled:bg-slate-50"
+                          />
+                        </td>
+                        <td className={`px-4 py-3 text-sm ${expired ? 'text-rose-600 font-semibold' : 'text-slate-600'}`}>
+                          {!entry || entry.balance <= 0
+                            ? '—'
+                            : expired
+                              ? `Expired ${String(entry.expires_at).slice(0, 10)}`
+                              : String(entry.expires_at || '').slice(0, 10)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           </div>
         </div>

@@ -7,6 +7,7 @@ export type UserRole =
   | 'Accountant'
   | 'Intern Coordinator'
   | 'Interns'
+  | 'College Coordinator'
   | 'Coach'
   | 'Athlete'
   | 'IT Support';
@@ -41,9 +42,10 @@ export interface UserAccount {
   branch_name: string;
   is_active: boolean;
   is_locked: boolean;
-  ams_permission: boolean;
   centre_head_permission: boolean;
   last_login: string;
+  /** Portal logins (Athlete / Visitor / Intern) are linked to their registration. */
+  registration_id?: number | null;
 }
 
 export interface JoiningSubmission {
@@ -1064,7 +1066,7 @@ export interface SystemNotification {
   recipient_staff_id?: number | null;
   title: string;
   message: string;
-  notification_type: 'leave_approved' | 'reassignment_required' | 'appointment_reassigned' | 'report_unlocked';
+  notification_type: 'leave_approved' | 'reassignment_required' | 'appointment_reassigned' | 'report_unlocked' | 'appointment_request' | string;
   metadata?: Record<string, any>;
   is_read: boolean;
   created_at: string;

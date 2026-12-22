@@ -51,7 +51,7 @@ import {
   writeLocalRecords
 } from '../lib/departmentHelpers';
 import {
-  canExtendSession,
+  buildSessionExtension,
   canStopSession,
   generateAvailableSlots,
   validateSlotBooking
@@ -471,48 +471,51 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
       flagged_by_staff_id: sess.staff_id,
       created_at: new Date().toISOString()
     };
+    if (isSupabaseConfigured) {
+      // The Front Desk / IT reschedule queue reads this table, so the row must reach Supabase.
+      // id comes from the sequence (Date.now() overflows INTEGER); athlete_name is derived from registration_id.
+      const { error: cancelErr } = await supabase
+        .from('session_allocations')
+        .update({ status: 'cancelled' })
+        .eq('id', sess.id);
+      if (cancelErr) {
+        notify(`Could not stop the session: ${cancelErr.message}`, 'warning');
+        return;
+      }
+      const { id: _tempId, athlete_name: _an, ...row } = queueItem;
+      const { data: queued, error: queueErr } = await supabase
+        .from('reschedule_queue')
+        .insert(row)
+        .select('id')
+        .single();
+      if (queueErr) {
+        notify(`Session stopped, but it could not be added to the reschedule queue: ${queueErr.message}`, 'warning');
+      } else if (queued?.id) {
+        queueItem.id = Number(queued.id);
+      }
+    }
     const nextQueue = [queueItem, ...rescheduleQueue];
     setRescheduleQueue(nextQueue);
     writeLocalRecords(STORAGE_KEYS.RESCHEDULE_QUEUE, nextQueue);
     setSessions((prev) => prev.map((s) => (s.id === sess.id ? { ...s, status: 'cancelled' } : s)));
     if (runningSessionId === sess.id) setRunningSessionId(null);
-
-    if (isSupabaseConfigured) {
-      try {
-        await supabase.from('session_allocations').update({ status: 'cancelled' }).eq('id', sess.id);
-        await supabase.from('reschedule_queue').insert([queueItem]);
-      } catch {
-        // Fallback saved
-      }
-    }
     notify(`${sess.athlete_name}'s session stopped & sent to Front Desk Reschedule Queue.`, 'info');
   };
 
   // Extend session (+15m / +30m physio or dept duration, checked against next booking)
   const handleExtendSession = async (sess: SessionAllocation) => {
     const dur = deptSessionDefaultDurationMinutes(sess.department_name);
-    const extCheck = canExtendSession(sess, dur, sessions);
-    if (!extCheck.allowed) {
-      notify(extCheck.reason || 'Extension conflicts with next session.', 'warning');
+    // Legacy extend_specialist_session.php: chained after any earlier extension, pending athlete confirmation.
+    const built = buildSessionExtension(sess, dur, extensions, sessions);
+    if ('reason' in built) {
+      notify(built.reason, 'warning');
       return;
     }
-    const newExt: SessionExtensionRecord = {
-      id: Date.now(),
-      registration_id: sess.registration_id,
-      staff_id: sess.staff_id,
-      original_start: `${sess.scheduled_date}T00:00:00`,
-      original_end: `${sess.scheduled_date}T00:30:00`,
-      extended_start: `${sess.scheduled_date}T00:30:00`,
-      extended_end: `${sess.scheduled_date}T01:00:00`,
-      department_name: sess.department_name,
-      extension_status: 'approved',
-      active_block: true,
-      created_at: new Date().toISOString()
-    };
+    const newExt = built.record;
     const nextExts = [newExt, ...extensions];
     setExtensions(nextExts);
     writeLocalRecords(STORAGE_KEYS.SESSION_EXTENSIONS, nextExts);
-    notify(`Extended ${sess.athlete_name}'s session by +${dur} mins (no overlap detected).`, 'success');
+    notify(`Extension of +${dur} mins sent to ${sess.athlete_name} for confirmation.`, 'success');
   };
 
   const isAssignDateToday = useMemo(() => {

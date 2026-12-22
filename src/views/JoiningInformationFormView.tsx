@@ -19,6 +19,7 @@ import {
   Share2
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { apiLoadAppSetting } from '../lib/db';
 import { JoiningSubmission } from '../types';
 import { BrandLogo } from '../components/BrandLogo';
 import { lookupPostalCode } from '../lib/postalLookup';
@@ -40,8 +41,8 @@ export const JoiningInformationFormView: React.FC<JoiningFormProps> = ({
   const [sameAsPermanent, setSameAsPermanent] = useState(true);
   const [copiedLink, setCopiedLink] = useState(false);
 
-  // Read calibrated schema from localStorage
-  const [schema] = useState(() => {
+  // Calibrated schema: cached copy first, then the IT-saved version from Supabase (public read)
+  const [schema, setSchema] = useState(() => {
     try {
       const saved = localStorage.getItem('sixs_joining_schema');
       if (saved) return JSON.parse(saved);
@@ -50,6 +51,17 @@ export const JoiningInformationFormView: React.FC<JoiningFormProps> = ({
     }
     return { section1Enabled: true, section2Enabled: true, section3Enabled: true };
   });
+
+  useEffect(() => {
+    let active = true;
+    apiLoadAppSetting<any>('it_joining_schema')
+      .then((res) => {
+        if (!active || !res.success || !res.found || !res.value || typeof res.value !== 'object') return;
+        setSchema((prev: any) => ({ ...prev, ...res.value }));
+      })
+      .catch(() => { /* keep cached/default schema */ });
+    return () => { active = false; };
+  }, []);
 
   const getShareableUrl = () => {
     if (typeof window !== 'undefined') {

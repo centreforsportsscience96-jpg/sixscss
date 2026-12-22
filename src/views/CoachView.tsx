@@ -1,480 +1,364 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { 
-  Target, 
-  Users, 
-  Activity, 
-  CheckCircle, 
-  AlertTriangle, 
-  Calendar, 
-  Dumbbell, 
-  ShieldAlert, 
-  Search, 
-  Plus, 
-  TrendingUp, 
-  Heart, 
-  Zap, 
-  Award,
-  X
-} from 'lucide-react';
-import { DEMO_ATHLETES, DEMO_SESSIONS } from '../lib/supabase';
+import { Target, Users, Search, Award, Building2, GraduationCap, Copy, CheckCircle2, ArrowLeft, Loader2 } from 'lucide-react';
+import { apiGetTableResult } from '../lib/db';
+import {
+  buildCoachDirectory,
+  buildCollegeDirectory,
+  buildCompanyDirectory,
+  computeGlobalCredits,
+  internsForCoordinator,
+  internsOfOrganization,
+  squadForCoach,
+} from '../lib/organizationDirectory';
 
-interface SquadPlayer {
-  id: number;
-  name: string;
-  sport: string;
-  position: string;
-  status: 'Fit to Train' | 'Modified Protocol' | 'Medical Hold';
-  recentTest: string;
-  physioStatus: string;
-  lastSessionDate: string;
-  hamstringAsymmetry: number; // percentage
-  readinessScore: number; // 1-100
-}
-
-const DEMO_SQUAD: SquadPlayer[] = [];
-
+/**
+ * squad          Coach dashboard (legacy coach_dashboard.php): the coach's own athletes, plus the interns they
+ *                coordinate. Row Level Security limits a Coach login to registrations linked to its email.
+ * organizations  Organisation directory for Director / Super Admin (legacy super_admin_coach_colleges.php and
+ *                director_coach_colleges.php): registered coaches, colleges and companies with drill-downs.
+ */
 export interface CoachViewProps {
-  initialTab?: 'squad' | 'load' | 'analytics' | 'register' | 'organizations';
+  initialTab?: 'squad' | 'organizations';
 }
+
+const money = (n: number) => `Rs. ${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const fmtDate = (v?: string) => (v ? String(v).slice(0, 10) : '—');
 
 export const CoachView: React.FC<CoachViewProps> = ({ initialTab = 'squad' }) => {
-  const { user, role } = useAuth();
-  const [squad, setSquad] = useState<SquadPlayer[]>(DEMO_SQUAD);
-  const [activeTab, setActiveTab] = useState<'squad' | 'load' | 'analytics' | 'register' | 'organizations'>(initialTab);
+  return initialTab === 'organizations' ? <OrganizationDirectory /> : <CoachDashboard />;
+};
 
-  React.useEffect(() => {
-    if (initialTab) {
-      setActiveTab(initialTab);
-    }
-  }, [initialTab]);
+// ------------------------------------------------------------------ coach dashboard
+const CoachDashboard: React.FC = () => {
+  const { user } = useAuth();
+  const [rows, setRows] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [search, setSearch] = useState('');
-  
-  // Registration modal
-  const [showRegisterModal, setShowRegisterModal] = useState(false);
-  const [regForm, setRegForm] = useState({
-    club_name: 'Karnataka State Cricket Academy',
-    coach_name: 'Coach Ramesh',
-    email: 'ramesh.coach@ksca.cricket',
-    phone: '+91 98888 11111',
-    sport: 'Cricket',
-    squad_size: '18'
-  });
+  const [selected, setSelected] = useState<any | null>(null);
+  const email = String(user?.email || '').toLowerCase();
 
-  const filteredSquad = squad.filter(p =>
-    p.name.toLowerCase().includes(search.toLowerCase()) ||
-    p.sport.toLowerCase().includes(search.toLowerCase()) ||
-    p.position.toLowerCase().includes(search.toLowerCase())
+  useEffect(() => {
+    let active = true;
+    apiGetTableResult<any>('registrations', { orderBy: 'reg_date', ascending: false, limit: 2000 }).then((res) => {
+      if (!active) return;
+      if (res.success) setRows(res.data);
+      else setError('Could not load your athletes.');
+      setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const squad = useMemo(() => squadForCoach(rows, email), [rows, email]);
+  const interns = useMemo(() => internsForCoordinator(rows, email), [rows, email]);
+  const q = search.trim().toLowerCase();
+  const match = (r: any) => !q || `${r.full_name} ${r.sport_type} ${r.college} ${r.category}`.toLowerCase().includes(q);
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2">
+            <Target className="w-6 h-6 text-sky-600" />
+            <h2 className="text-xl font-extrabold text-slate-900 tracking-tight">Coach Dashboard</h2>
+          </div>
+          <p className="text-2xs text-slate-500 mt-0.5">Athletes and interns registered under {email || 'your account'}</p>
+        </div>
+        <div className="relative w-full sm:w-72">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search by name, sport or college…"
+            className="w-full text-xs pl-9 pr-3 py-2 bg-white border border-slate-200 rounded-xl focus:ring-2 focus:ring-sky-500 outline-none"
+          />
+        </div>
+      </div>
+
+      {loading ? (
+        <p className="text-sm text-slate-500 flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Loading…</p>
+      ) : error ? (
+        <p className="text-sm text-red-600">{error}</p>
+      ) : (
+        <>
+          <section className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+            <div className="p-4 border-b border-slate-100 flex items-center gap-2">
+              <Users className="w-4 h-4 text-sky-600" />
+              <h3 className="font-extrabold text-slate-900 text-sm">My athletes ({squad.length})</h3>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 text-slate-500 font-semibold border-b border-slate-200">
+                  <tr>
+                    <th className="px-5 py-3">Name</th>
+                    <th className="px-5 py-3">Category</th>
+                    <th className="px-5 py-3">Sport</th>
+                    <th className="px-5 py-3">College / Organisation</th>
+                    <th className="px-5 py-3 text-right">Profile</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {squad.filter(match).length === 0 ? (
+                    <tr><td colSpan={5} className="px-5 py-8 text-center text-slate-400">No athletes are registered under your email yet.</td></tr>
+                  ) : (
+                    squad.filter(match).map((r) => (
+                      <tr key={r.id}>
+                        <td className="px-5 py-3 font-bold text-slate-800">{r.full_name}</td>
+                        <td className="px-5 py-3 capitalize">{String(r.category || '').replace(/_/g, ' ')}</td>
+                        <td className="px-5 py-3">{r.sport_type || '—'}</td>
+                        <td className="px-5 py-3">{r.college || '—'}</td>
+                        <td className="px-5 py-3 text-right">
+                          <button onClick={() => setSelected(r)} className="text-sky-700 font-bold hover:underline">View</button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          {interns.length > 0 && (
+            <section className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+              <div className="p-4 border-b border-slate-100 flex items-center gap-2">
+                <GraduationCap className="w-4 h-4 text-sky-600" />
+                <h3 className="font-extrabold text-slate-900 text-sm">Interns I coordinate ({interns.length})</h3>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 text-slate-500 font-semibold border-b border-slate-200">
+                    <tr>
+                      <th className="px-5 py-3">Name</th>
+                      <th className="px-5 py-3">College</th>
+                      <th className="px-5 py-3">Registered</th>
+                      <th className="px-5 py-3 text-right">Profile</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {interns.filter(match).map((r) => (
+                      <tr key={r.id}>
+                        <td className="px-5 py-3 font-bold text-slate-800">{r.full_name}</td>
+                        <td className="px-5 py-3">{r.college || '—'}</td>
+                        <td className="px-5 py-3">{fmtDate(r.reg_date || r.created_at)}</td>
+                        <td className="px-5 py-3 text-right">
+                          <button onClick={() => setSelected(r)} className="text-sky-700 font-bold hover:underline">View</button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+        </>
+      )}
+
+      {selected && <ProfileModal row={selected} onClose={() => setSelected(null)} />}
+    </div>
   );
+};
 
-  const handleRegisterCoach = (e: React.FormEvent) => {
-    e.preventDefault();
-    alert(`Team & Coach registration submitted for "${regForm.club_name}". Frontdesk will activate squad profile.`);
-    setShowRegisterModal(false);
+const ProfileModal: React.FC<{ row: any; onClose: () => void }> = ({ row, onClose }) => (
+  <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4" onClick={onClose}>
+    <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-3" onClick={(e) => e.stopPropagation()}>
+      <h3 className="text-base font-black text-slate-800">{row.full_name}</h3>
+      {[
+        ['ID', row.athlete_uid],
+        ['Category', String(row.category || '').replace(/_/g, ' ')],
+        ['Sport', row.sport_type],
+        ['College / Organisation', row.college],
+        ['Gender', row.gender],
+        ['Phone', row.phone],
+        ['Email', row.email],
+        ['Registered', fmtDate(row.reg_date || row.created_at)],
+        ['Current status', row.appointment_status],
+      ].map(([k, v]) => (
+        <div key={String(k)} className="flex justify-between gap-4 text-xs border-b border-slate-100 pb-1.5">
+          <span className="text-slate-400 font-bold uppercase text-3xs tracking-wider">{k}</span>
+          <span className="text-slate-800 font-semibold text-right">{v || '—'}</span>
+        </div>
+      ))}
+      <button onClick={onClose} className="w-full mt-2 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold">Close</button>
+    </div>
+  </div>
+);
+
+// ------------------------------------------------------------------ organisation directory
+type OrgTab = 'coach' | 'college' | 'company';
+
+const OrganizationDirectory: React.FC = () => {
+  const [tab, setTab] = useState<OrgTab>('coach');
+  const [coachRegs, setCoachRegs] = useState<any[]>([]);
+  const [regs, setRegs] = useState<any[]>([]);
+  const [packages, setPackages] = useState<any[]>([]);
+  const [allocations, setAllocations] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [detail, setDetail] = useState<{ kind: OrgTab; key: string; label: string } | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      apiGetTableResult<any>('coach_registrations', { orderBy: 'created_at', ascending: false, limit: 5000 }),
+      apiGetTableResult<any>('registrations', { orderBy: 'reg_date', ascending: false, limit: 10000 }),
+      apiGetTableResult<any>('patient_packages', { limit: 10000 }),
+      apiGetTableResult<any>('session_allocations', { limit: 20000 }),
+    ]).then(([c, r, p, a]) => {
+      if (!active) return;
+      if (!c.success || !r.success) setError('Could not load the organisation directory.');
+      setCoachRegs(c.success ? c.data : []);
+      setRegs(r.success ? r.data : []);
+      setPackages(p.success ? p.data : []);
+      setAllocations(a.success ? a.data : []);
+      setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const coaches = useMemo(() => buildCoachDirectory(coachRegs, regs), [coachRegs, regs]);
+  const colleges = useMemo(() => buildCollegeDirectory(regs), [regs]);
+  const companies = useMemo(() => buildCompanyDirectory(regs), [regs]);
+
+  const coachLink = typeof window !== 'undefined' ? `${window.location.origin}/#coach-register` : '#coach-register';
+  const copyLink = () => {
+    void navigator.clipboard?.writeText(coachLink);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  const tabs: Array<{ key: OrgTab; label: string; icon: React.ElementType; count: number }> = [
+    { key: 'coach', label: 'Coaches', icon: Target, count: coaches.length },
+    { key: 'college', label: 'Colleges', icon: GraduationCap, count: colleges.length },
+    { key: 'company', label: 'Companies', icon: Building2, count: companies.length },
+  ];
+
+  const renderDetail = () => {
+    if (!detail) return null;
+    if (detail.kind === 'coach') {
+      const members = squadForCoach(regs, detail.key);
+      return (
+        <DetailTable
+          title={`Athletes under ${detail.label}`}
+          onBack={() => setDetail(null)}
+          columns={['Athlete Name', 'Package', 'Sessions Attempted', 'Sessions Left']}
+          rows={members.map((m) => {
+            const pk = packages.filter((p) => String(p.registration_id) === String(m.id));
+            const credits = computeGlobalCredits(pk, allocations.filter((a) => String(a.registration_id) === String(m.id)));
+            const pkgName = pk.filter((p) => !p.status || String(p.status).toLowerCase() === 'active').map((p) => p.package_name).filter(Boolean).join(', ');
+            return [m.full_name, pkgName || 'Not Assigned', String(credits.used), String(Math.max(0, credits.total - credits.used))];
+          })}
+        />
+      );
+    }
+    const members = internsOfOrganization(regs, detail.key);
+    const total = members.reduce((s, m) => s + (Number.parseFloat(String(m.amount_paid || '').replace(/,/g, '')) || 0), 0);
+    return (
+      <DetailTable
+        title={`Interns from ${detail.label} (${members.length}) · ${money(total)}`}
+        onBack={() => setDetail(null)}
+        columns={['Name', 'Email', 'Phone', 'Registered', 'Amount Paid']}
+        rows={members.map((m) => [m.full_name, m.email || '—', m.phone || '—', fmtDate(m.reg_date || m.created_at), m.amount_paid || '—'])}
+      />
+    );
   };
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+      <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2">
-            <Target className="w-6 h-6 text-sky-600" />
-            <h2 className="text-xl font-extrabold text-slate-900 tracking-tight">Coach & Squad Performance Portal</h2>
-          </div>
-          <p className="text-2xs text-slate-500 mt-0.5">
-            Monitor player availability, medical injury clearance, bilateral force asymmetry, and high-performance readiness
-          </p>
+          <h3 className="font-extrabold text-slate-900 text-sm flex items-center gap-2">
+            <Award className="w-4 h-4 text-sky-600" /> Organisation &amp; Colleges
+          </h3>
+          <p className="text-3xs text-slate-500 mt-1">Registered coaches, internship colleges and companies, with collections from their registrations.</p>
         </div>
-
-        <button
-          onClick={() => setShowRegisterModal(true)}
-          className="px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm"
-        >
-          <Award className="w-4 h-4" /> Register Team / Academy
+        <button onClick={copyLink} className="px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5">
+          {copied ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+          {copied ? 'Link copied' : 'Copy coach registration link'}
         </button>
       </div>
 
-      {/* KPI Overview */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs">
-          <div className="flex items-center justify-between">
-            <span className="text-2xs font-bold uppercase tracking-wider text-slate-500">Fit to Train</span>
-            <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">
-              <CheckCircle className="w-4 h-4" />
-            </div>
-          </div>
-          <p className="text-2xl font-black text-emerald-600 mt-2">
-            {squad.filter(p => p.status === 'Fit to Train').length} Players
-          </p>
-          <p className="text-3xs text-slate-400 mt-1">Full intensity clearance for drills</p>
-        </div>
-
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs">
-          <div className="flex items-center justify-between">
-            <span className="text-2xs font-bold uppercase tracking-wider text-slate-500">Modified Protocols</span>
-            <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center font-bold">
-              <Activity className="w-4 h-4" />
-            </div>
-          </div>
-          <p className="text-2xl font-black text-amber-600 mt-2">
-            {squad.filter(p => p.status === 'Modified Protocol').length} Players
-          </p>
-          <p className="text-3xs text-slate-400 mt-1">Load restricted / Return-to-play phase</p>
-        </div>
-
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs">
-          <div className="flex items-center justify-between">
-            <span className="text-2xs font-bold uppercase tracking-wider text-slate-500">Medical Hold</span>
-            <div className="w-8 h-8 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center font-bold">
-              <ShieldAlert className="w-4 h-4" />
-            </div>
-          </div>
-          <p className="text-2xl font-black text-rose-600 mt-2">
-            {squad.filter(p => p.status === 'Medical Hold').length} Players
-          </p>
-          <p className="text-3xs text-slate-400 mt-1">Under physician evaluation</p>
-        </div>
+      <div className="flex gap-2 overflow-x-auto">
+        {tabs.map(({ key, label, icon: Icon, count }) => (
+          <button
+            key={key}
+            onClick={() => { setTab(key); setDetail(null); }}
+            className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 border whitespace-nowrap ${
+              tab === key ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+            }`}
+          >
+            <Icon className="w-4 h-4" /> {label} <span className="opacity-70">({count})</span>
+          </button>
+        ))}
       </div>
 
-      {/* Tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
-        <button
-          onClick={() => setActiveTab('squad')}
-          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
-            activeTab === 'squad'
-              ? 'bg-sky-600 text-white shadow-sm'
-              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-          }`}
-        >
-          <Users className="w-4 h-4" />
-          Squad Medical Clearance ({squad.length})
-        </button>
-
-        <button
-          onClick={() => setActiveTab('analytics')}
-          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
-            activeTab === 'analytics'
-              ? 'bg-sky-600 text-white shadow-sm'
-              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-          }`}
-        >
-          <TrendingUp className="w-4 h-4" />
-          Injury Risk & Asymmetry Profile
-        </button>
-
-        <button
-          onClick={() => setActiveTab('organizations')}
-          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
-            activeTab === 'organizations'
-              ? 'bg-sky-600 text-white shadow-sm'
-              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-          }`}
-        >
-          <Award className="w-4 h-4" />
-          Organizations & Colleges Directory (super_admin_coach_colleges.php)
-        </button>
-      </div>
-
-      {/* ------------------------------------------------------------- */}
-      {/* TAB 1: SQUAD MEDICAL CLEARANCE */}
-      {/* ------------------------------------------------------------- */}
-      {activeTab === 'squad' && (
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-          <div className="p-4 border-b border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3">
-            <h3 className="font-extrabold text-slate-900 text-sm">Squad Injury & Performance Status</h3>
-            <div className="relative w-full sm:w-64">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-              <input
-                type="text"
-                placeholder="Search squad player..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="w-full text-xs pl-9 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-sky-500 outline-none"
-              />
-            </div>
-          </div>
-
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 text-slate-500 font-semibold border-b border-slate-200">
-              <tr>
-                <th className="px-5 py-3.5">Player</th>
-                <th className="px-5 py-3.5">Sport / Position</th>
-                <th className="px-5 py-3.5">Training Clearance</th>
-                <th className="px-5 py-3.5">Readiness</th>
-                <th className="px-5 py-3.5">Recent Functional Test</th>
-                <th className="px-5 py-3.5">Physiotherapy Clinical Advice</th>
-                <th className="px-5 py-3.5 text-right">Last Session</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {filteredSquad.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="px-5 py-8 text-center text-slate-400">
-                    <Users className="w-8 h-8 mx-auto mb-2 opacity-40" />
-                    <p className="font-semibold text-xs">No squad players found</p>
-                  </td>
-                </tr>
-              ) : (
-                filteredSquad.map(player => (
-                  <tr key={player.id} className="hover:bg-slate-50/50">
-                    <td className="px-5 py-3.5 font-bold text-slate-900">{player.name}</td>
-                    <td className="px-5 py-3.5 text-slate-600">{player.sport} • {player.position}</td>
-                    <td className="px-5 py-3.5">
-                      <span className={`px-2.5 py-1 rounded-lg text-3xs font-extrabold ${
-                        player.status === 'Fit to Train' ? 'bg-emerald-100 text-emerald-800' :
-                        player.status === 'Modified Protocol' ? 'bg-amber-100 text-amber-800' :
-                        'bg-rose-100 text-rose-800'
-                      }`}>
-                        {player.status}
-                      </span>
-                    </td>
-                    <td className="px-5 py-3.5 font-mono font-bold">
-                      <span className={player.readinessScore > 80 ? 'text-emerald-600' : player.readinessScore > 60 ? 'text-amber-600' : 'text-rose-600'}>
-                        {player.readinessScore}%
-                      </span>
-                    </td>
-                    <td className="px-5 py-3.5 font-mono text-slate-700">{player.recentTest}</td>
-                    <td className="px-5 py-3.5 text-slate-600 max-w-xs">{player.physioStatus}</td>
-                    <td className="px-5 py-3.5 text-right font-mono text-slate-500">{player.lastSessionDate}</td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {/* ------------------------------------------------------------- */}
-      {/* TAB 2: ASYMMETRY PROFILE */}
-      {/* ------------------------------------------------------------- */}
-      {activeTab === 'analytics' && (
-        <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-6">
-          <div className="border-b border-slate-100 pb-3">
-            <h3 className="font-extrabold text-sm text-slate-900">Bilateral Hamstring Strength Asymmetry & Injury Risk</h3>
-            <p className="text-3xs text-slate-400">Asymmetry exceeding 10% between limbs is flagged for elevated hamstring strain risk</p>
-          </div>
-
-          {squad.length === 0 ? (
-            <div className="p-8 text-center bg-slate-50/50 rounded-xl border border-dashed border-slate-200">
-              <TrendingUp className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-              <p className="text-xs font-semibold text-slate-500">No squad asymmetry or strength profile data available</p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {squad.map(player => (
-                <div key={player.id} className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-slate-900 text-sm">{player.name}</span>
-                    <span className={`px-2 py-0.5 rounded text-3xs font-extrabold ${
-                      player.hamstringAsymmetry > 10 ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800'
-                    }`}>
-                      {player.hamstringAsymmetry > 10 ? 'Risk Alert' : 'Normal'}
-                    </span>
-                  </div>
-                  <div className="flex justify-between text-2xs font-semibold text-slate-500">
-                    <span>Asymmetry Index</span>
-                    <span className="font-mono font-bold text-slate-800">{player.hamstringAsymmetry}%</span>
-                  </div>
-                  <div className="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
-                    <div
-                      className={`h-full rounded-full ${player.hamstringAsymmetry > 10 ? 'bg-rose-500' : 'bg-emerald-500'}`}
-                      style={{ width: `${Math.min(player.hamstringAsymmetry * 5, 100)}%` }}
-                    />
-                  </div>
-                  <p className="text-3xs text-slate-400">
-                    {player.hamstringAsymmetry > 10
-                      ? 'Target unilateral eccentrics and single-leg Romanian deadlifts.'
-                      : 'Bilateral strength balance within high-performance threshold.'}
-                  </p>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* ------------------------------------------------------------- */}
-      {/* TAB 3: ORGANIZATIONS & COLLEGES DIRECTORY (Legacy super_admin_coach_colleges.php) */}
-      {/* ------------------------------------------------------------- */}
-      {activeTab === 'organizations' && (
-        <div className="space-y-6">
-          <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div>
-              <h3 className="font-extrabold text-slate-900 text-sm flex items-center gap-2">
-                <Award className="w-4 h-4 text-sky-600" />
-                Affiliated Academies, Coaches & Colleges Directory
-              </h3>
-              <p className="text-3xs text-slate-500 mt-1">
-                Executive directory of partner academies, college delegations, and external head coaches (matching legacy super_admin_coach_colleges.php).
-              </p>
-            </div>
-
-            <button
-              onClick={() => setShowRegisterModal(true)}
-              className="px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              Register New Organization / Academy
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs space-y-3">
-              <div className="flex items-start justify-between">
-                <div className="p-2 bg-sky-50 text-sky-600 rounded-xl">
-                  <Target className="w-4 h-4" />
-                </div>
-                <span className="px-2 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full text-3xs font-black uppercase">
-                  Active Partner
-                </span>
-              </div>
-              <div>
-                <h4 className="font-bold text-xs text-slate-900">Karnataka State Cricket Academy</h4>
-                <p className="text-3xs text-slate-500 mt-0.5">Head Coach: <strong>Coach Ramesh</strong></p>
-              </div>
-              <div className="pt-2 border-t border-slate-100 flex flex-col gap-1 text-3xs text-slate-600 font-mono">
-                <span>🏏 Sport: Cricket • Squad Size: 18</span>
-                <span>📞 +91 98888 11111</span>
-                <span>✉️ ramesh.coach@ksca.cricket</span>
-              </div>
-            </div>
-
-            <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs space-y-3">
-              <div className="flex items-start justify-between">
-                <div className="p-2 bg-indigo-50 text-indigo-600 rounded-xl">
-                  <Dumbbell className="w-4 h-4" />
-                </div>
-                <span className="px-2 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full text-3xs font-black uppercase">
-                  Active Partner
-                </span>
-              </div>
-              <div>
-                <h4 className="font-bold text-xs text-slate-900">Bengaluru FC Youth Academy</h4>
-                <p className="text-3xs text-slate-500 mt-0.5">Head Coach: <strong>Coach Sunil</strong></p>
-              </div>
-              <div className="pt-2 border-t border-slate-100 flex flex-col gap-1 text-3xs text-slate-600 font-mono">
-                <span>⚽ Sport: Football • Squad Size: 24</span>
-                <span>📞 +91 98450 22334</span>
-                <span>✉️ academy@bengalurufc.com</span>
-              </div>
-            </div>
-
-            <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs space-y-3">
-              <div className="flex items-start justify-between">
-                <div className="p-2 bg-amber-50 text-amber-600 rounded-xl">
-                  <Award className="w-4 h-4" />
-                </div>
-                <span className="px-2 py-0.5 bg-blue-50 text-blue-700 border border-blue-200 rounded-full text-3xs font-black uppercase">
-                  Govt Mou
-                </span>
-              </div>
-              <div>
-                <h4 className="font-bold text-xs text-slate-900">DYES High Performance Track & Field</h4>
-                <p className="text-3xs text-slate-500 mt-0.5">Delegation Head: <strong>Chief Director DYES</strong></p>
-              </div>
-              <div className="pt-2 border-t border-slate-100 flex flex-col gap-1 text-3xs text-slate-600 font-mono">
-                <span>🏃 Sport: Athletics • Squad Size: 14</span>
-                <span>📞 080-22214567</span>
-                <span>✉️ dyes.athletics@karnataka.gov.in</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ------------------------------------------------------------- */}
-      {/* MODAL: REGISTER TEAM / ACADEMY */}
-      {/* ------------------------------------------------------------- */}
-      {showRegisterModal && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4 animate-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
-                <Award className="w-4 h-4 text-sky-600" />
-                Register Team or Sports Academy
-              </h3>
-              <button onClick={() => setShowRegisterModal(false)} className="text-slate-400 hover:text-slate-600">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleRegisterCoach} className="space-y-3 text-xs">
-              <div>
-                <label className="block text-2xs font-bold text-slate-600 mb-1">Club / Academy Name</label>
-                <input
-                  type="text"
-                  required
-                  value={regForm.club_name}
-                  onChange={(e) => setRegForm({ ...regForm, club_name: e.target.value })}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-2xs font-bold text-slate-600 mb-1">Head Coach Name</label>
-                  <input
-                    type="text"
-                    required
-                    value={regForm.coach_name}
-                    onChange={(e) => setRegForm({ ...regForm, coach_name: e.target.value })}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold"
-                  />
-                </div>
-                <div>
-                  <label className="block text-2xs font-bold text-slate-600 mb-1">Sport</label>
-                  <input
-                    type="text"
-                    required
-                    value={regForm.sport}
-                    onChange={(e) => setRegForm({ ...regForm, sport: e.target.value })}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-2xs font-bold text-slate-600 mb-1">Coach Phone</label>
-                  <input
-                    type="text"
-                    required
-                    value={regForm.phone}
-                    onChange={(e) => setRegForm({ ...regForm, phone: e.target.value })}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="block text-2xs font-bold text-slate-600 mb-1">Squad Size</label>
-                  <input
-                    type="number"
-                    value={regForm.squad_size}
-                    onChange={(e) => setRegForm({ ...regForm, squad_size: e.target.value })}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold"
-                  />
-                </div>
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowRegisterModal(false)}
-                  className="px-4 py-2 bg-slate-100 text-slate-700 text-xs font-bold rounded-xl"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 bg-sky-600 text-white text-xs font-bold rounded-xl hover:bg-sky-700 shadow-sm"
-                >
-                  Submit Registration
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+      {loading ? (
+        <p className="text-sm text-slate-500 flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Loading…</p>
+      ) : error ? (
+        <p className="text-sm text-red-600">{error}</p>
+      ) : detail ? (
+        renderDetail()
+      ) : tab === 'coach' ? (
+        <SimpleTable
+          columns={['Coach', 'Email', 'Institution', 'Registered Under', 'No. of Athletes', '']}
+          empty="No coaches have registered yet."
+          rows={coaches.map((c) => [
+            c.coach_name || '—',
+            c.coach_email,
+            [c.institution_name, c.institution_type].filter(Boolean).join(' · ') || '—',
+            `${c.people_count} · ${money(c.total_collection)}`,
+            String(c.athlete_count),
+            <button key="v" onClick={() => setDetail({ kind: 'coach', key: c.coach_email, label: c.coach_name || c.coach_email })} className="text-sky-700 font-bold hover:underline">View</button>,
+          ])}
+        />
+      ) : (
+        <SimpleTable
+          columns={tab === 'college' ? ['College', 'Coordinator', 'Contact', 'Interns', 'Collection', ''] : ['Company', 'Coordinator Email', 'Last Registration', 'Interns', 'Collection', '']}
+          empty={tab === 'college' ? 'No intern colleges yet.' : 'No companies yet.'}
+          rows={(tab === 'college' ? colleges : companies).map((c) => [
+            c.college_name,
+            tab === 'college' ? c.coordinator_name || '—' : c.coordinator_email || '—',
+            tab === 'college' ? [c.coordinator_phone, c.coordinator_email].filter(Boolean).join(' · ') || '—' : fmtDate(c.last_registered_at),
+            String(c.intern_count),
+            money(c.total_collection),
+            <button key="v" onClick={() => setDetail({ kind: tab, key: c.college_name, label: c.college_name })} className="text-sky-700 font-bold hover:underline">View</button>,
+          ])}
+        />
       )}
     </div>
   );
 };
+
+const SimpleTable: React.FC<{ columns: string[]; rows: React.ReactNode[][]; empty: string }> = ({ columns, rows, empty }) => (
+  <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-x-auto">
+    <table className="w-full text-left text-xs">
+      <thead className="bg-slate-50 text-slate-500 font-semibold border-b border-slate-200">
+        <tr>{columns.map((c, i) => <th key={i} className="px-4 py-3 whitespace-nowrap">{c}</th>)}</tr>
+      </thead>
+      <tbody className="divide-y divide-slate-100">
+        {rows.length === 0 ? (
+          <tr><td colSpan={columns.length} className="px-4 py-8 text-center text-slate-400">{empty}</td></tr>
+        ) : (
+          rows.map((r, i) => (
+            <tr key={i}>{r.map((cell, j) => <td key={j} className={`px-4 py-3 ${j === 0 ? 'font-bold text-slate-800' : 'text-slate-600'}`}>{cell}</td>)}</tr>
+          ))
+        )}
+      </tbody>
+    </table>
+  </div>
+);
+
+const DetailTable: React.FC<{ title: string; columns: string[]; rows: React.ReactNode[][]; onBack: () => void }> = ({ title, columns, rows, onBack }) => (
+  <div className="space-y-3">
+    <button onClick={onBack} className="text-xs font-bold text-slate-600 flex items-center gap-1 hover:text-slate-900">
+      <ArrowLeft className="w-3.5 h-3.5" /> Back
+    </button>
+    <h3 className="text-sm font-black text-slate-800">{title}</h3>
+    <SimpleTable columns={columns} rows={rows} empty="No records." />
+  </div>
+);

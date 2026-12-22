@@ -2,6 +2,7 @@ import {
   apiDeleteRecord,
   apiGetTableResult,
   apiInsertRecord,
+  apiLoadAppSetting,
   apiSaveAppSetting,
   apiUpdateRecord,
 } from './db';
@@ -228,6 +229,64 @@ export function loadNationalHolidays(): NationalHolidaysConfig {
 export function saveNationalHolidays(cfg: NationalHolidaysConfig): Promise<{ success: boolean; error?: string }> {
   writeJson(KEYS.nationalHolidays, cfg);
   return apiSaveAppSetting(SETTING_KEYS.nationalHolidays, cfg);
+}
+
+// ---- Complimentary leave (legacy consultant_leave_quotas.cmpl_balance / cmpl_balance_expires_at) ----
+/** One app_settings row; readable by every signed-in user, writable by IT Support / Super Admin only (RLS). */
+export const CMPL_BALANCES_SETTING_KEY = 'attendance_cmpl_balances';
+/** Legacy it_leave_management.php: these roles get complimentary leave. */
+export const CMPL_ELIGIBLE_ROLES = ['IT Support', 'Specialist', 'Centre Head', 'Department Head'];
+
+export interface CmplBalanceEntry {
+  balance: number;
+  /** When IT last saved this allocation; only CMPL leave applied on/after it is deducted. */
+  allocated_at: string;
+  /** One month after allocation (legacy leave_policy_cmpl_set_allocation). */
+  expires_at: string | null;
+}
+
+export async function loadCmplBalances(): Promise<Record<string, CmplBalanceEntry>> {
+  const res = await apiLoadAppSetting<Record<string, CmplBalanceEntry>>(CMPL_BALANCES_SETTING_KEY);
+  return res.success && res.value && typeof res.value === 'object' ? res.value : {};
+}
+
+/** Legacy ajax_it_save_complimentary_leave.php: clamp 0–99; a positive balance gets a fresh 1-month expiry. */
+export function buildCmplAllocation(days: number, now: Date = new Date()): CmplBalanceEntry {
+  const balance = Math.min(99, Math.max(0, Number(days) || 0));
+  if (balance <= 0) return { balance: 0, allocated_at: now.toISOString(), expires_at: null };
+  const expires = new Date(now);
+  expires.setMonth(expires.getMonth() + 1);
+  return { balance, allocated_at: now.toISOString(), expires_at: expires.toISOString() };
+}
+
+export async function saveCmplBalances(
+  balances: Record<string, CmplBalanceEntry>
+): Promise<{ success: boolean; error?: string }> {
+  return apiSaveAppSetting(CMPL_BALANCES_SETTING_KEY, balances);
+}
+
+/**
+ * Available complimentary days (legacy leave_policy_cmpl_effective_balance): 0 once expired; pending/approved
+ * CMPL leave applied since the allocation is deducted (legacy deducts on apply and restores on rejection).
+ */
+export function effectiveCmplBalance(
+  entry: CmplBalanceEntry | undefined,
+  leaves: { leave_type?: string; status?: string; no_of_days?: number; total_days?: number; applied_at?: string; created_at?: string }[],
+  now: Date = new Date()
+): number {
+  if (!entry || !(entry.balance > 0)) return 0;
+  if (entry.expires_at && new Date(entry.expires_at).getTime() <= now.getTime()) return 0;
+  const since = new Date(entry.allocated_at || 0).getTime();
+  let used = 0;
+  for (const l of leaves) {
+    if ((l.leave_type || '').toUpperCase() !== 'CMPL') continue;
+    const st = (l.status || 'pending').trim().toLowerCase();
+    if (st !== 'pending' && st !== 'approved') continue;
+    const at = new Date(l.applied_at || l.created_at || 0).getTime();
+    if (at < since) continue;
+    used += Number(l.no_of_days ?? l.total_days ?? 0) || 0;
+  }
+  return Math.max(0, entry.balance - used);
 }
 
 export function loadAccessDeadlines(): AccessDeadlineSettings {

@@ -32,6 +32,8 @@ export interface WalkinWorkflowOverride {
   amount_paid?: number | null;
   vip_flag?: boolean;
   billing_category?: string;
+  /** When this browser last saved the override (ms). Server rows updated later win. */
+  _saved_at?: number;
 }
 
 const WALKIN_WORKFLOW_KEY = 'sixs_walkin_workflows_v1';
@@ -58,6 +60,7 @@ export function saveWalkinWorkflowOverride(
     ...existing,
     ...updates,
     id: regId,
+    _saved_at: Date.now(),
   };
   map[key] = merged;
   try {
@@ -87,7 +90,15 @@ export function mergeRegistrationsWithOverrides(rows: any[]): any[] {
 
   return base.map((row) => {
     const override = map[String(row.id)];
-    return override ? { ...row, ...override } : row;
+    if (!override) return row;
+    // registrations.updated_at is maintained by a trigger: if another desk saved the row after this
+    // browser's local edit, the server copy is authoritative and the stale override is ignored.
+    const serverUpdatedMs = row?.updated_at ? Date.parse(String(row.updated_at)) : NaN;
+    if (Number.isFinite(serverUpdatedMs) && typeof override._saved_at === 'number' && serverUpdatedMs > override._saved_at) {
+      return row;
+    }
+    const { _saved_at: _ignored, ...fields } = override;
+    return { ...row, ...fields };
   });
 }
 

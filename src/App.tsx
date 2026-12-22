@@ -3,6 +3,7 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { hydrateSyncedCollections } from './lib/recordSync';
 
 function lazyView<T extends React.ComponentType<any>>(
   loader: () => Promise<Record<string, any>>,
@@ -24,7 +25,12 @@ const BillingView = lazyView(() => import('./views/BillingView'), 'BillingView')
 const AttendanceView = lazyView(() => import('./views/AttendanceView'), 'AttendanceView');
 const ManagementView = lazyView(() => import('./views/ManagementView'), 'ManagementView');
 const DatabaseView = lazyView(() => import('./views/DatabaseView'), 'DatabaseView');
-const InternsView = lazyView(() => import('./views/InternsView'), 'InternsView');
+const InternPortal = lazyView(() => import('./views/internship/InternPortal'), 'InternPortal');
+const CoordinatorHub = lazyView(() => import('./views/internship/CoordinatorHub'), 'CoordinatorHub');
+const MentorView = lazyView(() => import('./views/internship/MentorView'), 'MentorView');
+const ProgrammeSettings = lazyView(() => import('./views/internship/ProgrammeSettings'), 'ProgrammeSettings');
+const FeedbackAdmin = lazyView(() => import('./views/internship/FeedbackAdmin'), 'FeedbackAdmin');
+const CollegePortal = lazyView(() => import('./views/internship/CollegePortal'), 'CollegePortal');
 const CoachView = lazyView(() => import('./views/CoachView'), 'CoachView');
 const ITControlView = lazyView(() => import('./views/ITControlView'), 'ITControlView');
 const InventoryView = lazyView(() => import('./views/InventoryView'), 'InventoryView');
@@ -41,6 +47,7 @@ const LoginView = lazyView(() => import('./views/LoginView'), 'LoginView');
 const HomeView = lazyView(() => import('./views/HomeView'), 'HomeView');
 const JoiningInformationFormView = lazyView(() => import('./views/JoiningInformationFormView'), 'JoiningInformationFormView');
 const PublicRegistrationFormView = lazyView(() => import('./views/PublicRegistrationFormView'), 'PublicRegistrationFormView');
+const CoachRegistrationFormView = lazyView(() => import('./views/CoachRegistrationFormView'), 'CoachRegistrationFormView');
 const MyAttendanceView = lazyView(() => import('./views/MyAttendanceView'), 'MyAttendanceView');
 
 const ViewFallback: React.FC = () => (
@@ -53,6 +60,30 @@ const MainLayout: React.FC = () => {
   const { role } = useAuth();
   const [currentTab, setCurrentTab] = useState<string>('dashboard');
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState<boolean>(false);
+  const [recordsReady, setRecordsReady] = useState<boolean>(false);
+  const lastHydrateRef = React.useRef<number>(0);
+
+  // Load Supabase-backed clinical/workflow records into the local cache before views read it.
+  useEffect(() => {
+    let done = false;
+    const finish = () => {
+      if (!done) {
+        done = true;
+        lastHydrateRef.current = Date.now();
+        setRecordsReady(true);
+      }
+    };
+    const timeout = window.setTimeout(finish, 8000); // never block the UI on a slow network
+    hydrateSyncedCollections().catch((err) => console.warn('Record hydration failed:', err)).finally(finish);
+    return () => window.clearTimeout(timeout);
+  }, []);
+
+  // Background refresh when navigating so other users' updates appear (throttled).
+  useEffect(() => {
+    if (!recordsReady || Date.now() - lastHydrateRef.current < 20000) return;
+    lastHydrateRef.current = Date.now();
+    void hydrateSyncedCollections();
+  }, [currentTab, recordsReady]);
 
   // Set default view on role switch
   useEffect(() => {
@@ -67,12 +98,14 @@ const MainLayout: React.FC = () => {
         setCurrentTab('coach');
         break;
       case 'Athlete':
+      case 'Visitor' as any:
         setCurrentTab('athlete_portal');
         break;
       case 'Interns':
         setCurrentTab('interns');
         break;
       case 'Intern Coordinator':
+      case 'College Coordinator':
         setCurrentTab('interns');
         break;
       case 'Accountant':
@@ -143,24 +176,33 @@ const MainLayout: React.FC = () => {
         return <MyAttendanceView />;
       case 'attendance':
       case 'staff_attendance':
-        if (role === 'Specialist' || role === 'Interns') {
+        if (role === 'Interns') return <InternPortal tab="attendance" />;
+        if (role === 'Specialist') {
           return <MyAttendanceView />;
         }
         return <AttendanceView initialTab="staff" />;
       case 'holidays':
         return <AttendanceView initialTab="holidays" />;
+      // Internship programme (legacy intern_*.php, internship_coordinator.php, specialist_interns.php, coach_intern_hub.php)
       case 'interns':
-        return <InternsView initialSubTab="roster" />;
-      case 'batch_link':
-        return <InternsView initialSubTab="batch_link" />;
-      case 'assessments':
-        return <InternsView initialSubTab="evaluations" />;
+        if (role === 'Interns') return <InternPortal tab="dashboard" />;
+        if (role === 'College Coordinator') return <CollegePortal />;
+        if (role === 'Specialist' || role === 'Centre Head') return <MentorView />;
+        return <CoordinatorHub />;
       case 'intern_program':
-        return <InternsView initialSubTab="certificate" />;
-      case 'intern_feedback':
-        return <InternsView initialSubTab="feedback" />;
+        return role === 'Interns' ? <InternPortal tab="program" /> : <CoordinatorHub />;
+      case 'intern_mentor':
+        return <MentorView />;
+      case 'batch_link':
+        return <ProgrammeSettings section="batch_link" />;
+      case 'assessments':
+        return <ProgrammeSettings section="assessments" />;
       case 'colleges':
-        return <InternsView initialSubTab="colleges" />;
+        return <ProgrammeSettings section="colleges" />;
+      case 'intern_holidays':
+        return <ProgrammeSettings section="holidays" />;
+      case 'intern_feedback':
+        return <FeedbackAdmin canEdit={role === 'IT Support' || role === 'Super Admin'} />;
       case 'coach':
         return <CoachView initialTab="squad" />;
       case 'coach_colleges':
@@ -241,7 +283,7 @@ const MainLayout: React.FC = () => {
         <div id="dashboardMainArea" className="flex-1 overflow-y-auto p-4 md:p-8 custom-scrollbar">
           <div className="max-w-7xl mx-auto space-y-6">
             <Suspense fallback={<ViewFallback />}>
-              {renderContent()}
+              {recordsReady ? renderContent() : <ViewFallback />}
             </Suspense>
           </div>
         </div>
@@ -250,7 +292,7 @@ const MainLayout: React.FC = () => {
   );
 };
 
-const getPublicFormType = (): 'join' | 'register' | null => {
+const getPublicFormType = (): 'join' | 'register' | 'coach' | null => {
   if (typeof window === 'undefined') return null;
   const hash = (window.location.hash || '').toLowerCase();
   const search = new URLSearchParams(window.location.search);
@@ -271,6 +313,15 @@ const getPublicFormType = (): 'join' | 'register' | null => {
     pathname === '/register' || pathname === '/registration-form'
   ) {
     return 'register';
+  }
+
+  // Legacy coach_registration_form.php
+  if (
+    hash === '#coach-register' || hash === '#/coach-register' || hash === '#coach-registration' ||
+    formParam === 'coach' || formParam === 'coach-registration' ||
+    pathname === '/coach-register' || pathname === '/coach_registration_form.php'
+  ) {
+    return 'coach';
   }
 
   return null;
@@ -295,8 +346,8 @@ const getInitialUnauthPage = (): 'home' | 'login' => {
 };
 
 const AppContent: React.FC = () => {
-  const { user } = useAuth();
-  const [publicForm, setPublicForm] = useState<'join' | 'register' | null>(getPublicFormType);
+  const { user, authLoading } = useAuth();
+  const [publicForm, setPublicForm] = useState<'join' | 'register' | 'coach' | null>(getPublicFormType);
   const [unauthPage, setUnauthPage] = useState<'home' | 'login'>(getInitialUnauthPage);
 
   useEffect(() => {
@@ -344,6 +395,18 @@ const AppContent: React.FC = () => {
     return <PublicRegistrationFormView isStandalone={true} onClose={handleClosePublicForm} />;
   }
 
+  if (publicForm === 'coach') {
+    return (
+      <Suspense fallback={<ViewFallback />}>
+        <CoachRegistrationFormView isStandalone={true} onClose={handleClosePublicForm} />
+      </Suspense>
+    );
+  }
+
+  if (authLoading) {
+    return <ViewFallback />;
+  }
+
   if (!user) {
     if (unauthPage === 'home') {
       return (
@@ -372,5 +435,3 @@ export function App() {
 }
 
 export default App;
-
-// comment Test

@@ -242,19 +242,22 @@ export const NutritionClinicalModule: React.FC<ClinicalModuleProps> = ({
       created_at: new Date().toISOString()
     };
 
+    if (isSupabaseConfigured) {
+      // id comes from the table's sequence: a Date.now() id overflows INTEGER and the insert is rejected.
+      const { id: _tempId, ...row } = newRec;
+      const { data, error } = await supabase.from('nutrition_dietary_recalls').insert(row).select('id').single();
+      if (error) {
+        onNotify?.(`Could not save the dietary recall: ${error.message}`, 'warning');
+        return;
+      }
+      if (data?.id) newRec.id = Number(data.id);
+    }
+
     const all = readLocalRecords<NutritionRecallTokenRecord>(STORAGE_KEYS.NUTRITION_RECALLS, []);
     writeLocalRecords(STORAGE_KEYS.NUTRITION_RECALLS, [newRec, ...all]);
     setRecalls([newRec, ...recalls]);
     setActiveRecall(newRec);
     setShowRecallModal(true);
-
-    if (isSupabaseConfigured) {
-      try {
-        await supabase.from('nutrition_dietary_recalls').insert([newRec]);
-      } catch {
-        // Fallback persisted locally
-      }
-    }
     onNotify?.('24-Hour Dietary Recall QR & shareable link generated.', 'success');
   };
 
@@ -265,6 +268,22 @@ export const NutritionClinicalModule: React.FC<ClinicalModuleProps> = ({
       status: markSubmitted ? 'Submitted' : activeRecall.status,
       submitted_at: markSubmitted ? new Date().toISOString() : activeRecall.submitted_at
     };
+    if (isSupabaseConfigured && Number(updated.id) > 0 && Number(updated.id) <= 2147483647) {
+      const { error } = await supabase
+        .from('nutrition_dietary_recalls')
+        .update({
+          status: updated.status,
+          submitted_at: updated.submitted_at ?? null,
+          meals_payload: updated.meals_payload,
+          specialist_comments: updated.specialist_comments,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', Number(updated.id));
+      if (error) {
+        onNotify?.(`Could not save the dietary recall: ${error.message}`, 'warning');
+        return;
+      }
+    }
     const nextList = recalls.map((r) => (r.id === updated.id ? updated : r));
     setRecalls(nextList);
     const all = readLocalRecords<NutritionRecallTokenRecord>(STORAGE_KEYS.NUTRITION_RECALLS, []);

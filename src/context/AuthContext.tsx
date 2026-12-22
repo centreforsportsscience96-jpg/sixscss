@@ -1,7 +1,8 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { UserRole, UserProfile, Branch, UserAccount, JoiningSubmission, Department, AppRole } from '../types';
-import { supabase, isSupabaseConfigured, createSupabaseUserDirect, verifySupabasePassword, DEMO_BRANCHES, DEMO_USERS, DEMO_DEPARTMENTS } from '../lib/supabase';
-import { apiGetTable, apiGetTableResult, apiInsertRecord, apiUpdateRecord, apiDeleteRecord } from '../lib/db';
+import { supabase, isSupabaseConfigured, DEMO_BRANCHES, DEMO_USERS, DEMO_DEPARTMENTS } from '../lib/supabase';
+import { apiGetTable, apiGetTableResult, apiInsertRecord, apiUpdateRecord, apiDeleteRecord, authFetch } from '../lib/db';
+import { prepareSignOut } from '../lib/recordSync';
 
 const DUMMY_JOINING_IDS = new Set([
   'sub-blr-2026-001',
@@ -72,6 +73,8 @@ interface AuthContextType {
   updateRole: (id: string, updates: Partial<AppRole>) => { success: boolean; message?: string };
   deleteRole: (id: string) => { success: boolean; message?: string };
   usersList: UserAccount[];
+  /** Re-read the account list from the server (e.g. after provisioning portal logins). */
+  refreshUsers: () => Promise<void>;
   createUser: (account: Omit<UserAccount, 'id' | 'last_login'> & { password?: string }) => Promise<{ success: boolean; message?: string; user?: UserAccount }>;
   updateUser: (id: string, updates: Partial<UserAccount>) => Promise<{ success: boolean; message?: string }>;
   deleteUser: (id: string) => void;
@@ -89,7 +92,9 @@ interface AuthContextType {
     accountData: { username: string; password: string; role: string; branch_id: number }
   ) => Promise<{ success: boolean; message?: string }>;
   syncSubmissionsToDatabase: () => Promise<{ success: boolean; count: number; message: string }>;
-  login: (email: string, role?: UserRole) => void;
+  /** True until the persisted Supabase Auth session (if any) has been checked. */
+  authLoading: boolean;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<{ success: boolean; message: string }>;
   logout: () => void;
 }
 
@@ -237,6 +242,7 @@ const ROLES_LIST: UserRole[] = [
   'Accountant',
   'Intern Coordinator',
   'Interns',
+  'College Coordinator',
   'Coach',
   'Athlete',
   'IT Support'
@@ -247,7 +253,10 @@ export function normalizeSystemRole(rawRole?: string | null): UserRole {
   const low = r.toLowerCase();
   if (low === 'admin/frontdesk' || low === 'admin / front desk' || low === 'frontdesk' || low === 'front desk' || low === 'admin') return 'Admin';
   if (low === 'intern' || low === 'interns') return 'Interns';
-  if (low === 'college/company' || low === 'intern coordinator') return 'Intern Coordinator';
+  // Legacy College/Company login = external college coordinator (sees only their interns), not the internal
+  // Intern Coordinator staff role.
+  if (low === 'college/company' || low === 'college coordinator') return 'College Coordinator';
+  if (low === 'intern coordinator') return 'Intern Coordinator';
   if (low === 'visitor' || low === 'athlete') return 'Athlete';
   if (low === 'specialist' || low === 'physio' || low === 'physiotherapist') return 'Specialist';
   if (low === 'centre head' || low === 'center head') return 'Centre Head';
@@ -261,7 +270,7 @@ export function normalizeSystemRole(rawRole?: string | null): UserRole {
 
 async function fetchUsersFromApiOrProfiles(): Promise<UserAccount[] | null> {
   try {
-    const res = await fetch('/api/users');
+    const res = await authFetch('/api/users');
     const data = await res.json().catch(() => null);
     if (res.ok && data?.success && Array.isArray(data.users)) {
       return data.users as UserAccount[];
@@ -278,56 +287,23 @@ async function fetchUsersFromApiOrProfiles(): Promise<UserAccount[] | null> {
     email: p.email || '',
     full_name: p.full_name || 'User',
     role: p.role || 'Specialist',
-    password: p.initial_password || '',
+    password: '',
     branch_id: p.branch_id ?? 1,
     branch_name: p.branch_name || 'Bengaluru - Main High Performance Centre',
     is_active: p.is_active !== false,
     is_locked: Boolean(p.is_suspended),
-    ams_permission: p.ams_permission !== false,
     centre_head_permission: Boolean(p.centre_head_permission),
     last_login: p.updated_at ? String(p.updated_at).split('T')[0] : 'Never',
   }));
 }
 
-function pickMatchingUser(
-  list: UserAccount[],
-  cleanUser: string,
-  targetRole: string,
-  selectedRole: string
-): UserAccount | undefined {
-  const lower = cleanUser.toLowerCase();
-  const matches = list.filter(
-    (u) =>
-      u.username?.toLowerCase() === lower ||
-      (u.email && u.email.toLowerCase() === lower)
-  );
-  if (matches.length <= 1) return matches[0];
-
-  const targetNorm = targetRole.toLowerCase();
-  const selectedNorm = selectedRole.toLowerCase();
-  return (
-    matches.find((u) => {
-      const r = (u.role || '').toLowerCase();
-      return r === targetNorm || r === selectedNorm || r === 'super admin';
-    }) || matches[0]
-  );
-}
-
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  // Session User: check localStorage for saved session
-  const [user, setUser] = useState<UserProfile | null>(() => {
-    try {
-      const saved = localStorage.getItem('sixs_user');
-      if (!saved || saved === 'undefined' || saved === 'null') return null;
-      const parsed = JSON.parse(saved);
-      return (parsed && typeof parsed === 'object' && parsed.full_name) ? parsed : null;
-    } catch (e) {
-      console.warn('Recovered from invalid cached user in localStorage:', e);
-      return null;
-    }
-  });
+  // Session user: populated only from a verified Supabase Auth session (see restore effect below).
+  // Legacy parity: PHP trusted only its server-side session, never client state.
+  const [user, setUser] = useState<UserProfile | null>(null);
+  const [authLoading, setAuthLoading] = useState<boolean>(isSupabaseConfigured);
 
   // User Accounts List: IT Support manages this registry
   const [usersList, setUsersList] = useState<UserAccount[]>(() => {
@@ -358,6 +334,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       })
       .catch((err) => console.warn('Could not sync users from DB:', err));
     return () => { isMounted = false; };
+  }, [user?.id]);
+
+  const refreshUsers = React.useCallback(async () => {
+    const users = await fetchUsersFromApiOrProfiles().catch(() => null);
+    if (users) setUsersList(users);
   }, []);
 
   // Synchronize master data (departments, branches, roles, joining submissions) from Supabase DB on startup
@@ -463,7 +444,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     fetchMasterData();
     return () => { isMounted = false; };
-  }, []);
+  }, [user?.id]);
 
   // Joining form submissions list (filled via public joining form, reviewed by IT Support)
   const [joiningSubmissions, setJoiningSubmissions] = useState<JoiningSubmission[]>(() =>
@@ -1005,14 +986,53 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const [isSupabaseConnected] = useState<boolean>(isSupabaseConfigured);
 
-  // Sync user to localStorage
+  // Restore the signed-in user from the persisted Supabase Auth session and keep it in sync.
   useEffect(() => {
-    if (user) {
-      localStorage.setItem('sixs_user', JSON.stringify(user));
-    } else {
-      localStorage.removeItem('sixs_user');
+    // Remove the pre-hardening client-side "session" so it can never be trusted again.
+    try { localStorage.removeItem('sixs_user'); } catch { /* ignore */ }
+    if (!isSupabaseConfigured) {
+      setAuthLoading(false);
+      return;
     }
-  }, [user]);
+    let cancelled = false;
+    const restore = async () => {
+      try {
+        const { data } = await supabase.auth.getSession();
+        if (!data?.session) return;
+        const res = await authFetch('/api/auth/me');
+        const body = await res.json().catch(() => null);
+        let profile = res.ok && body?.success ? body.profile : null;
+        if (!profile) {
+          const { data: own } = await supabase
+            .from('profiles')
+            .select('id, email, full_name, role, username, is_active, is_suspended, branch_id, branch_name, centre_head_permission, registration_id')
+            .eq('id', data.session.user.id)
+            .maybeSingle();
+          profile = own;
+        }
+        if (!profile || profile.is_active === false || profile.is_suspended) {
+          await supabase.auth.signOut();
+          return;
+        }
+        if (!cancelled) applySignedInProfile(profile);
+      } catch (err) {
+        console.warn('Session restore failed:', err);
+      } finally {
+        if (!cancelled) setAuthLoading(false);
+      }
+    };
+    void restore();
+    const { data: sub } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_OUT') {
+        setUser(null);
+      }
+    });
+    return () => {
+      cancelled = true;
+      sub?.subscription?.unsubscribe();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Sync branch to localStorage
   useEffect(() => {
@@ -1136,7 +1156,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       branch_name: branch.name,
       is_active: true,
       is_locked: false,
-      ams_permission: false,
       centre_head_permission: accountData.role === 'Centre Head'
     });
 
@@ -1319,15 +1338,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [usersList]);
 
-  const masterITEmail = (import.meta.env.VITE_IT_SUPPORT_USERNAME || 'itsupport@css.com').trim().toLowerCase();
-  const canSwitchRole = Boolean(
-    user && (
-      user.primary_role === 'IT Support' ||
-      (!user.primary_role && user.role === 'IT Support') ||
-      user.id === 'usr-it-master' ||
-      (user.email && user.email.toLowerCase() === masterITEmail)
-    )
-  );
+  // Workspace preview switching is limited to verified IT Support accounts (role comes from the server).
+  const canSwitchRole = Boolean(user && user.primary_role === 'IT Support');
 
   const setRole = (newRole: UserRole) => {
     if (!canSwitchRole) {
@@ -1336,7 +1348,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const effectiveRole = normalizeSystemRole(newRole);
     setRoleState(effectiveRole);
     if (user) {
-      const preservedPrimary = user.primary_role || (user.id === 'usr-it-master' ? 'IT Support' : user.role);
+      const preservedPrimary = user.primary_role || user.role;
       const updated: UserProfile = {
         ...user,
         role: effectiveRole,
@@ -1405,12 +1417,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       branch_name: branch.name,
       is_active: newUserData.is_active !== undefined ? newUserData.is_active : true,
       is_locked: newUserData.is_locked || false,
-      ams_permission: newUserData.ams_permission !== undefined ? newUserData.ams_permission : true,
       centre_head_permission: newUserData.centre_head_permission || false
     };
 
     try {
-      const res = await fetch('/api/users', {
+      const res = await authFetch('/api/users', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
@@ -1425,34 +1436,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return { success: true, user: persistedUser };
       }
 
-      const apiMsg = String(data?.message || '');
-      const backendUnavailable =
-        !data ||
-        res.status === 404 ||
-        res.status === 405 ||
-        res.status >= 500 ||
-        /not allowed|not_admin|not configured/i.test(apiMsg);
-
-      if (!backendUnavailable && apiMsg) {
-        return {
-          success: false,
-          message: apiMsg
-        };
-      }
+      return {
+        success: false,
+        message: String(data?.message || `User creation failed (HTTP ${res.status}).`)
+      };
     } catch {
-      // Backend /api/users unavailable (e.g. static deployment); fall through to direct Supabase
+      return {
+        success: false,
+        message: 'User management service is unreachable. Please check the server connection and try again.'
+      };
     }
-
-    const directRes = await createSupabaseUserDirect(payload);
-    if (directRes.success && directRes.user) {
-      setUsersList(prev => [directRes.user!, ...prev.filter(u => u.id !== directRes.user!.id)]);
-      return { success: true, user: directRes.user };
-    }
-
-    return {
-      success: false,
-      message: directRes.message || 'Failed to save user in database.'
-    };
   };
 
   const updateUser = async (
@@ -1487,20 +1480,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (updates.role !== undefined) profileUpdates.role = updates.role;
       if (updates.branch_id !== undefined) profileUpdates.branch_id = updates.branch_id;
       if (updates.branch_name !== undefined) profileUpdates.branch_name = updates.branch_name;
-      if (updates.password !== undefined) profileUpdates.initial_password = updates.password;
       if (updates.is_active !== undefined) profileUpdates.is_active = updates.is_active;
       if (updates.is_locked !== undefined) profileUpdates.is_suspended = updates.is_locked;
-      if (updates.ams_permission !== undefined) profileUpdates.ams_permission = updates.ams_permission;
       if (updates.centre_head_permission !== undefined) profileUpdates.centre_head_permission = updates.centre_head_permission;
 
       try {
-        const res = await fetch(`/api/users/${encodeURIComponent(id)}`, {
+        const res = await authFetch(`/api/users/${encodeURIComponent(id)}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(updates)
         });
         const data = await res.json().catch(() => null);
         if (res.ok && data?.success) return { success: true };
+        if (data && res.status !== 404) {
+          if (targetUser) setUsersList(prev => prev.map(u => (u.id === id ? targetUser : u)));
+          return { success: false, message: data.message || `Update failed (HTTP ${res.status}).` };
+        }
       } catch {
         // Fallback to direct public.profiles update when /api/users backend is unavailable
       }
@@ -1555,7 +1550,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(id)) {
       void (async () => {
         try {
-          const res = await fetch(`/api/users/${encodeURIComponent(id)}`, {
+          const res = await authFetch(`/api/users/${encodeURIComponent(id)}`, {
             method: 'DELETE'
           });
           const data = await res.json().catch(() => null);
@@ -1568,197 +1563,110 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  // Login handler supporting IT Support master credentials & created users
+  /** Build the in-app user from a server-verified profile row. */
+  const applySignedInProfile = (profile: any) => {
+    const resolvedRole = normalizeSystemRole(profile.role);
+    const matchedBranch =
+      branchesList.find((b) => Number(b.id) === Number(profile.branch_id)) || activeBranch;
+    const userProfile: UserProfile = {
+      id: profile.id,
+      email: profile.email,
+      full_name: (profile.full_name || '').trim() || profile.username || profile.email,
+      role: resolvedRole,
+      primary_role: resolvedRole,
+      branch_id: matchedBranch.id,
+      branch_name: matchedBranch.name,
+      department_name: resolvedRole === 'Specialist' ? 'Clinical Science' : undefined,
+    };
+    setUser(userProfile);
+    setRoleState(resolvedRole);
+    setActiveBranch(matchedBranch);
+  };
+
+  /**
+   * Sign in through the server (legacy admin_login.php rules: username/e-mail + role,
+   * deactivated / suspended refusal, 5-failure lockout). Passwords are verified by
+   * Supabase Auth on the server; the browser only receives the resulting session.
+   */
   const loginWithCredentials = async (
     username: string,
     password: string,
     selectedRole: string,
     extraCollege?: string
   ): Promise<{ success: boolean; message?: string }> => {
-    const cleanUser = username.trim();
-    const cleanPassword = password.trim();
-
-    // Master IT Support credentials configured in .env
-    const masterITUser = (import.meta.env.VITE_IT_SUPPORT_USERNAME || 'itsupport@css.com').trim().toLowerCase();
-    const masterITPass = (import.meta.env.VITE_IT_SUPPORT_PASSWORD || 'qwerty123').trim();
-
-    // Map UI role label to system role
-    let targetRole = selectedRole;
-    if (selectedRole === 'Admin/Frontdesk') targetRole = 'Admin';
-    if (selectedRole === 'College/Company') targetRole = 'Intern Coordinator';
-    if (selectedRole === 'Visitor') targetRole = 'Athlete';
-    if (selectedRole === 'Intern') targetRole = 'Interns';
-
-    // 1. Direct check for IT Support master credentials
-    if (selectedRole === 'IT Support' || targetRole === 'IT Support') {
-      if (cleanUser.toLowerCase() === masterITUser && cleanPassword === masterITPass) {
-        const itProfile: UserProfile = {
-          id: 'usr-it-master',
-          email: masterITUser,
-          full_name: 'IT Support Team',
-          role: 'IT Support',
-          primary_role: 'IT Support',
-          department_name: 'IT Infrastructure & Security',
-          branch_id: activeBranch?.id || 1,
-          branch_name: activeBranch?.name || 'Bengaluru - Main High Performance Centre'
-        };
-        setUser(itProfile);
-        setRoleState('IT Support');
-        return { success: true };
-      }
+    if (!isSupabaseConfigured) {
+      return { success: false, message: 'Supabase is not configured for this deployment.' };
     }
-
-    // 2. Fetch fresh user accounts from Supabase/API first so stale localStorage passwords never block login
-    let activeUsersList = usersList;
+    let body: any = null;
+    let status = 0;
     try {
-      const liveUsers = await fetchUsersFromApiOrProfiles();
-      if (liveUsers) {
-        setUsersList(liveUsers);
-        activeUsersList = liveUsers;
-      }
-    } catch (err) {
-      console.warn('Live user lookup from Supabase error:', err);
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          username: username.trim(),
+          password,
+          role: selectedRole,
+          college: extraCollege || undefined,
+        }),
+      });
+      status = res.status;
+      body = await res.json().catch(() => null);
+    } catch {
+      return { success: false, message: 'Authentication service is unreachable. Please try again shortly.' };
     }
 
-    let found = pickMatchingUser(activeUsersList, cleanUser, targetRole, selectedRole);
-
-    // Fallback: check joining submissions registry for onboarded candidates
-    if (!found) {
-      const sub = joiningSubmissions.find(s =>
-        (s.onboarded_username && s.onboarded_username.toLowerCase() === cleanUser.toLowerCase()) ||
-        (s.email && s.email.toLowerCase() === cleanUser.toLowerCase())
-      );
-      if (sub && sub.onboarded_at) {
-        found = {
-          id: sub.user_id || 'usr-' + sub.id,
-          username: sub.onboarded_username || sub.email,
-          email: sub.email,
-          full_name: sub.full_name,
-          role: sub.onboarded_role || sub.position_job_title || 'Specialist',
-          password: sub.initial_password || 'qwerty123',
-          branch_id: 1,
-          branch_name: sub.onboarded_branch || 'Bengaluru - Main High Performance Centre',
-          is_active: true,
-          is_locked: false,
-          ams_permission: true,
-          centre_head_permission: sub.onboarded_role === 'Centre Head',
-          last_login: 'Never'
-        };
-      }
-    }
-
-    if (!found) {
-      if (selectedRole === 'IT Support') {
-        return {
-          success: false,
-          message: 'Invalid IT Support credentials. Please check your username and password.'
-        };
-      }
+    if (!body?.success || !body.session) {
       return {
         success: false,
-        message: `Account "${cleanUser}" was not found. Please contact IT Support to create your user access.`
+        message: body?.message || `Sign-in failed (HTTP ${status || 'n/a'}).`,
       };
     }
 
-    if (found.is_locked) {
-      return {
-        success: false,
-        message: 'This account has been locked. Please contact IT Support.'
-      };
-    }
-
-    if (!found.is_active) {
-      return {
-        success: false,
-        message: 'This account is currently deactivated. Please contact IT Support.'
-      };
-    }
-
-    // Verify password against Supabase Auth first (handles existing users without stored initial_password),
-    // falling back to stored password when offline or for unconfirmed/legacy rows.
-    const authVerdict = found.email
-      ? await verifySupabasePassword(found.email, cleanPassword)
-      : 'unavailable';
-
-    const passwordMatches =
-      authVerdict === 'valid' ||
-      (Boolean(found.password) && found.password === cleanPassword);
-
-    if (!passwordMatches && (authVerdict === 'invalid_credentials' || Boolean(found.password))) {
-      return {
-        success: false,
-        message: 'Incorrect password. Please verify and try again.'
-      };
-    }
-
-    // Verify role alignment (allow Super Admin to access any dashboard)
-    const userRoleNorm = (found.role || '').toLowerCase();
-    const targetRoleNorm = (targetRole || '').toLowerCase();
-    const selectedRoleNorm = (selectedRole || '').toLowerCase();
-
-    if (
-      userRoleNorm !== targetRoleNorm &&
-      userRoleNorm !== 'super admin' &&
-      userRoleNorm !== selectedRoleNorm
-    ) {
-      return {
-        success: false,
-        message: `This account is registered as "${found.role}". Please select "${found.role}" from the role options.`
-      };
-    }
-
-    const matchedBranch = branchesList.find(b => b.id === found.branch_id) || activeBranch;
-    const resolvedRole = normalizeSystemRole(found.role || targetRole);
-    const userProfile: UserProfile = {
-      id: found.id,
-      email: found.email || `${found.username}@sixscss.com`,
-      full_name: found.full_name || found.username,
-      role: resolvedRole,
-      primary_role: resolvedRole,
-      branch_id: matchedBranch.id,
-      branch_name: matchedBranch.name,
-      department_name: resolvedRole === 'Specialist' ? 'Clinical Science' : undefined
-    };
-
-    // Update last login timestamp
-    const nowStr = new Date().toLocaleString([], {
-      year: 'numeric', month: 'short', day: 'numeric',
-      hour: '2-digit', minute: '2-digit'
+    const { error: sessionErr } = await supabase.auth.setSession({
+      access_token: body.session.access_token,
+      refresh_token: body.session.refresh_token,
     });
-    updateUser(found.id, { last_login: nowStr });
+    if (sessionErr) {
+      return { success: false, message: `Could not start session: ${sessionErr.message}` };
+    }
 
-    setUser(userProfile);
-    setRoleState(userProfile.role);
-    setActiveBranch(matchedBranch);
-
+    applySignedInProfile(body.profile);
     return { success: true };
   };
 
-  const login = (email: string, selectedRole: UserRole = 'Admin') => {
-    const newUser: UserProfile = {
-      id: 'usr-' + Math.random().toString(36).substring(2, 9),
-      email,
-      full_name: email && email.includes('@') ? email.split('@')[0] : (email || 'User'),
-      role: selectedRole,
-      primary_role: selectedRole,
-      branch_id: activeBranch.id,
-      branch_name: activeBranch.name
-    };
-    setUser(newUser);
-    setRoleState(selectedRole);
+  /** Legacy change_my_password.php: verifies the current password before updating it. */
+  const changePassword = async (
+    currentPassword: string,
+    newPassword: string
+  ): Promise<{ success: boolean; message: string }> => {
+    try {
+      const res = await authFetch('/api/auth/change-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success) {
+        return { success: true, message: data.message || 'Password updated successfully.' };
+      }
+      return { success: false, message: data?.message || `Password change failed (HTTP ${res.status}).` };
+    } catch {
+      return { success: false, message: 'Password service is unreachable. Please try again.' };
+    }
   };
 
   const logout = () => {
-    if (isSupabaseConfigured) {
-      try {
-        supabase.auth.signOut();
-      } catch (e) {
-        console.warn('Supabase sign out error:', e);
-      }
-    }
-    localStorage.removeItem('sixs_user');
+    try { localStorage.removeItem('sixs_user'); } catch { /* ignore */ }
     setUser(null);
     setRoleState('Admin');
+    if (isSupabaseConfigured) {
+      void (async () => {
+        // Upload anything still queued before the session ends, then drop cached records.
+        await prepareSignOut();
+        await supabase.auth.signOut();
+      })().catch((e) => console.warn('Supabase sign out error:', e));
+    }
   };
 
   return (
@@ -1785,6 +1693,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         updateRole,
         deleteRole,
         usersList,
+        refreshUsers,
         createUser,
         updateUser,
         deleteUser,
@@ -1794,7 +1703,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         onboardCandidateSubmission,
         syncSubmissionsToDatabase,
         loginWithCredentials,
-        login,
+        authLoading,
+        changePassword,
         logout
       }}
     >

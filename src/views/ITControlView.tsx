@@ -13,12 +13,11 @@ import {
 } from 'lucide-react';
 import { normalizeSystemRole, useAuth } from '../context/AuthContext';
 import { loadAuditLogs, logAuditEvent } from '../lib/auditLogger';
-import { apiGetTableResult, apiInsertRecord, apiLoadAppSetting, apiSaveAppSetting, apiUpdateRecord } from '../lib/db';
+import { apiGetTableResult, apiInsertRecord, apiUpdateRecord, authFetch } from '../lib/db';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { SystemAuditLog } from '../types';
 
 const LEGACY_IT_PERMISSIONS: Array<{ id: string; label: string }> = [
-  { id: 'ams', label: 'AMS' },
   { id: 'appointment_requests', label: 'Booked Appointments' },
   { id: 'centre_head', label: 'Centre Head' },
   { id: 'counsellor', label: 'Counsellor' },
@@ -27,7 +26,30 @@ const LEGACY_IT_PERMISSIONS: Array<{ id: string; label: string }> = [
   { id: 'people_allocated_to_department', label: 'People Allocated to the Department' },
 ];
 
-const USER_PERMISSIONS_SETTING_KEY = 'it_user_permissions';
+/** Per-user permissions live in public.user_permissions (legacy user_permissions), via /api/permissions. */
+async function fetchPermissionMap(): Promise<Record<string, string[]> | null> {
+  try {
+    const res = await authFetch('/api/permissions');
+    const data = await res.json().catch(() => null);
+    return res.ok && data?.success ? (data.map as Record<string, string[]>) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function savePermissionsFor(userId: string, permissions: string[]): Promise<{ success: boolean; message?: string }> {
+  try {
+    const res = await authFetch(`/api/permissions/${encodeURIComponent(userId)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ permissions }),
+    });
+    const data = await res.json().catch(() => null);
+    return { success: Boolean(res.ok && data?.success), message: data?.message };
+  } catch (err: any) {
+    return { success: false, message: err?.message || 'Could not reach the server.' };
+  }
+}
 
 interface StoppedSessionQueueRow {
   id: number;
@@ -133,14 +155,7 @@ export const ITControlView: React.FC = () => {
   }, [rolesList]);
 
   // User permissions map stored per user ID
-  const [userPermissionsMap, setUserPermissionsMap] = useState<Record<string, string[]>>(() => {
-    try {
-      const saved = localStorage.getItem('sixs_it_user_permissions');
-      return saved ? JSON.parse(saved) : {};
-    } catch {
-      return {};
-    }
-  });
+  const [userPermissionsMap, setUserPermissionsMap] = useState<Record<string, string[]>>({});
 
   // Stopped sessions recovery queue
   const [stoppedQueue, setStoppedQueue] = useState<StoppedSessionQueueRow[]>([]);
@@ -187,23 +202,18 @@ export const ITControlView: React.FC = () => {
     setErrorMsg('');
   };
 
-  const getEffectivePermsForUser = (u: { id: string; ams_permission?: boolean; centre_head_permission?: boolean }): string[] => {
+  const getEffectivePermsForUser = (u: { id: string; centre_head_permission?: boolean }): string[] => {
     const stored = userPermissionsMap[u.id];
     if (Array.isArray(stored)) return stored;
     const derived: string[] = [];
-    if (u.ams_permission) derived.push('ams');
     if (u.centre_head_permission) derived.push('centre_head');
     return derived;
   };
 
-  const persistUserPermsMap = async (nextMap: Record<string, string[]>) => {
-    setUserPermissionsMap(nextMap);
-    try {
-      localStorage.setItem('sixs_it_user_permissions', JSON.stringify(nextMap));
-    } catch {
-      // Ignore storage quota issues
-    }
-    await apiSaveAppSetting(USER_PERMISSIONS_SETTING_KEY, nextMap);
+  const persistUserPerms = async (userId: string, perms: string[]) => {
+    const res = await savePermissionsFor(userId, perms);
+    if (res.success) setUserPermissionsMap((prev) => ({ ...prev, [userId]: perms }));
+    return res;
   };
 
   const loadRevokeQueue = async () => {
@@ -252,14 +262,12 @@ export const ITControlView: React.FC = () => {
     let active = true;
     const bootstrap = async () => {
       const [permsSetting, logs, attRes] = await Promise.all([
-        apiLoadAppSetting<Record<string, string[]>>(USER_PERMISSIONS_SETTING_KEY),
+        fetchPermissionMap(),
         loadAuditLogs(50),
         apiGetTableResult<any>('staff_attendance', { orderBy: 'created_at', ascending: false }),
       ]);
       if (!active) return;
-      if (permsSetting.success && permsSetting.found && permsSetting.value && typeof permsSetting.value === 'object') {
-        setUserPermissionsMap(permsSetting.value);
-      }
+      if (permsSetting) setUserPermissionsMap(permsSetting);
       setAuditLogs(logs);
       if (attRes.success) setAttendanceRows(attRes.data || []);
       await Promise.all([loadRevokeQueue(), loadPackages()]);
@@ -346,7 +354,6 @@ export const ITControlView: React.FC = () => {
     setIsCreatingUser(true);
     try {
       const branch = branchesList.find((b) => b.id === Number(newUserBranchId)) || branchesList[0];
-      const amsEnabled = newUserPerms.includes('ams');
       const centreHeadEnabled = newUserPerms.includes('centre_head') || newUserRole === 'Centre Head';
 
       const res = await createUser({
@@ -359,7 +366,6 @@ export const ITControlView: React.FC = () => {
         branch_name: branch?.name || 'Bengaluru - Main High Performance Centre',
         is_active: true,
         is_locked: false,
-        ams_permission: amsEnabled,
         centre_head_permission: centreHeadEnabled,
       });
 
@@ -369,8 +375,11 @@ export const ITControlView: React.FC = () => {
       }
 
       if (newUserPerms.length > 0) {
-        const nextMap = { ...userPermissionsMap, [res.user.id]: newUserPerms };
-        await persistUserPermsMap(nextMap);
+        const permRes = await persistUserPerms(res.user.id, newUserPerms);
+        if (!permRes.success) {
+          setErrorMsg(`User created, but permissions were not saved: ${permRes.message || 'unknown error'}`);
+          return;
+        }
       }
 
       setSuccessMsg(`User created: ${fullName} (${res.user.email || emailInput}) as ${newUserRole}.`);
@@ -473,13 +482,13 @@ export const ITControlView: React.FC = () => {
     if (!editPermModal) return;
     clearFeedback();
 
-    const nextMap = { ...userPermissionsMap, [editPermModal.userId]: editPermModal.perms };
-    await persistUserPermsMap(nextMap);
-
-    const res = await updateUser(editPermModal.userId, {
-      ams_permission: editPermModal.perms.includes('ams'),
-      centre_head_permission: editPermModal.perms.includes('centre_head'),
-    });
+    const res = await persistUserPerms(editPermModal.userId, editPermModal.perms);
+    if (res.success) {
+      // Keep the in-memory user list in step (the database syncs the centre-head flag itself).
+      await updateUser(editPermModal.userId, {
+        centre_head_permission: editPermModal.perms.includes('centre_head'),
+      });
+    }
 
     if (!res.success) {
       setErrorMsg(res.message || 'Could not save permissions.');

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { NotificationBell } from './NotificationBell';
 import { UserRole, Branch } from '../types';
 import { 
   ShieldCheck, 
@@ -33,7 +34,7 @@ export const Header: React.FC<HeaderProps> = ({ currentTab = 'dashboard', onTogg
 
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [branchDropdownOpen, setBranchDropdownOpen] = useState(false);
-  const [selectedDate, setSelectedDate] = useState<Date>(new Date(2026, 10, 11)); // Nov 2026
+  const [selectedDate, setSelectedDate] = useState<Date>(() => new Date());
 
   const monthNames = [
     'January', 'February', 'March', 'April', 'May', 'June',
@@ -78,9 +79,11 @@ export const Header: React.FC<HeaderProps> = ({ currentTab = 'dashboard', onTogg
       case 'register':
         return 'New Registration';
       case 'interns':
-        return role === 'Admin' || role === 'Super Admin' || role === 'Director'
-          ? 'Interns'
-          : 'Intern Program Hub';
+        return role === 'Interns' ? 'Intern Dashboard' : role === 'College Coordinator' ? 'My Interns' : 'Internship Coordinator Hub';
+      case 'intern_mentor':
+        return 'Intern Mentoring';
+      case 'intern_holidays':
+        return 'Internship Holidays';
       case 'it_tickets':
         return 'IT Service Tickets';
       case 'it_requests':
@@ -176,6 +179,8 @@ export const Header: React.FC<HeaderProps> = ({ currentTab = 'dashboard', onTogg
             return 'Intern Program Hub';
           case 'Intern Coordinator':
             return 'Internship Coordinator';
+          case 'College Coordinator':
+            return 'College Coordinator';
           case 'Accountant':
             return 'Accounts & Billing';
           case 'Athlete':
@@ -267,7 +272,10 @@ export const Header: React.FC<HeaderProps> = ({ currentTab = 'dashboard', onTogg
 
       {/* Right Section: Actions, Branch, Role, & Profile */}
       <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-        {/* + New Registration Action Button */}
+        <NotificationBell />
+
+        {/* + New Registration Action Button (staff only; portal logins have no registration desk) */}
+        {!['Athlete', 'Visitor', 'Coach', 'Interns', 'Intern', 'College Coordinator'].includes(String(role)) && (
         <button
           onClick={() => onNavigate && onNavigate('register')}
           className="bg-[#005af5] hover:bg-blue-700 text-white px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl font-bold shadow-xs hover:shadow-md transition flex items-center gap-1.5 text-xs sm:text-sm active:scale-95 shrink-0"
@@ -276,6 +284,7 @@ export const Header: React.FC<HeaderProps> = ({ currentTab = 'dashboard', onTogg
           <span className="hidden md:inline">+ New Registration</span>
           <span className="md:hidden">+ New</span>
         </button>
+        )}
 
         {/* Branch Selector Pill */}
         <div className="relative">
@@ -351,7 +360,7 @@ export const Header: React.FC<HeaderProps> = ({ currentTab = 'dashboard', onTogg
                     const roleLabel = typeof r === 'string' ? r : r.label || r.id;
                     const normalizedOption =
                       roleKey === 'Admin/Frontdesk' ? 'Admin' :
-                      roleKey === 'College/Company' ? 'Intern Coordinator' :
+                      roleKey === 'College/Company' ? 'College Coordinator' :
                       roleKey === 'Visitor' ? 'Athlete' :
                       roleKey === 'Intern' ? 'Interns' :
                       roleKey;

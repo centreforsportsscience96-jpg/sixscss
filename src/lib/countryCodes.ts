@@ -234,3 +234,56 @@ export const ALL_COUNTRY_CODES: CountryCodeOption[] = [
   { iso: 'ZM', name: 'Zambia', dialCode: '+260' },
   { iso: 'ZW', name: 'Zimbabwe', dialCode: '+263' },
 ];
+
+const COUNTRY_CODES_BY_DIAL_LENGTH = [...ALL_COUNTRY_CODES].sort(
+  (a, b) => b.dialCode.length - a.dialCode.length
+);
+
+export function formatPhoneWithCountryCode(dialCode: string, localNumber: string): string {
+  const cleanLocal = localNumber.trim();
+  if (!cleanLocal) return '';
+  const code = (dialCode || '+91').trim();
+  return `${code} ${cleanLocal}`;
+}
+
+export function parsePhoneWithCountryCode(
+  rawPhone?: string | null,
+  preferredIso?: string | null
+): { iso: string; dialCode: string; localNumber: string } {
+  const raw = String(rawPhone || '').trim();
+  const preferred = preferredIso
+    ? ALL_COUNTRY_CODES.find((c) => c.iso === preferredIso)
+    : undefined;
+
+  if (!raw) {
+    return {
+      iso: preferred?.iso || 'IN',
+      dialCode: preferred?.dialCode || '+91',
+      localNumber: '',
+    };
+  }
+
+  if (raw.startsWith('+')) {
+    if (preferred && raw.startsWith(preferred.dialCode)) {
+      const rest = raw.slice(preferred.dialCode.length).replace(/^[\s-]+/, '');
+      return { iso: preferred.iso, dialCode: preferred.dialCode, localNumber: rest };
+    }
+
+    const matched = COUNTRY_CODES_BY_DIAL_LENGTH.find((c) => {
+      if (!raw.startsWith(c.dialCode)) return false;
+      const nextChar = raw.slice(c.dialCode.length, c.dialCode.length + 1);
+      return nextChar === '' || /[\s\d-]/.test(nextChar);
+    });
+
+    if (matched) {
+      const rest = raw.slice(matched.dialCode.length).replace(/^[\s-]+/, '');
+      return { iso: matched.iso, dialCode: matched.dialCode, localNumber: rest };
+    }
+  }
+
+  return {
+    iso: preferred?.iso || 'IN',
+    dialCode: preferred?.dialCode || '+91',
+    localNumber: raw,
+  };
+}

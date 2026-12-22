@@ -179,7 +179,12 @@ export const BiomechClinicalModule: React.FC<ClinicalModuleProps> = ({
             .eq('athlete_id', athlete.id)
             .order('created_at', { ascending: false });
           if (Array.isArray(data) && data.length > 0) {
-            localCases = data.map((c: any) => ({ ...c, status: c.status || 'Testing' }));
+            // Rows written by the record sync carry the app record (with its own id) in record_payload.
+            localCases = data.map((c: any) =>
+              c.record_payload
+                ? { ...c.record_payload, status: c.record_payload.status || c.status || 'Testing' }
+                : { ...c, status: c.status || 'Testing' }
+            );
           }
         } catch {
           // Fallback to local
@@ -370,7 +375,7 @@ export const BiomechClinicalModule: React.FC<ClinicalModuleProps> = ({
             recommendations: saved.tech_actionable_training_plan,
             metrics: { metrics, analysisFields, report: saved }
           })
-          .eq('id', activeCaseId);
+          .eq('client_key', String(activeCaseId));
         if (sessionAllocationId) {
           await supabase.from('session_allocations').update({ status: 'completed' }).eq('id', sessionAllocationId);
         }

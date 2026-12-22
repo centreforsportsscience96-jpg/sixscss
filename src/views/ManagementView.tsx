@@ -460,7 +460,8 @@ export const ManagementView: React.FC<ManagementViewProps> = ({ initialTab = 'de
   const handleCreateMapping = async (e: React.FormEvent) => {
     e.preventDefault();
     const dept = departments.find(d => d.id === Number(newMappingForm.department_id));
-    const created = await assignSpecialistToDepartment({
+    try {
+      await assignSpecialistToDepartment({
       staff_id: Number(newMappingForm.staff_id),
       department_id: Number(newMappingForm.department_id),
       department_name: dept?.name,
@@ -470,7 +471,11 @@ export const ManagementView: React.FC<ManagementViewProps> = ({ initialTab = 'de
       is_department_hod: newMappingForm.is_department_hod,
       actor_name: role,
       actor_role: role
-    });
+      });
+    } catch (err: any) {
+      alert(err?.message || 'Could not save the department assignment.');
+      return;
+    }
 
     const refreshed = await loadSpecialistDepartmentMappings();
     setMappings(refreshed);
@@ -479,7 +484,9 @@ export const ManagementView: React.FC<ManagementViewProps> = ({ initialTab = 'de
   };
 
   const handleDeactivateMapping = async (mapping: SpecialistDepartmentMapping) => {
-    const res = await deactivateDepartmentMapping({
+    let res: Awaited<ReturnType<typeof deactivateDepartmentMapping>>;
+    try {
+      res = await deactivateDepartmentMapping({
       mapping_id: mapping.id,
       staff_id: mapping.staff_id,
       department_id: mapping.department_id,
@@ -487,7 +494,11 @@ export const ManagementView: React.FC<ManagementViewProps> = ({ initialTab = 'de
       actor_name: role,
       actor_role: role,
       reason: 'Admin deactivated specialist department mapping'
-    });
+      });
+    } catch (err: any) {
+      alert(err?.message || 'Could not save the department assignment.');
+      return;
+    }
 
     const refreshed = await loadSpecialistDepartmentMappings();
     setMappings(refreshed);
@@ -949,7 +960,7 @@ export const ManagementView: React.FC<ManagementViewProps> = ({ initialTab = 'de
                                     : 'bg-emerald-50 text-emerald-700 border-emerald-200'
                                 }`}
                               >
-                                <span>{m.department_name || `Dept #${m.department_id}`}</span>
+                                <span>{m.department_name || departments.find(d => d.id === m.department_id)?.name || `Dept #${m.department_id}`}</span>
                                 {m.is_primary && (
                                   <span className="px-1 py-0.2 rounded bg-blue-200 text-blue-800 text-[9px] font-black uppercase">
                                     Primary
@@ -985,7 +996,9 @@ export const ManagementView: React.FC<ManagementViewProps> = ({ initialTab = 'de
                                         department_name: m.department_name,
                                         actor_name: role,
                                         actor_role: role
-                                      }).then(() => loadSpecialistDepartmentMappings().then(setMappings))
+                                      })
+                                        .then(() => loadSpecialistDepartmentMappings().then(setMappings))
+                                        .catch((err) => alert(err?.message || 'Could not save the department assignment.'))
                                     }
                                     className="ml-1 text-blue-600 font-bold hover:underline"
                                   >

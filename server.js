@@ -12,7 +12,6 @@ import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { spawn } from 'child_process';
 import dotenv from 'dotenv';
-import bcrypt from 'bcryptjs';
 
 import {
     supabase,
@@ -21,20 +20,8 @@ import {
     queryPostgres,
     checkDatabaseConnection
 } from './server/supabase.js';
-import {
-    getUsersFromSupabase,
-    createUserInSupabase,
-    updateUserInSupabase,
-    deleteUserFromSupabase
-} from './server/userApi.js';
-import {
-    getTablesStatus,
-    getTableRecords,
-    insertTableRecord,
-    updateTableRecord,
-    deleteTableRecord
-} from './server/dbApi.js';
-import { lookupIndianPincode } from './server/pincodeApi.js';
+import { handleApiRequest } from './server/apiRouter.js';
+import { getClientIp } from './server/authGuard.js';
 
 dotenv.config();
 
@@ -52,7 +39,8 @@ app.use(cors({
     origin: true,
     credentials: true
 }));
-app.use(express.json());
+// 4 MB: intern photo / NOC uploads and the mentor-schedule import travel as base64 JSON (Vercel caps bodies at 4.5 MB).
+app.use(express.json({ limit: '4mb' }));
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
 app.use(session({
@@ -65,206 +53,29 @@ app.use(session({
     }
 }));
 
-// Role-to-Dashboard route mapper
-const getRedirectForRole = (role) => {
-    switch (role) {
-        case 'Super Admin':
-            return 'super_admin_dashboard.php';
-        case 'Director':
-            return 'director_dashboard.php';
-        case 'IT Support':
-            return 'it_control_panel.php';
-        case 'Admin':
-        case 'Admin/Frontdesk':
-            return 'admin_dashboard.php';
-        case 'Accountant':
-            return 'accountant_dashboard.php';
-        case 'Specialist':
-            return 'specialist_dashboard.php';
-        case 'Centre Head':
-            return 'centre_head_dashboard.php';
-        case 'Intern':
-        case 'Interns':
-            return 'intern_dashboard.php';
-        case 'Coach':
-            return 'coach_dashboard.php';
-        case 'Athlete':
-            return 'athlete_dashboard.php';
-        case 'Visitor':
-            return 'visitor_dashboard.php';
-        case 'College/Company':
-            return 'internship_coordinator.php';
-        default:
-            return 'admin_dashboard.php';
-    }
-};
-
 // ==============================================================================
 // 2. AUTHENTICATION & LOGIN HANDLER (SUPABASE)
 // ==============================================================================
-// Handles both /api/auth/login and legacy /admin_login.php submissions from login.html
-const handleLogin = async (req, res) => {
-    const role = req.body.role || '';
-    const username = (req.body.username || '').trim();
-    const password = req.body.password || '';
-    const coordinatorCollege = req.body.coordinator_college || '';
-    const isAjax = req.xhr || req.headers['x-requested-with'] === 'XMLHttpRequest';
+// Authentication now lives in server/apiRouter.js (Supabase Auth + lockout).
+// The legacy PHP form endpoint is retired; point old bookmarks at the React login.
+app.post('/admin_login.php', (req, res) => {
+    res.status(410).json({ ok: false, message: 'This login endpoint has been retired. Please sign in at /#/login.' });
+});
 
-    if (!username || !password) {
-        return res.status(400).json({ ok: false, message: 'Username and password are required.' });
-    }
-
-    // Check if Supabase has been configured with real credentials
-    if (!isSupabaseConfigured()) {
-        // Fallback / Initial Setup Mode: Let developer test and inspect UI before adding keys
-        if (username === 'admin' && password === 'admin') {
-            req.session.is_logged_in = true;
-            req.session.role = role || 'Admin';
-            req.session.user_id = 1;
-            req.session.login_username = username;
-            const redirectUrl = getRedirectForRole(role);
-            return res.json({ ok: true, redirect: redirectUrl, notice: 'Logged in via setup/dev mode. Update .env for full Supabase DB access.' });
-        }
-        return res.json({
-            ok: false,
-            message: 'Supabase credentials in .env are still placeholders. Please update .env with your Supabase URL & keys, or use admin / admin for demo setup testing.'
-        });
-    }
-
-    try {
-        // 1. Query user from Supabase
-        const client = supabaseAdmin || supabase;
-        const { data: user, error } = await client
-            .from('users')
-            .select('*')
-            .eq('username', username)
-            .single();
-
-        if (error || !user) {
-            return res.json({ ok: false, message: 'User not found. Please verify username and role.' });
-        }
-
-        if (user.suspended) {
-            return res.json({ ok: false, message: 'Your account has been suspended. Please contact the administrator.' });
-        }
-
-        // 2. Verify password with bcrypt
-        const isValid = await bcrypt.compare(password, user.password_hash || '');
-        if (!isValid) {
-            return res.json({ ok: false, message: 'Invalid password. Please try again.' });
-        }
-
-        // 3. Set session
-        req.session.is_logged_in = true;
-        req.session.role = user.role || role;
-        req.session.user_id = user.id;
-        req.session.login_username = user.username;
-        req.session.full_name = user.full_name || user.username;
-
-        const redirectUrl = getRedirectForRole(user.role || role);
-        return res.json({ ok: true, redirect: redirectUrl });
-    } catch (err) {
-        console.error('Login error:', err);
-        return res.status(500).json({ ok: false, message: 'Authentication server error: ' + err.message });
-    }
-};
-
-app.post('/api/auth/login', handleLogin);
-app.post('/admin_login.php', handleLogin);
-
-app.post('/api/auth/logout', (req, res) => {
-    req.session.destroy(() => {
-        res.json({ ok: true, message: 'Logged out successfully' });
+// ==============================================================================
+// 2.5 SHARED API ROUTER (auth, users, db, pincode) — identical in dev, Express and Vercel
+// ==============================================================================
+app.use(async (req, res, next) => {
+    if (!req.path.startsWith('/api/')) return next();
+    const result = await handleApiRequest({
+        method: req.method,
+        url: req.originalUrl,
+        headers: req.headers,
+        body: req.body,
+        ip: getClientIp(req),
     });
-});
-
-app.get('/api/auth/session', (req, res) => {
-    if (req.session && req.session.is_logged_in) {
-        return res.json({
-            isLoggedIn: true,
-            user: {
-                id: req.session.user_id,
-                username: req.session.login_username,
-                role: req.session.role,
-                fullName: req.session.full_name
-            }
-        });
-    }
-    return res.json({ isLoggedIn: false, user: null });
-});
-
-// ==============================================================================
-// 2.5 USER MANAGEMENT API (SUPABASE BACKED)
-// ==============================================================================
-app.get('/api/users', async (req, res) => {
-    const result = await getUsersFromSupabase();
-    res.status(result.success ? 200 : 500).json(result);
-});
-
-app.post('/api/users', async (req, res) => {
-    const result = await createUserInSupabase(req.body);
-    res.status(result.success ? 201 : 400).json(result);
-});
-
-app.put('/api/users/:id', async (req, res) => {
-    const result = await updateUserInSupabase(req.params.id, req.body);
-    res.status(result.success ? 200 : 400).json(result);
-});
-
-app.delete('/api/users/:id', async (req, res) => {
-    const result = await deleteUserFromSupabase(req.params.id);
-    res.status(result.success ? 200 : 400).json(result);
-});
-
-// ==============================================================================
-// 2.6 UNIVERSAL DATABASE API (SUPABASE BACKED WITH SERVICE ROLE)
-// ==============================================================================
-app.get('/api/db/status', async (req, res) => {
-    const result = await getTablesStatus();
-    res.status(result.success ? 200 : 500).json(result);
-});
-
-app.get('/api/db/:table', async (req, res) => {
-    const table = req.params.table;
-    const eq = {};
-    for (const [k, v] of Object.entries(req.query || {})) {
-        if (k.startsWith('eq_')) eq[k.slice(3)] = v;
-    }
-    const options = {
-        select: req.query.select,
-        orderBy: req.query.orderBy,
-        ascending: req.query.ascending === 'true',
-        limit: req.query.limit ? parseInt(req.query.limit, 10) : 100,
-        ...(Object.keys(eq).length > 0 ? { eq } : {})
-    };
-    const result = await getTableRecords(table, options);
-    res.status(result.success ? 200 : 500).json(result);
-});
-
-app.post('/api/db/:table', async (req, res) => {
-    const table = req.params.table;
-    const onConflict = typeof req.query.onConflict === 'string' ? req.query.onConflict : '';
-    const result = await insertTableRecord(table, req.body, onConflict);
-    res.status(result.success ? 201 : 400).json(result);
-});
-
-app.put('/api/db/:table/:id', async (req, res) => {
-    const table = req.params.table;
-    const id = req.params.id;
-    const result = await updateTableRecord(table, id, req.body);
-    res.status(result.success ? 200 : 400).json(result);
-});
-
-app.delete('/api/db/:table/:id', async (req, res) => {
-    const table = req.params.table;
-    const id = req.params.id;
-    const result = await deleteTableRecord(table, id);
-    res.status(result.success ? 200 : 400).json(result);
-});
-
-app.get('/api/pincode/:pin', async (req, res) => {
-    const result = await lookupIndianPincode(req.params.pin);
-    res.status(result.success ? 200 : 404).json(result);
+    if (!result) return next();
+    res.status(result.status).json(result.json);
 });
 
 // ==============================================================================

@@ -3,20 +3,17 @@ import { Calendar, CheckCircle2, Copy, Search, UserPlus, X } from 'lucide-react'
 import { useAuth } from '../context/AuthContext';
 import { loadRegistrations } from '../lib/registrationService';
 import { mergeRegistrationsWithOverrides } from '../lib/walkinWorkflowService';
-import { DEMO_PACKAGES, isSupabaseConfigured, supabase } from '../lib/supabase';
+import { DEMO_PACKAGES } from '../lib/supabase';
+import type { PackageItem } from '../types';
+import { apiGetTableResult, apiInsertRecord, apiUpdateRecord, authFetch } from '../lib/db';
 import {
-  addManualCompanyEntry,
   AssignedPackageRecord,
-  generatePortalPassword,
-  loadAssignedPackagesMap,
-  loadManualCompanies,
-  loadOnboardAccessMap,
-  ManualCompanyEntry,
-  OnboardAccessRecord,
+  categorizeOnboardRows,
+  mapPatientPackages,
+  onboardTypeForTab,
   OnboardTabKey,
   parseCounsellingSummaryNote,
-  saveAssignedPackageRecord,
-  saveOnboardAccessRecord,
+  resolveOnboardStatus,
 } from '../lib/onboardingService';
 import { FrontdeskBookAppointmentPanel } from '../components/FrontdeskBookAppointmentPanel';
 
@@ -34,7 +31,7 @@ const ONBOARD_TABS: Array<{ key: OnboardTabKey; label: string; searchPlaceholder
 ];
 
 export const AthletesView: React.FC<AthletesViewProps> = ({ onNavigate, onSelectTab }) => {
-  const { role, usersList } = useAuth();
+  const { role, usersList, refreshUsers } = useAuth();
   const navigate = onNavigate || onSelectTab || (() => {});
   const isFrontDesk =
     role === 'Admin' ||
@@ -55,15 +52,11 @@ export const AthletesView: React.FC<AthletesViewProps> = ({ onNavigate, onSelect
 
   const [registrations, setRegistrations] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [accessMap, setAccessMap] = useState<Record<string, OnboardAccessRecord>>(() =>
-    loadOnboardAccessMap()
-  );
-  const [manualCompanies, setManualCompanies] = useState<ManualCompanyEntry[]>(() =>
-    loadManualCompanies()
-  );
-  const [assignedPackages, setAssignedPackages] = useState<Record<string, AssignedPackageRecord>>(
-    () => loadAssignedPackagesMap()
-  );
+  const [assignedPackages, setAssignedPackages] = useState<
+    Record<string, AssignedPackageRecord & { db_id?: number }>
+  >({});
+  const [packageCatalog, setPackageCatalog] = useState<PackageItem[]>(DEMO_PACKAGES);
+  const [busyRowId, setBusyRowId] = useState<string | null>(null);
 
   const [banner, setBanner] = useState<{ type: 'success' | 'info' | 'error'; text: string } | null>(
     null
@@ -95,9 +88,21 @@ export const AthletesView: React.FC<AthletesViewProps> = ({ onNavigate, onSelect
     const fetchAll = async () => {
       setIsLoading(true);
       try {
-        const rows = await loadRegistrations();
+        const [rows, pkgRes, patientPkgRes] = await Promise.all([
+          loadRegistrations(),
+          apiGetTableResult<any>('packages', { orderBy: 'id', ascending: true }),
+          apiGetTableResult<any>('patient_packages', { orderBy: 'id', ascending: false, limit: 5000 }),
+        ]);
         if (mounted) {
           setRegistrations(mergeRegistrationsWithOverrides(rows));
+          if (pkgRes.success && pkgRes.data.length > 0) {
+            setPackageCatalog(
+              pkgRes.data
+                .filter((p) => p.is_active !== false)
+                .map((p) => ({ ...p, price: Number(p.price) || 0, total_sessions: Number(p.total_sessions) || 0 }))
+            );
+          }
+          if (patientPkgRes.success) setAssignedPackages(mapPatientPackages(patientPkgRes.data));
         }
       } catch (err) {
         console.warn('Error loading registrations:', err);
@@ -111,38 +116,8 @@ export const AthletesView: React.FC<AthletesViewProps> = ({ onNavigate, onSelect
     };
   }, []);
 
-  // Categorize registrations cleanly matching legacy-php/it_athlete_visitors.php queries
-  const categorizeTabRows = useMemo(() => {
-    const athleteRows: any[] = [];
-    const visitorRows: any[] = [];
-    const collegeRows: any[] = [];
-    const companyRows: any[] = [...manualCompanies.map((c) => ({ ...c, _isManualCompany: true }))];
-    const coachRows: any[] = [];
-
-    registrations.forEach((r) => {
-      const cat = String(r.category || 'athlete').trim().toLowerCase().replace(/\s+/g, '_');
-      if (cat === 'visitor') {
-        visitorRows.push(r);
-      } else if (cat === 'athlete' || cat === 'special_athlete' || cat === 'existing_registration') {
-        athleteRows.push(r);
-      }
-      if (r.coach_email || r.coach_name) {
-        if (String(r.college || '').trim() !== '') {
-          collegeRows.push(r);
-        } else {
-          coachRows.push(r);
-        }
-      }
-    });
-
-    return {
-      athlete: athleteRows,
-      visitor: visitorRows,
-      college: collegeRows,
-      company: companyRows,
-      coach: coachRows,
-    };
-  }, [registrations, manualCompanies]);
+  // Categorize registrations exactly as legacy-php/it_athlete_visitors.php groups its five tabs
+  const categorizeTabRows = useMemo(() => categorizeOnboardRows(registrations), [registrations]);
 
   const currentTabConfig = ONBOARD_TABS.find((t) => t.key === activeTab) || ONBOARD_TABS[0];
 
@@ -163,82 +138,57 @@ export const AthletesView: React.FC<AthletesViewProps> = ({ onNavigate, onSelect
     });
   }, [categorizeTabRows, activeTab, globalSearch, tabSearches]);
 
-  const resolveRowStatus = (row: any) => {
-    const rid = String(row.id);
-    const localRec = accessMap[rid];
-    const matchedUser = usersList.find(
-      (u) =>
-        (row.email && u.email && u.email.toLowerCase() === String(row.email).toLowerCase()) ||
-        (row.coach_email &&
-          u.username &&
-          u.username.toLowerCase() === String(row.coach_email).toLowerCase())
-    );
+  const resolveRowStatus = (row: any) => resolveOnboardStatus(activeTab, row, usersList as any[]);
 
-    if (localRec) {
-      return localRec;
-    }
-    if (matchedUser) {
-      return {
-        registration_id: rid,
-        onboarded: true,
-        is_active: matchedUser.is_active !== false,
-        username: matchedUser.email || matchedUser.username,
-        password_display: matchedUser.password || 'Configured',
-        logged_date: String(row.reg_date || row.created_at || new Date().toISOString()).slice(0, 10),
-      };
-    }
-    return {
-      registration_id: rid,
-      onboarded: false,
-      is_active: false,
-      username: String(row.email || row.coach_email || row.company_email || '[No Email]'),
-      password_display: 'Not Set',
-      logged_date: String(row.reg_date || row.created_at || new Date().toISOString()).slice(0, 10),
-    };
+  const reloadRegistrations = async () => {
+    const rows = await loadRegistrations();
+    setRegistrations(mergeRegistrationsWithOverrides(rows));
   };
 
-  const handleOnboardAccess = (row: any) => {
+  const callOnboardApi = async (row: any, action: 'onboard' | 'deactivate') => {
     const rid = String(row.id);
-    const current = resolveRowStatus(row);
-    const email = String(
-      row.email || row.coach_email || row.company_email || `${rid}@css.com`
-    ).trim();
-    const pwd =
-      current.password_display && current.password_display !== 'Not Set'
-        ? current.password_display
-        : generatePortalPassword();
-
-    const nextMap = saveOnboardAccessRecord({
-      registration_id: rid,
-      onboarded: true,
-      is_active: true,
-      username: email,
-      password_display: pwd,
-      logged_date: current.logged_date || new Date().toISOString().slice(0, 10),
-    });
-    setAccessMap(nextMap);
-
-    setBanner({
-      type: current.onboarded ? 'info' : 'success',
-      text: current.onboarded
-        ? `Welcome dispatch / credentials refreshed for ${row.full_name || row.company_name || row.coach_name || email}.`
-        : `${row.full_name || row.company_name || row.coach_name || email} onboarded and portal access provisioned.`,
-    });
+    if (!(Number(rid) > 0)) {
+      setBanner({ type: 'error', text: 'This registration has not been saved to the database yet.' });
+      return null;
+    }
+    setBusyRowId(rid);
+    try {
+      const res = await authFetch('/api/onboard', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ registration_id: Number(rid), type: onboardTypeForTab(activeTab), action }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success) {
+        setBanner({ type: 'error', text: data?.message || 'The server could not update portal access.' });
+        return null;
+      }
+      await Promise.all([refreshUsers(), reloadRegistrations()]);
+      return data;
+    } catch (err: any) {
+      setBanner({ type: 'error', text: err?.message || 'Network error while updating portal access.' });
+      return null;
+    } finally {
+      setBusyRowId(null);
+    }
   };
 
-  const handleDeactivateAccess = (row: any) => {
-    const rid = String(row.id);
-    const current = resolveRowStatus(row);
-    const nextMap = saveOnboardAccessRecord({
-      ...current,
-      registration_id: rid,
-      onboarded: true,
-      is_active: false,
-    });
-    setAccessMap(nextMap);
+  const handleOnboardAccess = async (row: any) => {
+    const data = await callOnboardApi(row, 'onboard');
+    if (!data) return;
+    const name = String(row.full_name || row.company_name || row.coach_name || row.college || data.account?.username || '');
+    setBanner({ type: data.status === 'already' ? 'info' : 'success', text: data.message });
+    if (data.account?.password) {
+      setCredModal({ name, username: data.account.username, password: data.account.password });
+    }
+  };
+
+  const handleDeactivateAccess = async (row: any) => {
+    const data = await callOnboardApi(row, 'deactivate');
+    if (!data) return;
     setBanner({
       type: 'info',
-      text: `User access deactivated for ${row.full_name || row.company_name || row.coach_name || current.username}.`,
+      text: `${data.message} (${row.full_name || row.company_name || row.coach_name || row.college || row.email || ''})`,
     });
   };
 
@@ -266,7 +216,7 @@ export const AthletesView: React.FC<AthletesViewProps> = ({ onNavigate, onSelect
       setPkgCompletedSessions(0);
       return;
     }
-    const pkg = DEMO_PACKAGES.find((p) => String(p.id) === pkgIdVal);
+    const pkg = packageCatalog.find((p) => String(p.id) === pkgIdVal);
     if (pkg) {
       setPkgTotalSessions(pkg.total_sessions || 0);
       setPkgCompletedSessions((prev) => Math.min(prev, pkg.total_sessions || 0));
@@ -282,7 +232,7 @@ export const AthletesView: React.FC<AthletesViewProps> = ({ onNavigate, onSelect
       return;
     }
     setIsSavingPkg(true);
-    const pkgObj = DEMO_PACKAGES.find((p) => String(p.id) === selectedPkgId);
+    const pkgObj = packageCatalog.find((p) => String(p.id) === selectedPkgId);
     const pkgName = isCustomPkgSelected
       ? 'Customizable Package'
       : pkgObj?.display_name || pkgObj?.name || 'Package';
@@ -297,35 +247,59 @@ export const AthletesView: React.FC<AthletesViewProps> = ({ onNavigate, onSelect
       updated_at: new Date().toISOString().slice(0, 10),
     };
 
-    const nextPkgs = saveAssignedPackageRecord(record);
-    setAssignedPackages(nextPkgs);
-
-    if (isSupabaseConfigured && Number(pkgTarget.regId) > 0) {
-      try {
-        await supabase.from('patient_packages').insert({
-          registration_id: Number(pkgTarget.regId),
-          athlete_name: pkgTarget.name,
-          package_id: isCustomPkgSelected ? null : Number(selectedPkgId),
-          package_name: pkgName,
-          total_sessions: record.total_sessions,
-          remaining_sessions: record.remaining_sessions,
-          status: 'active',
-        });
-      } catch (err) {
-        console.warn('Package sync note:', err);
-      }
+    if (!(Number(pkgTarget.regId) > 0)) {
+      setIsSavingPkg(false);
+      setPkgAlert({ isError: true, msg: 'This registration has not been saved to the database yet.' });
+      return;
     }
 
+    // One active package per registration: update it in place, otherwise create it (legacy patient_packages).
+    const existing = assignedPackages[pkgTarget.regId];
+    const payload = {
+      registration_id: Number(pkgTarget.regId),
+      athlete_name: pkgTarget.name,
+      package_id: isCustomPkgSelected ? null : Number(selectedPkgId),
+      package_name: pkgName,
+      total_sessions: record.total_sessions,
+      sessions_completed: record.completed_sessions,
+      status: 'active',
+      updated_at: new Date().toISOString(),
+    };
+    const res = existing?.db_id
+      ? await apiUpdateRecord('patient_packages', existing.db_id, payload)
+      : await apiInsertRecord<any>('patient_packages', { ...payload, start_date: new Date().toISOString().slice(0, 10) });
+
     setIsSavingPkg(false);
-    setPkgAlert({ isError: false, msg: 'Package assigned and synchronized.' });
+    if (!res.success) {
+      setPkgAlert({ isError: true, msg: res.error || 'Could not save the package.' });
+      return;
+    }
+    const dbId = existing?.db_id ?? Number((res as any).data?.id ?? (res as any).data?.[0]?.id ?? 0);
+    setAssignedPackages((prev) => ({ ...prev, [pkgTarget.regId]: { ...record, db_id: dbId || undefined } }));
+    setPkgAlert({ isError: false, msg: 'Package assigned and saved.' });
     setTimeout(() => setPkgTarget(null), 900);
   };
 
-  const handleAddCompanySubmit = (e: React.FormEvent) => {
+  const handleAddCompanySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!companyName.trim() || !companyEmail.trim()) return;
-    const next = addManualCompanyEntry(companyName, companyEmail);
-    setManualCompanies(next);
+    const cname = companyName.trim();
+    const cemail = companyEmail.trim().toLowerCase();
+    if (!cname || !cemail) return;
+    // Legacy it_athlete_visitors.php add_manual_company: a 'company' registration keyed by the contact email.
+    const res = await apiInsertRecord<any>('registrations', {
+      full_name: cname,
+      email: cemail,
+      category: 'company',
+      college: cname,
+      coach_name: cname,
+      coach_email: cemail,
+      reg_date: new Date().toISOString(),
+    });
+    if (!res.success) {
+      setBanner({ type: 'error', text: res.error || 'Could not add the company.' });
+      return;
+    }
+    await reloadRegistrations();
     setCompanyName('');
     setCompanyEmail('');
     setShowAddCompany(false);
@@ -636,19 +610,21 @@ export const AthletesView: React.FC<AthletesViewProps> = ({ onNavigate, onSelect
                               <button
                                 type="button"
                                 onClick={() => handleOnboardAccess(row)}
+                                disabled={busyRowId === String(row.id)}
                                 className={
                                   !status.onboarded
                                     ? 'px-5 py-2 bg-[#0a192f] hover:bg-slate-800 text-white rounded-xl text-[10px] font-black uppercase tracking-widest transition-all shadow-sm'
                                     : 'px-4 py-2 bg-white hover:bg-blue-50 text-blue-600 border border-slate-200 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all'
                                 }
                               >
-                                Onboard Access
+                                {busyRowId === String(row.id) ? 'Working…' : 'Onboard Access'}
                               </button>
 
                               {status.onboarded && status.is_active && (
                                 <button
                                   type="button"
                                   onClick={() => handleDeactivateAccess(row)}
+                                  disabled={busyRowId === String(row.id)}
                                   className="px-4 py-2 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all"
                                 >
                                   Deactivate
@@ -717,7 +693,7 @@ export const AthletesView: React.FC<AthletesViewProps> = ({ onNavigate, onSelect
                   className="w-full bg-white border border-slate-300 rounded-xl px-4 py-3 text-sm font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-500/20"
                 >
                   <option value="">-- Select a Package --</option>
-                  {DEMO_PACKAGES.map((pkg) => (
+                  {packageCatalog.map((pkg) => (
                     <option key={pkg.id} value={String(pkg.id)}>
                       {pkg.display_name || pkg.name} — ₹{pkg.price} ({pkg.total_sessions} sessions · {pkg.validity_days}d)
                     </option>

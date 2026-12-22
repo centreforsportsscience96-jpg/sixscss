@@ -78,13 +78,13 @@ function isMissingTableError(error) {
 /**
  * Get all records from a table
  */
-export async function getTableRecords(table, options = {}) {
-  if (!isSupabaseConfigured() || !supabaseAdmin) {
+export async function getTableRecords(table, options = {}, db = null) {
+  if (!isSupabaseConfigured() || !db) {
     return { success: false, configured: false, message: 'Supabase is not configured' };
   }
 
   try {
-    let query = supabaseAdmin.from(table).select(options.select || '*');
+    let query = db.from(table).select(options.select || '*');
     if (options.eq && typeof options.eq === 'object') {
       for (const [col, val] of Object.entries(options.eq)) {
         if (val !== undefined) query = query.eq(col, val);
@@ -154,8 +154,8 @@ function sanitizeRecordForDb(record) {
 /**
  * Insert or upsert record(s) into a table
  */
-export async function insertTableRecord(table, recordData, onConflict = '') {
-  if (!isSupabaseConfigured() || !supabaseAdmin) {
+export async function insertTableRecord(table, recordData, onConflict = '', db = null, { returnRows = true } = {}) {
+  if (!isSupabaseConfigured() || !db) {
     return { success: false, configured: false, message: 'Supabase is not configured' };
   }
 
@@ -166,9 +166,14 @@ export async function insertTableRecord(table, recordData, onConflict = '') {
     const conflictTarget = (onConflict || '').trim() || (hasExplicitId ? 'id' : '');
 
     const runBuilder = async (rows) => {
+      if (!returnRows) {
+        // Anonymous submissions (public forms) may insert but not read rows back under RLS.
+        const res = await db.from(table).insert(rows);
+        return { data: res.error ? null : rows, error: res.error };
+      }
       const builder = conflictTarget
-        ? supabaseAdmin.from(table).upsert(rows, { onConflict: conflictTarget }).select()
-        : supabaseAdmin.from(table).insert(rows).select();
+        ? db.from(table).upsert(rows, { onConflict: conflictTarget }).select()
+        : db.from(table).insert(rows).select();
       return await builder;
     };
 
@@ -203,14 +208,14 @@ export async function insertTableRecord(table, recordData, onConflict = '') {
 /**
  * Update record by ID
  */
-export async function updateTableRecord(table, id, updates) {
-  if (!isSupabaseConfigured() || !supabaseAdmin) {
+export async function updateTableRecord(table, id, updates, db = null) {
+  if (!isSupabaseConfigured() || !db) {
     return { success: false, configured: false, message: 'Supabase is not configured' };
   }
 
   try {
     let safeUpdates = sanitizeRecordForDb(updates);
-    let { data, error } = await supabaseAdmin.from(table).update(safeUpdates).eq('id', id).select();
+    let { data, error } = await db.from(table).update(safeUpdates).eq('id', id).select();
 
     for (let attempt = 0; error && attempt < 5; attempt++) {
       const badCol = extractMissingColumn(error);
@@ -219,7 +224,7 @@ export async function updateTableRecord(table, id, updates) {
       delete copy[badCol];
       safeUpdates = copy;
       if (Object.keys(safeUpdates).length === 0) break;
-      const retry = await supabaseAdmin.from(table).update(safeUpdates).eq('id', id).select();
+      const retry = await db.from(table).update(safeUpdates).eq('id', id).select();
       data = retry.data;
       error = retry.error;
     }
@@ -240,13 +245,13 @@ export async function updateTableRecord(table, id, updates) {
 /**
  * Delete record by ID
  */
-export async function deleteTableRecord(table, id) {
-  if (!isSupabaseConfigured() || !supabaseAdmin) {
+export async function deleteTableRecord(table, id, db = null) {
+  if (!isSupabaseConfigured() || !db) {
     return { success: false, configured: false, message: 'Supabase is not configured' };
   }
 
   try {
-    const { error } = await supabaseAdmin.from(table).delete().eq('id', id);
+    const { data, error } = await db.from(table).delete().eq('id', id).select('id');
     if (error) {
       return {
         success: false,
@@ -254,7 +259,11 @@ export async function deleteTableRecord(table, id) {
         message: error.message
       };
     }
-    return { success: true };
+    const deletedCount = Array.isArray(data) ? data.length : 0;
+    if (deletedCount === 0) {
+      return { success: false, deletedCount, message: 'Record not found or you do not have permission to delete it.' };
+    }
+    return { success: true, deletedCount };
   } catch (err) {
     return { success: false, message: err.message };
   }

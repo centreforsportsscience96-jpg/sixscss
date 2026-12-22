@@ -1,5 +1,6 @@
 import { UserAccount } from '../types';
 import { apiLoadAppSetting, apiSaveAppSetting } from './db';
+import { isSupabaseConfigured, supabase } from './supabase';
 
 export interface StaffEmployeePayrollInfo {
   staffKey: string;
@@ -101,8 +102,33 @@ export async function fetchAllPayrollSettingsFromDb(): Promise<void> {
     localStorage.setItem(STORAGE_PUBLISH, JSON.stringify(pubRes.value));
     changed = true;
   }
+  if (await cacheStaffProfileExtrasFromDb()) changed = true;
   if (changed && typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('sixs-payroll-updated'));
+  }
+}
+
+/**
+ * Staff "My Profile" extras (Aadhaar, PAN, date of joining) are saved per user in app_settings
+ * (`user_profile_<id>`). Payslips read them through lookupMyProfileOverrides(), so cache every row this
+ * account may read. RLS only returns other people's rows to payroll managers and the IT console.
+ */
+async function cacheStaffProfileExtrasFromDb(): Promise<boolean> {
+  if (!isSupabaseConfigured) return false;
+  try {
+    const { data, error } = await supabase
+      .from('app_settings')
+      .select('setting_key, setting_value')
+      .like('setting_key', 'user\\_profile\\_%')
+      .limit(5000);
+    if (error || !Array.isArray(data)) return false;
+    for (const row of data as Array<{ setting_key: string; setting_value: unknown }>) {
+      if (!row?.setting_key || !row.setting_value || typeof row.setting_value !== 'object') continue;
+      localStorage.setItem(`css_${row.setting_key}`, JSON.stringify(row.setting_value));
+    }
+    return data.length > 0;
+  } catch {
+    return false;
   }
 }
 
@@ -310,7 +336,7 @@ function lookupMyProfileOverrides(staff: { id?: string | number; email?: string;
 }
 
 export function buildMergedStaffDirectory(usersList: UserAccount[] = []) {
-  const excludedRoles = new Set(['Athlete', 'Visitor', 'College/Company', 'Interns', 'Intern']);
+  const excludedRoles = new Set(['Athlete', 'Visitor', 'College/Company', 'College Coordinator', 'Interns', 'Intern']);
   const seenEmails = new Set<string>();
   const combined: Array<{
     id: string | number;

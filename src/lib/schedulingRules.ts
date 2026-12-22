@@ -439,3 +439,91 @@ export function canExtendSession(
   return { allowed: true };
 }
 
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
+function minutesToLocalDateTime(date: string, minutes: number): string {
+  // Times are clinic-local wall clock values, stored without a zone (legacy DATETIME).
+  const dayOffset = Math.floor(minutes / 1440);
+  const m = ((minutes % 1440) + 1440) % 1440;
+  let d = date;
+  if (dayOffset !== 0) {
+    const base = new Date(`${date}T00:00:00Z`);
+    base.setUTCDate(base.getUTCDate() + dayOffset);
+    d = base.toISOString().slice(0, 10);
+  }
+  return `${d}T${pad2(Math.floor(m / 60))}:${pad2(m % 60)}:00`;
+}
+function localDateTimeToMinutes(value: string | undefined | null, date: string): number {
+  const v = String(value || '');
+  if (!v.startsWith(date)) return -1;
+  return parseTimeToMinutes(v.slice(11, 16));
+}
+
+/**
+ * Build a session extension exactly like legacy extend_specialist_session.php:
+ *   - the extension starts where the session currently ends: the latest pending/approved active extension of
+ *     the same session (same registration, staff and original start), or the session's own end;
+ *   - it lasts `incrementMinutes`;
+ *   - it must not run into the specialist's next booking (plus the department's buffer);
+ *   - it is created as 'pending' until the athlete confirms it (respond_session_extension.php).
+ */
+export function buildSessionExtension(
+  session: SessionAllocation,
+  incrementMinutes: number,
+  existingExtensions: SessionExtensionRecord[],
+  allSessions: SessionAllocation[],
+  now: Date = new Date()
+): { ok: true; record: SessionExtensionRecord } | { ok: false; reason: string } {
+  const date = String(session.scheduled_date || '').slice(0, 10);
+  const start = parseTimeToMinutes(session.scheduled_time);
+  if (!date || start < 0) return { ok: false, reason: 'Invalid session start time.' };
+  if (!(incrementMinutes > 0)) return { ok: false, reason: 'Invalid extension length.' };
+
+  const sessionEnd = start + deptSessionDefaultDurationMinutes(session.department_name);
+  const originalStart = minutesToLocalDateTime(date, start);
+  let currentEnd = sessionEnd;
+  for (const ext of existingExtensions) {
+    if (Number(ext.registration_id) !== Number(session.registration_id)) continue;
+    if (Number(ext.staff_id) !== Number(session.staff_id)) continue;
+    if (String(ext.original_start || '').slice(0, 16) !== originalStart.slice(0, 16)) continue;
+    const status = String(ext.extension_status || 'pending').toLowerCase();
+    if (status !== 'pending' && status !== 'approved') continue;
+    if (ext.active_block === false) continue;
+    const end = localDateTimeToMinutes(ext.extended_end, date);
+    if (end > currentEnd) currentEnd = end;
+  }
+  const extendedEnd = currentEnd + incrementMinutes;
+
+  const buf = getBookingBufferMinutesForDepartment(session.department_name);
+  const collision = allSessions.find((other) => {
+    if (other.id === session.id) return false;
+    if (String(other.scheduled_date || '').slice(0, 10) !== date) return false;
+    if (Number(other.staff_id) !== Number(session.staff_id)) return false;
+    if (String(other.status || '').toLowerCase() === 'cancelled') return false;
+    const otherStart = parseTimeToMinutes(other.scheduled_time);
+    return otherStart >= start && otherStart < extendedEnd + buf;
+  });
+  if (collision) {
+    return {
+      ok: false,
+      reason: `Cannot extend: next appointment overlaps this extension (${collision.athlete_name || 'booking'} at ${collision.scheduled_time}).`,
+    };
+  }
+
+  return {
+    ok: true,
+    record: {
+      id: now.getTime(),
+      registration_id: Number(session.registration_id),
+      staff_id: Number(session.staff_id),
+      original_start: originalStart,
+      original_end: minutesToLocalDateTime(date, currentEnd),
+      extended_start: minutesToLocalDateTime(date, currentEnd),
+      extended_end: minutesToLocalDateTime(date, extendedEnd),
+      department_name: session.department_name,
+      extension_status: 'pending',
+      active_block: true,
+      created_at: now.toISOString(),
+    },
+  };
+}

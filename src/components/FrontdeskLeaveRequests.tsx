@@ -1,7 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { apiGetTableResult, apiInsertRecord, apiUpdateRecord } from '../lib/db';
-import { loadLeavePolicy, LeavePolicySettings } from '../lib/attendanceRegistryService';
+import {
+  CmplBalanceEntry,
+  effectiveCmplBalance,
+  loadCmplBalances,
+  loadLeavePolicy,
+  LeavePolicySettings,
+} from '../lib/attendanceRegistryService';
 import { FileText, X, Printer } from 'lucide-react';
 
 export interface LegacyLeaveRecord {
@@ -34,7 +40,6 @@ export interface LegacyLeaveRecord {
 }
 
 const STORAGE_KEY = 'sixs_leave_requests';
-const CMPL_STORAGE_KEY = 'sixs_cmpl_leave_balances_v1';
 
 function todayYmd(): string {
   const d = new Date();
@@ -128,6 +133,15 @@ export const FrontdeskLeaveRequests: React.FC = () => {
   const currentUserName = user?.full_name || user?.name || user?.email || 'Front Desk';
 
   const [leaves, setLeaves] = useState<LegacyLeaveRecord[]>([]);
+  const [cmplBalances, setCmplBalances] = useState<Record<string, CmplBalanceEntry>>({});
+
+  useEffect(() => {
+    let mounted = true;
+    loadCmplBalances()
+      .then((map) => { if (mounted) setCmplBalances(map); })
+      .catch(() => { /* no allocation visible: balance stays 0, as in legacy */ });
+    return () => { mounted = false; };
+  }, []);
 
   // Sync mirror to localStorage
   useEffect(() => {
@@ -261,29 +275,14 @@ export const FrontdeskLeaveRequests: React.FC = () => {
     const baseSl = Math.max(8, Number(policy.sick_leave_days ?? 8));
     const baseRh = Math.max(0, Number(policy.restricted_holidays_days ?? 2));
 
-    let cmplAllocated = 0;
-    let cmplExpiresAt = '';
-    try {
-      const raw = localStorage.getItem(CMPL_STORAGE_KEY);
-      if (raw) {
-        const map = JSON.parse(raw);
-        const entry = map?.[currentUserId];
-        if (entry && typeof entry.balance === 'number') {
-          const expired = entry.expires_at && entry.expires_at < todayYmd();
-          if (!expired) {
-            cmplAllocated = Math.max(0, entry.balance);
-            cmplExpiresAt = entry.expires_at || '';
-          }
-        }
-      }
-    } catch {
-      // Ignore parse issues
-    }
+    // Complimentary leave is allocated by IT Support and stored in Supabase (app_settings attendance_cmpl_balances).
+    const cmplEntry = cmplBalances[currentUserId];
+    const cmplAvailable = effectiveCmplBalance(cmplEntry, myLeaves);
+    const cmplExpiresAt = cmplAvailable > 0 ? String(cmplEntry?.expires_at || '').slice(0, 10) : '';
 
     let usedEl = 0;
     let usedSl = 0;
     let usedRh = 0;
-    let usedCmpl = 0;
 
     myLeaves.forEach((l) => {
       const st = normalizeStatus(l.status);
@@ -293,17 +292,16 @@ export const FrontdeskLeaveRequests: React.FC = () => {
       if (lt === 'EL' || lt === 'EARNED') usedEl += days;
       else if (lt === 'SL' || lt === 'SICK' || lt === 'CASUAL') usedSl += days;
       else if (lt === 'RH') usedRh += days;
-      else if (lt === 'CMPL') usedCmpl += days;
     });
 
     return {
       el: Math.max(0, baseEl - usedEl),
       sl: Math.max(0, baseSl - usedSl),
       rh: Math.max(0, baseRh - usedRh),
-      cmpl: Math.max(0, cmplAllocated - usedCmpl),
+      cmpl: cmplAvailable,
       cmplExpiresAt,
     };
-  }, [myLeaves, policy, currentUserId]);
+  }, [myLeaves, policy, currentUserId, cmplBalances]);
 
   // Sorted All Staff Leave Requests matching legacy ORDER BY FIELD(status, 'pending','approved','rejected','withdrawn'), created_at DESC
   const sortedAllLeaves = useMemo(() => {

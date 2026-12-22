@@ -28,14 +28,17 @@ import {
   ChevronDown,
   X
 } from 'lucide-react';
-import { DEMO_ATHLETES } from '../lib/supabase';
-import { apiInsertRecord } from '../lib/db';
-import { AthleteRegistration } from '../types';
 import { BrandLogo } from '../components/BrandLogo';
-import { readLocalRecords, writeLocalRecords, STORAGE_KEYS } from '../lib/departmentHelpers';
 import { WORLD_SPORTS, getRolesForSport } from '../lib/worldSports';
 import { lookupPostalCode } from '../lib/postalLookup';
 import { ALL_COUNTRY_CODES } from '../lib/countryCodes';
+import {
+  LEVEL_OF_PLAY_OPTIONS,
+  loadRegistrationFieldOverrides,
+  overrideLabel,
+  overrideOptions,
+  type RegistrationFieldOverrides,
+} from '../lib/registrationFieldConfig';
 
 interface PublicRegistrationFormProps {
   isStandalone?: boolean;
@@ -47,8 +50,19 @@ type RegistrationCategory = 'athlete' | 'intern' | 'visitor' | 'special_athlete'
 
 const MAX_INTERN_PHOTO_BYTES = 50 * 1024; // 50 KB strict upload limit
 
-// Seeded Colleges and Coordinators (from legacy-php/get_colleges.php)
-const SEEDED_COLLEGES = [
+/** Legacy batch link: ?batch=MM/YY (also accepted inside the hash, e.g. #register?batch=MM/YY). */
+function batchSlugFromUrl(): string {
+  if (typeof window === 'undefined') return '';
+  const fromSearch = new URLSearchParams(window.location.search).get('batch');
+  const hashQuery = window.location.hash.includes('?') ? window.location.hash.slice(window.location.hash.indexOf('?') + 1) : '';
+  const v = (fromSearch || new URLSearchParams(hashQuery).get('batch') || '').trim();
+  return /^\d{2}\/\d{2}$/.test(v) ? v : '';
+}
+
+type CollegeOption = { name: string; coordName: string; coordPhone: string; coordEmail: string };
+
+// Fallback list (legacy get_colleges.php seed) used only until /api/intern/colleges answers.
+const SEEDED_COLLEGES: CollegeOption[] = [
   { name: 'Hosmat College of Physiotherapy', coordName: 'Annie', coordPhone: '8660781904', coordEmail: 'hhei.bng@gmail.com' },
   { name: 'The Oxford College of Physiotherapy', coordName: 'Janani Radhakrishnan', coordPhone: '8825934550', coordEmail: 'jananiradhakrishnan11@gmail.com' },
   { name: 'Acharya Institute', coordName: 'Dr. Meghana (PT)', coordPhone: '8617449290', coordEmail: '' },
@@ -71,6 +85,9 @@ export const PublicRegistrationFormView: React.FC<PublicRegistrationFormProps> =
   // Current Step (1 = Category & Purpose, 2 = Details, 3 = Review Preview, 4 = Success)
   const [currentStep, setCurrentStep] = useState<1 | 2 | 3 | 4>(1);
   const [assignedUid, setAssignedUid] = useState('');
+  const [submitResult, setSubmitResult] = useState<{ username?: string; password?: string; batchCode?: string; mailSent: boolean; mailAttempted: boolean } | null>(null);
+  const [colleges, setColleges] = useState<CollegeOption[]>(SEEDED_COLLEGES);
+  const batchSlug = useMemo(batchSlugFromUrl, []);
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedUid, setCopiedUid] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -87,9 +104,34 @@ export const PublicRegistrationFormView: React.FC<PublicRegistrationFormProps> =
   const [internPhotoSizeBytes, setInternPhotoSizeBytes] = useState<number | null>(null);
   const internPhotoInputRef = useRef<HTMLInputElement | null>(null);
 
+  // IT-calibrated field labels/options (legacy api_get_registration_config.php)
+  const [fieldConfig, setFieldConfig] = useState<RegistrationFieldOverrides>({});
+  // Internship colleges managed by the coordinator (legacy get_colleges.php).
+  useEffect(() => {
+    let active = true;
+    fetch('/api/intern/colleges')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!active || !Array.isArray(data?.colleges) || !data.colleges.length) return;
+        setColleges([
+          ...data.colleges.map((c: any) => ({ name: c.college_name, coordName: c.coordinator_name || '', coordPhone: c.coordinator_phone || '', coordEmail: c.coordinator_email || '' })),
+          { name: 'Other', coordName: '', coordPhone: '', coordEmail: '' },
+        ]);
+      })
+      .catch(() => { /* keep the fallback list */ });
+    return () => { active = false; };
+  }, []);
+  useEffect(() => {
+    let active = true;
+    loadRegistrationFieldOverrides()
+      .then((cfg) => { if (active) setFieldConfig(cfg); })
+      .catch(() => { /* keep built-in labels/options */ });
+    return () => { active = false; };
+  }, []);
+
   // Form State
   const [formData, setFormData] = useState({
-    category: 'athlete' as RegistrationCategory,
+    category: (batchSlugFromUrl() ? 'intern' : 'athlete') as RegistrationCategory,
     purpose: 'Physiotherapy',
     otherPurpose: '',
     
@@ -252,7 +294,7 @@ export const PublicRegistrationFormView: React.FC<PublicRegistrationFormProps> =
 
   // Auto-fill coordinator when college changes
   const handleCollegeChange = (colName: string) => {
-    const found = SEEDED_COLLEGES.find(c => c.name === colName);
+    const found = colleges.find(c => c.name === colName);
     setFormData(prev => ({
       ...prev,
       college: colName,
@@ -269,10 +311,10 @@ export const PublicRegistrationFormView: React.FC<PublicRegistrationFormProps> =
       return;
     }
 
-    const isSupportedImage =
-      file.type.startsWith('image/') || /\.(jpe?g|png|webp)$/i.test(file.name);
+    // Legacy submit_data.php accepted JPG / PNG only; the server re-checks the file signature.
+    const isSupportedImage = ['image/jpeg', 'image/png'].includes(file.type) || /\.(jpe?g|png)$/i.test(file.name);
     if (!isSupportedImage) {
-      setInternPhotoError('Please upload a valid image file (JPG, PNG, or WEBP).');
+      setInternPhotoError('Please upload a JPG or PNG image.');
       e.target.value = '';
       return;
     }
@@ -402,7 +444,7 @@ export const PublicRegistrationFormView: React.FC<PublicRegistrationFormProps> =
     // Intern-specific validation
     if (formData.category === 'intern') {
       const aadhaarClean = formData.aadhaarNumber.replace(/[^0-9]/g, '');
-      if (aadhaarClean && aadhaarClean.length !== 12) {
+      if (aadhaarClean.length !== 12) {
         setFormError('Aadhaar number must be 12 digits.');
         return;
       }
@@ -418,6 +460,14 @@ export const PublicRegistrationFormView: React.FC<PublicRegistrationFormProps> =
         setFormError('Please upload your passport-size photograph (maximum 50 KB).');
         return;
       }
+      if (!formData.noc_brought) {
+        setFormError('Please confirm that you have brought the NOC from your college.');
+        return;
+      }
+      if (formData.college === 'Other' && !formData.otherCollege.trim()) {
+        setFormError('Please enter your college / university name.');
+        return;
+      }
       if (internPhotoSizeBytes !== null && internPhotoSizeBytes > MAX_INTERN_PHOTO_BYTES) {
         setFormError('Passport-size photograph must be 50 KB or less.');
         return;
@@ -428,151 +478,106 @@ export const PublicRegistrationFormView: React.FC<PublicRegistrationFormProps> =
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  // Step 3: Final Submission
+  // Step 3: Final Submission (legacy submit_data.php → POST /api/register; the server assigns the UID,
+  // batch code, intern login and mentor, and sends the registration e-mails).
   const handleFinalSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
     setFormError('');
 
-    // Generate prefix based on category
-    const prefix = formData.category === 'intern' ? 'INT' : formData.category === 'visitor' ? 'VIS' : 'ATH';
-    const randomSeq = Math.floor(100 + Math.random() * 900);
-    const newUid = `${prefix}-2026-${randomSeq}`;
-    setAssignedUid(newUid);
-
-    const categoryLabel = formData.category === 'athlete' ? 'Athlete'
-      : formData.category === 'intern' ? 'Intern'
-      : formData.category === 'visitor' ? 'Visitor'
-      : 'Special Athlete';
-
-    const derivedBillingCategory: 'DYES' | 'GETHNA' | 'VIP' | 'Regular' =
-      formData.referredBy === 'DYES'
-        ? 'DYES'
-        : formData.referredBy === 'GETHNA'
-          ? 'GETHNA'
-          : 'Regular';
-
-    const effectivePurposeBase = formData.category === 'intern'
+    const isIntern = formData.category === 'intern';
+    const effectivePurposeBase = isIntern
       ? 'Internship'
       : (formData.purpose === 'Other' ? (formData.otherPurpose || 'Other') : formData.purpose);
     const effectivePurpose =
       formData.category === 'special_athlete' && formData.disabilityDetails.trim()
         ? `${effectivePurposeBase} (${formData.disabilityDetails.trim()})`
         : effectivePurposeBase;
-
-    const effectiveSport = formData.category === 'intern' 
+    const effectiveSport = isIntern
       ? 'Academic Internship'
       : (formData.sportType === 'Other' ? (formData.otherSport || 'Other') : formData.sportType);
+    const derivedBillingCategory = formData.referredBy === 'DYES' ? 'DYES' : formData.referredBy === 'GETHNA' ? 'GETHNA' : 'Regular';
 
-    const newRecord: AthleteRegistration = {
-      id: Date.now(),
-      athlete_uid: newUid,
-      full_name: formData.fullName.trim(),
-      dob: formData.dob || '2004-01-01',
-      gender: formData.gender,
-      phone: formData.phoneCountryCode === '+91' ? formData.phone.trim() : `${formData.phoneCountryCode} ${formData.phone.trim()}`,
-      email: formData.email.trim(),
-      category: categoryLabel as any,
-      billing_category: derivedBillingCategory,
-      sport_type: effectiveSport,
-      blood_group: formData.blood_group,
-      dominant_side: formData.dominantSide,
-      current_role: formData.currentRole,
-      visit_purpose: effectivePurpose,
-      college: formData.category === 'intern' ? (formData.college === 'Other' ? formData.otherCollege : formData.college) : undefined,
-      coach_name: formData.coachName,
-      coach_phone: formData.coachPhone,
-      photo_path: formData.category === 'intern' && formData.intern_photo_data ? formData.intern_photo_data : undefined,
-      created_at: new Date().toISOString().split('T')[0],
-      vip_flag: false
-    };
-
-    // 1. Sync to DEMO_ATHLETES in-memory
-    DEMO_ATHLETES.unshift(newRecord);
-
-    // 2. Persist to localStorage
-    try {
-      const existing = localStorage.getItem('sixs_public_registrations');
-      const list = existing ? JSON.parse(existing) : [];
-      list.unshift({
-        ...newRecord,
-        raw_category: formData.category,
-        category_label: categoryLabel,
-        address: formData.address,
-        city: formData.city,
-        state: formData.state,
-        postal_code: formData.postalCode,
-        aadhaar_number: formData.aadhaarNumber || null,
-        passport_number: formData.passportNumber.trim() || null,
-        strong_areas: [formData.strongArea1, formData.strongArea2, formData.strongArea3].filter(Boolean),
-        preferred_date: formData.preferred_date,
-        preferred_time_slot: formData.preferred_time_slot,
-        referred_by: formData.referredBy,
-        course_type: formData.courseType,
-        degree_year: formData.degreeYear,
-        specialization: formData.specialization,
-        coordinator_name: formData.coordinatorName,
-        coordinator_phone: formData.coordinatorPhone,
-        coordinator_email: formData.coordinatorEmail,
-        payment_mode: formData.paymentMode,
-        utr_no: formData.utrNo,
-        intern_photo_name: formData.category === 'intern' ? formData.intern_photo_name || null : null,
-        photo_path: formData.category === 'intern' ? formData.intern_photo_data || null : null,
-        how_know_css: formData.howKnowCss
-      });
-      localStorage.setItem('sixs_public_registrations', JSON.stringify(list));
-      const regList = readLocalRecords<any>(STORAGE_KEYS.REGISTRATIONS, []);
-      writeLocalRecords(STORAGE_KEYS.REGISTRATIONS, [newRecord, ...regList.filter((r: any) => r.athlete_uid !== newRecord.athlete_uid)]);
-    } catch (err) {
-      console.warn('Error persisting public registration:', err);
-    }
-
-    // 3. Persist to Supabase registrations table via service-role API
-    const dbRes = await apiInsertRecord<any>('registrations', {
-      athlete_uid: newUid,
+    const payload: Record<string, any> = {
+      category: formData.category,
       full_name: formData.fullName.trim(),
       dob: formData.dob || null,
       gender: formData.gender,
       phone: formData.phoneCountryCode === '+91' ? formData.phone.trim() : `${formData.phoneCountryCode} ${formData.phone.trim()}`,
       email: formData.email.trim(),
-      category: categoryLabel,
-      billing_category: derivedBillingCategory,
-      sport_type: effectiveSport,
-      blood_group: formData.blood_group,
-      dominant_side: formData.dominantSide,
-      current_role: formData.currentRole,
-      visit_purpose: effectivePurpose,
       address: formData.address,
       city: formData.city,
       state: formData.state,
       postal_code: formData.postalCode,
-      aadhaar_number: formData.aadhaarNumber || null,
+      blood_group: formData.blood_group,
       passport_number: formData.passportNumber.trim() || null,
-      college: formData.category === 'intern' ? (formData.college === 'Other' ? formData.otherCollege : formData.college) : formData.college || null,
-      course_type: formData.courseType || null,
-      degree_year: formData.degreeYear || null,
-      coord_name: formData.coordinatorName || null,
-      coord_phone: formData.coordinatorPhone || null,
-      coord_email: formData.coordinatorEmail || null,
-      coach_name: formData.coachName || null,
-      coach_phone: formData.coachPhone || null,
-      referred_by: formData.referredBy || null,
-      payment_mode: formData.paymentMode || null,
-      utr_no: formData.utrNo || null,
-      photo_path: formData.category === 'intern' ? formData.intern_photo_data || null : null,
-      preferred_date: formData.preferred_date || null,
-      preferred_time_slot: formData.preferred_time_slot || null,
-      vip_flag: false,
-      reg_date: new Date().toISOString().split('T')[0],
-    });
-    if (dbRes.success && dbRes.data?.id) {
-      newRecord.id = dbRes.data.id;
+      visit_purpose: effectivePurpose,
+      sport_type: effectiveSport,
+      billing_category: derivedBillingCategory,
+      how_know_css: formData.howKnowCss || null,
+    };
+    if (isIntern) {
+      Object.assign(payload, {
+        aadhaar_number: formData.aadhaarNumber.replace(/[^0-9]/g, ''),
+        college: formData.college === 'Other' ? formData.otherCollege.trim() : formData.college,
+        course_type: formData.courseType || null,
+        specialization: formData.specialization || null,
+        degree_year: formData.degreeYear || null,
+        degree_completion_date: formData.degreeCompletionDate || null,
+        coord_name: formData.coordinatorName || null,
+        coord_phone: formData.coordinatorPhone || null,
+        coord_email: formData.coordinatorEmail || null,
+        payment_mode: formData.paymentMode || null,
+        utr_no: formData.utrNo || null,
+        noc_brought: formData.noc_brought,
+        reason_for_internship: formData.reason_for_internship || null,
+        photo_base64: formData.intern_photo_data.replace(/^data:[^;]+;base64,/, ''),
+        batch_slug: batchSlugFromUrl(),
+      });
+    } else {
+      Object.assign(payload, {
+        referred_by: formData.referredBy || null,
+        coach_name: formData.coachName || null,
+        coach_phone: formData.coachPhone || null,
+        coach_email: formData.coachEmail || null,
+        current_role: formData.currentRole,
+        dominant_side: formData.dominantSide,
+        level: formData.level || null,
+        strong_area_1: formData.strongArea1 || null,
+        strong_area_2: formData.strongArea2 || null,
+        strong_area_3: formData.strongArea3 || null,
+        preferred_date: formData.preferred_date || null,
+        preferred_time_slot: formData.preferred_time_slot || null,
+      });
     }
 
-    setIsSubmitting(false);
-    setCurrentStep(4);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-    if (onSuccess) onSuccess(newRecord);
+    try {
+      const res = await fetch('/api/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({ success: false, message: `Server returned ${res.status}.` }));
+      if (!res.ok || data.success === false) {
+        setFormError(data.message || 'Registration failed. Please try again.');
+        return;
+      }
+      setAssignedUid(data.athlete_uid || '');
+      setSubmitResult({
+        username: data.username,
+        password: data.password,
+        batchCode: data.batch_code,
+        mailSent: Array.isArray(data.mail) ? data.mail.some((m: any) => m.sent) : false,
+        mailAttempted: Array.isArray(data.mail) && data.mail.length > 0,
+      });
+      setCurrentStep(4);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      if (onSuccess) onSuccess({ id: data.registration_id, athlete_uid: data.athlete_uid, category: data.category, full_name: payload.full_name });
+    } catch (err: any) {
+      setFormError(err?.message ? `Could not reach the server: ${err.message}` : 'Could not reach the server.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleReturnToPortal = () => {
@@ -629,6 +634,21 @@ export const PublicRegistrationFormView: React.FC<PublicRegistrationFormProps> =
               Type: <span className="font-bold text-slate-800 uppercase">{formData.category.replace('_', ' ')}</span> • Purpose: <span className="font-bold text-slate-800">{formData.category === 'intern' ? 'Internship' : formData.purpose}</span>
             </p>
           </div>
+
+          {submitResult?.username && (
+            <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl text-left space-y-1 text-xs">
+              <p className="font-bold text-amber-900">Your intern login</p>
+              <p className="text-amber-900">Username: <strong className="font-mono">{submitResult.username}</strong></p>
+              <p className="text-amber-900">Password: <strong className="font-mono">{submitResult.password}</strong></p>
+              {submitResult.batchCode && <p className="text-amber-900">Batch: <strong className="font-mono">{submitResult.batchCode}</strong></p>}
+              <p className="text-2xs text-amber-800">Note these down now. Sign in with the “Intern” role.</p>
+            </div>
+          )}
+          {submitResult?.mailAttempted && (
+            <p className="text-2xs text-slate-500">
+              {submitResult.mailSent ? 'A confirmation e-mail has been sent.' : 'The confirmation e-mail could not be sent; please keep a note of the details above.'}
+            </p>
+          )}
 
           {/* Instructions specific to category */}
           <div className="p-4 bg-slate-50 border border-slate-200/80 rounded-2xl text-left space-y-2 text-xs">
@@ -937,27 +957,26 @@ export const PublicRegistrationFormView: React.FC<PublicRegistrationFormProps> =
                   )}
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Gender</label>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">{overrideLabel(fieldConfig, 'gender', 'Gender')}</label>
                     <select
                       value={formData.gender}
                       onChange={(e) => setFormData({ ...formData, gender: e.target.value })}
                       className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 outline-none focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
                     >
-                      <option value="Male">Male</option>
-                      <option value="Female">Female</option>
-                      <option value="Other">Other</option>
-                      <option value="Prefer not to say">Prefer not to say</option>
+                      {overrideOptions(fieldConfig, 'gender', ['Male', 'Female', 'Other', 'Prefer not to say']).map((g) => (
+                        <option key={g} value={g}>{g}</option>
+                      ))}
                     </select>
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Blood Group</label>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">{overrideLabel(fieldConfig, 'blood_group', 'Blood Group')}</label>
                     <select
                       value={formData.blood_group}
                       onChange={(e) => setFormData({ ...formData, blood_group: e.target.value })}
                       className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 outline-none focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
                     >
-                      {['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map(bg => (
+                      {overrideOptions(fieldConfig, 'blood_group', ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']).map(bg => (
                         <option key={bg} value={bg}>{bg}</option>
                       ))}
                     </select>
@@ -1409,24 +1428,22 @@ export const PublicRegistrationFormView: React.FC<PublicRegistrationFormProps> =
                         onChange={(e) => setFormData({ ...formData, level: e.target.value })}
                         className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 outline-none focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
                       >
-                        <option value="International">International</option>
-                        <option value="National">National</option>
-                        <option value="State">State</option>
-                        <option value="District">District</option>
-                        <option value="Institutional (School / College / Club)">Institutional (School / College / Club)</option>
+                        {LEVEL_OF_PLAY_OPTIONS.map((lvl) => (
+                          <option key={lvl} value={lvl}>{lvl}</option>
+                        ))}
                       </select>
                     </div>
 
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">Dominant Side</label>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">{overrideLabel(fieldConfig, 'dominantSide', 'Dominant Side')}</label>
                       <select
                         value={formData.dominantSide}
                         onChange={(e) => setFormData({ ...formData, dominantSide: e.target.value })}
                         className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 outline-none focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
                       >
-                        <option value="Right">Right</option>
-                        <option value="Left">Left</option>
-                        <option value="Ambidextrous/Both">Ambidextrous/Both</option>
+                        {overrideOptions(fieldConfig, 'dominantSide', ['Right', 'Left', 'Ambidextrous/Both']).map((side) => (
+                          <option key={side} value={side}>{side}</option>
+                        ))}
                       </select>
                     </div>
 
@@ -1453,6 +1470,11 @@ export const PublicRegistrationFormView: React.FC<PublicRegistrationFormProps> =
                     <GraduationCap className="w-4 h-4 text-blue-600" />
                     <h3 className="text-sm font-black uppercase tracking-wider text-slate-900">Academic &amp; Internship Details</h3>
                   </div>
+                  {batchSlug && (
+                    <p className="text-2xs font-bold text-blue-700 bg-blue-50 border border-blue-200 rounded-xl px-3 py-2">
+                      You are registering through the internship batch link for {batchSlug}.
+                    </p>
+                  )}
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="md:col-span-2">
@@ -1462,7 +1484,7 @@ export const PublicRegistrationFormView: React.FC<PublicRegistrationFormProps> =
                         onChange={(e) => handleCollegeChange(e.target.value)}
                         className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 outline-none focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
                       >
-                        {SEEDED_COLLEGES.map(c => (
+                        {colleges.map(c => (
                           <option key={c.name} value={c.name}>{c.name}</option>
                         ))}
                       </select>
@@ -1622,7 +1644,7 @@ export const PublicRegistrationFormView: React.FC<PublicRegistrationFormProps> =
                             Passport Size Photograph <span className="text-rose-500">*</span>
                           </label>
                           <p className="text-3xs text-slate-500 font-medium">
-                            Upload a recent passport-size photo (JPG, PNG, or WEBP &bull; Max size: 50 KB)
+                            Upload a recent passport-size photo (JPG or PNG &bull; Max size: 50 KB)
                           </p>
                         </div>
                         <span className="text-3xs font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
@@ -1633,7 +1655,7 @@ export const PublicRegistrationFormView: React.FC<PublicRegistrationFormProps> =
                       <input
                         ref={internPhotoInputRef}
                         type="file"
-                        accept="image/jpeg,image/jpg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+                        accept="image/jpeg,image/png,.jpg,.jpeg,.png"
                         onChange={handleInternPhotoChange}
                         className="hidden"
                         id="intern-passport-photo-upload"

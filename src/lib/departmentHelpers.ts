@@ -1,3 +1,4 @@
+import { deleteSyncedRecord, ensureSyncKeys, isSyncedCollection, queueRecordUpserts } from './recordSync';
 import {
   CrossDeptHistoryItem,
   Department,
@@ -268,8 +269,12 @@ export function readLocalRecords<T>(storageKey: string, fallback: T[] = []): T[]
 }
 
 export function writeLocalRecords<T>(storageKey: string, records: T[]): void {
+  // Collections backed by Supabase tables are written through (see recordSync.ts).
+  const synced = isSyncedCollection(storageKey);
+  const prepared = synced ? ensureSyncKeys(records) : records;
+  const previous = synced ? readLocalRecords<T>(storageKey, []) : [];
   try {
-    const json = JSON.stringify(records);
+    const json = JSON.stringify(prepared);
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem(storageKey, json);
     } else {
@@ -278,6 +283,17 @@ export function writeLocalRecords<T>(storageKey: string, records: T[]): void {
   } catch {
     // Ignore quota errors in constrained environments
   }
+  if (synced) queueRecordUpserts(storageKey, previous, prepared);
+}
+
+/** Remove one record locally and from its Supabase table (explicit, never inferred). */
+export function deleteLocalRecord<T extends { id?: number | string }>(storageKey: string, id: number | string): T[] {
+  const existing = readLocalRecords<T>(storageKey, []);
+  const target = existing.find((r) => String(r.id) === String(id));
+  const remaining = existing.filter((r) => String(r.id) !== String(id));
+  writeLocalRecords(storageKey, remaining);
+  if (target) void deleteSyncedRecord(storageKey, target);
+  return remaining;
 }
 
 export function upsertLocalRecord<T extends { id?: number }>(storageKey: string, record: T): T[] {

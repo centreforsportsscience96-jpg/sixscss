@@ -154,6 +154,21 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, mobil
                 { id: 'it_tickets', label: 'IT Tickets', icon: Ticket },
               ],
             },
+            ...(role === 'Super Admin'
+              ? [
+                  {
+                    title: 'Internship Program',
+                    items: [
+                      { id: 'batch_link', label: 'Batch Link', icon: Link },
+                      { id: 'assessments', label: 'Assessment Settings', icon: FileText },
+                      { id: 'intern_mentor', label: 'Intern Attendance', icon: Clock },
+                      { id: 'intern_holidays', label: 'Internship Holidays', icon: Calendar },
+                      { id: 'colleges', label: 'Partner Colleges', icon: Building2 },
+                      { id: 'intern_feedback', label: 'Intern Feedback Forms', icon: Award },
+                    ],
+                  },
+                ]
+              : []),
           ],
         };
 
@@ -184,7 +199,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, mobil
                 { id: 'batch_link', label: 'Batch Link & Quotas', icon: Link },
                 { id: 'assessments', label: 'Assessments', icon: FileText },
                 { id: 'intern_feedback', label: 'Intern Feedback', icon: Award },
-                { id: 'holidays', label: 'Manage Holidays', icon: Calendar },
+                { id: 'intern_holidays', label: 'Internship Holidays', icon: Calendar },
                 { id: 'colleges', label: 'Partner Colleges', icon: Building2 },
                 { id: 'profile', label: 'My Profile', icon: User },
               ],
@@ -208,6 +223,19 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, mobil
           ],
         };
 
+      case 'College Coordinator':
+        return {
+          sections: [
+            {
+              title: 'College / Company',
+              items: [
+                { id: 'interns', label: 'My Interns', icon: GraduationCap },
+                { id: 'profile', label: 'My Profile', icon: User },
+              ],
+            },
+          ],
+        };
+
       case 'Coach':
         return {
           sections: [
@@ -223,6 +251,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, mobil
         };
 
       case 'Athlete':
+      case 'Visitor':
         return {
           sections: [
             {
@@ -278,6 +307,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, mobil
               items: [
                 { id: 'athletes', label: 'Onboard', icon: Users },
                 { id: 'interns', label: 'Interns', icon: GraduationCap },
+                { id: 'intern_mentor', label: 'Intern Attendance', icon: Clock },
+                { id: 'intern_feedback', label: 'Intern Feedback Forms', icon: Award },
                 {
                   id: 'forms',
                   label: 'Forms',

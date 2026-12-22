@@ -33,6 +33,28 @@ export interface DbStatusResponse {
   }>;
 }
 
+/**
+ * Headers carrying the signed-in user's Supabase access token. The server runs every
+ * /api/db query as this user, so Row Level Security applies (legacy rbac.php parity).
+ */
+export async function getAuthHeaders(): Promise<Record<string, string>> {
+  if (!isSupabaseConfigured) return {};
+  try {
+    const { data } = await supabase.auth.getSession();
+    const token = data?.session?.access_token;
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  } catch {
+    return {};
+  }
+}
+
+/** fetch() for the app's own /api routes with the caller's credentials attached. */
+export async function authFetch(input: string, init: RequestInit = {}): Promise<Response> {
+  const auth = await getAuthHeaders();
+  const headers = { ...(init.headers as Record<string, string> | undefined), ...auth };
+  return fetch(input, { ...init, headers });
+}
+
 function buildQueryParams(options: QueryOptions = {}): string {
   const params = new URLSearchParams();
   if (options.select) params.append('select', options.select);
@@ -61,7 +83,7 @@ export async function apiGetTableResult<T = any>(
   // 1. Try server backend API
   try {
     const qs = buildQueryParams(options);
-    const res = await fetch(`/api/db/${table}${qs}`);
+    const res = await authFetch(`/api/db/${table}${qs}`);
     const data = await res.json().catch(() => null);
     if (res.ok && data?.success && Array.isArray(data.data)) {
       return { success: true, data: data.data as T[] };
@@ -164,7 +186,7 @@ export async function apiInsertRecord<T = any>(
     const qs = insertOptions.onConflict
       ? `?onConflict=${encodeURIComponent(insertOptions.onConflict)}`
       : '';
-    const res = await fetch(`/api/db/${table}${qs}`, {
+    const res = await authFetch(`/api/db/${table}${qs}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(record),
@@ -236,7 +258,7 @@ export async function apiUpdateRecord<T = any>(
 
   // 1. Try server backend API
   try {
-    const res = await fetch(`/api/db/${table}/${encodeURIComponent(String(id))}`, {
+    const res = await authFetch(`/api/db/${table}/${encodeURIComponent(String(id))}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(updates),
@@ -308,7 +330,7 @@ export async function apiDeleteRecord(
 
   // 1. Try server backend API
   try {
-    const res = await fetch(`/api/db/${table}/${encodeURIComponent(String(id))}`, {
+    const res = await authFetch(`/api/db/${table}/${encodeURIComponent(String(id))}`, {
       method: 'DELETE',
     });
     const data = await res.json().catch(() => null);
@@ -384,7 +406,7 @@ export async function apiSaveAppSetting<T = any>(
  */
 export async function apiGetDbStatus(): Promise<DbStatusResponse> {
   try {
-    const res = await fetch('/api/db/status');
+    const res = await authFetch('/api/db/status');
     if (res.ok) {
       return await res.json();
     }

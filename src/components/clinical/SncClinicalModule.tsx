@@ -35,7 +35,8 @@ import {
   readLocalRecords,
   STORAGE_KEYS,
   upsertLocalRecord,
-  writeLocalRecords
+  writeLocalRecords,
+  deleteLocalRecord
 } from '../../lib/departmentHelpers';
 import {
   evaluateReportEditAccess,
@@ -355,9 +356,7 @@ export const SncClinicalModule: React.FC<ClinicalModuleProps> = ({
   const handleDeleteHistory = (id?: number) => {
     if (!id) return;
     if (!window.confirm('Delete this S&C session report from history?')) return;
-    const all = readLocalRecords<SncReportPayload>(STORAGE_KEYS.SNC_REPORTS, []);
-    const remainingAll = all.filter((r) => Number(r.id) !== Number(id));
-    writeLocalRecords(STORAGE_KEYS.SNC_REPORTS, remainingAll);
+    const remainingAll = deleteLocalRecord<SncReportPayload>(STORAGE_KEYS.SNC_REPORTS, id);
     const athRemaining = remainingAll
       .filter((r) => Number(r.athlete_id) === Number(athlete.id))
       .sort((a, b) => (b.session_date || '').localeCompare(a.session_date || ''));
