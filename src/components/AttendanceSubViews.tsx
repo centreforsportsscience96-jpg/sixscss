@@ -26,6 +26,39 @@ import {
 } from '../lib/attendanceRegistryService';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 
+export function formatLogIntervalTime(value?: string | null): string {
+  if (!value) return '--:--';
+  const trimmed = String(value).trim();
+  if (!trimmed || trimmed === '--:--') return '--:--';
+
+  if (/^\d{1,2}:\d{2}(:\d{2})?(\s?[AP]M)?$/i.test(trimmed)) {
+    const m = trimmed.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*([AP]M)?$/i);
+    if (m) {
+      let h = Number(m[1]);
+      const min = m[2];
+      const mer = m[3]?.toUpperCase();
+      if (mer) {
+        return `${h}:${min} ${mer}`;
+      }
+      const suffix = h >= 12 ? 'PM' : 'AM';
+      h = h % 12 === 0 ? 12 : h % 12;
+      return `${h}:${min} ${suffix}`;
+    }
+    return trimmed;
+  }
+
+  const parsed = new Date(trimmed);
+  if (!Number.isNaN(parsed.getTime())) {
+    return parsed.toLocaleTimeString('en-US', {
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+    });
+  }
+
+  return trimmed;
+}
+
 interface StaffPresenceRow {
   user_id: number | string;
   staff_name: string;
@@ -106,13 +139,15 @@ export const StaffAttendanceHub: React.FC<StaffAttendanceHubProps> = ({
       return true;
     });
 
-    return eligibleUsers.map((u, idx) => {
-      const numId = Number(u.id) || idx + 1;
-      const dayState = dayMap.get(numId);
+    return eligibleUsers.map((u) => {
+      const numericUserId = Number(u.id);
+      const dayState = Number.isFinite(numericUserId) && numericUserId > 0 ? dayMap.get(numericUserId) : undefined;
+      const uNameLower = (u.full_name || '').trim().toLowerCase();
       const dbMatch = dbRecords.find(
         (rec) =>
-          (String(rec.user_id || rec.staff_id || '') === String(u.id) ||
-            (rec.staff_name || '').toLowerCase() === (u.full_name || '').toLowerCase()) &&
+          (String(rec.user_id || '') === String(u.id) ||
+            (Number(rec.staff_id) > 0 && Number(rec.staff_id) === numericUserId) ||
+            (uNameLower && (rec.staff_name || '').trim().toLowerCase() === uNameLower)) &&
           (!rec.attendance_date || rec.attendance_date === cycleDate) &&
           (!rec.date || rec.date === cycleDate)
       );
@@ -128,20 +163,30 @@ export const StaffAttendanceHub: React.FC<StaffAttendanceHubProps> = ({
         endTs = dayState.clock_out || null;
         hasLunchLock = dayState.status === 'out_of_office';
       } else if (dbMatch) {
+        const dbStatusLower = String(dbMatch.status || '').trim().toLowerCase();
         status =
-          dbMatch.status === 'On Leave'
+          dbStatusLower === 'on leave'
             ? 'On Leave'
-            : dbMatch.status === 'Absent'
+            : dbStatusLower === 'absent'
             ? 'Absent'
             : 'Present';
-        startTs = dbMatch.start_ts || dbMatch.clock_in || null;
-        endTs = dbMatch.end_ts || dbMatch.clock_out || null;
+        const dbLogs = Array.isArray(dbMatch.logs) ? dbMatch.logs : [];
+        const endLog = dbLogs.find((l: any) => l?.action === 'end_of_day');
+        startTs = dbMatch.start_ts || dbMatch.clock_in || dbLogs[0]?.time || null;
+        endTs = dbMatch.end_ts || dbMatch.clock_out || endLog?.time || null;
+        if (String(dbMatch.start_type || '').toLowerCase() === 'out_of_office' && !endTs) {
+          hasLunchLock = true;
+        }
       }
 
       const workingDays = dbRecords.filter(
         (rec) =>
-          String(rec.user_id || rec.staff_id || '') === String(u.id) &&
-          String(rec.status || '').toLowerCase() === 'present'
+          (String(rec.user_id || '') === String(u.id) ||
+            (Number(rec.staff_id) > 0 && Number(rec.staff_id) === numericUserId) ||
+            (uNameLower && (rec.staff_name || '').trim().toLowerCase() === uNameLower)) &&
+          ['present', 'completed', 'out of office', 'in_office', 'out_of_office'].includes(
+            String(rec.status || '').trim().toLowerCase()
+          )
       ).length;
 
       const grantKey = `${u.id}_${cycleDate}`;
@@ -213,8 +258,8 @@ export const StaffAttendanceHub: React.FC<StaffAttendanceHubProps> = ({
       r.staff_name,
       r.role,
       r.status,
-      r.start_ts || '--:--',
-      r.end_ts || '--:--',
+      formatLogIntervalTime(r.start_ts),
+      formatLogIntervalTime(r.end_ts),
       r.working_days,
     ]);
     const csv = [headers.join(','), ...rows.map((r) => r.map((v) => `"${v}"`).join(','))].join('\n');
@@ -422,13 +467,13 @@ export const StaffAttendanceHub: React.FC<StaffAttendanceHubProps> = ({
                         </div>
                       </td>
 
-                      <td className="p-4 text-center">
-                        <div className="text-[10px] font-black text-[#0a192f] tracking-widest uppercase flex items-center justify-center gap-2">
+                      <td className="p-4 text-center whitespace-nowrap">
+                        <div className="text-[10px] font-black text-[#0a192f] tracking-wider uppercase inline-flex items-center justify-center gap-2 whitespace-nowrap">
                           <span className="text-slate-400">IN</span>
-                          {row.start_ts || '--:--'}
+                          <span>{formatLogIntervalTime(row.start_ts)}</span>
                           <span className="text-slate-200">|</span>
                           <span className="text-slate-400">OUT</span>
-                          {row.end_ts || '--:--'}
+                          <span>{formatLogIntervalTime(row.end_ts)}</span>
                         </div>
                       </td>
 
