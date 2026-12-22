@@ -252,7 +252,6 @@ _Status as of 2026-12-19. Every migration listed was dry-run in a transaction wi
 | 3 | `FrontdeskWalkinsModals` still uses `DEMO_PACKAGES`; Specialist reports hub. (Group sessions and unlock requests were re-checked on 2026-12-22: both are saved to Supabase; the browser copy is only a cache.) |
 | 4 | Dynamic data ingestion, reports configuration and branding. Projects and AMS are out of scope by request. |
 | 5 | E-mail for the other legacy flows (appointment requests, joining-form receipt, portal credentials from onboarding), scheduled jobs (legacy cron scripts such as `send_intern_pre_eval_reminder.php`), storage buckets for non-intern documents. SMTP credentials must be set in the server environment before any mail is sent. |
-| — | Earned-leave (EL) accrual engine: legacy accrued EL from attendance (`leave_policy_sync_earned_leave_balance`, per-user reset in `it_attendance.php`). The new app uses a flat yearly entitlement, and its two "Fix & sync EL" / "Reset EL accrual" buttons on Attendance → Leave Policies only show a message. |
 | — | Mentor allocation needs Specialists in Physiotherapy or S&C with the `mentor` permission; none hold it yet, so new interns are registered without an automatic mentor until IT grants it. |
 
 
@@ -272,3 +271,23 @@ Every insert/update in `src/` and `server/` (208 calls) was extracted with the T
 AMS: code removed; `20261221000100_remove_ams.sql` applied (permission triggers no longer reference AMS, the 2 `ams` permission rows deleted). `20261222000200_drop_ams_column.sql` drops `profiles.ams_permission` and must be applied only after this version is deployed, because the currently deployed build still writes that column when creating users.
 
 Not changed: `ClinicalWorkspaceView.tsx` sends a non-existent `athlete_id` to `physio_session_reports`, but the view is not imported anywhere; `BillingView` sends a fixed `department_name` label to `treatment_prices` that the API drops (`department_id` is stored).
+
+### 6.6 Earned-leave accrual (2026-12-22)
+
+Ported from legacy `includes/leave_policy_settings.php` into `src/lib/leaveAccrual.ts` (unit-tested in `tests/leave-accrual.test.ts`):
+EL = floor(attended days in the leave year ÷ working-days-per-EL-day), capped at the annual entitlement, plus carry-forward
+(previous year's earned minus EL used, capped), minus pending/approved EL. SL and RH balances use the same leave year.
+Balances are computed from `staff_attendance` and `leave_requests` each time, so they cannot drift (legacy cached them in
+`consultant_leave_quotas.el_balance`).
+
+| Legacy | Now |
+|---|---|
+| `leave_cycle_start_month/day` (it_leave_management.php calendar tab) | Leave-year start month/day in Attendance → Leave Policies (saved in `attendance_leave_policy`) |
+| Probation personal cycles (`el_acc_start_override`, `ajax_it_save_probation_cycle.php`) | Per-staff "Personal cycle start" in the EL table; `app_settings.attendance_el_cycles`, IT Support / Super Admin write only (migration `20261222000300`) |
+| "Reset EL accrual" (`leave_policy_reset_user_el_accrual`) | Sets a personal cycle from today: earlier attendance and carry-forward dropped |
+| "Fix & Sync EL" (`bulk_fix_it_support_el`) | Corrects attendance rows saved with role "Admin" for IT Support / Frontdesk / Super Admin users, then recalculates |
+| Balance checked on apply (`save_leave_application.php`) | Leave screen and My Attendance form both use the computed balances; My Attendance now records the real number of days instead of always 1 |
+
+Deliberate deviations: (1) a day counts as attended when its status is Present, Out of Office or Completed (this app moves one row through those states during the day; legacy kept "Present"); (2) all pending/approved EL and RH in the leave year is deducted, including future-dated requests (legacy only counted up to today, which let staff re-book future EL); (3) Director, Accountant and Intern Coordinator, which exist only in this app, are included in the EL staff list.
+
+Still client-side: like the other leave types, the balance check runs in the browser; a server-side check on `leave_requests` inserts would match legacy's server enforcement.

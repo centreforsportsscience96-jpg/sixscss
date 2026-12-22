@@ -23,6 +23,14 @@ import { DEMO_HOLIDAYS, getActiveStaffUsers } from '../lib/supabase';
 import { apiGetTableResult, apiInsertRecord, apiLoadAppSetting, apiUpdateRecord } from '../lib/db';
 import { recordSpecialistAttendancePunch } from '../lib/attendanceService';
 import {
+  effectiveCmplBalance,
+  loadCmplBalances,
+  loadElCycles,
+  loadLeavePolicyFromDb,
+  loadUserLeaveInputs,
+} from '../lib/attendanceRegistryService';
+import { computeLeaveBalances, countLeaveWorkingDays } from '../lib/leaveAccrual';
+import {
   DEFAULT_LEAVE_POLICY,
   fetchOfficeLocationsFromDb,
   loadOfficeLocations,
@@ -229,6 +237,38 @@ export const MyAttendanceView: React.FC = () => {
   const [showLeaveModal, setShowLeaveModal] = useState(false);
   const [showUnscheduledLeaveModal, setShowUnscheduledLeaveModal] = useState(false);
   const [showLeavePolicyModal, setShowLeavePolicyModal] = useState(false);
+
+  // Current-leave-year balances (EL accrual, SL, RH, complimentary), computed from Supabase rows.
+  const [leaveBalances, setLeaveBalances] = useState<{ el: number; sl: number; rh: number; cmpl: number } | null>(null);
+  const refreshLeaveBalances = async () => {
+    const uid = String(user?.id || '').trim();
+    if (!uid) return null;
+    const [policy, cycles, cmplMap, inputs] = await Promise.all([
+      loadLeavePolicyFromDb(),
+      loadElCycles(),
+      loadCmplBalances(),
+      loadUserLeaveInputs(uid),
+    ]);
+    if (!inputs.success) return null;
+    const acc = computeLeaveBalances({
+      policy,
+      personalStart: cycles[uid]?.start_date || null,
+      attendance: inputs.attendance,
+      leaves: inputs.leaves,
+    });
+    const next = {
+      el: acc.el.balance,
+      sl: acc.sl.balance,
+      rh: acc.rh.balance,
+      cmpl: effectiveCmplBalance(cmplMap[uid], inputs.leaves),
+    };
+    setLeaveBalances(next);
+    return next;
+  };
+  useEffect(() => {
+    void refreshLeaveBalances();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
 
   // Leave Form
   const [leaveForm, setLeaveForm] = useState({
@@ -741,7 +781,23 @@ export const MyAttendanceView: React.FC = () => {
         : leaveForm.type.includes('(RH)')
           ? 'RH'
           : 'CMPL';
-    await apiInsertRecord('leave_requests', {
+    // Legacy save_leave_application.php: requested days must not exceed the type's balance.
+    const days = countLeaveWorkingDays(leaveForm.startDate, leaveForm.endDate);
+    if (days <= 0) {
+      setToastMessage('Selected date range contains no working days (Sundays are not counted as leave).');
+      return;
+    }
+    const latest = (await refreshLeaveBalances()) || leaveBalances;
+    if (!latest) {
+      setToastMessage('Could not load your leave balance. Please try again.');
+      return;
+    }
+    const available = latest[shortType.toLowerCase() as 'el' | 'sl' | 'rh' | 'cmpl'];
+    if (available < days) {
+      setToastMessage(`Insufficient ${shortType} balance. Available: ${available}, Requested: ${days}.`);
+      return;
+    }
+    const ins = await apiInsertRecord('leave_requests', {
       user_id: String(user?.id || currentStaffId),
       staff_id: currentStaffId,
       staff_name: user?.full_name || user?.name || 'Staff User',
@@ -750,7 +806,7 @@ export const MyAttendanceView: React.FC = () => {
       leave_type: shortType,
       start_date: leaveForm.startDate,
       end_date: leaveForm.endDate,
-      no_of_days: 1,
+      no_of_days: days,
       handover_name: leaveForm.handover,
       substitute_staff: leaveForm.handover,
       reason: leaveForm.reason,
@@ -758,8 +814,13 @@ export const MyAttendanceView: React.FC = () => {
       application_mode: 'scheduled',
       branch_name: activeBranch?.name || 'Bengaluru - Main High Performance Centre',
     });
+    if (!ins.success) {
+      setToastMessage(`Could not submit the leave application: ${ins.error || 'database error'}`);
+      return;
+    }
     setToastMessage(`Leave application (${leaveForm.type}) submitted to database.`);
     setShowLeaveModal(false);
+    void refreshLeaveBalances();
   };
 
   // Handler: Apply Unscheduled Leave submit
@@ -886,13 +947,13 @@ export const MyAttendanceView: React.FC = () => {
         {/* Leave Quota Badges */}
         <div className="flex items-center gap-2 text-2xs font-extrabold text-slate-500 bg-white/80 border border-slate-200/80 px-3 py-1.5 rounded-xl shadow-2xs">
           <span className="text-slate-400">Balances:</span>
-          <span className="text-blue-700 font-mono">EL: 12.00</span>
+          <span className="text-blue-700 font-mono">EL: {leaveBalances ? leaveBalances.el.toFixed(2) : '—'}</span>
           <span>•</span>
-          <span className="text-emerald-700 font-mono">SL: 8.00</span>
+          <span className="text-emerald-700 font-mono">SL: {leaveBalances ? leaveBalances.sl.toFixed(2) : '—'}</span>
           <span>•</span>
-          <span className="text-purple-700 font-mono">RH: 2.00</span>
+          <span className="text-purple-700 font-mono">RH: {leaveBalances ? leaveBalances.rh.toFixed(2) : '—'}</span>
           <span>•</span>
-          <span className="text-slate-600 font-mono">CMPL: 0.00</span>
+          <span className="text-slate-600 font-mono">CMPL: {leaveBalances ? leaveBalances.cmpl.toFixed(2) : '—'}</span>
         </div>
       </div>
 
@@ -1376,10 +1437,10 @@ export const MyAttendanceView: React.FC = () => {
                   onChange={e => setLeaveForm({ ...leaveForm, type: e.target.value })}
                   className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500"
                 >
-                  <option value="Earned Leave (EL)">Earned Leave (EL) — 12 Days Annual Entitlement</option>
-                  <option value="Sick Leave (SL)">Sick Leave (SL) — 8 Days (Medical Cert required)</option>
-                  <option value="Restricted Holiday (RH)">Restricted Holiday (RH) — 2 Days</option>
-                  <option value="Compensatory Off (CMPL)">Compensatory Off (CMPL)</option>
+                  <option value="Earned Leave (EL)">Earned Leave (EL) — {leaveBalances ? leaveBalances.el : '…'} days available</option>
+                  <option value="Sick Leave (SL)">Sick Leave (SL) — {leaveBalances ? leaveBalances.sl : '…'} days available (Medical Cert required)</option>
+                  <option value="Restricted Holiday (RH)">Restricted Holiday (RH) — {leaveBalances ? leaveBalances.rh : '…'} days available</option>
+                  <option value="Compensatory Off (CMPL)">Complimentary Leave (CMPL) — {leaveBalances ? leaveBalances.cmpl : '…'} days available</option>
                 </select>
               </div>
 

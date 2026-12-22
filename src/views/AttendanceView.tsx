@@ -26,6 +26,12 @@ import {
   loadAttendanceRules,
   loadDeclaredHolidays,
   loadLeavePolicy,
+  loadLeavePolicyFromDb,
+  loadElCycles,
+  saveElCycles,
+  loadUserLeaveBalances,
+  EL_ELIGIBLE_ROLES,
+  ElCycleEntry,
   loadCmplBalances,
   saveCmplBalances,
   buildCmplAllocation,
@@ -44,6 +50,13 @@ import {
   saveOfficeLocations,
 } from '../lib/attendanceRegistryService';
 import { InternAttendanceHub, StaffAttendanceHub } from '../components/AttendanceSubViews';
+import {
+  formatLeaveCycleRange,
+  LeaveBalances,
+  parseDateInput,
+  todayYmd as accrualTodayYmd,
+  userLeaveYearBounds,
+} from '../lib/leaveAccrual';
 import { DEMO_HOLIDAYS } from '../lib/supabase';
 
 export interface AttendanceViewProps {
@@ -209,6 +222,174 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
       .catch(() => { });
     return () => { active = false; };
   }, []);
+  // ---- Earned-leave accrual (legacy it_attendance.php EL tools + it_leave_management.php probation cycles) ----
+  const canManageEl = role === 'IT Support' || role === 'Super Admin';
+  const [elCycles, setElCycles] = useState<Record<string, ElCycleEntry>>({});
+  const [elBalances, setElBalances] = useState<Record<string, LeaveBalances>>({});
+  const [elLoading, setElLoading] = useState(false);
+  const [elBusy, setElBusy] = useState(false);
+  const [cycleDrafts, setCycleDrafts] = useState<Record<string, string>>({});
+  const elStaff = useMemo(
+    () =>
+      (usersList || [])
+        .filter((u) => u.is_active !== false && EL_ELIGIBLE_ROLES.includes(u.role))
+        .sort(
+          (a, b) =>
+            EL_ELIGIBLE_ROLES.indexOf(a.role) - EL_ELIGIBLE_ROLES.indexOf(b.role) ||
+            String(a.full_name || '').localeCompare(String(b.full_name || ''))
+        ),
+    [usersList]
+  );
+  const refreshElBalances = async (cyclesOverride?: Record<string, ElCycleEntry>) => {
+    setElLoading(true);
+    try {
+      const [policy, cycles] = await Promise.all([
+        loadLeavePolicyFromDb(),
+        cyclesOverride ? Promise.resolve(cyclesOverride) : loadElCycles(),
+      ]);
+      setElCycles(cycles);
+      const drafts: Record<string, string> = {};
+      Object.entries(cycles).forEach(([uid, entry]) => {
+        if (entry?.start_date) drafts[uid] = entry.start_date;
+      });
+      setCycleDrafts(drafts);
+      const results = await Promise.all(
+        elStaff.map(async (u) => [String(u.id), await loadUserLeaveBalances(String(u.id), { policy, cycles })] as const)
+      );
+      const next: Record<string, LeaveBalances> = {};
+      results.forEach(([uid, bal]) => {
+        if (bal) next[uid] = bal;
+      });
+      setElBalances(next);
+    } finally {
+      setElLoading(false);
+    }
+  };
+  useEffect(() => {
+    if (elStaff.length > 0) void refreshElBalances();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [elStaff.length]);
+
+  /** Legacy bulk_fix_it_support_el: correct rows saved with role 'Admin' for these roles, then re-sync EL. */
+  const handleFixSyncEl = async () => {
+    if (!canManageEl) return;
+    setElBusy(true);
+    try {
+      const fixRoles = ['IT Support', 'Frontdesk', 'Front Desk', 'Super Admin'];
+      const bulkUsers = (usersList || []).filter((u) => u.is_active !== false && fixRoles.includes(u.role));
+      let fixedTotal = 0;
+      let failed = 0;
+      for (const u of bulkUsers) {
+        const res = await apiGetTableResult<any>('staff_attendance', { eq: { user_id: String(u.id), role: 'Admin' } });
+        if (!res.success) {
+          failed++;
+          continue;
+        }
+        for (const row of res.data) {
+          const upd = await apiUpdateRecord('staff_attendance', Number(row.id), {
+            role: u.role,
+            updated_at: new Date().toISOString(),
+          });
+          if (upd.success) fixedTotal++;
+          else failed++;
+        }
+      }
+      await refreshElBalances();
+      setBannerMsg({
+        type: failed > 0 ? 'error' : 'success',
+        text:
+          `EL accrual fixed and synced for ${bulkUsers.length} IT Support/Frontdesk/Super Admin user(s). ` +
+          `Corrected ${fixedTotal} attendance record(s) with wrong role.` +
+          (failed > 0 ? ` ${failed} record(s) could not be updated.` : ' All balances are now up to date.'),
+      });
+    } finally {
+      setElBusy(false);
+    }
+  };
+
+  /** Legacy leave_policy_reset_user_el_accrual: personal cycle from today, no carry-forward. */
+  const handleResetElAccrual = async () => {
+    if (!canManageEl) return;
+    if (!resetElUserId) {
+      setBannerMsg({ type: 'error', text: 'Select a user to reset earned leave accrual.' });
+      return;
+    }
+    const target = elStaff.find((u) => String(u.id) === resetElUserId);
+    if (!target) {
+      setBannerMsg({ type: 'error', text: 'Invalid user for EL accrual reset.' });
+      return;
+    }
+    setElBusy(true);
+    try {
+      const latest = await loadElCycles();
+      const today = accrualTodayYmd();
+      const next = { ...latest, [resetElUserId]: { start_date: today, set_at: new Date().toISOString(), reason: 'reset' as const } };
+      const res = await saveElCycles(next);
+      if (!res.success) {
+        setBannerMsg({ type: 'error', text: res.error || 'Could not reset earned leave accrual.' });
+        return;
+      }
+      await refreshElBalances(next);
+      const policy = await loadLeavePolicyFromDb();
+      const range = formatLeaveCycleRange(userLeaveYearBounds(today, policy, today));
+      setBannerMsg({
+        type: 'success',
+        text:
+          'Earned leave accrual was reset for the selected user. Their EL balance now follows attendance from today ' +
+          `within their leave year (${range}), with no carry-forward from the previous leave year.`,
+      });
+      setResetElUserId('');
+    } finally {
+      setElBusy(false);
+    }
+  };
+
+  /** Legacy ajax_it_save_probation_cycle.php: set or clear personal cycle start dates. */
+  const handleSaveElCycles = async () => {
+    if (!canManageEl) return;
+    setElBusy(true);
+    try {
+      const latest = await loadElCycles();
+      const next: Record<string, ElCycleEntry> = { ...latest };
+      const errors: string[] = [];
+      let updated = 0;
+      elStaff.forEach((u) => {
+        const uid = String(u.id);
+        const draft = String(cycleDrafts[uid] ?? '').trim();
+        const current = latest[uid]?.start_date || '';
+        if (draft === current) return;
+        if (draft === '') {
+          delete next[uid];
+          updated++;
+          return;
+        }
+        const parsed = parseDateInput(draft);
+        if (!parsed) {
+          errors.push(`Invalid date for ${u.full_name || u.username}.`);
+          return;
+        }
+        next[uid] = { start_date: parsed, set_at: new Date().toISOString(), reason: 'probation' };
+        updated++;
+      });
+      if (updated === 0) {
+        setBannerMsg({ type: errors.length ? 'error' : 'success', text: errors.join(' ') || 'Nothing updated.' });
+        return;
+      }
+      const res = await saveElCycles(next);
+      if (!res.success) {
+        setBannerMsg({ type: 'error', text: res.error || 'Could not save personal cycles.' });
+        return;
+      }
+      await refreshElBalances(next);
+      setBannerMsg({
+        type: errors.length ? 'error' : 'success',
+        text: `Updated personal cycle for ${updated} staff member(s). EL balances recalculated.${errors.length ? ' ' + errors.join(' ') : ''}`,
+      });
+    } finally {
+      setElBusy(false);
+    }
+  };
+
   const handleSaveCmplBalances = async () => {
     if (!canAllocateCmpl) return;
     setCmplSaving(true);
@@ -261,15 +442,6 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
       usersList.filter((u) => {
         const r = (u.role || '').toLowerCase();
         return r.includes('specialist') || r.includes('centre head') || r.includes('department');
-      }),
-    [usersList]
-  );
-
-  const staffUsersForEl = useMemo(
-    () =>
-      usersList.filter((u) => {
-        const r = (u.role || '').toLowerCase();
-        return !r.includes('intern') && !r.includes('athlete');
       }),
     [usersList]
   );
@@ -550,10 +722,15 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
     setBannerMsg({ type: 'success', text: 'National holidays updated successfully.' });
   };
 
-  const handleSaveLeavePolicy = (e: React.FormEvent) => {
+  const handleSaveLeavePolicy = async (e: React.FormEvent) => {
     e.preventDefault();
-    saveLeavePolicy(leavePolicy);
-    setBannerMsg({ type: 'success', text: 'Leave policy updated successfully.' });
+    const res = await saveLeavePolicy(leavePolicy);
+    if (!res.success) {
+      setBannerMsg({ type: 'error', text: res.error || 'Could not save leave policy.' });
+      return;
+    }
+    setBannerMsg({ type: 'success', text: 'Leave policy updated successfully. EL balances recalculated.' });
+    void refreshElBalances();
   };
 
   // ---- Attendance Rules ----
@@ -1379,6 +1556,44 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
                 </div>
                 <div>
                   <label className="block text-slate-600 text-sm font-semibold mb-1">
+                    Leave year starts (month)
+                  </label>
+                  <select
+                    value={leavePolicy.leave_cycle_start_month ?? 4}
+                    onChange={(e) =>
+                      setLeavePolicy((prev) => ({ ...prev, leave_cycle_start_month: Number(e.target.value) }))
+                    }
+                    className="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm"
+                  >
+                    {['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'].map(
+                      (name, i) => (
+                        <option key={name} value={i + 1}>
+                          {name}
+                        </option>
+                      )
+                    )}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-slate-600 text-sm font-semibold mb-1">
+                    Leave year starts (day)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={31}
+                    value={leavePolicy.leave_cycle_start_day ?? 1}
+                    onChange={(e) =>
+                      setLeavePolicy((prev) => ({
+                        ...prev,
+                        leave_cycle_start_day: Math.max(1, Math.min(31, Number(e.target.value) || 1)),
+                      }))
+                    }
+                    className="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-600 text-sm font-semibold mb-1">
                     Max carry forward days
                   </label>
                   <input
@@ -1482,34 +1697,34 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
               </div>
             </div>
 
-            {/* EL Maintenance Tools */}
+            {/* EL Maintenance Tools (legacy it_attendance.php + it_leave_management.php probation tab) */}
             <div className="lg:col-span-2 border-t border-slate-100 pt-6 space-y-5">
               <div className="p-4 rounded-xl border border-amber-200 bg-amber-50">
                 <h4 className="text-sm font-black text-slate-800 mb-1">
                   Fix &amp; Sync EL for IT Support, Frontdesk &amp; Super Admin staff
                 </h4>
                 <p className="text-slate-500 text-sm mb-3">
-                  Resynchronize Earned Leave accrual balances for IT Support, Frontdesk, and Super
-                  Admin staff records.
+                  Corrects attendance records saved with role &quot;Admin&quot; for IT Support, Frontdesk and Super
+                  Admin users, then recalculates their Earned Leave from attendance.
                 </p>
                 <button
                   type="button"
-                  onClick={() =>
-                    setBannerMsg({
-                      type: 'success',
-                      text: `EL accrual resynchronized for ${staffUsersForEl.length} staff accounts.`,
-                    })
-                  }
-                  className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-sm font-semibold transition shadow-sm"
+                  disabled={!canManageEl || elBusy}
+                  onClick={handleFixSyncEl}
+                  className="px-4 py-2 bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white rounded-lg text-sm font-semibold transition shadow-sm"
                 >
                   Fix &amp; Sync EL for IT Support, Frontdesk &amp; Super Admin
                 </button>
               </div>
 
               <div>
-                <h4 className="text-sm font-black text-slate-800 mb-2">
+                <h4 className="text-sm font-black text-slate-800 mb-1">
                   Reset earned leave (EL) for a user
                 </h4>
+                <p className="text-slate-500 text-xs mb-2">
+                  Stops counting earlier attendance toward EL in the current leave year, drops carry-forward from
+                  the previous year, and accrues from today onward.
+                </p>
                 <div className="flex flex-wrap items-end gap-3">
                   <div className="min-w-[240px] flex-1">
                     <label className="block text-slate-600 text-xs font-semibold mb-1">User</label>
@@ -1519,7 +1734,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
                       className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 text-sm"
                     >
                       <option value="">Select user...</option>
-                      {staffUsersForEl.map((u) => (
+                      {elStaff.map((u) => (
                         <option key={u.id} value={u.id}>
                           {u.full_name} — {u.role}
                         </option>
@@ -1528,23 +1743,117 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
                   </div>
                   <button
                     type="button"
-                    onClick={() => {
-                      if (!resetElUserId) {
-                        setBannerMsg({
-                          type: 'error',
-                          text: 'Select a user to reset earned leave accrual.',
-                        });
-                        return;
-                      }
-                      setBannerMsg({
-                        type: 'success',
-                        text: 'Earned leave accrual reset for selected user.',
-                      });
-                    }}
-                    className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-sm font-semibold transition shadow-sm"
+                    disabled={!canManageEl || elBusy}
+                    onClick={handleResetElAccrual}
+                    className="px-4 py-2 bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white rounded-lg text-sm font-semibold transition shadow-sm"
                   >
                     Reset EL accrual
                   </button>
+                </div>
+              </div>
+
+              <div>
+                <div className="flex flex-wrap items-start justify-between gap-3 mb-3">
+                  <div>
+                    <h4 className="text-sm font-black text-slate-800">Earned leave by staff &amp; personal cycles</h4>
+                    <p className="text-slate-500 text-xs mt-1 max-w-3xl">
+                      EL = 1 day per {leavePolicy.working_days_per_leave_day} days attended in the leave year (max{' '}
+                      {leavePolicy.annual_entitlement_days}), plus carry-forward (max {leavePolicy.max_carryforward_days}),
+                      minus pending/approved EL. A personal cycle start (probation) gives that person their own yearly
+                      cycle from that date with no carry-forward; clear the date to return them to the global leave year.
+                    </p>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      disabled={elLoading}
+                      onClick={() => void refreshElBalances()}
+                      className="px-3 py-2 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-60 text-slate-700 rounded-lg text-sm font-semibold"
+                    >
+                      {elLoading ? 'Loading…' : 'Refresh'}
+                    </button>
+                    {canManageEl && (
+                      <button
+                        type="button"
+                        disabled={elBusy}
+                        onClick={handleSaveElCycles}
+                        className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white rounded-lg text-sm font-semibold shadow-sm"
+                      >
+                        Save personal cycles
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <div className="overflow-x-auto border border-slate-100 rounded-xl">
+                  <table className="min-w-full text-sm">
+                    <thead>
+                      <tr className="text-left text-xs font-black uppercase tracking-wider text-slate-500 bg-slate-50 border-b border-slate-200">
+                        <th className="px-4 py-3">Staff</th>
+                        <th className="px-4 py-3">Personal cycle start</th>
+                        <th className="px-4 py-3">Leave year</th>
+                        <th className="px-4 py-3 text-right">Days worked</th>
+                        <th className="px-4 py-3 text-right">Earned</th>
+                        <th className="px-4 py-3 text-right">Carried</th>
+                        <th className="px-4 py-3 text-right">Used</th>
+                        <th className="px-4 py-3 text-right">EL balance</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {elStaff.length === 0 && (
+                        <tr>
+                          <td colSpan={8} className="px-4 py-6 text-center text-slate-400">
+                            No staff accounts.
+                          </td>
+                        </tr>
+                      )}
+                      {elStaff.map((u) => {
+                        const uid = String(u.id);
+                        const bal = elBalances[uid];
+                        return (
+                          <tr key={uid}>
+                            <td className="px-4 py-3">
+                              <div className="font-semibold text-slate-800">{u.full_name || u.username}</div>
+                              <div className="text-xs text-slate-500">{u.role}</div>
+                            </td>
+                            <td className="px-4 py-3">
+                              <div className="flex items-center gap-2">
+                                <input
+                                  type="date"
+                                  disabled={!canManageEl}
+                                  value={cycleDrafts[uid] ?? ''}
+                                  onChange={(e) => setCycleDrafts((prev) => ({ ...prev, [uid]: e.target.value }))}
+                                  className="px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-sm disabled:bg-slate-50"
+                                />
+                                {canManageEl && cycleDrafts[uid] && (
+                                  <button
+                                    type="button"
+                                    title="Clear personal cycle"
+                                    onClick={() => setCycleDrafts((prev) => ({ ...prev, [uid]: '' }))}
+                                    className="text-xs font-bold text-rose-600 hover:underline"
+                                  >
+                                    Clear
+                                  </button>
+                                )}
+                              </div>
+                              {elCycles[uid]?.reason === 'reset' && (
+                                <div className="text-[0.65rem] text-amber-700 mt-1">EL reset</div>
+                              )}
+                            </td>
+                            <td className="px-4 py-3 text-xs text-slate-600 whitespace-nowrap">
+                              {bal ? formatLeaveCycleRange(bal.bounds) : '—'}
+                            </td>
+                            <td className="px-4 py-3 text-right font-mono">{bal ? bal.el.working_days : '—'}</td>
+                            <td className="px-4 py-3 text-right font-mono">{bal ? bal.el.earned : '—'}</td>
+                            <td className="px-4 py-3 text-right font-mono">{bal ? bal.el.carry_forward : '—'}</td>
+                            <td className="px-4 py-3 text-right font-mono">{bal ? bal.el.used : '—'}</td>
+                            <td className="px-4 py-3 text-right font-mono font-bold text-slate-800">
+                              {bal ? bal.el.balance.toFixed(1) : '—'}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
                 </div>
               </div>
             </div>

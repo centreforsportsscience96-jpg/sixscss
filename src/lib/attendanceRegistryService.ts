@@ -6,6 +6,12 @@ import {
   apiSaveAppSetting,
   apiUpdateRecord,
 } from './db';
+import {
+  AttendanceDay,
+  computeLeaveBalances,
+  LeaveBalances,
+  LeaveRecordLite,
+} from './leaveAccrual';
 
 export interface DeclaredHoliday {
   holiday_date: string;
@@ -55,6 +61,9 @@ export interface LeavePolicySettings {
   sick_leave_requirement: string;
   unpaid_leave_text: string;
   unscheduled_note: string;
+  /** Leave / attendance year start (legacy leave_cycle_start_month/day, default 1 April). */
+  leave_cycle_start_month?: number;
+  leave_cycle_start_day?: number;
 }
 
 export interface AttendanceRuleItem {
@@ -169,6 +178,8 @@ export const DEFAULT_LEAVE_POLICY: LeavePolicySettings = {
   sick_leave_requirement: 'medical certificate mandatory for >2 consecutive days',
   unpaid_leave_text: 'otherwise UPL',
   unscheduled_note: 'Unapproved absences after the cutoff deadline are treated as Leave Without Pay (UPL) unless regularized.',
+  leave_cycle_start_month: 4,
+  leave_cycle_start_day: 1,
 };
 
 export const DEFAULT_ATTENDANCE_RULES: AttendanceRuleItem[] = [
@@ -271,7 +282,14 @@ export async function saveCmplBalances(
  */
 export function effectiveCmplBalance(
   entry: CmplBalanceEntry | undefined,
-  leaves: { leave_type?: string; status?: string; no_of_days?: number; total_days?: number; applied_at?: string; created_at?: string }[],
+  leaves: {
+    leave_type?: string | null;
+    status?: string | null;
+    no_of_days?: number | string | null;
+    total_days?: number | string | null;
+    applied_at?: string | null;
+    created_at?: string | null;
+  }[],
   now: Date = new Date()
 ): number {
   if (!entry || !(entry.balance > 0)) return 0;
@@ -287,6 +305,95 @@ export function effectiveCmplBalance(
     used += Number(l.no_of_days ?? l.total_days ?? 0) || 0;
   }
   return Math.max(0, entry.balance - used);
+}
+
+// ---- Earned-leave accrual (legacy consultant_leave_quotas el_acc_start_override / leave_policy_sync_earned_leave_balance) ----
+/** Personal (probation / reset) EL cycle starts; IT Support / Super Admin write only (RLS), every user reads. */
+export const EL_CYCLES_SETTING_KEY = 'attendance_el_cycles';
+/**
+ * Staff roles managed in the EL tools. Legacy list (it_leave_management.php): Super Admin, IT Support, Centre Head,
+ * Department Head, Specialist, Admin, Frontdesk. Director, Accountant and Intern Coordinator are staff roles that
+ * only exist in this app; they apply for leave too, so they are included.
+ */
+export const EL_ELIGIBLE_ROLES = [
+  'Super Admin', 'IT Support', 'Director', 'Centre Head', 'Department Head', 'Specialist', 'Admin',
+  'Accountant', 'Intern Coordinator', 'Frontdesk', 'Front Desk',
+];
+
+export interface ElCycleEntry {
+  /** Personal cycle start (YYYY-MM-DD); carry-forward from before it is dropped. */
+  start_date: string;
+  set_at: string;
+  /** 'probation' (IT-set date) or 'reset' (EL accrual reset from today). */
+  reason?: 'probation' | 'reset';
+}
+
+export async function loadElCycles(): Promise<Record<string, ElCycleEntry>> {
+  const res = await apiLoadAppSetting<Record<string, ElCycleEntry>>(EL_CYCLES_SETTING_KEY);
+  return res.success && res.value && typeof res.value === 'object' ? res.value : {};
+}
+
+export async function saveElCycles(map: Record<string, ElCycleEntry>): Promise<{ success: boolean; error?: string }> {
+  return apiSaveAppSetting(EL_CYCLES_SETTING_KEY, map);
+}
+
+/** Leave policy straight from Supabase (falls back to the cached copy, then defaults). */
+export async function loadLeavePolicyFromDb(): Promise<LeavePolicySettings> {
+  const res = await apiLoadAppSetting<LeavePolicySettings>(SETTING_KEYS.leavePolicy);
+  if (res.success && res.value && typeof res.value === 'object') {
+    writeJson(KEYS.leavePolicy, res.value);
+    return { ...DEFAULT_LEAVE_POLICY, ...res.value };
+  }
+  return { ...DEFAULT_LEAVE_POLICY, ...loadLeavePolicy() };
+}
+
+/** Attendance + leave rows of one user, as the accrual engine needs them. */
+export async function loadUserLeaveInputs(userId: string): Promise<{
+  success: boolean;
+  attendance: AttendanceDay[];
+  leaves: LeaveRecordLite[];
+  error?: string;
+}> {
+  const uid = String(userId || '').trim();
+  if (!uid) return { success: false, attendance: [], leaves: [], error: 'No user' };
+  const [att, lv] = await Promise.all([
+    apiGetTableResult<any>('staff_attendance', { eq: { user_id: uid } }),
+    apiGetTableResult<any>('leave_requests', { eq: { user_id: uid } }),
+  ]);
+  return {
+    success: att.success && lv.success,
+    attendance: att.success ? att.data.map((r: any) => ({ date: r.date, status: r.status })) : [],
+    leaves: lv.success
+      ? lv.data.map((r: any) => ({
+          leave_type: r.leave_type,
+          status: r.status,
+          start_date: r.start_date,
+          no_of_days: r.no_of_days,
+          created_at: r.created_at,
+        }))
+      : [],
+    error: att.success ? lv.error : att.error,
+  };
+}
+
+/** Current-leave-year EL / SL / RH balances for one user, computed from Supabase rows. */
+export async function loadUserLeaveBalances(
+  userId: string,
+  preloaded?: { policy?: LeavePolicySettings; cycles?: Record<string, ElCycleEntry> }
+): Promise<(LeaveBalances & { success: boolean }) | null> {
+  const [policy, cycles, inputs] = await Promise.all([
+    preloaded?.policy ? Promise.resolve(preloaded.policy) : loadLeavePolicyFromDb(),
+    preloaded?.cycles ? Promise.resolve(preloaded.cycles) : loadElCycles(),
+    loadUserLeaveInputs(userId),
+  ]);
+  if (!inputs.success) return null;
+  const balances = computeLeaveBalances({
+    policy,
+    personalStart: cycles[String(userId)]?.start_date || null,
+    attendance: inputs.attendance,
+    leaves: inputs.leaves,
+  });
+  return { ...balances, success: true };
 }
 
 export function loadAccessDeadlines(): AccessDeadlineSettings {
@@ -486,9 +593,9 @@ export function loadLeavePolicy(): LeavePolicySettings {
   return readJson<LeavePolicySettings>(KEYS.leavePolicy, DEFAULT_LEAVE_POLICY);
 }
 
-export function saveLeavePolicy(policy: LeavePolicySettings): void {
+export function saveLeavePolicy(policy: LeavePolicySettings): Promise<{ success: boolean; error?: string }> {
   writeJson(KEYS.leavePolicy, policy);
-  void apiSaveAppSetting(SETTING_KEYS.leavePolicy, policy);
+  return apiSaveAppSetting(SETTING_KEYS.leavePolicy, policy);
 }
 
 export function loadAttendanceRules(): AttendanceRuleItem[] {

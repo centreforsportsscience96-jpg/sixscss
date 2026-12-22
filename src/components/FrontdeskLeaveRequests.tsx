@@ -4,10 +4,20 @@ import { apiGetTableResult, apiInsertRecord, apiUpdateRecord } from '../lib/db';
 import {
   CmplBalanceEntry,
   effectiveCmplBalance,
+  ElCycleEntry,
   loadCmplBalances,
+  loadElCycles,
   loadLeavePolicy,
+  loadLeavePolicyFromDb,
+  loadUserLeaveInputs,
   LeavePolicySettings,
 } from '../lib/attendanceRegistryService';
+import {
+  AttendanceDay,
+  computeLeaveBalances,
+  countLeaveWorkingDays as countWorkingDays,
+  formatLeaveCycleRange,
+} from '../lib/leaveAccrual';
 import { FileText, X, Printer } from 'lucide-react';
 
 export interface LegacyLeaveRecord {
@@ -57,20 +67,6 @@ function offsetYmd(days: number): string {
   const m = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
-}
-
-function countWorkingDays(startYmd: string, endYmd: string): number {
-  if (!startYmd || !endYmd) return 0;
-  const s = new Date(`${startYmd}T00:00:00`);
-  const e = new Date(`${endYmd}T00:00:00`);
-  if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime()) || e < s) return 0;
-  let count = 0;
-  const walk = new Date(s.getTime());
-  while (walk <= e) {
-    if (walk.getDay() !== 0) count += 1; // 0 = Sunday
-    walk.setDate(walk.getDate() + 1);
-  }
-  return count;
 }
 
 function formatDaysValue(days: number): string {
@@ -134,14 +130,28 @@ export const FrontdeskLeaveRequests: React.FC = () => {
 
   const [leaves, setLeaves] = useState<LegacyLeaveRecord[]>([]);
   const [cmplBalances, setCmplBalances] = useState<Record<string, CmplBalanceEntry>>({});
+  const [elCycles, setElCycles] = useState<Record<string, ElCycleEntry>>({});
+  const [accrualPolicy, setAccrualPolicy] = useState<LeavePolicySettings>(policy);
+  const [myAttendance, setMyAttendance] = useState<AttendanceDay[]>([]);
 
   useEffect(() => {
     let mounted = true;
     loadCmplBalances()
       .then((map) => { if (mounted) setCmplBalances(map); })
       .catch(() => { /* no allocation visible: balance stays 0, as in legacy */ });
+    loadElCycles()
+      .then((map) => { if (mounted) setElCycles(map); })
+      .catch(() => { });
+    loadLeavePolicyFromDb()
+      .then((p) => { if (mounted) setAccrualPolicy(p); })
+      .catch(() => { });
+    if (currentUserId) {
+      loadUserLeaveInputs(currentUserId)
+        .then((res) => { if (mounted && res.success) setMyAttendance(res.attendance); })
+        .catch(() => { });
+    }
     return () => { mounted = false; };
-  }, []);
+  }, [currentUserId]);
 
   // Sync mirror to localStorage
   useEffect(() => {
@@ -270,38 +280,33 @@ export const FrontdeskLeaveRequests: React.FC = () => {
   }, [leaves, currentUserId, currentUserName]);
 
   // Calculate live balances synced with user's pending/approved applications
-  const balances = useMemo(() => {
-    const baseEl = Number(policy.annual_entitlement_days ?? 12);
-    const baseSl = Math.max(8, Number(policy.sick_leave_days ?? 8));
-    const baseRh = Math.max(0, Number(policy.restricted_holidays_days ?? 2));
+  // EL / SL / RH for the current leave year, from the legacy accrual rules (src/lib/leaveAccrual.ts):
+  // EL is earned from attended days, plus capped carry-forward, minus pending/approved EL in the leave year.
+  const accrual = useMemo(
+    () =>
+      computeLeaveBalances({
+        policy: accrualPolicy,
+        personalStart: elCycles[currentUserId]?.start_date || null,
+        attendance: myAttendance,
+        leaves: myLeaves,
+      }),
+    [accrualPolicy, elCycles, currentUserId, myAttendance, myLeaves]
+  );
 
+  const balances = useMemo(() => {
     // Complimentary leave is allocated by IT Support and stored in Supabase (app_settings attendance_cmpl_balances).
     const cmplEntry = cmplBalances[currentUserId];
     const cmplAvailable = effectiveCmplBalance(cmplEntry, myLeaves);
     const cmplExpiresAt = cmplAvailable > 0 ? String(cmplEntry?.expires_at || '').slice(0, 10) : '';
 
-    let usedEl = 0;
-    let usedSl = 0;
-    let usedRh = 0;
-
-    myLeaves.forEach((l) => {
-      const st = normalizeStatus(l.status);
-      if (st !== 'pending' && st !== 'approved') return;
-      const days = Number(l.no_of_days ?? l.total_days ?? 0) || 0;
-      const lt = (l.leave_type || '').toUpperCase();
-      if (lt === 'EL' || lt === 'EARNED') usedEl += days;
-      else if (lt === 'SL' || lt === 'SICK' || lt === 'CASUAL') usedSl += days;
-      else if (lt === 'RH') usedRh += days;
-    });
-
     return {
-      el: Math.max(0, baseEl - usedEl),
-      sl: Math.max(0, baseSl - usedSl),
-      rh: Math.max(0, baseRh - usedRh),
+      el: accrual.el.balance,
+      sl: accrual.sl.balance,
+      rh: accrual.rh.balance,
       cmpl: cmplAvailable,
       cmplExpiresAt,
     };
-  }, [myLeaves, policy, currentUserId, cmplBalances]);
+  }, [accrual, myLeaves, currentUserId, cmplBalances]);
 
   // Sorted All Staff Leave Requests matching legacy ORDER BY FIELD(status, 'pending','approved','rejected','withdrawn'), created_at DESC
   const sortedAllLeaves = useMemo(() => {
@@ -724,6 +729,11 @@ export const FrontdeskLeaveRequests: React.FC = () => {
                   {balances.el.toFixed(1)}{' '}
                   <span className="text-[0.65rem] font-bold opacity-50">days</span>
                 </p>
+                <p className="text-[0.6rem] text-slate-500 mt-1 leading-snug">
+                  {accrual.el.working_days} days worked → {accrual.el.earned} earned
+                  {accrual.el.carry_forward > 0 ? ` + ${trimDecimalZero(accrual.el.carry_forward)} carried` : ''}
+                  {accrual.el.used > 0 ? ` − ${trimDecimalZero(accrual.el.used)} used` : ''}
+                </p>
               </div>
               <div className="p-4 rounded-2xl bg-emerald-50/50 border border-emerald-100">
                 <p className="text-[0.55rem] font-black uppercase tracking-widest text-emerald-600 mb-1">
@@ -753,7 +763,11 @@ export const FrontdeskLeaveRequests: React.FC = () => {
                 )}
               </div>
             </div>
-            <p className="text-[0.6rem] text-slate-500 mt-4 leading-relaxed">
+            <p className="text-[0.6rem] font-bold text-slate-600 mt-4">
+              Leave year: {formatLeaveCycleRange(accrual.bounds)}
+              {accrual.bounds.personal_start ? ' (personal cycle set by IT Support)' : ''}
+            </p>
+            <p className="text-[0.6rem] text-slate-500 mt-2 leading-relaxed">
               {policy.entitlement_note ||
                 'Earned gradually: 1 day of EL for every 20 working days completed. Example: 100 working days = 5 days of EL.'}
             </p>
