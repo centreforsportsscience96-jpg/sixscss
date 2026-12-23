@@ -34,6 +34,8 @@ import {
   supabase
 } from '../lib/supabase';
 
+import { hydrateSessionAllocations, UNKNOWN_SPECIALIST_NAME } from '../lib/sessionHydration';
+
 type DatePreset = '7d' | '30d' | 'this_month' | 'custom';
 
 interface AnalyticsSessionRow extends SessionAllocation {
@@ -85,8 +87,13 @@ export const HodAnalyticsView: React.FC = () => {
   const { usersList } = useAuth();
   const [departments, setDepartments] = useState<Department[]>(DEMO_DEPARTMENTS);
   const [staffList, setStaffList] = useState<SpecialistStaff[]>(() => usersToStaffList(usersList));
-  const [sessions, setSessions] = useState<AnalyticsSessionRow[]>([]);
+  const [rawSessions, setSessions] = useState<AnalyticsSessionRow[]>([]);
+  const [staffDirectory, setStaffDirectory] = useState<any[]>([]);
   const [registrations, setRegistrations] = useState<ExtendedRegistration[]>([]);
+  const sessions = useMemo<AnalyticsSessionRow[]>(
+    () => hydrateSessionAllocations(rawSessions, { registrations, staff: staffDirectory, departments }),
+    [rawSessions, registrations, staffDirectory, departments]
+  );
   const [invoices, setInvoices] = useState<InvoiceRow[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -112,6 +119,7 @@ export const HodAnalyticsView: React.FC = () => {
 
           if (deptRes.data && deptRes.data.length > 0) setDepartments(deptRes.data as Department[]);
           if (staffRes.data && staffRes.data.length > 0) {
+            setStaffDirectory(staffRes.data);
             const validStaff = filterStaffByExistingUsers(staffRes.data, usersList);
             setStaffList(validStaff.length > 0 ? validStaff : usersToStaffList(usersList));
           }
@@ -265,7 +273,10 @@ export const HodAnalyticsView: React.FC = () => {
     >();
 
     filteredSessions.forEach((s) => {
-      const name = s.specialist_name || `Specialist #${s.staff_id}`;
+      const name =
+        s.specialist_name && s.specialist_name !== UNKNOWN_SPECIALIST_NAME
+          ? s.specialist_name
+          : `Specialist #${s.staff_id}`;
       const existing = map.get(name) || {
         name,
         department: s.department_name || 'Department',

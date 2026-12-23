@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { UserRole, UserProfile, Branch, UserAccount, JoiningSubmission, Department, AppRole } from '../types';
-import { supabase, isSupabaseConfigured, DEMO_BRANCHES, DEMO_USERS, DEMO_DEPARTMENTS } from '../lib/supabase';
+import { supabase, isSupabaseConfigured, isClinicalSpecialistRole, DEMO_BRANCHES, DEMO_USERS, DEMO_DEPARTMENTS } from '../lib/supabase';
 import { apiGetTable, apiGetTableResult, apiInsertRecord, apiUpdateRecord, apiDeleteRecord, authFetch } from '../lib/db';
 import { prepareSignOut } from '../lib/recordSync';
 
@@ -51,6 +51,17 @@ function mergeJoiningSubmissionLists(
   return { merged, missingInDb };
 }
 
+/** Departments apply to clinical roles only. */
+type NewUserAccount = Omit<UserAccount, 'id' | 'last_login'> & {
+  password?: string;
+  department_ids?: number[];
+  primary_department_id?: number;
+};
+
+type OnboardAccountData = Pick<NewUserAccount, 'username' | 'role' | 'branch_id' | 'department_ids' | 'primary_department_id'> & {
+  password: string;
+};
+
 interface AuthContextType {
   user: UserProfile | null;
   role: UserRole;
@@ -75,7 +86,7 @@ interface AuthContextType {
   usersList: UserAccount[];
   /** Re-read the account list from the server (e.g. after provisioning portal logins). */
   refreshUsers: () => Promise<void>;
-  createUser: (account: Omit<UserAccount, 'id' | 'last_login'> & { password?: string }) => Promise<{ success: boolean; message?: string; user?: UserAccount }>;
+  createUser: (account: NewUserAccount) => Promise<{ success: boolean; message?: string; warning?: string; user?: UserAccount }>;
   updateUser: (id: string, updates: Partial<UserAccount>) => Promise<{ success: boolean; message?: string }>;
   deleteUser: (id: string) => void;
   loginWithCredentials: (
@@ -89,8 +100,8 @@ interface AuthContextType {
   deleteJoiningSubmission: (submissionId: string) => Promise<{ success: boolean; message?: string }>;
   onboardCandidateSubmission: (
     submissionId: string,
-    accountData: { username: string; password: string; role: string; branch_id: number }
-  ) => Promise<{ success: boolean; message?: string }>;
+    accountData: OnboardAccountData
+  ) => Promise<{ success: boolean; message?: string; warning?: string }>;
   syncSubmissionsToDatabase: () => Promise<{ success: boolean; count: number; message: string }>;
   /** True until the persisted Supabase Auth session (if any) has been checked. */
   authLoading: boolean;
@@ -1136,8 +1147,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const onboardCandidateSubmission = async (
     submissionId: string,
-    accountData: { username: string; password: string; role: string; branch_id: number }
-  ): Promise<{ success: boolean; message?: string }> => {
+    accountData: OnboardAccountData
+  ): Promise<{ success: boolean; message?: string; warning?: string }> => {
     const candidate = joiningSubmissions.find(s => s.id === submissionId);
     if (!candidate) {
       return { success: false, message: 'Candidate submission not found.' };
@@ -1156,7 +1167,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       branch_name: branch.name,
       is_active: true,
       is_locked: false,
-      centre_head_permission: accountData.role === 'Centre Head'
+      centre_head_permission: accountData.role === 'Centre Head',
+      department_ids: accountData.department_ids,
+      primary_department_id: accountData.primary_department_id
     });
 
     if (!createRes.success) {
@@ -1375,8 +1388,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Create user (called by IT Support in ITControlView or onboarding)
   const createUser = async (
-    newUserData: Omit<UserAccount, 'id' | 'last_login'> & { password?: string }
-  ): Promise<{ success: boolean; message?: string; user?: UserAccount }> => {
+    newUserData: NewUserAccount
+  ): Promise<{ success: boolean; message?: string; warning?: string; user?: UserAccount }> => {
     const cleanUsername = newUserData.username.trim();
     const rawEmail = (newUserData.email || '').trim();
     const cleanEmail = rawEmail
@@ -1417,7 +1430,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       branch_name: branch.name,
       is_active: newUserData.is_active !== undefined ? newUserData.is_active : true,
       is_locked: newUserData.is_locked || false,
-      centre_head_permission: newUserData.centre_head_permission || false
+      centre_head_permission: newUserData.centre_head_permission || false,
+      department_ids: newUserData.department_ids || [],
+      primary_department_id: newUserData.primary_department_id
     };
 
     try {
@@ -1433,7 +1448,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           password: cleanPassword
         };
         setUsersList(prev => [persistedUser, ...prev.filter(u => u.id !== persistedUser.id)]);
-        return { success: true, user: persistedUser };
+        return { success: true, user: persistedUser, warning: data.warning };
       }
 
       return {
@@ -1510,8 +1525,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       if (updates.role !== undefined && isSupabaseConfigured) {
         const cleanRole = String(updates.role).trim();
-        const clinicalRoles = ['specialist', 'physio', 'doctor', 'coach', 'centre head', 'nutrition', 'psychology'];
-        const isClinical = clinicalRoles.some(r => cleanRole.toLowerCase().includes(r));
+        const isClinical = isClinicalSpecialistRole(cleanRole);
         try {
           const { data: existingStaff } = await supabase
             .from('staff')
@@ -1527,11 +1541,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             await supabase.from('staff').insert([
               {
                 user_id: id,
-                staff_id: 'CSS-STF-' + String(Date.now()).slice(-4),
+                staff_id: `CSS-STF-${Date.now().toString(36).toUpperCase()}`,
                 full_name: updates.full_name || targetUser.full_name,
                 email: updates.email || targetUser.email,
                 designation: cleanRole,
-                primary_department_id: 1,
                 is_active: true,
               },
             ]);

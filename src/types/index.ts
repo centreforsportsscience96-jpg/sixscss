@@ -133,6 +133,10 @@ export interface SpecialistStaff {
   primary_department_id: number;
   department_name?: string;
   mapped_department_ids?: number[];
+  /** Login account (profiles.id) this specialist belongs to. */
+  account_id?: string;
+  /** False when the login has no `staff` row yet: its `id` is only a placeholder and must never be saved. */
+  has_staff_record?: boolean;
   branch_id?: number;
   branch_name?: string;
   is_active: boolean;
@@ -500,6 +504,7 @@ export interface SessionExtensionRecord {
   extended_end: string;
   department_name?: string;
   extension_status: 'pending' | 'approved' | 'declined' | string;
+  extension_reason?: string;
   athlete_response_reason?: string;
   active_block: boolean;
   created_at?: string;
@@ -1038,6 +1043,7 @@ export interface SystemAuditLog {
     | 'specialist_created'
     | 'specialist_profile_edited'
     | 'department_mapping_added'
+    | 'department_mapping_updated'
     | 'department_mapping_deactivated'
     | 'department_mapping_reactivated'
     | 'specialist_status_changed'

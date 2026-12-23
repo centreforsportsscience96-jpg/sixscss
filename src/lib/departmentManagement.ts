@@ -17,6 +17,7 @@ import {
 } from './departmentHelpers';
 import { grantReportAccess } from './reportAccessGrants';
 import { getBookingBufferMinutesForDepartment, parseTimeToMinutes } from './schedulingRules';
+import { resolveStaffDepartments } from './staffDepartments';
 import { isSupabaseConfigured, supabase } from './supabase';
 
 const DEFAULT_MAPPINGS: SpecialistDepartmentMapping[] = [
@@ -71,7 +72,7 @@ export async function loadSpecialistDepartmentMappings(
 ): Promise<SpecialistDepartmentMapping[]> {
   const local = readLocalRecords<SpecialistDepartmentMapping>(
     STORAGE_KEYS.SPECIALIST_DEPARTMENTS,
-    DEFAULT_MAPPINGS
+    isSupabaseConfigured ? [] : DEFAULT_MAPPINGS
   );
   let res = local;
   if (!isSupabaseConfigured) {
@@ -97,17 +98,91 @@ export async function loadSpecialistDepartmentMappings(
   return onlyActive ? res.filter((m) => m.is_active) : res;
 }
 
-/** Saves a mapping's active flag to Supabase (activation / soft-deactivation). */
+/** Saves an existing mapping's flags to Supabase. */
 async function persistMappingState(mapping: SpecialistDepartmentMapping): Promise<void> {
   if (!isSupabaseConfigured) return;
   const { error } = await supabase
     .from('specialist_departments')
-    .update({ is_active: mapping.is_active, deactivated_at: mapping.deactivated_at ?? null })
+    .update({
+      is_active: mapping.is_active,
+      deactivated_at: mapping.deactivated_at ?? null,
+      can_create_reports: mapping.can_create_reports,
+      can_view_department_analytics: mapping.can_view_department_analytics,
+      is_department_hod: mapping.is_department_hod
+    })
     .eq('staff_id', mapping.staff_id)
     .eq('department_id', mapping.department_id);
   if (error) throw new Error(`Could not save the department assignment: ${error.message}`);
 }
 
+/**
+ * Makes one department the specialist's only primary (null when none is left) and keeps
+ * `staff.primary_department_id`, which the portal, reports and internship screens read, in step.
+ */
+async function savePrimaryDepartment(
+  staffId: number,
+  departmentId: number | null,
+  allMappings: SpecialistDepartmentMapping[]
+): Promise<void> {
+  if (isSupabaseConfigured) {
+    const fail = (message: string) => new Error(`Could not save the primary department: ${message}`);
+    let clear = supabase.from('specialist_departments').update({ is_primary: false }).eq('staff_id', staffId);
+    if (departmentId) clear = clear.neq('department_id', departmentId);
+    const cleared = await clear;
+    if (cleared.error) throw fail(cleared.error.message);
+    if (departmentId) {
+      const marked = await supabase
+        .from('specialist_departments')
+        .update({ is_primary: true })
+        .eq('staff_id', staffId)
+        .eq('department_id', departmentId);
+      if (marked.error) throw fail(marked.error.message);
+    }
+    const staffRes = await supabase
+      .from('staff')
+      .update({ primary_department_id: departmentId, updated_at: new Date().toISOString() })
+      .eq('id', staffId)
+      .select('id');
+    if (staffRes.error) throw fail(staffRes.error.message);
+    if (!staffRes.data?.length) throw fail('no staff record was found for this specialist.');
+  }
+  for (const m of allMappings) {
+    if (Number(m.staff_id) === Number(staffId)) m.is_primary = Number(m.department_id) === Number(departmentId);
+  }
+}
+
+/** The specialist's real `staff.id`, creating (or reactivating) their staff row when the login has none. */
+export async function ensureStaffRecord(staff: SpecialistStaff): Promise<number> {
+  if (!isSupabaseConfigured || staff.has_staff_record !== false) return Number(staff.id);
+  const fail = (message: string) => new Error(`Could not create the specialist's staff record: ${message}`);
+  if (!staff.account_id) throw fail('their login account was not found.');
+
+  const existing = await supabase.from('staff').select('id').eq('user_id', staff.account_id).order('id').limit(1);
+  if (existing.error) throw fail(existing.error.message);
+  if (existing.data?.length) {
+    const id = Number(existing.data[0].id);
+    const { error } = await supabase.from('staff').update({ is_active: true }).eq('id', id);
+    if (error) throw fail(error.message);
+    return id;
+  }
+
+  const { data, error } = await supabase
+    .from('staff')
+    .insert({
+      user_id: staff.account_id,
+      staff_id: `CSS-STF-${Date.now().toString(36).toUpperCase()}`,
+      full_name: staff.full_name,
+      email: staff.email || null,
+      designation: staff.designation,
+      is_active: true
+    })
+    .select('id')
+    .single();
+  if (error || !data?.id) throw fail(error?.message || 'the new record was not returned.');
+  return Number(data.id);
+}
+
+/** Adds a specialist to a department, or updates the assignment they already have there. */
 export async function assignSpecialistToDepartment(params: {
   staff_id: number;
   department_id: number;
@@ -120,26 +195,59 @@ export async function assignSpecialistToDepartment(params: {
   actor_role?: string;
 }): Promise<SpecialistDepartmentMapping> {
   const allMappings = await loadSpecialistDepartmentMappings(undefined, false);
-  const existing = allMappings.find(
-    (m) => m.staff_id === params.staff_id && m.department_id === params.department_id
+  const ownMappings = allMappings.filter((m) => Number(m.staff_id) === Number(params.staff_id));
+  const existing = ownMappings.find((m) => Number(m.department_id) === Number(params.department_id));
+
+  // A specialist whose only department is on their staff record keeps it when a second one is added.
+  let recordPrimary = 0;
+  if (isSupabaseConfigured && ownMappings.length === 0) {
+    const { data, error } = await supabase
+      .from('staff')
+      .select('primary_department_id')
+      .eq('id', params.staff_id)
+      .maybeSingle();
+    if (error) throw new Error(`Could not read the specialist's departments: ${error.message}`);
+    recordPrimary = Number(data?.primary_department_id) || 0;
+    if (recordPrimary > 0 && recordPrimary !== Number(params.department_id)) {
+      const { data: kept, error: keepError } = await supabase
+        .from('specialist_departments')
+        .insert({ staff_id: params.staff_id, department_id: recordPrimary, is_primary: true, is_active: true })
+        .select('*')
+        .single();
+      if (keepError) throw new Error(`Could not save the department assignment: ${keepError.message}`);
+      allMappings.push(kept as SpecialistDepartmentMapping);
+    }
+  }
+
+  const hasOtherActive = allMappings.some(
+    (m) =>
+      Number(m.staff_id) === Number(params.staff_id) &&
+      Number(m.department_id) !== Number(params.department_id) &&
+      m.is_active
   );
+  // The first department is always the primary one.
+  const makePrimary = Boolean(params.is_primary) || !hasOtherActive;
 
   if (existing) {
-    if (!existing.is_active) {
-      // Reactivate mapping
-      existing.is_active = true;
-      existing.deactivated_at = null;
-      writeLocalRecords(STORAGE_KEYS.SPECIALIST_DEPARTMENTS, allMappings);
-      await persistMappingState(existing);
-      await logAuditEvent({
-        actor_name: params.actor_name,
-        actor_role: params.actor_role,
-        action_type: 'department_mapping_reactivated',
-        affected_record_type: 'specialist_departments',
-        affected_record_id: existing.id,
-        new_value: existing
-      });
-    }
+    const wasActive = existing.is_active;
+    if (!wasActive) existing.is_primary = false;
+    existing.is_active = true;
+    existing.deactivated_at = null;
+    existing.can_create_reports = params.can_create_reports ?? existing.can_create_reports;
+    existing.can_view_department_analytics =
+      params.can_view_department_analytics ?? existing.can_view_department_analytics;
+    existing.is_department_hod = params.is_department_hod ?? existing.is_department_hod;
+    await persistMappingState(existing);
+    if (makePrimary) await savePrimaryDepartment(params.staff_id, params.department_id, allMappings);
+    writeLocalRecords(STORAGE_KEYS.SPECIALIST_DEPARTMENTS, allMappings);
+    await logAuditEvent({
+      actor_name: params.actor_name,
+      actor_role: params.actor_role,
+      action_type: wasActive ? 'department_mapping_updated' : 'department_mapping_reactivated',
+      affected_record_type: 'specialist_departments',
+      affected_record_id: existing.id,
+      new_value: existing
+    });
     return existing;
   }
 
@@ -150,7 +258,7 @@ export async function assignSpecialistToDepartment(params: {
     department_id: params.department_id,
     department_name: params.department_name,
     department_kind: deptKind,
-    is_primary: Boolean(params.is_primary),
+    is_primary: false, // set by savePrimaryDepartment, so there is never a second primary
     is_active: true,
     assigned_at: new Date().toISOString(),
     can_create_reports: params.can_create_reports !== false,
@@ -168,6 +276,7 @@ export async function assignSpecialistToDepartment(params: {
   }
 
   const updated = [...allMappings, newMapping];
+  if (makePrimary) await savePrimaryDepartment(params.staff_id, params.department_id, updated);
   writeLocalRecords(STORAGE_KEYS.SPECIALIST_DEPARTMENTS, updated);
 
   await logAuditEvent({
@@ -201,8 +310,11 @@ export async function deactivateDepartmentMapping(params: {
 
   target.is_active = false;
   target.deactivated_at = new Date().toISOString();
-  writeLocalRecords(STORAGE_KEYS.SPECIALIST_DEPARTMENTS, allMappings);
   await persistMappingState(target);
+  const remaining = allMappings.filter((m) => Number(m.staff_id) === Number(target.staff_id) && m.is_active);
+  const nextPrimary = remaining.find((m) => m.is_primary) || remaining[0];
+  await savePrimaryDepartment(target.staff_id, nextPrimary ? Number(nextPrimary.department_id) : null, allMappings);
+  writeLocalRecords(STORAGE_KEYS.SPECIALIST_DEPARTMENTS, allMappings);
 
   // Check upcoming active sessions for this specialist in this department
   const today = new Date().toISOString().split('T')[0];
@@ -479,13 +591,7 @@ export function findEligibleReplacementSpecialists(params: {
     if (Number(staff.id) === Number(appointment.staff_id)) continue; // Can't reassign to same person
 
     // 1. Department Mapping check
-    const isMapped = mappings.some(
-      (m) =>
-        Number(m.staff_id) === Number(staff.id) &&
-        Number(m.department_id) === Number(appointment.department_id) &&
-        m.is_active
-    );
-    if (!isMapped) continue;
+    if (!resolveStaffDepartments(staff, mappings).ids.includes(Number(appointment.department_id))) continue;
 
     // 2. Approved leave check on appointment date
     const onLeave = allLeaves.some(

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { 
   Users, 
@@ -39,8 +39,6 @@ import {
   DEMO_LEAVE_REQUESTS,
   DEMO_TRANSFERS,
   DEMO_PATIENT_PACKAGES,
-  filterStaffByExistingUsers,
-  usersToStaffList,
   supabase,
   isSupabaseConfigured
 } from '../lib/supabase';
@@ -67,6 +65,7 @@ import {
   saveLocalGroupSessions,
 } from '../components/FrontdeskGroupSessionsPanel';
 import { apiGetTableResult, apiInsertRecord, apiUpdateRecord } from '../lib/db';
+import { useSpecialistStaff } from '../lib/useSpecialistStaff';
 
 interface DashboardViewProps {
   onNavigate?: (tab: string) => void;
@@ -74,7 +73,7 @@ interface DashboardViewProps {
 }
 
 export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSelectTab }) => {
-  const { user, role, usersList } = useAuth();
+  const { user, role } = useAuth();
   const navigate = onNavigate || onSelectTab || (() => {});
 
   const [activeFrontdeskTab, setActiveFrontdeskTab] = useState<'walkins' | 'groups' | 'reschedule'>('walkins');
@@ -89,7 +88,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
   const [packagesList, setPackagesList] = useState<any[]>([]);
   const [groupSessionsList, setGroupSessionsList] = useState<any[]>([]);
   const [departmentsList, setDepartmentsList] = useState<any[]>(DEMO_DEPARTMENTS);
-  const [staffList, setStaffList] = useState<any[]>(() => usersToStaffList(usersList));
+  const { staffList: allSpecialists } = useSpecialistStaff();
+  // A login without a staff record only has a placeholder id, which must not be saved on a booking
+  const staffList = useMemo(() => allSpecialists.filter((s) => s.has_staff_record !== false), [allSpecialists]);
   const [invoicesList, setInvoicesList] = useState<any[]>([]);
   const [rescheduleQueue, setRescheduleQueue] = useState<any[]>([]);
 
@@ -115,13 +116,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
     let isMounted = true;
     const fetchRealData = async () => {
       try {
-        const [regRes, sessRes, ppRes, gsRes, deptRes, stfRes, invRes] = await Promise.all([
+        const [regRes, sessRes, ppRes, gsRes, deptRes, invRes] = await Promise.all([
           apiGetTableResult<any>('registrations', { orderBy: 'created_at', ascending: false }),
           apiGetTableResult<any>('session_allocations', { orderBy: 'id', ascending: false }),
           apiGetTableResult<any>('patient_packages', { orderBy: 'id', ascending: false }),
           apiGetTableResult<any>('group_sessions', { orderBy: 'created_at', ascending: false }),
           apiGetTableResult<any>('departments', { orderBy: 'id', ascending: true }),
-          apiGetTableResult<any>('staff', { orderBy: 'id', ascending: true }),
           apiGetTableResult<any>('invoices', { orderBy: 'created_at', ascending: false }),
         ]);
         if (!isMounted) return;
@@ -176,10 +176,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
           setGroupSessionsList(loadLocalGroupSessions());
         }
         if (deptRes.success && deptRes.data.length > 0) setDepartmentsList(deptRes.data);
-        if (stfRes.success && stfRes.data.length > 0) {
-          const validStaff = filterStaffByExistingUsers(stfRes.data, usersList);
-          setStaffList(validStaff.length > 0 ? validStaff : usersToStaffList(usersList));
-        }
         if (invRes.success) setInvoicesList(invRes.data);
       } catch (e) {
         console.warn('Dashboard real data load notice:', e);
@@ -220,7 +216,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
   const getCounsellorName = (staffId: number | null | undefined) => {
     if (!staffId) return null;
     const found = staffList.find(s => Number(s.id) === Number(staffId) || Number(s.staff_id) === Number(staffId));
-    return found ? (found.full_name || found.name) : `Specialist #${staffId}`;
+    return found ? found.full_name : `Specialist #${staffId}`;
   };
 
   // Walk-ins dataset (excludes interns matching legacy admin_dashboard.php line 643)
@@ -250,15 +246,25 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
     staffId,
     date,
     time,
+    appointmentType = 'In-Person',
+    meetingPlatform,
+    meetingLink,
   }: {
     departmentId: number;
     staffId: number | null;
     date: string;
     time: string;
+    appointmentType?: 'In-Person' | 'Online';
+    meetingPlatform?: string;
+    meetingLink?: string;
   }) => {
     if (!expressModalAthlete) return;
     const deptName = getDepartmentName(departmentId) || '';
     const specName = staffId ? (getCounsellorName(staffId) || '') : '';
+    const resolvedLink =
+      appointmentType === 'Online'
+        ? (meetingLink?.trim() || 'https://meet.google.com/sixs-telehealth')
+        : undefined;
     const updatePayload: any = {
       allotted_department_id: departmentId,
       allotted_staff_id: staffId,
@@ -267,6 +273,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
       appointment_status: 'Allotted',
       appointment_date: date,
       appointment_time: time,
+      appointment_type: appointmentType,
+      meeting_platform: appointmentType === 'Online' ? (meetingPlatform || 'Google Meet') : undefined,
+      meeting_link: resolvedLink,
     };
 
     if (Number(expressModalAthlete.id) > 0) {
@@ -286,7 +295,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
         scheduled_date: date,
         scheduled_time: time,
         session_type: 'Consultation',
-        appointment_type: 'In-Person',
+        appointment_type: appointmentType,
+        meeting_platform: appointmentType === 'Online' ? (meetingPlatform || 'Google Meet') : 'Google Meet',
+        meeting_link: resolvedLink || null,
         status: 'scheduled',
       });
     }
@@ -303,6 +314,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
         specialist_name: specName || 'Specialist',
         scheduled_date: date,
         scheduled_time: time,
+        appointment_type: appointmentType,
+        meeting_platform: appointmentType === 'Online' ? (meetingPlatform || 'Google Meet') : undefined,
+        meeting_link: resolvedLink,
         status: 'scheduled',
       },
       ...prev,
@@ -353,12 +367,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
   // Action: Book Again
   const handleConfirmBookAgain = async ({
     appointmentType,
+    meetingPlatform,
+    meetingLink,
     departmentId,
     staffId,
     date,
     time,
   }: {
     appointmentType: 'In-Person' | 'Online';
+    meetingPlatform?: string;
+    meetingLink?: string;
     departmentId: number;
     staffId: number | null;
     date: string;
@@ -367,6 +385,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
     if (!bookAgainModalAthlete) return;
     const deptName = getDepartmentName(departmentId) || '';
     const specName = staffId ? (getCounsellorName(staffId) || '') : '';
+    const resolvedLink =
+      appointmentType === 'Online'
+        ? (meetingLink?.trim() || 'https://meet.google.com/sixs-telehealth')
+        : undefined;
     const updatePayload = {
       allotted_department_id: departmentId,
       allotted_staff_id: staffId,
@@ -374,6 +396,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
       appointment_status: 'Allotted',
       appointment_date: date,
       appointment_time: time,
+      appointment_type: appointmentType,
+      meeting_platform: appointmentType === 'Online' ? (meetingPlatform || 'Google Meet') : undefined,
+      meeting_link: resolvedLink,
     };
 
     if (Number(bookAgainModalAthlete.id) > 0) {
@@ -393,6 +418,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
         scheduled_time: time,
         session_type: 'Follow-up Consultation',
         appointment_type: appointmentType,
+        meeting_platform: appointmentType === 'Online' ? (meetingPlatform || 'Google Meet') : 'Google Meet',
+        meeting_link: resolvedLink || null,
         status: 'scheduled',
       });
     }
@@ -410,6 +437,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
         scheduled_date: date,
         scheduled_time: time,
         appointment_type: appointmentType,
+        meeting_platform: appointmentType === 'Online' ? (meetingPlatform || 'Google Meet') : undefined,
+        meeting_link: resolvedLink,
         status: 'scheduled',
       },
       ...prev,

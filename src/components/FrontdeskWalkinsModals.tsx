@@ -9,6 +9,7 @@ import {
   WalkinNoteEntry,
 } from '../lib/walkinWorkflowService';
 import { DEMO_PACKAGES } from '../lib/supabase';
+import { staffWorksInDepartment } from '../lib/staffDepartments';
 
 // -----------------------------------------------------------------------------
 // 1. REGISTRATION DETAILS FULL-SCREEN WINDOW (legacy-php lines 2939-3125)
@@ -355,7 +356,15 @@ interface ExpressBookingModalProps {
   athlete: any;
   departmentsList: any[];
   staffList: any[];
-  onConfirm: (payload: { departmentId: number; staffId: number | null; date: string; time: string }) => Promise<void>;
+  onConfirm: (payload: {
+    departmentId: number;
+    staffId: number | null;
+    date: string;
+    time: string;
+    appointmentType: 'In-Person' | 'Online';
+    meetingPlatform?: string;
+    meetingLink?: string;
+  }) => Promise<void>;
   onClose: () => void;
 }
 
@@ -368,20 +377,16 @@ export const ExpressBookingModal: React.FC<ExpressBookingModalProps> = ({
 }) => {
   const today = new Date().toISOString().slice(0, 10);
   const [departmentId, setDepartmentId] = useState<string>('');
+  const [appointmentType, setAppointmentType] = useState<'In-Person' | 'Online'>('In-Person');
+  const [meetingPlatform, setMeetingPlatform] = useState<string>('Google Meet');
+  const [meetingLink, setMeetingLink] = useState<string>('');
   const [unlockPrevious, setUnlockPrevious] = useState(false);
   const [selectedTime, setSelectedTime] = useState<string>('');
   const [selectedStaffId, setSelectedStaffId] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const slots = departmentId ? generateAppointmentSlots(30, today, unlockPrevious) : [];
-  const filteredSpecialists = departmentId
-    ? staffList.filter(
-        (s) =>
-          Number(s.primary_department_id) === Number(departmentId) ||
-          (Array.isArray(s.mapped_department_ids) && s.mapped_department_ids.includes(Number(departmentId)))
-      )
-    : [];
-  const specialistsToDisplay = filteredSpecialists.length > 0 ? filteredSpecialists : (departmentId ? staffList : []);
+  const specialistsToDisplay = staffList.filter((s) => staffWorksInDepartment(s, departmentId));
 
   const canSubmit = Boolean(departmentId && selectedTime && !isSubmitting);
 
@@ -394,6 +399,9 @@ export const ExpressBookingModal: React.FC<ExpressBookingModalProps> = ({
         staffId: selectedStaffId ? Number(selectedStaffId) : null,
         date: today,
         time: selectedTime,
+        appointmentType,
+        meetingPlatform: appointmentType === 'Online' ? meetingPlatform : undefined,
+        meetingLink: appointmentType === 'Online' ? (meetingLink.trim() || undefined) : undefined,
       });
     } finally {
       setIsSubmitting(false);
@@ -422,11 +430,54 @@ export const ExpressBookingModal: React.FC<ExpressBookingModalProps> = ({
             <div className="flex gap-2 border-b border-slate-200">
               <button
                 type="button"
-                className="px-3 py-2 text-sm font-semibold border-b-2 border-blue-600 text-blue-700"
+                onClick={() => setAppointmentType('In-Person')}
+                className={`px-3 py-2 text-xs font-extrabold uppercase tracking-wider border-b-2 transition ${
+                  appointmentType === 'In-Person'
+                    ? 'border-blue-600 text-blue-700'
+                    : 'border-transparent text-slate-500 hover:text-blue-600'
+                }`}
               >
-                Book Appointment
+                🏢 In-Person Visit
+              </button>
+              <button
+                type="button"
+                onClick={() => setAppointmentType('Online')}
+                className={`px-3 py-2 text-xs font-extrabold uppercase tracking-wider border-b-2 transition ${
+                  appointmentType === 'Online'
+                    ? 'border-violet-600 text-violet-700'
+                    : 'border-transparent text-slate-500 hover:text-violet-600'
+                }`}
+              >
+                📹 Online (Video Call)
               </button>
             </div>
+
+            {appointmentType === 'Online' && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-violet-50/70 border border-violet-200">
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-violet-700 mb-1">Platform</label>
+                  <select
+                    value={meetingPlatform}
+                    onChange={(e) => setMeetingPlatform(e.target.value)}
+                    className="w-full bg-white border border-violet-200 rounded-lg px-2.5 py-1.5 text-xs font-semibold"
+                  >
+                    <option value="Google Meet">Google Meet</option>
+                    <option value="Zoom">Zoom</option>
+                    <option value="Microsoft Teams">Microsoft Teams</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-violet-700 mb-1">Video Link</label>
+                  <input
+                    type="url"
+                    value={meetingLink}
+                    onChange={(e) => setMeetingLink(e.target.value)}
+                    placeholder="https://meet.google.com/..."
+                    className="w-full bg-white border border-violet-200 rounded-lg px-2.5 py-1.5 text-xs"
+                  />
+                </div>
+              </div>
+            )}
 
             <div className="space-y-3">
               <div className="flex items-center justify-between">
@@ -507,7 +558,7 @@ export const ExpressBookingModal: React.FC<ExpressBookingModalProps> = ({
                     <p className="text-center text-slate-400 text-[10px] py-3">Select department first</p>
                   ) : specialistsToDisplay.length === 0 ? (
                     <p className="text-slate-500 text-xs py-2">
-                      No available specialists for this department and time slot.
+                      No specialist is assigned to this department yet. Add one under Departments &gt; Specialist Mappings.
                     </p>
                   ) : (
                     specialistsToDisplay.map((sp) => (
@@ -726,6 +777,8 @@ interface BookAgainModalProps {
   staffList: any[];
   onConfirm: (payload: {
     appointmentType: 'In-Person' | 'Online';
+    meetingPlatform?: string;
+    meetingLink?: string;
     departmentId: number;
     staffId: number | null;
     date: string;
@@ -743,6 +796,8 @@ export const BookAgainModal: React.FC<BookAgainModalProps> = ({
 }) => {
   const today = new Date().toISOString().slice(0, 10);
   const [activeTab, setActiveTab] = useState<'regular' | 'video_call'>('regular');
+  const [meetingPlatform, setMeetingPlatform] = useState<string>('Google Meet');
+  const [meetingLink, setMeetingLink] = useState<string>('');
   const [departmentId, setDepartmentId] = useState<string>(
     athlete.allotted_department_id ? String(athlete.allotted_department_id) : ''
   );
@@ -756,15 +811,11 @@ export const BookAgainModal: React.FC<BookAgainModalProps> = ({
 
   const slots = generateAppointmentSlots(30, date, unlockPrevious);
   const assignedSpec = staffList.find((s) => Number(s.id) === Number(athlete.allotted_staff_id));
-  const deptSpecialists = departmentId
-    ? staffList.filter(
-        (s) =>
-          Number(s.primary_department_id) === Number(departmentId) ||
-          (Array.isArray(s.mapped_department_ids) && s.mapped_department_ids.includes(Number(departmentId)))
-      )
-    : staffList;
+  const deptSpecialists = staffList.filter((s) => staffWorksInDepartment(s, departmentId));
+  // The previous specialist only carries over when they also work in the chosen department
+  const chosenStaffId = deptSpecialists.some((s) => String(s.id) === altStaffId) ? Number(altStaffId) : null;
 
-  const canBook = Boolean(departmentId && date && time && !isSubmitting);
+  const canBook = Boolean(departmentId && chosenStaffId && date && time && !isSubmitting);
 
   const handleBook = async () => {
     if (!canBook) return;
@@ -772,8 +823,10 @@ export const BookAgainModal: React.FC<BookAgainModalProps> = ({
     try {
       await onConfirm({
         appointmentType: activeTab === 'video_call' ? 'Online' : 'In-Person',
+        meetingPlatform: activeTab === 'video_call' ? meetingPlatform : undefined,
+        meetingLink: activeTab === 'video_call' ? (meetingLink.trim() || undefined) : undefined,
         departmentId: Number(departmentId),
-        staffId: altStaffId ? Number(altStaffId) : (athlete.allotted_staff_id ? Number(athlete.allotted_staff_id) : null),
+        staffId: chosenStaffId,
         date,
         time,
       });
@@ -820,6 +873,33 @@ export const BookAgainModal: React.FC<BookAgainModalProps> = ({
           </div>
 
           <div className="p-6 space-y-4">
+            {activeTab === 'video_call' && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-violet-50/70 border border-violet-200">
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-violet-700 mb-1">Video Platform</label>
+                  <select
+                    value={meetingPlatform}
+                    onChange={(e) => setMeetingPlatform(e.target.value)}
+                    className="w-full bg-white border border-violet-200 rounded-lg px-2.5 py-1.5 text-xs font-semibold"
+                  >
+                    <option value="Google Meet">Google Meet</option>
+                    <option value="Zoom">Zoom</option>
+                    <option value="Microsoft Teams">Microsoft Teams</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-violet-700 mb-1">Meeting Link</label>
+                  <input
+                    type="url"
+                    value={meetingLink}
+                    onChange={(e) => setMeetingLink(e.target.value)}
+                    placeholder="https://meet.google.com/..."
+                    className="w-full bg-white border border-violet-200 rounded-lg px-2.5 py-1.5 text-xs"
+                  />
+                </div>
+              </div>
+            )}
+
             <div>
               <label className="block text-sm font-medium text-slate-500 mb-1.5">Department</label>
               <select
@@ -845,17 +925,24 @@ export const BookAgainModal: React.FC<BookAgainModalProps> = ({
                 className="w-full bg-slate-100 border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm outline-none text-xs"
               />
               <select
-                value={altStaffId}
+                value={chosenStaffId ?? ''}
                 onChange={(e) => setAltStaffId(e.target.value)}
                 className="mt-2 w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none text-xs font-semibold"
               >
                 <option value="">— Choose / reassign specialist —</option>
-                {(deptSpecialists.length > 0 ? deptSpecialists : staffList).map((s) => (
+                {deptSpecialists.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.full_name} ({s.designation})
                   </option>
                 ))}
               </select>
+              {departmentId && !chosenStaffId && (
+                <p className="mt-1.5 text-xs text-amber-700">
+                  {deptSpecialists.length > 0
+                    ? 'Choose a specialist from this department to book.'
+                    : 'No specialist is assigned to this department yet. Add one under Departments > Specialist Mappings.'}
+                </p>
+              )}
             </div>
 
             <div>

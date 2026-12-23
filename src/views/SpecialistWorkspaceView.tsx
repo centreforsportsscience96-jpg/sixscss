@@ -1,8 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
   ArrowLeft,
+  Building2,
   Calendar,
   CheckCircle2,
   Clock,
@@ -12,7 +13,6 @@ import {
   Lock,
   Play,
   Plus,
-  Square,
   Stethoscope,
   UserCheck,
   Users,
@@ -36,7 +36,6 @@ import {
   ReportAccessGrant
 } from '../types';
 import {
-  loadSpecialistDepartmentMappings,
   loadAthleteProgrammes
 } from '../lib/departmentManagement';
 import { loadReportAccessGrants } from '../lib/reportAccessGrants';
@@ -51,18 +50,28 @@ import {
   writeLocalRecords
 } from '../lib/departmentHelpers';
 import {
+  SessionActionWindow,
+  SCHEDULING_CONSTANTS,
   buildSessionExtension,
   canStopSession,
   generateAvailableSlots,
+  getSessionActionWindow,
+  isOnlineSession,
+  modifySessionExtension,
+  normalizeAppointmentType,
+  resolveMeetingHostUrl,
   validateSlotBooking
 } from '../lib/schedulingRules';
+import { apiGetTableResult, apiInsertRecord } from '../lib/db';
+import { hydrateSessionAllocations } from '../lib/sessionHydration';
 import {
   DEMO_DEPARTMENTS,
-  filterStaffByExistingUsers,
+  isClinicalSpecialistRole,
   isSupabaseConfigured,
-  supabase,
-  usersToStaffList
+  supabase
 } from '../lib/supabase';
+import { staffWorksInDepartment } from '../lib/staffDepartments';
+import { useSpecialistStaff } from '../lib/useSpecialistStaff';
 import { useAuth } from '../context/AuthContext';
 import { PhysioClinicalModule } from '../components/clinical/PhysioClinicalModule';
 import { SncClinicalModule } from '../components/clinical/SncClinicalModule';
@@ -70,31 +79,39 @@ import { BiomechClinicalModule } from '../components/clinical/BiomechClinicalMod
 import { PsychologyClinicalModule } from '../components/clinical/PsychologyClinicalModule';
 import { NutritionClinicalModule } from '../components/clinical/NutritionClinicalModule';
 
+/** Selected department of a specialist who has none; matches no session or registration. */
+const NO_DEPARTMENT = -1;
+
 interface SpecialistWorkspaceViewProps {
   onNavigate?: (tab: string) => void;
 }
 
 export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = ({ onNavigate }) => {
-  const { user, departmentsList, usersList } = useAuth();
+  const { user, departmentsList } = useAuth();
   const departments: Department[] = departmentsList?.length ? departmentsList : DEMO_DEPARTMENTS;
 
   const [roleMode, setRoleMode] = useState<'Specialist' | 'Counsellor'>('Specialist');
   const [subTab, setSubTab] = useState<'clients' | 'reports' | 'dept_queue' | 'requests'>('clients');
 
   // Staff / HOD context
-  const [staffList, setStaffList] = useState<SpecialistStaff[]>([]);
+  const { staffList, staffRows: staffDirectory, loaded: staffLoaded } = useSpecialistStaff();
   const [activeHodDeptId, setActiveHodDeptId] = useState<number>(departments[0]?.id || 1);
 
   // Core data
   const [registrations, setRegistrations] = useState<ExtendedRegistration[]>([]);
-  const [sessions, setSessions] = useState<SessionAllocation[]>([]);
+  const [rawSessions, setSessions] = useState<SessionAllocation[]>([]);
+  // staffDirectory holds every staff row, inactive ones too, so past sessions keep their specialist's name.
+  // The table stores ids only: names drive the session length, buffer and which clinical module opens
+  const sessions = useMemo<SessionAllocation[]>(
+    () => hydrateSessionAllocations(rawSessions, { registrations, staff: staffDirectory, departments }),
+    [rawSessions, registrations, staffDirectory, departments]
+  );
   const [requests, setRequests] = useState<AppointmentRequestRecord[]>([]);
   const [extensions, setExtensions] = useState<SessionExtensionRecord[]>([]);
   const [rescheduleQueue, setRescheduleQueue] = useState<RescheduleQueueRecord[]>([]);
   const [leaves, setLeaves] = useState<LeaveRequest[]>([]);
   const [holidays, setHolidays] = useState<StaffHoliday[]>([]);
   const [attendance, setAttendance] = useState<StaffAttendanceRecord[]>([]);
-  const [mappings, setMappings] = useState<SpecialistDepartmentMapping[]>([]);
   const [programmes, setProgrammes] = useState<AthleteProgramme[]>([]);
   const [accessGrants, setAccessGrants] = useState<ReportAccessGrant[]>([]);
 
@@ -110,6 +127,22 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
   // Live session timer state
   const [runningSessionId, setRunningSessionId] = useState<number | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  // Extend session modal with customizable 1-30m, one-time policy & mandatory reason
+  const [extendTarget, setExtendTarget] = useState<SessionAllocation | null>(null);
+  const [extendMinutes, setExtendMinutes] = useState<number>(15);
+  const [extendReason, setExtendReason] = useState('');
+  const [extendError, setExtendError] = useState<string | null>(null);
+  const [extendSubmitting, setExtendSubmitting] = useState(false);
+  const [extendedDetailTarget, setExtendedDetailTarget] = useState<{
+    session: SessionAllocation;
+    actionWin: SessionActionWindow;
+  } | null>(null);
+  const [modifyMinutes, setModifyMinutes] = useState<number>(15);
+  const [modifyReason, setModifyReason] = useState('');
+  const [modifyError, setModifyError] = useState<string | null>(null);
+  const [modifySubmitting, setModifySubmitting] = useState(false);
 
   // Modals
   const [showUpcomingModal, setShowUpcomingModal] = useState(false);
@@ -122,28 +155,36 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
     staff_id: 2,
     date: new Date().toISOString().slice(0, 10),
     time: '',
-    overrideSameDay: false
+    overrideSameDay: false,
+    appointment_type: 'In-Person' as 'In-Person' | 'Online',
+    meeting_platform: 'Google Meet',
+    meeting_link: ''
   });
-  // Resolve current specialist record
-  const currentStaff = useMemo(() => {
+  // Resolve the signed-in user's own specialist record; never someone else's
+  const ownStaff = useMemo(() => {
     const email = (user?.email || '').toLowerCase();
+    const recorded = staffList.filter((s) => s.has_staff_record !== false);
     return (
-      staffList.find((s) => s.email?.toLowerCase() === email) ||
-      staffList.find((s) => s.full_name?.toLowerCase() === (user?.full_name || '').toLowerCase()) ||
-      staffList[0] || {
+      recorded.find((s) => Boolean(user?.id) && s.account_id === String(user?.id)) ||
+      recorded.find((s) => Boolean(email) && s.email?.toLowerCase() === email)
+    );
+  }, [staffList, user]);
+  const currentStaff = useMemo<SpecialistStaff>(() => {
+    return (
+      ownStaff || {
         id: Number(user?.id) || 0,
         staff_id: `USR-${user?.id || '0'}`,
         full_name: user?.full_name || 'Attending Specialist',
         email: user?.email || '',
         phone: '',
         designation: user?.role || 'Specialist / HOD',
-        primary_department_id: 1,
-        department_name: departments[0]?.name || 'Physiotherapy & Rehabilitation',
+        primary_department_id: 0,
+        department_name: '',
         mapped_department_ids: [],
         is_active: true
       }
     );
-  }, [staffList, user, departments]);
+  }, [ownStaff, user]);
 
   const [attendanceEligibility, setAttendanceEligibility] = useState<{
     eligible: boolean;
@@ -177,7 +218,6 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
   useEffect(() => {
     let mounted = true;
     const loadWorkspace = async () => {
-      let loadedStaff = usersToStaffList(usersList);
       let loadedRegs: ExtendedRegistration[] = [];
       let loadedSessions: SessionAllocation[] = [];
       let loadedLeaves: LeaveRequest[] = [];
@@ -186,20 +226,17 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
 
       if (isSupabaseConfigured) {
         try {
-          const [sRes, rRes, saRes, lRes, hRes, aRes] = await Promise.all([
-            supabase.from('staff').select('*'),
+          const [rRes, saRes, lRes, hRes, aRes] = await Promise.all([
             supabase.from('registrations').select('*').order('created_at', { ascending: false }),
             supabase.from('session_allocations').select('*').order('scheduled_date', { ascending: true }),
             supabase.from('leave_requests').select('*'),
             supabase.from('staff_holidays').select('*'),
             supabase.from('staff_attendance').select('*')
           ]);
-          if (Array.isArray(sRes.data) && sRes.data.length > 0) {
-            const filtered = filterStaffByExistingUsers(sRes.data as any, usersList);
-            if (filtered.length > 0) loadedStaff = filtered;
-          }
           if (Array.isArray(rRes.data)) loadedRegs = rRes.data as any;
-          if (Array.isArray(saRes.data)) loadedSessions = saRes.data as any;
+          if (Array.isArray(saRes.data)) {
+            loadedSessions = saRes.data as any;
+          }
           if (Array.isArray(lRes.data)) loadedLeaves = lRes.data as any;
           if (Array.isArray(hRes.data)) loadedHolidays = hRes.data as any;
           if (Array.isArray(aRes.data)) loadedAtt = aRes.data as any;
@@ -238,6 +275,8 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
         const today = new Date().toISOString().slice(0, 10);
         loadedSessions = loadedRegs.slice(0, 3).map((reg, idx) => {
           const dept = departments.find((d) => d.id === (reg.allotted_department_id || activeHodDeptId)) || departments[0];
+          const regAny = reg as any;
+          const apptType = normalizeAppointmentType(regAny.appointment_type, regAny.meeting_link);
           return {
             id: 500 + idx,
             registration_id: reg.id,
@@ -251,23 +290,62 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
             scheduled_date: reg.appointment_date || today,
             scheduled_time: reg.appointment_time || '11:00 AM',
             session_type: 'Clinical Consultation',
-            appointment_type: 'In-Person',
+            appointment_type: apptType,
+            meeting_platform: apptType === 'Online' ? (regAny.meeting_platform || 'Google Meet') : undefined,
+            meeting_link: apptType === 'Online' ? (regAny.meeting_link || undefined) : undefined,
             status: 'scheduled'
           };
         });
       }
 
-      setStaffList(loadedStaff);
       setRegistrations(loadedRegs);
       setSessions(loadedSessions);
       setLeaves(loadedLeaves);
       setHolidays(loadedHolidays);
       setAttendance(loadedAtt);
       setRequests(readLocalRecords<AppointmentRequestRecord>(STORAGE_KEYS.APPT_REQUESTS, []));
-      setExtensions(readLocalRecords<SessionExtensionRecord>(STORAGE_KEYS.SESSION_EXTENSIONS, []));
+      const localExts = readLocalRecords<SessionExtensionRecord>(STORAGE_KEYS.SESSION_EXTENSIONS, []);
+      try {
+        const extRes = await apiGetTableResult<any>('session_extensions', { orderBy: 'id', ascending: false });
+        if (mounted && extRes.success && Array.isArray(extRes.data)) {
+          const formattedDbExts: SessionExtensionRecord[] = extRes.data.map((row: any) => {
+            const payload = row.record_payload && typeof row.record_payload === 'object' ? row.record_payload : {};
+            const toWallLocal = (v: any, fallback: string) => {
+              if (fallback) return fallback;
+              if (!v) return '';
+              const d = new Date(v);
+              if (Number.isNaN(d.getTime())) return String(v).slice(0, 19);
+              const pad = (n: number) => String(n).padStart(2, '0');
+              return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:00`;
+            };
+            return {
+              id: Number(payload.id || row.id || Date.now()),
+              registration_id: Number(payload.registration_id ?? row.registration_id ?? 0),
+              staff_id: Number(payload.staff_id ?? row.staff_id ?? 0),
+              original_start: toWallLocal(row.original_start, payload.original_start || ''),
+              original_end: toWallLocal(row.original_end, payload.original_end || ''),
+              extended_start: toWallLocal(row.extended_start, payload.extended_start || ''),
+              extended_end: toWallLocal(row.extended_end, payload.extended_end || ''),
+              department_name: payload.department_name || row.department_name || '',
+              extension_status: payload.extension_status || row.extension_status || 'pending',
+              extension_reason: row.extension_reason || payload.extension_reason || undefined,
+              athlete_response_reason: row.athlete_response_reason || payload.athlete_response_reason || undefined,
+              active_block: row.active_block !== undefined ? Boolean(row.active_block) : payload.active_block !== false,
+              created_at: row.created_at || payload.created_at,
+            };
+          });
+          const seen = new Set(formattedDbExts.map((e) => String(e.id)));
+          const mergedExts = [...formattedDbExts, ...localExts.filter((e) => !seen.has(String(e.id)))];
+          setExtensions(mergedExts);
+          writeLocalRecords(STORAGE_KEYS.SESSION_EXTENSIONS, mergedExts);
+        } else {
+          setExtensions(localExts);
+        }
+      } catch {
+        setExtensions(localExts);
+      }
       setRescheduleQueue(readLocalRecords<RescheduleQueueRecord>(STORAGE_KEYS.RESCHEDULE_QUEUE, []));
 
-      loadSpecialistDepartmentMappings().then((m) => { if (mounted) setMappings(m); });
       loadAthleteProgrammes().then((p) => { if (mounted) setProgrammes(p); });
     };
     loadWorkspace();
@@ -283,6 +361,11 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
   }, [currentStaff?.id]);
 
   useEffect(() => {
+    const ticker = setInterval(() => setNowMs(Date.now()), 10000);
+    return () => clearInterval(ticker);
+  }, []);
+
+  useEffect(() => {
     if (!runningSessionId) return;
     const timer = setInterval(() => setElapsedSeconds((s) => s + 1), 1000);
     return () => clearInterval(timer);
@@ -291,17 +374,23 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
   const todayStr = new Date().toISOString().slice(0, 10);
 
   const specialistActiveDepts = useMemo(() => {
-    const staffMappings = mappings.filter(
-      (m) => Number(m.staff_id) === Number(currentStaff.id) && m.is_active
-    );
-    if (staffMappings.length === 0) {
-      return departments.filter(
-        (d) => d.id === currentStaff.primary_department_id || d.id === 1
-      );
-    }
-    const deptIds = new Set(staffMappings.map((m) => Number(m.department_id)));
-    return departments.filter((d) => deptIds.has(Number(d.id)));
-  }, [mappings, currentStaff, departments]);
+    // Managers opening this page are not specialists themselves, so they can look at every department
+    if (!ownStaff && !isClinicalSpecialistRole(user?.role)) return departments;
+    return departments.filter((d) => staffWorksInDepartment(currentStaff, d.id));
+  }, [ownStaff, currentStaff, departments, user]);
+
+  // Open on the specialist's primary department, and leave a department they no longer work in
+  const openedForStaffRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!staffLoaded) return;
+    const isValid = specialistActiveDepts.some((d) => Number(d.id) === activeHodDeptId);
+    if (openedForStaffRef.current === currentStaff.id && isValid) return;
+    const start =
+      specialistActiveDepts.find((d) => Number(d.id) === Number(currentStaff.primary_department_id)) ||
+      specialistActiveDepts[0];
+    openedForStaffRef.current = currentStaff.id;
+    setActiveHodDeptId(start ? Number(start.id) : NO_DEPARTMENT);
+  }, [staffLoaded, specialistActiveDepts, currentStaff, activeHodDeptId]);
 
   const reassignmentAlertSessions = useMemo(() => {
     return sessions.filter(
@@ -502,20 +591,159 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
     notify(`${sess.athlete_name}'s session stopped & sent to Front Desk Reschedule Queue.`, 'info');
   };
 
-  // Extend session (+15m / +30m physio or dept duration, checked against next booking)
-  const handleExtendSession = async (sess: SessionAllocation) => {
-    const dur = deptSessionDefaultDurationMinutes(sess.department_name);
-    // Legacy extend_specialist_session.php: chained after any earlier extension, pending athlete confirmation.
-    const built = buildSessionExtension(sess, dur, extensions, sessions);
-    if ('reason' in built) {
-      notify(built.reason, 'warning');
+  // Open extend modal (one-time only, allowed in last 15 mins; validates next booking overlap & collects customizable 1-30m + reason)
+  const handleOpenExtendModal = (sess: SessionAllocation) => {
+    const defaultMins = Math.min(SCHEDULING_CONSTANTS.MAX_EXTENSION_MINUTES, 15);
+    const preview = buildSessionExtension(sess, defaultMins, extensions, sessions, new Date(), '', {
+      singleExtensionOnly: true,
+      maxMinutes: SCHEDULING_CONSTANTS.MAX_EXTENSION_MINUTES,
+    });
+    if ('reason' in preview) {
+      notify(preview.reason, 'warning');
       return;
     }
+    setExtendMinutes(defaultMins);
+    setExtendReason('');
+    setExtendError(null);
+    setExtendTarget(sess);
+  };
+
+  // Confirm one-time extend session (1-30 mins + mandatory reason) & persist to Supabase session_extensions table
+  const handleConfirmExtendSession = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!extendTarget) return;
+    const trimmedReason = extendReason.trim();
+    if (!trimmedReason) {
+      setExtendError('Please provide a clinical/session reason for extending.');
+      return;
+    }
+    if (!Number.isFinite(extendMinutes) || extendMinutes < 1 || extendMinutes > SCHEDULING_CONSTANTS.MAX_EXTENSION_MINUTES) {
+      setExtendError(`Extension duration must be between 1 and ${SCHEDULING_CONSTANTS.MAX_EXTENSION_MINUTES} minutes.`);
+      return;
+    }
+
+    const built = buildSessionExtension(extendTarget, extendMinutes, extensions, sessions, new Date(), trimmedReason, {
+      singleExtensionOnly: true,
+      maxMinutes: SCHEDULING_CONSTANTS.MAX_EXTENSION_MINUTES,
+    });
+    if ('reason' in built) {
+      setExtendError(built.reason);
+      return;
+    }
+
+    setExtendSubmitting(true);
+    setExtendError(null);
     const newExt = built.record;
+
+    const dbPayload: Record<string, any> = {
+      client_key: String(newExt.id),
+      registration_id: newExt.registration_id > 0 ? newExt.registration_id : null,
+      staff_id: newExt.staff_id > 0 ? newExt.staff_id : null,
+      original_start: `${newExt.original_start}+05:30`,
+      original_end: `${newExt.original_end}+05:30`,
+      extended_start: `${newExt.extended_start}+05:30`,
+      extended_end: `${newExt.extended_end}+05:30`,
+      department_name: newExt.department_name || null,
+      extension_status: 'pending',
+      extension_reason: trimmedReason,
+      active_block: true,
+      record_payload: newExt,
+    };
+
+    const dbRes = await apiInsertRecord<any>('session_extensions', dbPayload);
+    if (!dbRes.success && isSupabaseConfigured) {
+      setExtendSubmitting(false);
+      setExtendError(dbRes.error || 'Could not save session extension to database. Please try again.');
+      return;
+    }
+
+    if (dbRes.data?.id) {
+      newExt.id = Number(dbRes.data.id);
+    }
+
     const nextExts = [newExt, ...extensions];
     setExtensions(nextExts);
     writeLocalRecords(STORAGE_KEYS.SESSION_EXTENSIONS, nextExts);
-    notify(`Extension of +${dur} mins sent to ${sess.athlete_name} for confirmation.`, 'success');
+    setExtendSubmitting(false);
+    setExtendTarget(null);
+    setExtendReason('');
+    notify(
+      `Session extended once by +${extendMinutes} mins and saved to database (Reason: "${trimmedReason}").`,
+      'success'
+    );
+  };
+
+  // Open existing extension details / modification modal (1-30 mins + reason)
+  const handleOpenModifyExtension = (sess: SessionAllocation, actionWin: SessionActionWindow) => {
+    const curMins =
+      actionWin.totalExtendedMinutes > 0
+        ? Math.min(SCHEDULING_CONSTANTS.MAX_EXTENSION_MINUTES, actionWin.totalExtendedMinutes)
+        : 15;
+    setModifyMinutes(curMins);
+    setModifyReason(actionWin.activeExtension?.extension_reason || '');
+    setModifyError(null);
+    setExtendedDetailTarget({ session: sess, actionWin });
+  };
+
+  // Save modified 1-time extension (updates existing row & deactivates extra legacy rows if any)
+  const handleSaveModifiedExtension = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!extendedDetailTarget) return;
+    const { session, actionWin } = extendedDetailTarget;
+    const primaryExt = actionWin.matchedExtensions[0] || actionWin.activeExtension;
+    if (!primaryExt) return;
+
+    const modified = modifySessionExtension(session, primaryExt, modifyMinutes, sessions, modifyReason);
+    if ('reason' in modified) {
+      setModifyError(modified.reason);
+      return;
+    }
+
+    setModifySubmitting(true);
+    setModifyError(null);
+    const updatedExt = modified.record;
+    const extraIds = actionWin.matchedExtensions
+      .filter((m) => String(m.id) !== String(primaryExt.id))
+      .map((m) => m.id);
+
+    if (isSupabaseConfigured) {
+      try {
+        await supabase
+          .from('session_extensions')
+          .update({
+            original_end: `${updatedExt.original_end}+05:30`,
+            extended_start: `${updatedExt.extended_start}+05:30`,
+            extended_end: `${updatedExt.extended_end}+05:30`,
+            extension_reason: updatedExt.extension_reason,
+            active_block: true,
+            record_payload: updatedExt,
+          })
+          .eq('id', primaryExt.id);
+
+        if (extraIds.length > 0) {
+          await supabase
+            .from('session_extensions')
+            .update({ active_block: false })
+            .in('id', extraIds);
+        }
+      } catch {
+        // Fallback preserves local updates cleanly
+      }
+    }
+
+    const extraSet = new Set(extraIds.map(String));
+    const nextExts = extensions
+      .filter((item) => !extraSet.has(String(item.id)))
+      .map((item) => (String(item.id) === String(primaryExt.id) ? updatedExt : item));
+
+    setExtensions(nextExts);
+    writeLocalRecords(STORAGE_KEYS.SESSION_EXTENSIONS, nextExts);
+    setModifySubmitting(false);
+    setExtendedDetailTarget(null);
+    notify(
+      `Extension updated to +${modifyMinutes} mins (Reason: "${updatedExt.extension_reason}").`,
+      'success'
+    );
   };
 
   const isAssignDateToday = useMemo(() => {
@@ -527,11 +755,7 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
   // For future dates: specialists mapped to activeHodDeptId, excluding those on approved leave
   const eligibleSpecialistsForAssign = useMemo(() => {
     const deptId = activeHodDeptId;
-    const deptStaff = staffList.filter((s) => {
-      const isPrimary = Number(s.primary_department_id) === deptId;
-      const isMapped = Array.isArray(s.mapped_department_ids) && s.mapped_department_ids.includes(deptId);
-      return isPrimary || isMapped;
-    });
+    const deptStaff = staffList.filter((s) => staffWorksInDepartment(s, deptId));
 
     if (!isAssignDateToday || assignForm.overrideSameDay) {
       return deptStaff.filter((s) => {
@@ -586,6 +810,11 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
   const handleConfirmHodAssign = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!assignTarget || !assignForm.time) return;
+    const assignedStaff = eligibleSpecialistsForAssign.find((s) => s.id === Number(assignForm.staff_id));
+    if (!assignedStaff) {
+      notify(`Choose a specialist who works in ${activeHodDept?.name || 'this department'} and is available on this date.`, 'warning');
+      return;
+    }
 
     const validation = validateSlotBooking(
       {
@@ -606,7 +835,10 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
       return;
     }
 
-    const assignedStaff = staffList.find((s) => s.id === assignForm.staff_id) || currentStaff;
+    const isOnline = assignForm.appointment_type === 'Online';
+    const resolvedLink = isOnline
+      ? assignForm.meeting_link.trim() || 'https://meet.google.com/sixs-telehealth'
+      : undefined;
     const newSession: SessionAllocation = {
       id: Date.now(),
       registration_id: assignTarget.registration.id,
@@ -620,7 +852,9 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
       scheduled_date: assignForm.date,
       scheduled_time: assignForm.time,
       session_type: 'HOD Allotted Session',
-      appointment_type: 'In-Person',
+      appointment_type: assignForm.appointment_type,
+      meeting_platform: isOnline ? assignForm.meeting_platform : undefined,
+      meeting_link: resolvedLink,
       status: 'scheduled'
     };
 
@@ -657,6 +891,9 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
             scheduled_date: newSession.scheduled_date,
             scheduled_time: newSession.scheduled_time,
             session_type: newSession.session_type,
+            appointment_type: newSession.appointment_type,
+            meeting_platform: isOnline ? assignForm.meeting_platform : 'Google Meet',
+            meeting_link: resolvedLink || null,
             status: 'scheduled'
           }
         ]);
@@ -895,7 +1132,13 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
           ) : (
             <div className="flex items-center gap-2 bg-white/10 border border-white/20 rounded-xl px-3 py-2">
               <span className="text-[10px] font-black uppercase tracking-wider text-blue-200">Department:</span>
-              <span className="text-xs font-black text-white">{activeHodDept?.name || 'Physiotherapy'}</span>
+              <span className="text-xs font-black text-white">
+                {!staffLoaded
+                  ? 'Loading…'
+                  : activeHodDeptId === NO_DEPARTMENT
+                    ? 'None assigned yet. Ask IT to add your department.'
+                    : activeHodDept?.name}
+              </span>
             </div>
           )}
 
@@ -1036,20 +1279,70 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
                     {todaysQueue.map((sess) => {
                       const deptKind = resolveDepartmentKindFromName(sess.department_name);
                       const isLive = runningSessionId === sess.id;
+                      const actionWin = getSessionActionWindow(sess, extensions, sessions, new Date(nowMs));
+                      const isOnline = isOnlineSession(sess);
+                      const hostUrl = resolveMeetingHostUrl(sess);
+                      const remTotalSecs = Math.max(0, Math.floor((actionWin.effectiveRemainingMins || 0) * 60));
+                      const remMinsPart = Math.floor(remTotalSecs / 60);
+                      const remSecsPart = (remTotalSecs % 60).toString().padStart(2, '0');
                       return (
                         <div key={sess.id} className="p-4 rounded-2xl border border-slate-200/90 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3">
                           <div>
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-2 flex-wrap">
                               <span className="font-black text-sm text-slate-900">{sess.athlete_name}</span>
                               <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-blue-100 text-blue-700">
                                 {sess.department_name}
                               </span>
-                              <span className="text-[11px] font-bold text-slate-500">
-                                {sess.scheduled_time} ({deptSessionDefaultDurationMinutes(sess.department_name)} min)
+                              <span
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black border ${
+                                  isOnline
+                                    ? 'bg-violet-50 text-violet-700 border-violet-200'
+                                    : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                }`}
+                              >
+                                {isOnline ? (
+                                  <>
+                                    <Video className="w-3 h-3" />
+                                    Online{sess.meeting_platform ? ` · ${sess.meeting_platform}` : ''}
+                                  </>
+                                ) : (
+                                  <>
+                                    <Building2 className="w-3 h-3" />
+                                    In-Person
+                                  </>
+                                )}
                               </span>
+                              <span className="text-[11px] font-bold text-slate-500">
+                                {sess.scheduled_time} ({actionWin.durationMins} min)
+                              </span>
+                              {!isOnline && (
+                                <span
+                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black border ${
+                                    actionWin.started && !actionWin.ended
+                                      ? 'bg-emerald-100 text-emerald-800 border-emerald-300 animate-pulse'
+                                      : actionWin.ended
+                                      ? 'bg-slate-100 text-slate-600 border-slate-200'
+                                      : 'bg-sky-50 text-sky-700 border-sky-200'
+                                  }`}
+                                >
+                                  <Clock className="w-3 h-3" />
+                                  {actionWin.started && !actionWin.ended
+                                    ? `Live (Auto) · ${remMinsPart}:${remSecsPart} left (ends ${actionWin.effectiveEndTimeLabel})`
+                                    : actionWin.ended
+                                    ? actionWin.hasActiveExtension
+                                      ? `Extended Window Ended (${actionWin.effectiveEndTimeLabel})`
+                                      : 'Session Window Ended'
+                                    : `Auto-starts at ${sess.scheduled_time}`}
+                                </span>
+                              )}
                             </div>
                             <p className="text-xs text-slate-500 mt-0.5">
                               {sess.sport_type} · {sess.session_type}
+                              {actionWin.activeExtension?.extension_reason && (
+                                <span className="ml-2 text-[11px] font-semibold text-amber-700">
+                                  · Extension reason: {actionWin.activeExtension.extension_reason}
+                                </span>
+                              )}
                               {(() => {
                                 const prog = programmes.find(
                                   (p) =>
@@ -1069,44 +1362,76 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
                           </div>
 
                           <div className="flex flex-wrap items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (isLive) {
-                                  setRunningSessionId(null);
-                                } else {
-                                  setRunningSessionId(sess.id);
-                                  setElapsedSeconds(0);
-                                }
-                              }}
-                              className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 ${
-                                isLive ? 'bg-slate-800 text-white' : 'bg-indigo-50 text-indigo-700 border border-indigo-200'
-                              }`}
-                            >
-                              {isLive ? <Clock className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                              {isLive ? 'Pause Timer' : 'Start Meeting (Host)'}
-                            </button>
+                            {isOnline && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (isLive) {
+                                    setRunningSessionId(null);
+                                  } else {
+                                    if (hostUrl) {
+                                      window.open(hostUrl, '_blank', 'noopener,noreferrer');
+                                    }
+                                    setRunningSessionId(sess.id);
+                                    setElapsedSeconds(0);
+                                  }
+                                }}
+                                title={hostUrl ? `Launch host video room (${hostUrl})` : 'Start online session'}
+                                className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 ${
+                                  isLive ? 'bg-slate-800 text-white' : 'bg-violet-600 hover:bg-violet-700 text-white shadow-sm'
+                                }`}
+                              >
+                                {isLive ? <Clock className="w-3.5 h-3.5" /> : <Video className="w-3.5 h-3.5" />}
+                                {isLive ? 'Pause Timer' : 'Start Meeting (Host)'}
+                              </button>
+                            )}
 
-                            <button
-                              type="button"
-                              onClick={() => handleExtendSession(sess)}
-                              className="px-3 py-1.5 rounded-xl bg-amber-50 text-amber-800 border border-amber-200 text-xs font-bold"
-                            >
-                              + Extend
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleStopSession(sess)}
-                              className="px-3 py-1.5 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold flex items-center gap-1"
-                            >
-                              <Square className="w-3 h-3" /> Stop (≤15m)
-                            </button>
+                            {actionWin.showCancel && (
+                              <button
+                                type="button"
+                                onClick={() => handleStopSession(sess)}
+                                title="Cancel session (available in first 15 minutes from start — routes to Front Desk reschedule queue)"
+                                className="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold flex items-center gap-1 transition"
+                              >
+                                <X className="w-3.5 h-3.5" /> Cancel
+                              </button>
+                            )}
+
+                            {actionWin.hasActiveExtension && actionWin.activeExtension && (
+                              <button
+                                type="button"
+                                onClick={() => handleOpenModifyExtension(sess, actionWin)}
+                                title={
+                                  actionWin.activeExtension.extension_reason
+                                    ? `Extended +${actionWin.totalExtendedMinutes}m (ends ${actionWin.effectiveEndTimeLabel}) · Click to modify minutes or reason · Reason: ${actionWin.activeExtension.extension_reason}`
+                                    : `Extended +${actionWin.totalExtendedMinutes}m (ends ${actionWin.effectiveEndTimeLabel}) · Click to modify`
+                                }
+                                className="px-3 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 text-xs font-black flex items-center gap-1.5 shadow-sm transition"
+                              >
+                                <Clock className="w-3.5 h-3.5" />
+                                Extended (+{actionWin.totalExtendedMinutes}m) · Modify
+                              </button>
+                            )}
+
+                            {actionWin.showExtend && (
+                              <button
+                                type="button"
+                                onClick={() => handleOpenExtendModal(sess)}
+                                title="Extend session once up to 30 minutes (available in the last 15 minutes)"
+                                className="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold flex items-center gap-1 transition"
+                              >
+                                <Plus className="w-3.5 h-3.5" />
+                                <Clock className="w-3.5 h-3.5" />
+                                Extend Session
+                              </button>
+                            )}
+
                             <button
                               type="button"
                               onClick={() =>
                                 openClinicalSession(
                                   sess.registration_id,
-                                  sess.department_name || sess.department_id,
+                                  sess.department_id || sess.department_name,
                                   sess.id,
                                   null,
                                   deptKind === 'other' ? 'physio' : deptKind
@@ -1133,35 +1458,60 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
                       <tr>
                         <th className="p-2.5">Athlete</th>
                         <th className="p-2.5">Department</th>
+                        <th className="p-2.5">Mode</th>
                         <th className="p-2.5">Schedule</th>
                         <th className="p-2.5">Status</th>
                         <th className="p-2.5 text-right">Action</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {(upcomingAndPast.length ? upcomingAndPast : sessions).map((s) => (
-                        <tr key={s.id}>
-                          <td className="p-2.5 font-bold text-slate-800">{s.athlete_name}</td>
-                          <td className="p-2.5 text-slate-600">{s.department_name}</td>
-                          <td className="p-2.5 text-slate-500">{s.scheduled_date} · {s.scheduled_time}</td>
-                          <td className="p-2.5">
-                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${
-                              s.status === 'completed' ? 'bg-emerald-50 text-emerald-700' : 'bg-blue-50 text-blue-700'
-                            }`}>
-                              {s.status}
-                            </span>
-                          </td>
-                          <td className="p-2.5 text-right">
-                            <button
-                              type="button"
-                              onClick={() => openClinicalSession(s.registration_id, s.department_name, s.id)}
-                              className="px-3 py-1 rounded-lg bg-slate-900 text-white text-[11px] font-bold"
-                            >
-                              Open Workspace / Report
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
+                      {(upcomingAndPast.length ? upcomingAndPast : sessions).map((s) => {
+                        const rowOnline = isOnlineSession(s);
+                        const rowHostUrl = resolveMeetingHostUrl(s);
+                        return (
+                          <tr key={s.id}>
+                            <td className="p-2.5 font-bold text-slate-800">{s.athlete_name}</td>
+                            <td className="p-2.5 text-slate-600">{s.department_name}</td>
+                            <td className="p-2.5">
+                              <span
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black border ${
+                                  rowOnline
+                                    ? 'bg-violet-50 text-violet-700 border-violet-200'
+                                    : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                }`}
+                              >
+                                {rowOnline ? 'Online' : 'In-Person'}
+                              </span>
+                            </td>
+                            <td className="p-2.5 text-slate-500">{s.scheduled_date} · {s.scheduled_time}</td>
+                            <td className="p-2.5">
+                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${
+                                s.status === 'completed' ? 'bg-emerald-50 text-emerald-700' : 'bg-blue-50 text-blue-700'
+                              }`}>
+                                {s.status}
+                              </span>
+                            </td>
+                            <td className="p-2.5 text-right flex items-center justify-end gap-1.5">
+                              {rowOnline && s.status !== 'completed' && s.status !== 'cancelled' && rowHostUrl && (
+                                <button
+                                  type="button"
+                                  onClick={() => window.open(rowHostUrl, '_blank', 'noopener,noreferrer')}
+                                  className="px-2.5 py-1 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-[11px] font-bold inline-flex items-center gap-1"
+                                >
+                                  <Video className="w-3 h-3" /> Start Meeting (Host)
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => openClinicalSession(s.registration_id, s.department_id || s.department_name, s.id)}
+                                className="px-3 py-1 rounded-lg bg-slate-900 text-white text-[11px] font-bold"
+                              >
+                                Open Workspace / Report
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -1231,7 +1581,10 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
                             staff_id: currentStaff.id,
                             date: new Date().toISOString().slice(0, 10),
                             time: '',
-                            overrideSameDay: false
+                            overrideSameDay: false,
+                            appointment_type: 'In-Person',
+                            meeting_platform: 'Google Meet',
+                            meeting_link: ''
                           });
                         }}
                         className="px-3.5 py-1.5 rounded-xl bg-[#005af5] text-white text-xs font-black flex items-center gap-1.5"
@@ -1277,7 +1630,10 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
                             staff_id: req.assigned_staff_id || currentStaff.id,
                             date: req.requested_date,
                             time: req.slot_start_time,
-                            overrideSameDay: false
+                            overrideSameDay: false,
+                            appointment_type: 'In-Person',
+                            meeting_platform: 'Google Meet',
+                            meeting_link: ''
                           });
                         }
                       }}
@@ -1376,6 +1732,61 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
               </div>
             </div>
 
+            <div>
+              <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Meeting Mode</label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setAssignForm({ ...assignForm, appointment_type: 'In-Person', meeting_link: '' })}
+                  className={`px-3 py-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition ${
+                    assignForm.appointment_type === 'In-Person'
+                      ? 'bg-emerald-50 border-emerald-500 text-emerald-800'
+                      : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  <Building2 className="w-3.5 h-3.5" /> In-Person Clinic
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAssignForm({ ...assignForm, appointment_type: 'Online' })}
+                  className={`px-3 py-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition ${
+                    assignForm.appointment_type === 'Online'
+                      ? 'bg-violet-50 border-violet-500 text-violet-800'
+                      : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  <Video className="w-3.5 h-3.5" /> Online (Video Call)
+                </button>
+              </div>
+            </div>
+
+            {assignForm.appointment_type === 'Online' && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-violet-50/70 p-3 rounded-xl border border-violet-200">
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-violet-700 mb-1">Platform</label>
+                  <select
+                    value={assignForm.meeting_platform}
+                    onChange={(e) => setAssignForm({ ...assignForm, meeting_platform: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-violet-200 bg-white font-bold text-xs"
+                  >
+                    <option value="Google Meet">Google Meet</option>
+                    <option value="Zoom">Zoom</option>
+                    <option value="Microsoft Teams">Microsoft Teams</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-violet-700 mb-1">Meeting Link (Host/Join)</label>
+                  <input
+                    type="url"
+                    value={assignForm.meeting_link}
+                    onChange={(e) => setAssignForm({ ...assignForm, meeting_link: e.target.value })}
+                    placeholder="https://meet.google.com/..."
+                    className="w-full px-3 py-2 rounded-xl border border-violet-200 bg-white font-semibold text-xs"
+                  />
+                </div>
+              </div>
+            )}
+
             <label className="flex items-center gap-2 text-xs font-semibold text-amber-800 bg-amber-50 px-3 py-2 rounded-xl border border-amber-200">
               <input
                 type="checkbox"
@@ -1419,6 +1830,255 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
               <button type="button" onClick={() => setAssignTarget(null)} className="px-4 py-2 rounded-xl border font-bold">Cancel</button>
               <button type="submit" disabled={!assignForm.time || eligibleSpecialistsForAssign.length === 0} className="px-5 py-2 rounded-xl bg-[#005af5] text-white font-black disabled:opacity-50">
                 Confirm Allocation
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Extend Session Modal (Customizable 1-30m + One-Time Policy + Mandatory Reason) */}
+      {extendTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+          <form onSubmit={handleConfirmExtendSession} className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl text-xs">
+            <div className="flex items-center justify-between border-b pb-2">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center">
+                  <Clock className="w-4 h-4" />
+                </div>
+                <div>
+                  <h4 className="font-black text-slate-900 text-sm">
+                    Extend Session — {extendTarget.athlete_name}
+                  </h4>
+                  <p className="text-[11px] text-slate-500">
+                    {extendTarget.department_name} · One-time extension (max {SCHEDULING_CONSTANTS.MAX_EXTENSION_MINUTES} mins)
+                  </p>
+                </div>
+              </div>
+              <button type="button" onClick={() => setExtendTarget(null)}>
+                <X className="w-4 h-4 text-slate-400 hover:text-slate-600" />
+              </button>
+            </div>
+
+            {extendError && (
+              <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-bold">
+                {extendError}
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500">
+                Extension Minutes (1 – {SCHEDULING_CONSTANTS.MAX_EXTENSION_MINUTES} mins) <span className="text-rose-500">*</span>
+              </label>
+              <div className="flex items-center gap-2 flex-wrap">
+                {[10, 15, 20, 30].map((minsOpt) => (
+                  <button
+                    key={minsOpt}
+                    type="button"
+                    onClick={() => {
+                      setExtendMinutes(minsOpt);
+                      setExtendError(null);
+                    }}
+                    className={`px-3 py-1.5 rounded-xl border font-bold text-xs transition ${
+                      extendMinutes === minsOpt
+                        ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
+                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-amber-400'
+                    }`}
+                  >
+                    +{minsOpt}m
+                  </button>
+                ))}
+                <div className="flex items-center gap-1.5 ml-auto">
+                  <input
+                    type="number"
+                    min={1}
+                    max={SCHEDULING_CONSTANTS.MAX_EXTENSION_MINUTES}
+                    value={extendMinutes}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      setExtendMinutes(Number.isFinite(val) ? val : 1);
+                      setExtendError(null);
+                    }}
+                    className="w-16 px-2.5 py-1.5 rounded-xl border border-slate-300 font-black text-center text-slate-900 focus:ring-2 focus:ring-amber-500 outline-none"
+                  />
+                  <span className="text-slate-500 font-bold">min</span>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1.5">
+                Why are you extending this session? (Reason Required) <span className="text-rose-500">*</span>
+              </label>
+              <textarea
+                required
+                autoFocus
+                rows={3}
+                value={extendReason}
+                onChange={(e) => {
+                  setExtendReason(e.target.value);
+                  setExtendError(null);
+                }}
+                placeholder="State clinical/assessment reason (e.g., completing dry needling, extra gait trials, detailed rehab progression)..."
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-amber-500 outline-none resize-none"
+              />
+              <div className="flex flex-wrap gap-1.5 mt-2">
+                {[
+                  'Completing clinical treatment',
+                  'Additional ROM & functional testing',
+                  'Detailed rehab & exercise plan review',
+                ].map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => {
+                      setExtendReason(preset);
+                      setExtendError(null);
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-amber-50 text-slate-600 hover:text-amber-800 border border-slate-200 text-[10px] font-bold transition"
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t">
+              <button
+                type="button"
+                onClick={() => setExtendTarget(null)}
+                disabled={extendSubmitting}
+                className="px-4 py-2 rounded-xl border font-bold text-slate-600 hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={extendSubmitting}
+                className="px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-black shadow-sm disabled:opacity-50"
+              >
+                {extendSubmitting ? 'Saving...' : 'Confirm & Save Extension'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Modify Existing Extended Session Modal (One-time policy: edit 1-30m & reason) */}
+      {extendedDetailTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+          <form onSubmit={handleSaveModifiedExtension} className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl text-xs">
+            <div className="flex items-center justify-between border-b pb-2">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center">
+                  <Clock className="w-4 h-4" />
+                </div>
+                <div>
+                  <h4 className="font-black text-slate-900 text-sm">
+                    Modify Extension — {extendedDetailTarget.session.athlete_name}
+                  </h4>
+                  <p className="text-[11px] text-slate-500">
+                    {extendedDetailTarget.session.department_name} · One-time extension (max {SCHEDULING_CONSTANTS.MAX_EXTENSION_MINUTES} mins)
+                  </p>
+                </div>
+              </div>
+              <button type="button" onClick={() => setExtendedDetailTarget(null)}>
+                <X className="w-4 h-4 text-slate-400 hover:text-slate-600" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 bg-amber-50/70 border border-amber-200 rounded-xl p-3">
+              <div>
+                <span className="text-[10px] font-bold uppercase text-amber-700 block">Original Schedule</span>
+                <span className="font-bold text-slate-800">
+                  {extendedDetailTarget.session.scheduled_time} ({extendedDetailTarget.actionWin.durationMins}m base)
+                </span>
+              </div>
+              <div>
+                <span className="text-[10px] font-bold uppercase text-amber-700 block">Current Effective End</span>
+                <span className="font-black text-slate-900">
+                  {extendedDetailTarget.actionWin.effectiveEndTimeLabel || 'Extended'}
+                </span>
+              </div>
+            </div>
+
+            {modifyError && (
+              <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-bold">
+                {modifyError}
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500">
+                Modify Extension Duration (1 – {SCHEDULING_CONSTANTS.MAX_EXTENSION_MINUTES} mins) <span className="text-rose-500">*</span>
+              </label>
+              <div className="flex items-center gap-2 flex-wrap">
+                {[10, 15, 20, 30].map((minsOpt) => (
+                  <button
+                    key={minsOpt}
+                    type="button"
+                    onClick={() => {
+                      setModifyMinutes(minsOpt);
+                      setModifyError(null);
+                    }}
+                    className={`px-3 py-1.5 rounded-xl border font-bold text-xs transition ${
+                      modifyMinutes === minsOpt
+                        ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
+                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-amber-400'
+                    }`}
+                  >
+                    +{minsOpt}m
+                  </button>
+                ))}
+                <div className="flex items-center gap-1.5 ml-auto">
+                  <input
+                    type="number"
+                    min={1}
+                    max={SCHEDULING_CONSTANTS.MAX_EXTENSION_MINUTES}
+                    value={modifyMinutes}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      setModifyMinutes(Number.isFinite(val) ? val : 1);
+                      setModifyError(null);
+                    }}
+                    className="w-16 px-2.5 py-1.5 rounded-xl border border-slate-300 font-black text-center text-slate-900 focus:ring-2 focus:ring-amber-500 outline-none"
+                  />
+                  <span className="text-slate-500 font-bold">min</span>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1.5">
+                Extension Reason <span className="text-rose-500">*</span>
+              </label>
+              <textarea
+                required
+                rows={3}
+                value={modifyReason}
+                onChange={(e) => {
+                  setModifyReason(e.target.value);
+                  setModifyError(null);
+                }}
+                placeholder="Update why you are extending this session..."
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-amber-500 outline-none resize-none"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t">
+              <button
+                type="button"
+                disabled={modifySubmitting}
+                onClick={() => setExtendedDetailTarget(null)}
+                className="px-4 py-2 rounded-xl border border-slate-200 font-bold text-slate-700"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={modifySubmitting}
+                className="px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-black shadow-sm disabled:opacity-50"
+              >
+                {modifySubmitting ? 'Updating...' : 'Save Changes'}
               </button>
             </div>
           </form>

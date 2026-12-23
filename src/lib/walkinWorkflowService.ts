@@ -27,6 +27,9 @@ export interface WalkinWorkflowOverride {
   appointment_status?: string;
   appointment_date?: string | null;
   appointment_time?: string | null;
+  appointment_type?: 'In-Person' | 'Online';
+  meeting_platform?: string;
+  meeting_link?: string;
   preferred_date?: string | null;
   preferred_time_slot?: string | null;
   amount_paid?: number | null;

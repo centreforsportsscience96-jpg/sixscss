@@ -6,7 +6,9 @@ import {
   parseTimeToMinutes,
 } from '../lib/schedulingRules';
 import { deptSessionDefaultDurationMinutes } from '../lib/departmentHelpers';
-import { DEMO_DEPARTMENTS, isClinicalSpecialistRole, usersToStaffList } from '../lib/supabase';
+import { DEMO_DEPARTMENTS } from '../lib/supabase';
+import { staffWorksInDepartment } from '../lib/staffDepartments';
+import { useSpecialistStaff } from '../lib/useSpecialistStaff';
 import { apiInsertRecord, apiUpdateRecord } from '../lib/db';
 import { useAuth } from '../context/AuthContext';
 
@@ -29,10 +31,14 @@ export const FrontdeskBookAppointmentPanel: React.FC<FrontdeskBookAppointmentPan
   athletesList,
   onBooked,
 }) => {
-  const { departmentsList, usersList } = useAuth();
+  const { departmentsList } = useAuth();
+  const { staffList, loaded: staffLoaded } = useSpecialistStaff();
   const todayStr = new Date().toISOString().slice(0, 10);
 
   const [bookingMode, setBookingMode] = useState<'single' | 'group'>('single');
+  const [appointmentType, setAppointmentType] = useState<'In-Person' | 'Online'>('In-Person');
+  const [meetingPlatform, setMeetingPlatform] = useState<string>('Google Meet');
+  const [meetingLink, setMeetingLink] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedPerson, setSelectedPerson] = useState<{ id: number | string; name: string } | null>(
     null
@@ -59,22 +65,10 @@ export const FrontdeskBookAppointmentPanel: React.FC<FrontdeskBookAppointmentPan
     [departments, deptId]
   );
 
-  const specialists = useMemo(() => {
-    if (!deptId) return [];
-    const dName = String(deptObj?.name || '').toLowerCase();
-    const matched = usersToStaffList(usersList).filter(
-      (s) =>
-        String(s.primary_department_id) === deptId ||
-        (s.mapped_department_ids && s.mapped_department_ids.map(String).includes(deptId)) ||
-        (dName && String(s.department_name || '').toLowerCase() === dName)
-    ).map((s) => ({ id: Number(s.id), full_name: s.full_name }));
-
-    if (matched.length > 0) return matched;
-
-    return usersList
-      .filter((u) => u.is_active !== false && !u.is_locked && isClinicalSpecialistRole(u.role))
-      .map((u, i) => ({ id: Number(u.id) || 600 + i, full_name: u.full_name || u.username }));
-  }, [deptId, deptObj, usersList]);
+  const specialists = useMemo(
+    () => staffList.filter((s) => staffWorksInDepartment(s, deptId)),
+    [deptId, staffList]
+  );
 
   const searchMatches = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -171,6 +165,10 @@ export const FrontdeskBookAppointmentPanel: React.FC<FrontdeskBookAppointmentPan
     if (!canSubmit) return;
     setIsSubmitting(true);
     const targets = bookingMode === 'single' && selectedPerson ? [selectedPerson] : groupMembers;
+    const isOnline = bookingMode === 'single' && appointmentType === 'Online';
+    const resolvedLink = isOnline
+      ? (meetingLink.trim() || 'https://meet.google.com/sixs-telehealth')
+      : undefined;
 
     for (const member of targets) {
       saveWalkinWorkflowOverride(member.id, {
@@ -180,6 +178,9 @@ export const FrontdeskBookAppointmentPanel: React.FC<FrontdeskBookAppointmentPan
         appointment_date: bookDate,
         appointment_time: selectedTime,
         appointment_status: 'Allotted',
+        appointment_type: isOnline ? 'Online' : 'In-Person',
+        meeting_platform: isOnline ? meetingPlatform : undefined,
+        meeting_link: resolvedLink,
       });
 
       if (Number(member.id) > 0) {
@@ -201,13 +202,16 @@ export const FrontdeskBookAppointmentPanel: React.FC<FrontdeskBookAppointmentPan
             bookingMode === 'group'
               ? `Group Session - ${bookDate} ${selectedTime}`
               : deptObj?.name || 'Consultation',
+          appointment_type: isOnline ? 'Online' : 'In-Person',
+          meeting_platform: isOnline ? meetingPlatform : 'Google Meet',
+          meeting_link: resolvedLink || null,
           status: 'scheduled',
         });
       }
     }
 
     setFeedback({
-      text: `Booked ${targets.length} ${bookingMode === 'group' ? 'group ' : ''}appointment(s) with ${staffName} on ${bookDate} at ${selectedTime}.`,
+      text: `Booked ${targets.length} ${bookingMode === 'group' ? 'group ' : ''}${isOnline ? 'online ' : 'in-person '}appointment(s) with ${staffName} on ${bookDate} at ${selectedTime}.`,
       ok: true,
     });
     setSelectedPerson(null);
@@ -337,6 +341,13 @@ export const FrontdeskBookAppointmentPanel: React.FC<FrontdeskBookAppointmentPan
         </select>
       </div>
 
+      {deptId && staffLoaded && specialists.length === 0 && (
+        <p className="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3">
+          No specialist is assigned to {deptObj?.name || 'this department'} yet. IT or the Centre Head can add one under
+          Departments &gt; Specialist Mappings.
+        </p>
+      )}
+
       {deptId && specialists.length > 0 && (
         <div>
           <label className="block text-sm font-semibold text-slate-600 mb-2">Specialist</label>
@@ -426,6 +437,66 @@ export const FrontdeskBookAppointmentPanel: React.FC<FrontdeskBookAppointmentPan
           className="w-full border border-slate-200 rounded-xl px-4 py-3 text-sm text-[#0a192f] bg-white focus:border-blue-500 outline-none shadow-sm"
         />
       </div>
+
+      {bookingMode === 'single' && (
+        <div className="space-y-3 p-4 rounded-xl bg-slate-50 border border-slate-200">
+          <label className="block text-sm font-semibold text-slate-700">Meeting Mode (In-Person or Online)</label>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setAppointmentType('In-Person');
+                setMeetingLink('');
+              }}
+              className={`px-3 py-2.5 rounded-xl border text-xs font-bold transition ${
+                appointmentType === 'In-Person'
+                  ? 'bg-emerald-50 border-emerald-500 text-emerald-800 shadow-sm'
+                  : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+              }`}
+            >
+              🏢 In-Person Clinic Visit
+            </button>
+            <button
+              type="button"
+              onClick={() => setAppointmentType('Online')}
+              className={`px-3 py-2.5 rounded-xl border text-xs font-bold transition ${
+                appointmentType === 'Online'
+                  ? 'bg-violet-50 border-violet-500 text-violet-800 shadow-sm'
+                  : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+              }`}
+            >
+              📹 Online (Video Call)
+            </button>
+          </div>
+
+          {appointmentType === 'Online' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              <div>
+                <label className="block text-xs font-bold text-violet-700 mb-1">Video Platform</label>
+                <select
+                  value={meetingPlatform}
+                  onChange={(e) => setMeetingPlatform(e.target.value)}
+                  className="w-full border border-violet-200 rounded-xl px-3 py-2 text-xs font-semibold bg-white"
+                >
+                  <option value="Google Meet">Google Meet</option>
+                  <option value="Zoom">Zoom</option>
+                  <option value="Microsoft Teams">Microsoft Teams</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-violet-700 mb-1">Meeting Link (Host/Join)</label>
+                <input
+                  type="url"
+                  value={meetingLink}
+                  onChange={(e) => setMeetingLink(e.target.value)}
+                  placeholder="https://meet.google.com/..."
+                  className="w-full border border-violet-200 rounded-xl px-3 py-2 text-xs bg-white"
+                />
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       <button
         type="button"

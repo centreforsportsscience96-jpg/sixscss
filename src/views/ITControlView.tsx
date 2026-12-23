@@ -14,7 +14,9 @@ import {
 import { normalizeSystemRole, useAuth } from '../context/AuthContext';
 import { loadAuditLogs, logAuditEvent } from '../lib/auditLogger';
 import { apiGetTableResult, apiInsertRecord, apiUpdateRecord, authFetch } from '../lib/db';
-import { isSupabaseConfigured } from '../lib/supabase';
+import { isClinicalSpecialistRole, isSupabaseConfigured } from '../lib/supabase';
+import { roleRequiresDepartment } from '../lib/staffDepartments';
+import { DepartmentPicker, EMPTY_DEPARTMENT_SELECTION } from '../components/DepartmentPicker';
 import { SystemAuditLog } from '../types';
 
 const LEGACY_IT_PERMISSIONS: Array<{ id: string; label: string }> = [
@@ -113,6 +115,7 @@ export const ITControlView: React.FC = () => {
     usersList,
     rolesList,
     branchesList,
+    departmentsList,
     createUser,
     updateUser,
     deleteUser,
@@ -168,6 +171,7 @@ export const ITControlView: React.FC = () => {
   const [newUserBranchId, setNewUserBranchId] = useState<number>(branchesList[0]?.id || 1);
   const [newUserPassword, setNewUserPassword] = useState('');
   const [newUserPerms, setNewUserPerms] = useState<string[]>([]);
+  const [newUserDepts, setNewUserDepts] = useState(EMPTY_DEPARTMENT_SELECTION);
   const [isCreatingUser, setIsCreatingUser] = useState(false);
 
   // All users filter & search (legacy lines 558-616 & 856-884)
@@ -350,6 +354,11 @@ export const ITControlView: React.FC = () => {
       setErrorMsg('Password must be at least 6 characters long.');
       return;
     }
+    const isClinical = isClinicalSpecialistRole(newUserRole);
+    if (roleRequiresDepartment(newUserRole) && newUserDepts.ids.length === 0) {
+      setErrorMsg(`Choose at least one department for this ${newUserRole}.`);
+      return;
+    }
 
     setIsCreatingUser(true);
     try {
@@ -367,6 +376,8 @@ export const ITControlView: React.FC = () => {
         is_active: true,
         is_locked: false,
         centre_head_permission: centreHeadEnabled,
+        department_ids: isClinical ? newUserDepts.ids : [],
+        primary_department_id: isClinical ? newUserDepts.primaryId : undefined,
       });
 
       if (!res.success || !res.user) {
@@ -382,7 +393,9 @@ export const ITControlView: React.FC = () => {
         }
       }
 
-      setSuccessMsg(`User created: ${fullName} (${res.user.email || emailInput}) as ${newUserRole}.`);
+      if (res.warning) setErrorMsg(res.warning);
+      else setSuccessMsg(`User created: ${fullName} (${res.user.email || emailInput}) as ${newUserRole}.`);
+      setNewUserDepts(EMPTY_DEPARTMENT_SELECTION);
       setNewUserName('');
       setNewUserEmail('');
       setNewUserRole('Specialist');
@@ -872,6 +885,15 @@ export const ITControlView: React.FC = () => {
                   />
                 </div>
               </div>
+
+              {isClinicalSpecialistRole(newUserRole) && (
+                <DepartmentPicker
+                  departments={departmentsList}
+                  value={newUserDepts}
+                  onChange={setNewUserDepts}
+                  required={roleRequiresDepartment(newUserRole)}
+                />
+              )}
 
               <div>
                 <label className="block text-slate-500 text-sm mb-2">Permissions</label>

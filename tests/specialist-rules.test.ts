@@ -2,12 +2,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   SCHEDULING_CONSTANTS,
+  buildSessionExtension,
   canCancelSession,
   canExtendSession,
   canStopSession,
   generateAvailableSlots,
   getBookingBufferMinutesForDepartment,
-  validateSlotBooking
+  getSessionActionWindow,
+  validateSlotBooking,
+  isOnlineSession,
+  modifySessionExtension,
+  normalizeAppointmentType,
+  resolveMeetingHostUrl
 } from '../src/lib/schedulingRules';
 import {
   calculateAcwrMetrics,
@@ -26,6 +32,7 @@ import {
   ROM_SELECT_JOINTS
 } from '../src/lib/physioConstants';
 import { EXERCISE_LIBRARY, SPECIAL_TESTS_LIBRARY } from '../src/lib/physioLibraries';
+import { filterTicketsForViewer, isItSupportRole } from '../src/lib/ticketsVisibility';
 import type { SessionAllocation } from '../src/types';
 
 function makeSession(overrides: Partial<SessionAllocation>): SessionAllocation {
@@ -277,4 +284,215 @@ test('Legacy PHP Physio body pain map, joints, and libraries match exact counts'
 
   assert.equal(EXERCISE_LIBRARY.byJoint.length, 12);
   assert.equal(EXERCISE_LIBRARY.byCondition.length, 13);
+});
+
+test('Specialist session action windows show only Cancel at start and Extend in last 15 min with reason', () => {
+  const physioSess = makeSession({
+    id: 201,
+    registration_id: 11,
+    staff_id: 2,
+    department_name: 'Physiotherapy', // 30-min default
+    scheduled_date: '2026-12-22',
+    scheduled_time: '10:30:00'
+  });
+
+  // Before session starts (10:25): neither Cancel nor Extend shown
+  const beforeStart = getSessionActionWindow(physioSess, [], [physioSess], new Date('2026-12-22T10:25:00'));
+  assert.equal(beforeStart.showCancel, false);
+  assert.equal(beforeStart.showExtend, false);
+
+  // When session starts (first 15m -> 10:35): ONLY Cancel shown
+  const first15 = getSessionActionWindow(physioSess, [], [physioSess], new Date('2026-12-22T10:35:00'));
+  assert.equal(first15.showCancel, true);
+  assert.equal(first15.showExtend, false);
+
+  // Last 15 minutes (10:45:51): Cancel hidden, ONLY Extend shown
+  const last15 = getSessionActionWindow(physioSess, [], [physioSess], new Date('2026-12-22T10:45:51'));
+  assert.equal(last15.showCancel, false);
+  assert.equal(last15.showExtend, true);
+
+  // 60-min S&C session: middle window (10:20) hides both Cancel and Extend
+  const sncSess = makeSession({
+    id: 202,
+    registration_id: 12,
+    staff_id: 2,
+    department_name: 'Strength & Conditioning', // 60-min default
+    scheduled_date: '2026-12-22',
+    scheduled_time: '10:00:00'
+  });
+  const sncMid = getSessionActionWindow(sncSess, [], [sncSess], new Date('2026-12-22T10:25:00'));
+  assert.equal(sncMid.showCancel, false);
+  assert.equal(sncMid.showExtend, false);
+  const sncLast15 = getSessionActionWindow(sncSess, [], [sncSess], new Date('2026-12-22T10:50:00'));
+  assert.equal(sncLast15.showCancel, false);
+  assert.equal(sncLast15.showExtend, true);
+
+  // Rejects durations > 30 mins and enforces one-time extension policy
+  const overMax = buildSessionExtension(
+    physioSess,
+    35,
+    [],
+    [physioSess],
+    new Date('2026-12-22T10:46:00'),
+    'Too long',
+    { singleExtensionOnly: true, maxMinutes: 30 }
+  );
+  assert.ok('reason' in overMax);
+
+  // Extending with customizable 20 mins stores extension_reason and allows modifying (no 2nd extension)
+  const extBuilt = buildSessionExtension(
+    physioSess,
+    20,
+    [],
+    [physioSess],
+    new Date('2026-12-22T10:46:00'),
+    'Completing manual therapy & dry needling',
+    { singleExtensionOnly: true, maxMinutes: 30 }
+  );
+  assert.ok('record' in extBuilt);
+  assert.equal(extBuilt.record.extension_reason, 'Completing manual therapy & dry needling');
+  assert.equal(extBuilt.record.extended_end, '2026-12-22T11:20:00');
+
+  // Trying to extend a second time is rejected when singleExtensionOnly is enabled
+  const secondBlocked = buildSessionExtension(
+    physioSess,
+    10,
+    [extBuilt.record],
+    [physioSess],
+    new Date('2026-12-22T11:10:00'),
+    'Second attempt',
+    { singleExtensionOnly: true, maxMinutes: 30 }
+  );
+  assert.ok('reason' in secondBlocked);
+
+  const afterExt = getSessionActionWindow(
+    physioSess,
+    [extBuilt.record],
+    [physioSess],
+    new Date('2026-12-22T10:56:00')
+  );
+  assert.equal(afterExt.hasActiveExtension, true);
+  assert.equal(afterExt.showExtend, false);
+  assert.equal(afterExt.canModifyExtension, true);
+  assert.equal(afterExt.extensionCount, 1);
+  assert.equal(afterExt.totalExtendedMinutes, 20);
+  assert.equal(afterExt.effectiveEndTimeLabel, '11:20');
+  assert.ok(afterExt.effectiveRemainingMins > 20);
+  assert.equal(afterExt.activeExtension?.extension_reason, 'Completing manual therapy & dry needling');
+
+  // Modifying existing extension within 1..30 mins works & validates overlap
+  const modified = modifySessionExtension(
+    physioSess,
+    extBuilt.record,
+    30,
+    [physioSess],
+    'Updated to 30 mins for additional mobilization'
+  );
+  assert.ok('record' in modified);
+  assert.equal(modified.record.extended_end, '2026-12-22T11:30:00');
+  assert.equal(modified.record.extension_reason, 'Updated to 30 mins for additional mobilization');
+
+  const modOverMax = modifySessionExtension(physioSess, extBuilt.record, 35, [physioSess], 'Invalid');
+  assert.ok('reason' in modOverMax);
+
+  // Modifying fails if new duration overlaps the next booked slot
+  const nextConflict = makeSession({
+    id: 203,
+    registration_id: 13,
+    staff_id: 2,
+    department_name: 'Physiotherapy',
+    scheduled_date: '2026-12-22',
+    scheduled_time: '11:25:00'
+  });
+  const modOverlap = modifySessionExtension(
+    physioSess,
+    extBuilt.record,
+    30,
+    [physioSess, nextConflict],
+    'Would overlap 11:25 booking'
+  );
+  assert.ok('reason' in modOverlap);
+});
+
+test('IT Tickets queue is visible globally only to IT Support; other dashboards see only their own raised tickets', () => {
+  const tickets = [
+    { id: 1, submitted_by: 'Test_Admin', requester_email: 'admin@sixs.local' },
+    { id: 2, submitted_by: 'Dr. Kavita Iyer', requester_email: 'kavita@sixs.local' },
+    { id: 3, requester_name: 'Chanthani N R', requester_email: 'chanthani@sixs.local' },
+  ];
+
+  assert.equal(isItSupportRole('IT Support'), true);
+  assert.equal(isItSupportRole('Admin'), false);
+  assert.equal(isItSupportRole('Super Admin'), false);
+
+  // IT Support sees every ticket raised by anyone across dashboards
+  const itView = filterTicketsForViewer(tickets, {
+    role: 'IT Support',
+    userName: 'Chanthani N R',
+    userEmail: 'chanthani@sixs.local',
+  });
+  assert.equal(itView.length, 3);
+
+  // Specialist sees only tickets they personally raised
+  const specView = filterTicketsForViewer(tickets, {
+    role: 'Specialist',
+    userName: 'Dr. Kavita Iyer',
+    userEmail: 'kavita@sixs.local',
+  });
+  assert.deepEqual(specView.map((t) => t.id), [2]);
+
+  // Admin / Super Admin sees only tickets they personally raised, not specialist tickets
+  const adminView = filterTicketsForViewer(tickets, {
+    role: 'Admin',
+    userName: 'Test_Admin',
+    userEmail: 'admin@sixs.local',
+  });
+  assert.deepEqual(adminView.map((t) => t.id), [1]);
+
+  const superAdminView = filterTicketsForViewer(tickets, {
+    role: 'Super Admin',
+    userName: 'Super_User',
+    userEmail: 'super@sixs.local',
+  });
+  assert.equal(superAdminView.length, 0);
+});
+
+test('In-Person vs Online detection never treats In-Person sessions as video host calls', () => {
+  assert.equal(normalizeAppointmentType('In-Person', null), 'In-Person');
+  assert.equal(normalizeAppointmentType('regular', ''), 'In-Person');
+  assert.equal(normalizeAppointmentType(undefined, undefined), 'In-Person');
+  assert.equal(isOnlineSession({ appointment_type: 'In-Person', meeting_link: '' }), false);
+  assert.equal(resolveMeetingHostUrl({ appointment_type: 'In-Person', meeting_link: '' }), null);
+
+  // Explicit In-Person remains In-Person even if legacy row contains whitespace link
+  assert.equal(isOnlineSession({ appointment_type: 'In-Person', meeting_link: '   ' }), false);
+
+  // Online / legacy video_call / meeting_link sessions resolve to host launch URLs
+  assert.equal(normalizeAppointmentType('Online', null), 'Online');
+  assert.equal(normalizeAppointmentType('video_call', null), 'Online');
+  assert.equal(normalizeAppointmentType(undefined, 'meet.google.com/abc-defg-hij'), 'Online');
+  assert.equal(
+    isOnlineSession({ appointment_type: 'video_call', meeting_link: 'https://meet.google.com/xyz-123' }),
+    true
+  );
+  assert.equal(
+    resolveMeetingHostUrl({ appointment_type: 'Online', meeting_link: 'https://meet.google.com/xyz-123' }),
+    'https://meet.google.com/xyz-123'
+  );
+  assert.equal(
+    resolveMeetingHostUrl({ appointment_type: 'Online', meeting_link: 'meet.google.com/xyz-123' }),
+    'https://meet.google.com/xyz-123'
+  );
+  assert.equal(
+    resolveMeetingHostUrl({ appointment_type: 'Online', meeting_platform: 'Zoom', meeting_link: '' }),
+    'https://zoom.us/start'
+  );
+  assert.equal(
+    resolveMeetingHostUrl({ appointment_type: 'Online', meeting_platform: 'Microsoft Teams', meeting_link: '' }),
+    'https://teams.microsoft.com'
+  );
+  assert.equal(
+    resolveMeetingHostUrl({ appointment_type: 'Online', meeting_platform: 'Google Meet', meeting_link: '' }),
+    'https://meet.google.com/sixs-telehealth'
+  );
 });

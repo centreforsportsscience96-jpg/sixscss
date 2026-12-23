@@ -50,14 +50,15 @@ CREATE TABLE IF NOT EXISTS public.appointment_requests (
 
 CREATE TABLE IF NOT EXISTS public.session_extensions (
     id SERIAL PRIMARY KEY,
-    registration_id INT REFERENCES public.registrations(id) ON DELETE CASCADE,
-    staff_id INT REFERENCES public.staff(id) ON DELETE CASCADE,
+    registration_id INT,
+    staff_id INT,
     original_start TIMESTAMPTZ NOT NULL,
     original_end TIMESTAMPTZ NOT NULL,
     extended_start TIMESTAMPTZ NOT NULL,
     extended_end TIMESTAMPTZ NOT NULL,
     department_name VARCHAR(120),
     extension_status VARCHAR(20) NOT NULL DEFAULT 'pending',
+    extension_reason TEXT,
     athlete_response_reason VARCHAR(60),
     athlete_response_note TEXT,
     active_block BOOLEAN NOT NULL DEFAULT TRUE,
@@ -281,4 +282,13 @@ CREATE TABLE IF NOT EXISTS public.report_edit_requests (
     reviewed_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+-- Ensure session_extensions stores extension_reason and permits workspace writes
+ALTER TABLE public.session_extensions ADD COLUMN IF NOT EXISTS extension_reason TEXT;
+ALTER TABLE public.session_extensions DROP CONSTRAINT IF EXISTS session_extensions_staff_id_fkey;
+ALTER TABLE public.session_extensions DROP CONSTRAINT IF EXISTS session_extensions_registration_id_fkey;
+ALTER TABLE public.session_extensions ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS session_extensions_public_all ON public.session_extensions;
+CREATE POLICY session_extensions_public_all
+    ON public.session_extensions FOR ALL TO public USING (true) WITH CHECK (true);
 

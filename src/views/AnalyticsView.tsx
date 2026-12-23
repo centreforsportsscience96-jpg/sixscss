@@ -37,6 +37,7 @@ import {
   filterStaffByExistingUsers,
   usersToStaffList,
 } from '../lib/supabase';
+import { hydrateSessionAllocations } from '../lib/sessionHydration';
 import { apiGetTableResult } from '../lib/db';
 import { mergeRegistrationsWithOverrides } from '../lib/walkinWorkflowService';
 import {
@@ -116,7 +117,8 @@ export const AnalyticsView: React.FC = () => {
   );
   const [invoices, setInvoices] = useState<any[]>(DEMO_INVOICES);
   const [patientPackages, setPatientPackages] = useState<any[]>(DEMO_PATIENT_PACKAGES);
-  const [sessions, setSessions] = useState<any[]>(DEMO_SESSIONS);
+  const [rawSessions, setSessions] = useState<any[]>(DEMO_SESSIONS);
+  const [staffDirectory, setStaffDirectory] = useState<any[]>([]);
   const [inventoryItems, setInventoryItems] = useState<any[]>([]);
   const [staffList, setStaffList] = useState<any[]>(() => usersToStaffList(usersList));
   const [loading, setLoading] = useState(false);
@@ -167,6 +169,7 @@ export const AnalyticsView: React.FC = () => {
           setInventoryItems(combinedInv);
         }
         if (staffRes.success && staffRes.data.length > 0) {
+          setStaffDirectory(staffRes.data);
           const validStaff = filterStaffByExistingUsers(staffRes.data, usersList);
           setStaffList(validStaff.length > 0 ? validStaff : usersToStaffList(usersList));
         }
@@ -186,6 +189,10 @@ export const AnalyticsView: React.FC = () => {
   }, []);
 
   const departments = departmentsList.length > 0 ? departmentsList : DEMO_DEPARTMENTS;
+  const sessions = useMemo(
+    () => hydrateSessionAllocations(rawSessions, { registrations, staff: staffDirectory, departments }),
+    [rawSessions, registrations, staffDirectory, departments]
+  );
 
   const combinedStaff = useMemo(() => {
     const merged = new Map<string, any>();

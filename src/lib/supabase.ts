@@ -244,6 +244,7 @@ export function usersToStaffList(usersList: UserAccount[]): SpecialistStaff[] {
       primary_department_id: 1,
       department_name: 'Clinical & Sports Science',
       mapped_department_ids: [1],
+      account_id: String(u.id),
       is_active: u.is_active !== false,
     }));
 }
@@ -284,11 +285,14 @@ export function filterStaffByExistingUsers(
       full_name: (matched.full_name || '').trim() || row.full_name || matched.username,
       email: matched.email || row.email || '',
       designation: matched.role || row.designation || 'Specialist',
+      account_id: String(matched.id),
+      has_staff_record: true,
       is_active: true,
     });
   }
 
-  // Append active clinical specialists not yet present in staffRows
+  // Append active clinical specialists not yet present in staffRows. They have no department, so they
+  // cannot be booked until one is assigned (which creates their staff row).
   activeUsers.forEach((u, idx) => {
     const key = (u.email || u.username || '').toLowerCase();
     if (key && seenEmails.has(key)) return;
@@ -300,9 +304,11 @@ export function filterStaffByExistingUsers(
       email: u.email || u.username,
       phone: (u as any).phone || '',
       designation: u.role || 'Specialist',
-      primary_department_id: 1,
-      department_name: 'Clinical & Sports Science',
-      mapped_department_ids: [1],
+      primary_department_id: 0,
+      department_name: 'No department assigned',
+      mapped_department_ids: [],
+      account_id: String(u.id),
+      has_staff_record: false,
       is_active: true,
     });
   });

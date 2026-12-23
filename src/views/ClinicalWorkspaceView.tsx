@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { DEMO_DEPARTMENTS, supabase, isSupabaseConfigured } from '../lib/supabase';
+import { apiInsertRecord } from '../lib/db';
+import { readLocalRecords, STORAGE_KEYS, writeLocalRecords } from '../lib/departmentHelpers';
 import { useAuth } from '../context/AuthContext';
 import { BrandLogo } from '../components/BrandLogo';
 import {
@@ -79,7 +81,11 @@ export const ClinicalWorkspaceView: React.FC<ClinicalWorkspaceViewProps> = ({ in
   const [sessionPaused, setSessionPaused] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(1450); // 24m 10s initial
   const [showExtendModal, setShowExtendModal] = useState(false);
-  const [extensionReason, setExtensionReason] = useState('Patient required additional myofascial release and eccentric loading progression');
+  const [extensionMinutes, setExtensionMinutes] = useState<number>(15);
+  const [extendedRecord, setExtendedRecord] = useState<{ id: number; minutes: number; reason: string } | null>(null);
+  const [extensionReason, setExtensionReason] = useState('');
+  const [extendError, setExtendError] = useState<string | null>(null);
+  const [extendSaving, setExtendSaving] = useState(false);
 
   // Timer Tick
   useEffect(() => {
@@ -114,10 +120,111 @@ export const ClinicalWorkspaceView: React.FC<ClinicalWorkspaceViewProps> = ({ in
     setSessionPaused(false);
   };
 
-  const handleExtend15Min = () => {
-    setElapsedSeconds(prev => prev + 900);
+  const handleExtend15Min = async () => {
+    const trimmed = extensionReason.trim();
+    if (!trimmed) {
+      setExtendError('Please enter a reason explaining why you are extending this session.');
+      return;
+    }
+    if (!Number.isFinite(extensionMinutes) || extensionMinutes < 1 || extensionMinutes > 30) {
+      setExtendError('Extension duration must be between 1 and 30 minutes.');
+      return;
+    }
+
+    setExtendSaving(true);
+    setExtendError(null);
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const toLocalStr = (d: Date) =>
+      `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:00`;
+    const origEnd = toLocalStr(now);
+    const extEnd = toLocalStr(new Date(now.getTime() + extensionMinutes * 60_000));
+    const deptMap: Record<typeof activeTab, string> = {
+      physio: 'Physiotherapy & Rehabilitation',
+      snc: 'Strength & Conditioning',
+      nutrition: 'Sports Nutrition',
+      psychology: 'Sports Psychology',
+      biomech: 'Biomechanics',
+    };
+    const deptName = deptMap[activeTab] || 'Clinical';
+
+    if (extendedRecord) {
+      // One-time extension policy: modify the existing extension instead of creating a new one
+      const deltaSecs = (extensionMinutes - extendedRecord.minutes) * 60;
+      if (isSupabaseConfigured) {
+        try {
+          await supabase
+            .from('session_extensions')
+            .update({
+              extended_end: `${extEnd}+05:30`,
+              extension_reason: trimmed,
+            })
+            .eq('id', extendedRecord.id);
+        } catch {
+          // Graceful local fallback
+        }
+      }
+      const existing = readLocalRecords<any>(STORAGE_KEYS.SESSION_EXTENSIONS, []);
+      writeLocalRecords(
+        STORAGE_KEYS.SESSION_EXTENSIONS,
+        existing.map((e: any) =>
+          Number(e.id) === extendedRecord.id
+            ? { ...e, extended_end: extEnd, extension_reason: trimmed }
+            : e
+        )
+      );
+      setElapsedSeconds((prev) => Math.max(0, prev + deltaSecs));
+      setExtendedRecord({ id: extendedRecord.id, minutes: extensionMinutes, reason: trimmed });
+      setExtendSaving(false);
+      setShowExtendModal(false);
+      return;
+    }
+
+    const newExtId = Date.now();
+    const extRecord = {
+      id: newExtId,
+      registration_id: Number(selectedAthleteId) || 0,
+      staff_id: Number(user?.id) || 0,
+      original_start: origEnd,
+      original_end: origEnd,
+      extended_start: origEnd,
+      extended_end: extEnd,
+      department_name: deptName,
+      extension_status: 'pending' as const,
+      extension_reason: trimmed,
+      active_block: true,
+      created_at: now.toISOString(),
+    };
+
+    const dbRes = await apiInsertRecord<any>('session_extensions', {
+      client_key: String(newExtId),
+      registration_id: extRecord.registration_id > 0 ? extRecord.registration_id : null,
+      staff_id: extRecord.staff_id > 0 ? extRecord.staff_id : null,
+      original_start: `${origEnd}+05:30`,
+      original_end: `${origEnd}+05:30`,
+      extended_start: `${origEnd}+05:30`,
+      extended_end: `${extEnd}+05:30`,
+      department_name: deptName,
+      extension_status: 'pending',
+      extension_reason: trimmed,
+      active_block: true,
+      record_payload: extRecord,
+    });
+
+    if (!dbRes.success && isSupabaseConfigured) {
+      setExtendSaving(false);
+      setExtendError(dbRes.error || 'Could not save session extension to database.');
+      return;
+    }
+
+    if (dbRes.data?.id) extRecord.id = Number(dbRes.data.id);
+    const existing = readLocalRecords<any>(STORAGE_KEYS.SESSION_EXTENSIONS, []);
+    writeLocalRecords(STORAGE_KEYS.SESSION_EXTENSIONS, [extRecord, ...existing]);
+
+    setElapsedSeconds((prev) => prev + extensionMinutes * 60);
+    setExtendedRecord({ id: extRecord.id, minutes: extensionMinutes, reason: trimmed });
+    setExtendSaving(false);
     setShowExtendModal(false);
-    alert('15-Minute session extension granted and logged in clinical timesheet.');
   };
 
   // 1. Physio SOAP & 5-Phase State
@@ -437,11 +544,21 @@ export const ClinicalWorkspaceView: React.FC<ClinicalWorkspaceViewProps> = ({ in
               )}
 
               <button
-                onClick={() => setShowExtendModal(true)}
-                className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold transition flex items-center gap-1.5 shadow-xs"
+                type="button"
+                onClick={() => {
+                  setExtensionMinutes(extendedRecord ? extendedRecord.minutes : 15);
+                  setExtensionReason(extendedRecord ? extendedRecord.reason : '');
+                  setExtendError(null);
+                  setShowExtendModal(true);
+                }}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 shadow-xs ${
+                  extendedRecord
+                    ? 'bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300'
+                    : 'bg-blue-600 hover:bg-blue-700 text-white'
+                }`}
               >
                 <PlusCircle className="w-3.5 h-3.5" />
-                +15 Min Extension
+                {extendedRecord ? `Extended (+${extendedRecord.minutes}m) · Modify` : 'Extend Session (1–30m)'}
               </button>
             </div>
           </div>
@@ -1205,7 +1322,7 @@ export const ClinicalWorkspaceView: React.FC<ClinicalWorkspaceViewProps> = ({ in
                 <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                   <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
                     <Clock className="w-4 h-4 text-blue-600" />
-                    Request 15-Minute Session Extension
+                    {extendedRecord ? 'Modify Session Extension (1–30 mins)' : 'Extend Session (Up to 30 Minutes)'}
                   </h3>
                   <button onClick={() => setShowExtendModal(false)} className="text-slate-400 hover:text-slate-600">
                     <X className="w-5 h-5" />
@@ -1213,15 +1330,71 @@ export const ClinicalWorkspaceView: React.FC<ClinicalWorkspaceViewProps> = ({ in
                 </div>
 
                 <p className="text-xs text-slate-600">
-                  Extends current consultation for <span className="font-bold text-slate-900">{athlete.full_name}</span> by 15 minutes. This will be automatically recorded in the clinical timesheet and billing register.
+                  {extendedRecord
+                    ? <>Modify your one-time extension (1–30 minutes) and reason for <span className="font-bold text-slate-900">{athlete.full_name}</span>.</>
+                    : <>Extends current consultation for <span className="font-bold text-slate-900">{athlete.full_name}</span> once (1–30 minutes). State why this session needs to be extended before saving.</>}
                 </p>
 
+                {extendError && (
+                  <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">
+                    {extendError}
+                  </div>
+                )}
+
                 <div>
-                  <label className="block text-2xs font-bold text-slate-600 mb-1">Clinical Justification / Reason</label>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1">
+                    Extension Minutes (1 – 30 mins) <span className="text-rose-500">*</span>
+                  </label>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {[10, 15, 20, 30].map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => {
+                          setExtensionMinutes(m);
+                          setExtendError(null);
+                        }}
+                        className={`px-3 py-1 rounded-xl border text-xs font-bold transition ${
+                          extensionMinutes === m
+                            ? 'bg-blue-600 text-white border-blue-600'
+                            : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-blue-400'
+                        }`}
+                      >
+                        +{m}m
+                      </button>
+                    ))}
+                    <div className="flex items-center gap-1.5 ml-auto">
+                      <input
+                        type="number"
+                        min={1}
+                        max={30}
+                        value={extensionMinutes}
+                        onChange={(e) => {
+                          const v = Number(e.target.value);
+                          setExtensionMinutes(Number.isFinite(v) ? v : 1);
+                          setExtendError(null);
+                        }}
+                        className="w-16 px-2.5 py-1 rounded-xl border border-slate-300 text-xs font-black text-center"
+                      />
+                      <span className="text-xs text-slate-500 font-bold">min</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-2xs font-bold text-slate-600 mb-1">
+                    Reason for Extension <span className="text-rose-500">*</span>
+                  </label>
                   <textarea
+                    required
+                    autoFocus
                     rows={3}
                     value={extensionReason}
-                    onChange={(e) => setExtensionReason(e.target.value)}
+                    onChange={(e) => {
+                      setExtensionReason(e.target.value);
+                      setExtendError(null);
+                    }}
+                    placeholder="Explain why you are extending this session (e.g., additional manual therapy, gait re-testing)..."
                     className="w-full text-xs p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none"
                   />
                 </div>
@@ -1229,6 +1402,7 @@ export const ClinicalWorkspaceView: React.FC<ClinicalWorkspaceViewProps> = ({ in
                 <div className="flex justify-end gap-2 pt-2">
                   <button
                     type="button"
+                    disabled={extendSaving}
                     onClick={() => setShowExtendModal(false)}
                     className="px-4 py-2 bg-slate-100 text-slate-700 text-xs font-bold rounded-xl hover:bg-slate-200"
                   >
@@ -1236,10 +1410,11 @@ export const ClinicalWorkspaceView: React.FC<ClinicalWorkspaceViewProps> = ({ in
                   </button>
                   <button
                     type="button"
+                    disabled={extendSaving}
                     onClick={handleExtend15Min}
-                    className="px-4 py-2 bg-blue-600 text-white text-xs font-bold rounded-xl hover:bg-blue-700 shadow-sm"
+                    className="px-4 py-2 bg-blue-600 text-white text-xs font-bold rounded-xl hover:bg-blue-700 shadow-sm disabled:opacity-50"
                   >
-                    Approve +15 Min
+                    {extendSaving ? 'Saving...' : extendedRecord ? `Save (+${extensionMinutes}m)` : `Approve +${extensionMinutes} Min`}
                   </button>
                 </div>
               </div>

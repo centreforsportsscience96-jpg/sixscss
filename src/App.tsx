@@ -151,8 +151,9 @@ const MainLayout: React.FC = () => {
           />
         );
       case 'appointments':
-      case 'scheduler':
         return <AppointmentsView initialViewMode="month" />;
+      case 'scheduler':
+        return <AppointmentsView initialViewMode="day" />;
       case 'booked_appts':
         return <BookedAppointmentsView />;
       case 'telehealth':

@@ -240,7 +240,7 @@ async function mentorDirectory() {
   const staffIds = (staff || []).map((s) => s.id);
   const [udm, sd, depts] = await Promise.all([
     staffIds.length ? must(db().from('user_department_mapping').select('staff_id, department_id').in('staff_id', staffIds), 'udm') : [],
-    staffIds.length ? must(db().from('specialist_departments').select('staff_id, department_id').in('staff_id', staffIds), 'sd') : [],
+    staffIds.length ? must(db().from('specialist_departments').select('staff_id, department_id').eq('is_active', true).in('staff_id', staffIds), 'sd') : [],
     must(db().from('departments').select('id, name'), 'departments'),
   ]);
   const deptName = Object.fromEntries((depts || []).map((d) => [d.id, d.name]));

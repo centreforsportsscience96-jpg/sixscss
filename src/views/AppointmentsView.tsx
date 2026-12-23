@@ -1,9 +1,8 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { LeaveRequest, SessionAllocation, GroupSession, SpecialistStaff, StaffHoliday, StaffAttendanceRecord } from '../types';
+import { LeaveRequest, SessionAllocation, GroupSession, SpecialistDepartmentMapping, SpecialistStaff, StaffHoliday, StaffAttendanceRecord } from '../types';
 import { 
   DEMO_DEPARTMENTS, 
-  filterStaffByExistingUsers,
   supabase, 
   isSupabaseConfigured 
 } from '../lib/supabase';
@@ -11,11 +10,18 @@ import {
   canCancelSession,
   generateAvailableSlots,
   getBookingBufferMinutesForDepartment,
+  isOnlineSession,
+  normalizeAppointmentType,
+  parseTimeToMinutes,
   validateSlotBooking
 } from '../lib/schedulingRules';
 import { deptSessionDefaultDurationMinutes } from '../lib/departmentHelpers';
 import { loadRegistrations, registerAthlete } from '../lib/registrationService';
+import { saveWalkinWorkflowOverride } from '../lib/walkinWorkflowService';
 import { apiGetTableResult, apiInsertRecord, apiUpdateRecord } from '../lib/db';
+import { hydrateSessionAllocations } from '../lib/sessionHydration';
+import { loadSpecialistDepartmentMappings } from '../lib/departmentManagement';
+import { buildSpecialistList, staffWorksInDepartment } from '../lib/staffDepartments';
 import { loadDayAttendanceMap, SpecialistDayAttendanceState } from '../lib/attendanceService';
 import { 
   Calendar as CalendarIcon, 
@@ -31,6 +37,7 @@ import {
   X,
   Users,
   Building,
+  Building2,
   ExternalLink,
   Search,
   AlertCircle,
@@ -63,9 +70,10 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
   const { departmentsList, role, usersList } = useAuth();
   const allDepartments = departmentsList && departmentsList.length > 0 ? departmentsList : DEMO_DEPARTMENTS;
   const [dbStaffRows, setDbStaffRows] = useState<any[]>([]);
+  const [departmentMappings, setDepartmentMappings] = useState<SpecialistDepartmentMapping[]>([]);
   const staffList = useMemo<SpecialistStaff[]>(
-    () => filterStaffByExistingUsers(dbStaffRows, usersList),
-    [dbStaffRows, usersList]
+    () => buildSpecialistList(dbStaffRows, usersList, departmentMappings),
+    [dbStaffRows, usersList, departmentMappings]
   );
   const [athletesList, setAthletesList] = useState<any[]>([]);
 
@@ -81,11 +89,27 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
     if (initialRosterTab) setRosterTab(initialRosterTab);
   }, [initialRosterTab]);
 
-  // Current Calendar Reference Date (Default Nov 12, 2026)
-  const [currentDate, setCurrentDate] = useState<Date>(new Date(2026, 10, 12));
+  // Current Calendar Reference Date (Defaults to real clinic today)
+  const formatDateLocal = (d: Date): string => {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  };
+  const todayYmd = formatDateLocal(new Date());
+  const [currentDate, setCurrentDate] = useState<Date>(() => new Date());
 
   // Sessions and groups state (clean real data only, defaults to empty)
-  const [sessions, setSessions] = useState<SessionAllocation[]>([]);
+  const [rawSessions, setSessions] = useState<SessionAllocation[]>([]);
+  const sessions = useMemo<SessionAllocation[]>(
+    () =>
+      hydrateSessionAllocations(rawSessions, {
+        registrations: athletesList,
+        staff: [...dbStaffRows, ...usersList],
+        departments: allDepartments,
+      }),
+    [rawSessions, athletesList, dbStaffRows, usersList, allDepartments]
+  );
   const [groupSessions, setGroupSessions] = useState<GroupSession[]>([]);
 
   // Filters
@@ -93,7 +117,11 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
   const [specialistFilter, setSpecialistFilter] = useState('All');
   const [resourceFilter, setResourceFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState('All');
+  const [modeFilter, setModeFilter] = useState<'All' | 'In-Person' | 'Online'>('All');
   const [searchQuery, setSearchQuery] = useState('');
+
+  // Attended specialist resolution map (from assessment reports / completed sessions)
+  const [attendedByMap, setAttendedByMap] = useState<Record<string, string>>({});
 
   // Modals
   const [showBookModal, setShowBookModal] = useState(false);
@@ -102,6 +130,12 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
   const athleteDropdownRef = useRef<HTMLDivElement | null>(null);
   const [showGroupModal, setShowGroupModal] = useState(false);
   const [selectedSession, setSelectedSession] = useState<SessionAllocation | null>(null);
+  const [dayOverflowModal, setDayOverflowModal] = useState<{
+    dateStr: string;
+    title: string;
+    sessions: SessionAllocation[];
+    groups: GroupSession[];
+  } | null>(null);
 
   // Pending requests for frontdesk
   const [pendingRequests, setPendingRequests] = useState<any[]>([]);
@@ -118,7 +152,7 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
     athlete_id: 1,
     department_id: 1,
     staff_id: 0,
-    scheduled_date: '2026-11-12',
+    scheduled_date: todayYmd,
     scheduled_time: '11:00 AM',
     duration_mins: 45,
     session_type: 'Physiotherapy Rehabilitation',
@@ -134,41 +168,165 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
     title: '',
     coach_name: 'Performance Coach',
     department_name: 'Strength & Conditioning',
-    scheduled_date: '2026-11-14',
+    scheduled_date: todayYmd,
     scheduled_time: '08:30 AM',
     location: 'High Performance Turf Zone',
     selected_athletes: [] as string[],
     max_capacity: 8
   });
 
-  // Load from Supabase on mount
+  // Load & live-sync sessions, registrations, group sessions, and attended specialist authors
   useEffect(() => {
+    let mounted = true;
     const fetchSupabaseSessions = async () => {
       try {
-        const [sessRes, registeredAthletes, staffRes, holRes, leaveRes] = await Promise.all([
+        const [
+          sessRes,
+          registeredAthletes,
+          staffRes,
+          holRes,
+          leaveRes,
+          groupRes,
+          physioRepRes,
+          sncRepRes,
+          biomechRepRes,
+          psychRepRes,
+          nutriRepRes,
+          mappingRows,
+        ] = await Promise.all([
           apiGetTableResult<any>('session_allocations', { orderBy: 'scheduled_date', ascending: true }),
           loadRegistrations(),
           apiGetTableResult<any>('staff'),
           apiGetTableResult<any>('staff_holidays'),
           apiGetTableResult<any>('leave_requests'),
+          apiGetTableResult<any>('group_sessions'),
+          apiGetTableResult<any>('physio_session_reports', { select: 'id,appointment_id,athlete_id,specialist_id,created_at' }),
+          apiGetTableResult<any>('snc_session_reports', { select: 'id,appointment_id,athlete_id,specialist_id,created_at' }),
+          apiGetTableResult<any>('biomech_cases', { select: 'id,appointment_id,athlete_id,specialist_id,created_at' }),
+          apiGetTableResult<any>('psychology_session_reports', { select: 'id,appointment_id,athlete_id,specialist_id,created_at' }),
+          apiGetTableResult<any>('nutrition_session_reports', { select: 'id,appointment_id,athlete_id,specialist_id,created_at' }),
+          loadSpecialistDepartmentMappings(),
         ]);
 
-        if (sessRes.success) {
-          setSessions(sessRes.data);
+        if (!mounted) return;
+        const staffRows = staffRes.success && Array.isArray(staffRes.data) ? staffRes.data : [];
+        const regs = Array.isArray(registeredAthletes) ? registeredAthletes : [];
+
+        const lookupStaffName = (staffId: any, fallback?: string) => {
+          if (fallback && String(fallback).trim()) return String(fallback);
+          const found =
+            staffRows.find((st: any) => Number(st.id) === Number(staffId)) ||
+            usersList.find((u) => Number(u.id) === Number(staffId));
+          return found?.full_name || 'Assigned Specialist';
+        };
+
+        // Map attended specialist names by session allocation ID & athlete+date
+        const nextAttendedMap: Record<string, string> = {};
+        const reportLists = [physioRepRes, sncRepRes, biomechRepRes, psychRepRes, nutriRepRes];
+        for (const rRes of reportLists) {
+          if (!rRes.success || !Array.isArray(rRes.data)) continue;
+          for (const rep of rRes.data) {
+            const specName = lookupStaffName(rep.specialist_id, rep.specialist_name);
+            if (!specName || specName === 'Assigned Specialist') continue;
+            if (rep.appointment_id) {
+              nextAttendedMap[`sa:${rep.appointment_id}`] = specName;
+            }
+            if (rep.athlete_id && rep.created_at) {
+              nextAttendedMap[`ath:${rep.athlete_id}:${String(rep.created_at).slice(0, 10)}`] = specName;
+            }
+          }
+        }
+        setAttendedByMap(nextAttendedMap);
+
+        const dbSessions = sessRes.success && Array.isArray(sessRes.data) ? sessRes.data : [];
+        // Names are resolved from the ids by hydrateSessionAllocations (see the sessions memo)
+        const hydrated: SessionAllocation[] = dbSessions.map((sa: any) => ({
+          ...sa,
+          scheduled_date: String(sa.scheduled_date || '').slice(0, 10),
+        }));
+
+        // Merge walk-in / allotted registrations that do not yet have a session_allocations row
+        for (const reg of regs as any[]) {
+          const dateStr = String(reg.appointment_date || '').slice(0, 10);
+          if (!dateStr || dateStr === '0000-00-00') continue;
+          if (!reg.allotted_department_id && !reg.allotted_staff_id) continue;
+
+          const dup = hydrated.some(
+            (h) => Number(h.registration_id) === Number(reg.id) && h.scheduled_date === dateStr
+          );
+          if (dup) continue;
+
+          const apptType = normalizeAppointmentType(reg.appointment_type, reg.meeting_link);
+          hydrated.push({
+            id: Number(reg.id) + 900000,
+            registration_id: Number(reg.id),
+            athlete_name: reg.full_name || `Athlete #${reg.id}`,
+            athlete_uid: reg.athlete_uid || '',
+            sport_type: reg.sport_type || 'General',
+            staff_id: Number(reg.allotted_staff_id || 0),
+            specialist_name: lookupStaffName(reg.allotted_staff_id, reg.specialist_name),
+            department_id: Number(reg.allotted_department_id || 0),
+            department_name: '',
+            scheduled_date: dateStr,
+            scheduled_time: String(reg.appointment_time || '09:00 AM'),
+            session_type: reg.visit_purpose || 'Consultation',
+            appointment_type: apptType,
+            meeting_platform: apptType === 'Online' ? (reg.meeting_platform || 'Google Meet') : undefined,
+            meeting_link: apptType === 'Online' ? (reg.meeting_link || undefined) : undefined,
+            status: String(reg.appointment_status || '').toLowerCase() === 'completed' ? 'completed' : 'scheduled',
+          });
         }
 
-        if (registeredAthletes && registeredAthletes.length > 0) {
-          setAthletesList(registeredAthletes);
+        setSessions(hydrated);
+
+        // Merge DB & local group/squad sessions
+        const dbGroups = groupRes.success && Array.isArray(groupRes.data) ? groupRes.data : [];
+        let localGroups: any[] = [];
+        try {
+          const rawGrp = localStorage.getItem('sixs_frontdesk_group_sessions_v1');
+          const parsedGrp = rawGrp ? JSON.parse(rawGrp) : [];
+          if (Array.isArray(parsedGrp)) localGroups = parsedGrp;
+        } catch {
+          // ignore
+        }
+        const combinedGroups: GroupSession[] = [...dbGroups, ...localGroups].reduce((acc: GroupSession[], g: any) => {
+          const key = `${String(g.scheduled_date || '').slice(0, 10)}|${String(g.scheduled_time || '')}|${String(g.title || '')}`;
+          if (!acc.some((x) => `${x.scheduled_date}|${x.scheduled_time}|${x.title}` === key)) {
+            acc.push({
+              id: Number(g.id) || Date.now() + acc.length,
+              title: String(g.title || 'Squad Training'),
+              coach_name: String(g.lead_staff_name || g.coach_name || 'Performance Coach'),
+              department_name: String(g.department_name || 'Strength & Conditioning'),
+              scheduled_date: String(g.scheduled_date || '').slice(0, 10),
+              scheduled_time: String(g.scheduled_time || '09:00 AM'),
+              location: String(g.location || 'High Performance Turf Zone'),
+              athletes: Array.isArray(g.athletes)
+                ? g.athletes
+                : String(g.athlete_names || '')
+                    .split(',')
+                    .map((s) => s.trim())
+                    .filter(Boolean),
+              max_capacity: Number(g.capacity || g.max_capacity || 8),
+              status: String(g.status || 'Scheduled') as GroupSession['status'],
+            });
+          }
+          return acc;
+        }, []);
+        setGroupSessions(combinedGroups);
+
+        if (regs.length > 0) {
+          setAthletesList(regs);
           setBookingForm(prev => ({
             ...prev,
-            athlete_id: registeredAthletes.some((a: any) => Number(a.id) === Number(prev.athlete_id))
+            athlete_id: regs.some((a: any) => Number(a.id) === Number(prev.athlete_id))
               ? prev.athlete_id
-              : registeredAthletes[0].id
+              : regs[0].id
           }));
         }
 
-        if (staffRes.success && staffRes.data.length > 0) {
-          setDbStaffRows(staffRes.data);
+        setDepartmentMappings(mappingRows);
+        if (staffRows.length > 0) {
+          setDbStaffRows(staffRows);
         }
 
         if (holRes.success) setHolidays(holRes.data as StaffHoliday[]);
@@ -177,7 +335,18 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
         console.warn('Supabase session_allocations load notice:', err);
       }
     };
-    fetchSupabaseSessions();
+
+    void fetchSupabaseSessions();
+    const handleRefresh = () => {
+      void fetchSupabaseSessions();
+    };
+    window.addEventListener('focus', handleRefresh);
+    window.addEventListener('sixs-attendance-updated', handleRefresh);
+    return () => {
+      mounted = false;
+      window.removeEventListener('focus', handleRefresh);
+      window.removeEventListener('sixs-attendance-updated', handleRefresh);
+    };
   }, []);
 
   // Month navigation helpers
@@ -220,15 +389,10 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
   };
 
   const handleToday = () => {
-    setCurrentDate(new Date(2026, 10, 12));
+    setCurrentDate(new Date());
   };
 
-  const formatDateYMD = (d: Date): string => {
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${y}-${m}-${day}`;
-  };
+  const formatDateYMD = (d: Date): string => formatDateLocal(d);
 
   // Calculate Week boundaries for Week View
   const getWeekDays = (refDate: Date): Date[] => {
@@ -266,18 +430,41 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
     return `${monthNames[month]} ${year} Roster`;
   };
 
+  // Resolve who actually attended the client (report author or completed assignee)
+  const getAttendedSpecialistName = (session: SessionAllocation): string | null => {
+    const fromReport =
+      attendedByMap[`sa:${session.id}`] ||
+      attendedByMap[`ath:${session.registration_id}:${session.scheduled_date}`];
+    if (fromReport) return fromReport;
+    if (session.status === 'completed') return session.specialist_name || 'Assigned Specialist';
+    return null;
+  };
+
   // Filtered Sessions calculation
   const filteredSessions = sessions.filter(s => {
-    const matchDept = departmentFilter === 'All' || s.department_name.includes(departmentFilter);
-    const matchStaff = specialistFilter === 'All' || s.specialist_name === specialistFilter;
-    const matchResource = resourceFilter === 'All' || (s.resource_name && s.resource_name.includes(resourceFilter));
+    const deptName = String(s.department_name || '');
+    const specName = String(s.specialist_name || '');
+    const resName = String(s.resource_name || '');
+    const athName = String(s.athlete_name || '');
+    const athUid = String(s.athlete_uid || '');
+    const sessType = String(s.session_type || '');
+    const q = searchQuery.toLowerCase();
+    const isOnline = isOnlineSession(s);
+
+    const matchDept = departmentFilter === 'All' || deptName.includes(departmentFilter);
+    const matchStaff = specialistFilter === 'All' || specName === specialistFilter;
+    const matchResource = resourceFilter === 'All' || resName.includes(resourceFilter);
     const matchStatus = statusFilter === 'All' || s.status === statusFilter;
-    const matchSearch = !searchQuery || 
-      s.athlete_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      s.athlete_uid.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      s.session_type.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      s.specialist_name.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchDept && matchStaff && matchResource && matchStatus && matchSearch;
+    const matchMode =
+      modeFilter === 'All' ||
+      (modeFilter === 'Online' && isOnline) ||
+      (modeFilter === 'In-Person' && !isOnline);
+    const matchSearch = !q ||
+      athName.toLowerCase().includes(q) ||
+      athUid.toLowerCase().includes(q) ||
+      sessType.toLowerCase().includes(q) ||
+      specName.toLowerCase().includes(q);
+    return matchDept && matchStaff && matchResource && matchStatus && matchMode && matchSearch;
   });
 
   const clearFilters = () => {
@@ -285,10 +472,17 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
     setSpecialistFilter('All');
     setResourceFilter('All');
     setStatusFilter('All');
+    setModeFilter('All');
     setSearchQuery('');
   };
 
-  const hasActiveFilters = departmentFilter !== 'All' || specialistFilter !== 'All' || resourceFilter !== 'All' || statusFilter !== 'All' || searchQuery !== '';
+  const hasActiveFilters =
+    departmentFilter !== 'All' ||
+    specialistFilter !== 'All' ||
+    resourceFilter !== 'All' ||
+    statusFilter !== 'All' ||
+    modeFilter !== 'All' ||
+    searchQuery !== '';
 
   // Real-time specialist attendance state for selected booking date
   const [specialistAttendanceMap, setSpecialistAttendanceMap] = useState<
@@ -317,9 +511,7 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
     const deptId = Number(bookingForm.department_id);
     const deptStaff = staffList.filter((s) => {
       if (s.is_active === false) return false;
-      const isPrimary = Number(s.primary_department_id) === deptId;
-      const isMapped = Array.isArray(s.mapped_department_ids) && s.mapped_department_ids.includes(deptId);
-      return isPrimary || isMapped;
+      return staffWorksInDepartment(s, deptId);
     });
 
     if (!isBookingDateToday || adminOverrideAttendance) {
@@ -500,7 +692,11 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
     e.preventDefault();
     setBookingError(null);
     const dept = selectedBookingDept;
-    const staff = staffList.find(s => s.id === Number(bookingForm.staff_id)) || staffList[0];
+    const staff = eligibleSpecialistsForBooking.find(s => s.id === Number(bookingForm.staff_id));
+    if (!staff) {
+      setBookingError(`Choose a specialist who works in ${dept?.name || 'this department'} and is available on this date.`);
+      return;
+    }
 
     const validation = validateSlotBooking(
       {
@@ -570,18 +766,43 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
       notes: bookingForm.notes
     };
 
+    if (athlete.id > 0) {
+      saveWalkinWorkflowOverride(athlete.id, {
+        allotted_department_id: dept.id,
+        allotted_staff_id: staff.id,
+        specialist_name: staff.full_name,
+        referred_to_department: dept.name,
+        appointment_date: bookingForm.scheduled_date,
+        appointment_time: bookingForm.scheduled_time,
+        appointment_status: 'Allotted',
+        appointment_type: bookingForm.appointment_type,
+        meeting_platform: bookingForm.appointment_type === 'Online' ? bookingForm.meeting_platform : undefined,
+        meeting_link: meetingLinkVal,
+      });
+      await apiUpdateRecord('registrations', athlete.id, {
+        allotted_department_id: dept.id,
+        allotted_staff_id: staff.id,
+        specialist_name: staff.full_name,
+        referred_to_department: dept.name,
+        appointment_date: bookingForm.scheduled_date,
+        appointment_time: bookingForm.scheduled_time,
+        appointment_status: 'Allotted',
+      });
+    }
+
     setSessions([newSession, ...sessions]);
     setBookingError(null);
     setShowBookModal(false);
   };
 
   // Quick book helper from clicking on calendar day
-  const handleQuickBookOnDate = (dateStr: string, timeStr = '10:00 AM') => {
-    setBookingForm({
-      ...bookingForm,
+  const handleQuickBookOnDate = (dateStr: string, timeStr?: string) => {
+    setBookingError(null);
+    setBookingForm((prev) => ({
+      ...prev,
       scheduled_date: dateStr,
-      scheduled_time: timeStr
-    });
+      scheduled_time: timeStr || prev.scheduled_time || '10:00 AM',
+    }));
     setShowBookModal(true);
   };
 
@@ -661,7 +882,7 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
         dateStr: formatDateYMD(prevD),
         dayNum: dNum,
         isCurrentMonth: false,
-        isToday: formatDateYMD(prevD) === '2026-11-12'
+        isToday: formatDateYMD(prevD) === todayYmd
       });
     }
 
@@ -673,7 +894,7 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
         dateStr: dStr,
         dayNum: d,
         isCurrentMonth: true,
-        isToday: dStr === '2026-11-12'
+        isToday: dStr === todayYmd
       });
     }
 
@@ -686,7 +907,7 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
         dateStr: formatDateYMD(nextD),
         dayNum: n,
         isCurrentMonth: false,
-        isToday: formatDateYMD(nextD) === '2026-11-12'
+        isToday: formatDateYMD(nextD) === todayYmd
       });
     }
 
@@ -695,61 +916,43 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
 
   const monthMatrix = getMonthDaysMatrix();
 
-  // Color helper based on session properties (Legacy PHP palette)
+  // Distinct In-Person (Emerald) vs Online (Violet) palette matching Scheduler legend
   const getSessionColorStyles = (session: SessionAllocation) => {
-    if (session.status === 'completed') {
-      return {
-        bg: 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700',
-        dot: 'bg-slate-500',
-        badge: 'bg-slate-200 text-slate-700'
-      };
-    }
     if (session.status === 'cancelled') {
       return {
-        bg: 'bg-red-50 hover:bg-red-100 border-red-200 text-red-700 line-through opacity-75',
-        dot: 'bg-red-500',
-        badge: 'bg-red-100 text-red-700'
+        bg: 'bg-rose-50 hover:bg-rose-100 border-rose-300 text-rose-800 line-through opacity-80',
+        dot: 'bg-rose-500',
+        badge: 'bg-rose-100 text-rose-700',
+        modeBadge: 'bg-rose-100 text-rose-700 border-rose-200'
       };
     }
-    if (session.status === 'in_progress') {
+    if (session.status === 'completed') {
       return {
-        bg: 'bg-emerald-100 hover:bg-emerald-200 border-emerald-300 text-emerald-900 ring-1 ring-emerald-400',
-        dot: 'bg-emerald-500 animate-ping',
-        badge: 'bg-emerald-600 text-white animate-pulse'
+        bg: 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-800',
+        dot: 'bg-slate-500',
+        badge: 'bg-slate-200 text-slate-700',
+        modeBadge: isOnlineSession(session)
+          ? 'bg-violet-100 text-violet-800 border-violet-200'
+          : 'bg-emerald-100 text-emerald-800 border-emerald-200'
       };
     }
-    if (session.appointment_type === 'Online') {
+    if (isOnlineSession(session)) {
       return {
-        bg: 'bg-purple-50 hover:bg-purple-100 border-purple-200 text-purple-900',
-        dot: 'bg-purple-600',
-        badge: 'bg-purple-100 text-purple-700'
-      };
-    }
-    if (session.department_name.includes('Physiotherapy')) {
-      return {
-        bg: 'bg-emerald-50 hover:bg-emerald-100 border-emerald-200 text-emerald-900',
-        dot: 'bg-emerald-600',
-        badge: 'bg-emerald-100 text-emerald-800'
-      };
-    }
-    if (session.department_name.includes('Biomechanics')) {
-      return {
-        bg: 'bg-indigo-50 hover:bg-indigo-100 border-indigo-200 text-indigo-900',
-        dot: 'bg-indigo-600',
-        badge: 'bg-indigo-100 text-indigo-800'
-      };
-    }
-    if (session.department_name.includes('Strength')) {
-      return {
-        bg: 'bg-amber-50 hover:bg-amber-100 border-amber-200 text-amber-900',
-        dot: 'bg-amber-600',
-        badge: 'bg-amber-100 text-amber-800'
+        bg: session.status === 'in_progress'
+          ? 'bg-violet-100 hover:bg-violet-200 border-violet-400 text-violet-950 ring-1 ring-violet-400'
+          : 'bg-violet-50 hover:bg-violet-100 border-violet-300 text-violet-950',
+        dot: session.status === 'in_progress' ? 'bg-violet-600 animate-ping' : 'bg-violet-600',
+        badge: 'bg-violet-100 text-violet-800',
+        modeBadge: 'bg-violet-100 text-violet-800 border-violet-300'
       };
     }
     return {
-      bg: 'bg-blue-50 hover:bg-blue-100 border-blue-200 text-blue-900',
-      dot: 'bg-blue-600',
-      badge: 'bg-blue-100 text-blue-800'
+      bg: session.status === 'in_progress'
+        ? 'bg-emerald-100 hover:bg-emerald-200 border-emerald-400 text-emerald-950 ring-1 ring-emerald-400'
+        : 'bg-emerald-50 hover:bg-emerald-100 border-emerald-300 text-emerald-950',
+      dot: session.status === 'in_progress' ? 'bg-emerald-600 animate-ping' : 'bg-emerald-600',
+      badge: 'bg-emerald-100 text-emerald-800',
+      modeBadge: 'bg-emerald-100 text-emerald-800 border-emerald-300'
     };
   };
 
@@ -791,7 +994,7 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
             <button
               onClick={handleToday}
               className="px-3 h-8 text-xs font-black text-slate-700 hover:text-blue-600 transition"
-              title="Jump to Today (Nov 12, 2026)"
+              title={`Jump to Today (${todayYmd})`}
             >
               Today
             </button>
@@ -942,6 +1145,20 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
             </select>
           </div>
 
+          {/* Mode Filter (In-Person vs Online) */}
+          <div className="flex items-center gap-1.5">
+            <label className="text-[10px] font-black uppercase text-slate-400 tracking-wider">Mode:</label>
+            <select
+              value={modeFilter}
+              onChange={(e) => setModeFilter(e.target.value as 'All' | 'In-Person' | 'Online')}
+              className="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 font-bold text-slate-700 outline-none hover:bg-white transition cursor-pointer"
+            >
+              <option value="All">All Modes</option>
+              <option value="In-Person">In-Person</option>
+              <option value="Online">Online (Video Call)</option>
+            </select>
+          </div>
+
           {/* Clear Filters */}
           {hasActiveFilters && (
             <button
@@ -967,32 +1184,28 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
       </div>
 
       {/* ------------------------------------------------------------- */}
-      {/* 3. LEGEND BAR (Legacy PHP central_scheduler style)             */}
+      {/* 3. LEGEND BAR (Distinct In-Person vs Online + Group/States)   */}
       {/* ------------------------------------------------------------- */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 text-3xs font-bold text-slate-500 bg-white/60 backdrop-blur-md rounded-xl border border-slate-200/60">
         <div className="flex flex-wrap items-center gap-3">
           <span className="uppercase text-slate-400 tracking-wider">Legend:</span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#005af5]" />
-            <span>Consultation</span>
-          </span>
-          <span className="inline-flex items-center gap-1.5">
+          <span className="inline-flex items-center gap-1.5 text-emerald-700">
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-600" />
-            <span>Rehab / Physio</span>
+            <span>In-Person Visit</span>
           </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-purple-600" />
-            <span>Telehealth</span>
+          <span className="inline-flex items-center gap-1.5 text-violet-700">
+            <span className="w-2.5 h-2.5 rounded-full bg-violet-600" />
+            <span>Online (Video Call)</span>
           </span>
-          <span className="inline-flex items-center gap-1.5">
+          <span className="inline-flex items-center gap-1.5 text-amber-700">
             <span className="w-2.5 h-2.5 rounded-full bg-amber-600" />
-            <span>Squad / S&amp;C</span>
+            <span>Squad / Group</span>
           </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-slate-400" />
+          <span className="inline-flex items-center gap-1.5 text-slate-600">
+            <span className="w-2.5 h-2.5 rounded-full bg-slate-500" />
             <span>Completed</span>
           </span>
-          <span className="inline-flex items-center gap-1.5">
+          <span className="inline-flex items-center gap-1.5 text-rose-600">
             <span className="w-2.5 h-2.5 rounded-full bg-rose-500" />
             <span>Cancelled</span>
           </span>
@@ -1002,6 +1215,72 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
           Showing <strong className="text-slate-800">{filteredSessions.length}</strong> active consultations
         </span>
       </div>
+
+      {/* Today's Appointments Quick Summary (shown in Month/Week views) */}
+      {(viewMode === 'month' || viewMode === 'week') && (() => {
+        const todaysList = filteredSessions
+          .filter((s) => s.scheduled_date === todayYmd)
+          .sort((a, b) => parseTimeToMinutes(a.scheduled_time) - parseTimeToMinutes(b.scheduled_time));
+        const todaysGroups = groupSessions.filter((g) => g.scheduled_date === todayYmd);
+        return (
+          <div className="bg-blue-50/80 border border-blue-200 rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="inline-flex items-center gap-1.5 font-black text-blue-900">
+                <CalendarIcon className="w-4 h-4 text-blue-600" />
+                Today ({todayYmd}):
+              </span>
+              <span className="font-bold text-blue-700">
+                {todaysList.length} appointment{todaysList.length === 1 ? '' : 's'}
+                {todaysGroups.length > 0 ? ` · ${todaysGroups.length} squad` : ''}
+              </span>
+              {todaysList.slice(0, 4).map((ts) => {
+                const tsOnline = isOnlineSession(ts);
+                return (
+                  <button
+                    key={`today-chip-${ts.id}`}
+                    type="button"
+                    onClick={() => setSelectedSession(ts)}
+                    className={`px-2 py-0.5 rounded-lg border text-[11px] font-bold transition flex items-center gap-1 ${
+                      tsOnline
+                        ? 'bg-violet-50 border-violet-300 text-violet-900 hover:bg-violet-100'
+                        : 'bg-emerald-50 border-emerald-300 text-emerald-900 hover:bg-emerald-100'
+                    }`}
+                  >
+                    <span className={`w-1.5 h-1.5 rounded-full ${tsOnline ? 'bg-violet-600' : 'bg-emerald-600'}`} />
+                    {ts.scheduled_time} · {ts.athlete_name} → {ts.specialist_name}
+                  </button>
+                );
+              })}
+              {todaysList.length > 4 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setDayOverflowModal({
+                      dateStr: todayYmd,
+                      title: `All Appointments Today (${todayYmd})`,
+                      sessions: todaysList,
+                      groups: todaysGroups,
+                    })
+                  }
+                  className="px-2 py-0.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-black inline-flex items-center gap-0.5"
+                >
+                  <Plus className="w-3 h-3" /> {todaysList.length - 4} more
+                </button>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setCurrentDate(new Date());
+                setViewMode('day');
+              }}
+              className="px-3 py-1 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-black text-[11px] transition shrink-0"
+            >
+              View Today&apos;s Day Timeline &rarr;
+            </button>
+          </div>
+        );
+      })()}
 
       {/* ------------------------------------------------------------- */}
       {/* 4. VIEW 1: MONTH CALENDAR GRID                                */}
@@ -1020,8 +1299,15 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
           {/* 35 or 42 Days Matrix */}
           <div className="grid grid-cols-7 divide-x divide-y divide-slate-100">
             {monthMatrix.map((cell, idx) => {
-              const daySessions = filteredSessions.filter(s => s.scheduled_date === cell.dateStr);
+              const daySessions = filteredSessions
+                .filter(s => s.scheduled_date === cell.dateStr)
+                .sort((a, b) => parseTimeToMinutes(a.scheduled_time) - parseTimeToMinutes(b.scheduled_time));
               const dayGroups = groupSessions.filter(g => g.scheduled_date === cell.dateStr);
+              const totalCount = dayGroups.length + daySessions.length;
+              const visibleGroupSlots = dayGroups.slice(0, daySessions.length > 0 ? 1 : 2);
+              const remainingSlotsForSessions = Math.max(0, 2 - visibleGroupSlots.length);
+              const visibleSessions = daySessions.slice(0, remainingSlotsForSessions);
+              const overflowCount = totalCount - (visibleGroupSlots.length + visibleSessions.length);
 
               return (
                 <div
@@ -1032,7 +1318,7 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
                       handleQuickBookOnDate(cell.dateStr);
                     }
                   }}
-                  className={`min-h-[115px] sm:min-h-[135px] p-1.5 sm:p-2 flex flex-col justify-between transition group relative ${
+                  className={`min-h-[120px] sm:min-h-[138px] p-1.5 sm:p-2 flex flex-col justify-between transition group relative ${
                     cell.isCurrentMonth ? 'bg-white hover:bg-slate-50/60' : 'bg-slate-50/40 text-slate-400'
                   } ${cell.isToday ? 'bg-blue-50/40 ring-1 ring-inset ring-blue-500/30' : ''}`}
                 >
@@ -1067,17 +1353,22 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
                   </div>
 
                   {/* Middle: Appointment & Group Session Badges */}
-                  <div className="space-y-1 overflow-y-auto max-h-[85px] custom-scrollbar flex-1">
+                  <div className="space-y-1 flex-1">
                     {/* Group Sessions on this day */}
-                    {dayGroups.map((grp) => (
+                    {visibleGroupSlots.map((grp) => (
                       <div
                         key={`grp-${grp.id}`}
                         onClick={(e) => {
                           e.stopPropagation();
-                          alert(`Squad Session: ${grp.title}\nCoach: ${grp.coach_name}\nLocation: ${grp.location}`);
+                          setDayOverflowModal({
+                            dateStr: cell.dateStr,
+                            title: `Appointments & Squads — ${cell.dateStr}`,
+                            sessions: daySessions,
+                            groups: dayGroups,
+                          });
                         }}
                         className="px-1.5 py-1 rounded-lg text-3xs font-extrabold bg-amber-50 text-amber-900 border border-amber-200/90 truncate cursor-pointer hover:bg-amber-100 transition flex items-center gap-1"
-                        title={grp.title}
+                        title={`Squad: ${grp.title} (${grp.coach_name})`}
                       >
                         <Users className="w-2.5 h-2.5 text-amber-600 shrink-0" />
                         <span className="font-mono text-[9px]">{grp.scheduled_time}</span>
@@ -1085,9 +1376,14 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
                       </div>
                     ))}
 
-                    {/* Individual Consultations on this day */}
-                    {daySessions.slice(0, 3).map((sess) => {
+                    {/* Individual Consultations on this day (Emerald = In-Person, Violet = Online) */}
+                    {visibleSessions.map((sess) => {
                       const colors = getSessionColorStyles(sess);
+                      const isOnline = isOnlineSession(sess);
+                      const attendedBy = getAttendedSpecialistName(sess);
+                      const shortTime = String(sess.scheduled_time || '')
+                        .replace(/(\d{1,2}:\d{2}):\d{2}/, '$1')
+                        .replace(':00 ', ' ');
                       return (
                         <div
                           key={`sess-${sess.id}`}
@@ -1095,33 +1391,50 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
                             e.stopPropagation();
                             setSelectedSession(sess);
                           }}
-                          className={`px-1.5 py-1 rounded-lg text-3xs font-bold border transition cursor-pointer flex items-center justify-between gap-1 shadow-2xs ${colors.bg}`}
-                          title={`${sess.athlete_name} (${sess.scheduled_time}) with ${sess.specialist_name} - ${sess.session_type}`}
+                          className={`px-1.5 py-1 rounded-lg text-3xs font-bold border transition cursor-pointer shadow-2xs space-y-0.5 ${colors.bg}`}
+                          title={`${sess.athlete_name} · ${sess.scheduled_time} (${isOnline ? 'Online' : 'In-Person'}) · Given to: ${sess.specialist_name}${attendedBy ? ` · Attended by: ${attendedBy}` : ''}`}
                         >
-                          <div className="flex items-center gap-1 min-w-0">
-                            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${colors.dot}`} />
-                            <span className="font-mono text-[9px] font-extrabold shrink-0 text-slate-500">
-                              {sess.scheduled_time.replace(':00 ', ' ')}
-                            </span>
-                            <span className="truncate font-black">{sess.athlete_name}</span>
+                          <div className="flex items-center justify-between gap-1">
+                            <div className="flex items-center gap-1 min-w-0">
+                              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${colors.dot}`} />
+                              <span className="font-mono text-[9px] font-extrabold shrink-0 text-slate-600">
+                                {shortTime}
+                              </span>
+                              <span className="truncate font-black text-slate-900">
+                                {sess.athlete_name}
+                              </span>
+                            </div>
+                            {isOnline ? (
+                              <Video className="w-2.5 h-2.5 text-violet-700 shrink-0" />
+                            ) : (
+                              <Building2 className="w-2.5 h-2.5 text-emerald-700 shrink-0" />
+                            )}
                           </div>
-                          {sess.appointment_type === 'Online' && (
-                            <Video className="w-2.5 h-2.5 text-purple-600 shrink-0" />
-                          )}
+                          <p className="text-[9px] font-bold text-slate-600 truncate pl-2.5 leading-tight">
+                            → {sess.specialist_name}
+                            {attendedBy && attendedBy !== sess.specialist_name ? ` (Att: ${attendedBy})` : ''}
+                          </p>
                         </div>
                       );
                     })}
 
-                    {daySessions.length > 3 && (
+                    {overflowCount > 0 && (
                       <button
+                        type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          setCurrentDate(new Date(cell.dateStr));
-                          setViewMode('day');
+                          setDayOverflowModal({
+                            dateStr: cell.dateStr,
+                            title: `All Appointments on ${cell.dateStr} (${totalCount})`,
+                            sessions: daySessions,
+                            groups: dayGroups,
+                          });
                         }}
-                        className="text-[10px] font-black text-blue-600 hover:underline block text-left px-1"
+                        className="w-full px-2 py-1 rounded-lg bg-slate-100 hover:bg-blue-600 text-slate-700 hover:text-white border border-slate-200 text-[10px] font-black transition inline-flex items-center justify-center gap-1"
+                        title={`View all ${totalCount} appointments on ${cell.dateStr}`}
                       >
-                        +{daySessions.length - 3} more
+                        <Plus className="w-3 h-3" />
+                        <span>{overflowCount} more (View all {totalCount})</span>
                       </button>
                     )}
                   </div>
@@ -1142,7 +1455,7 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
             <div className="py-3 text-slate-400 font-bold uppercase text-[10px]">Time</div>
             {getWeekDays(currentDate).map((dayD, idx) => {
               const dStr = formatDateYMD(dayD);
-              const isToday = dStr === '2026-11-12';
+              const isToday = dStr === todayYmd;
               return (
                 <div key={idx} className={`py-2 px-1 ${isToday ? 'bg-blue-50 text-blue-700' : ''}`}>
                   <p className="uppercase text-[10px] tracking-wider text-slate-400">{dayNamesShort[dayD.getDay()]}</p>
@@ -1164,12 +1477,19 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
                 {/* 7 Days for this hour */}
                 {getWeekDays(currentDate).map((dayD, dIdx) => {
                   const dStr = formatDateYMD(dayD);
-                  const hourHour = hourStr.split(':')[0]; // "09", "10", etc.
-                  const hourAmPm = hourStr.split(' ')[1]; // "AM", "PM"
+                  const gridHourMins = parseTimeToMinutes(hourStr);
+                  const gridHour = gridHourMins >= 0 ? Math.floor(gridHourMins / 60) : -1;
 
-                  const slotSessions = filteredSessions.filter(s => {
-                    return s.scheduled_date === dStr && s.scheduled_time.startsWith(hourHour) && s.scheduled_time.includes(hourAmPm);
-                  });
+                  const slotSessions = filteredSessions
+                    .filter(s => {
+                      if (s.scheduled_date !== dStr) return false;
+                      const sessMins = parseTimeToMinutes(s.scheduled_time);
+                      if (sessMins >= 0 && gridHour >= 0) {
+                        return Math.floor(sessMins / 60) === gridHour;
+                      }
+                      return false;
+                    })
+                    .sort((a, b) => parseTimeToMinutes(a.scheduled_time) - parseTimeToMinutes(b.scheduled_time));
 
                   return (
                     <div
@@ -1177,8 +1497,10 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
                       onClick={() => handleQuickBookOnDate(dStr, hourStr)}
                       className="p-1 hover:bg-slate-50/80 transition relative cursor-pointer group"
                     >
-                      {slotSessions.map(sess => {
+                      {slotSessions.slice(0, 2).map(sess => {
                         const colors = getSessionColorStyles(sess);
+                        const isOnline = isOnlineSession(sess);
+                        const attendedBy = getAttendedSpecialistName(sess);
                         return (
                           <div
                             key={sess.id}
@@ -1188,12 +1510,40 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
                             }}
                             className={`p-1.5 rounded-xl border text-3xs font-bold shadow-2xs mb-1 cursor-pointer transition ${colors.bg}`}
                           >
-                            <p className="font-black text-slate-900 truncate">{sess.athlete_name}</p>
-                            <p className="text-[10px] text-slate-500 truncate">{sess.specialist_name}</p>
-                            <p className="text-[9px] font-mono text-blue-600 truncate">{sess.resource_name || sess.session_type}</p>
+                            <div className="flex items-center justify-between gap-1">
+                              <p className="font-black text-slate-900 truncate">{sess.athlete_name}</p>
+                              <span className={`px-1 py-0.5 rounded text-[8px] font-black uppercase border ${colors.modeBadge}`}>
+                                {isOnline ? 'Online' : 'In-Person'}
+                              </span>
+                            </div>
+                            <p className="text-[10px] text-slate-600 truncate">
+                              Given to: {sess.specialist_name}
+                            </p>
+                            {attendedBy && (
+                              <p className="text-[9px] font-bold text-slate-700 truncate">
+                                Attended by: {attendedBy}
+                              </p>
+                            )}
                           </div>
                         );
                       })}
+                      {slotSessions.length > 2 && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setDayOverflowModal({
+                              dateStr: dStr,
+                              title: `${dStr} · ${hourStr} (${slotSessions.length} appointments)`,
+                              sessions: slotSessions,
+                              groups: [],
+                            });
+                          }}
+                          className="w-full py-0.5 rounded-lg bg-slate-100 hover:bg-blue-600 text-slate-700 hover:text-white border border-slate-200 text-[10px] font-black inline-flex items-center justify-center gap-0.5 transition"
+                        >
+                          <Plus className="w-3 h-3" /> {slotSessions.length - 2} more
+                        </button>
+                      )}
                     </div>
                   );
                 })}
@@ -1236,7 +1586,7 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
             ) : (
               filteredSessions
                 .filter(s => s.scheduled_date === formatDateYMD(currentDate))
-                .sort((a, b) => a.scheduled_time.localeCompare(b.scheduled_time))
+                .sort((a, b) => parseTimeToMinutes(a.scheduled_time) - parseTimeToMinutes(b.scheduled_time))
                 .map((sess) => {
                   const colors = getSessionColorStyles(sess);
                   return (
@@ -1256,13 +1606,30 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
                         <div className="h-10 w-px bg-slate-200/80 hidden sm:block" />
 
                         <div>
-                          <h4 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
-                            <span>{sess.athlete_name}</span>
-                            <span className="text-3xs font-mono font-normal text-slate-400">({sess.athlete_uid})</span>
-                          </h4>
-                          <p className="text-xs text-slate-600 font-medium">{sess.session_type}</p>
-                          <p className="text-3xs text-blue-600 font-bold mt-0.5">
-                            Specialist: {sess.specialist_name} • Bay: {sess.resource_name || 'General Clinic'}
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <h4 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
+                              <span>{sess.athlete_name}</span>
+                              {sess.athlete_uid && (
+                                <span className="text-3xs font-mono font-normal text-slate-400">({sess.athlete_uid})</span>
+                              )}
+                            </h4>
+                            <span
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black border ${colors.modeBadge}`}
+                            >
+                              {isOnlineSession(sess) ? <Video className="w-3 h-3" /> : <Building2 className="w-3 h-3" />}
+                              {isOnlineSession(sess) ? 'Online' : 'In-Person'}
+                            </span>
+                          </div>
+                          <p className="text-xs text-slate-600 font-medium">{sess.department_name} · {sess.session_type}</p>
+                          <p className="text-3xs font-bold mt-0.5 flex flex-wrap gap-2">
+                            <span className="text-blue-700">Given to: {sess.specialist_name}</span>
+                            {(() => {
+                              const att = getAttendedSpecialistName(sess);
+                              return att ? (
+                                <span className="text-emerald-700">· Attended by: {att}</span>
+                              ) : null;
+                            })()}
+                            <span className="text-slate-500">· Bay: {sess.resource_name || 'General Clinic'}</span>
                           </p>
                         </div>
                       </div>
@@ -1346,7 +1713,7 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
                   <div className="space-y-3">
                     <div className="flex items-center justify-between">
                       <span className={`px-2.5 py-1 rounded-lg text-3xs font-extrabold uppercase tracking-wider ${colors.badge}`}>
-                        {session.status.replace('_', ' ')}
+                        {String(session.status || 'scheduled').replace('_', ' ')}
                       </span>
                       <span className="text-3xs font-mono font-bold text-slate-400">
                         {session.scheduled_date} • {session.scheduled_time}
@@ -1430,18 +1797,38 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
                 </span>
               </div>
 
-              {/* Specialist & Facility */}
-              <div className="grid grid-cols-2 gap-3">
+              {/* Given To & Attended By Specialist Attribution */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="bg-slate-50 p-3 rounded-xl border border-slate-100">
-                  <p className="text-3xs uppercase tracking-wider font-extrabold text-slate-400">Assigned Specialist</p>
+                  <p className="text-3xs uppercase tracking-wider font-extrabold text-slate-400">Appointment Given To</p>
                   <p className="text-xs font-black text-slate-800 mt-0.5">{selectedSession.specialist_name}</p>
                   <p className="text-3xs text-slate-500">{selectedSession.department_name}</p>
                 </div>
 
                 <div className="bg-slate-50 p-3 rounded-xl border border-slate-100">
-                  <p className="text-3xs uppercase tracking-wider font-extrabold text-slate-400">Room / Clinical Bay</p>
-                  <p className="text-xs font-black text-slate-800 mt-0.5">{selectedSession.resource_name || 'Physio Bay 1'}</p>
-                  <p className="text-3xs text-emerald-600 font-bold">Active Booking</p>
+                  <p className="text-3xs uppercase tracking-wider font-extrabold text-slate-400">Attended By</p>
+                  {(() => {
+                    const attendedBy = getAttendedSpecialistName(selectedSession);
+                    return attendedBy ? (
+                      <>
+                        <p className="text-xs font-black text-emerald-700 mt-0.5">{attendedBy}</p>
+                        <p className="text-3xs text-emerald-600 font-semibold">Session / Report Recorded</p>
+                      </>
+                    ) : (
+                      <>
+                        <p className="text-xs font-bold text-slate-500 mt-0.5">Pending Attendance</p>
+                        <p className="text-3xs text-slate-400">Scheduled</p>
+                      </>
+                    );
+                  })()}
+                </div>
+
+                <div className="bg-slate-50 p-3 rounded-xl border border-slate-100">
+                  <p className="text-3xs uppercase tracking-wider font-extrabold text-slate-400">Room / Mode</p>
+                  <p className="text-xs font-black text-slate-800 mt-0.5">{selectedSession.resource_name || 'General Clinic'}</p>
+                  <p className={`text-3xs font-bold ${isOnlineSession(selectedSession) ? 'text-violet-700' : 'text-emerald-700'}`}>
+                    {isOnlineSession(selectedSession) ? 'Online (Video Call)' : 'In-Person Visit'}
+                  </p>
                 </div>
               </div>
 
@@ -1526,6 +1913,116 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
                 type="button"
                 onClick={() => setSelectedSession(null)}
                 className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Day / Slot Overflow (+ More) Modal */}
+      {dayOverflowModal && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-2xl w-full p-6 shadow-2xl space-y-4 animate-in zoom-in-95 duration-200 max-h-[85vh] flex flex-col">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="font-extrabold text-base text-slate-900 flex items-center gap-2">
+                  <CalendarIcon className="w-4 h-4 text-blue-600" />
+                  {dayOverflowModal.title}
+                </h3>
+                <p className="text-2xs text-slate-500 mt-0.5">
+                  Click any appointment to view details, update status, or join telehealth call.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDayOverflowModal(null)}
+                className="text-slate-400 hover:text-slate-600"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="overflow-y-auto space-y-2.5 pr-1 custom-scrollbar flex-1">
+              {dayOverflowModal.groups.map((grp) => (
+                <div
+                  key={`ov-grp-${grp.id}`}
+                  className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-3 text-xs"
+                >
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono font-black text-amber-900">{grp.scheduled_time}</span>
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-800 border border-amber-300">
+                        Squad / Group
+                      </span>
+                    </div>
+                    <p className="font-black text-slate-900 mt-1">{grp.title}</p>
+                    <p className="text-[11px] text-slate-600">
+                      Coach: {grp.coach_name} · {grp.department_name} · {grp.location}
+                    </p>
+                  </div>
+                </div>
+              ))}
+
+              {dayOverflowModal.sessions.map((sess) => {
+                const colors = getSessionColorStyles(sess);
+                const isOnline = isOnlineSession(sess);
+                const attendedBy = getAttendedSpecialistName(sess);
+                return (
+                  <div
+                    key={`ov-sess-${sess.id}`}
+                    onClick={() => {
+                      setDayOverflowModal(null);
+                      setSelectedSession(sess);
+                    }}
+                    className={`p-3.5 rounded-2xl border cursor-pointer transition hover:shadow-sm flex flex-wrap items-center justify-between gap-3 text-xs ${colors.bg}`}
+                  >
+                    <div className="space-y-0.5 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className={`w-2 h-2 rounded-full ${colors.dot}`} />
+                        <span className="font-mono font-black text-slate-900">{sess.scheduled_time}</span>
+                        <span className="font-black text-slate-900">{sess.athlete_name}</span>
+                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black border ${colors.modeBadge}`}>
+                          {isOnline ? <Video className="w-3 h-3" /> : <Building2 className="w-3 h-3" />}
+                          {isOnline ? 'Online' : 'In-Person'}
+                        </span>
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${colors.badge}`}>
+                          {sess.status}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-600">
+                        {sess.department_name} · {sess.session_type}
+                      </p>
+                      <p className="text-[11px] font-bold text-slate-700">
+                        Given to: {sess.specialist_name}
+                        {attendedBy && <span className="text-emerald-700 ml-2">· Attended by: {attendedBy}</span>}
+                      </p>
+                    </div>
+                    <span className="text-blue-700 font-black text-[11px] shrink-0">
+                      Details &rarr;
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center justify-between pt-3 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => {
+                  const d = dayOverflowModal.dateStr;
+                  setDayOverflowModal(null);
+                  handleQuickBookOnDate(d);
+                }}
+                className="px-4 py-2 rounded-xl bg-[#005af5] hover:bg-blue-700 text-white text-xs font-black inline-flex items-center gap-1.5"
+              >
+                <Plus className="w-3.5 h-3.5" /> Book Consultation on {dayOverflowModal.dateStr}
+              </button>
+              <button
+                type="button"
+                onClick={() => setDayOverflowModal(null)}
+                className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold"
               >
                 Close
               </button>

@@ -37,6 +37,9 @@ import { JoiningInformationFormView } from './JoiningInformationFormView';
 import { PublicRegistrationFormView } from './PublicRegistrationFormView';
 import { FeedbackAdmin } from './internship/FeedbackAdmin';
 import { JoiningSubmission } from '../types';
+import { DepartmentPicker, EMPTY_DEPARTMENT_SELECTION } from '../components/DepartmentPicker';
+import { roleRequiresDepartment } from '../lib/staffDepartments';
+import { isClinicalSpecialistRole } from '../lib/supabase';
 import { apiGetTableResult, apiLoadAppSetting, apiSaveAppSetting } from '../lib/db';
 import { WORLD_SPORTS } from '../lib/worldSports';
 
@@ -121,7 +124,8 @@ export const ITFormsView: React.FC = () => {
     deleteJoiningSubmission,
     onboardCandidateSubmission, 
     syncSubmissionsToDatabase,
-    branchesList 
+    branchesList,
+    departmentsList
   } = useAuth();
   
   const [activeTab, setActiveTab] = useState<'registrations' | 'joining' | 'feedback' | 'coach'>('registrations');
@@ -293,6 +297,7 @@ export const ITFormsView: React.FC = () => {
     role: 'Specialist',
     branch_id: branchesList[0]?.id || 1
   });
+  const [onboardDepts, setOnboardDepts] = useState(EMPTY_DEPARTMENT_SELECTION);
   const [onboardError, setOnboardError] = useState('');
 
   const getFullShareableUrl = (type: 'join' | 'register') => {
@@ -426,6 +431,7 @@ export const ITFormsView: React.FC = () => {
       role: defaultRole,
       branch_id: activeBranch?.id || branchesList[0]?.id || 1
     });
+    setOnboardDepts(EMPTY_DEPARTMENT_SELECTION);
     setOnboardError('');
     setSelectedCandidateToOnboard(candidate);
   };
@@ -438,12 +444,19 @@ export const ITFormsView: React.FC = () => {
       setOnboardError('Please provide both username and password.');
       return;
     }
+    const isClinical = isClinicalSpecialistRole(onboardForm.role);
+    if (roleRequiresDepartment(onboardForm.role) && onboardDepts.ids.length === 0) {
+      setOnboardError(`Choose at least one department for this ${onboardForm.role}.`);
+      return;
+    }
 
     const res = await onboardCandidateSubmission(selectedCandidateToOnboard.id, {
       username: onboardForm.username.trim(),
       password: onboardForm.password.trim(),
       role: onboardForm.role,
-      branch_id: Number(onboardForm.branch_id)
+      branch_id: Number(onboardForm.branch_id),
+      department_ids: isClinical ? onboardDepts.ids : [],
+      primary_department_id: isClinical ? onboardDepts.primaryId : undefined
     });
 
     if (!res.success) {
@@ -456,7 +469,7 @@ export const ITFormsView: React.FC = () => {
     const role = onboardForm.role;
     setSelectedCandidateToOnboard(null);
 
-    alert(`Candidate ${candidateName} has been onboarded successfully! User account "@${username}" created under role "${role}". They can now log in.`);
+    alert(`Candidate ${candidateName} has been onboarded successfully! User account "@${username}" created under role "${role}". They can now log in.${res.warning ? `\n\n${res.warning}` : ''}`);
   };
 
   const filteredSubmissions = submissions.filter(s => {
@@ -1230,6 +1243,15 @@ export const ITFormsView: React.FC = () => {
                   ))}
                 </select>
               </div>
+
+              {isClinicalSpecialistRole(onboardForm.role) && (
+                <DepartmentPicker
+                  departments={departmentsList}
+                  value={onboardDepts}
+                  onChange={setOnboardDepts}
+                  required={roleRequiresDepartment(onboardForm.role)}
+                />
+              )}
 
               <div className="flex gap-2 pt-2">
                 <button

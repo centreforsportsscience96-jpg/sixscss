@@ -68,6 +68,46 @@ export async function getUsersFromSupabase({ includeCredentials = false } = {}) 
   }
 }
 
+/** Roles that appear as bookable specialists (same list as isClinicalSpecialistRole in src/lib/supabase.ts). */
+const CLINICAL_ROLES = [
+  'specialist', 'physio', 'doctor', 'coach', 'centre head', 'center head', 'department head',
+  'nutrition', 'psychology', 'biomechan', 'counsellor',
+];
+const isClinicalRole = (role) => CLINICAL_ROLES.some((r) => String(role || '').toLowerCase().includes(r));
+
+const newStaffCode = () => `CSS-STF-${Date.now().toString(36).toUpperCase()}`;
+
+/**
+ * Create the staff row of a new specialist together with every department they work in.
+ * No department is guessed: without one, the specialist cannot be booked until it is assigned.
+ * @returns {Promise<string | null>} an error message, or null when everything was saved
+ */
+export async function createStaffWithDepartments(db, { userId, fullName, email, designation, departmentIds, primaryDepartmentId }) {
+  const ids = [...new Set((Array.isArray(departmentIds) ? departmentIds : []).map(Number).filter((n) => n > 0))];
+  const primaryId = ids.includes(Number(primaryDepartmentId)) ? Number(primaryDepartmentId) : ids[0] ?? null;
+
+  const { data: staff, error } = await db
+    .from('staff')
+    .insert([{
+      user_id: userId,
+      staff_id: newStaffCode(),
+      full_name: fullName,
+      email,
+      designation,
+      primary_department_id: primaryId,
+      is_active: true,
+    }])
+    .select('id')
+    .single();
+  if (error || !staff?.id) return error?.message || 'The staff record was not created.';
+  if (ids.length === 0) return null;
+
+  const { error: mapError } = await db.from('specialist_departments').insert(
+    ids.map((id) => ({ staff_id: staff.id, department_id: id, is_primary: id === primaryId, is_active: true }))
+  );
+  return mapError ? mapError.message : null;
+}
+
 /**
  * Create a user in Supabase Auth & public.profiles
  */
@@ -157,21 +197,20 @@ export async function createUserInSupabase(userData) {
 
     await storeInitialPassword(newUser.id, cleanPassword);
 
-    // 3. If specialist/clinician/coach, also populate public.staff record
-    const clinicalRoles = ['specialist', 'physio', 'doctor', 'coach', 'centre head', 'nutrition', 'psychology'];
-    if (clinicalRoles.some(r => cleanRole.toLowerCase().includes(r))) {
-      try {
-        await supabaseAdmin.from('staff').insert([{
-          user_id: newUser.id,
-          staff_id: 'CSS-STF-' + String(Date.now()).slice(-4),
-          full_name: cleanFullName,
-          email: cleanEmail,
-          designation: cleanRole,
-          primary_department_id: userData.department_id || 1,
-          is_active: true
-        }]);
-      } catch (staffErr) {
-        console.warn('Could not insert staff record (ignorable):', staffErr.message);
+    // 3. If specialist/clinician/coach, also create the staff record and its departments
+    let warning;
+    if (isClinicalRole(cleanRole)) {
+      const staffError = await createStaffWithDepartments(supabaseAdmin, {
+        userId: newUser.id,
+        fullName: cleanFullName,
+        email: cleanEmail,
+        designation: cleanRole,
+        departmentIds: userData.department_ids,
+        primaryDepartmentId: userData.primary_department_id
+      });
+      if (staffError) {
+        console.warn('Staff record / departments not saved:', staffError);
+        warning = `The account was created, but the departments were not saved: ${staffError}. Set them under Departments > Specialist Mappings.`;
       }
     }
 
@@ -190,7 +229,7 @@ export async function createUserInSupabase(userData) {
       last_login: 'Never'
     };
 
-    return { success: true, user: formattedAccount };
+    return { success: true, user: formattedAccount, ...(warning ? { warning } : {}) };
   } catch (err) {
     console.error('Error creating user in Supabase:', err);
     return { success: false, message: err.message };
@@ -262,8 +301,7 @@ export async function updateUserInSupabase(id, updates) {
     // 3. Keep public.staff and joining_submissions aligned when role changes
     if (updates.role) {
       const cleanRole = String(updates.role).trim();
-      const clinicalRoles = ['specialist', 'physio', 'doctor', 'coach', 'centre head', 'nutrition', 'psychology'];
-      const isClinical = clinicalRoles.some((r) => cleanRole.toLowerCase().includes(r));
+      const isClinical = isClinicalRole(cleanRole);
 
       try {
         const { data: existingStaff } = await supabaseAdmin
@@ -284,17 +322,14 @@ export async function updateUserInSupabase(id, updates) {
             .eq('id', id)
             .maybeSingle();
           if (prof?.full_name) {
-            await supabaseAdmin.from('staff').insert([
-              {
-                user_id: id,
-                staff_id: 'CSS-STF-' + String(Date.now()).slice(-4),
-                full_name: prof.full_name,
-                email: prof.email || null,
-                designation: cleanRole,
-                primary_department_id: 1,
-                is_active: true,
-              },
-            ]);
+            const staffError = await createStaffWithDepartments(supabaseAdmin, {
+              userId: id,
+              fullName: prof.full_name,
+              email: prof.email || null,
+              designation: cleanRole,
+              departmentIds: [],
+            });
+            if (staffError) console.warn('Staff role sync notice:', staffError);
           }
         }
       } catch (staffSyncErr) {
