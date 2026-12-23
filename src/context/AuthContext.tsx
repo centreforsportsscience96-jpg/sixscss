@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { UserRole, UserProfile, Branch, UserAccount, JoiningSubmission, Department, AppRole } from '../types';
-import { supabase, isSupabaseConfigured, isClinicalSpecialistRole, DEMO_BRANCHES, DEMO_USERS, DEMO_DEPARTMENTS } from '../lib/supabase';
+import { supabase, isSupabaseConfigured, DEMO_BRANCHES, DEMO_USERS, DEMO_DEPARTMENTS } from '../lib/supabase';
 import { apiGetTable, apiGetTableResult, apiInsertRecord, apiUpdateRecord, apiDeleteRecord, authFetch } from '../lib/db';
 import { prepareSignOut } from '../lib/recordSync';
 
@@ -1525,7 +1525,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       if (updates.role !== undefined && isSupabaseConfigured) {
         const cleanRole = String(updates.role).trim();
-        const isClinical = isClinicalSpecialistRole(cleanRole);
+        // Every internal staff member has a staff row (same rule as server/userApi.js); portal users do not.
+        const isStaff = !/^(athletes?|visitors?|interns?|college coordinators?|college\/company)$/i.test(cleanRole);
         try {
           const { data: existingStaff } = await supabase
             .from('staff')
@@ -1535,9 +1536,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           if (existingStaff && existingStaff.length > 0) {
             await supabase
               .from('staff')
-              .update({ designation: cleanRole, is_active: isClinical, updated_at: new Date().toISOString() })
+              .update({ designation: cleanRole, is_active: isStaff, updated_at: new Date().toISOString() })
               .eq('user_id', id);
-          } else if (isClinical && targetUser) {
+          } else if (isStaff && targetUser) {
             await supabase.from('staff').insert([
               {
                 user_id: id,
