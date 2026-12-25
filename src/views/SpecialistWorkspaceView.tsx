@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
-  ArrowLeft,
   Building2,
   Calendar,
   CheckCircle2,
@@ -77,6 +76,7 @@ import { useSpecialistStaff } from '../lib/useSpecialistStaff';
 import { useAuth } from '../context/AuthContext';
 import { PhysioClinicalModule } from '../components/clinical/PhysioClinicalModule';
 import { SncClinicalModule } from '../components/clinical/SncClinicalModule';
+import { RecordTopBar } from '../components/clinical/RecordTopBar';
 import { BiomechClinicalModule } from '../components/clinical/BiomechClinicalModule';
 import { PsychologyClinicalModule } from '../components/clinical/PsychologyClinicalModule';
 import { NutritionClinicalModule } from '../components/clinical/NutritionClinicalModule';
@@ -1036,38 +1036,30 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
           </div>
         )}
 
-        <div className="bg-white/95 border border-slate-200 rounded-2xl p-3 shadow-sm flex flex-wrap items-center justify-between gap-3 no-print">
-          <button
-            type="button"
-            onClick={() => setActiveClinicalContext(null)}
-            className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-black flex items-center gap-1.5"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            Back to Specialist Queue
-          </button>
-
-          {/* Department Workspace Switcher */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            {switchableKinds.map((k) => {
-              const active = activeClinicalContext.kind === k;
-              const badge = DEPARTMENT_KIND_BADGES[k];
-              return (
-                <button
-                  key={k}
-                  type="button"
-                  onClick={() => setActiveClinicalContext({ ...activeClinicalContext, kind: k })}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-black border transition ${
-                    active
-                      ? 'bg-[#0a192f] text-white border-[#0a192f] shadow-sm'
-                      : `${badge.bg} ${badge.text} ${badge.border} opacity-80 hover:opacity-100`
-                  }`}
-                >
-                  {DEPARTMENT_KIND_LABELS[k]}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        <RecordTopBar
+          backLabel="Back to Specialist Queue"
+          onBack={() => setActiveClinicalContext(null)}
+          patientName={activeClinicalContext.athlete.full_name}
+        >
+          {switchableKinds.map((k) => {
+            const active = activeClinicalContext.kind === k;
+            const badge = DEPARTMENT_KIND_BADGES[k];
+            return (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setActiveClinicalContext({ ...activeClinicalContext, kind: k })}
+                className={`px-3 py-1.5 rounded-xl text-xs font-black border transition ${
+                  active
+                    ? 'bg-[#0a192f] text-white border-[#0a192f] shadow-sm'
+                    : `${badge.bg} ${badge.text} ${badge.border} opacity-80 hover:opacity-100`
+                }`}
+              >
+                {DEPARTMENT_KIND_LABELS[k]}
+              </button>
+            );
+          })}
+        </RecordTopBar>
 
         {activeClinicalContext.kind === 'physio' && <PhysioClinicalModule {...modProps} />}
         {activeClinicalContext.kind === 'snc' && <SncClinicalModule {...modProps} />}
@@ -1090,7 +1082,7 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
       <div className="bg-gradient-to-r from-[#0a192f] via-[#102a4e] to-[#005af5] rounded-3xl p-6 text-white shadow-xl flex flex-wrap items-center justify-between gap-4">
         <div>
           <p className="text-[10px] font-black uppercase tracking-widest text-blue-300">
-            Legacy Specialist Command Center · {currentStaff.full_name}
+            {currentStaff.full_name}
           </p>
           <h2 className="text-2xl font-black tracking-tight mt-0.5">
             {roleMode === 'Specialist' ? 'Specialist Clinical Workspace' : 'Counsellor & Intake Desk'}

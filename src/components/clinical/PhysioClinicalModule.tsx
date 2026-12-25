@@ -60,6 +60,7 @@ import {
   ReportEditRequestRecord
 } from '../../types';
 import { PhysioBodyPainMap } from './PhysioBodyPainMap';
+import { RECORD_SIDE_PANEL } from './RecordTopBar';
 import { PhysioLibraryModal } from './PhysioLibraryModal';
 import { PhysioPrintView } from './PhysioPrintView';
 import { ClinicalModuleProps } from './types';
@@ -432,7 +433,7 @@ export const PhysioClinicalModule: React.FC<ClinicalModuleProps> = ({
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.size > 1024 * 1024) {
-      onNotify?.('File size exceeds the 1 MB maximum limit allowed by legacy upload.', 'warning');
+      onNotify?.('File size exceeds the 1 MB maximum limit.', 'warning');
       return;
     }
     const reader = new FileReader();
@@ -1113,12 +1114,9 @@ export const PhysioClinicalModule: React.FC<ClinicalModuleProps> = ({
         <div className={isReportViewMode ? 'grid grid-cols-1 lg:grid-cols-12 gap-5 items-start' : ''}>
           {/* Left History Timeline (matching physio_report_view.php lg:col-span-4) */}
           {isReportViewMode && (
-            <aside className="lg:col-span-4 bg-white rounded-3xl border border-slate-200 shadow-sm p-5 space-y-3 no-print">
+            <aside className={`lg:col-span-4 bg-white rounded-3xl border border-slate-200 shadow-sm p-5 space-y-3 no-print ${RECORD_SIDE_PANEL}`}>
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                 <div>
-                  <p className="text-[10px] font-black uppercase tracking-widest text-sky-600">
-                    Legacy Timeline
-                  </p>
                   <h3 className="text-base font-black text-slate-900">History Timeline</h3>
                 </div>
                 <button
@@ -1148,7 +1146,7 @@ export const PhysioClinicalModule: React.FC<ClinicalModuleProps> = ({
                   No saved physiotherapy reports yet.
                 </p>
               ) : (
-                <div className="space-y-2 max-h-[600px] overflow-y-auto pr-1">
+                <div className="space-y-2 max-h-[600px] lg:max-h-none overflow-y-auto pr-1">
                   {reports.map((rep, idx) => {
                     const isCurrent = rep.id && rep.id === form.id;
                     return (

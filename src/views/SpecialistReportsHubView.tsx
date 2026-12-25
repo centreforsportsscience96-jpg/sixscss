@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, FileText, Search, Layers, Lock } from 'lucide-react';
+import { FileText, Search, Layers, Lock } from 'lucide-react';
 import { Department, DepartmentKind, ExtendedRegistration, ReportAccessGrant, SessionAllocation } from '../types';
 import {
   DEPARTMENT_KIND_BADGES,
@@ -18,6 +18,7 @@ import { useSpecialistStaff } from '../lib/useSpecialistStaff';
 import { useAuth } from '../context/AuthContext';
 import { PhysioClinicalModule } from '../components/clinical/PhysioClinicalModule';
 import { SncClinicalModule } from '../components/clinical/SncClinicalModule';
+import { RecordTopBar } from '../components/clinical/RecordTopBar';
 import { BiomechClinicalModule } from '../components/clinical/BiomechClinicalModule';
 import { PsychologyClinicalModule } from '../components/clinical/PsychologyClinicalModule';
 import { NutritionClinicalModule } from '../components/clinical/NutritionClinicalModule';
@@ -202,35 +203,29 @@ export const SpecialistReportsHubView: React.FC = () => {
           </div>
         )}
 
-        <div className="bg-white/95 border border-slate-200 rounded-2xl p-3 shadow-sm flex flex-wrap items-center justify-between gap-3 no-print">
-          <button
-            type="button"
-            onClick={() => setSelectedClient(null)}
-            className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-black flex items-center gap-1.5"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            Back to Reports Hub
-          </button>
-          <div className="flex flex-wrap gap-1.5">
-            {selectedClient.kinds.map((k) => {
-              const badge = DEPARTMENT_KIND_BADGES[k];
-              return (
-                <button
-                  key={k}
-                  type="button"
-                  onClick={() => setSelectedClient({ ...selectedClient, kind: k, reportId: null })}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-black border ${
-                    selectedClient.kind === k
-                      ? 'bg-[#0a192f] text-white border-[#0a192f]'
-                      : `${badge.bg} ${badge.text} ${badge.border}`
-                  }`}
-                >
-                  {DEPARTMENT_KIND_LABELS[k]}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        <RecordTopBar
+          backLabel="Back to Reports Hub"
+          onBack={() => setSelectedClient(null)}
+          patientName={selectedClient.athlete.full_name}
+        >
+          {selectedClient.kinds.map((k) => {
+            const badge = DEPARTMENT_KIND_BADGES[k];
+            return (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setSelectedClient({ ...selectedClient, kind: k, reportId: null })}
+                className={`px-3 py-1.5 rounded-xl text-xs font-black border ${
+                  selectedClient.kind === k
+                    ? 'bg-[#0a192f] text-white border-[#0a192f]'
+                    : `${badge.bg} ${badge.text} ${badge.border}`
+                }`}
+              >
+                {DEPARTMENT_KIND_LABELS[k]}
+              </button>
+            );
+          })}
+        </RecordTopBar>
         {selectedClient.kind === 'physio' && <PhysioClinicalModule {...props} />}
         {selectedClient.kind === 'snc' && <SncClinicalModule {...props} />}
         {selectedClient.kind === 'biomech' && <BiomechClinicalModule {...props} />}
@@ -246,7 +241,7 @@ export const SpecialistReportsHubView: React.FC = () => {
       <div className="bg-gradient-to-r from-[#0a192f] to-[#005af5] rounded-3xl p-6 text-white shadow-xl flex flex-wrap items-center justify-between gap-4">
         <div>
           <p className="text-[10px] font-black uppercase tracking-widest text-blue-200">
-            Legacy specialist_reports.php · Multi-Department Launcher
+            Reports by department
           </p>
           <h2 className="text-2xl font-black tracking-tight mt-0.5">Clients Assigned to You — Reports Hub</h2>
           <p className="text-xs text-blue-100 mt-1">

@@ -53,6 +53,7 @@ import {
   SncReportPayload
 } from '../../types';
 import { SncPrintView } from './SncPrintView';
+import { RECORD_SIDE_PANEL } from './RecordTopBar';
 import { ClinicalModuleProps } from './types';
 
 function createEmptyScreeningFull(): SncInjuryScreeningFull {
@@ -783,9 +784,6 @@ export const SncClinicalModule: React.FC<ClinicalModuleProps> = ({
         <div className="rounded-3xl bg-slate-950 text-slate-100 p-6 space-y-6 border border-slate-800 shadow-xl">
           <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-800 pb-4">
             <div>
-              <p className="text-[10px] font-black uppercase tracking-widest text-sky-400">
-                Legacy #analytics-view · ajax_get_snc_analytics.php
-              </p>
               <h3 className="text-lg font-black text-white">Progress Analytics Telemetry</h3>
             </div>
             <div className="flex flex-wrap items-end gap-3 text-xs">
@@ -967,12 +965,9 @@ export const SncClinicalModule: React.FC<ClinicalModuleProps> = ({
       {activeTab !== 'analytics' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {/* Reports History Sidebar (#snc-history-sidebar) */}
-          <aside className="lg:col-span-4 bg-white rounded-3xl border border-slate-200 shadow-sm p-5 space-y-3 no-print">
+          <aside className={`lg:col-span-4 bg-white rounded-3xl border border-slate-200 shadow-sm p-5 space-y-3 no-print ${RECORD_SIDE_PANEL}`}>
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
-                <p className="text-[10px] font-black uppercase tracking-widest text-sky-600">
-                  Legacy #snc-history-sidebar
-                </p>
                 <h3 className="text-base font-black text-slate-900">Reports history</h3>
               </div>
               <button
@@ -993,7 +988,7 @@ export const SncClinicalModule: React.FC<ClinicalModuleProps> = ({
                 No S&amp;C session reports recorded yet.
               </p>
             ) : (
-              <div className="space-y-2 max-h-[620px] overflow-y-auto pr-1">
+              <div className="space-y-2 max-h-[620px] lg:max-h-none overflow-y-auto pr-1">
                 {reports.map((rep, idx) => {
                   const isCurrent = rep.id && rep.id === form.id;
                   return (
@@ -2312,7 +2307,7 @@ export const SncClinicalModule: React.FC<ClinicalModuleProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
               <div>
                 <p className="text-[10px] font-black uppercase tracking-widest text-sky-600">
-                  Legacy #modalSncFullReport · Centre for Sports Science
+                  Centre for Sports Science
                 </p>
                 <h3 className="text-xl font-black text-slate-900">
                   Strength &amp; Conditioning Longitudinal Report — {athlete.full_name}

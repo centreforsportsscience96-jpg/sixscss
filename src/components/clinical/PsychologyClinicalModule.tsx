@@ -16,6 +16,7 @@ import { findOwnReportForSession, isReportAuthor, resolveReportLink } from '../.
 import { mirrorRows } from '../../lib/recordSync';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 import { ReportHistorySidebar } from './ReportHistorySidebar';
+import { RECORD_SIDE_PANEL } from './RecordTopBar';
 import { ReportEditAccessBar } from './ReportEditAccessBar';
 import { ClinicalModuleProps } from './types';
 
@@ -307,7 +308,7 @@ export const PsychologyClinicalModule: React.FC<ClinicalModuleProps> = ({
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        <div className="lg:col-span-3">
+        <div className={`lg:col-span-3 ${RECORD_SIDE_PANEL}`}>
           <ReportHistorySidebar
             sameDeptTitle="Psych Reports"
             sameDeptEntries={reports.map((r) => ({

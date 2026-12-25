@@ -31,6 +31,7 @@ import { evaluateReportEditAccess, loadReportEditRequests } from '../../lib/repo
 import { findOwnReportForSession, isReportAuthor } from '../../lib/reportOwnership';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 import { ReportHistorySidebar } from './ReportHistorySidebar';
+import { RECORD_SIDE_PANEL } from './RecordTopBar';
 import { ReportEditAccessBar } from './ReportEditAccessBar';
 import { ClinicalModuleProps } from './types';
 
@@ -497,7 +498,7 @@ export const BiomechClinicalModule: React.FC<ClinicalModuleProps> = ({
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        <div className="lg:col-span-3">
+        <div className={`lg:col-span-3 ${RECORD_SIDE_PANEL}`}>
           <ReportHistorySidebar
             sameDeptTitle="Case History"
             sameDeptEntries={cases.map((c) => ({
@@ -791,7 +792,7 @@ export const BiomechClinicalModule: React.FC<ClinicalModuleProps> = ({
               <button type="button" onClick={() => setShowPreVisitModal(false)}><X className="w-4 h-4 text-slate-400" /></button>
             </div>
             <p className="text-xs text-slate-500">
-              Tokenized intake links matching legacy <code>biomech_runner_assessment.php</code> (Physical Metrics, Clinical Context, Injury Matrix, Training Profile, Equipment) and <code>biomech_demographic_form.php</code>.
+              Tokenized intake links for the runner assessment (Physical Metrics, Clinical Context, Injury Matrix, Training Profile, Equipment) and the demographic form.
             </p>
             <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-2">
               <div>

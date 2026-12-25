@@ -99,7 +99,7 @@ export const ReportEditAccessBar: React.FC<ReportEditAccessBarProps> = ({
               </button>
             </div>
             <p className="text-xs text-slate-500 mb-4">
-              Legacy Governance: Each report permits 1 free specialist edit. Further updates require an IT justification ticket.
+              Each report permits 1 free specialist edit. Further updates require an IT justification ticket.
             </p>
             <form onSubmit={handleSubmit} className="space-y-3">
               <div>
