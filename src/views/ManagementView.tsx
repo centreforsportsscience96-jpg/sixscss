@@ -78,6 +78,8 @@ export const ManagementView: React.FC<ManagementViewProps> = ({ initialTab = 'de
 
   // State
   const departments = departmentsList || DEMO_DEPARTMENTS;
+  // IT sets departments per user in User & Access; the other roles here have no menu entry for that page
+  const managesUsers = role === 'IT Support';
   const { staffList, staffRows: staffDirectory, mappings, reload: reloadStaff } = useSpecialistStaff();
   const [leaves, setLeaves] = useState<LeaveRequest[]>(DEMO_LEAVE_REQUESTS);
   const [transfers, setTransfers] = useState<TransferRequest[]>(DEMO_TRANSFERS);
@@ -663,7 +665,7 @@ export const ManagementView: React.FC<ManagementViewProps> = ({ initialTab = 'de
           {activeTab === 'mappings' && (
             <button
               type="button"
-              onClick={() => setShowAddMappingModal(true)}
+              onClick={() => openMappingModal(0)}
               className="px-4 py-2 bg-[#005af5] hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-xs hover:shadow transition flex items-center gap-1.5 active:scale-95"
             >
               <Plus className="w-4 h-4" />
@@ -708,7 +710,7 @@ export const ManagementView: React.FC<ManagementViewProps> = ({ initialTab = 'de
           Departments & HODs ({departments.length})
         </button>
 
-        <button
+        {!managesUsers && <button
           onClick={() => setActiveTab('mappings')}
           className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
             activeTab === 'mappings'
@@ -718,7 +720,7 @@ export const ManagementView: React.FC<ManagementViewProps> = ({ initialTab = 'de
         >
           <ShieldCheck className="w-4 h-4" />
           Specialist Mappings ({mappings.filter(m => m.is_active).length} Active)
-        </button>
+        </button>}
 
         <button
           onClick={() => setActiveTab('leaves')}
@@ -2133,7 +2135,11 @@ export const ManagementView: React.FC<ManagementViewProps> = ({ initialTab = 'de
           const next = sessions.map((s) => (s.id === updated.id ? updated : s));
           setSessions(next);
           writeLocalRecords('sixs_sessions_v1', next);
-          setSuccessToast(`Appointment reassigned to ${updated.specialist_name}.`);
+          setSuccessToast(
+            updated.status === 'reassignment_required'
+              ? 'Appointment moved to the waitlist.'
+              : `Appointment reassigned to ${updated.specialist_name}.`
+          );
         }}
       />
 

@@ -208,6 +208,7 @@ export interface GroupSession {
   title: string;
   department_name: string;
   coach_name: string;
+  lead_staff_id?: number | null;
   scheduled_date: string;
   scheduled_time: string;
   location: string;
@@ -582,6 +583,8 @@ export interface PhysioReportPayload {
   specialist_id?: number;
   specialist_name?: string;
   department_id?: number;
+  /** The appointment this report was written for. */
+  session_allocation_id?: number | null;
   report_date: string;
   dob?: string;
   referred_by?: string;
@@ -908,16 +911,6 @@ export interface NutritionRecallTokenRecord {
   specialist_comments: Record<string, string>;
   submitted_at?: string | null;
   created_at: string;
-}
-
-export interface CrossDeptHistoryItem {
-  id: number;
-  kind: DepartmentKind;
-  departmentLabel: string;
-  title: string;
-  summary: string;
-  specialistName: string;
-  createdAt: string;
 }
 
 export interface ReportEditRequestRecord {

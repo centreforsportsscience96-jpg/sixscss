@@ -10,11 +10,14 @@ import {
   calculateNutritionHeiScore,
   readLocalRecords,
   STORAGE_KEYS,
+  upsertLocalRecord,
   writeLocalRecords
 } from '../../lib/departmentHelpers';
 import { evaluateReportEditAccess, loadReportEditRequests } from '../../lib/reportEditAccess';
+import { findOwnReportForSession, isReportAuthor, resolveReportLink } from '../../lib/reportOwnership';
+import { mirrorRows } from '../../lib/recordSync';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
-import { CrossDeptHistorySidebar } from './CrossDeptHistorySidebar';
+import { ReportHistorySidebar } from './ReportHistorySidebar';
 import { ReportEditAccessBar } from './ReportEditAccessBar';
 import { ClinicalModuleProps } from './types';
 
@@ -135,21 +138,21 @@ export const NutritionClinicalModule: React.FC<ClinicalModuleProps> = ({
 
       if (isSupabaseConfigured) {
         try {
-          const { data: rData } = await supabase
+          const { data: rData, error: rError } = await supabase
             .from('nutrition_session_reports')
             .select('*')
             .eq('athlete_id', athlete.id)
             .order('created_at', { ascending: false });
-          if (Array.isArray(rData) && rData.length > 0) {
-            localReports = rData as NutritionFullReportRecord[];
+          if (!rError && Array.isArray(rData)) {
+            localReports = mirrorRows(rData as NutritionFullReportRecord[], localReports);
           }
-          const { data: recData } = await supabase
+          const { data: recData, error: recError } = await supabase
             .from('nutrition_dietary_recalls')
             .select('*')
             .eq('registration_id', athlete.id)
             .order('created_at', { ascending: false });
-          if (Array.isArray(recData) && recData.length > 0) {
-            localRecalls = recData as NutritionRecallTokenRecord[];
+          if (!recError && Array.isArray(recData)) {
+            localRecalls = mirrorRows(recData as NutritionRecallTokenRecord[], localRecalls);
           }
         } catch {
           // Local fallback
@@ -162,20 +165,28 @@ export const NutritionClinicalModule: React.FC<ClinicalModuleProps> = ({
       setRecalls(localRecalls);
       setEditRequests(reqs);
 
-      const initialMatch = initialReportId ? localReports.find((r) => r.id === initialReportId) : localReports[0];
+      // Opened from an appointment: only this appointment's own report, otherwise a new one.
+      const initialMatch = initialReportId
+        ? localReports.find((r) => r.id === initialReportId)
+        : sessionAllocationId
+        ? findOwnReportForSession(localReports, sessionAllocationId, specialistId)
+        : localReports[0];
       if (initialMatch) {
         setSelectedId(initialMatch.id || null);
         setPayload({
           ...makeEmptyNutritionPayload(athlete.full_name, athlete.sport_type, specialistName),
           ...(initialMatch.report_payload || {})
         });
+      } else {
+        setSelectedId(null);
+        setPayload(makeEmptyNutritionPayload(athlete.full_name, athlete.sport_type, specialistName));
       }
     };
     loadAll();
     return () => {
       mounted = false;
     };
-  }, [athlete.id, athlete.full_name, athlete.sport_type, specialistName, initialReportId]);
+  }, [athlete.id, athlete.full_name, athlete.sport_type, specialistName, specialistId, sessionAllocationId, initialReportId]);
 
   const selectedReport = useMemo(
     () => reports.find((r) => r.id === selectedId) || null,
@@ -184,7 +195,7 @@ export const NutritionClinicalModule: React.FC<ClinicalModuleProps> = ({
 
   const rawEditAccess = evaluateReportEditAccess(
     selectedReport?.id,
-    !selectedReport?.specialist_id || Number(selectedReport.specialist_id) === Number(specialistId),
+    isReportAuthor(selectedReport, specialistId),
     Boolean(selectedReport?.specialist_free_edit_used),
     editRequests,
     'nutrition_report'
@@ -303,13 +314,14 @@ export const NutritionClinicalModule: React.FC<ClinicalModuleProps> = ({
     }
     setSaving(true);
     const isUpdating = Boolean(selectedReport?.id);
+    const link = resolveReportLink(selectedReport, { sessionAllocationId, departmentId });
     const record: NutritionFullReportRecord = {
       id: selectedReport?.id || Date.now(),
       athlete_id: athlete.id,
       specialist_id: specialistId,
       specialist_name: specialistName,
-      department_id: departmentId,
-      appointment_id: sessionAllocationId || null,
+      department_id: link.departmentId,
+      appointment_id: link.appointmentId,
       hei_score: heiMeta.score,
       report_payload: { ...payload, hei_score: heiMeta.score },
       specialist_free_edit_used: isUpdating ? true : false,
@@ -321,30 +333,32 @@ export const NutritionClinicalModule: React.FC<ClinicalModuleProps> = ({
         const dbRow = {
           athlete_id: athlete.id,
           specialist_id: specialistId,
-          department_id: departmentId,
-          appointment_id: sessionAllocationId || null,
+          department_id: link.departmentId,
+          appointment_id: link.appointmentId,
           hei_score: record.hei_score,
           report_payload: record.report_payload,
           specialist_free_edit_used: record.specialist_free_edit_used
         };
         if (isUpdating && selectedReport?.id) {
-          await supabase.from('nutrition_session_reports').update(dbRow).eq('id', selectedReport.id);
+          const { error } = await supabase.from('nutrition_session_reports').update(dbRow).eq('id', selectedReport.id);
+          if (error) throw error;
         } else {
-          const { data } = await supabase.from('nutrition_session_reports').insert([dbRow]).select();
+          const { data, error } = await supabase.from('nutrition_session_reports').insert([dbRow]).select();
+          if (error) throw error;
           if (data?.[0]?.id) record.id = data[0].id;
         }
         if (completeSession && sessionAllocationId) {
           await supabase.from('session_allocations').update({ status: 'completed' }).eq('id', sessionAllocationId);
         }
-      } catch {
-        // Fallback locally
+      } catch (err: any) {
+        onNotify?.(`Nutrition report was not saved: ${err?.message || 'please try again'}`, 'warning');
+        setSaving(false);
+        return;
       }
     }
 
-    const existing = readLocalRecords<NutritionFullReportRecord>(STORAGE_KEYS.NUTRITION_REPORTS, []);
-    const merged = isUpdating ? existing.map((r) => (r.id === record.id ? record : r)) : [record, ...existing];
-    writeLocalRecords(STORAGE_KEYS.NUTRITION_REPORTS, merged);
-    setReports(merged.filter((r) => Number(r.athlete_id) === athlete.id));
+    upsertLocalRecord(STORAGE_KEYS.NUTRITION_REPORTS, record);
+    setReports((prev) => (isUpdating ? prev.map((r) => (r.id === record.id ? record : r)) : [record, ...prev]));
     setSelectedId(record.id || null);
 
     if (completeSession) onSessionCompleted?.();
@@ -389,9 +403,7 @@ export const NutritionClinicalModule: React.FC<ClinicalModuleProps> = ({
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         <div className="lg:col-span-3">
-          <CrossDeptHistorySidebar
-            athleteId={athlete.id}
-            currentKind="nutrition"
+          <ReportHistorySidebar
             sameDeptTitle="Previous Reports"
             sameDeptEntries={reports.map((r) => ({
               id: r.id || 0,

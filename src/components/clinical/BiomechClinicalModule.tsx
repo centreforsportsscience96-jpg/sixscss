@@ -28,8 +28,9 @@ import {
   writeLocalRecords
 } from '../../lib/departmentHelpers';
 import { evaluateReportEditAccess, loadReportEditRequests } from '../../lib/reportEditAccess';
+import { findOwnReportForSession, isReportAuthor } from '../../lib/reportOwnership';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
-import { CrossDeptHistorySidebar } from './CrossDeptHistorySidebar';
+import { ReportHistorySidebar } from './ReportHistorySidebar';
 import { ReportEditAccessBar } from './ReportEditAccessBar';
 import { ClinicalModuleProps } from './types';
 
@@ -120,6 +121,52 @@ function gradeAgainstBenchmark(testName: string, finalValStr: string, benchmarks
   return 'Poor';
 }
 
+const EMPTY_ANALYSIS = {
+  normalized_data: '',
+  central_tendencies: '',
+  z_scores: '',
+  correlation_analysis: '',
+  benchmark_comparisons: '',
+  individual_team_metrics: '',
+  final_recommendations: ''
+};
+
+const EMPTY_REPORT: BiomechReportRecord = {
+  case_id: 0,
+  athlete_summary: '',
+  athlete_visualization_links: '',
+  coach_technique_interpretation: '',
+  coach_notes_text: '',
+  tech_detailed_interpretation: '',
+  tech_actionable_training_plan: ''
+};
+
+/** The two tests every case starts with, waiting for real measurements. */
+const starterMetrics = (caseId: number): BiomechSessionMetricRow[] => [
+  {
+    id: Date.now() + 1,
+    case_id: caseId,
+    category: 'Posture',
+    test_name: 'Foot Posture Index (FPI-6)',
+    parameter_name: 'FPI-6 Total Score',
+    unit: 'pts',
+    trials: ['', '', '', '', '', ''],
+    final_value: '',
+    benchmark_rating: 'Pending'
+  },
+  {
+    id: Date.now() + 2,
+    case_id: caseId,
+    category: 'Power',
+    test_name: 'Countermovement Jump (CMJ)',
+    parameter_name: 'Jump Height (Impulse)',
+    unit: 'cm',
+    trials: ['', '', '', '', '', ''],
+    final_value: '',
+    benchmark_rating: 'Pending'
+  }
+];
+
 export const BiomechClinicalModule: React.FC<ClinicalModuleProps> = ({
   athlete,
   specialistId,
@@ -136,29 +183,28 @@ export const BiomechClinicalModule: React.FC<ClinicalModuleProps> = ({
   const [selectedCategory, setSelectedCategory] = useState<string>('Power');
   const [metrics, setMetrics] = useState<BiomechSessionMetricRow[]>([]);
   const [benchmarks, setBenchmarks] = useState<BiomechBenchmarkRecord[]>([]);
-  const [analysisFields, setAnalysisFields] = useState({
-    normalized_data: '',
-    central_tendencies: '',
-    z_scores: '',
-    correlation_analysis: '',
-    benchmark_comparisons: '',
-    individual_team_metrics: '',
-    final_recommendations: ''
-  });
-  const [reportDraft, setReportDraft] = useState<BiomechReportRecord>({
-    case_id: 0,
-    athlete_summary: '',
-    athlete_visualization_links: '',
-    coach_technique_interpretation: '',
-    coach_notes_text: '',
-    tech_detailed_interpretation: '',
-    tech_actionable_training_plan: ''
-  });
+  const [analysisFields, setAnalysisFields] = useState(EMPTY_ANALYSIS);
+  const [reportDraft, setReportDraft] = useState<BiomechReportRecord>(EMPTY_REPORT);
   const [reportAudienceTab, setReportAudienceTab] = useState<'athlete' | 'coach' | 'tech'>('athlete');
   const [showBenchmarkModal, setShowBenchmarkModal] = useState(false);
   const [showPreVisitModal, setShowPreVisitModal] = useState(false);
   const [simInput, setSimInput] = useState<{ [id: number]: string }>({});
   const [editRequests, setEditRequests] = useState<ReportEditRequestRecord[]>([]);
+
+  /** Show one case with its own trials, analysis and report. */
+  const openCase = (caseId: number) => {
+    const caseMetrics = readLocalRecords<BiomechSessionMetricRow>(STORAGE_KEYS.BIOMECH_METRICS, []).filter(
+      (m) => m.case_id === caseId
+    );
+    const analysis = readLocalRecords<any>(STORAGE_KEYS.BIOMECH_ANALYSIS, []).find((a) => a.case_id === caseId);
+    const report = readLocalRecords<BiomechReportRecord>(STORAGE_KEYS.BIOMECH_REPORTS, []).find(
+      (r) => r.case_id === caseId
+    );
+    setActiveCaseId(caseId);
+    setMetrics(caseMetrics.length > 0 ? caseMetrics : starterMetrics(caseId));
+    setAnalysisFields(analysis?.fields || EMPTY_ANALYSIS);
+    setReportDraft(report || EMPTY_REPORT);
+  };
 
   useEffect(() => {
     let mounted = true;
@@ -167,9 +213,6 @@ export const BiomechClinicalModule: React.FC<ClinicalModuleProps> = ({
         (c) => Number(c.athlete_id) === athlete.id
       );
       const savedBenchmarks = readLocalRecords<BiomechBenchmarkRecord>(STORAGE_KEYS.BIOMECH_BENCHMARKS, DEFAULT_BENCHMARKS);
-      const localMetrics = readLocalRecords<BiomechSessionMetricRow>(STORAGE_KEYS.BIOMECH_METRICS, []);
-      const localAnalysis = readLocalRecords<any>(STORAGE_KEYS.BIOMECH_ANALYSIS, []);
-      const localReports = readLocalRecords<BiomechReportRecord>(STORAGE_KEYS.BIOMECH_REPORTS, []);
 
       if (isSupabaseConfigured) {
         try {
@@ -180,18 +223,28 @@ export const BiomechClinicalModule: React.FC<ClinicalModuleProps> = ({
             .order('created_at', { ascending: false });
           if (Array.isArray(data) && data.length > 0) {
             // Rows written by the record sync carry the app record (with its own id) in record_payload.
-            localCases = data.map((c: any) =>
+            const remote: BiomechCaseRecord[] = data.map((c: any) =>
               c.record_payload
                 ? { ...c.record_payload, status: c.record_payload.status || c.status || 'Testing' }
                 : { ...c, status: c.status || 'Testing' }
             );
+            // Keep a case created here moments ago that has not been uploaded yet.
+            const remoteIds = new Set(remote.map((c) => Number(c.id)));
+            localCases = [...localCases.filter((c) => !remoteIds.has(Number(c.id))), ...remote];
           }
         } catch {
           // Fallback to local
         }
       }
 
-      if (localCases.length === 0) {
+      if (!mounted) return;
+      // From an appointment: its own case, else this specialist's unfinished one, else a new case.
+      // Another specialist's case is only ever opened to read.
+      let current = sessionAllocationId
+        ? findOwnReportForSession(localCases, sessionAllocationId, specialistId) ||
+          localCases.find((c) => isReportAuthor(c, specialistId) && c.status !== 'Completed')
+        : localCases[0];
+      if (!current) {
         const fresh: BiomechCaseRecord = {
           id: Date.now(),
           athlete_id: athlete.id,
@@ -204,48 +257,16 @@ export const BiomechClinicalModule: React.FC<ClinicalModuleProps> = ({
           status: 'Testing',
           created_at: new Date().toISOString()
         };
-        localCases = [fresh];
+        current = fresh;
+        localCases = [fresh, ...localCases];
         writeLocalRecords(STORAGE_KEYS.BIOMECH_CASES, [fresh, ...readLocalRecords<BiomechCaseRecord>(STORAGE_KEYS.BIOMECH_CASES, [])]);
       }
 
-      const cid = localCases[0].id;
       const reqs = await loadReportEditRequests();
       if (!mounted) return;
       setCases(localCases);
-      setActiveCaseId(cid);
+      openCase(current.id);
       setBenchmarks(savedBenchmarks);
-      setMetrics(
-        localMetrics.filter((m) => m.case_id === cid).length > 0
-          ? localMetrics.filter((m) => m.case_id === cid)
-          : [
-              {
-                id: Date.now() + 1,
-                case_id: cid,
-                category: 'Posture',
-                test_name: 'Foot Posture Index (FPI-6)',
-                parameter_name: 'FPI-6 Total Score',
-                unit: 'pts',
-                trials: ['4', '', '', '', '', ''],
-                final_value: '4',
-                benchmark_rating: 'Neutral'
-              },
-              {
-                id: Date.now() + 2,
-                case_id: cid,
-                category: 'Power',
-                test_name: 'Countermovement Jump (CMJ)',
-                parameter_name: 'Jump Height (Impulse)',
-                unit: 'cm',
-                trials: ['43.2', '44.8', '45.1', '', '', ''],
-                final_value: '45.1',
-                benchmark_rating: 'Good'
-              }
-            ]
-      );
-      const foundAnalysis = localAnalysis.find((a) => a.case_id === cid);
-      if (foundAnalysis) setAnalysisFields(foundAnalysis.fields);
-      const foundRep = localReports.find((r) => r.case_id === cid);
-      if (foundRep) setReportDraft(foundRep);
       setEditRequests(reqs);
     };
     loadAll();
@@ -259,16 +280,17 @@ export const BiomechClinicalModule: React.FC<ClinicalModuleProps> = ({
     [cases, activeCaseId]
   );
 
+  const canWriteCase = !propReadOnly && isReportAuthor(activeCase, specialistId);
   const rawEditAccess = evaluateReportEditAccess(
     reportDraft.id,
-    !activeCase || Number(activeCase.specialist_id) === Number(specialistId),
+    canWriteCase,
     Boolean(reportDraft.specialist_free_edit_used),
     editRequests,
     'biomech_case'
   );
   const editAccess = {
     ...rawEditAccess,
-    canEdit: !propReadOnly && rawEditAccess.canEdit
+    canEdit: canWriteCase && rawEditAccess.canEdit
   };
 
   // Live FPI-6 Bridge Classification (matches biomech_analysis.php lines 54-93)
@@ -312,7 +334,14 @@ export const BiomechClinicalModule: React.FC<ClinicalModuleProps> = ({
     );
   };
 
+  const refuseOthersCase = (): boolean => {
+    if (canWriteCase) return false;
+    onNotify?.('This case belongs to another specialist. You can read it, but not change it.', 'warning');
+    return true;
+  };
+
   const persistTestingAndAdvance = (nextStage: 'Testing' | 'Analysis') => {
+    if (refuseOthersCase()) return;
     const allMetrics = readLocalRecords<BiomechSessionMetricRow>(STORAGE_KEYS.BIOMECH_METRICS, []).filter(
       (m) => m.case_id !== activeCaseId
     );
@@ -326,8 +355,14 @@ export const BiomechClinicalModule: React.FC<ClinicalModuleProps> = ({
   };
 
   const persistAnalysisAndAdvance = (nextStage: 'Analysis' | 'Reporting') => {
-    const all = readLocalRecords<any>(STORAGE_KEYS.BIOMECH_ANALYSIS, []).filter((a) => a.case_id !== activeCaseId);
-    writeLocalRecords(STORAGE_KEYS.BIOMECH_ANALYSIS, [...all, { case_id: activeCaseId, fields: analysisFields }]);
+    if (refuseOthersCase()) return;
+    const all = readLocalRecords<any>(STORAGE_KEYS.BIOMECH_ANALYSIS, []);
+    // Keep the stored record's sync key, so saving again updates it instead of adding a second copy.
+    const existing = all.find((a) => a.case_id === activeCaseId);
+    writeLocalRecords(STORAGE_KEYS.BIOMECH_ANALYSIS, [
+      ...all.filter((a) => a.case_id !== activeCaseId),
+      { ...existing, case_id: activeCaseId, fields: analysisFields }
+    ]);
     if (nextStage === 'Reporting') {
       setStage('Reporting');
       onNotify?.('Analysis & Interpretation saved. Moved to 3-Audience Reporting.', 'info');
@@ -463,19 +498,17 @@ export const BiomechClinicalModule: React.FC<ClinicalModuleProps> = ({
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         <div className="lg:col-span-3">
-          <CrossDeptHistorySidebar
-            athleteId={athlete.id}
-            currentKind="biomech"
+          <ReportHistorySidebar
             sameDeptTitle="Case History"
             sameDeptEntries={cases.map((c) => ({
               id: c.id,
               title: c.test_type,
               subtitle: `Status: ${c.status}`,
               date: c.test_date,
-              specialistName
+              specialistName: isReportAuthor(c, specialistId) ? specialistName : 'Another specialist'
             }))}
             selectedSameDeptId={activeCaseId}
-            onSelectSameDept={(id) => setActiveCaseId(id)}
+            onSelectSameDept={openCase}
           />
         </div>
 

@@ -343,8 +343,7 @@ export const FrontdeskBookAppointmentPanel: React.FC<FrontdeskBookAppointmentPan
 
       {deptId && staffLoaded && specialists.length === 0 && (
         <p className="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3">
-          No specialist is assigned to {deptObj?.name || 'this department'} yet. IT or the Centre Head can add one under
-          Departments &gt; Specialist Mappings.
+          No specialist is assigned to {deptObj?.name || 'this department'} yet. IT can add one in User &amp; Access.
         </p>
       )}
 

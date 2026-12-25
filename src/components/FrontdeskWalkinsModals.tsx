@@ -558,7 +558,7 @@ export const ExpressBookingModal: React.FC<ExpressBookingModalProps> = ({
                     <p className="text-center text-slate-400 text-[10px] py-3">Select department first</p>
                   ) : specialistsToDisplay.length === 0 ? (
                     <p className="text-slate-500 text-xs py-2">
-                      No specialist is assigned to this department yet. Add one under Departments &gt; Specialist Mappings.
+                      No specialist is assigned to this department yet. IT can add one in User &amp; Access.
                     </p>
                   ) : (
                     specialistsToDisplay.map((sp) => (
@@ -940,7 +940,7 @@ export const BookAgainModal: React.FC<BookAgainModalProps> = ({
                 <p className="mt-1.5 text-xs text-amber-700">
                   {deptSpecialists.length > 0
                     ? 'Choose a specialist from this department to book.'
-                    : 'No specialist is assigned to this department yet. Add one under Departments > Specialist Mappings.'}
+                    : 'No specialist is assigned to this department yet. IT can add one in User & Access.'}
                 </p>
               )}
             </div>

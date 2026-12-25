@@ -7,6 +7,7 @@ import {
   SpecialistStaff,
   SystemNotification
 } from '../types';
+import { persistReassignment, persistWaitlist } from './appointmentPersistence';
 import { logAuditEvent } from './auditLogger';
 import {
   deptSessionDefaultDurationMinutes,
@@ -345,6 +346,64 @@ export async function deactivateDepartmentMapping(params: {
   };
 }
 
+/**
+ * Saves the full set of departments chosen for a specialist: adds the new ones, sets the primary, and only
+ * then removes the ones no longer ticked, so a failure part-way never leaves them without a department.
+ */
+export async function saveSpecialistDepartments(params: {
+  staff: SpecialistStaff;
+  department_ids: number[];
+  primary_department_id: number;
+  /** Departments they head; leave out to keep the current HOD settings. */
+  hod_department_ids?: number[];
+  departments: Array<{ id: number; name: string }>;
+  allSessions: SessionAllocation[];
+  actor_name: string;
+  actor_role: string;
+}): Promise<{ affectedUpcomingCount: number }> {
+  const { actor_name, actor_role } = params;
+  const staffId = await ensureStaffRecord(params.staff);
+  const ids = [...new Set(params.department_ids.map(Number))];
+  const primaryId = ids.includes(Number(params.primary_department_id)) ? Number(params.primary_department_id) : ids[0];
+  const ownActive = async () => loadSpecialistDepartmentMappings(staffId, true);
+
+  const before = await ownActive();
+  const primaryFirst = [...ids].sort((a, b) => Number(b === primaryId) - Number(a === primaryId));
+  for (const id of primaryFirst) {
+    const current = before.find((m) => Number(m.department_id) === id);
+    const isHod = params.hod_department_ids?.map(Number).includes(id);
+    const hodUnchanged = isHod === undefined || isHod === Boolean(current?.is_department_hod);
+    if (current && hodUnchanged && (id !== primaryId || current.is_primary)) continue;
+    await assignSpecialistToDepartment({
+      staff_id: staffId,
+      department_id: id,
+      department_name: params.departments.find((d) => Number(d.id) === id)?.name,
+      is_primary: id === primaryId,
+      is_department_hod: isHod,
+      actor_name,
+      actor_role
+    });
+  }
+
+  let affectedUpcomingCount = 0;
+  for (const m of await ownActive()) {
+    if (ids.includes(Number(m.department_id))) continue;
+    const res = await deactivateDepartmentMapping({
+      mapping_id: m.id,
+      staff_id: staffId,
+      department_id: Number(m.department_id),
+      allSessions: params.allSessions,
+      actor_name,
+      actor_role,
+      reason: 'Department removed in User & Access'
+    });
+    affectedUpcomingCount += res.affectedUpcomingCount;
+  }
+  // Nothing ticked: also clear a department that exists only on the staff record
+  if (ids.length === 0) await savePrimaryDepartment(staffId, null, []);
+  return { affectedUpcomingCount };
+}
+
 export function getSpecialistActiveDepartmentIds(
   specialistId: number,
   mappings: SpecialistDepartmentMapping[]
@@ -673,6 +732,12 @@ export async function reassignAppointment(params: {
   const previousSpecialistId = Number(appointment.staff_id);
   const previousSpecialistName = appointment.specialist_name;
 
+  // The appointment decides who sees the patient, so it is saved first: no history without a real change.
+  if (isSupabaseConfigured) {
+    const saved = await persistReassignment(supabase, appointment, replacementSpecialist, reason);
+    if (!saved.success) return { success: false, message: saved.message || 'The appointment could not be saved.' };
+  }
+
   const updatedSession: SessionAllocation = {
     ...appointment,
     staff_id: replacementSpecialist.id,
@@ -770,6 +835,10 @@ export async function waitlistAppointment(params: {
   allSessions: SessionAllocation[];
   setSessions: (sessions: SessionAllocation[]) => void;
 }): Promise<{ success: boolean; message: string }> {
+  if (isSupabaseConfigured) {
+    const saved = await persistWaitlist(supabase, params.appointment, params.reason);
+    if (!saved.success) return { success: false, message: saved.message || 'The appointment could not be saved.' };
+  }
   const updated = params.allSessions.map((s) => {
     if (s.id === params.appointment.id) {
       return {

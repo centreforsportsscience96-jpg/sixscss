@@ -5,7 +5,7 @@ import {
   recordSpecialistAttendancePunch,
   loadDayAttendanceMap 
 } from '../src/lib/attendanceService';
-import { checkDateBlockingReasons } from '../src/lib/schedulingRules';
+import { NATIONAL_HOLIDAYS_DEFAULT, checkDateBlockingReasons } from '../src/lib/schedulingRules';
 import { normalizeRegistrationRecord } from '../src/lib/registrationService';
 
 describe('Specialist Attendance & Scheduler Integration', () => {
@@ -111,6 +111,8 @@ describe('Specialist Attendance & Scheduler Integration', () => {
     const tomorrowDay = new Date(tomorrowStr).getDay();
     if (tomorrowDay === 0) {
       assert.strictEqual(reason, 'Centre is closed on Sundays.');
+    } else if (NATIONAL_HOLIDAYS_DEFAULT.includes(tomorrowStr)) {
+      assert.strictEqual(reason, 'National Holiday — no slots available.');
     } else {
       assert.strictEqual(reason, null, 'Future date does not require same-day physical clock-in');
     }

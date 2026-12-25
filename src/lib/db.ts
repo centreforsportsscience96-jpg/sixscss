@@ -88,6 +88,8 @@ export async function apiGetTableResult<T = any>(
     if (res.ok && data?.success && Array.isArray(data.data)) {
       return { success: true, data: data.data as T[] };
     }
+    // A refusal is final: asking Supabase directly would only hide it
+    if (res.status === 403) return { success: false, data: [], error: data?.message };
     if (data?.message) {
       apiError = data.message;
     }
@@ -195,6 +197,8 @@ export async function apiInsertRecord<T = any>(
     if (res.ok && data?.success) {
       return { success: true, data: Array.isArray(data.data) ? data.data[0] : data.data };
     }
+    // A refusal is final: asking Supabase directly would only hide it
+    if (res.status === 403) return { success: false, error: data?.message || 'You do not have access to this record.' };
     if (data?.message) {
       apiError = data.message;
       console.error(`[DB] POST /api/db/${table} failed:`, apiError);
@@ -279,6 +283,8 @@ export async function apiUpdateRecord<T = any>(
         updatedCount,
       };
     }
+    // A refusal is final: asking Supabase directly would only hide it
+    if (res.status === 403) return { success: false, error: data?.message || 'You do not have access to this record.' };
     if (data?.message) {
       apiError = data.message;
       console.error(`[DB] PUT /api/db/${table}/${id} failed:`, apiError);
@@ -337,6 +343,8 @@ export async function apiDeleteRecord(
     if (res.ok && data?.success) {
       return { success: true };
     }
+    // A refusal is final: asking Supabase directly would only hide it
+    if (res.status === 403) return { success: false, error: data?.message || 'You do not have access to this record.' };
     if (data?.message) {
       apiError = data.message;
       console.error(`[DB] DELETE /api/db/${table}/${id} failed:`, apiError);

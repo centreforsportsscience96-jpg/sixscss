@@ -21,6 +21,7 @@ import { saveWalkinWorkflowOverride } from '../lib/walkinWorkflowService';
 import { apiGetTableResult, apiInsertRecord, apiUpdateRecord } from '../lib/db';
 import { hydrateSessionAllocations } from '../lib/sessionHydration';
 import { loadSpecialistDepartmentMappings } from '../lib/departmentManagement';
+import { findOwnStaff, hodDepartmentIds, visibleSessions } from '../lib/specialistScope';
 import { buildSpecialistList, staffWorksInDepartment } from '../lib/staffDepartments';
 import { loadDayAttendanceMap, SpecialistDayAttendanceState } from '../lib/attendanceService';
 import { 
@@ -67,7 +68,7 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
   initialViewMode = 'month',
   initialRosterTab = 'individual'
 }) => {
-  const { departmentsList, role, usersList } = useAuth();
+  const { departmentsList, role, user, usersList } = useAuth();
   const allDepartments = departmentsList && departmentsList.length > 0 ? departmentsList : DEMO_DEPARTMENTS;
   const [dbStaffRows, setDbStaffRows] = useState<any[]>([]);
   const [departmentMappings, setDepartmentMappings] = useState<SpecialistDepartmentMapping[]>([]);
@@ -75,7 +76,7 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
     () => buildSpecialistList(dbStaffRows, usersList, departmentMappings),
     [dbStaffRows, usersList, departmentMappings]
   );
-  const [athletesList, setAthletesList] = useState<any[]>([]);
+  const [allAthletes, setAllAthletes] = useState<any[]>([]);
 
   // View mode: month (calendar), week (timegrid), day, or roster (tabular list)
   const [viewMode, setViewMode] = useState<ViewMode>(initialViewMode);
@@ -104,13 +105,52 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
   const sessions = useMemo<SessionAllocation[]>(
     () =>
       hydrateSessionAllocations(rawSessions, {
-        registrations: athletesList,
+        registrations: allAthletes,
         staff: [...dbStaffRows, ...usersList],
         departments: allDepartments,
       }),
-    [rawSessions, athletesList, dbStaffRows, usersList, allDepartments]
+    [rawSessions, allAthletes, dbStaffRows, usersList, allDepartments]
   );
-  const [groupSessions, setGroupSessions] = useState<GroupSession[]>([]);
+  const [allGroupSessions, setAllGroupSessions] = useState<GroupSession[]>([]);
+
+  // A specialist's calendar shows their own patients (a HOD: their whole department). Other roles see everything.
+  // `sessions` stays complete because the slot-clash check needs it.
+  const isSpecialist = role === 'Specialist';
+  const ownStaff = useMemo(
+    () => (isSpecialist ? findOwnStaff(staffList, user) : undefined),
+    [isSpecialist, staffList, user]
+  );
+  const ownStaffId = Number(ownStaff?.id) || 0;
+  const headedDeptIds = useMemo(() => hodDepartmentIds(departmentMappings, ownStaffId), [departmentMappings, ownStaffId]);
+  const shownSessions = useMemo(
+    () => (isSpecialist ? visibleSessions(sessions, ownStaffId, headedDeptIds) : sessions),
+    [isSpecialist, sessions, ownStaffId, headedDeptIds]
+  );
+  const shownDepartments = useMemo(
+    () => (isSpecialist ? allDepartments.filter((d) => ownStaff && staffWorksInDepartment(ownStaff, d.id)) : allDepartments),
+    [isSpecialist, allDepartments, ownStaff]
+  );
+  const shownStaff = useMemo(
+    () =>
+      isSpecialist
+        ? staffList.filter((s) => s.id === ownStaffId || headedDeptIds.some((id) => staffWorksInDepartment(s, id)))
+        : staffList,
+    [isSpecialist, staffList, ownStaffId, headedDeptIds]
+  );
+  const athletesList = useMemo(() => {
+    if (!isSpecialist) return allAthletes;
+    const patientIds = new Set(
+      shownSessions.filter((s) => s.status !== 'cancelled').map((s) => Number(s.registration_id))
+    );
+    return allAthletes.filter((a) => patientIds.has(Number(a.id)));
+  }, [isSpecialist, allAthletes, shownSessions]);
+  const groupSessions = useMemo(() => {
+    if (!isSpecialist) return allGroupSessions;
+    const headedNames = allDepartments.filter((d) => headedDeptIds.includes(Number(d.id))).map((d) => d.name);
+    return allGroupSessions.filter(
+      (g) => (ownStaffId > 0 && Number(g.lead_staff_id) === ownStaffId) || headedNames.includes(g.department_name)
+    );
+  }, [isSpecialist, allGroupSessions, allDepartments, headedDeptIds, ownStaffId]);
 
   // Filters
   const [departmentFilter, setDepartmentFilter] = useState('All');
@@ -295,6 +335,7 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
             acc.push({
               id: Number(g.id) || Date.now() + acc.length,
               title: String(g.title || 'Squad Training'),
+              lead_staff_id: Number(g.lead_staff_id) || null,
               coach_name: String(g.lead_staff_name || g.coach_name || 'Performance Coach'),
               department_name: String(g.department_name || 'Strength & Conditioning'),
               scheduled_date: String(g.scheduled_date || '').slice(0, 10),
@@ -312,16 +353,10 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
           }
           return acc;
         }, []);
-        setGroupSessions(combinedGroups);
+        setAllGroupSessions(combinedGroups);
 
         if (regs.length > 0) {
-          setAthletesList(regs);
-          setBookingForm(prev => ({
-            ...prev,
-            athlete_id: regs.some((a: any) => Number(a.id) === Number(prev.athlete_id))
-              ? prev.athlete_id
-              : regs[0].id
-          }));
+          setAllAthletes(regs);
         }
 
         setDepartmentMappings(mappingRows);
@@ -441,7 +476,7 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
   };
 
   // Filtered Sessions calculation
-  const filteredSessions = sessions.filter(s => {
+  const filteredSessions = shownSessions.filter(s => {
     const deptName = String(s.department_name || '');
     const specName = String(s.specialist_name || '');
     const resName = String(s.resource_name || '');
@@ -509,8 +544,10 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
   // For future dates: specialists mapped to department, excluding those on approved leave
   const eligibleSpecialistsForBooking = useMemo(() => {
     const deptId = Number(bookingForm.department_id);
-    const deptStaff = staffList.filter((s) => {
+    const deptStaff = shownStaff.filter((s) => {
       if (s.is_active === false) return false;
+      // Specialists book for themselves; a HOD also books their team, but only in the department they head
+      if (isSpecialist && s.id !== ownStaffId && !headedDeptIds.includes(deptId)) return false;
       return staffWorksInDepartment(s, deptId);
     });
 
@@ -533,7 +570,10 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
       return att && att.status === 'in_office';
     });
   }, [
-    staffList,
+    shownStaff,
+    isSpecialist,
+    ownStaffId,
+    headedDeptIds,
     bookingForm.department_id,
     bookingForm.scheduled_date,
     isBookingDateToday,
@@ -541,6 +581,22 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
     leaves,
     specialistAttendanceMap
   ]);
+
+  // Keep the selected patient and department within what this user may book
+  useEffect(() => {
+    setBookingForm((prev) => {
+      const athlete_id = athletesList.some((a) => Number(a.id) === Number(prev.athlete_id))
+        ? prev.athlete_id
+        : Number(athletesList[0]?.id) || 0;
+      const department_id =
+        !isSpecialist || shownDepartments.some((d) => Number(d.id) === Number(prev.department_id))
+          ? prev.department_id
+          : Number(shownDepartments[0]?.id) || 0;
+      return athlete_id === prev.athlete_id && department_id === prev.department_id
+        ? prev
+        : { ...prev, athlete_id, department_id };
+    });
+  }, [athletesList, shownDepartments, isSpecialist]);
 
   // Keep selected specialist in sync with eligible list
   useEffect(() => {
@@ -603,7 +659,7 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
         billing_category: quickRegForm.billing_category
       });
       if (res.success) {
-        setAthletesList((prev) => [res.record, ...prev]);
+        setAllAthletes((prev) => [res.record, ...prev]);
         setBookingForm((prev) => ({ ...prev, athlete_id: res.record.id }));
         setAthleteDropdownOpen(false);
         setAthleteSearchQuery('');
@@ -660,7 +716,7 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
   }, [athletesList, athleteSearchQuery]);
 
   const selectedBookingDept =
-    allDepartments.find((d) => d.id === Number(bookingForm.department_id)) || allDepartments[0];
+    shownDepartments.find((d) => d.id === Number(bookingForm.department_id)) || shownDepartments[0];
 
   const slotEvaluation = useMemo(() => {
     const deptName = selectedBookingDept?.name || 'Physiotherapy';
@@ -692,6 +748,15 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
     e.preventDefault();
     setBookingError(null);
     const dept = selectedBookingDept;
+    if (!dept) {
+      setBookingError('You are not assigned to a department yet. Ask IT Support to add one.');
+      return;
+    }
+    const athlete = athletesList.find((a) => Number(a.id) === Number(bookingForm.athlete_id));
+    if (!athlete) {
+      setBookingError('Choose the patient for this appointment.');
+      return;
+    }
     const staff = eligibleSpecialistsForBooking.find(s => s.id === Number(bookingForm.staff_id));
     if (!staff) {
       setBookingError(`Choose a specialist who works in ${dept?.name || 'this department'} and is available on this date.`);
@@ -719,13 +784,6 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
       return;
     }
 
-    const athlete = athletesList.find(a => a.id === Number(bookingForm.athlete_id)) || {
-      id: 0,
-      full_name: 'Walk-in Athlete',
-      athlete_uid: 'ATH-WALKIN',
-      sport_type: 'General Conditioning'
-    };
-
     const meetingLinkVal =
       bookingForm.appointment_type === 'Online'
         ? (bookingForm.meeting_link || 'https://meet.google.com/sixs-telehealth')
@@ -744,6 +802,10 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
       status: 'scheduled',
       notes: bookingForm.notes
     });
+    if (isSupabaseConfigured && !dbRes.success) {
+      setBookingError(`The appointment was not saved: ${dbRes.error || 'please try again.'}`);
+      return;
+    }
 
     const newSession: SessionAllocation = {
       id: dbRes.data?.id ?? Date.now(),
@@ -790,7 +852,7 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
       });
     }
 
-    setSessions([newSession, ...sessions]);
+    setSessions((prev) => [newSession, ...prev]);
     setBookingError(null);
     setShowBookModal(false);
   };
@@ -810,11 +872,22 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
   const handleCreateGroupSession = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!groupForm.title) return;
+    if (isSpecialist && (!ownStaff || !shownDepartments[0])) {
+      setShowGroupModal(false);
+      setActionNotice('You need a staff record and a department before you can schedule a squad session.');
+      return;
+    }
+    const leadName = ownStaff ? ownStaff.full_name : groupForm.coach_name;
+    const leadId = ownStaff ? ownStaff.id : null;
+    const groupDeptName = isSpecialist
+      ? (shownDepartments.find((d) => d.name === groupForm.department_name) || shownDepartments[0]).name
+      : groupForm.department_name;
 
     const dbGrp = await apiInsertRecord<any>('group_sessions', {
       title: groupForm.title,
-      department_name: groupForm.department_name,
-      lead_staff_name: groupForm.coach_name,
+      department_name: groupDeptName,
+      lead_staff_name: leadName,
+      ...(leadId ? { lead_staff_id: leadId } : {}),
       scheduled_date: groupForm.scheduled_date,
       scheduled_time: groupForm.scheduled_time,
       location: groupForm.location,
@@ -825,10 +898,11 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
     });
 
     const newGrp: GroupSession = {
-      id: dbGrp.data?.id ?? groupSessions.length + 1,
+      id: dbGrp.data?.id ?? Date.now(),
       title: groupForm.title,
-      coach_name: groupForm.coach_name,
-      department_name: groupForm.department_name,
+      coach_name: leadName,
+      lead_staff_id: leadId,
+      department_name: groupDeptName,
       scheduled_date: groupForm.scheduled_date,
       scheduled_time: groupForm.scheduled_time,
       location: groupForm.location,
@@ -837,7 +911,7 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
       status: 'Scheduled'
     };
 
-    setGroupSessions([...groupSessions, newGrp]);
+    setAllGroupSessions((prev) => [...prev, newGrp]);
     setShowGroupModal(false);
   };
 
@@ -859,7 +933,7 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
       }
     }
 
-    setSessions(sessions.map(s => s.id === id ? { ...s, status: newStatus } : s));
+    setSessions((prev) => prev.map(s => s.id === id ? { ...s, status: newStatus } : s));
     if (selectedSession && selectedSession.id === id) {
       setSelectedSession({ ...selectedSession, status: newStatus });
     }
@@ -1092,8 +1166,8 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
               onChange={(e) => setDepartmentFilter(e.target.value)}
               className="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 font-bold text-slate-700 outline-none hover:bg-white transition cursor-pointer"
             >
-              <option value="All">All Departments</option>
-              {allDepartments.map(d => (
+              <option value="All">{isSpecialist ? 'All My Departments' : 'All Departments'}</option>
+              {shownDepartments.map(d => (
                 <option key={d.id} value={d.name}>{d.name}</option>
               ))}
             </select>
@@ -1108,7 +1182,7 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
               className="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 font-bold text-slate-700 outline-none hover:bg-white transition cursor-pointer"
             >
               <option value="All">All Specialists</option>
-              {staffList.map(s => (
+              {shownStaff.map(s => (
                 <option key={s.id} value={s.full_name}>{s.full_name} ({s.department_name?.split('&')[0].trim()})</option>
               ))}
             </select>
@@ -2055,15 +2129,17 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
                   {deptSessionDefaultDurationMinutes(selectedBookingDept?.name)}m +{' '}
                   {getBookingBufferMinutesForDepartment(selectedBookingDept?.name)}m turnover buffer
                 </span>
-                <label className="inline-flex items-center gap-1.5 cursor-pointer font-bold text-slate-700">
-                  <input
-                    type="checkbox"
-                    checked={overrideSameDayCutoff}
-                    onChange={(e) => setOverrideSameDayCutoff(e.target.checked)}
-                    className="rounded border-slate-300 text-blue-600"
-                  />
-                  HOD 41m Cutoff Override
-                </label>
+                {(!isSpecialist || headedDeptIds.includes(Number(bookingForm.department_id))) && (
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer font-bold text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={overrideSameDayCutoff}
+                      onChange={(e) => setOverrideSameDayCutoff(e.target.checked)}
+                      className="rounded border-slate-300 text-blue-600"
+                    />
+                    HOD 41m Cutoff Override
+                  </label>
+                )}
               </div>
 
               {(bookingError || slotEvaluation.dateBlockedReason) && (
@@ -2077,17 +2153,19 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
               <div ref={athleteDropdownRef} className="relative">
                 <div className="flex items-center justify-between mb-1">
                   <label className="block text-2xs font-bold text-slate-600">Select Athlete / Patient</label>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAthleteDropdownOpen(false);
-                      setShowQuickRegModal(true);
-                    }}
-                    className="text-2xs font-black text-blue-600 hover:text-blue-700 flex items-center gap-1 transition"
-                  >
-                    <Plus className="w-3 h-3" />
-                    <span>Quick Register Patient</span>
-                  </button>
+                  {!isSpecialist && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAthleteDropdownOpen(false);
+                        setShowQuickRegModal(true);
+                      }}
+                      className="text-2xs font-black text-blue-600 hover:text-blue-700 flex items-center gap-1 transition"
+                    >
+                      <Plus className="w-3 h-3" />
+                      <span>Quick Register Patient</span>
+                    </button>
+                  )}
                 </div>
 
                 <button
@@ -2142,19 +2220,23 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
                         <div className="p-4 text-center text-xs text-slate-500 space-y-1.5">
                           <p>
                             {athletesList.length === 0
-                              ? 'No registered athletes yet.'
+                              ? isSpecialist
+                                ? 'No patients have an appointment with you yet. The front desk books the first one.'
+                                : 'No registered athletes yet.'
                               : `No athletes matching "${athleteSearchQuery}".`}
                           </p>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setAthleteDropdownOpen(false);
-                              setShowQuickRegModal(true);
-                            }}
-                            className="text-blue-600 font-bold hover:underline inline-flex items-center gap-1"
-                          >
-                            <Plus className="w-3 h-3" /> Quick Register Patient
-                          </button>
+                          {!isSpecialist && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAthleteDropdownOpen(false);
+                                setShowQuickRegModal(true);
+                              }}
+                              className="text-blue-600 font-bold hover:underline inline-flex items-center gap-1"
+                            >
+                              <Plus className="w-3 h-3" /> Quick Register Patient
+                            </button>
+                          )}
                         </div>
                       ) : (
                         filteredAthletesForBooking.map((a) => {
@@ -2204,7 +2286,7 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
                     onChange={(e) => setBookingForm({ ...bookingForm, department_id: Number(e.target.value) })}
                     className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800 outline-none"
                   >
-                    {allDepartments.map(d => (
+                    {shownDepartments.map(d => (
                       <option key={d.id} value={d.id}>{d.name}</option>
                     ))}
                   </select>
@@ -2258,15 +2340,17 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
                   <p className="text-3xs text-amber-700 leading-relaxed">
                     Under centre attendance rules, only specialists who have marked <strong>In Office</strong> under <em>My Attendance</em> appear in the department allotment list.
                   </p>
-                  <label className="flex items-center gap-2 pt-1 text-3xs font-black text-amber-900 cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={adminOverrideAttendance}
-                      onChange={(e) => setAdminOverrideAttendance(e.target.checked)}
-                      className="rounded border-amber-300 text-blue-600 focus:ring-blue-500"
-                    />
-                    <span>Unlock &amp; show all mapped specialists (Admin Emergency Override)</span>
-                  </label>
+                  {!isSpecialist && (
+                    <label className="flex items-center gap-2 pt-1 text-3xs font-black text-amber-900 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={adminOverrideAttendance}
+                        onChange={(e) => setAdminOverrideAttendance(e.target.checked)}
+                        className="rounded border-amber-300 text-blue-600 focus:ring-blue-500"
+                      />
+                      <span>Unlock &amp; show all mapped specialists (Admin Emergency Override)</span>
+                    </label>
+                  )}
                 </div>
               )}
 
@@ -2438,7 +2522,8 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
                   <label className="block text-2xs font-bold text-slate-600 mb-1">Lead Coach / Specialist</label>
                   <input
                     type="text"
-                    value={groupForm.coach_name}
+                    value={ownStaff ? ownStaff.full_name : groupForm.coach_name}
+                    readOnly={isSpecialist}
                     onChange={(e) => setGroupForm({ ...groupForm, coach_name: e.target.value })}
                     className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800 outline-none"
                   />

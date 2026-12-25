@@ -4,6 +4,7 @@ import { SpecialistDepartmentMapping, SpecialistStaff } from '../types';
 import { apiGetTableResult } from './db';
 import { loadSpecialistDepartmentMappings } from './departmentManagement';
 import { buildSpecialistList } from './staffDepartments';
+import { isSupabaseConfigured } from './supabase';
 
 /** Specialists with their real staff ids and departments, shared by every screen that books or assigns them. */
 export function useSpecialistStaff() {
@@ -11,6 +12,7 @@ export function useSpecialistStaff() {
   const [staffRows, setStaffRows] = useState<any[]>([]);
   const [mappings, setMappings] = useState<SpecialistDepartmentMapping[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   const reload = useCallback(async () => {
     const [staffRes, nextMappings] = await Promise.all([
@@ -18,6 +20,7 @@ export function useSpecialistStaff() {
       loadSpecialistDepartmentMappings(),
     ]);
     if (staffRes.success) setStaffRows(staffRes.data || []);
+    setFailed(isSupabaseConfigured && !staffRes.success);
     setMappings(nextMappings);
     setLoaded(true);
   }, []);
@@ -31,5 +34,5 @@ export function useSpecialistStaff() {
     [staffRows, usersList, mappings]
   );
 
-  return { staffList, staffRows, mappings, loaded, reload };
+  return { staffList, staffRows, mappings, loaded, failed, reload };
 }

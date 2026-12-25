@@ -289,6 +289,4 @@ ALTER TABLE public.session_extensions DROP CONSTRAINT IF EXISTS session_extensio
 ALTER TABLE public.session_extensions DROP CONSTRAINT IF EXISTS session_extensions_registration_id_fkey;
 ALTER TABLE public.session_extensions ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS session_extensions_public_all ON public.session_extensions;
-CREATE POLICY session_extensions_public_all
-    ON public.session_extensions FOR ALL TO public USING (true) WITH CHECK (true);
 

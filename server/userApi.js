@@ -210,7 +210,7 @@ export async function createUserInSupabase(userData) {
       });
       if (staffError) {
         console.warn('Staff record / departments not saved:', staffError);
-        warning = `The account was created, but the departments were not saved: ${staffError}. Set them under Departments > Specialist Mappings.`;
+        warning = `The account was created, but the departments were not saved: ${staffError}. Set them in the Departments column of the user list (User & Access).`;
       }
     }
 

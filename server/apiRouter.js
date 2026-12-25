@@ -9,6 +9,7 @@
  *   /api/users[/:id]           GET bearer · POST/PUT/DELETE IT Support / Super Admin / Director
  *   /api/db/status             GET   IT Support / Super Admin
  *   /api/db/:table[/:id]       CRUD executed as the caller (RLS applies; anon for public forms)
+ *   /api/clinical/open         POST  staff; checks and logs access to one patient's clinical file (403 if refused)
  *   /api/onboard               POST  IT Support / Super Admin / Admin-Front Desk (portal logins)
  *   /api/portal/summary        GET   Athlete / Visitor (own registration only)
  *   /api/portal/slots          GET   Athlete / Visitor (legacy get_appointment_slots.php)
@@ -63,6 +64,36 @@ const ONBOARDING_ROLES = [...IT_CONSOLE_ROLES, 'Admin', 'Admin/Frontdesk', 'Admi
 const TABLE_NAME = /^[a-z_][a-z0-9_]{0,62}$/;
 /** Never reachable through the generic table API, whatever the caller's role. */
 const BLOCKED_TABLES = new Set(['login_attempts', 'profile_credentials']);
+
+/** Tables holding one patient's data, with the column that names the patient. */
+const PATIENT_COLUMN = {
+  registrations: 'id',
+  session_allocations: 'registration_id',
+  physio_cases: 'athlete_id',
+  physio_session_reports: null,
+  snc_session_reports: 'athlete_id',
+  biomech_cases: 'athlete_id',
+  psychology_session_reports: 'athlete_id',
+  nutrition_session_reports: 'athlete_id',
+  nutrition_dietary_recalls: 'registration_id',
+  counselling_notes: 'registration_id',
+  programmes: 'athlete_id',
+  patient_packages: 'registration_id',
+};
+const NO_ACCESS = 'You do not have access to this record.';
+
+/**
+ * Row security hides records instead of refusing them. When a specialist asks for one named patient or
+ * record and may not see it, answer 403 rather than an empty success.
+ */
+async function isRefusedLookup(db, caller, table, eq, rowCount) {
+  if (rowCount > 0 || !caller || !/specialist/i.test(caller.role) || !(table in PATIENT_COLUMN)) return false;
+  if (eq?.id !== undefined) return true;
+  const patientId = Number(eq?.[PATIENT_COLUMN[table]]);
+  if (!(patientId > 0)) return false;
+  const { data, error } = await db.rpc('app_can_access_patient', { p_registration_id: patientId });
+  return !error && data === false;
+}
 
 const json = (status, body) => ({ status, json: body });
 const denied = (message = 'Not authorised.') => json(403, { success: false, message });
@@ -170,9 +201,10 @@ export async function handleApiRequest(req) {
       if (BLOCKED_TABLES.has(table)) return denied();
 
       const token = getBearerToken(headers);
+      let caller = null;
       if (token) {
         // Reject expired/forged tokens explicitly instead of silently downgrading to anon.
-        const caller = await resolveRequestUser(headers);
+        caller = await resolveRequestUser(headers);
         if (!caller) return unauthenticated();
       }
       // Queries run as the caller (or anon) so Row Level Security decides access.
@@ -181,23 +213,45 @@ export async function handleApiRequest(req) {
 
       if (method === 'GET') {
         const result = await getTableRecords(table, options, db);
+        if (result.denied) return denied(NO_ACCESS);
+        if (result.success && (await isRefusedLookup(db, caller, table, options.eq, result.data.length))) return denied(NO_ACCESS);
         return json(result.success ? 200 : 500, result);
       }
       if (method === 'POST') {
         const result = await insertTableRecord(table, req.body, token ? onConflict : '', db, { returnRows: Boolean(token) });
+        if (result.denied) return json(403, result);
         return json(result.success ? 201 : 400, result);
       }
       if (method === 'PUT') {
         if (!id) return json(400, { success: false, message: 'ID is required for update' });
         const result = await updateTableRecord(table, id, req.body || {}, db);
+        if (result.denied) return json(403, result);
+        if (result.success && (await isRefusedLookup(db, caller, table, { id }, result.updatedCount))) return denied(NO_ACCESS);
         return json(result.success ? 200 : 400, result);
       }
       if (method === 'DELETE') {
         if (!id) return json(400, { success: false, message: 'ID is required for delete' });
         const result = await deleteTableRecord(table, id, db);
+        if (result.denied) return json(403, result);
         return json(result.success ? 200 : 400, result);
       }
       return json(405, { success: false, message: `Method ${method} Not Allowed` });
+    }
+
+    // ------------------------------------------------------------ clinical
+    if (area === 'clinical' && parts[2] === 'open') {
+      if (method !== 'POST') return json(405, { success: false, message: `Method ${method} Not Allowed` });
+      const caller = await resolveRequestUser(headers);
+      if (!caller) return unauthenticated();
+      const patientId = Number(req.body?.registration_id);
+      if (!Number.isInteger(patientId) || patientId <= 0) return json(400, { success: false, message: 'A patient is required.' });
+      // The database decides from the caller's own login; nothing else sent by the browser is trusted.
+      const { data, error } = await createRequestClient(getBearerToken(headers)).rpc('app_open_patient_record', {
+        p_registration_id: patientId,
+        p_kind: String(req.body?.kind || ''),
+      });
+      if (error) return json(503, { success: false, message: 'The access check is not available.' });
+      return data === true ? json(200, { success: true }) : denied(NO_ACCESS);
     }
 
     // ------------------------------------------------------------- onboard

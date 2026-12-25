@@ -43,6 +43,7 @@ import {
   loadReportEditRequests,
   submitReportEditRequest
 } from '../../lib/reportEditAccess';
+import { findOwnReportForSession, isReportAuthor, resolveReportLink } from '../../lib/reportOwnership';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 import {
   ExtendedRegistration,
@@ -272,9 +273,11 @@ export const SncClinicalModule: React.FC<ClinicalModuleProps> = ({
     loadReportEditRequests().then(setEditRequests);
   }, []);
 
+  // Another specialist's report can be read, never changed
+  const isOwnReport = isReportAuthor(form, specialistId);
   const editAccess = evaluateReportEditAccess(
     form.id,
-    true,
+    isOwnReport,
     Boolean(form.specialist_free_edit_used),
     editRequests,
     'snc_report'
@@ -291,18 +294,22 @@ export const SncClinicalModule: React.FC<ClinicalModuleProps> = ({
 
     const target = initialReportId
       ? athReports.find((r) => Number(r.id) === Number(initialReportId))
-      : undefined;
+      : findOwnReportForSession(
+          athReports.filter((r) => !r.is_completed),
+          sessionAllocationId,
+          specialistId
+        );
     if (target) {
       setForm(normalizeLoadedSnc(target));
     } else {
       setForm(createBlankSncReport(athlete, specialistId, specialistName, departmentId));
     }
-  }, [athlete, specialistId, specialistName, departmentId, initialReportId]);
+  }, [athlete, specialistId, specialistName, departmentId, sessionAllocationId, initialReportId]);
 
   const isReportViewMode = activeTab === 'report';
   const canEditInReportView = editAccess.canEdit;
   const requestPending = editAccess.hasPendingRequest;
-  const isReadOnly = propReadOnly || (isReportViewMode && Boolean(form.id) && !canEditInReportView);
+  const isReadOnly = propReadOnly || !isOwnReport || (isReportViewMode && Boolean(form.id) && !canEditInReportView);
 
   const isSectionVisible = (id: string) => (form.visible_sections || []).includes(id);
 
@@ -355,6 +362,10 @@ export const SncClinicalModule: React.FC<ClinicalModuleProps> = ({
 
   const handleDeleteHistory = (id?: number) => {
     if (!id) return;
+    if (!isReportAuthor(reports.find((r) => Number(r.id) === Number(id)), specialistId)) {
+      onNotify?.('Only the specialist who wrote this report can delete it.', 'warning');
+      return;
+    }
     if (!window.confirm('Delete this S&C session report from history?')) return;
     const remainingAll = deleteLocalRecord<SncReportPayload>(STORAGE_KEYS.SNC_REPORTS, id);
     const athRemaining = remainingAll
@@ -468,13 +479,15 @@ export const SncClinicalModule: React.FC<ClinicalModuleProps> = ({
     const mins = Math.max(1, Math.min(360, Number(form.duration_mins || 60)));
     const rpe = Math.max(1, Math.min(10, Number(form.session_rpe || 1)));
     const computedLoad = mins * rpe;
+    const link = resolveReportLink(form, { sessionAllocationId, departmentId });
     return {
       ...form,
       id: form.id || Date.now(),
       athlete_id: athlete.id,
       specialist_id: specialistId,
       specialist_name: form.signature_name || specialistName,
-      department_id: departmentId,
+      department_id: link.departmentId,
+      appointment_id: link.appointmentId,
       duration_mins: mins,
       session_rpe: rpe,
       session_load: computedLoad,
@@ -500,6 +513,10 @@ export const SncClinicalModule: React.FC<ClinicalModuleProps> = ({
   };
 
   const handleSave = async (markCompleted: boolean, isEditSave = false) => {
+    if (!isOwnReport) {
+      onNotify?.('This report was written by another specialist. Use "+ New Session" to write your own.', 'warning');
+      return;
+    }
     if (!form.training_type) {
       onNotify?.('Please select Training type in Session summary (required for save).', 'warning');
       return;
@@ -1048,11 +1065,11 @@ export const SncClinicalModule: React.FC<ClinicalModuleProps> = ({
                     </span>
                   ) : (
                     <span className="px-2.5 py-1 rounded-full bg-slate-200 text-slate-700 font-black flex items-center gap-1">
-                      <Lock className="w-3.5 h-3.5" /> Read-only Report (Locked)
+                      <Lock className="w-3.5 h-3.5" /> {isOwnReport ? 'Read-only Report (Locked)' : 'Written by another specialist (read-only)'}
                     </span>
                   )}
                 </div>
-                {!canEditInReportView && !requestPending && (
+                {isOwnReport && !canEditInReportView && !requestPending && (
                   <button
                     type="button"
                     onClick={() => setUnlockModalOpen(true)}

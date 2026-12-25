@@ -57,7 +57,7 @@ export async function grantReportAccess(params: {
 
   if (isSupabaseConfigured) {
     try {
-      await supabase.from('report_access_grants').insert([
+      const { error } = await supabase.from('report_access_grants').insert([
         {
           athlete_id: grant.athlete_id,
           programme_id: grant.programme_id,
@@ -74,6 +74,7 @@ export async function grantReportAccess(params: {
           expires_at: grant.expires_at
         }
       ]);
+      if (error) console.warn('Report access grant could not be saved:', error.message);
     } catch (e) {
       console.warn('report_access_grants Supabase insert note:', e);
     }
@@ -94,7 +95,7 @@ export async function loadReportAccessGrants(specialistId?: number): Promise<Rep
       query = query.eq('granted_to_specialist_id', specialistId);
     }
     const { data, error } = await query;
-    if (!error && Array.isArray(data) && data.length > 0) {
+    if (!error && Array.isArray(data)) {
       return data as ReportAccessGrant[];
     }
   } catch {

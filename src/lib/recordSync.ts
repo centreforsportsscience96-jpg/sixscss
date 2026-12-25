@@ -81,6 +81,8 @@ function writeRaw(storageKey: string, records: any[]): void {
 
 // ---------------------------------------------------------------- upload queue
 const pending = new Map<string, Map<string, any>>(); // storageKey -> clientKey -> record
+/** Copies found only in this browser: dropped if the database refuses them. Fresh edits are kept and reported. */
+const leftovers = new Set<string>(); // `${storageKey}|${clientKey}`
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
 let flushAttempts = 0;
 
@@ -107,9 +109,42 @@ export function queueRecordUpserts(storageKey: string, previous: any[], next: an
     if (before.get(key) === JSON.stringify(rec)) continue;
     if (!pending.has(storageKey)) pending.set(storageKey, new Map());
     pending.get(storageKey)!.set(key, rec);
+    leftovers.delete(`${storageKey}|${key}`);
     queued = true;
   }
   if (queued) scheduleFlush();
+}
+
+/** Row security said no: this account may not save this record, so retrying can never succeed. */
+export function isAccessDenied(error: any): boolean {
+  return error?.code === '42501' || /row-level security/i.test(error?.message || '');
+}
+
+export type UploadResult = { saved: string[]; refused: string[]; failed: string | null };
+
+/** Upload a batch; when the database refuses it, go record by record so one refusal cannot block the others. */
+export async function uploadRecords(client: any, table: string, entries: [string, any][]): Promise<UploadResult> {
+  const send = async (part: [string, any][]) =>
+    (
+      await client
+        .from(table)
+        .upsert(part.map(([clientKey, record]) => ({ client_key: clientKey, record_payload: record })), {
+          onConflict: 'client_key',
+        })
+    ).error;
+
+  const error = await send(entries);
+  if (!error) return { saved: entries.map(([key]) => key), refused: [], failed: null };
+  if (!isAccessDenied(error)) return { saved: [], refused: [], failed: error.message };
+
+  const result: UploadResult = { saved: [], refused: [], failed: null };
+  for (const entry of entries) {
+    const single = entries.length === 1 ? error : await send([entry]);
+    if (!single) result.saved.push(entry[0]);
+    else if (isAccessDenied(single)) result.refused.push(entry[0]);
+    else result.failed = single.message;
+  }
+  return result;
 }
 
 export async function flushPending(): Promise<void> {
@@ -124,18 +159,24 @@ export async function flushPending(): Promise<void> {
     const batch = pending.get(storageKey);
     if (!batch || batch.size === 0) continue;
     const entries = Array.from(batch.entries());
-    const rows = entries.map(([clientKey, record]) => ({ client_key: clientKey, record_payload: record }));
-    const { error } = await supabase
-      .from(SYNCED_COLLECTIONS[storageKey])
-      .upsert(rows, { onConflict: 'client_key' });
-    if (error) {
+    const result = await uploadRecords(supabase, SYNCED_COLLECTIONS[storageKey], entries);
+    if (result.failed) {
       failed = true;
-      console.warn(`[recordSync] upload to ${SYNCED_COLLECTIONS[storageKey]} failed:`, error.message);
-      continue;
+      console.warn(`[recordSync] upload to ${SYNCED_COLLECTIONS[storageKey]} failed:`, result.failed);
     }
     // Only drop entries that were not modified again while the request was in flight.
+    const settled = new Set([...result.saved, ...result.refused]);
     for (const [clientKey, record] of entries) {
-      if (batch.get(clientKey) === record) batch.delete(clientKey);
+      if (settled.has(clientKey) && batch.get(clientKey) === record) batch.delete(clientKey);
+    }
+    if (result.refused.length > 0) {
+      const old = new Set(result.refused.filter((key) => leftovers.delete(`${storageKey}|${key}`)));
+      if (old.size > 0) {
+        writeRaw(storageKey, readRaw(storageKey).filter((rec) => !old.has(recordSyncKey(rec) || '')));
+      }
+      if (old.size < result.refused.length && typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('sixs-record-refused', { detail: { storageKey } }));
+      }
     }
   }
   if (failed && flushAttempts < 5) {
@@ -175,6 +216,28 @@ async function fetchCollection(table: string): Promise<{ key: string; record: an
   return out;
 }
 
+/** Collections their own modules save directly; the cache only mirrors what the database lets this user read. */
+const MIRRORED_COLLECTIONS: Record<string, string> = {
+  sixs_psych_reports_v1: 'psychology_session_reports',
+  sixs_nutrition_reports_v1: 'nutrition_session_reports',
+  sixs_nutrition_recalls_v1: 'nutrition_dietary_recalls',
+};
+const MAX_DATABASE_ID = 2147483647;
+
+/** Server rows, plus records that never reached the database (their temporary id is a timestamp). */
+export function mirrorRows<T extends { id?: any }>(serverRows: T[], cachedRows: T[]): T[] {
+  return [...serverRows, ...cachedRows.filter((r) => Number(r?.id) > MAX_DATABASE_ID)];
+}
+
+async function refreshReportCaches(): Promise<void> {
+  await Promise.all(
+    Object.entries(MIRRORED_COLLECTIONS).map(async ([storageKey, table]) => {
+      const { data, error } = await supabase.from(table).select('*').order('created_at', { ascending: false });
+      if (!error && Array.isArray(data)) writeRaw(storageKey, mirrorRows(data, readRaw(storageKey)));
+    })
+  );
+}
+
 let hydrating: Promise<void> | null = null;
 
 /**
@@ -208,9 +271,15 @@ export function hydrateSyncedCollections(): Promise<void> {
           }
         }
         writeRaw(storageKey, merged);
+        const stillQueued = new Set(queued?.keys() || []);
         if (toUpload.length > 0) queueRecordUpserts(storageKey, [], toUpload);
+        for (const rec of toUpload) {
+          const key = recordSyncKey(rec);
+          if (key && !stillQueued.has(key)) leftovers.add(`${storageKey}|${key}`);
+        }
       })
     );
+    await refreshReportCaches();
     await flushPending();
     if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('sixs-records-hydrated'));
   })().finally(() => {
@@ -232,11 +301,10 @@ export async function prepareSignOut(): Promise<void> {
   }
   const unsent = Array.from(pending.values()).some((batch) => batch.size > 0);
   if (unsent) return;
-  for (const storageKey of SYNC_ORDER) {
-    try {
-      localStorage.removeItem(storageKey);
-    } catch {
-      // ignore
-    }
+  try {
+    for (const storageKey of [...SYNC_ORDER, 'sixs_registrations_v1']) localStorage.removeItem(storageKey);
+    for (const storageKey of Object.keys(MIRRORED_COLLECTIONS)) writeRaw(storageKey, mirrorRows([], readRaw(storageKey)));
+  } catch {
+    // ignore
   }
 }

@@ -38,6 +38,7 @@ import {
 import {
   loadAthleteProgrammes
 } from '../lib/departmentManagement';
+import { resolveModuleDepartment, sessionReportAction } from '../lib/reportOwnership';
 import { loadReportAccessGrants } from '../lib/reportAccessGrants';
 import { evaluateSpecialistBookingEligibility } from '../lib/attendanceService';
 import {
@@ -58,11 +59,11 @@ import {
   getSessionActionWindow,
   isOnlineSession,
   modifySessionExtension,
-  normalizeAppointmentType,
   resolveMeetingHostUrl,
   validateSlotBooking
 } from '../lib/schedulingRules';
 import { apiGetTableResult, apiInsertRecord } from '../lib/db';
+import { openPatientRecord } from '../lib/patientAccess';
 import { hydrateSessionAllocations } from '../lib/sessionHydration';
 import {
   DEMO_DEPARTMENTS,
@@ -70,6 +71,7 @@ import {
   isSupabaseConfigured,
   supabase
 } from '../lib/supabase';
+import { findOwnStaff, hodDepartmentIds, ownReportKinds, ownSessions } from '../lib/specialistScope';
 import { staffWorksInDepartment } from '../lib/staffDepartments';
 import { useSpecialistStaff } from '../lib/useSpecialistStaff';
 import { useAuth } from '../context/AuthContext';
@@ -94,7 +96,7 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
   const [subTab, setSubTab] = useState<'clients' | 'reports' | 'dept_queue' | 'requests'>('clients');
 
   // Staff / HOD context
-  const { staffList, staffRows: staffDirectory, loaded: staffLoaded } = useSpecialistStaff();
+  const { staffList, staffRows: staffDirectory, mappings, loaded: staffLoaded } = useSpecialistStaff();
   const [activeHodDeptId, setActiveHodDeptId] = useState<number>(departments[0]?.id || 1);
 
   // Core data
@@ -161,14 +163,7 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
     meeting_link: ''
   });
   // Resolve the signed-in user's own specialist record; never someone else's
-  const ownStaff = useMemo(() => {
-    const email = (user?.email || '').toLowerCase();
-    const recorded = staffList.filter((s) => s.has_staff_record !== false);
-    return (
-      recorded.find((s) => Boolean(user?.id) && s.account_id === String(user?.id)) ||
-      recorded.find((s) => Boolean(email) && s.email?.toLowerCase() === email)
-    );
-  }, [staffList, user]);
+  const ownStaff = useMemo(() => findOwnStaff(staffList, user), [staffList, user]);
   const currentStaff = useMemo<SpecialistStaff>(() => {
     return (
       ownStaff || {
@@ -214,6 +209,14 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
     setTimeout(() => setToast((cur) => (cur?.msg === msg ? null : cur)), 4500);
   };
 
+  // A report the database refused was not saved: say so instead of leaving "saved" on screen
+  useEffect(() => {
+    const onRefused = () =>
+      notify('Your last change was NOT saved: this patient is not booked with you in that department.', 'warning');
+    window.addEventListener('sixs-record-refused', onRefused);
+    return () => window.removeEventListener('sixs-record-refused', onRefused);
+  }, []);
+
   // Load workspace data
   useEffect(() => {
     let mounted = true;
@@ -233,6 +236,7 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
             supabase.from('staff_holidays').select('*'),
             supabase.from('staff_attendance').select('*')
           ]);
+          if (rRes.error || saRes.error) notify('Your sessions could not be loaded. Refresh to try again.', 'warning');
           if (Array.isArray(rRes.data)) loadedRegs = rRes.data as any;
           if (Array.isArray(saRes.data)) {
             loadedSessions = saRes.data as any;
@@ -246,58 +250,6 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
       }
 
       if (!mounted) return;
-      if (loadedRegs.length === 0) {
-        loadedRegs = [
-          {
-            id: 101,
-            athlete_uid: 'ATH-2026-101',
-            full_name: 'Aarav Sharma',
-            dob: '2006-05-14',
-            gender: 'Male',
-            phone: '+91 98450 11223',
-            email: 'aarav.sharma@css.org',
-            category: 'Athlete',
-            billing_category: 'Regular',
-            sport_type: 'Athletics (400m Sprint)',
-            allotted_department_id: activeHodDeptId,
-            allotted_staff_id: currentStaff.id,
-            appointment_date: new Date().toISOString().slice(0, 10),
-            appointment_time: '10:30 AM',
-            appointment_status: 'Allotted',
-            counselling_completed: false,
-            visit_purpose: 'Patellar tendon load management & return to sprint clearance',
-            created_at: new Date().toISOString()
-          }
-        ];
-      }
-
-      if (loadedSessions.length === 0) {
-        const today = new Date().toISOString().slice(0, 10);
-        loadedSessions = loadedRegs.slice(0, 3).map((reg, idx) => {
-          const dept = departments.find((d) => d.id === (reg.allotted_department_id || activeHodDeptId)) || departments[0];
-          const regAny = reg as any;
-          const apptType = normalizeAppointmentType(regAny.appointment_type, regAny.meeting_link);
-          return {
-            id: 500 + idx,
-            registration_id: reg.id,
-            athlete_name: reg.full_name,
-            athlete_uid: reg.athlete_uid,
-            sport_type: reg.sport_type,
-            staff_id: currentStaff.id,
-            specialist_name: currentStaff.full_name,
-            department_id: dept.id,
-            department_name: dept.name,
-            scheduled_date: reg.appointment_date || today,
-            scheduled_time: reg.appointment_time || '11:00 AM',
-            session_type: 'Clinical Consultation',
-            appointment_type: apptType,
-            meeting_platform: apptType === 'Online' ? (regAny.meeting_platform || 'Google Meet') : undefined,
-            meeting_link: apptType === 'Online' ? (regAny.meeting_link || undefined) : undefined,
-            status: 'scheduled'
-          };
-        });
-      }
-
       setRegistrations(loadedRegs);
       setSessions(loadedSessions);
       setLeaves(loadedLeaves);
@@ -392,36 +344,57 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
     setActiveHodDeptId(start ? Number(start.id) : NO_DEPARTMENT);
   }, [staffLoaded, specialistActiveDepts, currentStaff, activeHodDeptId]);
 
+  // Every list below shows only appointments booked with this specialist. A HOD also gets their own department's queue.
+  const mySessions = useMemo(() => ownSessions(sessions, currentStaff.id), [sessions, currentStaff]);
+  const myClientCount = useMemo(() => new Set(mySessions.map((s) => s.registration_id)).size, [mySessions]);
+  const hodDeptIds = useMemo(() => hodDepartmentIds(mappings, currentStaff.id), [mappings, currentStaff]);
+  const isHodOfActiveDept = hodDeptIds.includes(Number(activeHodDeptId));
+  const visibleSubTab = subTab === 'dept_queue' && !isHodOfActiveDept ? 'clients' : subTab;
+  const myRequests = useMemo(
+    () =>
+      requests.filter(
+        (r) =>
+          (currentStaff.id > 0 && Number(r.assigned_staff_id) === Number(currentStaff.id)) ||
+          hodDeptIds.includes(Number(r.department_id))
+      ),
+    [requests, currentStaff, hodDeptIds]
+  );
+  const myRescheduleQueue = useMemo(
+    () => rescheduleQueue.filter((r) => Number(r.flagged_by_staff_id) === Number(currentStaff.id)),
+    [rescheduleQueue, currentStaff]
+  );
+  const myCounsellingClients = useMemo(
+    () =>
+      registrations.filter((r) => currentStaff.id > 0 && Number(r.counsellor_staff_id) === Number(currentStaff.id)),
+    [registrations, currentStaff]
+  );
+
   const reassignmentAlertSessions = useMemo(() => {
     return sessions.filter(
       (s) =>
         s.status === 'reassignment_required' &&
         (Number(s.staff_id) === Number(currentStaff.id) ||
           Number(s.reassigned_from_staff_id) === Number(currentStaff.id) ||
-          Number(s.department_id) === Number(activeHodDeptId))
+          hodDeptIds.includes(Number(s.department_id)))
     );
-  }, [sessions, currentStaff, activeHodDeptId]);
+  }, [sessions, currentStaff, hodDeptIds]);
 
   const todaysQueue = useMemo(
     () =>
-      sessions.filter((s) => {
-        const isDate = s.scheduled_date === todayStr;
-        const isNotDone = s.status !== 'completed' && s.status !== 'cancelled';
-        const isDept = Number(s.department_id) === Number(activeHodDeptId);
-        const isMine = Number(s.staff_id) === Number(currentStaff.id);
-        return isDate && isNotDone && (isDept || isMine);
-      }),
-    [sessions, todayStr, activeHodDeptId, currentStaff]
+      mySessions.filter(
+        (s) => s.scheduled_date === todayStr && s.status !== 'completed' && s.status !== 'cancelled'
+      ),
+    [mySessions, todayStr]
   );
 
   const upcomingAndPast = useMemo(
-    () => sessions.filter((s) => s.scheduled_date !== todayStr || s.status === 'completed'),
-    [sessions, todayStr]
+    () => mySessions.filter((s) => s.scheduled_date !== todayStr || s.status === 'completed'),
+    [mySessions, todayStr]
   );
 
   const completedCount = useMemo(
-    () => sessions.filter((s) => s.status === 'completed').length,
-    [sessions]
+    () => mySessions.filter((s) => s.status === 'completed').length,
+    [mySessions]
   );
 
   const activeHodDept = useMemo(
@@ -441,6 +414,10 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
 
   // Unified My Reports union across ALL 5 departments (fixing legacy omission of Nutrition!)
   const unifiedMyReports = useMemo(() => {
+    const readMine = (storageKey: string) =>
+      readLocalRecords<any>(storageKey, []).filter(
+        (r) => currentStaff.id > 0 && Number(r.specialist_id) === Number(currentStaff.id)
+      );
     const items: {
       id: number;
       kind: DepartmentKind;
@@ -453,7 +430,7 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
     const nameFor = (athId: number) =>
       registrations.find((r) => r.id === athId)?.full_name || `Athlete #${athId}`;
 
-    readLocalRecords<any>(STORAGE_KEYS.PHYSIO_REPORTS, []).forEach((r) =>
+    readMine(STORAGE_KEYS.PHYSIO_REPORTS).forEach((r) =>
       items.push({
         id: r.id,
         kind: 'physio',
@@ -463,7 +440,7 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
         date: r.report_date || r.created_at || ''
       })
     );
-    readLocalRecords<any>(STORAGE_KEYS.SNC_REPORTS, []).forEach((r) =>
+    readMine(STORAGE_KEYS.SNC_REPORTS).forEach((r) =>
       items.push({
         id: r.id,
         kind: 'snc',
@@ -473,7 +450,7 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
         date: r.session_date || r.created_at || ''
       })
     );
-    readLocalRecords<any>(STORAGE_KEYS.BIOMECH_CASES, []).forEach((c) =>
+    readMine(STORAGE_KEYS.BIOMECH_CASES).forEach((c) =>
       items.push({
         id: c.id,
         kind: 'biomech',
@@ -483,7 +460,7 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
         date: c.test_date || c.created_at || ''
       })
     );
-    readLocalRecords<any>(STORAGE_KEYS.PSYCH_REPORTS, []).forEach((p) =>
+    readMine(STORAGE_KEYS.PSYCH_REPORTS).forEach((p) =>
       items.push({
         id: p.id,
         kind: 'psych',
@@ -493,7 +470,7 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
         date: p.report_payload?.report_date || p.created_at || ''
       })
     );
-    readLocalRecords<any>(STORAGE_KEYS.NUTRITION_REPORTS, []).forEach((n) =>
+    readMine(STORAGE_KEYS.NUTRITION_REPORTS).forEach((n) =>
       items.push({
         id: n.id,
         kind: 'nutrition',
@@ -504,10 +481,27 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
       })
     );
     return items.sort((a, b) => String(b.date).localeCompare(String(a.date)));
-  }, [registrations, activeClinicalContext]);
+  }, [registrations, activeClinicalContext, currentStaff]);
+
+  // Reports are re-read when a clinical page is closed, so the buttons below follow what was just saved
+  const reportStores = useMemo<Partial<Record<DepartmentKind, any[]>>>(
+    () => ({
+      physio: readLocalRecords<any>(STORAGE_KEYS.PHYSIO_REPORTS, []),
+      snc: readLocalRecords<any>(STORAGE_KEYS.SNC_REPORTS, []),
+      biomech: readLocalRecords<any>(STORAGE_KEYS.BIOMECH_CASES, []),
+      psych: readLocalRecords<any>(STORAGE_KEYS.PSYCH_REPORTS, []),
+      nutrition: readLocalRecords<any>(STORAGE_KEYS.NUTRITION_REPORTS, [])
+    }),
+    [activeClinicalContext, rawSessions]
+  );
+  const reportActionFor = (sess: SessionAllocation) => {
+    const resolved = resolveDepartmentKindFromName(sess.department_name);
+    const kind: DepartmentKind = resolved === 'other' ? 'physio' : resolved;
+    return { kind, ...sessionReportAction(reportStores[kind] || [], sess.id, currentStaff.id, kind) };
+  };
 
   // Open Patient in matching Department Module
-  const openClinicalSession = (
+  const openClinicalSession = async (
     athleteId: number,
     deptNameOrId: string | number,
     sessionAllocationId?: number | null,
@@ -533,6 +527,11 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
         : departments.find((d) => d.name === deptNameOrId) || departments[0];
     const resolvedKind = explicitKind || resolveDepartmentKindFromName(dept.name);
     const kind: DepartmentKind = resolvedKind === 'other' ? 'physio' : resolvedKind;
+    const access = await openPatientRecord(athleteId, kind);
+    if (!access.allowed) {
+      notify(access.message, 'warning');
+      return;
+    }
     setActiveClinicalContext({
       athlete: reg,
       kind,
@@ -858,6 +857,32 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
       status: 'scheduled'
     };
 
+    if (isSupabaseConfigured) {
+      const { data: saved, error } = await supabase
+        .from('session_allocations')
+        .insert([
+          {
+            registration_id: newSession.registration_id,
+            staff_id: newSession.staff_id,
+            department_id: newSession.department_id,
+            scheduled_date: newSession.scheduled_date,
+            scheduled_time: newSession.scheduled_time,
+            session_type: newSession.session_type,
+            appointment_type: newSession.appointment_type,
+            meeting_platform: isOnline ? assignForm.meeting_platform : 'Google Meet',
+            meeting_link: resolvedLink || null,
+            status: 'scheduled'
+          }
+        ])
+        .select('id')
+        .single();
+      if (error) {
+        notify(`The appointment was not saved: ${error.message}`, 'warning');
+        return;
+      }
+      newSession.id = Number(saved.id);
+    }
+
     setSessions((prev) => [newSession, ...prev]);
     setRegistrations((prev) =>
       prev.map((r) =>
@@ -879,27 +904,6 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
       );
       setRequests(nextReqs);
       writeLocalRecords(STORAGE_KEYS.APPT_REQUESTS, nextReqs);
-    }
-
-    if (isSupabaseConfigured) {
-      try {
-        await supabase.from('session_allocations').insert([
-          {
-            registration_id: newSession.registration_id,
-            staff_id: newSession.staff_id,
-            department_id: newSession.department_id,
-            scheduled_date: newSession.scheduled_date,
-            scheduled_time: newSession.scheduled_time,
-            session_type: newSession.session_type,
-            appointment_type: newSession.appointment_type,
-            meeting_platform: isOnline ? assignForm.meeting_platform : 'Google Meet',
-            meeting_link: resolvedLink || null,
-            status: 'scheduled'
-          }
-        ]);
-      } catch {
-        // Ignore if local fallback mode
-      }
     }
 
     setAssignTarget(null);
@@ -963,24 +967,37 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
 
   // If currently inside a specific department's clinical workspace, render that module cleanly
   if (activeClinicalContext) {
-    const isReplacementReadOnly = accessGrants.some(
+    const { departmentId: moduleDepartmentId, matchesSession } = resolveModuleDepartment(
+      departments,
+      activeClinicalContext.departmentId,
+      activeClinicalContext.kind
+    );
+    const isReplacement = accessGrants.some(
       (g) =>
         g.is_active &&
         Number(g.athlete_id) === Number(activeClinicalContext.athlete.id) &&
+        Number(g.department_id) === Number(moduleDepartmentId) &&
         Number(g.granted_to_specialist_id) === Number(currentStaff.id)
     );
+
+    // Only the departments this specialist has seen this patient for, plus the one just opened
+    const switchableKinds = [
+      ...new Set([
+        activeClinicalContext.kind,
+        ...ownReportKinds(sessions, currentStaff.id, activeClinicalContext.athlete.id)
+      ])
+    ];
 
     const modProps = {
       athlete: activeClinicalContext.athlete,
       specialistId: currentStaff.id,
       specialistName: currentStaff.full_name,
-      departmentId: activeClinicalContext.departmentId,
-      sessionAllocationId: activeClinicalContext.sessionAllocationId,
-      initialReportId: activeClinicalContext.initialReportId,
-      isReadOnly: isReplacementReadOnly,
+      departmentId: moduleDepartmentId,
+      sessionAllocationId: matchesSession ? activeClinicalContext.sessionAllocationId : null,
+      initialReportId: matchesSession ? activeClinicalContext.initialReportId : null,
       onNotify: notify,
       onSessionCompleted: () => {
-        if (activeClinicalContext.sessionAllocationId) {
+        if (matchesSession && activeClinicalContext.sessionAllocationId) {
           setSessions((prev) =>
             prev.map((s) =>
               s.id === activeClinicalContext.sessionAllocationId ? { ...s, status: 'completed' } : s
@@ -998,7 +1015,7 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
           </div>
         )}
 
-        {isReplacementReadOnly && (
+        {isReplacement && (
           <div className="p-4 rounded-2xl bg-slate-900 text-white flex items-center justify-between shadow-md">
             <div className="flex items-center gap-3">
               <div className="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center font-bold">
@@ -1006,15 +1023,15 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
               </div>
               <div>
                 <p className="text-xs font-black">
-                  Historical Assessment Record (Read-Only Access)
+                  You are the replacement specialist
                 </p>
                 <p className="text-3xs text-slate-300">
-                  You have replacement specialist historical access for this athlete's programme. Form editing is locked to preserve original author clinical attribution.
+                  You can read this department's earlier reports for this athlete. Write your own report for the session booked with you.
                 </p>
               </div>
             </div>
             <span className="px-3 py-1 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black uppercase tracking-wider">
-              Read-Only
+              Earlier reports: read-only
             </span>
           </div>
         )}
@@ -1031,7 +1048,7 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
 
           {/* Department Workspace Switcher */}
           <div className="flex flex-wrap items-center gap-1.5">
-            {(['physio', 'snc', 'biomech', 'psych', 'nutrition'] as DepartmentKind[]).map((k) => {
+            {switchableKinds.map((k) => {
               const active = activeClinicalContext.kind === k;
               const badge = DEPARTMENT_KIND_BADGES[k];
               return (
@@ -1241,17 +1258,19 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
           {/* 4 Legacy Subtabs */}
           <div className="bg-white/95 border border-slate-200 rounded-2xl p-2 flex flex-wrap gap-2 shadow-sm">
             {[
-              { id: 'clients', label: `My Clients (${sessions.length})` },
+              { id: 'clients', label: `My Clients (${myClientCount})` },
               { id: 'reports', label: `My Reports (${unifiedMyReports.length})` },
-              { id: 'dept_queue', label: `HOD Dept Queue (${deptQueueRegistrations.length})` },
-              { id: 'requests', label: `Appointments Requests (${requests.length})` }
+              ...(isHodOfActiveDept
+                ? [{ id: 'dept_queue', label: `HOD Dept Queue (${deptQueueRegistrations.length})` }]
+                : []),
+              { id: 'requests', label: `Appointments Requests (${myRequests.length})` }
             ].map((t) => (
               <button
                 key={t.id}
                 type="button"
                 onClick={() => setSubTab(t.id as any)}
                 className={`px-4 py-2 rounded-xl text-xs font-black transition ${
-                  subTab === t.id ? 'bg-[#005af5] text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'
+                  visibleSubTab === t.id ? 'bg-[#005af5] text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'
                 }`}
               >
                 {t.label}
@@ -1259,7 +1278,7 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
             ))}
           </div>
 
-          {subTab === 'clients' && (
+          {visibleSubTab === 'clients' && (
             <div className="space-y-5">
               {/* Today's Queue Table */}
               <div className="bg-white/95 border border-slate-200 rounded-2xl p-5 shadow-sm space-y-3">
@@ -1277,7 +1296,7 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
                 ) : (
                   <div className="space-y-2.5">
                     {todaysQueue.map((sess) => {
-                      const deptKind = resolveDepartmentKindFromName(sess.department_name);
+                      const reportAction = reportActionFor(sess);
                       const isLive = runningSessionId === sess.id;
                       const actionWin = getSessionActionWindow(sess, extensions, sessions, new Date(nowMs));
                       const isOnline = isOnlineSession(sess);
@@ -1433,13 +1452,13 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
                                   sess.registration_id,
                                   sess.department_id || sess.department_name,
                                   sess.id,
-                                  null,
-                                  deptKind === 'other' ? 'physio' : deptKind
+                                  reportAction.reportId,
+                                  reportAction.kind
                                 )
                               }
                               className="px-4 py-1.5 rounded-xl bg-[#005af5] hover:bg-blue-700 text-white text-xs font-black shadow-sm"
                             >
-                              Open Department Workspace →
+                              {reportAction.label}
                             </button>
                           </div>
                         </div>
@@ -1465,7 +1484,14 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {(upcomingAndPast.length ? upcomingAndPast : sessions).map((s) => {
+                      {upcomingAndPast.length === 0 && (
+                        <tr>
+                          <td colSpan={6} className="p-6 text-center text-slate-400">
+                            No other sessions are booked with you.
+                          </td>
+                        </tr>
+                      )}
+                      {upcomingAndPast.map((s) => {
                         const rowOnline = isOnlineSession(s);
                         const rowHostUrl = resolveMeetingHostUrl(s);
                         return (
@@ -1503,10 +1529,10 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
                               )}
                               <button
                                 type="button"
-                                onClick={() => openClinicalSession(s.registration_id, s.department_id || s.department_name, s.id)}
+                                onClick={() => openClinicalSession(s.registration_id, s.department_id || s.department_name, s.id, reportActionFor(s).reportId, reportActionFor(s).kind)}
                                 className="px-3 py-1 rounded-lg bg-slate-900 text-white text-[11px] font-bold"
                               >
-                                Open Workspace / Report
+                                {reportActionFor(s).label}
                               </button>
                             </td>
                           </tr>
@@ -1519,7 +1545,7 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
             </div>
           )}
 
-          {subTab === 'reports' && (
+          {visibleSubTab === 'reports' && (
             <div className="bg-white/95 border border-slate-200 rounded-2xl p-5 shadow-sm space-y-3">
               <h3 className="text-sm font-black text-slate-900">
                 My Clinical Reports (All 5 Departments Unified)
@@ -1555,7 +1581,7 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
             </div>
           )}
 
-          {subTab === 'dept_queue' && (
+          {visibleSubTab === 'dept_queue' && (
             <div className="bg-white/95 border border-slate-200 rounded-2xl p-5 shadow-sm space-y-3">
               <div className="flex items-center justify-between">
                 <div>
@@ -1605,16 +1631,16 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
             </div>
           )}
 
-          {subTab === 'requests' && (
+          {visibleSubTab === 'requests' && (
             <div className="bg-white/95 border border-slate-200 rounded-2xl p-5 shadow-sm space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-black text-slate-900">Incoming Appointment Requests &amp; Stopped Queue</h3>
-                <span className="text-xs font-bold text-rose-600">{rescheduleQueue.length} in Reschedule Queue</span>
+                <span className="text-xs font-bold text-rose-600">{myRescheduleQueue.length} in Reschedule Queue</span>
               </div>
-              {requests.length === 0 ? (
+              {myRequests.length === 0 ? (
                 <p className="text-xs text-slate-400 py-6 text-center">No pending incoming appointment requests.</p>
               ) : (
-                requests.map((req) => (
+                myRequests.map((req) => (
                   <div key={req.id} className="p-3 rounded-xl border border-slate-200 flex items-center justify-between text-xs">
                     <div>
                       <p className="font-black">{req.athlete_name || `Registration #${req.registration_id}`}</p>
@@ -1623,8 +1649,10 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
                     <button
                       type="button"
                       onClick={() => {
-                        const reg = registrations.find((r) => r.id === req.registration_id) || registrations[0];
-                        if (reg) {
+                        const reg = registrations.find((r) => Number(r.id) === Number(req.registration_id));
+                        if (!reg) {
+                          notify('The patient on this request could not be found.', 'warning');
+                        } else {
                           setAssignTarget({ mode: 'request', registration: reg, request: req });
                           setAssignForm({
                             staff_id: req.assigned_staff_id || currentStaff.id,
@@ -1655,7 +1683,10 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
             <p className="text-xs text-slate-500">Record counselling notes and route athletes to specialized departments (Physio / S&amp;C / Biomech / Psych / Nutrition).</p>
           </div>
           <div className="space-y-2.5">
-            {registrations.map((reg) => (
+            {myCounsellingClients.length === 0 && (
+              <p className="text-xs text-slate-400 py-6 text-center">No patients are assigned to you for counselling.</p>
+            )}
+            {myCounsellingClients.map((reg) => (
               <div key={reg.id} className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <div className="flex items-center gap-2">
@@ -2131,7 +2162,7 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
               <button type="button" onClick={() => setShowUpcomingModal(false)}><X className="w-4 h-4 text-slate-400" /></button>
             </div>
             <div className="space-y-2 max-h-72 overflow-y-auto">
-              {rescheduleQueue.map((rq) => (
+              {myRescheduleQueue.map((rq) => (
                 <div key={rq.id} className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 flex justify-between">
                   <span className="font-bold text-amber-900">{rq.athlete_name || `Reg #${rq.registration_id}`} — Stopped ({rq.original_appointment_date} {rq.original_appointment_time})</span>
                   <span className="text-[10px] font-black uppercase text-amber-700">{rq.status}</span>

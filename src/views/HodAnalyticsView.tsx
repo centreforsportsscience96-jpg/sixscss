@@ -24,12 +24,13 @@ import {
   XAxis,
   YAxis
 } from 'recharts';
-import { Department, ExtendedRegistration, SessionAllocation, SpecialistStaff } from '../types';
+import { Department, ExtendedRegistration, SessionAllocation, SpecialistDepartmentMapping } from '../types';
 import { useAuth } from '../context/AuthContext';
+import { loadSpecialistDepartmentMappings } from '../lib/departmentManagement';
+import { findOwnStaff, hodDepartmentIds } from '../lib/specialistScope';
+import { buildSpecialistList, staffWorksInDepartment } from '../lib/staffDepartments';
 import {
   DEMO_DEPARTMENTS,
-  filterStaffByExistingUsers,
-  usersToStaffList,
   isSupabaseConfigured,
   supabase
 } from '../lib/supabase';
@@ -43,40 +44,31 @@ interface AnalyticsSessionRow extends SessionAllocation {
   fees_amount?: number;
 }
 
-interface InvoiceRow {
-  id: number;
-  registration_id?: number | null;
-  department_id?: number | null;
-  staff_id?: number | null;
-  total_amount: number;
-  paid_amount?: number;
-  final_amount?: number;
-  payment_status?: string;
-  invoice_date?: string;
-  created_at?: string;
-}
-
 const PIE_COLORS = ['#005af5', '#10b981', '#f59e0b', '#6366f1', '#ec4899', '#14b8a6'];
 
 const DEMO_HOD_SESSIONS: AnalyticsSessionRow[] = [];
 
+function localYmd(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 function computePresetDates(preset: DatePreset): { from: string; to: string } {
-  const ref = new Date('2026-11-12T00:00:00');
-  const toStr = ref.toISOString().slice(0, 10);
+  const ref = new Date();
+  const toStr = localYmd(ref);
   if (preset === '7d') {
     const start = new Date(ref);
     start.setDate(start.getDate() - 6);
-    return { from: start.toISOString().slice(0, 10), to: toStr };
+    return { from: localYmd(start), to: toStr };
   }
   if (preset === '30d') {
     const start = new Date(ref);
     start.setDate(start.getDate() - 29);
-    return { from: start.toISOString().slice(0, 10), to: toStr };
+    return { from: localYmd(start), to: toStr };
   }
   if (preset === 'this_month') {
     return { from: `${toStr.slice(0, 7)}-01`, to: toStr };
   }
-  return { from: '2026-10-15', to: toStr };
+  return { from: `${toStr.slice(0, 7)}-01`, to: toStr };
 }
 
 function isDyesRegistration(r: ExtendedRegistration): boolean {
@@ -84,17 +76,42 @@ function isDyesRegistration(r: ExtendedRegistration): boolean {
 }
 
 export const HodAnalyticsView: React.FC = () => {
-  const { usersList } = useAuth();
-  const [departments, setDepartments] = useState<Department[]>(DEMO_DEPARTMENTS);
-  const [staffList, setStaffList] = useState<SpecialistStaff[]>(() => usersToStaffList(usersList));
+  const { user, usersList } = useAuth();
+  const [allDepartments, setDepartments] = useState<Department[]>(DEMO_DEPARTMENTS);
+  const [mappings, setMappings] = useState<SpecialistDepartmentMapping[]>([]);
   const [rawSessions, setSessions] = useState<AnalyticsSessionRow[]>([]);
   const [staffDirectory, setStaffDirectory] = useState<any[]>([]);
-  const [registrations, setRegistrations] = useState<ExtendedRegistration[]>([]);
-  const sessions = useMemo<AnalyticsSessionRow[]>(
-    () => hydrateSessionAllocations(rawSessions, { registrations, staff: staffDirectory, departments }),
-    [rawSessions, registrations, staffDirectory, departments]
+  const [allRegistrations, setRegistrations] = useState<ExtendedRegistration[]>([]);
+
+  // Only the departments this person heads: nothing from any other department is loaded or shown
+  const allStaff = useMemo(
+    () => buildSpecialistList(staffDirectory, usersList, mappings),
+    [staffDirectory, usersList, mappings]
   );
-  const [invoices, setInvoices] = useState<InvoiceRow[]>([]);
+  const headedIds = useMemo(
+    () => hodDepartmentIds(mappings, Number(findOwnStaff(allStaff, user)?.id) || 0),
+    [mappings, allStaff, user]
+  );
+  const departments = useMemo(
+    () => allDepartments.filter((d) => headedIds.includes(Number(d.id))),
+    [allDepartments, headedIds]
+  );
+  const staffList = useMemo(
+    () => allStaff.filter((s) => headedIds.some((id) => staffWorksInDepartment(s, id))),
+    [allStaff, headedIds]
+  );
+  const registrations = useMemo(
+    () => allRegistrations.filter((r) => headedIds.includes(Number(r.allotted_department_id))),
+    [allRegistrations, headedIds]
+  );
+  const sessions = useMemo<AnalyticsSessionRow[]>(
+    () =>
+      hydrateSessionAllocations(
+        rawSessions.filter((s) => headedIds.includes(Number(s.department_id))),
+        { registrations: allRegistrations, staff: staffDirectory, departments: allDepartments }
+      ),
+    [rawSessions, headedIds, allRegistrations, staffDirectory, allDepartments]
+  );
   const [loading, setLoading] = useState(true);
 
   const [selectedDeptId, setSelectedDeptId] = useState<string>('all');
@@ -109,19 +126,18 @@ export const HodAnalyticsView: React.FC = () => {
       setLoading(true);
       try {
         if (isSupabaseConfigured) {
-          const [deptRes, staffRes, sessRes, regRes, invRes] = await Promise.all([
+          const [mappingRows, deptRes, staffRes, sessRes, regRes] = await Promise.all([
+            loadSpecialistDepartmentMappings(),
             supabase.from('departments').select('*'),
             supabase.from('staff').select('*'),
             supabase.from('session_allocations').select('*'),
-            supabase.from('registrations').select('*'),
-            supabase.from('invoices').select('*')
+            supabase.from('registrations').select('*')
           ]);
 
+          setMappings(mappingRows);
           if (deptRes.data && deptRes.data.length > 0) setDepartments(deptRes.data as Department[]);
           if (staffRes.data && staffRes.data.length > 0) {
             setStaffDirectory(staffRes.data);
-            const validStaff = filterStaffByExistingUsers(staffRes.data, usersList);
-            setStaffList(validStaff.length > 0 ? validStaff : usersToStaffList(usersList));
           }
           setSessions(
             sessRes.data && sessRes.data.length > 0
@@ -130,9 +146,6 @@ export const HodAnalyticsView: React.FC = () => {
           );
           if (regRes.data && regRes.data.length > 0) {
             setRegistrations(regRes.data as ExtendedRegistration[]);
-          }
-          if (invRes.data && invRes.data.length > 0) {
-            setInvoices(invRes.data as InvoiceRow[]);
           }
         } else {
           setSessions(DEMO_HOD_SESSIONS);
@@ -183,17 +196,6 @@ export const HodAnalyticsView: React.FC = () => {
     });
   }, [registrations, fromDate, toDate, selectedDeptId, selectedSpecialistId]);
 
-  const filteredInvoices = useMemo(() => {
-    return invoices.filter((inv) => {
-      const dateStr = (inv.invoice_date || inv.created_at || '').slice(0, 10);
-      if (fromDate && dateStr && dateStr < fromDate) return false;
-      if (toDate && dateStr && dateStr > toDate) return false;
-      if (selectedDeptId !== 'all' && String(inv.department_id || '') !== selectedDeptId) return false;
-      if (selectedSpecialistId !== 'all' && String(inv.staff_id || '') !== selectedSpecialistId) return false;
-      return true;
-    });
-  }, [invoices, fromDate, toDate, selectedDeptId, selectedSpecialistId]);
-
   // 5 KPI Cards matching legacy hod_analytics.php
   const kpis = useMemo(() => {
     const totalAppointments = filteredSessions.length + filteredRegistrations.length;
@@ -209,12 +211,8 @@ export const HodAnalyticsView: React.FC = () => {
     const paidFromRegs = filteredRegistrations.filter(
       (r) => !isDyesRegistration(r) && Number(r.amount_paid || 0) > 0
     ).length;
-    const paidPatients = Math.max(paidFromSessions + paidFromRegs, filteredInvoices.length);
+    const paidPatients = paidFromSessions + paidFromRegs;
 
-    const invoiceRevenue = filteredInvoices.reduce(
-      (sum, inv) => sum + Number(inv.paid_amount ?? inv.final_amount ?? inv.total_amount ?? 0),
-      0
-    );
     const sessionRevenue = filteredSessions.reduce(
       (sum, s) => sum + (!s.dyes_flag ? Number(s.fees_amount || 0) : 0),
       0
@@ -223,7 +221,8 @@ export const HodAnalyticsView: React.FC = () => {
       (sum, r) => sum + (!isDyesRegistration(r) ? Number(r.amount_paid || 0) : 0),
       0
     );
-    const totalRevenue = invoiceRevenue > 0 ? invoiceRevenue : sessionRevenue + regRevenue;
+    // Invoices are not linked to a department, so they cannot be counted for one
+    const totalRevenue = sessionRevenue + regRevenue;
 
     const completionRate = totalAppointments > 0 ? Math.round((completed / totalAppointments) * 100) : 0;
 
@@ -235,20 +234,20 @@ export const HodAnalyticsView: React.FC = () => {
       paidPatients,
       completionRate
     };
-  }, [filteredSessions, filteredRegistrations, filteredInvoices]);
+  }, [filteredSessions, filteredRegistrations]);
 
   // Trend chart data (grouped by date)
   const trendData = useMemo(() => {
     const byDate = new Map<string, { date: string; appointments: number; revenue: number }>();
     filteredSessions.forEach((s) => {
-      const date = (s.scheduled_date || '2026-11-12').slice(0, 10);
+      const date = (s.scheduled_date || localYmd(new Date())).slice(0, 10);
       const entry = byDate.get(date) || { date, appointments: 0, revenue: 0 };
       entry.appointments += 1;
       entry.revenue += !s.dyes_flag ? Number(s.fees_amount || 0) : 0;
       byDate.set(date, entry);
     });
     filteredRegistrations.forEach((r) => {
-      const date = (r.appointment_date || r.created_at || '2026-11-12').slice(0, 10);
+      const date = (r.appointment_date || r.created_at || localYmd(new Date())).slice(0, 10);
       const entry = byDate.get(date) || { date, appointments: 0, revenue: 0 };
       entry.appointments += 1;
       entry.revenue += !isDyesRegistration(r) ? Number(r.amount_paid || 0) : 0;
@@ -329,6 +328,17 @@ export const HodAnalyticsView: React.FC = () => {
   const formatINR = (amt: number) =>
     new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(amt);
 
+  if (!loading && headedIds.length === 0) {
+    return (
+      <div className="bg-white rounded-2xl border border-slate-200 p-8 shadow-sm text-center">
+        <h1 className="text-lg font-black text-slate-900">HOD Analytics</h1>
+        <p className="text-sm text-slate-600 mt-2">
+          This page is for department heads. You are not marked as HOD of any department.
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       {/* Header & Filter Bar */}
@@ -382,7 +392,7 @@ export const HodAnalyticsView: React.FC = () => {
               onChange={(e) => setSelectedDeptId(e.target.value)}
               className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-800 outline-none"
             >
-              <option value="all">All Departments</option>
+              <option value="all">{departments.length > 1 ? 'All My Departments' : 'My Department'}</option>
               {departments.map((d) => (
                 <option key={d.id} value={String(d.id)}>
                   {d.name}

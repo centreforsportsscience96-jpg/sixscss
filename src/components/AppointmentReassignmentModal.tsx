@@ -131,6 +131,8 @@ export const AppointmentReassignmentModal: React.FC<AppointmentReassignmentModal
         reassignment_reason: `Waitlisted: ${reason}`
       });
       onClose();
+    } else {
+      setStatusMsg({ text: result.message, error: true });
     }
   };
 

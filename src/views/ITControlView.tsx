@@ -16,8 +16,11 @@ import { loadAuditLogs, logAuditEvent } from '../lib/auditLogger';
 import { apiGetTableResult, apiInsertRecord, apiUpdateRecord, authFetch } from '../lib/db';
 import { isClinicalSpecialistRole, isSupabaseConfigured } from '../lib/supabase';
 import { roleRequiresDepartment } from '../lib/staffDepartments';
-import { DepartmentPicker, EMPTY_DEPARTMENT_SELECTION } from '../components/DepartmentPicker';
-import { SystemAuditLog } from '../types';
+import { useSpecialistStaff } from '../lib/useSpecialistStaff';
+import { saveSpecialistDepartments } from '../lib/departmentManagement';
+import { hodDepartmentIds } from '../lib/specialistScope';
+import { DepartmentPicker, DepartmentSelection, EMPTY_DEPARTMENT_SELECTION } from '../components/DepartmentPicker';
+import { SpecialistStaff, SystemAuditLog } from '../types';
 
 const LEGACY_IT_PERMISSIONS: Array<{ id: string; label: string }> = [
   { id: 'appointment_requests', label: 'Booked Appointments' },
@@ -182,6 +185,16 @@ export const ITControlView: React.FC = () => {
   // Modals: Reset password, Edit permissions, Package Add/Edit
   const [resetPwdModal, setResetPwdModal] = useState<{ userId: string; username: string } | null>(null);
   const [resetPwdValue, setResetPwdValue] = useState('');
+  const { staffList, mappings, loaded: staffLoaded, failed: staffFailed, reload: reloadStaff } = useSpecialistStaff();
+  const staffByAccount = useMemo(() => new Map(staffList.map((s) => [s.account_id, s])), [staffList]);
+  const [editDeptModal, setEditDeptModal] = useState<{
+    staff: SpecialistStaff;
+    label: string;
+    role: string;
+    value: DepartmentSelection;
+  } | null>(null);
+  const [savingDepts, setSavingDepts] = useState(false);
+  const [editDeptError, setEditDeptError] = useState('');
   const [editPermModal, setEditPermModal] = useState<{ userId: string; label: string; perms: string[] } | null>(null);
 
   // Master Data (Packages) state
@@ -396,6 +409,7 @@ export const ITControlView: React.FC = () => {
       if (res.warning) setErrorMsg(res.warning);
       else setSuccessMsg(`User created: ${fullName} (${res.user.email || emailInput}) as ${newUserRole}.`);
       setNewUserDepts(EMPTY_DEPARTMENT_SELECTION);
+      void reloadStaff();
       setNewUserName('');
       setNewUserEmail('');
       setNewUserRole('Specialist');
@@ -435,6 +449,7 @@ export const ITControlView: React.FC = () => {
         reason: `System role changed for ${targetUser.full_name} (@${targetUser.username}) from ${prevRole} to ${nextRole}`,
       });
       setAuditLogs((prev) => [log, ...prev]);
+      void reloadStaff();
       setSuccessMsg(`Role updated for ${targetUser.full_name}: ${prevRole} -> ${nextRole}.`);
     } finally {
       setUpdatingRoleUserId(null);
@@ -510,6 +525,48 @@ export const ITControlView: React.FC = () => {
 
     setSuccessMsg(`Permissions saved for ${editPermModal.label}.`);
     setEditPermModal(null);
+  };
+
+  const handleSaveDepartments = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editDeptModal || savingDepts) return;
+    clearFeedback();
+    setEditDeptError('');
+    const { staff, label, value } = editDeptModal;
+    if (roleRequiresDepartment(editDeptModal.role) && value.ids.length === 0) {
+      setEditDeptError('Choose at least one department.');
+      return;
+    }
+
+    setSavingDepts(true);
+    try {
+      // Needed to tell IT which bookings are left behind when a department is removed
+      const removing = (staff.mapped_department_ids || []).some((id) => !value.ids.includes(id));
+      const sessionsRes = removing ? await apiGetTableResult<any>('session_allocations') : null;
+      const { affectedUpcomingCount } = await saveSpecialistDepartments({
+        staff,
+        department_ids: value.ids,
+        primary_department_id: value.primaryId,
+        hod_department_ids: value.hodIds,
+        departments: departmentsList,
+        allSessions: sessionsRes?.data || [],
+        actor_name: user?.full_name || role,
+        actor_role: role,
+      });
+      setEditDeptModal(null);
+      setSuccessMsg(
+        `Departments saved for ${label}.` +
+          (affectedUpcomingCount > 0
+            ? ` ${affectedUpcomingCount} upcoming appointment(s) in a removed department are still booked with them and may need reassigning.`
+            : '') +
+          (sessionsRes && !sessionsRes.success ? ' Upcoming appointments could not be checked.' : '')
+      );
+    } catch (err: any) {
+      setEditDeptError(err?.message || 'Could not save the departments.');
+    } finally {
+      await reloadStaff().catch(() => undefined);
+      setSavingDepts(false);
+    }
   };
 
   const handleDeleteAccount = (userId: string, fullName: string) => {
@@ -941,7 +998,7 @@ export const ITControlView: React.FC = () => {
                 </span>
               </div>
               <p className="text-slate-500 text-sm mt-1 mb-4">
-                Reset password, suspend, or edit permissions.
+                Set departments, reset password, suspend, or edit permissions.
               </p>
               <div className="flex flex-wrap items-center gap-4">
                 <div className="flex items-center gap-2">
@@ -985,6 +1042,7 @@ export const ITControlView: React.FC = () => {
                   <tr>
                     <th className="p-3 font-medium">User</th>
                     <th className="p-3 font-medium">Role</th>
+                    <th className="p-3 font-medium">Departments</th>
                     <th className="p-3 font-medium">Branch</th>
                     <th className="p-3 font-medium text-right">Actions</th>
                   </tr>
@@ -993,6 +1051,10 @@ export const ITControlView: React.FC = () => {
                   {filteredUsers.map((u) => {
                     const displayName = u.full_name || u.username;
                     const effectivePerms = getEffectivePermsForUser(u);
+                    const staff = staffByAccount.get(String(u.id));
+                    const staffDepts = departmentsList
+                      .filter((d) => staff?.mapped_department_ids?.includes(Number(d.id)))
+                      .sort((a, b) => Number(b.id === staff?.primary_department_id) - Number(a.id === staff?.primary_department_id));
                     return (
                       <tr key={u.id} className="hover:bg-slate-50/80">
                         <td className="p-3">
@@ -1025,6 +1087,55 @@ export const ITControlView: React.FC = () => {
                               </option>
                             ))}
                           </select>
+                        </td>
+                        <td className="p-3">
+                          {!isClinicalSpecialistRole(u.role) ? (
+                            <span className="text-xs text-slate-400">Not needed</span>
+                          ) : !staffLoaded ? (
+                            <span className="text-xs text-slate-400">Loading…</span>
+                          ) : staffFailed ? (
+                            <span className="text-xs text-rose-600">Could not load</span>
+                          ) : !staff ? (
+                            <span className="text-xs text-slate-400">Inactive user</span>
+                          ) : (
+                            <div className="flex flex-wrap items-center gap-1.5 max-w-xs">
+                              {staffDepts.map((d) => (
+                                <span
+                                  key={d.id}
+                                  className="px-2 py-0.5 rounded bg-blue-50 border border-blue-200 text-blue-800 text-xs font-medium"
+                                >
+                                  {d.name}
+                                  {staffDepts.length > 1 && d.id === staff.primary_department_id && ' (primary)'}
+                                  {hodDepartmentIds(mappings, staff.id).includes(Number(d.id)) && (
+                                    <b className="ml-1 text-amber-700">HOD</b>
+                                  )}
+                                </span>
+                              ))}
+                              {staffDepts.length === 0 && (
+                                <span className="text-xs font-medium text-amber-700">None: cannot be booked</span>
+                              )}
+                              <button
+                                type="button"
+                                aria-label={`Edit departments for ${displayName}`}
+                                onClick={() => {
+                                  setEditDeptError('');
+                                  setEditDeptModal({
+                                    staff,
+                                    label: displayName,
+                                    role: u.role,
+                                    value: {
+                                      ids: staff.mapped_department_ids || [],
+                                      primaryId: staff.primary_department_id,
+                                      hodIds: hodDepartmentIds(mappings, staff.id),
+                                    },
+                                  });
+                                }}
+                                className="text-xs font-semibold text-blue-600 hover:underline"
+                              >
+                                {staffDepts.length > 0 ? 'Edit' : 'Add'}
+                              </button>
+                            </div>
+                          )}
                         </td>
                         <td className="p-3">
                           <select
@@ -1354,6 +1465,46 @@ export const ITControlView: React.FC = () => {
       {/* =================================================================== */}
       {/* MODAL 2: EDIT PERMISSIONS                                           */}
       {/* =================================================================== */}
+      {editDeptModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="edit-departments-title"
+            className="bg-white border border-slate-200 rounded-2xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto p-6"
+          >
+            <h3 id="edit-departments-title" className="text-lg font-bold text-[#0a192f] mb-1">Edit departments</h3>
+            <p className="text-slate-500 text-sm mb-4">User: {editDeptModal.label}</p>
+            <form onSubmit={handleSaveDepartments} className="space-y-5">
+              <DepartmentPicker
+                departments={departmentsList}
+                value={editDeptModal.value}
+                onChange={(value) => setEditDeptModal((cur) => (cur ? { ...cur, value } : null))}
+                required={roleRequiresDepartment(editDeptModal.role)}
+              />
+              {editDeptError && <p role="alert" className="text-sm text-rose-700">{editDeptError}</p>}
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={savingDepts}
+                  onClick={() => setEditDeptModal(null)}
+                  className="px-4 py-2 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-50 text-sm font-medium"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingDepts}
+                  className="px-4 py-2 bg-[#005af5] hover:bg-blue-700 disabled:opacity-60 text-white rounded-lg text-sm font-medium"
+                >
+                  {savingDepts ? 'Saving...' : 'Save'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {editPermModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm">
           <div className="bg-white border border-slate-200 rounded-2xl shadow-xl w-full max-w-md p-6">

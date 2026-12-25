@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, FileText, Search, Layers, Lock } from 'lucide-react';
-import { Department, DepartmentKind, ExtendedRegistration, ReportAccessGrant } from '../types';
+import { Department, DepartmentKind, ExtendedRegistration, ReportAccessGrant, SessionAllocation } from '../types';
 import {
   DEPARTMENT_KIND_BADGES,
   DEPARTMENT_KIND_LABELS,
@@ -9,13 +9,27 @@ import {
   STORAGE_KEYS
 } from '../lib/departmentHelpers';
 import { loadReportAccessGrants } from '../lib/reportAccessGrants';
-import { DEMO_DEPARTMENTS, isSupabaseConfigured, supabase, usersToStaffList } from '../lib/supabase';
+import { resolveModuleDepartment } from '../lib/reportOwnership';
+import { hydrateSessionAllocations } from '../lib/sessionHydration';
+import { openPatientRecord } from '../lib/patientAccess';
+import { findOwnStaff, ownReportKinds } from '../lib/specialistScope';
+import { DEMO_DEPARTMENTS, isSupabaseConfigured, supabase } from '../lib/supabase';
+import { useSpecialistStaff } from '../lib/useSpecialistStaff';
 import { useAuth } from '../context/AuthContext';
 import { PhysioClinicalModule } from '../components/clinical/PhysioClinicalModule';
 import { SncClinicalModule } from '../components/clinical/SncClinicalModule';
 import { BiomechClinicalModule } from '../components/clinical/BiomechClinicalModule';
 import { PsychologyClinicalModule } from '../components/clinical/PsychologyClinicalModule';
 import { NutritionClinicalModule } from '../components/clinical/NutritionClinicalModule';
+
+const REPORT_KINDS: DepartmentKind[] = ['physio', 'snc', 'biomech', 'psych', 'nutrition'];
+const REPORT_STORES: Record<string, string> = {
+  physio: STORAGE_KEYS.PHYSIO_REPORTS,
+  snc: STORAGE_KEYS.SNC_REPORTS,
+  biomech: STORAGE_KEYS.BIOMECH_CASES,
+  psych: STORAGE_KEYS.PSYCH_REPORTS,
+  nutrition: STORAGE_KEYS.NUTRITION_REPORTS
+};
 
 const DEPT_FILTER_TABS: { id: 'all' | DepartmentKind; label: string }[] = [
   { id: 'all', label: 'All Departments' },
@@ -27,27 +41,33 @@ const DEPT_FILTER_TABS: { id: 'all' | DepartmentKind; label: string }[] = [
 ];
 
 export const SpecialistReportsHubView: React.FC = () => {
-  const { user, departmentsList, usersList } = useAuth();
+  const { user, departmentsList } = useAuth();
+  const { staffList } = useSpecialistStaff();
   const departments: Department[] = departmentsList?.length ? departmentsList : DEMO_DEPARTMENTS;
 
   const [deptFilter, setDeptFilter] = useState<'all' | DepartmentKind>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [registrations, setRegistrations] = useState<ExtendedRegistration[]>([]);
+  const [sessions, setSessions] = useState<SessionAllocation[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedClient, setSelectedClient] = useState<{
     athlete: ExtendedRegistration;
     kind: DepartmentKind;
     departmentId: number;
     reportId?: number | null;
+    kinds: DepartmentKind[];
   } | null>(null);
+  const openClient = async (client: NonNullable<typeof selectedClient>) => {
+    const access = await openPatientRecord(client.athlete.id, client.kind);
+    if (access.allowed) setSelectedClient(client);
+    else setLoadError(access.message);
+  };
   const [accessGrants, setAccessGrants] = useState<ReportAccessGrant[]>([]);
 
   const currentStaff = useMemo(() => {
-    const email = (user?.email || '').toLowerCase();
-    const mappedStaff = usersToStaffList(usersList);
+    // Their own staff record only: this id becomes the author of the reports they save
     return (
-      mappedStaff.find((s) => s.email?.toLowerCase() === email) ||
-      mappedStaff.find((s) => s.full_name?.toLowerCase() === (user?.full_name || '').toLowerCase()) ||
-      mappedStaff[0] || {
+      findOwnStaff(staffList, user) || {
         id: Number(user?.id) || 0,
         staff_id: `USR-${user?.id || '0'}`,
         full_name: user?.full_name || 'Attending Specialist',
@@ -60,7 +80,7 @@ export const SpecialistReportsHubView: React.FC = () => {
         is_active: true
       }
     );
-  }, [user, usersList, departments]);
+  }, [user, staffList, departments]);
 
   useEffect(() => {
     if (!currentStaff?.id) {
@@ -70,78 +90,59 @@ export const SpecialistReportsHubView: React.FC = () => {
     loadReportAccessGrants(currentStaff.id).then(setAccessGrants);
   }, [currentStaff?.id]);
 
+  // Only this specialist's patients: booked with them, or with a report they wrote
   useEffect(() => {
     let mounted = true;
-    const loadRegs = async () => {
-      let rows: ExtendedRegistration[] = [];
-      if (isSupabaseConfigured) {
-        try {
-          const { data } = await supabase
-            .from('registrations')
-            .select('*')
-            .order('created_at', { ascending: false });
-          if (Array.isArray(data)) rows = data as ExtendedRegistration[];
-        } catch {
-          // Graceful fallback
-        }
-      }
-      if (rows.length === 0) {
-        rows = [
-          {
-            id: 101,
-            athlete_uid: 'ATH-2026-101',
-            full_name: 'Aarav Sharma',
-            dob: '2006-05-14',
-            gender: 'Male',
-            phone: '+91 98450 11223',
-            email: 'aarav.sharma@css.org',
-            category: 'Athlete',
-            billing_category: 'Regular',
-            sport_type: 'Athletics (400m Sprint)',
-            allotted_department_id: 1,
-            created_at: new Date().toISOString()
-          }
-        ];
-      }
-      if (mounted) setRegistrations(rows);
+    const loadOwnPatients = async () => {
+      const staffId = Number(currentStaff.id);
+      if (!isSupabaseConfigured || !(staffId > 0)) return;
+      const { data: rows, error } = await supabase
+        .from('session_allocations')
+        .select('id, registration_id, staff_id, department_id, status')
+        .eq('staff_id', staffId);
+      const own = hydrateSessionAllocations(rows || [], { departments });
+      const authored = REPORT_KINDS.flatMap((k) => readLocalRecords<any>(REPORT_STORES[k], []))
+        .filter((r) => Number(r.specialist_id) === staffId)
+        .map((r) => Number(r.athlete_id));
+      const patientIds = [
+        ...new Set([...own.filter((s) => s.status !== 'cancelled').map((s) => Number(s.registration_id)), ...authored])
+      ].filter((id) => id > 0);
+      const { data: regs, error: regError } = patientIds.length
+        ? await supabase.from('registrations').select('*').in('id', patientIds).order('full_name')
+        : { data: [], error: null };
+      if (!mounted) return;
+      setLoadError(error || regError ? 'Your patients could not be loaded. Refresh to try again.' : null);
+      setSessions(own);
+      setRegistrations((regs || []) as ExtendedRegistration[]);
     };
-    loadRegs();
+    void loadOwnPatients();
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [currentStaff.id, departments]);
 
   // Build client report cards across all 5 department report stores + assigned allocations
   const clientCards = useMemo(() => {
-    const physio = readLocalRecords<any>(STORAGE_KEYS.PHYSIO_REPORTS, []);
-    const snc = readLocalRecords<any>(STORAGE_KEYS.SNC_REPORTS, []);
-    const biomech = readLocalRecords<any>(STORAGE_KEYS.BIOMECH_CASES, []);
-    const psych = readLocalRecords<any>(STORAGE_KEYS.PSYCH_REPORTS, []);
-    const nutrition = readLocalRecords<any>(STORAGE_KEYS.NUTRITION_REPORTS, []);
-
-    const mapForAth = (athId: number) => ({
-      physio: physio.filter((r) => Number(r.athlete_id) === athId),
-      snc: snc.filter((r) => Number(r.athlete_id) === athId),
-      biomech: biomech.filter((r) => Number(r.athlete_id) === athId),
-      psych: psych.filter((r) => Number(r.athlete_id) === athId),
-      nutrition: nutrition.filter((r) => Number(r.athlete_id) === athId)
-    });
+    const staffId = Number(currentStaff.id);
+    const stores = REPORT_KINDS.map((k) => ({ kind: k, rows: readLocalRecords<any>(REPORT_STORES[k], []) }));
 
     return registrations
       .map((reg) => {
-        const dept = departments.find((d) => d.id === (reg.allotted_department_id || 1)) || departments[0];
-        const primaryKind = resolveDepartmentKindFromName(dept.name);
-        const counts = mapForAth(reg.id);
-        const presentKinds = (['physio', 'snc', 'biomech', 'psych', 'nutrition'] as DepartmentKind[]).filter(
-          (k) => counts[k].length > 0 || k === primaryKind
-        );
-        return {
-          reg,
-          primaryDept: dept,
-          primaryKind: (primaryKind === 'other' ? 'physio' : primaryKind) as DepartmentKind,
-          presentKinds,
-          counts
-        };
+        const bookedKinds = ownReportKinds(sessions, staffId, reg.id);
+        const counts = {} as Record<DepartmentKind, any[]>;
+        for (const { kind, rows } of stores) {
+          // Booked in that department: its reports for this patient. Otherwise only the ones they wrote.
+          counts[kind] = rows.filter(
+            (r) =>
+              Number(r.athlete_id) === Number(reg.id) &&
+              (bookedKinds.includes(kind) || Number(r.specialist_id) === staffId)
+          );
+        }
+        const presentKinds = REPORT_KINDS.filter((k) => bookedKinds.includes(k) || counts[k].length > 0);
+        const primaryKind = bookedKinds[0] || presentKinds[0] || 'physio';
+        const primaryDept =
+          departments.find((d) => resolveDepartmentKindFromName(d.name) === primaryKind) || departments[0];
+        return { reg, primaryDept, primaryKind, presentKinds, counts };
       })
       .filter((card) => {
         if (deptFilter !== 'all' && !card.presentKinds.includes(deptFilter)) return false;
@@ -155,28 +156,32 @@ export const SpecialistReportsHubView: React.FC = () => {
         }
         return true;
       });
-  }, [registrations, departments, deptFilter, searchQuery]);
+  }, [registrations, sessions, currentStaff.id, departments, deptFilter, searchQuery]);
 
   if (selectedClient) {
-    const isReplacementReadOnly = accessGrants.some(
+    const { departmentId: moduleDepartmentId } = resolveModuleDepartment(
+      departments,
+      selectedClient.departmentId,
+      selectedClient.kind
+    );
+    const isReplacement = accessGrants.some(
       (g) =>
         g.is_active &&
-        g.athlete_id === selectedClient.athlete.id &&
-        (!g.department_id || g.department_id === selectedClient.departmentId)
+        Number(g.athlete_id) === Number(selectedClient.athlete.id) &&
+        (!g.department_id || Number(g.department_id) === Number(moduleDepartmentId))
     );
 
     const props = {
       athlete: selectedClient.athlete,
       specialistId: currentStaff.id,
       specialistName: user?.full_name || currentStaff.full_name,
-      departmentId: selectedClient.departmentId,
+      departmentId: moduleDepartmentId,
       initialReportId: selectedClient.reportId,
-      defaultView: 'report' as const,
-      isReadOnly: isReplacementReadOnly
+      defaultView: 'report' as const
     };
     return (
       <div className="space-y-4">
-        {isReplacementReadOnly && (
+        {isReplacement && (
           <div className="p-4 rounded-2xl bg-slate-900 text-white flex items-center justify-between shadow-md">
             <div className="flex items-center gap-3">
               <div className="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center font-bold">
@@ -184,10 +189,10 @@ export const SpecialistReportsHubView: React.FC = () => {
               </div>
               <div>
                 <p className="text-xs font-black">
-                  Historical Assessment Record (Read-Only Replacement Access)
+                  You are the replacement specialist
                 </p>
                 <p className="text-3xs text-slate-300">
-                  You have replacement specialist historical access for this athlete's programme. Form editing is locked to preserve original clinical attribution.
+                  You can read this department's earlier reports for this athlete. Reports written by another specialist cannot be changed.
                 </p>
               </div>
             </div>
@@ -207,13 +212,13 @@ export const SpecialistReportsHubView: React.FC = () => {
             Back to Reports Hub
           </button>
           <div className="flex flex-wrap gap-1.5">
-            {(['physio', 'snc', 'biomech', 'psych', 'nutrition'] as DepartmentKind[]).map((k) => {
+            {selectedClient.kinds.map((k) => {
               const badge = DEPARTMENT_KIND_BADGES[k];
               return (
                 <button
                   key={k}
                   type="button"
-                  onClick={() => setSelectedClient({ ...selectedClient, kind: k })}
+                  onClick={() => setSelectedClient({ ...selectedClient, kind: k, reportId: null })}
                   className={`px-3 py-1.5 rounded-xl text-xs font-black border ${
                     selectedClient.kind === k
                       ? 'bg-[#0a192f] text-white border-[#0a192f]'
@@ -245,7 +250,7 @@ export const SpecialistReportsHubView: React.FC = () => {
           </p>
           <h2 className="text-2xl font-black tracking-tight mt-0.5">Clients Assigned to You — Reports Hub</h2>
           <p className="text-xs text-blue-100 mt-1">
-            Inspect historical assessments, open cross-department histories, or launch official A4 clinical reports.
+            Patients booked with you, and the reports for the departments you saw them in.
           </p>
         </div>
         <div className="relative min-w-[240px]">
@@ -275,6 +280,11 @@ export const SpecialistReportsHubView: React.FC = () => {
           </button>
         ))}
       </div>
+
+      {loadError && <p className="text-xs font-bold text-rose-600">{loadError}</p>}
+      {!loadError && clientCards.length === 0 && (
+        <p className="text-xs text-slate-400 py-8 text-center">No patients to show.</p>
+      )}
 
       {/* Client Cards Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -308,11 +318,12 @@ export const SpecialistReportsHubView: React.FC = () => {
                         key={k}
                         type="button"
                         onClick={() =>
-                          setSelectedClient({
+                          openClient({
                             athlete: reg,
                             kind: k,
                             departmentId: primaryDept.id,
-                            reportId: counts[k][0]?.id || null
+                            reportId: counts[k][0]?.id || null,
+                            kinds: presentKinds
                           })
                         }
                         className={`px-2 py-0.5 rounded-full text-[10px] font-black border ${badge.bg} ${badge.text} ${badge.border} hover:opacity-80`}
@@ -327,10 +338,11 @@ export const SpecialistReportsHubView: React.FC = () => {
               <button
                 type="button"
                 onClick={() =>
-                  setSelectedClient({
+                  openClient({
                     athlete: reg,
                     kind: deptFilter === 'all' ? primaryKind : deptFilter,
-                    departmentId: primaryDept.id
+                    departmentId: primaryDept.id,
+                    kinds: presentKinds
                   })
                 }
                 className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-[#005af5] text-white text-xs font-black flex items-center justify-center gap-1.5 transition"

@@ -75,6 +75,11 @@ function isMissingTableError(error) {
   );
 }
 
+/** Row Level Security (or one of the access triggers) refused the request. */
+function isAccessDenied(error) {
+  return error?.code === '42501' || /row-level security/i.test(error?.message || '');
+}
+
 /**
  * Get all records from a table
  */
@@ -102,6 +107,7 @@ export async function getTableRecords(table, options = {}, db = null) {
       return {
         success: false,
         missingTable: isMissingTableError(error),
+        denied: isAccessDenied(error),
         message: error.message,
         data: []
       };
@@ -196,6 +202,7 @@ export async function insertTableRecord(table, recordData, onConflict = '', db =
       return {
         success: false,
         missingTable: isMissingTableError(error),
+        denied: isAccessDenied(error),
         message: error.message
       };
     }
@@ -233,6 +240,7 @@ export async function updateTableRecord(table, id, updates, db = null) {
       return {
         success: false,
         missingTable: isMissingTableError(error),
+        denied: isAccessDenied(error),
         message: error.message
       };
     }
@@ -256,6 +264,7 @@ export async function deleteTableRecord(table, id, db = null) {
       return {
         success: false,
         missingTable: isMissingTableError(error),
+        denied: isAccessDenied(error),
         message: error.message
       };
     }

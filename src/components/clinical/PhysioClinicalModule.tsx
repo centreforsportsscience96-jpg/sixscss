@@ -51,6 +51,7 @@ import {
   loadReportEditRequests,
   submitReportEditRequest
 } from '../../lib/reportEditAccess';
+import { findOwnReportForSession, isReportAuthor, resolveReportLink } from '../../lib/reportOwnership';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 import {
   PhysioCaseRecord,
@@ -278,9 +279,11 @@ export const PhysioClinicalModule: React.FC<ClinicalModuleProps> = ({
     loadReportEditRequests().then(setEditRequests);
   }, []);
 
+  // Another specialist's report can be read, never changed
+  const isOwnReport = isReportAuthor(form, specialistId);
   const editAccess = evaluateReportEditAccess(
     form.id,
-    true,
+    isOwnReport,
     Boolean(form.specialist_free_edit_used),
     editRequests,
     'physio_report'
@@ -294,7 +297,7 @@ export const PhysioClinicalModule: React.FC<ClinicalModuleProps> = ({
   const canEditInReportView = editAccess.canEdit;
   const requestPending = editAccess.hasPendingRequest;
   const isReadOnly =
-    propReadOnly || isPhaseCompleted || (isReportViewMode && Boolean(form.id) && !canEditInReportView);
+    propReadOnly || !isOwnReport || isPhaseCompleted || (isReportViewMode && Boolean(form.id) && !canEditInReportView);
 
   // Load case + all physio reports for this athlete
   useEffect(() => {
@@ -325,7 +328,11 @@ export const PhysioClinicalModule: React.FC<ClinicalModuleProps> = ({
 
     const target = initialReportId
       ? athReports.find((r) => Number(r.id) === Number(initialReportId))
-      : undefined;
+      : findOwnReportForSession(
+          athReports.filter((r) => r.workflow_status === 'Draft'),
+          sessionAllocationId,
+          specialistId
+        );
 
     if (target) {
       setForm(normalizeLoadedReport(target));
@@ -342,7 +349,7 @@ export const PhysioClinicalModule: React.FC<ClinicalModuleProps> = ({
         )
       );
     }
-  }, [athlete.id, athlete.full_name, athlete.dob, specialistId, specialistName, departmentId, initialReportId]);
+  }, [athlete.id, athlete.full_name, athlete.dob, specialistId, specialistName, departmentId, sessionAllocationId, initialReportId]);
 
   const phaseStep = activeCase?.physio_phase_step || form.phase_step || 1;
   const phaseGroup = phaseStep <= 1 ? 1 : phaseStep <= 3 ? 2 : 3;
@@ -534,6 +541,7 @@ export const PhysioClinicalModule: React.FC<ClinicalModuleProps> = ({
     }
 
     const isEditingExisting = Boolean(form.id) && workflowAction === 'edit_save';
+    const link = resolveReportLink(form, { sessionAllocationId, departmentId });
     return {
       ...form,
       id: form.id || Date.now(),
@@ -541,7 +549,8 @@ export const PhysioClinicalModule: React.FC<ClinicalModuleProps> = ({
       athlete_id: athlete.id,
       specialist_id: specialistId,
       specialist_name: form.specialist_signature || specialistName,
-      department_id: departmentId,
+      department_id: link.departmentId,
+      session_allocation_id: link.appointmentId,
       chief_complaints: {
         primary: (form.chief_complaints_list || []).filter(Boolean).join('; ')
       },
@@ -569,6 +578,10 @@ export const PhysioClinicalModule: React.FC<ClinicalModuleProps> = ({
   const handleSaveWorkflow = async (
     workflowAction: 'initial_save' | 'draft' | 'complete_treatment' | 'edit_save'
   ) => {
+    if (!isOwnReport) {
+      onNotify?.('This report was written by another specialist. Use "+ New Session" to write your own.', 'warning');
+      return;
+    }
     if (isPhaseCompleted && workflowAction !== 'edit_save') {
       onNotify?.('This treatment pathway is complete. Start Re-assessment to log new notes.', 'warning');
       return;
@@ -1196,12 +1209,12 @@ export const PhysioClinicalModule: React.FC<ClinicalModuleProps> = ({
                       </span>
                     ) : (
                       <span className="px-2.5 py-1 rounded-full bg-slate-200 text-slate-700 font-black flex items-center gap-1">
-                        <Lock className="w-3.5 h-3.5" /> Finalized Report (Locked)
+                        <Lock className="w-3.5 h-3.5" /> {isOwnReport ? 'Finalized Report (Locked)' : 'Written by another specialist (read-only)'}
                       </span>
                     )}
                   </div>
 
-                  {!canEditInReportView && !requestPending && (
+                  {isOwnReport && !canEditInReportView && !requestPending && (
                     <button
                       type="button"
                       onClick={() => setUnlockModalOpen(true)}

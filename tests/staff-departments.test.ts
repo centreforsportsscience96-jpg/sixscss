@@ -14,6 +14,7 @@ import {
   assignSpecialistToDepartment,
   deactivateDepartmentMapping,
   loadSpecialistDepartmentMappings,
+  saveSpecialistDepartments,
 } from '../src/lib/departmentManagement';
 import { validateSlotBooking } from '../src/lib/schedulingRules';
 // @ts-ignore plain JS server module
@@ -129,4 +130,49 @@ test('creating one without departments guesses nothing, and failures are reporte
 test('only patient-facing roles must have a department', () => {
   for (const r of ['Specialist', 'Department Head', 'Physio Specialist']) assert.equal(roleRequiresDepartment(r), true, r);
   for (const r of ['Coach', 'Centre Head', 'Admin', 'Accountant']) assert.equal(roleRequiresDepartment(r), false, r);
+});
+
+test('saving departments from the user list adds, removes and sets the primary in one go', async () => {
+  storage.clear();
+  const staff: any = { id: 71, primary_department_id: 0, mapped_department_ids: [] };
+  const names = [{ id: PHYSIO, name: 'Physiotherapy' }, { id: NUTRITION, name: 'Nutrition' }, { id: SNC, name: 'Strength & Conditioning' }];
+  const save = (ids: number[], primary: number, allSessions: any[] = []) =>
+    saveSpecialistDepartments({ staff, department_ids: ids, primary_department_id: primary, departments: names, allSessions, actor_name: 'IT', actor_role: 'IT Support' });
+  const now = async () => resolveStaffDepartments(staff, await loadSpecialistDepartmentMappings());
+
+  await save([PHYSIO, SNC], SNC);
+  assert.deepEqual(await now(), { primaryId: SNC, ids: [SNC, PHYSIO] });
+
+  const upcoming = { id: 5, staff_id: 71, department_id: SNC, scheduled_date: '2999-01-01', status: 'scheduled' };
+  const res = await save([PHYSIO, NUTRITION], NUTRITION, [upcoming, { ...upcoming, id: 6, staff_id: 99 }]);
+  assert.equal(res.affectedUpcomingCount, 1);
+  const after = await now();
+  assert.equal(after.primaryId, NUTRITION);
+  assert.deepEqual([...after.ids].sort(), [PHYSIO, NUTRITION]);
+
+  await save([], 0);
+  assert.deepEqual(await now(), { primaryId: 0, ids: [] });
+});
+
+test('IT can mark and unmark a HOD, and other saves leave the setting alone', async () => {
+  storage.clear();
+  const staff: any = { id: 72, primary_department_id: 0, mapped_department_ids: [] };
+  const save = (ids: number[], hod_department_ids?: number[]) =>
+    saveSpecialistDepartments({ staff, department_ids: ids, primary_department_id: PHYSIO, hod_department_ids, departments: [], allSessions: [], actor_name: 'IT', actor_role: 'IT Support' });
+  const hods = async () =>
+    (await loadSpecialistDepartmentMappings(72, true)).filter((m) => m.is_department_hod).map((m) => m.department_id);
+
+  await save([PHYSIO, SNC], [SNC]);
+  assert.deepEqual(await hods(), [SNC]);
+  await save([PHYSIO, SNC]);
+  assert.deepEqual(await hods(), [SNC]);
+  await save([PHYSIO, SNC], [PHYSIO]);
+  assert.deepEqual(await hods(), [PHYSIO]);
+  await save([PHYSIO, SNC], []);
+  assert.deepEqual(await hods(), []);
+
+  await save([PHYSIO, SNC], [SNC]);
+  await save([PHYSIO], []);
+  await save([PHYSIO, SNC], []);
+  assert.deepEqual(await hods(), [], 'a department added back does not bring the old HOD access with it');
 });
