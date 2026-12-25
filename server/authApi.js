@@ -140,7 +140,26 @@ export async function loginHandler(body = {}, ip = 'unknown') {
     const r = norm(p.role);
     return r === norm(targetRole) || r === norm(selectedRole) || r === 'super admin';
   };
-  const exact = (candidates || []).filter((p) => norm(p.username) === lookup || norm(p.email) === lookup);
+  let exact = (candidates || []).filter((p) => norm(p.username) === lookup || norm(p.email) === lookup);
+
+  // Staff onboarded by the earlier version log in with the username issued on their joining form
+  // (joining_submissions.onboarded_username), which was not always copied to profiles.username.
+  if (exact.length === 0) {
+    const { data: subs } = await supabaseAdmin
+      .from('joining_submissions')
+      .select('email, onboarded_username, onboarded_at')
+      .ilike('onboarded_username', quoted.slice(1, -1))
+      .not('onboarded_at', 'is', null)
+      .limit(5);
+    const emails = [...new Set((subs || [])
+      .filter((s) => norm(s.onboarded_username) === lookup && s.email)
+      .map((s) => norm(s.email)))];
+    if (emails.length === 1) {
+      const { data: byEmail } = await supabaseAdmin.from('profiles').select('*').ilike('email', emails[0]).limit(2);
+      exact = (byEmail || []).filter((p) => norm(p.email) === emails[0]);
+    }
+  }
+
   const profile = exact.find(roleMatches) || null;
 
   if (!profile) {

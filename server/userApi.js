@@ -75,6 +75,17 @@ const CLINICAL_ROLES = [
 ];
 const isClinicalRole = (role) => CLINICAL_ROLES.some((r) => String(role || '').toLowerCase().includes(r));
 
+/**
+ * Every internal staff member gets a public.staff row (attendance, leave and payroll link to it). Only clinical roles
+ * are bookable: the booking lists filter by role (filterStaffByExistingUsers / isClinicalSpecialistRole).
+ * Portal users (athletes, visitors, interns, college coordinators) are not staff.
+ */
+const NON_STAFF_ROLES = ['athlete', 'visitor', 'intern', 'college coordinator', 'college/company'];
+const isInternalStaffRole = (role) => {
+  const r = String(role || '').trim().toLowerCase();
+  return Boolean(r) && !NON_STAFF_ROLES.some((x) => r === x || r === `${x}s`);
+};
+
 const newStaffCode = () => `CSS-STF-${Date.now().toString(36).toUpperCase()}`;
 
 /**
@@ -197,9 +208,9 @@ export async function createUserInSupabase(userData) {
 
     await storeInitialPassword(newUser.id, cleanPassword);
 
-    // 3. If specialist/clinician/coach, also create the staff record and its departments
+    // 3. Every internal staff member gets a staff record; clinicians also get their departments
     let warning;
-    if (isClinicalRole(cleanRole)) {
+    if (isInternalStaffRole(cleanRole)) {
       const staffError = await createStaffWithDepartments(supabaseAdmin, {
         userId: newUser.id,
         fullName: cleanFullName,
@@ -210,7 +221,9 @@ export async function createUserInSupabase(userData) {
       });
       if (staffError) {
         console.warn('Staff record / departments not saved:', staffError);
-        warning = `The account was created, but the departments were not saved: ${staffError}. Set them in the Departments column of the user list (User & Access).`;
+        warning = isClinicalRole(cleanRole)
+          ? `The account was created, but the departments were not saved: ${staffError}. Set them in the Departments column of the user list (User & Access).`
+          : `The account was created, but the staff record was not saved: ${staffError}.`;
       }
     }
 
@@ -301,7 +314,7 @@ export async function updateUserInSupabase(id, updates) {
     // 3. Keep public.staff and joining_submissions aligned when role changes
     if (updates.role) {
       const cleanRole = String(updates.role).trim();
-      const isClinical = isClinicalRole(cleanRole);
+      const isStaff = isInternalStaffRole(cleanRole);
 
       try {
         const { data: existingStaff } = await supabaseAdmin
@@ -313,9 +326,9 @@ export async function updateUserInSupabase(id, updates) {
         if (existingStaff && existingStaff.length > 0) {
           await supabaseAdmin
             .from('staff')
-            .update({ designation: cleanRole, is_active: isClinical, updated_at: new Date().toISOString() })
+            .update({ designation: cleanRole, is_active: isStaff, updated_at: new Date().toISOString() })
             .eq('user_id', id);
-        } else if (isClinical) {
+        } else if (isStaff) {
           const { data: prof } = await supabaseAdmin
             .from('profiles')
             .select('full_name, email')

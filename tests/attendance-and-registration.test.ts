@@ -1,4 +1,4 @@
-import { describe, it } from 'node:test';
+import { after, before, describe, it, mock } from 'node:test';
 import assert from 'node:assert';
 import { 
   normalizeAttendanceState, 
@@ -9,10 +9,11 @@ import { NATIONAL_HOLIDAYS_DEFAULT, checkDateBlockingReasons } from '../src/lib/
 import { normalizeRegistrationRecord } from '../src/lib/registrationService';
 
 describe('Specialist Attendance & Scheduler Integration', () => {
-  const todayStr = new Date().toISOString().split('T')[0];
-  const tomorrow = new Date();
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  const tomorrowStr = tomorrow.toISOString().split('T')[0];
+  // A fixed Wednesday that is not a holiday: with the real date these tests failed on Sundays and holidays.
+  const todayStr = '2026-12-16';
+  const tomorrowStr = '2026-12-17';
+  before(() => mock.timers.enable({ apis: ['Date'], now: new Date(`${todayStr}T12:00:00`) }));
+  after(() => mock.timers.reset());
 
   it('normalizes in_office attendance correctly', () => {
     const raw = {
