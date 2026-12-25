@@ -10,6 +10,9 @@ import {
   deptSessionDefaultDurationMinutes,
   deptSessionKindMatchesName
 } from './departmentHelpers';
+import { closedDayLabel, closedDayMessage } from './closedDays';
+
+export { isSundayDate } from './closedDays';
 
 /**
  * Exact constants ported from `legacy-php/includes/scheduling_buffer_rules.php`
@@ -26,13 +29,6 @@ export const SCHEDULING_CONSTANTS = {
   WORKDAY_START_MINS: 9 * 60, // 09:00 AM
   WORKDAY_END_MINS: 21 * 60   // 09:00 PM
 } as const;
-
-export const NATIONAL_HOLIDAYS_DEFAULT: string[] = [
-  '2026-01-26',
-  '2026-08-15',
-  '2026-10-02',
-  '2026-12-25'
-];
 
 export interface TimeSlotCandidate {
   time24: string; // HH:MM
@@ -85,11 +81,6 @@ export function formatMinutesTo12h(mins: number): string {
   return `${String(h12).padStart(2, '0')}:${String(m).padStart(2, '0')} ${meridiem}`;
 }
 
-export function isSundayDate(dateStr: string): boolean {
-  const dt = new Date(`${dateStr}T00:00:00`);
-  return !Number.isNaN(dt.getTime()) && dt.getDay() === 0;
-}
-
 export interface CheckDateBlockingOptions {
   dateStr: string;
   staffId?: number;
@@ -99,6 +90,8 @@ export interface CheckDateBlockingOptions {
   attendance?: StaffAttendanceRecord[];
   attendanceRecords?: StaffAttendanceRecord[];
   requireActiveAttendance?: boolean;
+  /** Closed dates IT Support has opened for bookings */
+  openDates?: string[];
 }
 
 export function checkDateBlockingReasons(
@@ -107,7 +100,8 @@ export function checkDateBlockingReasons(
   holidaysArg: StaffHoliday[] = [],
   leavesArg: LeaveRequest[] = [],
   attendanceArg: StaffAttendanceRecord[] = [],
-  requireActiveAttendanceArg = true
+  requireActiveAttendanceArg = true,
+  openDatesArg: string[] = []
 ): string | null {
   let dateStr: string;
   let staffId: number;
@@ -115,6 +109,7 @@ export function checkDateBlockingReasons(
   let leaves: LeaveRequest[];
   let attendance: StaffAttendanceRecord[];
   let requireActiveAttendance: boolean;
+  let openDates: string[];
 
   if (typeof dateOrOptions === 'string') {
     dateStr = dateOrOptions;
@@ -123,6 +118,7 @@ export function checkDateBlockingReasons(
     leaves = leavesArg;
     attendance = attendanceArg;
     requireActiveAttendance = requireActiveAttendanceArg;
+    openDates = openDatesArg;
   } else {
     dateStr = dateOrOptions.dateStr;
     staffId = Number(dateOrOptions.staffId ?? dateOrOptions.specialistId ?? 0);
@@ -130,13 +126,11 @@ export function checkDateBlockingReasons(
     leaves = dateOrOptions.leaves || [];
     attendance = dateOrOptions.attendance || dateOrOptions.attendanceRecords || [];
     requireActiveAttendance = dateOrOptions.requireActiveAttendance ?? true;
+    openDates = dateOrOptions.openDates || [];
   }
   if (!dateStr) return 'Invalid date selected.';
-  if (isSundayDate(dateStr)) return 'Centre is closed on Sundays.';
-  if (NATIONAL_HOLIDAYS_DEFAULT.includes(dateStr)) return 'National Holiday — no slots available.';
-
-  const staffHol = holidays.find((h) => h.holiday_date === dateStr);
-  if (staffHol) return `Holiday: ${staffHol.holiday_name}`;
+  const closed = closedDayLabel(dateStr, holidays, openDates);
+  if (closed) return closedDayMessage(closed);
 
   const approvedLeave = leaves.find(
     (l) =>
@@ -183,6 +177,8 @@ export interface SlotGenerationContext {
   attendance?: StaffAttendanceRecord[];
   overrideSameDayCutoff?: boolean;
   requireActiveAttendance?: boolean;
+  /** Closed dates IT Support has opened for bookings */
+  openDates?: string[];
   now?: Date;
 }
 
@@ -202,7 +198,8 @@ export function generateAvailableSlots(ctx: SlotGenerationContext): {
     ctx.holidays || [],
     ctx.leaves || [],
     ctx.attendance || [],
-    Boolean(ctx.requireActiveAttendance)
+    Boolean(ctx.requireActiveAttendance),
+    ctx.openDates || []
   );
   if (dateBlockedReason) {
     return { dateBlockedReason, slots: [] };

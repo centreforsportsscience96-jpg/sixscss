@@ -7,6 +7,9 @@ import {
 } from '../lib/schedulingRules';
 import { deptSessionDefaultDurationMinutes } from '../lib/departmentHelpers';
 import { apiInsertRecord } from '../lib/db';
+import { isSupabaseConfigured } from '../lib/supabase';
+import { closedDayError, useClosedDays } from '../lib/useClosedDays';
+import { ClosedDayNotice } from './ClosedDayNotice';
 import { useAuth } from '../context/AuthContext';
 
 export interface GroupSessionRecord {
@@ -153,9 +156,12 @@ export const FrontdeskGroupSessionsPanel: React.FC<FrontdeskGroupSessionsPanelPr
     [departmentsList, selectedDeptId]
   );
 
+  const { closedMessage } = useClosedDays();
+  const closedReason = closedMessage(selectedDate);
+
   // Build available time slots whenever specialist / date / unlock changes
   useEffect(() => {
-    if (!selectedStaffId || !selectedDate || !selectedDeptObj) {
+    if (!selectedStaffId || !selectedDate || !selectedDeptObj || closedReason) {
       setSlots([]);
       setSelectedSlotIdx(null);
       setSelectedTime('');
@@ -191,7 +197,7 @@ export const FrontdeskGroupSessionsPanel: React.FC<FrontdeskGroupSessionsPanelPr
     setSlots(generated);
     setSelectedSlotIdx(null);
     setSelectedTime('');
-  }, [selectedStaffId, selectedDate, selectedDeptObj, unlockSlots, todayStr]);
+  }, [selectedStaffId, selectedDate, selectedDeptObj, unlockSlots, todayStr, closedReason]);
 
   // Reset specialist & slot when department or date changes
   const handleDeptOrDateChange = (newDeptId: string, newDate: string) => {
@@ -246,6 +252,7 @@ export const FrontdeskGroupSessionsPanel: React.FC<FrontdeskGroupSessionsPanelPr
     selectedStaffId > 0 &&
     Boolean(selectedDate) &&
     Boolean(selectedTime) &&
+    !closedReason &&
     !isSubmitting;
 
   const handleBookGroupSession = async () => {
@@ -253,6 +260,12 @@ export const FrontdeskGroupSessionsPanel: React.FC<FrontdeskGroupSessionsPanelPr
     setIsSubmitting(true);
     const groupName = `Group Session - ${selectedDate} ${selectedTime}`;
     setFeedback({ text: 'Creating group session...', ok: true });
+    const closed = await closedDayError(selectedDate);
+    if (closed) {
+      setFeedback({ text: closed, ok: false });
+      setIsSubmitting(false);
+      return;
+    }
 
     const createdId = Date.now();
     const createdGroup: GroupSessionRecord = {
@@ -289,6 +302,12 @@ export const FrontdeskGroupSessionsPanel: React.FC<FrontdeskGroupSessionsPanelPr
       member_ids: selectedMembers.map((m) => m.id),
       status: 'scheduled',
     });
+
+    if (isSupabaseConfigured && !dbGroupRes.success) {
+      setFeedback({ text: `The group session was not saved: ${dbGroupRes.error || 'please try again.'}`, ok: false });
+      setIsSubmitting(false);
+      return;
+    }
 
     const resolvedGroup: GroupSessionRecord = {
       ...createdGroup,
@@ -491,6 +510,8 @@ export const FrontdeskGroupSessionsPanel: React.FC<FrontdeskGroupSessionsPanelPr
             />
           </div>
         </div>
+
+        <ClosedDayNotice message={closedReason} />
 
         {/* Unlock closed/past same-day slots */}
         <div className="flex items-center gap-2">

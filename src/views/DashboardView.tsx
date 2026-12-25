@@ -67,6 +67,13 @@ import {
 import { apiGetTableResult, apiInsertRecord, apiUpdateRecord } from '../lib/db';
 import { useSpecialistStaff } from '../lib/useSpecialistStaff';
 
+/** The booking popups show this message and stay open. */
+function requireSaved(res: { success: boolean; error?: string }) {
+  if (isSupabaseConfigured && !res.success) {
+    throw new Error(`The appointment was not saved: ${res.error || 'please try again.'}`);
+  }
+}
+
 interface DashboardViewProps {
   onNavigate?: (tab: string) => void;
   onSelectTab?: (tab: string) => void;
@@ -279,6 +286,20 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
     };
 
     if (Number(expressModalAthlete.id) > 0) {
+      requireSaved(
+        await apiInsertRecord('session_allocations', {
+          registration_id: expressModalAthlete.id,
+          staff_id: staffId,
+          department_id: departmentId,
+          scheduled_date: date,
+          scheduled_time: time,
+          session_type: 'Consultation',
+          appointment_type: appointmentType,
+          meeting_platform: appointmentType === 'Online' ? (meetingPlatform || 'Google Meet') : 'Google Meet',
+          meeting_link: resolvedLink || null,
+          status: 'scheduled',
+        })
+      );
       await apiUpdateRecord('registrations', expressModalAthlete.id, {
         allotted_department_id: departmentId,
         allotted_staff_id: staffId,
@@ -287,18 +308,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
         appointment_status: 'Allotted',
         appointment_date: date,
         appointment_time: time,
-      });
-      await apiInsertRecord('session_allocations', {
-        registration_id: expressModalAthlete.id,
-        staff_id: staffId,
-        department_id: departmentId,
-        scheduled_date: date,
-        scheduled_time: time,
-        session_type: 'Consultation',
-        appointment_type: appointmentType,
-        meeting_platform: appointmentType === 'Online' ? (meetingPlatform || 'Google Meet') : 'Google Meet',
-        meeting_link: resolvedLink || null,
-        status: 'scheduled',
       });
     }
 
@@ -343,19 +352,21 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
     };
 
     if (Number(counsellorModalAthlete.id) > 0) {
+      requireSaved(
+        await apiInsertRecord('session_allocations', {
+          registration_id: counsellorModalAthlete.id,
+          staff_id: staffId,
+          session_type: 'counselling',
+          scheduled_date: date,
+          scheduled_time: time,
+          status: 'scheduled',
+        })
+      );
       await apiUpdateRecord('registrations', counsellorModalAthlete.id, {
         counsellor_staff_id: staffId,
         counselling_completed: false,
         counselling_scheduled_date: date,
         counselling_scheduled_time: time,
-      });
-      await apiInsertRecord('session_allocations', {
-        registration_id: counsellorModalAthlete.id,
-        staff_id: staffId,
-        session_type: 'counselling',
-        scheduled_date: date,
-        scheduled_time: time,
-        status: 'scheduled',
       });
     }
 
@@ -402,6 +413,20 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
     };
 
     if (Number(bookAgainModalAthlete.id) > 0) {
+      requireSaved(
+        await apiInsertRecord('session_allocations', {
+          registration_id: bookAgainModalAthlete.id,
+          staff_id: staffId,
+          department_id: departmentId,
+          scheduled_date: date,
+          scheduled_time: time,
+          session_type: 'Follow-up Consultation',
+          appointment_type: appointmentType,
+          meeting_platform: appointmentType === 'Online' ? (meetingPlatform || 'Google Meet') : 'Google Meet',
+          meeting_link: resolvedLink || null,
+          status: 'scheduled',
+        })
+      );
       await apiUpdateRecord('registrations', bookAgainModalAthlete.id, {
         allotted_department_id: departmentId,
         allotted_staff_id: staffId,
@@ -409,18 +434,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onSele
         appointment_status: 'Allotted',
         appointment_date: date,
         appointment_time: time,
-      });
-      await apiInsertRecord('session_allocations', {
-        registration_id: bookAgainModalAthlete.id,
-        staff_id: staffId,
-        department_id: departmentId,
-        scheduled_date: date,
-        scheduled_time: time,
-        session_type: 'Follow-up Consultation',
-        appointment_type: appointmentType,
-        meeting_platform: appointmentType === 'Online' ? (meetingPlatform || 'Google Meet') : 'Google Meet',
-        meeting_link: resolvedLink || null,
-        status: 'scheduled',
       });
     }
 

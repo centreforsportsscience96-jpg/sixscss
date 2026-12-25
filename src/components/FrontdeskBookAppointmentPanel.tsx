@@ -6,10 +6,12 @@ import {
   parseTimeToMinutes,
 } from '../lib/schedulingRules';
 import { deptSessionDefaultDurationMinutes } from '../lib/departmentHelpers';
-import { DEMO_DEPARTMENTS } from '../lib/supabase';
+import { DEMO_DEPARTMENTS, isSupabaseConfigured } from '../lib/supabase';
 import { staffWorksInDepartment } from '../lib/staffDepartments';
 import { useSpecialistStaff } from '../lib/useSpecialistStaff';
 import { apiInsertRecord, apiUpdateRecord } from '../lib/db';
+import { closedDayError, useClosedDays } from '../lib/useClosedDays';
+import { ClosedDayNotice } from './ClosedDayNotice';
 import { useAuth } from '../context/AuthContext';
 
 interface FrontdeskBookAppointmentPanelProps {
@@ -55,6 +57,9 @@ export const FrontdeskBookAppointmentPanel: React.FC<FrontdeskBookAppointmentPan
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{ text: string; ok: boolean } | null>(null);
 
+  const { closedMessage } = useClosedDays();
+  const closedReason = closedMessage(bookDate);
+
   const departments = useMemo(() => {
     const base = departmentsList.length > 0 ? departmentsList : DEMO_DEPARTMENTS;
     return base.filter((d) => String(d.name || '').toLowerCase() !== 'it support');
@@ -87,7 +92,7 @@ export const FrontdeskBookAppointmentPanel: React.FC<FrontdeskBookAppointmentPan
   }, [searchQuery, athletesList]);
 
   useEffect(() => {
-    if (!deptId || !bookDate || !deptObj) {
+    if (!deptId || !bookDate || !deptObj || closedReason) {
       setSlots([]);
       setSelectedSlotIdx(null);
       setSelectedTime('');
@@ -122,7 +127,7 @@ export const FrontdeskBookAppointmentPanel: React.FC<FrontdeskBookAppointmentPan
     setSlots(list);
     setSelectedSlotIdx(null);
     setSelectedTime('');
-  }, [deptId, bookDate, deptObj, unlockSlots, todayStr]);
+  }, [deptId, bookDate, deptObj, unlockSlots, todayStr, closedReason]);
 
   const handleTimeInput = (newTime: string) => {
     setSelectedTime(newTime);
@@ -159,18 +164,49 @@ export const FrontdeskBookAppointmentPanel: React.FC<FrontdeskBookAppointmentPan
   const canSubmit =
     Boolean(deptId && bookDate && selectedTime && staffId > 0) &&
     (bookingMode === 'single' ? Boolean(selectedPerson) : groupMembers.length > 0) &&
+    !closedReason &&
     !isSubmitting;
 
   const handleBook = async () => {
     if (!canSubmit) return;
     setIsSubmitting(true);
+    const closed = await closedDayError(bookDate);
+    if (closed) {
+      setFeedback({ text: closed, ok: false });
+      setIsSubmitting(false);
+      return;
+    }
     const targets = bookingMode === 'single' && selectedPerson ? [selectedPerson] : groupMembers;
     const isOnline = bookingMode === 'single' && appointmentType === 'Online';
     const resolvedLink = isOnline
       ? (meetingLink.trim() || 'https://meet.google.com/sixs-telehealth')
       : undefined;
 
+    const notSaved: string[] = [];
+    let saveError = '';
     for (const member of targets) {
+      if (Number(member.id) > 0) {
+        const saved = await apiInsertRecord('session_allocations', {
+          registration_id: Number(member.id),
+          staff_id: staffId,
+          department_id: Number(deptId),
+          scheduled_date: bookDate,
+          scheduled_time: selectedTime,
+          session_type:
+            bookingMode === 'group'
+              ? `Group Session - ${bookDate} ${selectedTime}`
+              : deptObj?.name || 'Consultation',
+          appointment_type: isOnline ? 'Online' : 'In-Person',
+          meeting_platform: isOnline ? meetingPlatform : 'Google Meet',
+          meeting_link: resolvedLink || null,
+          status: 'scheduled',
+        });
+        if (isSupabaseConfigured && !saved.success) {
+          notSaved.push(member.name);
+          saveError = saved.error || 'Please try again.';
+          continue;
+        }
+      }
       saveWalkinWorkflowOverride(member.id, {
         allotted_department_id: Number(deptId),
         allotted_staff_id: staffId,
@@ -192,22 +228,15 @@ export const FrontdeskBookAppointmentPanel: React.FC<FrontdeskBookAppointmentPan
           appointment_time: selectedTime,
           appointment_status: 'Allotted',
         });
-        await apiInsertRecord('session_allocations', {
-          registration_id: Number(member.id),
-          staff_id: staffId,
-          department_id: Number(deptId),
-          scheduled_date: bookDate,
-          scheduled_time: selectedTime,
-          session_type:
-            bookingMode === 'group'
-              ? `Group Session - ${bookDate} ${selectedTime}`
-              : deptObj?.name || 'Consultation',
-          appointment_type: isOnline ? 'Online' : 'In-Person',
-          meeting_platform: isOnline ? meetingPlatform : 'Google Meet',
-          meeting_link: resolvedLink || null,
-          status: 'scheduled',
-        });
       }
+    }
+
+    if (notSaved.length > 0) {
+      setFeedback({ text: `Not booked: ${notSaved.join(', ')}. ${saveError}`, ok: false });
+      if (bookingMode === 'group') setGroupMembers((prev) => prev.filter((m) => notSaved.includes(m.name)));
+      setIsSubmitting(false);
+      if (notSaved.length < targets.length) onBooked?.();
+      return;
     }
 
     setFeedback({
@@ -382,6 +411,7 @@ export const FrontdeskBookAppointmentPanel: React.FC<FrontdeskBookAppointmentPan
           className="w-full border border-slate-200 rounded-xl px-4 py-3 text-sm bg-white focus:border-blue-500 outline-none shadow-sm"
         />
       </div>
+      <ClosedDayNotice message={closedReason} />
 
       <div className="flex items-center gap-2">
         <input
@@ -420,7 +450,7 @@ export const FrontdeskBookAppointmentPanel: React.FC<FrontdeskBookAppointmentPan
           </div>
         ) : (
           <p className="text-slate-500 text-sm">
-            {deptId ? 'No open slots left today. Check Unlock above.' : 'Choose department and date to load available slots.'}
+            {closedReason ? 'No slots on a closed day.' : deptId ? 'No open slots left today. Check Unlock above.' : 'Choose department and date to load available slots.'}
           </p>
         )}
       </div>

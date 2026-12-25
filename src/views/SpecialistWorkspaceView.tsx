@@ -73,6 +73,7 @@ import {
 import { findOwnStaff, hodDepartmentIds, ownReportKinds, ownSessions } from '../lib/specialistScope';
 import { staffWorksInDepartment } from '../lib/staffDepartments';
 import { useSpecialistStaff } from '../lib/useSpecialistStaff';
+import { useClosedDays } from '../lib/useClosedDays';
 import { useAuth } from '../context/AuthContext';
 import { PhysioClinicalModule } from '../components/clinical/PhysioClinicalModule';
 import { SncClinicalModule } from '../components/clinical/SncClinicalModule';
@@ -113,6 +114,7 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
   const [rescheduleQueue, setRescheduleQueue] = useState<RescheduleQueueRecord[]>([]);
   const [leaves, setLeaves] = useState<LeaveRequest[]>([]);
   const [holidays, setHolidays] = useState<StaffHoliday[]>([]);
+  const { openDates } = useClosedDays();
   const [attendance, setAttendance] = useState<StaffAttendanceRecord[]>([]);
   const [programmes, setProgrammes] = useState<AthleteProgramme[]>([]);
   const [accessGrants, setAccessGrants] = useState<ReportAccessGrant[]>([]);
@@ -799,12 +801,13 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
       sessions,
       extensions,
       holidays,
+      openDates,
       leaves,
       attendance,
       overrideSameDayCutoff: assignForm.overrideSameDay,
       requireActiveAttendance: false
     });
-  }, [assignTarget, assignForm, activeHodDept, sessions, extensions, holidays, leaves, attendance]);
+  }, [assignTarget, assignForm, activeHodDept, sessions, extensions, holidays, openDates, leaves, attendance]);
 
   const handleConfirmHodAssign = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -823,6 +826,7 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
         sessions,
         extensions,
         holidays,
+        openDates,
         leaves,
         attendance,
         overrideSameDayCutoff: assignForm.overrideSameDay

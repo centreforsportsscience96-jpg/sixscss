@@ -125,6 +125,7 @@ export const AthletePortalView: React.FC = () => {
   const [bookDate, setBookDate] = useState(todayIso());
   const [slots, setSlots] = useState<Array<{ start: string; end: string; label: string }>>([]);
   const [slotsLoading, setSlotsLoading] = useState(false);
+  const [closedMessage, setClosedMessage] = useState('');
   const [selectedSlot, setSelectedSlot] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -176,15 +177,18 @@ export const AthletePortalView: React.FC = () => {
     let active = true;
     setSelectedSlot('');
     setSlots([]);
+    setClosedMessage('');
     if (!bookDept || !bookDate) return;
     setSlotsLoading(true);
-    portalFetch<{ slots: Array<{ start: string; end: string; label: string }> }>(
+    portalFetch<{ slots: Array<{ start: string; end: string; label: string }>; closed_message?: string }>(
       `/api/portal/slots?department_id=${encodeURIComponent(bookDept)}&date=${encodeURIComponent(bookDate)}`
     ).then((res) => {
       if (!active) return;
       setSlotsLoading(false);
-      if (res.ok && res.data) setSlots(res.data.slots);
-      else setBanner({ type: 'error', text: res.message || 'Could not load available slots.' });
+      if (res.ok && res.data) {
+        setSlots(res.data.slots);
+        setClosedMessage(res.data.closed_message || '');
+      } else setBanner({ type: 'error', text: res.message || 'Could not load available slots.' });
     });
     return () => {
       active = false;
@@ -661,7 +665,9 @@ export const AthletePortalView: React.FC = () => {
                     <Loader2 className="w-3.5 h-3.5 animate-spin" /> Loading slots…
                   </p>
                 ) : slots.length === 0 ? (
-                  <p className="text-xs text-slate-500">No open slots on this date. Please choose another day.</p>
+                  <p className="text-xs text-slate-500">
+                    {closedMessage || 'No open slots on this date. Please choose another day.'}
+                  </p>
                 ) : (
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     {slots.map((s) => (

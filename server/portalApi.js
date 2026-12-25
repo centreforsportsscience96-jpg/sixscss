@@ -23,6 +23,15 @@ function must(res) {
   return res.data;
 }
 
+/** Message when the centre is closed that day (Sunday or holiday, not opened by IT Support), else null. */
+async function closedDayMessage(date) {
+  const { data, error } = await supabaseAdmin.rpc('app_closed_day_reason', { p_date: date });
+  // PGRST202: supabase/migrations/20261225000100_closed_days.sql has not been run yet
+  if (error?.code === 'PGRST202') return null;
+  if (error) throw new Error(error.message);
+  return data ? `The centre is closed on this day (${data}). Please choose another day.` : null;
+}
+
 /** Client-style numeric id for rows that are mirrored into browser caches (record sync). */
 function newClientId() {
   return Date.now() * 1000 + Math.floor(Math.random() * 1000);
@@ -310,6 +319,8 @@ export async function submitAppointmentRequestHandler(caller, body = {}) {
   if (!slotStart) return fail(400, 'Invalid slot time');
   const todayIso = new Date().toISOString().slice(0, 10);
   if (requestedDate < todayIso) return fail(400, 'Please choose today or a future date.');
+  const closed = await closedDayMessage(requestedDate);
+  if (closed) return fail(409, closed);
 
   const ctx = await loadPortalContext(caller);
   const reg = ctx.registration;
@@ -521,6 +532,8 @@ export async function portalSlotsHandler(query) {
   if (date < clinicNow().date) return fail(400, 'Date must be today or in the future');
   const dept = must(await supabaseAdmin.from('departments').select('id, name').eq('id', departmentId).maybeSingle());
   if (!dept) return fail(404, 'Department not found');
+  const closed = await closedDayMessage(date);
+  if (closed) return ok({ department: dept.name, slots: [], closed_message: closed });
   const taken = must(
     await supabaseAdmin
       .from('appointment_requests')

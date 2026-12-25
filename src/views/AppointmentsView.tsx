@@ -20,6 +20,8 @@ import { loadRegistrations, registerAthlete } from '../lib/registrationService';
 import { saveWalkinWorkflowOverride } from '../lib/walkinWorkflowService';
 import { apiGetTableResult, apiInsertRecord, apiUpdateRecord } from '../lib/db';
 import { hydrateSessionAllocations } from '../lib/sessionHydration';
+import { closedDayError, useClosedDays } from '../lib/useClosedDays';
+import { ClosedDayNotice } from '../components/ClosedDayNotice';
 import { loadSpecialistDepartmentMappings } from '../lib/departmentManagement';
 import { findOwnStaff, hodDepartmentIds, visibleSessions } from '../lib/specialistScope';
 import { buildSpecialistList, staffWorksInDepartment } from '../lib/staffDepartments';
@@ -182,6 +184,8 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
 
   // Legacy Scheduling Rules state (holidays, leaves, HOD cutoff override, validation feedback)
   const [holidays, setHolidays] = useState<StaffHoliday[]>([]);
+  const { openDates, closedMessage } = useClosedDays();
+  const [groupError, setGroupError] = useState<string | null>(null);
   const [leaves, setLeaves] = useState<LeaveRequest[]>([]);
   const [overrideSameDayCutoff, setOverrideSameDayCutoff] = useState(false);
   const [bookingError, setBookingError] = useState<string | null>(null);
@@ -727,6 +731,7 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
       sessionDurationMins: deptSessionDefaultDurationMinutes(deptName),
       sessions,
       holidays,
+      openDates,
       leaves,
       attendance: attendanceRecordsForRules,
       requireActiveAttendance: !overrideSameDayCutoff,
@@ -738,6 +743,7 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
     selectedBookingDept,
     sessions,
     holidays,
+    openDates,
     leaves,
     attendanceRecordsForRules,
     overrideSameDayCutoff
@@ -771,6 +777,7 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
         sessionDurationMins: deptSessionDefaultDurationMinutes(dept?.name),
         sessions,
         holidays,
+        openDates,
         leaves,
         attendance: attendanceRecordsForRules,
         requireActiveAttendance: !overrideSameDayCutoff,
@@ -781,6 +788,12 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
 
     if (!validation.ok) {
       setBookingError(validation.message || 'Selected slot is unavailable under department buffer rules.');
+      return;
+    }
+    // Holidays may have changed since this page was opened
+    const closed = await closedDayError(bookingForm.scheduled_date);
+    if (closed) {
+      setBookingError(closed);
       return;
     }
 
@@ -877,6 +890,12 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
       setActionNotice('You need a staff record and a department before you can schedule a squad session.');
       return;
     }
+    setGroupError(null);
+    const closed = await closedDayError(groupForm.scheduled_date);
+    if (closed) {
+      setGroupError(closed);
+      return;
+    }
     const leadName = ownStaff ? ownStaff.full_name : groupForm.coach_name;
     const leadId = ownStaff ? ownStaff.id : null;
     const groupDeptName = isSpecialist
@@ -896,6 +915,11 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
       capacity: Number(groupForm.max_capacity),
       status: 'Scheduled'
     });
+
+    if (isSupabaseConfigured && !dbGrp.success) {
+      setGroupError(`The group session was not saved: ${dbGrp.error || 'please try again.'}`);
+      return;
+    }
 
     const newGrp: GroupSession = {
       id: dbGrp.data?.id ?? Date.now(),
@@ -2539,13 +2563,17 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
                 </div>
               </div>
 
+              <ClosedDayNotice message={groupError || closedMessage(groupForm.scheduled_date)} />
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-2xs font-bold text-slate-600 mb-1">Date</label>
                   <input
                     type="date"
                     value={groupForm.scheduled_date}
-                    onChange={(e) => setGroupForm({ ...groupForm, scheduled_date: e.target.value })}
+                    onChange={(e) => {
+                      setGroupError(null);
+                      setGroupForm({ ...groupForm, scheduled_date: e.target.value });
+                    }}
                     className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800 outline-none"
                   />
                 </div>

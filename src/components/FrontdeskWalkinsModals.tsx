@@ -10,6 +10,28 @@ import {
 } from '../lib/walkinWorkflowService';
 import { DEMO_PACKAGES } from '../lib/supabase';
 import { staffWorksInDepartment } from '../lib/staffDepartments';
+import { closedDayError, useClosedDays } from '../lib/useClosedDays';
+import { ClosedDayNotice } from './ClosedDayNotice';
+
+/** Blocks a booking popup on closed days and shows why a booking was not saved. */
+function useBookingGuard(date: string) {
+  const { closedMessage } = useClosedDays();
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const closed = closedMessage(date);
+
+  const save = async (book: () => Promise<void>) => {
+    setSaveError(null);
+    try {
+      const nowClosed = await closedDayError(date);
+      if (nowClosed) setSaveError(nowClosed);
+      else await book();
+    } catch (err: any) {
+      setSaveError(err?.message || 'The appointment was not saved. Please try again.');
+    }
+  };
+
+  return { closed, notice: closed || saveError, save };
+}
 
 // -----------------------------------------------------------------------------
 // 1. REGISTRATION DETAILS FULL-SCREEN WINDOW (legacy-php lines 2939-3125)
@@ -385,24 +407,28 @@ export const ExpressBookingModal: React.FC<ExpressBookingModalProps> = ({
   const [selectedStaffId, setSelectedStaffId] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const slots = departmentId ? generateAppointmentSlots(30, today, unlockPrevious) : [];
+  const { closed, notice, save } = useBookingGuard(today);
+
+  const slots = departmentId && !closed ? generateAppointmentSlots(30, today, unlockPrevious) : [];
   const specialistsToDisplay = staffList.filter((s) => staffWorksInDepartment(s, departmentId));
 
-  const canSubmit = Boolean(departmentId && selectedTime && !isSubmitting);
+  const canSubmit = Boolean(departmentId && selectedTime && !closed && !isSubmitting);
 
   const handleSubmit = async () => {
     if (!canSubmit) return;
     setIsSubmitting(true);
     try {
-      await onConfirm({
-        departmentId: Number(departmentId),
-        staffId: selectedStaffId ? Number(selectedStaffId) : null,
-        date: today,
-        time: selectedTime,
-        appointmentType,
-        meetingPlatform: appointmentType === 'Online' ? meetingPlatform : undefined,
-        meetingLink: appointmentType === 'Online' ? (meetingLink.trim() || undefined) : undefined,
-      });
+      await save(() =>
+        onConfirm({
+          departmentId: Number(departmentId),
+          staffId: selectedStaffId ? Number(selectedStaffId) : null,
+          date: today,
+          time: selectedTime,
+          appointmentType,
+          meetingPlatform: appointmentType === 'Online' ? meetingPlatform : undefined,
+          meetingLink: appointmentType === 'Online' ? (meetingLink.trim() || undefined) : undefined,
+        })
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -427,6 +453,7 @@ export const ExpressBookingModal: React.FC<ExpressBookingModalProps> = ({
           </div>
 
           <div className="p-6 space-y-4">
+            <ClosedDayNotice message={notice} />
             <div className="flex gap-2 border-b border-slate-200">
               <button
                 type="button"
@@ -638,18 +665,16 @@ export const AssignCounsellorModal: React.FC<AssignCounsellorModalProps> = ({
   const [selectedTime, setSelectedTime] = useState<string>(athlete.counselling_scheduled_time || '');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const slots = staffId && date ? generateAppointmentSlots(35, date, unlockPrevious) : [];
-  const canAssign = Boolean(date && staffId && selectedTime && !isSubmitting);
+  const { closed, notice, save } = useBookingGuard(date);
+
+  const slots = staffId && date && !closed ? generateAppointmentSlots(35, date, unlockPrevious) : [];
+  const canAssign = Boolean(date && staffId && selectedTime && !closed && !isSubmitting);
 
   const handleAssign = async () => {
     if (!canAssign) return;
     setIsSubmitting(true);
     try {
-      await onConfirm({
-        staffId: Number(staffId),
-        date,
-        time: selectedTime,
-      });
+      await save(() => onConfirm({ staffId: Number(staffId), date, time: selectedTime }));
     } finally {
       setIsSubmitting(false);
     }
@@ -666,6 +691,7 @@ export const AssignCounsellorModal: React.FC<AssignCounsellorModalProps> = ({
           </div>
 
           <div className="p-6 space-y-4 overflow-y-auto flex-1">
+            <ClosedDayNotice message={notice} />
             <div>
               <label className="block text-sm font-medium text-slate-500 mb-1">Counselling date</label>
               <input
@@ -809,27 +835,31 @@ export const BookAgainModal: React.FC<BookAgainModalProps> = ({
   const [time, setTime] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const slots = generateAppointmentSlots(30, date, unlockPrevious);
+  const { closed, notice, save } = useBookingGuard(date);
+
+  const slots = closed ? [] : generateAppointmentSlots(30, date, unlockPrevious);
   const assignedSpec = staffList.find((s) => Number(s.id) === Number(athlete.allotted_staff_id));
   const deptSpecialists = staffList.filter((s) => staffWorksInDepartment(s, departmentId));
   // The previous specialist only carries over when they also work in the chosen department
   const chosenStaffId = deptSpecialists.some((s) => String(s.id) === altStaffId) ? Number(altStaffId) : null;
 
-  const canBook = Boolean(departmentId && chosenStaffId && date && time && !isSubmitting);
+  const canBook = Boolean(departmentId && chosenStaffId && date && time && !closed && !isSubmitting);
 
   const handleBook = async () => {
     if (!canBook) return;
     setIsSubmitting(true);
     try {
-      await onConfirm({
-        appointmentType: activeTab === 'video_call' ? 'Online' : 'In-Person',
-        meetingPlatform: activeTab === 'video_call' ? meetingPlatform : undefined,
-        meetingLink: activeTab === 'video_call' ? (meetingLink.trim() || undefined) : undefined,
-        departmentId: Number(departmentId),
-        staffId: chosenStaffId,
-        date,
-        time,
-      });
+      await save(() =>
+        onConfirm({
+          appointmentType: activeTab === 'video_call' ? 'Online' : 'In-Person',
+          meetingPlatform: activeTab === 'video_call' ? meetingPlatform : undefined,
+          meetingLink: activeTab === 'video_call' ? (meetingLink.trim() || undefined) : undefined,
+          departmentId: Number(departmentId),
+          staffId: chosenStaffId,
+          date,
+          time,
+        })
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -873,6 +903,7 @@ export const BookAgainModal: React.FC<BookAgainModalProps> = ({
           </div>
 
           <div className="p-6 space-y-4">
+            <ClosedDayNotice message={notice} />
             {activeTab === 'video_call' && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-violet-50/70 border border-violet-200">
                 <div>

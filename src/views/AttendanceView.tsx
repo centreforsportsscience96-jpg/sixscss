@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
   Clock,
@@ -50,6 +50,7 @@ import {
   saveOfficeLocations,
 } from '../lib/attendanceRegistryService';
 import { InternAttendanceHub, StaffAttendanceHub } from '../components/AttendanceSubViews';
+import { BookingDaysPanel } from '../components/BookingDaysPanel';
 import {
   formatLeaveCycleRange,
   LeaveBalances,
@@ -74,6 +75,7 @@ type ITAttendanceTab =
 export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'staff' }) => {
   const { role, usersList } = useAuth();
   const isITSupport = role === 'IT Support';
+  const canDeclareHolidays = isITSupport || role === 'Admin' || role === 'Super Admin';
   const isITConsole = role === 'IT Support' || role === 'Super Admin';
 
   const [subView, setSubView] = useState<'main' | 'staff_hub' | 'intern_hub'>('main');
@@ -107,21 +109,28 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
     { holiday_date: new Date().toISOString().slice(0, 10), holiday_name: '' },
   ]);
 
+  const [holidayVersion, setHolidayVersion] = useState(0);
+  const [savingHolidays, setSavingHolidays] = useState(false);
+
+  /** The database list is the real one; returns null when it could not be read. */
+  const reloadHolidays = useCallback(async (): Promise<DeclaredHoliday[] | null> => {
+    const res = await apiGetTableResult<any>('staff_holidays', { orderBy: 'holiday_date', ascending: true });
+    if (!res.success) return null;
+    const rows = res.data
+      .map((r: any) => ({
+        holiday_date: String(r.holiday_date || r.date || '').slice(0, 10),
+        holiday_name: String(r.holiday_name || r.name || ''),
+      }))
+      .filter((r) => Boolean(r.holiday_date));
+    setDeclaredHolidays(rows);
+    saveDeclaredHolidays(rows);
+    setHolidayVersion((v) => v + 1);
+    return rows;
+  }, []);
+
   useEffect(() => {
     let active = true;
-    apiGetTableResult<any>('staff_holidays', { orderBy: 'holiday_date', ascending: true })
-      .then((res) => {
-        if (!active || !res.success) return;
-        const normalized = res.data
-          .map((r: any) => ({
-            holiday_date: String(r.holiday_date || r.date || '').slice(0, 10),
-            holiday_name: String(r.holiday_name || r.name || ''),
-          }))
-          .filter((r) => Boolean(r.holiday_date));
-        setDeclaredHolidays(normalized);
-        saveDeclaredHolidays(normalized);
-      })
-      .catch(() => { });
+    void reloadHolidays();
 
     fetchOfficeLocationsFromDb()
       .then((dbLocs) => {
@@ -462,7 +471,31 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
   }
 
   // ---- Declared Holidays Handlers ----
-  const handleSaveModalHolidays = (e: React.FormEvent) => {
+  /** Adds the dates that are not declared yet. Returns an error message, or null when all were saved. */
+  const declareHolidays = async (rows: DeclaredHoliday[], holidayType: string): Promise<string | null> => {
+    const existing = await reloadHolidays();
+    if (!existing) return 'The holiday list could not be read. Please try again.';
+    const seen = new Set(existing.map((h) => h.holiday_date));
+    const failed: string[] = [];
+    let why = '';
+    for (const h of rows) {
+      if (seen.has(h.holiday_date)) continue;
+      seen.add(h.holiday_date);
+      const res = await apiInsertRecord('staff_holidays', {
+        holiday_date: h.holiday_date,
+        holiday_name: h.holiday_name || 'Declared Holiday',
+        holiday_type: holidayType,
+      });
+      if (!res.success) {
+        failed.push(h.holiday_date);
+        why = res.error || '';
+      }
+    }
+    await reloadHolidays();
+    return failed.length > 0 ? `Not saved: ${failed.join(', ')}. ${why}`.trim() : null;
+  };
+
+  const handleSaveModalHolidays = async (e: React.FormEvent) => {
     e.preventDefault();
     const valid = holidayDraftRows
       .filter((r) => /^\d{4}-\d{2}-\d{2}$/.test(r.holiday_date))
@@ -476,78 +509,56 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
       return;
     }
 
-    const mergedMap = new Map<string, DeclaredHoliday>();
-    declaredHolidays.forEach((h) => mergedMap.set(h.holiday_date, h));
-    for (const h of valid) {
-      mergedMap.set(h.holiday_date, h);
-      void apiInsertRecord(
-        'staff_holidays',
-        {
-          holiday_date: h.holiday_date,
-          holiday_name: h.holiday_name || 'Declared Holiday',
-          holiday_type: 'Centre Mandatory',
-          is_active: true,
-        },
-        { onConflict: 'holiday_date' }
-      );
-    }
-
-    const next = Array.from(mergedMap.values()).sort((a, b) =>
-      a.holiday_date.localeCompare(b.holiday_date)
-    );
-    setDeclaredHolidays(next);
-    saveDeclaredHolidays(next);
+    setSavingHolidays(true);
+    const error = await declareHolidays(valid, 'Centre Mandatory');
+    setSavingHolidays(false);
     setShowHolidayModal(false);
+    if (error) {
+      setBannerMsg({ type: 'error', text: error });
+      return;
+    }
     setHolidayDraftRows([{ holiday_date: new Date().toISOString().slice(0, 10), holiday_name: '' }]);
-    setBannerMsg({ type: 'success', text: 'Holidays declared successfully.' });
+    setBannerMsg({
+      type: 'success',
+      text: 'Holidays declared. No one can book on these dates. Check "Appointments on closed days" below for bookings already made.',
+    });
+  };
+
+  /** IT Support only: finds the saved row and changes or removes it. */
+  const changeHoliday = async (
+    dateStr: string,
+    change: (id: number) => Promise<{ success: boolean; error?: string; message?: string }>,
+    success: string
+  ) => {
+    const found = await apiGetTableResult<any>('staff_holidays', { eq: { holiday_date: dateStr } });
+    const id = found.success ? found.data[0]?.id : null;
+    const res = id ? await change(id) : { success: false, error: 'This holiday was not found. The list has been refreshed.' };
+    await reloadHolidays();
+    setBannerMsg(
+      res.success
+        ? { type: 'success', text: success }
+        : { type: 'error', text: res.error || 'The holiday was not changed. Please try again.' }
+    );
   };
 
   const handleUpdateDeclaredHoliday = (idx: number, updated: DeclaredHoliday) => {
-    const prevRow = declaredHolidays[idx];
-    const next = declaredHolidays.map((h, i) => (i === idx ? updated : h));
-    setDeclaredHolidays(next);
-    saveDeclaredHolidays(next);
-    void (async () => {
-      const dbRes = await apiGetTableResult<any>('staff_holidays', {
-        eq: { holiday_date: prevRow?.holiday_date || updated.holiday_date },
-      });
-      const existingId = dbRes.success ? dbRes.data[0]?.id : null;
-      if (existingId) {
-        await apiUpdateRecord('staff_holidays', existingId, {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(updated.holiday_date)) {
+      setBannerMsg({ type: 'error', text: 'Please choose a valid date.' });
+      return;
+    }
+    void changeHoliday(
+      declaredHolidays[idx].holiday_date,
+      (id) =>
+        apiUpdateRecord('staff_holidays', id, {
           holiday_date: updated.holiday_date,
           holiday_name: updated.holiday_name || 'Declared Holiday',
-        });
-      } else {
-        await apiInsertRecord(
-          'staff_holidays',
-          {
-            holiday_date: updated.holiday_date,
-            holiday_name: updated.holiday_name || 'Declared Holiday',
-            holiday_type: 'Centre Mandatory',
-            is_active: true,
-          },
-          { onConflict: 'holiday_date' }
-        );
-      }
-    })();
-    setBannerMsg({ type: 'success', text: 'Declared holiday updated successfully.' });
+        }),
+      'Declared holiday updated successfully.'
+    );
   };
 
   const handleDeleteDeclaredHoliday = (dateStr: string) => {
-    const next = declaredHolidays.filter((h) => h.holiday_date !== dateStr);
-    setDeclaredHolidays(next);
-    saveDeclaredHolidays(next);
-    void (async () => {
-      const dbRes = await apiGetTableResult<any>('staff_holidays', {
-        eq: { holiday_date: dateStr },
-      });
-      if (dbRes.success) {
-        for (const row of dbRes.data) {
-          if (row.id) await apiDeleteRecord('staff_holidays', row.id);
-        }
-      }
-    })();
-    setBannerMsg({ type: 'success', text: 'Declared holiday removed successfully.' });
+    void changeHoliday(dateStr, (id) => apiDeleteRecord('staff_holidays', id), 'Declared holiday removed successfully.');
   };
 
   // ---- Access Deadlines Handlers ----
@@ -716,10 +727,23 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
   };
 
   // ---- National Holidays & Leave Policy ----
-  const handleSaveNationalHolidays = (e: React.FormEvent) => {
+  const handleSaveNationalHolidays = async (e: React.FormEvent) => {
     e.preventDefault();
-    saveNationalHolidays(nationalHolidays);
-    setBannerMsg({ type: 'success', text: 'National holidays updated successfully.' });
+    // Also declared, so that booking follows these dates
+    const error = await declareHolidays(
+      [
+        { holiday_date: nationalHolidays.republic_day, holiday_name: 'Republic Day' },
+        { holiday_date: nationalHolidays.independence_day, holiday_name: 'Independence Day' },
+        { holiday_date: nationalHolidays.gandhi_jayanti, holiday_name: 'Gandhi Jayanti' },
+      ].filter((h) => Boolean(h.holiday_date)),
+      'National'
+    );
+    const saved = error ? { success: false, error } : await saveNationalHolidays(nationalHolidays);
+    setBannerMsg(
+      saved.success
+        ? { type: 'success', text: 'National holidays saved. No one can book on these dates.' }
+        : { type: 'error', text: saved.error || 'National holidays were not saved. Please try again.' }
+    );
   };
 
   const handleSaveLeavePolicy = async (e: React.FormEvent) => {
@@ -879,15 +903,18 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
           </div>
 
           <div className="flex flex-wrap gap-4 items-center">
-            <button
-              type="button"
-              onClick={() => setShowHolidayModal(true)}
-              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-semibold transition shadow-sm"
-            >
-              Declare holidays
-            </button>
+            {canDeclareHolidays && (
+              <button
+                type="button"
+                onClick={() => setShowHolidayModal(true)}
+                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-semibold transition shadow-sm"
+              >
+                Declare holidays
+              </button>
+            )}
             <p className="text-slate-400 text-sm">
-              Holiday dates will override Absent in Staff Attendance and Super Admin export.
+              No one can book on a holiday. Holidays also override Absent in Staff Attendance and the Super Admin export.
+              {!isITSupport && ' Only IT Support can change or remove one.'}
             </p>
           </div>
 
@@ -910,6 +937,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
                   <DeclaredHolidayRow
                     key={`${h.holiday_date}-${idx}`}
                     holiday={h}
+                    canEdit={isITSupport}
                     onUpdate={(updated) => handleUpdateDeclaredHoliday(idx, updated)}
                     onDelete={() => handleDeleteDeclaredHoliday(h.holiday_date)}
                   />
@@ -917,6 +945,8 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
               </div>
             )}
           </div>
+
+          <BookingDaysPanel canOpen={isITSupport} refreshKey={holidayVersion} />
         </div>
       )}
 
@@ -1370,7 +1400,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
             <div>
               <h3 className="text-lg font-black text-slate-800">Mandatory national holidays</h3>
               <p className="text-slate-500 text-sm">
-                Edit these dates in IT Support. They apply to all employees and recur every year.
+                26 January, 15 August, 2 October and 25 December are closed every year. Dates saved here are closed for bookings too.
               </p>
             </div>
             <span className="px-3 py-1 rounded-full bg-amber-100 text-amber-700 text-xs font-bold uppercase tracking-widest">
@@ -1427,7 +1457,8 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
             <div className="flex flex-wrap items-center gap-3">
               <button
                 type="submit"
-                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold transition shadow-sm"
+                disabled={!canDeclareHolidays}
+                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold transition shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Save national holidays
               </button>
@@ -2224,9 +2255,10 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
                 </button>
                 <button
                   type="submit"
+                  disabled={savingHolidays}
                   className="px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg"
                 >
-                  Save Holidays
+                  {savingHolidays ? 'Saving…' : 'Save Holidays'}
                 </button>
               </div>
             </form>
@@ -2388,12 +2420,14 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
 
 interface DeclaredHolidayRowProps {
   holiday: DeclaredHoliday;
+  canEdit: boolean;
   onUpdate: (updated: DeclaredHoliday) => void;
   onDelete: () => void;
 }
 
 const DeclaredHolidayRow: React.FC<DeclaredHolidayRowProps> = ({
   holiday,
+  canEdit,
   onUpdate,
   onDelete,
 }) => {
@@ -2404,6 +2438,14 @@ const DeclaredHolidayRow: React.FC<DeclaredHolidayRowProps> = ({
     setDateVal(holiday.holiday_date);
     setNameVal(holiday.holiday_name);
   }, [holiday.holiday_date, holiday.holiday_name]);
+
+  if (!canEdit) {
+    return (
+      <div className="px-4 py-3 text-xs text-slate-700">
+        <strong>{holiday.holiday_date}</strong> · {holiday.holiday_name || 'Declared Holiday'}
+      </div>
+    );
+  }
 
   return (
     <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-3">

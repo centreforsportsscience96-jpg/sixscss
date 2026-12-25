@@ -26,6 +26,7 @@ export const ALL_SCHEMA_TABLES = [
   'leave_requests',
   'staff_attendance',
   'staff_holidays',
+  'booking_open_days',
   'cross_department_meetings',
   'it_tickets',
   'inventory_items',
