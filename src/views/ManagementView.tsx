@@ -50,7 +50,7 @@ import {
 } from '../lib/departmentManagement';
 import { staffWorksInDepartment } from '../lib/staffDepartments';
 import { useSpecialistStaff } from '../lib/useSpecialistStaff';
-import { AppointmentReassignmentModal } from '../components/AppointmentReassignmentModal';
+import { ChangeSpecialistModal } from '../components/AppointmentChangeModals';
 import { readLocalRecords, writeLocalRecords, STORAGE_KEYS } from '../lib/departmentHelpers';
 
 export interface ManagementViewProps {
@@ -1186,7 +1186,7 @@ export const ManagementView: React.FC<ManagementViewProps> = ({ initialTab = 'de
                               </button>
                             </>
                           ) : (
-                            affectedSessions.length > 0 && (
+                            role === 'IT Support' && affectedSessions.length > 0 && (
                               <button
                                 type="button"
                                 onClick={() => setReassignModalSession(affectedSessions[0])}
@@ -2123,25 +2123,29 @@ export const ManagementView: React.FC<ManagementViewProps> = ({ initialTab = 'de
         </div>
       )}
 
-      {/* Appointment Reassignment Wizard Modal */}
-      <AppointmentReassignmentModal
-        isOpen={Boolean(reassignModalSession)}
-        onClose={() => setReassignModalSession(null)}
-        appointment={reassignModalSession}
-        allStaff={staffList}
-        allSessions={sessions}
-        allLeaves={leaves}
-        onReassigned={(updated) => {
-          const next = sessions.map((s) => (s.id === updated.id ? updated : s));
-          setSessions(next);
-          writeLocalRecords('sixs_sessions_v1', next);
-          setSuccessToast(
-            updated.status === 'reassignment_required'
-              ? 'Appointment moved to the waitlist.'
-              : `Appointment reassigned to ${updated.specialist_name}.`
-          );
-        }}
-      />
+      {reassignModalSession && (
+        <ChangeSpecialistModal
+          appointment={{
+            id: reassignModalSession.id,
+            patient: reassignModalSession.athlete_name,
+            date: reassignModalSession.scheduled_date,
+            time: reassignModalSession.scheduled_time,
+            staffId: reassignModalSession.staff_id,
+            specialist: reassignModalSession.specialist_name,
+            departmentId: reassignModalSession.department_id,
+            department: reassignModalSession.department_name,
+          }}
+          onClose={() => setReassignModalSession(null)}
+          onDone={(message, change) => {
+            const next = sessions.map((s) =>
+              s.id === reassignModalSession.id ? { ...s, staff_id: change.staffId, specialist_name: change.specialist } : s
+            );
+            setSessions(next);
+            writeLocalRecords('sixs_sessions_v1', next);
+            setSuccessToast(message);
+          }}
+        />
+      )}
 
       {/* Toast Notification */}
       {successToast && (

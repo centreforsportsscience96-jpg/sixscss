@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   addDays,
+  canWithdrawLeave,
   computeLeaveBalances,
   countLeaveWorkingDays,
   cycleAnchorDate,
@@ -177,4 +178,14 @@ test('date input and cycle range formatting (legacy helpers)', () => {
   assert.equal(parseDateInput('31-02-2026'), null);
   assert.equal(parseDateInput(''), null);
   assert.equal(formatLeaveCycleRange({ cycle_start: '2026-04-01', cycle_end: '2027-03-31' }), '1 Apr 2026 – 31 Mar 2027');
+});
+
+test('a leave request can be withdrawn only while pending and until 9:30 AM on its first day', () => {
+  const today = new Date(2026, 11, 26, 9, 29);
+  assert.equal(canWithdrawLeave({ status: 'pending', start_date: '2026-12-27' }, today), true);
+  assert.equal(canWithdrawLeave({ status: 'Pending', start_date: '2026-12-26' }, today), true); // on the day itself
+  assert.equal(canWithdrawLeave({ status: 'Pending', start_date: '2026-12-26' }, new Date(2026, 11, 26, 9, 30)), false);
+  assert.equal(canWithdrawLeave({ status: 'pending', start_date: '2026-12-25' }, today), false);
+  assert.equal(canWithdrawLeave({ status: 'Approved', start_date: '2026-12-30' }, today), false);
+  assert.equal(canWithdrawLeave({ status: 'pending', start_date: null }, today), false);
 });

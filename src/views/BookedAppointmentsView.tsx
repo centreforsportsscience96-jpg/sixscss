@@ -8,7 +8,10 @@ import {
   usersToStaffList,
 } from '../lib/supabase';
 import { apiGetTableResult } from '../lib/db';
-import { mergeRegistrationsWithOverrides } from '../lib/walkinWorkflowService';
+import { mergeRegistrationsWithOverrides, saveWalkinWorkflowOverride } from '../lib/walkinWorkflowService';
+import { AppointmentRef, canChangeAppointments, cancelAppointment, clearPatientBooking } from '../lib/appointmentChanges';
+import { CancelAppointmentModal, ChangeSpecialistModal } from '../components/AppointmentChangeModals';
+import { localToday } from '../lib/closedDays';
 
 interface BookedAppointmentItem {
   id: number | string;
@@ -22,17 +25,26 @@ interface BookedAppointmentItem {
   status: string;
   specialist_name: string;
   created_at: string;
+  /** 'request' rows are not appointments yet; 'patient' rows exist only on the patient's record */
+  source: 'request' | 'appointment' | 'patient';
+  staff_id?: number | null;
+  department_id?: number | null;
+  cancellation_reason?: string;
 }
 
 export const BookedAppointmentsView: React.FC = () => {
-  const { departmentsList, usersList } = useAuth();
+  const { departmentsList, usersList, role } = useAuth();
   const [dateFilter, setDateFilter] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [items, setItems] = useState<BookedAppointmentItem[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
+  const [version, setVersion] = useState(0);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<{ kind: 'change' | 'cancel'; item: BookedAppointmentItem } | null>(null);
+  const canChange = canChangeAppointments(role);
 
   const departments = departmentsList.length > 0 ? departmentsList : DEMO_DEPARTMENTS;
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = localToday();
 
   useEffect(() => {
     let active = true;
@@ -94,6 +106,7 @@ export const BookedAppointmentsView: React.FC = () => {
           seenKeys.add(key);
 
           combined.push({
+            source: 'request',
             id: r.id,
             registration_id: r.registration_id,
             athlete_name: reg?.full_name || r.athlete_name || '—',
@@ -124,6 +137,10 @@ export const BookedAppointmentsView: React.FC = () => {
             rawStatus === 'scheduled' && spec ? 'assigned' : rawStatus;
 
           combined.unshift({
+            source: 'appointment',
+            staff_id: Number(sa.staff_id) || null,
+            department_id: Number(sa.department_id) || null,
+            cancellation_reason: sa.cancellation_reason || '',
             id: sa.id,
             registration_id: sa.registration_id,
             athlete_name: reg?.full_name || sa.athlete_name || '—',
@@ -154,6 +171,7 @@ export const BookedAppointmentsView: React.FC = () => {
 
           const spec = lookupStaff(reg.allotted_staff_id, reg.specialist_name);
           combined.push({
+            source: 'patient',
             id: reg.id,
             registration_id: reg.id,
             athlete_name: reg.full_name || '—',
@@ -182,7 +200,7 @@ export const BookedAppointmentsView: React.FC = () => {
     return () => {
       active = false;
     };
-  }, [departments.length, usersList.length]);
+  }, [departments.length, usersList.length, version]);
 
   const todayCount = useMemo(
     () =>
@@ -214,8 +232,59 @@ export const BookedAppointmentsView: React.FC = () => {
     });
   }, [items, dateFilter, searchQuery]);
 
+  const refOf = (r: BookedAppointmentItem): AppointmentRef => ({
+    id: Number(r.id),
+    patient: r.athlete_name,
+    date: r.requested_date,
+    time: r.slot_label,
+    staffId: r.staff_id ?? null,
+    specialist: r.specialist_name,
+    departmentId: r.department_id ?? null,
+    department: r.department_name,
+  });
+
+  const handleCancel = async (r: BookedAppointmentItem, reason: string): Promise<string | null> => {
+    const { error } =
+      r.source === 'patient'
+        ? await clearPatientBooking(Number(r.registration_id), r.requested_date, reason)
+        : await cancelAppointment(Number(r.id), reason);
+    if (error) return error;
+    if (r.source === 'patient') {
+      // This booking may also be remembered in this browser
+      saveWalkinWorkflowOverride(Number(r.registration_id), { appointment_date: null, appointment_time: null, appointment_status: 'Cancelled' });
+    }
+    setNotice(`The appointment of ${r.athlete_name} on ${r.requested_date} is cancelled.`);
+    setVersion((v) => v + 1);
+    return null;
+  };
+
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
+      {notice && (
+        <div role="status" className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-800">
+          <span>{notice}</span>
+          <button type="button" aria-label="Close message" onClick={() => setNotice(null)}><X size={14} /></button>
+        </div>
+      )}
+      {dialog?.kind === 'change' && (
+        <ChangeSpecialistModal
+          appointment={refOf(dialog.item)}
+          departments={departments.filter((d) => d.name.toLowerCase() !== 'it support').map((d) => ({ id: Number(d.id), name: d.name }))}
+          onClose={() => setDialog(null)}
+          onDone={(message) => {
+            setNotice(message);
+            setVersion((v) => v + 1);
+          }}
+        />
+      )}
+      {dialog?.kind === 'cancel' && (
+        <CancelAppointmentModal
+          appointment={refOf(dialog.item)}
+          onConfirm={(reason) => handleCancel(dialog.item, reason)}
+          onClose={() => setDialog(null)}
+        />
+      )}
+
       {/* Header matching legacy-php/frontdesk_appointment_requests.php lines 214-240 */}
       <div className="bg-white/80 backdrop-blur border border-slate-200/80 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4 shadow-sm">
         <div>
@@ -294,18 +363,19 @@ export const BookedAppointmentsView: React.FC = () => {
                 <th className="px-4 py-3 font-semibold">Status</th>
                 <th className="px-4 py-3 font-semibold">Assigned specialist</th>
                 <th className="px-4 py-3 font-semibold">Submitted</th>
+                {canChange && <th className="px-4 py-3 font-semibold">Actions</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan={10} className="px-4 py-12 text-center text-slate-400 font-semibold">
+                  <td colSpan={11} className="px-4 py-12 text-center text-slate-400 font-semibold">
                     Loading booked appointments...
                   </td>
                 </tr>
               ) : filteredItems.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="px-4 py-12 text-center text-slate-500">
+                  <td colSpan={11} className="px-4 py-12 text-center text-slate-500">
                     No Booked Appointments yet.
                   </td>
                 </tr>
@@ -323,6 +393,9 @@ export const BookedAppointmentsView: React.FC = () => {
                     'completed',
                   ].includes(st);
 
+                  const isOpen = !isCancelled && st !== 'completed' && r.source !== 'request';
+                  const canMove = isOpen && r.source === 'appointment' && st !== 'in_progress' && r.requested_date >= todayStr;
+
                   const rowClass = isCancelled
                     ? 'bg-red-50/90 hover:bg-red-50'
                     : isAssigned
@@ -330,7 +403,7 @@ export const BookedAppointmentsView: React.FC = () => {
                     : 'appt-row-needs-assignment';
 
                   return (
-                    <tr key={`${r.id}-${r.requested_date}-${r.slot_label}`} className={`${rowClass} transition-colors`}>
+                    <tr key={`${r.source}-${r.id}`} className={`${rowClass} transition-colors`}>
                       <td className="px-4 py-3 font-mono text-xs">{r.id}</td>
                       <td className="px-4 py-3 font-semibold text-[#0a192f]">{r.athlete_name}</td>
                       <td className="px-4 py-3 text-slate-600">{r.contact}</td>
@@ -346,7 +419,10 @@ export const BookedAppointmentsView: React.FC = () => {
                       <td className="px-4 py-3 whitespace-nowrap text-slate-700">{r.slot_label}</td>
                       <td className="px-4 py-3">
                         {isCancelled ? (
-                          <span className="text-red-600 font-bold">Cancelled</span>
+                          <>
+                            <span className="text-red-600 font-bold">Cancelled</span>
+                            {r.cancellation_reason && <span className="block text-xs text-slate-600">{r.cancellation_reason}</span>}
+                          </>
                         ) : isAssigned ? (
                           <span className="text-emerald-600 font-bold">
                             Assigned to {r.specialist_name || 'specialist'}
@@ -363,6 +439,31 @@ export const BookedAppointmentsView: React.FC = () => {
                       <td className="px-4 py-3 text-slate-500 text-xs whitespace-nowrap">
                         {r.created_at || '—'}
                       </td>
+                      {canChange && (
+                        <td className="px-4 py-3">
+                          <div className="flex flex-col items-start gap-1.5 whitespace-nowrap">
+                            {canMove && (
+                              <button
+                                type="button"
+                                onClick={() => setDialog({ kind: 'change', item: r })}
+                                className="px-3 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-xs font-bold text-blue-700 hover:bg-blue-100"
+                              >
+                                Change specialist
+                              </button>
+                            )}
+                            {isOpen && (
+                              <button
+                                type="button"
+                                onClick={() => setDialog({ kind: 'cancel', item: r })}
+                                className="px-3 py-1.5 rounded-lg border border-rose-200 bg-rose-50 text-xs font-bold text-rose-700 hover:bg-rose-100"
+                              >
+                                Cancel
+                              </button>
+                            )}
+                            {!isOpen && <span className="text-xs text-slate-500">{r.source === 'request' ? 'Request only' : '—'}</span>}
+                          </div>
+                        </td>
+                      )}
                     </tr>
                   );
                 })

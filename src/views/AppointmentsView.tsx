@@ -7,7 +7,6 @@ import {
   isSupabaseConfigured 
 } from '../lib/supabase';
 import {
-  canCancelSession,
   generateAvailableSlots,
   getBookingBufferMinutesForDepartment,
   isOnlineSession,
@@ -22,6 +21,8 @@ import { apiGetTableResult, apiInsertRecord, apiUpdateRecord } from '../lib/db';
 import { hydrateSessionAllocations } from '../lib/sessionHydration';
 import { closedDayError, useClosedDays } from '../lib/useClosedDays';
 import { ClosedDayNotice } from '../components/ClosedDayNotice';
+import { CancelAppointmentModal } from '../components/AppointmentChangeModals';
+import { cancelAppointment, canChangeAppointments } from '../lib/appointmentChanges';
 import { loadSpecialistDepartmentMappings } from '../lib/departmentManagement';
 import { findOwnStaff, hodDepartmentIds, visibleSessions } from '../lib/specialistScope';
 import { buildSpecialistList, staffWorksInDepartment } from '../lib/staffDepartments';
@@ -190,6 +191,8 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
   const [overrideSameDayCutoff, setOverrideSameDayCutoff] = useState(false);
   const [bookingError, setBookingError] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<SessionAllocation | null>(null);
+  const canCancel = canChangeAppointments(role);
 
   // Booking Form State
   const [bookingForm, setBookingForm] = useState({
@@ -939,29 +942,34 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
     setShowGroupModal(false);
   };
 
-  // Status updates with legacy 120-min cancellation cutoff guard
-  const handleUpdateStatus = async (id: number, newStatus: 'scheduled' | 'in_progress' | 'completed' | 'cancelled') => {
-    setActionNotice(null);
-    if (newStatus === 'cancelled') {
-      const target = sessions.find(s => s.id === id);
-      if (target) {
-        const check = canCancelSession(target.scheduled_date, target.scheduled_time);
-        const isPrivilegeOverride = ['Super Admin', 'Director', 'Centre Head', 'Admin', 'Specialist'].includes(role);
-        if (!check.allowed && !isPrivilegeOverride) {
-          setActionNotice(check.reason || 'Cancellation cutoff (120 mins before start) has passed.');
-          return;
-        }
-        if (!check.allowed && isPrivilegeOverride) {
-          setActionNotice(`Admin/HOD override applied: ${check.reason}`);
-        }
-      }
-    }
+  const showStatus = (id: number, status: SessionAllocation['status']) => {
+    setSessions((prev) => prev.map((s) => (s.id === id ? { ...s, status } : s)));
+    setSelectedSession((prev) => (prev && prev.id === id ? { ...prev, status } : prev));
+  };
 
-    setSessions((prev) => prev.map(s => s.id === id ? { ...s, status: newStatus } : s));
-    if (selectedSession && selectedSession.id === id) {
-      setSelectedSession({ ...selectedSession, status: newStatus });
+  /** Returns an error message, or null when the appointment is cancelled. */
+  const handleCancelSession = async (id: number, reason: string): Promise<string | null> => {
+    if (isSupabaseConfigured) {
+      const { error } = await cancelAppointment(id, reason);
+      if (error) return error;
     }
-    await apiUpdateRecord('session_allocations', id, { status: newStatus });
+    setActionNotice(null);
+    showStatus(id, 'cancelled');
+    return null;
+  };
+
+  const handleUpdateStatus = async (id: number, newStatus: 'in_progress' | 'completed') => {
+    setActionNotice(null);
+    if (selectedSession?.id === id && selectedSession.status === 'cancelled') {
+      setActionNotice('A cancelled appointment cannot be reopened. Please book a new one.');
+      return;
+    }
+    const saved = await apiUpdateRecord('session_allocations', id, { status: newStatus });
+    if (isSupabaseConfigured && (!saved.success || saved.updatedCount === 0)) {
+      setActionNotice(`The status was not saved: ${saved.error || 'please refresh and try again'}`);
+      return;
+    }
+    showStatus(id, newStatus);
   };
 
   // Compute month cells for Month View (Sunday - Saturday)
@@ -1991,16 +1999,19 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
                   >
                     <Play className="w-4 h-4" /> In Progress
                   </button>
-                  <button
-                    onClick={() => handleUpdateStatus(selectedSession.id, 'cancelled')}
-                    className={`flex-1 py-2 rounded-xl font-bold text-xs transition flex items-center justify-center gap-1.5 ${
-                      selectedSession.status === 'cancelled'
-                        ? 'bg-rose-600 text-white'
-                        : 'bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-600'
-                    }`}
-                  >
-                    <XCircle className="w-4 h-4" /> Cancel
-                  </button>
+                  {canCancel && (
+                    <button
+                      disabled={['cancelled', 'completed'].includes(selectedSession.status)}
+                      onClick={() => setCancelTarget(selectedSession)}
+                      className={`flex-1 py-2 rounded-xl font-bold text-xs transition flex items-center justify-center gap-1.5 disabled:cursor-not-allowed ${
+                        selectedSession.status === 'cancelled'
+                          ? 'bg-rose-600 text-white'
+                          : 'bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-600'
+                      }`}
+                    >
+                      <XCircle className="w-4 h-4" /> Cancel
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
@@ -2017,6 +2028,23 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {cancelTarget && (
+        <CancelAppointmentModal
+          appointment={{
+            id: cancelTarget.id,
+            patient: cancelTarget.athlete_name,
+            date: cancelTarget.scheduled_date,
+            time: cancelTarget.scheduled_time,
+            staffId: cancelTarget.staff_id,
+            specialist: cancelTarget.specialist_name,
+            departmentId: cancelTarget.department_id,
+            department: cancelTarget.department_name,
+          }}
+          onConfirm={(reason) => handleCancelSession(cancelTarget.id, reason)}
+          onClose={() => setCancelTarget(null)}
+        />
       )}
 
       {/* Day / Slot Overflow (+ More) Modal */}

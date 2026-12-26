@@ -913,7 +913,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
               </button>
             )}
             <p className="text-slate-400 text-sm">
-              No one can book on a holiday. Holidays also override Absent in Staff Attendance and the Super Admin export.
+              No one can book on a holiday. In Staff Attendance and its reports, the day shows as a holiday instead of Absent.
               {!isITSupport && ' Only IT Support can change or remove one.'}
             </p>
           </div>

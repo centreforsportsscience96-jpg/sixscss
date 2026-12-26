@@ -14,6 +14,7 @@ import {
 } from '../lib/attendanceRegistryService';
 import {
   AttendanceDay,
+  canWithdrawLeave,
   computeLeaveBalances,
   countLeaveWorkingDays as countWorkingDays,
   formatLeaveCycleRange,
@@ -496,9 +497,10 @@ export const FrontdeskLeaveRequests: React.FC = () => {
     const approverObj = superAdminOptions.find((s) => s.id === requestLeaveFromId);
     const nowIso = new Date().toISOString();
 
-    const staffIdNum = !Number.isNaN(Number(currentUserId)) ? Number(currentUserId) : 1;
+    // The database fills in the staff number of the signed-in person
+    const staffIdNum = Number(currentUserId) > 0 ? Number(currentUserId) : null;
     const dbRes = await apiInsertRecord<any>('leave_requests', {
-      user_id: currentUserId || String(staffIdNum),
+      user_id: currentUserId,
       staff_id: staffIdNum,
       staff_name: currentUserName,
       applicant_role: role || 'Frontdesk',
@@ -520,10 +522,15 @@ export const FrontdeskLeaveRequests: React.FC = () => {
       branch_name: activeBranch?.name || 'Bengaluru - Main High Performance Centre',
     });
 
+    if (!dbRes.success) {
+      alert(`The leave application was not saved: ${dbRes.error || 'please try again'}`);
+      return;
+    }
+
     const record: LegacyLeaveRecord = {
       id: dbRes.data?.id ?? Date.now(),
       user_id: currentUserId,
-      staff_id: staffIdNum,
+      staff_id: staffIdNum ?? undefined,
       staff_name: currentUserName,
       applicant_role: role || 'Frontdesk',
       department: 'Administration',
@@ -554,9 +561,7 @@ export const FrontdeskLeaveRequests: React.FC = () => {
     setApplyModalOpen(false);
     setSubmitMessage({
       ok: true,
-      text: dbRes.success
-        ? 'Leave application saved to database and routed for approval.'
-        : 'Leave application recorded locally.',
+      text: 'Leave application submitted for approval.',
     });
     setTimeout(() => setSubmitMessage(null), 4000);
   };
@@ -580,11 +585,12 @@ export const FrontdeskLeaveRequests: React.FC = () => {
     const handoverObj = staffHandoverOptions.find((s) => s.id === uplHandoverUserId);
     const approverObj = superAdminOptions.find((s) => s.id === uplRequestLeaveFromId);
     const nowIso = new Date().toISOString();
-    const staffIdNum = !Number.isNaN(Number(currentUserId)) ? Number(currentUserId) : 1;
+    // The database fills in the staff number of the signed-in person
+    const staffIdNum = Number(currentUserId) > 0 ? Number(currentUserId) : null;
     const effectiveEnd = uplDuration === 'half' ? uplStartDate : uplEndDate;
 
     const dbRes = await apiInsertRecord<any>('leave_requests', {
-      user_id: currentUserId || String(staffIdNum),
+      user_id: currentUserId,
       staff_id: staffIdNum,
       staff_name: currentUserName,
       applicant_role: role || 'Frontdesk',
@@ -605,10 +611,15 @@ export const FrontdeskLeaveRequests: React.FC = () => {
       branch_name: activeBranch?.name || 'Bengaluru - Main High Performance Centre',
     });
 
+    if (!dbRes.success) {
+      alert(`The leave application was not saved: ${dbRes.error || 'please try again'}`);
+      return;
+    }
+
     const record: LegacyLeaveRecord = {
       id: dbRes.data?.id ?? Date.now(),
       user_id: currentUserId,
-      staff_id: staffIdNum,
+      staff_id: staffIdNum ?? undefined,
       staff_name: currentUserName,
       applicant_role: role || 'Frontdesk',
       department: 'Administration',
@@ -638,22 +649,27 @@ export const FrontdeskLeaveRequests: React.FC = () => {
     setUnscheduledModalOpen(false);
     setSubmitMessage({
       ok: true,
-      text: dbRes.success
-        ? 'Unscheduled Leave (UPL) saved to database.'
-        : 'Unscheduled Leave (UPL) request submitted.',
+      text: 'Unscheduled Leave (UPL) submitted for approval.',
     });
     setTimeout(() => setSubmitMessage(null), 4000);
   };
 
-  const handleWithdraw = (id: number) => {
+  const handleWithdraw = async (id: number) => {
+    const target = leaves.find((l) => l.id === id);
+    if (!target || !canWithdrawLeave(target)) {
+      alert('This request cannot be withdrawn: only pending requests can be withdrawn, until 9:30 AM on the first leave day.');
+      return;
+    }
     if (!window.confirm('Withdraw this pending leave application? Its quota will be restored.')) {
+      return;
+    }
+    const res = await apiUpdateRecord('leave_requests', id, { status: 'Withdrawn' });
+    if (!res.success || res.updatedCount === 0) {
+      alert(`The request was not withdrawn: ${res.error || 'please try again'}`);
       return;
     }
     setLeaves((prev) =>
       prev.map((l) => (l.id === id ? { ...l, status: 'withdrawn' } : l))
-    );
-    apiUpdateRecord('leave_requests', id, { status: 'Withdrawn' }).catch((err) =>
-      console.warn('Supabase leave_requests withdraw note:', err)
     );
   };
 
@@ -928,7 +944,7 @@ export const FrontdeskLeaveRequests: React.FC = () => {
                         {r.reason && r.reason.trim() !== '' ? r.reason : '—'}
                       </td>
                       <td className="px-4 py-3 text-right">
-                        {st === 'pending' && own && (
+                        {own && canWithdrawLeave(r) && (
                           <button
                             type="button"
                             onClick={() => handleWithdraw(r.id)}

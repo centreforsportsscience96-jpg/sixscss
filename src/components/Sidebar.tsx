@@ -405,7 +405,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, mobil
             {
               title: 'Staff Utility',
               items: [
-                { id: 'leave_requests', label: 'Leave Requests', icon: CalendarDays },
                 { id: 'messages', label: 'Messages', icon: Mail },
                 { id: 'my_attendance', label: 'My Attendance', icon: Clock },
                 { id: 'profile', label: 'My Profile', icon: User },

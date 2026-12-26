@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { apiGetTableResult, apiInsertRecord, apiUpdateRecord } from '../lib/db';
+import { countLeaveWorkingDays } from '../lib/leaveAccrual';
 import { FrontdeskLeaveRequests } from '../components/FrontdeskLeaveRequests';
 import {
   CalendarDays,
@@ -16,6 +17,7 @@ import {
 
 interface LeaveApplication {
   id: number;
+  user_id?: string;
   staff_name: string;
   department: string;
   leave_type: 'Casual' | 'Sick' | 'Earned' | 'Emergency';
@@ -56,6 +58,7 @@ export const LeaveRequestsView: React.FC = () => {
       if (res.success) {
         const formatted: LeaveApplication[] = res.data.map((r: any) => ({
           id: r.id,
+          user_id: String(r.user_id || ''),
           staff_name: r.staff_name || 'Staff User',
           department: r.department || r.applicant_role || 'Physiotherapy & Rehabilitation',
           leave_type: r.leave_type || 'Casual',
@@ -89,17 +92,28 @@ export const LeaveRequestsView: React.FC = () => {
   const [substitute, setSubstitute] = useState('');
   const [isSuccess, setIsSuccess] = useState(false);
 
+  // IT Support applies in My Attendance, which checks the balance and counts the days
+  const canApplyHere = role !== 'IT Support';
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<number | null>(null);
   const canApprove = ['Centre Head', 'Director', 'Super Admin'].includes(role);
 
   const handleApply = async (e: React.FormEvent) => {
     e.preventDefault();
     const staffName = user?.full_name || user?.name || 'Staff User';
+    const days = countLeaveWorkingDays(startDate, endDate);
+    setActionError(null);
+    if (days <= 0) {
+      setActionError('Choose a valid date range with at least one working day (Sundays are not counted as leave).');
+      return;
+    }
     const deptName = role === 'Specialist' ? 'Physiotherapy' : 'Administration';
     const branchName = activeBranch?.name || 'Bengaluru - Main High Performance Centre';
-    const staffIdNum = user?.id && !isNaN(Number(user.id)) ? Number(user.id) : 1;
+    // The database fills in the staff number of the signed-in person
+    const staffIdNum = Number(user?.id) > 0 ? Number(user?.id) : null;
 
     const dbRes = await apiInsertRecord<any>('leave_requests', {
-      user_id: user?.id ? String(user.id) : String(staffIdNum),
+      user_id: String(user?.id || ''),
       staff_id: staffIdNum,
       staff_name: staffName,
       applicant_role: role,
@@ -107,7 +121,7 @@ export const LeaveRequestsView: React.FC = () => {
       start_date: startDate,
       end_date: endDate,
       leave_type: leaveType,
-      no_of_days: 1,
+      no_of_days: days,
       handover_name: substitute,
       substitute_staff: substitute,
       branch_name: branchName,
@@ -115,14 +129,20 @@ export const LeaveRequestsView: React.FC = () => {
       status: 'Pending'
     });
 
+    if (!dbRes.success) {
+      setActionError(`The application was not saved: ${dbRes.error || 'please try again'}`);
+      return;
+    }
+
     const created: LeaveApplication = {
+      user_id: String(user?.id || ''),
       id: dbRes.data?.id ?? Date.now(),
       staff_name: staffName,
       department: deptName,
       leave_type: leaveType,
       start_date: startDate,
       end_date: endDate,
-      total_days: 1,
+      total_days: days,
       reason,
       status: 'Pending',
       substitute_staff: substitute,
@@ -142,15 +162,20 @@ export const LeaveRequestsView: React.FC = () => {
     }, 1200);
   };
 
-  const handleDecision = (id: number, decision: 'Approved' | 'Rejected') => {
-    setLeaves(leaves.map((l) => (l.id === id ? { ...l, status: decision } : l)));
-
-    // Persist to Supabase leave_requests table
-    apiUpdateRecord('leave_requests', id, {
+  const handleDecision = async (id: number, decision: 'Approved' | 'Rejected') => {
+    setActionError(null);
+    setBusyId(id);
+    const res = await apiUpdateRecord('leave_requests', id, {
       status: decision,
       reviewed_by_name: user?.full_name || user?.name || role,
       updated_at: new Date().toISOString()
-    }).catch(err => console.warn('Supabase leave_requests update note:', err));
+    });
+    setBusyId(null);
+    if (!res.success || res.updatedCount === 0) {
+      setActionError(`The request was not ${decision.toLowerCase()}: ${res.error || 'please refresh and try again'}`);
+      return;
+    }
+    setLeaves((prev) => prev.map((l) => (l.id === id ? { ...l, status: decision } : l)));
   };
 
   const pendingLeaves = leaves.filter((l) => l.status === 'Pending');
@@ -174,14 +199,24 @@ export const LeaveRequestsView: React.FC = () => {
           </div>
         </div>
 
-        <button
-          onClick={() => setActiveTab('apply')}
-          className="px-4 py-2.5 rounded-xl bg-blue-600 text-white text-xs font-bold hover:bg-blue-700 transition flex items-center gap-2 shadow-sm"
-        >
-          <Plus className="w-4 h-4" />
-          Apply for Leave
-        </button>
+        {canApplyHere ? (
+          <button
+            onClick={() => setActiveTab('apply')}
+            className="px-4 py-2.5 rounded-xl bg-blue-600 text-white text-xs font-bold hover:bg-blue-700 transition flex items-center gap-2 shadow-sm"
+          >
+            <Plus className="w-4 h-4" />
+            Apply for Leave
+          </button>
+        ) : (
+          <p className="text-xs text-slate-500">To apply for your own leave, open My Attendance.</p>
+        )}
       </div>
+
+      {actionError && (
+        <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700">
+          {actionError}
+        </p>
+      )}
 
       {/* Tabs */}
       <div className="flex border-b border-slate-200 bg-white rounded-t-2xl px-4 pt-3 overflow-x-auto gap-2">
@@ -197,7 +232,7 @@ export const LeaveRequestsView: React.FC = () => {
           <span>Pending Approvals ({pendingLeaves.length})</span>
         </button>
 
-        <button
+        {canApplyHere && <button
           onClick={() => setActiveTab('apply')}
           className={`px-4 py-2.5 text-xs font-bold border-b-2 transition flex items-center gap-2 ${
             activeTab === 'apply'
@@ -207,7 +242,7 @@ export const LeaveRequestsView: React.FC = () => {
         >
           <Plus className="w-4 h-4" />
           <span>Apply for Leave</span>
-        </button>
+        </button>}
 
         <button
           onClick={() => setActiveTab('history')}
@@ -263,17 +298,22 @@ export const LeaveRequestsView: React.FC = () => {
                     <p className="text-2xs text-slate-500 italic">"{l.reason}"</p>
                   </div>
 
-                  {canApprove && (
+                  {canApprove && l.user_id === String(user?.id || '') && (
+                    <p className="text-xs text-slate-500 shrink-0">Your own request: someone else must review it.</p>
+                  )}
+                  {canApprove && l.user_id !== String(user?.id || '') && (
                     <div className="flex items-center gap-2 shrink-0">
                       <button
-                        onClick={() => handleDecision(l.id, 'Approved')}
+                        disabled={busyId !== null}
+                        onClick={() => void handleDecision(l.id, 'Approved')}
                         className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition"
                       >
                         <CheckCircle2 className="w-4 h-4" />
                         Approve
                       </button>
                       <button
-                        onClick={() => handleDecision(l.id, 'Rejected')}
+                        disabled={busyId !== null}
+                        onClick={() => void handleDecision(l.id, 'Rejected')}
                         className="px-3 py-1.5 border border-red-200 text-red-600 hover:bg-red-50 rounded-xl text-xs font-bold flex items-center gap-1.5 transition"
                       >
                         <XCircle className="w-4 h-4" />
@@ -289,7 +329,7 @@ export const LeaveRequestsView: React.FC = () => {
       )}
 
       {/* Tab 2: Apply */}
-      {activeTab === 'apply' && (
+      {canApplyHere && activeTab === 'apply' && (
         <div className="bg-white rounded-b-2xl border border-t-0 border-slate-200/80 shadow-xs p-6 max-w-xl">
           <form onSubmit={handleApply} className="space-y-4">
             {isSuccess && (
