@@ -96,7 +96,6 @@ export const PsychologyClinicalModule: React.FC<ClinicalModuleProps> = ({
   sessionAllocationId,
   initialReportId,
   isReadOnly: propReadOnly = false,
-  onSessionCompleted,
   onNotify
 }) => {
   const [reports, setReports] = useState<PsychologyFullReportRecord[]>([]);
@@ -206,7 +205,7 @@ export const PsychologyClinicalModule: React.FC<ClinicalModuleProps> = ({
     });
   };
 
-  const saveReport = async (completeSession = false) => {
+  const saveReport = async () => {
     if (!editAccess.canEdit) {
       onNotify?.('Psychology report is locked. Request IT edit access.', 'warning');
       return;
@@ -248,9 +247,6 @@ export const PsychologyClinicalModule: React.FC<ClinicalModuleProps> = ({
           if (error) throw error;
           if (data?.[0]?.id) record.id = data[0].id;
         }
-        if (completeSession && sessionAllocationId) {
-          await supabase.from('session_allocations').update({ status: 'completed' }).eq('id', sessionAllocationId);
-        }
       } catch (err: any) {
         onNotify?.(`Psychology report was not saved: ${err?.message || 'please try again'}`, 'warning');
         setSaving(false);
@@ -262,7 +258,6 @@ export const PsychologyClinicalModule: React.FC<ClinicalModuleProps> = ({
     setReports((prev) => (isUpdating ? prev.map((r) => (r.id === record.id ? record : r)) : [record, ...prev]));
     setSelectedId(record.id || null);
 
-    if (completeSession) onSessionCompleted?.();
     onNotify?.('Psychology assessment report saved.', 'success');
     setSaving(false);
   };
@@ -531,11 +526,8 @@ export const PsychologyClinicalModule: React.FC<ClinicalModuleProps> = ({
           )}
 
           <div className="flex justify-end gap-3 no-print">
-            <button type="button" disabled={saving || !editAccess.canEdit} onClick={() => saveReport(false)} className="px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-black flex items-center gap-1.5 disabled:opacity-50">
+            <button type="button" disabled={saving || !editAccess.canEdit} onClick={() => saveReport()} className="px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-black flex items-center gap-1.5 disabled:opacity-50">
               <Save className="w-4 h-4" /> Save Psychology Report
-            </button>
-            <button type="button" disabled={saving || !editAccess.canEdit} onClick={() => saveReport(true)} className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black disabled:opacity-50">
-              Finalize &amp; Mark Session Completed
             </button>
           </div>
         </div>

@@ -57,6 +57,8 @@ import {
   generateAvailableSlots,
   getSessionActionWindow,
   isOnlineSession,
+  sessionStatus,
+  sessionStatusLabel,
   modifySessionExtension,
   resolveMeetingHostUrl,
   validateSlotBooking
@@ -384,19 +386,23 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
   const todaysQueue = useMemo(
     () =>
       mySessions.filter(
-        (s) => s.scheduled_date === todayStr && s.status !== 'completed' && s.status !== 'cancelled'
+        (s) =>
+          s.scheduled_date === todayStr &&
+          s.status !== 'cancelled' &&
+          // Stays while an extension is running
+          !getSessionActionWindow(s, extensions, mySessions, new Date(nowMs)).ended
       ),
-    [mySessions, todayStr]
+    [mySessions, todayStr, extensions, nowMs]
   );
 
   const upcomingAndPast = useMemo(
-    () => mySessions.filter((s) => s.scheduled_date !== todayStr || s.status === 'completed'),
-    [mySessions, todayStr]
+    () => mySessions.filter((s) => !todaysQueue.includes(s)),
+    [mySessions, todaysQueue]
   );
 
-  const completedCount = useMemo(
-    () => mySessions.filter((s) => s.status === 'completed').length,
-    [mySessions]
+  const sessionsOverCount = useMemo(
+    () => upcomingAndPast.filter((s) => sessionStatus(s) === 'over').length,
+    [upcomingAndPast]
   );
 
   const activeHodDept = useMemo(
@@ -1000,15 +1006,6 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
       sessionAllocationId: matchesSession ? activeClinicalContext.sessionAllocationId : null,
       initialReportId: matchesSession ? activeClinicalContext.initialReportId : null,
       onNotify: notify,
-      onSessionCompleted: () => {
-        if (matchesSession && activeClinicalContext.sessionAllocationId) {
-          setSessions((prev) =>
-            prev.map((s) =>
-              s.id === activeClinicalContext.sessionAllocationId ? { ...s, status: 'completed' } : s
-            )
-          );
-        }
-      }
     };
 
     return (
@@ -1229,8 +1226,8 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
             </div>
             <div className="bg-white/95 border border-slate-200 rounded-2xl p-5 shadow-sm flex items-center justify-between">
               <div>
-                <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">Completed Sessions</p>
-                <p className="text-3xl font-black text-emerald-600 mt-1">{completedCount}</p>
+                <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">Sessions Over</p>
+                <p className="text-3xl font-black text-emerald-600 mt-1">{sessionsOverCount}</p>
               </div>
               <div className="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
                 <CheckCircle2 className="w-5 h-5" />
@@ -1508,13 +1505,13 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
                             <td className="p-2.5 text-slate-500">{s.scheduled_date} · {s.scheduled_time}</td>
                             <td className="p-2.5">
                               <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${
-                                s.status === 'completed' ? 'bg-emerald-50 text-emerald-700' : 'bg-blue-50 text-blue-700'
+                                { scheduled: 'bg-blue-50 text-blue-700', over: 'bg-slate-100 text-slate-700', cancelled: 'bg-rose-50 text-rose-700' }[sessionStatus(s)]
                               }`}>
-                                {s.status}
+                                {sessionStatusLabel(s)}
                               </span>
                             </td>
                             <td className="p-2.5 text-right flex items-center justify-end gap-1.5">
-                              {rowOnline && s.status !== 'completed' && s.status !== 'cancelled' && rowHostUrl && (
+                              {rowOnline && sessionStatus(s) === 'scheduled' && rowHostUrl && (
                                 <button
                                   type="button"
                                   onClick={() => window.open(rowHostUrl, '_blank', 'noopener,noreferrer')}

@@ -12,6 +12,8 @@ import {
   isOnlineSession,
   normalizeAppointmentType,
   parseTimeToMinutes,
+  sessionStatus,
+  sessionStatusLabel,
   validateSlotBooking
 } from '../lib/schedulingRules';
 import { deptSessionDefaultDurationMinutes } from '../lib/departmentHelpers';
@@ -33,9 +35,7 @@ import {
   Calendar as CalendarIcon, 
   Clock, 
   Plus, 
-  CheckCircle, 
   XCircle, 
-  Play, 
   User, 
   MapPin, 
   Video, 
@@ -165,7 +165,8 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
   const [modeFilter, setModeFilter] = useState<'All' | 'In-Person' | 'Online'>('All');
   const [searchQuery, setSearchQuery] = useState('');
 
-  // Attended specialist resolution map (from assessment reports / completed sessions)
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
+  // Attended specialist resolution map (from assessment reports)
   const [attendedByMap, setAttendedByMap] = useState<Record<string, string>>({});
 
   // Modals
@@ -191,7 +192,6 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
   const [leaves, setLeaves] = useState<LeaveRequest[]>([]);
   const [overrideSameDayCutoff, setOverrideSameDayCutoff] = useState(false);
   const [bookingError, setBookingError] = useState<string | null>(null);
-  const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [cancelTarget, setCancelTarget] = useState<SessionAllocation | null>(null);
   const [cancelGroupTarget, setCancelGroupTarget] = useState<GroupSession | null>(null);
   const canCancel = canChangeAppointments(role);
@@ -463,14 +463,12 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
     return `${monthNames[month]} ${year} Roster`;
   };
 
-  // Resolve who actually attended the client (report author or completed assignee)
+  // Who attended is known only when a report was written
   const getAttendedSpecialistName = (session: SessionAllocation): string | null => {
     const fromReport =
       attendedByMap[`sa:${session.id}`] ||
       attendedByMap[`ath:${session.registration_id}:${session.scheduled_date}`];
-    if (fromReport) return fromReport;
-    if (session.status === 'completed') return session.specialist_name || 'Assigned Specialist';
-    return null;
+    return fromReport || null;
   };
 
   // Filtered Sessions calculation
@@ -487,7 +485,7 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
     const matchDept = departmentFilter === 'All' || deptName.includes(departmentFilter);
     const matchStaff = specialistFilter === 'All' || specName === specialistFilter;
     const matchResource = resourceFilter === 'All' || resName.includes(resourceFilter);
-    const matchStatus = statusFilter === 'All' || s.status === statusFilter;
+    const matchStatus = statusFilter === 'All' || sessionStatus(s) === statusFilter;
     const matchMode =
       modeFilter === 'All' ||
       (modeFilter === 'Online' && isOnline) ||
@@ -897,23 +895,8 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
       const { error } = await cancelAppointment(id, reason);
       if (error) return error;
     }
-    setActionNotice(null);
     showStatus(id, 'cancelled');
     return null;
-  };
-
-  const handleUpdateStatus = async (id: number, newStatus: 'in_progress' | 'completed') => {
-    setActionNotice(null);
-    if (selectedSession?.id === id && selectedSession.status === 'cancelled') {
-      setActionNotice('A cancelled appointment cannot be reopened. Please book a new one.');
-      return;
-    }
-    const saved = await apiUpdateRecord('session_allocations', id, { status: newStatus });
-    if (isSupabaseConfigured && (!saved.success || saved.updatedCount === 0)) {
-      setActionNotice(`The status was not saved: ${saved.error || 'please refresh and try again'}`);
-      return;
-    }
-    showStatus(id, newStatus);
   };
 
   // Compute month cells for Month View (Sunday - Saturday)
@@ -976,7 +959,7 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
         modeBadge: 'bg-rose-100 text-rose-700 border-rose-200'
       };
     }
-    if (session.status === 'completed') {
+    if (sessionStatus(session) === 'over') {
       return {
         bg: 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-800',
         dot: 'bg-slate-500',
@@ -988,19 +971,15 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
     }
     if (isOnlineSession(session)) {
       return {
-        bg: session.status === 'in_progress'
-          ? 'bg-violet-100 hover:bg-violet-200 border-violet-400 text-violet-950 ring-1 ring-violet-400'
-          : 'bg-violet-50 hover:bg-violet-100 border-violet-300 text-violet-950',
-        dot: session.status === 'in_progress' ? 'bg-violet-600 animate-ping' : 'bg-violet-600',
+        bg: 'bg-violet-50 hover:bg-violet-100 border-violet-300 text-violet-950',
+        dot: 'bg-violet-600',
         badge: 'bg-violet-100 text-violet-800',
         modeBadge: 'bg-violet-100 text-violet-800 border-violet-300'
       };
     }
     return {
-      bg: session.status === 'in_progress'
-        ? 'bg-emerald-100 hover:bg-emerald-200 border-emerald-400 text-emerald-950 ring-1 ring-emerald-400'
-        : 'bg-emerald-50 hover:bg-emerald-100 border-emerald-300 text-emerald-950',
-      dot: session.status === 'in_progress' ? 'bg-emerald-600 animate-ping' : 'bg-emerald-600',
+      bg: 'bg-emerald-50 hover:bg-emerald-100 border-emerald-300 text-emerald-950',
+      dot: 'bg-emerald-600',
       badge: 'bg-emerald-100 text-emerald-800',
       modeBadge: 'bg-emerald-100 text-emerald-800 border-emerald-300'
     };
@@ -1027,6 +1006,14 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
 
   return (
     <div className="space-y-4">
+      {actionNotice && (
+        <div role="status" className="flex items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-xs font-semibold text-blue-900">
+          {actionNotice}
+          <button type="button" aria-label="Close message" onClick={() => setActionNotice(null)} className="shrink-0 rounded-lg p-1 hover:bg-blue-100">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
       {/* ------------------------------------------------------------- */}
       {/* 1. TOP HEADER & CALENDAR ACTION BAR (Matching Legacy PHP)      */}
       {/* ------------------------------------------------------------- */}
@@ -1195,8 +1182,7 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
             >
               <option value="All">All Statuses</option>
               <option value="scheduled">Scheduled</option>
-              <option value="in_progress">In Progress</option>
-              <option value="completed">Completed</option>
+              <option value="over">Session over</option>
               <option value="cancelled">Cancelled</option>
             </select>
           </div>
@@ -1655,7 +1641,7 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
                         <div className="text-center shrink-0 w-20">
                           <span className="text-sm font-black font-mono text-slate-900 block">{sess.scheduled_time}</span>
                           <span className={`text-3xs uppercase font-extrabold px-2 py-0.5 rounded-full inline-block mt-1 ${colors.badge}`}>
-                            {sess.status}
+                            {sessionStatusLabel(sess)}
                           </span>
                         </div>
 
@@ -1768,9 +1754,9 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between gap-2">
                         <span className={`px-2.5 py-1 rounded-lg text-3xs font-extrabold ${
-                          g.status === 'Cancelled' ? 'bg-rose-50 text-rose-700' : g.status === 'Completed' ? 'bg-emerald-50 text-emerald-700' : 'bg-blue-50 text-blue-700'
+                          g.status === 'Cancelled' ? 'bg-rose-50 text-rose-700' : sessionStatus(g) === 'over' ? 'bg-slate-100 text-slate-700' : 'bg-blue-50 text-blue-700'
                         }`}>
-                          {g.status}
+                          {sessionStatusLabel(g)}
                         </span>
                         <span className="text-3xs font-mono font-bold text-slate-500">
                           {g.scheduled_date} • {g.scheduled_time}
@@ -1810,7 +1796,7 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
                   <div className="space-y-3">
                     <div className="flex items-center justify-between">
                       <span className={`px-2.5 py-1 rounded-lg text-3xs font-extrabold uppercase tracking-wider ${colors.badge}`}>
-                        {String(session.status || 'scheduled').replace('_', ' ')}
+                        {sessionStatusLabel(session)}
                       </span>
                       <span className="text-3xs font-mono font-bold text-slate-400">
                         {session.scheduled_date} • {session.scheduled_time}
@@ -1910,12 +1896,12 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
                     return attendedBy ? (
                       <>
                         <p className="text-xs font-black text-emerald-700 mt-0.5">{attendedBy}</p>
-                        <p className="text-3xs text-emerald-600 font-semibold">Session / Report Recorded</p>
+                        <p className="text-3xs text-emerald-600 font-semibold">Report written</p>
                       </>
                     ) : (
                       <>
-                        <p className="text-xs font-bold text-slate-500 mt-0.5">Pending Attendance</p>
-                        <p className="text-3xs text-slate-400">Scheduled</p>
+                        <p className="text-xs font-bold text-slate-500 mt-0.5">Not recorded</p>
+                        <p className="text-3xs text-slate-500">No report found for this session</p>
                       </>
                     );
                   })()}
@@ -1962,49 +1948,22 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
                 </div>
               )}
 
-              {/* Status Switcher Actions */}
-              <div>
-                <p className="text-3xs uppercase tracking-wider font-extrabold text-slate-400 mb-1.5">Manage Consultation Status</p>
-                {actionNotice && (
-                  <div className="mb-2 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold">
-                    {actionNotice}
-                  </div>
-                )}
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => handleUpdateStatus(selectedSession.id, 'completed')}
-                    className={`flex-1 py-2 rounded-xl font-bold text-xs transition flex items-center justify-center gap-1.5 ${
-                      selectedSession.status === 'completed'
-                        ? 'bg-blue-600 text-white'
-                        : 'bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-600'
-                    }`}
-                  >
-                    <CheckCircle className="w-4 h-4" /> Mark Completed
-                  </button>
-                  <button
-                    onClick={() => handleUpdateStatus(selectedSession.id, 'in_progress')}
-                    className={`flex-1 py-2 rounded-xl font-bold text-xs transition flex items-center justify-center gap-1.5 ${
-                      selectedSession.status === 'in_progress'
-                        ? 'bg-emerald-600 text-white'
-                        : 'bg-slate-100 hover:bg-emerald-50 text-slate-700 hover:text-emerald-600'
-                    }`}
-                  >
-                    <Play className="w-4 h-4" /> In Progress
-                  </button>
-                  {canCancel && (
-                    <button
-                      disabled={['cancelled', 'completed'].includes(selectedSession.status)}
-                      onClick={() => setCancelTarget(selectedSession)}
-                      className={`flex-1 py-2 rounded-xl font-bold text-xs transition flex items-center justify-center gap-1.5 disabled:cursor-not-allowed ${
-                        selectedSession.status === 'cancelled'
-                          ? 'bg-rose-600 text-white'
-                          : 'bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-600'
-                      }`}
-                    >
-                      <XCircle className="w-4 h-4" /> Cancel
-                    </button>
-                  )}
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-3xs uppercase tracking-wider font-extrabold text-slate-500 mb-1.5">Status</p>
+                  <span className={`inline-block px-2.5 py-1 rounded-lg text-xs font-bold ${getSessionColorStyles(selectedSession).badge}`}>
+                    {sessionStatusLabel(selectedSession)}
+                  </span>
                 </div>
+                {canCancel && !['cancelled', 'completed'].includes(selectedSession.status) && (
+                  <button
+                    type="button"
+                    onClick={() => setCancelTarget(selectedSession)}
+                    className="px-4 py-2 rounded-xl border border-rose-200 text-rose-700 hover:bg-rose-50 font-bold text-xs transition flex items-center gap-1.5"
+                  >
+                    <XCircle className="w-4 h-4" /> Cancel appointment
+                  </button>
+                )}
               </div>
             </div>
 
@@ -2068,7 +2027,7 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
                   {dayOverflowModal.title}
                 </h3>
                 <p className="text-2xs text-slate-500 mt-0.5">
-                  Click any appointment to view details, update status, or join telehealth call.
+                  Click any appointment to view details or join telehealth call.
                 </p>
               </div>
               <button
@@ -2124,7 +2083,7 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
                           {isOnline ? 'Online' : 'In-Person'}
                         </span>
                         <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${colors.badge}`}>
-                          {sess.status}
+                          {sessionStatusLabel(sess)}
                         </span>
                       </div>
                       <p className="text-[11px] text-slate-600">

@@ -175,7 +175,6 @@ export const BiomechClinicalModule: React.FC<ClinicalModuleProps> = ({
   departmentId,
   sessionAllocationId,
   isReadOnly: propReadOnly = false,
-  onSessionCompleted,
   onNotify
 }) => {
   const [stage, setStage] = useState<'Testing' | 'Analysis' | 'Reporting'>('Testing');
@@ -412,16 +411,12 @@ export const BiomechClinicalModule: React.FC<ClinicalModuleProps> = ({
             metrics: { metrics, analysisFields, report: saved }
           })
           .eq('client_key', String(activeCaseId));
-        if (sessionAllocationId) {
-          await supabase.from('session_allocations').update({ status: 'completed' }).eq('id', sessionAllocationId);
-        }
       } catch {
         // Local storage already persisted
       }
     }
 
     setReportDraft(saved);
-    onSessionCompleted?.();
     onNotify?.('Biomechanics 3-Audience Clinical Report finalized & follow-up flags refreshed.', 'success');
   };
 

@@ -12,6 +12,7 @@ import { mergeRegistrationsWithOverrides, saveWalkinWorkflowOverride } from '../
 import { AppointmentRef, canChangeAppointments, cancelAppointment, clearPatientBooking } from '../lib/appointmentChanges';
 import { CancelAppointmentModal, ChangeSpecialistModal } from '../components/AppointmentChangeModals';
 import { localToday } from '../lib/closedDays';
+import { sessionStatus } from '../lib/schedulingRules';
 import { isSupabaseConfigured } from '../lib/supabase';
 
 interface BookedAppointmentItem {
@@ -23,6 +24,7 @@ interface BookedAppointmentItem {
   department_name: string;
   requested_date: string;
   slot_label: string;
+  end_time?: string | null;
   status: string;
   specialist_name: string;
   created_at: string;
@@ -31,6 +33,17 @@ interface BookedAppointmentItem {
   staff_id?: number | null;
   department_id?: number | null;
   cancellation_reason?: string;
+}
+
+const ASSIGNED = ['assigned', 'auto_assigned', 'confirmed', 'scheduled', 'booked', 'allotted', 'in_progress', 'completed'];
+
+/** Without a specialist the booking still needs action, so it stays "waiting" after its time has passed. */
+function bookingStatus(r: BookedAppointmentItem): { kind: 'cancelled' | 'waiting' | 'over' | 'assigned'; label: string } {
+  const timing = sessionStatus({ status: r.status, scheduled_date: r.requested_date, scheduled_time: r.slot_label, end_time: r.end_time, department_name: r.department_name });
+  if (timing === 'cancelled') return { kind: 'cancelled', label: 'Cancelled' };
+  if (!ASSIGNED.includes(r.status.toLowerCase().trim())) return { kind: 'waiting', label: 'Waiting for specialist' };
+  if (timing === 'over') return { kind: 'over', label: 'Session over' };
+  return { kind: 'assigned', label: `Assigned to ${r.specialist_name || 'specialist'}` };
 }
 
 export const BookedAppointmentsView: React.FC = () => {
@@ -117,6 +130,7 @@ export const BookedAppointmentsView: React.FC = () => {
             department_name: lookupDept(r.department_id, r.department_name),
             requested_date: String(r.requested_date || '').slice(0, 10),
             slot_label: slotLabel,
+            end_time: r.slot_end_time,
             status: String(r.status || 'pending'),
             specialist_name: lookupStaff(r.assigned_staff_id, r.specialist_name),
             created_at: String(r.created_at || r.requested_date || '').slice(0, 19).replace('T', ' '),
@@ -151,6 +165,7 @@ export const BookedAppointmentsView: React.FC = () => {
             department_name: lookupDept(sa.department_id, sa.department_name),
             requested_date: String(sa.scheduled_date || '').slice(0, 10),
             slot_label: String(sa.scheduled_time || '—').slice(0, 16),
+            end_time: sa.end_time,
             status: normalizedStatus,
             specialist_name: spec,
             created_at: String(sa.created_at || sa.scheduled_date || '').slice(0, 19).replace('T', ' '),
@@ -225,7 +240,7 @@ export const BookedAppointmentsView: React.FC = () => {
         r.department_name,
         r.requested_date,
         r.slot_label,
-        r.status,
+        bookingStatus(r).label,
         r.specialist_name,
       ]
         .join(' ')
@@ -384,23 +399,15 @@ export const BookedAppointmentsView: React.FC = () => {
               ) : (
                 filteredItems.map((r) => {
                   const st = r.status.toLowerCase().trim();
-                  const isCancelled = st === 'cancelled' || st === 'rejected';
-                  const isAssigned = [
-                    'assigned',
-                    'auto_assigned',
-                    'confirmed',
-                    'scheduled',
-                    'booked',
-                    'allotted',
-                    'completed',
-                  ].includes(st);
+                  const { kind, label } = bookingStatus(r);
+                  const isCancelled = kind === 'cancelled';
 
                   const isOpen = !isCancelled && st !== 'completed' && r.source !== 'request';
                   const canMove = isOpen && r.source === 'appointment' && st !== 'in_progress' && r.requested_date >= todayStr;
 
                   const rowClass = isCancelled
                     ? 'bg-red-50/90 hover:bg-red-50'
-                    : isAssigned
+                    : kind !== 'waiting'
                     ? 'hover:bg-slate-50/80'
                     : 'appt-row-needs-assignment';
 
@@ -422,18 +429,18 @@ export const BookedAppointmentsView: React.FC = () => {
                       <td className="px-4 py-3">
                         {isCancelled ? (
                           <>
-                            <span className="text-red-600 font-bold">Cancelled</span>
+                            <span className="text-red-600 font-bold">{label}</span>
                             {r.cancellation_reason && <span className="block text-xs text-slate-600">{r.cancellation_reason}</span>}
                           </>
-                        ) : st === 'completed' ? (
-                          <span className="text-slate-600 font-bold">Completed</span>
-                        ) : isAssigned ? (
-                          <span className="text-emerald-600 font-bold">
-                            Assigned to {r.specialist_name || 'specialist'}
-                          </span>
                         ) : (
-                          <span className="text-orange-500 italic font-medium">
-                            Pending assignment
+                          <span
+                            className={
+                              kind === 'over' ? 'text-slate-600 font-bold'
+                                : kind === 'assigned' ? 'text-emerald-600 font-bold'
+                                : 'text-red-600 font-bold'
+                            }
+                          >
+                            {label}
                           </span>
                         )}
                       </td>

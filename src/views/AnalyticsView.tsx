@@ -714,7 +714,7 @@ export const AnalyticsView: React.FC = () => {
                 <span className="text-sm font-medium">min</span>
               </p>
               <p className="text-xs font-bold text-sky-100 uppercase tracking-widest">
-                Avg. Clinical Time
+                Avg. Planned Session
               </p>
             </div>
 

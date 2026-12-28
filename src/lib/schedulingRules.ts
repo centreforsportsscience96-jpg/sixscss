@@ -67,6 +67,43 @@ export function parseTimeToMinutes(raw: string): number {
   return -1;
 }
 
+interface SessionTiming {
+  status?: string | null;
+  scheduled_date?: string | null;
+  scheduled_time?: string | null;
+  end_time?: string | null;
+  department_name?: string | null;
+}
+
+/** The booked time has passed. It says nothing about whether the patient came. */
+export function isSessionOver(session: SessionTiming, now: Date = new Date()): boolean {
+  const date = String(session.scheduled_date || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  if (date !== today) return date < today;
+  const start = parseTimeToMinutes(String(session.scheduled_time || '').split(' - ')[0]);
+  if (start < 0) return false;
+  const savedEnd = parseTimeToMinutes(String(session.end_time || ''));
+  const end = savedEnd > start ? savedEnd : start + deptSessionDefaultDurationMinutes(session.department_name);
+  return now.getHours() * 60 + now.getMinutes() >= end;
+}
+
+/**
+ * The status shown for an appointment. It comes from the booked time, not from a saved "completed": a report is not
+ * written for every session, so nobody marks sessions as completed. Older rows may still have that value.
+ */
+export function sessionStatus(session: SessionTiming, now: Date = new Date()): 'scheduled' | 'over' | 'cancelled' {
+  if (/^(cancel|reject|stopped)/i.test(String(session.status || '').trim())) return 'cancelled';
+  return isSessionOver(session, now) ? 'over' : 'scheduled';
+}
+
+export function sessionStatusLabel(session: SessionTiming, now: Date = new Date()): string {
+  const status = sessionStatus(session, now);
+  if (status === 'cancelled') return 'Cancelled';
+  if (status === 'over') return 'Session over';
+  return session.status === 'reassignment_required' ? 'Needs another specialist' : 'Scheduled';
+}
+
 export function formatMinutesTo24h(mins: number): string {
   const h = Math.floor(mins / 60);
   const m = mins % 60;
@@ -365,7 +402,7 @@ export function canStopSession(
   now: Date = new Date()
 ): { allowed: boolean; reason?: string } {
   const norm = (status || '').toLowerCase();
-  if (norm === 'completed' || norm === 'cancelled' || norm === 'stopped') {
+  if (norm === 'cancelled' || norm === 'stopped') {
     return { allowed: false, reason: 'Only allotted/scheduled sessions can be stopped.' };
   }
   const mins = parseTimeToMinutes(scheduledTime);
@@ -638,7 +675,7 @@ export function getSessionActionWindow(
   const startMins = parseTimeToMinutes(session.scheduled_time);
 
   const normStatus = String(session.status || '').toLowerCase();
-  if (!date || startMins < 0 || normStatus === 'completed' || normStatus === 'cancelled' || normStatus === 'stopped') {
+  if (!date || startMins < 0 || normStatus === 'cancelled' || normStatus === 'stopped') {
     return {
       started: false,
       ended: false,

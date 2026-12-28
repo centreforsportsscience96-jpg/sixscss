@@ -1,3 +1,6 @@
+import { deptSessionDefaultDurationMinutes } from './departmentHelpers';
+import { parseTimeToMinutes, sessionStatus } from './schedulingRules';
+
 export type PatientDateFilter = 'last7' | 'last30' | 'custom';
 export type ExecutiveDateFilter = 'today' | '7days' | '30days' | 'custom';
 export type PatientClientType = 'DYES' | 'VIP' | 'Paid';
@@ -369,23 +372,17 @@ export function computeExecutiveAnalytics(params: {
     return true;
   });
 
-  const completedSessions = filteredSessions.filter(
-    (s) => String(s?.status || '').toLowerCase() === 'completed'
-  );
-
+  // Nobody marks sessions as completed, so this is the planned length of the sessions that are over
+  const sessionsOver = filteredSessions
+    .map((s) => ({ ...s, department_name: departments.find((d) => d.id === Number(s?.department_id || 0))?.name || s?.department_name }))
+    .filter((s) => sessionStatus(s) === 'over');
   const avgClinicalMinutes =
-    completedSessions.length > 0
+    sessionsOver.length > 0
       ? Math.round(
-          completedSessions.reduce((acc, s) => {
-            if (s?.created_at && s?.updated_at) {
-              const diffMin =
-                (new Date(s.updated_at).getTime() - new Date(s.created_at).getTime()) / 60_000;
-              if (Number.isFinite(diffMin) && diffMin > 0 && diffMin < 240) {
-                return acc + diffMin;
-              }
-            }
-            return acc + 45;
-          }, 0) / completedSessions.length
+          sessionsOver.reduce((sum, s) => {
+            const planned = parseTimeToMinutes(String(s.end_time || '')) - parseTimeToMinutes(String(s.scheduled_time || ''));
+            return sum + (s.end_time && planned > 0 ? planned : deptSessionDefaultDurationMinutes(s.department_name));
+          }, 0) / sessionsOver.length
         )
       : 0;
 

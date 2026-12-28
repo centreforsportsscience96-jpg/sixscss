@@ -9,7 +9,6 @@ export interface ClinicalModuleProps {
   initialReportId?: number | null;
   defaultView?: 'entry' | 'report' | 'analytics';
   isReadOnly?: boolean;
-  onSessionCompleted?: () => void;
   onNotify?: (msg: string, tone?: 'success' | 'info' | 'warning') => void;
 }
 

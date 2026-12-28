@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Apple, CheckCircle2, ClipboardList, Printer, QrCode, Save, X } from 'lucide-react';
+import { Apple, ClipboardList, Printer, QrCode, Save, X } from 'lucide-react';
 import { QRCodeCanvas } from 'qrcode.react';
 import {
   NutritionFullReportRecord,
@@ -112,7 +112,6 @@ export const NutritionClinicalModule: React.FC<ClinicalModuleProps> = ({
   sessionAllocationId,
   initialReportId,
   isReadOnly: propReadOnly = false,
-  onSessionCompleted,
   onNotify
 }) => {
   const [reports, setReports] = useState<NutritionFullReportRecord[]>([]);
@@ -308,7 +307,7 @@ export const NutritionClinicalModule: React.FC<ClinicalModuleProps> = ({
     onNotify?.(markSubmitted ? 'Dietary recall submitted & reviewed.' : 'Dietary recall comments saved.', 'success');
   };
 
-  const handleSaveReport = async (completeSession = false) => {
+  const handleSaveReport = async () => {
     if (!editAccess.canEdit) {
       onNotify?.('Nutrition report is locked. Request IT edit access.', 'warning');
       return;
@@ -348,9 +347,6 @@ export const NutritionClinicalModule: React.FC<ClinicalModuleProps> = ({
           if (error) throw error;
           if (data?.[0]?.id) record.id = data[0].id;
         }
-        if (completeSession && sessionAllocationId) {
-          await supabase.from('session_allocations').update({ status: 'completed' }).eq('id', sessionAllocationId);
-        }
       } catch (err: any) {
         onNotify?.(`Nutrition report was not saved: ${err?.message || 'please try again'}`, 'warning');
         setSaving(false);
@@ -362,7 +358,6 @@ export const NutritionClinicalModule: React.FC<ClinicalModuleProps> = ({
     setReports((prev) => (isUpdating ? prev.map((r) => (r.id === record.id ? record : r)) : [record, ...prev]));
     setSelectedId(record.id || null);
 
-    if (completeSession) onSessionCompleted?.();
     onNotify?.('Youth Athlete Nutritional Assessment saved.', 'success');
     setSaving(false);
   };
@@ -586,11 +581,8 @@ export const NutritionClinicalModule: React.FC<ClinicalModuleProps> = ({
             </div>
 
             <div className="flex flex-wrap justify-end gap-3 pt-2 border-t border-slate-100 no-print">
-              <button type="button" disabled={saving || !editAccess.canEdit} onClick={() => handleSaveReport(false)} className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black flex items-center gap-1.5 disabled:opacity-50">
+              <button type="button" disabled={saving || !editAccess.canEdit} onClick={() => handleSaveReport()} className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black flex items-center gap-1.5 disabled:opacity-50">
                 <Save className="w-4 h-4" /> Save Nutrition Report
-              </button>
-              <button type="button" disabled={saving || !editAccess.canEdit} onClick={() => handleSaveReport(true)} className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-black flex items-center gap-1.5 disabled:opacity-50">
-                <CheckCircle2 className="w-4 h-4" /> Finalize &amp; Complete Session
               </button>
             </div>
           </div>

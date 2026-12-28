@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { authFetch } from '../lib/db';
+import { sessionStatus, sessionStatusLabel } from '../lib/schedulingRules';
 import {
   User,
   Calendar,
@@ -92,6 +93,7 @@ const todayIso = () => {
 
 const STATUS_STYLES: Record<string, string> = {
   scheduled: 'bg-emerald-100 text-emerald-700',
+  over: 'bg-slate-100 text-slate-600',
   completed: 'bg-slate-100 text-slate-600',
   pending: 'bg-amber-100 text-amber-700',
   auto_assigned: 'bg-emerald-100 text-emerald-700',
@@ -566,8 +568,8 @@ export const AthletePortalView: React.FC = () => {
                       )}
                     </div>
                   </div>
-                  <span className={`px-2.5 py-0.5 rounded-full text-3xs font-black uppercase self-start sm:self-auto ${statusClass(appt.status)}`}>
-                    {appt.status}
+                  <span className={`px-2.5 py-0.5 rounded-full text-3xs font-black uppercase self-start sm:self-auto ${statusClass(sessionStatus(appt))}`}>
+                    {sessionStatusLabel(appt)}
                   </span>
                 </div>
               ))

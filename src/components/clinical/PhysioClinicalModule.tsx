@@ -243,7 +243,6 @@ export const PhysioClinicalModule: React.FC<ClinicalModuleProps> = ({
   initialReportId,
   defaultView = 'entry',
   isReadOnly: propReadOnly = false,
-  onSessionCompleted,
   onNotify
 }) => {
   const [activeTab, setActiveTab] = useState<'entry' | 'report' | 'analytics'>(
@@ -625,18 +624,6 @@ export const PhysioClinicalModule: React.FC<ClinicalModuleProps> = ({
         setActiveCase(nextCase);
       }
 
-      if (isSupabaseConfigured && sessionAllocationId) {
-        try {
-          await supabase
-            .from('session_allocations')
-            .update({ status: 'completed' })
-            .eq('id', sessionAllocationId);
-        } catch {
-          // Best effort
-        }
-      }
-
-      onSessionCompleted?.();
       onNotify?.(
         workflowAction === 'draft'
           ? 'Physiotherapy session draft saved.'

@@ -35,6 +35,7 @@ import {
   supabase
 } from '../lib/supabase';
 
+import { sessionStatus } from '../lib/schedulingRules';
 import { hydrateSessionAllocations, UNKNOWN_SPECIALIST_NAME } from '../lib/sessionHydration';
 
 type DatePreset = '7d' | '30d' | 'this_month' | 'custom';
@@ -47,6 +48,14 @@ interface AnalyticsSessionRow extends SessionAllocation {
 const PIE_COLORS = ['#005af5', '#10b981', '#f59e0b', '#6366f1', '#ec4899', '#14b8a6'];
 
 const DEMO_HOD_SESSIONS: AnalyticsSessionRow[] = [];
+
+const registrationSessionOver = (r: ExtendedRegistration) =>
+  sessionStatus({
+    status: r.appointment_status,
+    scheduled_date: r.appointment_date,
+    scheduled_time: r.appointment_time,
+    department_name: r.allotted_department_name
+  }) === 'over';
 
 function localYmd(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -200,8 +209,8 @@ export const HodAnalyticsView: React.FC = () => {
   const kpis = useMemo(() => {
     const totalAppointments = filteredSessions.length + filteredRegistrations.length;
     const completed =
-      filteredSessions.filter((s) => s.status === 'completed').length +
-      filteredRegistrations.filter((r) => (r.appointment_status || '').toLowerCase() === 'completed').length;
+      filteredSessions.filter((s) => sessionStatus(s) === 'over').length +
+      filteredRegistrations.filter(registrationSessionOver).length;
 
     const dyesPatients =
       filteredSessions.filter((s) => Boolean(s.dyes_flag)).length +
@@ -286,7 +295,7 @@ export const HodAnalyticsView: React.FC = () => {
         revenue: 0
       };
       existing.appointments += 1;
-      if (s.status === 'completed') existing.completed += 1;
+      if (sessionStatus(s) === 'over') existing.completed += 1;
       if (s.dyes_flag) existing.dyes += 1;
       else {
         existing.paid += 1;
@@ -308,7 +317,7 @@ export const HodAnalyticsView: React.FC = () => {
         revenue: 0
       };
       existing.appointments += 1;
-      if ((r.appointment_status || '').toLowerCase() === 'completed') existing.completed += 1;
+      if (registrationSessionOver(r)) existing.completed += 1;
       if (isDyesRegistration(r)) existing.dyes += 1;
       else {
         existing.paid += 1;
@@ -477,12 +486,12 @@ export const HodAnalyticsView: React.FC = () => {
 
         <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
           <div className="flex items-center justify-between text-xs font-bold text-slate-500">
-            <span>Completed</span>
+            <span>Sessions over</span>
             <CheckCircle2 className="w-4 h-4 text-indigo-600" />
           </div>
           <p className="text-2xl font-black text-slate-900 mt-2">{kpis.completed}</p>
           <p className="text-[11px] text-indigo-700 font-semibold mt-1">
-            {kpis.completionRate}% completion rate
+            {kpis.completionRate}% of appointments
           </p>
         </div>
 
@@ -639,7 +648,7 @@ export const HodAnalyticsView: React.FC = () => {
           <div>
             <h2 className="text-sm font-black text-slate-900">Top Performing Specialists</h2>
             <p className="text-xs text-slate-500">
-              Ranked by revenue and completed clinical volume
+              Ranked by revenue, then number of appointments
             </p>
           </div>
           <span className="text-xs font-bold text-slate-500">
@@ -653,10 +662,10 @@ export const HodAnalyticsView: React.FC = () => {
                 <th className="px-5 py-3">Specialist</th>
                 <th className="px-4 py-3">Department</th>
                 <th className="px-4 py-3 text-right">Total Appts</th>
-                <th className="px-4 py-3 text-right">Completed</th>
+                <th className="px-4 py-3 text-right">Sessions over</th>
                 <th className="px-4 py-3 text-right">DYES</th>
                 <th className="px-4 py-3 text-right">Paid</th>
-                <th className="px-4 py-3 text-right">Completion</th>
+                <th className="px-4 py-3 text-right">% over</th>
                 <th className="px-5 py-3 text-right">Revenue</th>
               </tr>
             </thead>
