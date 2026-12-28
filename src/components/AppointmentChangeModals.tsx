@@ -2,12 +2,12 @@ import React, { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { AppointmentRef, changeSpecialist, loadSpecialistChoices, SpecialistChoice } from '../lib/appointmentChanges';
 
-const showDate = (date: string) =>
+export const showDate = (date: string) =>
   date
     ? new Date(`${date.slice(0, 10)}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' })
     : '—';
 
-const Shell: React.FC<{ title: string; onClose: () => void; busy: boolean; children: React.ReactNode }> = ({ title, onClose, busy, children }) => {
+export const Shell: React.FC<{ title: string; onClose: () => void; busy: boolean; children: React.ReactNode }> = ({ title, onClose, busy, children }) => {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !busy && onClose();
     window.addEventListener('keydown', onKey);
@@ -38,13 +38,13 @@ const Summary: React.FC<{ appointment: AppointmentRef }> = ({ appointment }) => 
   </div>
 );
 
-const ErrorNote: React.FC<{ message: string | null }> = ({ message }) =>
+export const ErrorNote: React.FC<{ message: string | null }> = ({ message }) =>
   message ? (
     <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-700">{message}</p>
   ) : null;
 
 const inputClass = 'mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700 outline-none focus:ring-2 focus:ring-blue-500';
-const plainButton = 'px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-50';
+export const plainButton = 'px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-50';
 
 interface ChangeSpecialistModalProps {
   appointment: AppointmentRef;
@@ -181,10 +181,13 @@ interface CancelAppointmentModalProps {
   appointment: AppointmentRef;
   /** Cancels and returns an error message, or null when it worked */
   onConfirm: (reason: string) => Promise<string | null>;
+  /** A whole group session: how many patients are booked in it */
+  groupSize?: number;
   onClose: () => void;
 }
 
-export const CancelAppointmentModal: React.FC<CancelAppointmentModalProps> = ({ appointment, onConfirm, onClose }) => {
+export const CancelAppointmentModal: React.FC<CancelAppointmentModalProps> = ({ appointment, onConfirm, groupSize, onClose }) => {
+  const isGroup = groupSize !== undefined;
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -201,19 +204,19 @@ export const CancelAppointmentModal: React.FC<CancelAppointmentModalProps> = ({ 
   };
 
   return (
-    <Shell title="Cancel this appointment?" onClose={onClose} busy={busy}>
+    <Shell title={isGroup ? 'Cancel this group session?' : 'Cancel this appointment?'} onClose={onClose} busy={busy}>
       <form onSubmit={handleCancel} className="space-y-4">
         <Summary appointment={appointment} />
-        <p className="text-xs text-slate-600">The slot becomes free and the appointment stays in the list as Cancelled. This cannot be undone.</p>
+        <p className="text-xs text-slate-600">{isGroup ? `The appointments of all ${groupSize} patients in this group are cancelled too. ` : ''}The slot becomes free and it stays in the list as Cancelled. This cannot be undone.</p>
         <label className="block text-xs font-bold text-slate-700">
           Reason
           <input type="text" autoFocus value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} placeholder="For example: booked by mistake" className={inputClass} />
         </label>
         <ErrorNote message={error} />
         <div className="flex justify-end gap-2">
-          <button type="button" disabled={busy} onClick={onClose} className={plainButton}>Keep appointment</button>
+          <button type="button" disabled={busy} onClick={onClose} className={plainButton}>{isGroup ? 'Keep group session' : 'Keep appointment'}</button>
           <button type="submit" disabled={busy || reason.trim().length < 3} className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-xs font-bold text-white disabled:opacity-50">
-            {busy ? 'Cancelling…' : 'Cancel appointment'}
+            {busy ? 'Cancelling…' : isGroup ? 'Cancel group session' : 'Cancel appointment'}
           </button>
         </div>
       </form>

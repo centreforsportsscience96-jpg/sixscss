@@ -10,6 +10,7 @@ import { DEMO_DEPARTMENTS, isSupabaseConfigured } from '../lib/supabase';
 import { staffWorksInDepartment } from '../lib/staffDepartments';
 import { useSpecialistStaff } from '../lib/useSpecialistStaff';
 import { apiInsertRecord, apiUpdateRecord } from '../lib/db';
+import { bookGroupSession, DEFAULT_GROUP_CAPACITY } from '../lib/groupSessions';
 import { closedDayError, useClosedDays } from '../lib/useClosedDays';
 import { ClosedDayNotice } from './ClosedDayNotice';
 import { useAuth } from '../context/AuthContext';
@@ -46,6 +47,7 @@ export const FrontdeskBookAppointmentPanel: React.FC<FrontdeskBookAppointmentPan
     null
   );
   const [groupMembers, setGroupMembers] = useState<Array<{ id: number | string; name: string }>>([]);
+  const [capacity, setCapacity] = useState(DEFAULT_GROUP_CAPACITY);
   const [deptId, setDeptId] = useState('');
   const [bookDate, setBookDate] = useState(todayStr);
   const [unlockSlots, setUnlockSlots] = useState(false);
@@ -176,8 +178,28 @@ export const FrontdeskBookAppointmentPanel: React.FC<FrontdeskBookAppointmentPan
       setIsSubmitting(false);
       return;
     }
-    const targets = bookingMode === 'single' && selectedPerson ? [selectedPerson] : groupMembers;
-    const isOnline = bookingMode === 'single' && appointmentType === 'Online';
+    if (bookingMode === 'group') {
+      const saved = await bookGroupSession({
+        departmentId: Number(deptId),
+        staffId,
+        date: bookDate,
+        time: selectedTime,
+        patientIds: groupMembers.map((m) => m.id),
+        capacity,
+      });
+      setIsSubmitting(false);
+      if (saved.error) {
+        setFeedback({ text: saved.error, ok: false });
+        return;
+      }
+      setFeedback({ text: `Booked a group session for ${groupMembers.length} patient(s) with ${staffName} on ${bookDate} at ${selectedTime}.`, ok: true });
+      setGroupMembers([]);
+      onBooked?.();
+      return;
+    }
+
+    const targets = selectedPerson ? [selectedPerson] : [];
+    const isOnline = appointmentType === 'Online';
     const resolvedLink = isOnline
       ? (meetingLink.trim() || 'https://meet.google.com/sixs-telehealth')
       : undefined;
@@ -192,10 +214,7 @@ export const FrontdeskBookAppointmentPanel: React.FC<FrontdeskBookAppointmentPan
           department_id: Number(deptId),
           scheduled_date: bookDate,
           scheduled_time: selectedTime,
-          session_type:
-            bookingMode === 'group'
-              ? `Group Session - ${bookDate} ${selectedTime}`
-              : deptObj?.name || 'Consultation',
+          session_type: deptObj?.name || 'Consultation',
           appointment_type: isOnline ? 'Online' : 'In-Person',
           meeting_platform: isOnline ? meetingPlatform : 'Google Meet',
           meeting_link: resolvedLink || null,
@@ -233,18 +252,16 @@ export const FrontdeskBookAppointmentPanel: React.FC<FrontdeskBookAppointmentPan
 
     if (notSaved.length > 0) {
       setFeedback({ text: `Not booked: ${notSaved.join(', ')}. ${saveError}`, ok: false });
-      if (bookingMode === 'group') setGroupMembers((prev) => prev.filter((m) => notSaved.includes(m.name)));
       setIsSubmitting(false);
       if (notSaved.length < targets.length) onBooked?.();
       return;
     }
 
     setFeedback({
-      text: `Booked ${targets.length} ${bookingMode === 'group' ? 'group ' : ''}${isOnline ? 'online ' : 'in-person '}appointment(s) with ${staffName} on ${bookDate} at ${selectedTime}.`,
+      text: `Booked ${targets.length} ${isOnline ? 'online ' : 'in-person '}appointment(s) with ${staffName} on ${bookDate} at ${selectedTime}.`,
       ok: true,
     });
     setSelectedPerson(null);
-    setGroupMembers([]);
     setIsSubmitting(false);
     onBooked?.();
   };
@@ -347,6 +364,19 @@ export const FrontdeskBookAppointmentPanel: React.FC<FrontdeskBookAppointmentPan
               ))
             )}
           </div>
+        )}
+        {bookingMode === 'group' && (
+          <label className="mt-3 block text-sm font-semibold text-slate-600">
+            Maximum patients
+            <input
+              type="number"
+              min={1}
+              max={200}
+              value={capacity || ''}
+              onChange={(e) => setCapacity(Number(e.target.value))}
+              className="mt-2 block w-full border border-slate-200 rounded-xl px-4 py-3 text-sm bg-white focus:border-blue-500 outline-none shadow-sm"
+            />
+          </label>
         )}
       </div>
 

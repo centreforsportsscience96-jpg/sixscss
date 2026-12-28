@@ -355,6 +355,29 @@ export async function submitAppointmentRequestHandler(caller, body = {}) {
     if (!mapped) assigned = 0;
   }
 
+  let appointmentId = null;
+  if (assigned > 0) {
+    const booked = await supabaseAdmin
+      .from('session_allocations')
+      .insert({
+        registration_id: reg.id,
+        staff_id: assigned,
+        department_id: departmentId,
+        session_type: 'regular',
+        scheduled_date: requestedDate,
+        scheduled_time: slotStart,
+        end_time: slotEnd,
+        status: 'scheduled',
+      })
+      .select('id')
+      .single();
+    // P0001: refused by the booking rules (busy, on leave, not In Office). The HOD then chooses someone.
+    if (booked.error?.code === 'P0001') {
+      if (/^This patient already/.test(booked.error.message)) return fail(409, 'You already have an appointment at this time.');
+      assigned = 0;
+    } else appointmentId = must(booked).id;
+  }
+
   const clientId = newClientId();
   const createdAt = new Date().toISOString();
   const record = {
@@ -373,14 +396,16 @@ export async function submitAppointmentRequestHandler(caller, body = {}) {
     status: assigned > 0 ? 'auto_assigned' : 'pending',
     created_at: createdAt,
   };
-  const inserted = must(
-    await supabaseAdmin
-      .from('appointment_requests')
-      .insert({ client_key: String(clientId), record_payload: record })
-      .select('id')
-      .single()
-  );
-  if (!inserted?.id) return fail(500, 'Failed to submit request');
+  const { data: inserted, error: requestError } = await supabaseAdmin
+    .from('appointment_requests')
+    .insert({ client_key: String(clientId), record_payload: record })
+    .select('id')
+    .single();
+  if (requestError || !inserted?.id) {
+    // Nothing may stay half saved: the patient is told it failed
+    if (appointmentId) await supabaseAdmin.from('session_allocations').delete().eq('id', appointmentId);
+    return fail(500, 'Failed to submit request');
+  }
 
   if (assigned > 0) {
     must(
@@ -394,18 +419,6 @@ export async function submitAppointmentRequestHandler(caller, body = {}) {
           appointment_time: slotStart,
         })
         .eq('id', reg.id)
-    );
-    must(
-      await supabaseAdmin.from('session_allocations').insert({
-        registration_id: reg.id,
-        staff_id: assigned,
-        department_id: departmentId,
-        session_type: 'regular',
-        scheduled_date: requestedDate,
-        scheduled_time: slotStart,
-        end_time: slotEnd,
-        status: 'scheduled',
-      })
     );
     return ok({ message: `Appointment confirmed with ${record.specialist_name || 'your specialist'} on ${requestedDate} at ${slotStart.slice(0, 5)}.`, status: 'auto_assigned' }, 201);
   }

@@ -22,7 +22,9 @@ import { hydrateSessionAllocations } from '../lib/sessionHydration';
 import { closedDayError, useClosedDays } from '../lib/useClosedDays';
 import { ClosedDayNotice } from '../components/ClosedDayNotice';
 import { CancelAppointmentModal } from '../components/AppointmentChangeModals';
+import { GroupSessionModal } from '../components/GroupSessionModal';
 import { cancelAppointment, canChangeAppointments } from '../lib/appointmentChanges';
+import { APPOINTMENTS_UPDATED, cancelGroupSession } from '../lib/groupSessions';
 import { loadSpecialistDepartmentMappings } from '../lib/departmentManagement';
 import { findOwnStaff, hodDepartmentIds, visibleSessions } from '../lib/specialistScope';
 import { buildSpecialistList, staffWorksInDepartment } from '../lib/staffDepartments';
@@ -186,12 +188,12 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
   // Legacy Scheduling Rules state (holidays, leaves, HOD cutoff override, validation feedback)
   const [holidays, setHolidays] = useState<StaffHoliday[]>([]);
   const { openDates, closedMessage } = useClosedDays();
-  const [groupError, setGroupError] = useState<string | null>(null);
   const [leaves, setLeaves] = useState<LeaveRequest[]>([]);
   const [overrideSameDayCutoff, setOverrideSameDayCutoff] = useState(false);
   const [bookingError, setBookingError] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [cancelTarget, setCancelTarget] = useState<SessionAllocation | null>(null);
+  const [cancelGroupTarget, setCancelGroupTarget] = useState<GroupSession | null>(null);
   const canCancel = canChangeAppointments(role);
 
   // Booking Form State
@@ -208,18 +210,6 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
     meeting_link: '',
     resource_name: 'Physio Bay 1',
     notes: ''
-  });
-
-  // Group Form State
-  const [groupForm, setGroupForm] = useState({
-    title: '',
-    coach_name: 'Performance Coach',
-    department_name: 'Strength & Conditioning',
-    scheduled_date: todayYmd,
-    scheduled_time: '08:30 AM',
-    location: 'High Performance Turf Zone',
-    selected_athletes: [] as string[],
-    max_capacity: 8
   });
 
   // Load & live-sync sessions, registrations, group sessions, and attended specialist authors
@@ -326,19 +316,18 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
 
         setSessions(hydrated);
 
-        // Merge DB & local group/squad sessions
+        // The groups saved in this browser are only for when there is no database
         const dbGroups = groupRes.success && Array.isArray(groupRes.data) ? groupRes.data : [];
         let localGroups: any[] = [];
         try {
           const rawGrp = localStorage.getItem('sixs_frontdesk_group_sessions_v1');
           const parsedGrp = rawGrp ? JSON.parse(rawGrp) : [];
-          if (Array.isArray(parsedGrp)) localGroups = parsedGrp;
+          if (Array.isArray(parsedGrp) && !groupRes.success) localGroups = parsedGrp;
         } catch {
           // ignore
         }
         const combinedGroups: GroupSession[] = [...dbGroups, ...localGroups].reduce((acc: GroupSession[], g: any) => {
-          const key = `${String(g.scheduled_date || '').slice(0, 10)}|${String(g.scheduled_time || '')}|${String(g.title || '')}`;
-          if (!acc.some((x) => `${x.scheduled_date}|${x.scheduled_time}|${x.title}` === key)) {
+          if (!acc.some((x) => x.id === Number(g.id))) {
             acc.push({
               id: Number(g.id) || Date.now() + acc.length,
               title: String(g.title || 'Squad Training'),
@@ -355,7 +344,7 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
                     .map((s) => s.trim())
                     .filter(Boolean),
               max_capacity: Number(g.capacity || g.max_capacity || 8),
-              status: String(g.status || 'Scheduled') as GroupSession['status'],
+              status: /^cancel/i.test(g.status || '') ? 'Cancelled' : /^complete/i.test(g.status || '') ? 'Completed' : 'Scheduled',
             });
           }
           return acc;
@@ -384,10 +373,12 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
     };
     window.addEventListener('focus', handleRefresh);
     window.addEventListener('sixs-attendance-updated', handleRefresh);
+    window.addEventListener(APPOINTMENTS_UPDATED, handleRefresh);
     return () => {
       mounted = false;
       window.removeEventListener('focus', handleRefresh);
       window.removeEventListener('sixs-attendance-updated', handleRefresh);
+      window.removeEventListener(APPOINTMENTS_UPDATED, handleRefresh);
     };
   }, []);
 
@@ -531,6 +522,8 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
     Map<number, SpecialistDayAttendanceState>
   >(new Map());
   const [adminOverrideAttendance, setAdminOverrideAttendance] = useState(false);
+  const [overrideReason, setOverrideReason] = useState('');
+  const ignoreAttendance = canCancel && adminOverrideAttendance;
 
   useEffect(() => {
     loadDayAttendanceMap(bookingForm.scheduled_date).then(setSpecialistAttendanceMap);
@@ -558,7 +551,7 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
       return staffWorksInDepartment(s, deptId);
     });
 
-    if (!isBookingDateToday || adminOverrideAttendance) {
+    if (!isBookingDateToday || ignoreAttendance) {
       return deptStaff.filter((s) => {
         const onLeave = leaves.some(
           (l) =>
@@ -584,7 +577,7 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
     bookingForm.department_id,
     bookingForm.scheduled_date,
     isBookingDateToday,
-    adminOverrideAttendance,
+    ignoreAttendance,
     leaves,
     specialistAttendanceMap
   ]);
@@ -737,7 +730,7 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
       openDates,
       leaves,
       attendance: attendanceRecordsForRules,
-      requireActiveAttendance: !overrideSameDayCutoff,
+      requireActiveAttendance: !ignoreAttendance,
       overrideSameDayCutoff
     });
   }, [
@@ -749,7 +742,8 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
     openDates,
     leaves,
     attendanceRecordsForRules,
-    overrideSameDayCutoff
+    overrideSameDayCutoff,
+    ignoreAttendance
   ]);
 
   // Booking submit with legacy schedulingRules validation (5m Physio / 10m others, 41m cutoff, Sunday/leave/attendance guard)
@@ -783,7 +777,7 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
         openDates,
         leaves,
         attendance: attendanceRecordsForRules,
-        requireActiveAttendance: !overrideSameDayCutoff,
+        requireActiveAttendance: !ignoreAttendance,
         overrideSameDayCutoff
       },
       bookingForm.scheduled_time
@@ -791,6 +785,11 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
 
     if (!validation.ok) {
       setBookingError(validation.message || 'Selected slot is unavailable under department buffer rules.');
+      return;
+    }
+    const overrideNote = ignoreAttendance && isBookingDateToday ? overrideReason.trim() : '';
+    if (ignoreAttendance && isBookingDateToday && overrideNote.length < 3) {
+      setBookingError('Write a reason for booking a specialist who is not In Office.');
       return;
     }
     // Holidays may have changed since this page was opened
@@ -816,7 +815,8 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
       meeting_platform: bookingForm.meeting_platform,
       meeting_link: meetingLinkVal || null,
       status: 'scheduled',
-      notes: bookingForm.notes
+      notes: bookingForm.notes,
+      ...(overrideNote ? { attendance_override_reason: overrideNote } : {})
     });
     if (isSupabaseConfigured && !dbRes.success) {
       setBookingError(`The appointment was not saved: ${dbRes.error || 'please try again.'}`);
@@ -869,6 +869,8 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
     }
 
     setSessions((prev) => [newSession, ...prev]);
+    setAdminOverrideAttendance(false);
+    setOverrideReason('');
     setBookingError(null);
     setShowBookModal(false);
   };
@@ -882,64 +884,6 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
       scheduled_time: timeStr || prev.scheduled_time || '10:00 AM',
     }));
     setShowBookModal(true);
-  };
-
-  // Group session submit
-  const handleCreateGroupSession = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!groupForm.title) return;
-    if (isSpecialist && (!ownStaff || !shownDepartments[0])) {
-      setShowGroupModal(false);
-      setActionNotice('You need a staff record and a department before you can schedule a squad session.');
-      return;
-    }
-    setGroupError(null);
-    const closed = await closedDayError(groupForm.scheduled_date);
-    if (closed) {
-      setGroupError(closed);
-      return;
-    }
-    const leadName = ownStaff ? ownStaff.full_name : groupForm.coach_name;
-    const leadId = ownStaff ? ownStaff.id : null;
-    const groupDeptName = isSpecialist
-      ? (shownDepartments.find((d) => d.name === groupForm.department_name) || shownDepartments[0]).name
-      : groupForm.department_name;
-
-    const dbGrp = await apiInsertRecord<any>('group_sessions', {
-      title: groupForm.title,
-      department_name: groupDeptName,
-      lead_staff_name: leadName,
-      ...(leadId ? { lead_staff_id: leadId } : {}),
-      scheduled_date: groupForm.scheduled_date,
-      scheduled_time: groupForm.scheduled_time,
-      location: groupForm.location,
-      athlete_names: groupForm.selected_athletes.join(', '),
-      athlete_count: groupForm.selected_athletes.length,
-      capacity: Number(groupForm.max_capacity),
-      status: 'Scheduled'
-    });
-
-    if (isSupabaseConfigured && !dbGrp.success) {
-      setGroupError(`The group session was not saved: ${dbGrp.error || 'please try again.'}`);
-      return;
-    }
-
-    const newGrp: GroupSession = {
-      id: dbGrp.data?.id ?? Date.now(),
-      title: groupForm.title,
-      coach_name: leadName,
-      lead_staff_id: leadId,
-      department_name: groupDeptName,
-      scheduled_date: groupForm.scheduled_date,
-      scheduled_time: groupForm.scheduled_time,
-      location: groupForm.location,
-      athletes: groupForm.selected_athletes,
-      max_capacity: Number(groupForm.max_capacity),
-      status: 'Scheduled'
-    };
-
-    setAllGroupSessions((prev) => [...prev, newGrp]);
-    setShowGroupModal(false);
   };
 
   const showStatus = (id: number, status: SessionAllocation['status']) => {
@@ -1167,11 +1111,17 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
 
           {/* Action: Squad Session */}
           <button
-            onClick={() => setShowGroupModal(true)}
+            onClick={() => {
+              if (isSpecialist && (!ownStaff || !shownDepartments[0])) {
+                setActionNotice('You need a staff record and a department before you can book a group session.');
+                return;
+              }
+              setShowGroupModal(true);
+            }}
             className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5 border border-slate-200/80"
           >
             <Users className="w-3.5 h-3.5 text-blue-600" />
-            <span className="hidden sm:inline">+ Squad</span>
+            <span className="hidden sm:inline">+ Group Session</span>
           </button>
 
           {/* Action: Book Consultation */}
@@ -1327,7 +1277,7 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
         const todaysList = filteredSessions
           .filter((s) => s.scheduled_date === todayYmd)
           .sort((a, b) => parseTimeToMinutes(a.scheduled_time) - parseTimeToMinutes(b.scheduled_time));
-        const todaysGroups = groupSessions.filter((g) => g.scheduled_date === todayYmd);
+        const todaysGroups = groupSessions.filter((g) => g.scheduled_date === todayYmd && g.status !== 'Cancelled');
         return (
           <div className="bg-blue-50/80 border border-blue-200 rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex items-center gap-2 flex-wrap">
@@ -1408,7 +1358,7 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
               const daySessions = filteredSessions
                 .filter(s => s.scheduled_date === cell.dateStr)
                 .sort((a, b) => parseTimeToMinutes(a.scheduled_time) - parseTimeToMinutes(b.scheduled_time));
-              const dayGroups = groupSessions.filter(g => g.scheduled_date === cell.dateStr);
+              const dayGroups = groupSessions.filter(g => g.scheduled_date === cell.dateStr && g.status !== 'Cancelled');
               const totalCount = dayGroups.length + daySessions.length;
               const visibleGroupSlots = dayGroups.slice(0, daySessions.length > 0 ? 1 : 2);
               const remainingSlotsForSessions = Math.max(0, 2 - visibleGroupSlots.length);
@@ -1793,7 +1743,7 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
               }`}
             >
               <Users className="w-3.5 h-3.5" />
-              Squad Groups ({groupSessions.length})
+              Group Sessions ({groupSessions.length})
             </button>
             <button
               onClick={() => setRosterTab('telehealth')}
@@ -1806,9 +1756,50 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
             </button>
           </div>
 
+          {rosterTab === 'group' && (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {groupSessions.length === 0 && (
+                <p className="p-5 text-xs text-slate-500">No group sessions yet.</p>
+              )}
+              {[...groupSessions]
+                .sort((a, b) => b.scheduled_date.localeCompare(a.scheduled_date))
+                .map((g) => (
+                  <div key={g.id} className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs flex flex-col justify-between gap-3 text-xs">
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={`px-2.5 py-1 rounded-lg text-3xs font-extrabold ${
+                          g.status === 'Cancelled' ? 'bg-rose-50 text-rose-700' : g.status === 'Completed' ? 'bg-emerald-50 text-emerald-700' : 'bg-blue-50 text-blue-700'
+                        }`}>
+                          {g.status}
+                        </span>
+                        <span className="text-3xs font-mono font-bold text-slate-500">
+                          {g.scheduled_date} • {g.scheduled_time}
+                        </span>
+                      </div>
+                      <h3 className="font-extrabold text-slate-900 text-sm">{g.title}</h3>
+                      <p className="text-blue-700 font-bold">{g.coach_name} · {g.department_name}</p>
+                      <p className="text-slate-600">
+                        {g.status === 'Cancelled' ? 'No patients booked' : `${g.athletes.length} of ${g.max_capacity} patients${g.athletes.length ? `: ${g.athletes.join(', ')}` : ''}`}
+                      </p>
+                    </div>
+                    {canCancel && g.status === 'Scheduled' && (
+                      <button
+                        type="button"
+                        onClick={() => setCancelGroupTarget(g)}
+                        className="self-start px-3 py-1.5 rounded-xl border border-rose-200 text-rose-700 font-bold hover:bg-rose-50"
+                      >
+                        Cancel group session
+                      </button>
+                    )}
+                  </div>
+                ))}
+            </div>
+          )}
+
           {/* Roster Cards Grid */}
+          {rosterTab !== 'group' && (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {filteredSessions.map((session) => {
+            {(rosterTab === 'telehealth' ? filteredSessions.filter((s) => s.appointment_type === 'Online') : filteredSessions).map((session) => {
               const colors = getSessionColorStyles(session);
               return (
                 <div
@@ -1860,6 +1851,7 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
               );
             })}
           </div>
+          )}
         </div>
       )}
 
@@ -2044,6 +2036,24 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
           }}
           onConfirm={(reason) => handleCancelSession(cancelTarget.id, reason)}
           onClose={() => setCancelTarget(null)}
+        />
+      )}
+
+      {cancelGroupTarget && (
+        <CancelAppointmentModal
+          groupSize={cancelGroupTarget.athletes.length}
+          appointment={{
+            id: cancelGroupTarget.id,
+            patient: cancelGroupTarget.title,
+            date: cancelGroupTarget.scheduled_date,
+            time: cancelGroupTarget.scheduled_time,
+            staffId: cancelGroupTarget.lead_staff_id || null,
+            specialist: cancelGroupTarget.coach_name,
+            departmentId: null,
+            department: cancelGroupTarget.department_name,
+          }}
+          onConfirm={(reason) => cancelGroupSession(cancelGroupTarget.id, reason)}
+          onClose={() => setCancelGroupTarget(null)}
         />
       )}
 
@@ -2349,7 +2359,7 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
                     <label className="block text-2xs font-bold text-slate-600">
                       Specialist ({eligibleSpecialistsForBooking.length} Available)
                     </label>
-                    {isBookingDateToday && !adminOverrideAttendance && (
+                    {isBookingDateToday && !ignoreAttendance && (
                       <span className="text-4xs font-bold text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded">
                         Only In-Office Shown
                       </span>
@@ -2383,16 +2393,19 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
               </div>
 
               {/* In-Office Attendance Warning & Admin Override */}
-              {isBookingDateToday && eligibleSpecialistsForBooking.length === 0 && (
+              {isBookingDateToday && (eligibleSpecialistsForBooking.length === 0 || canCancel) && (
                 <div className="p-3 bg-amber-50 border border-amber-200 rounded-2xl text-xs text-amber-900 space-y-1.5">
-                  <div className="flex items-center gap-2 font-bold text-amber-800">
-                    <AlertTriangle className="w-4 h-4 shrink-0" />
-                    <span>No specialists are marked In Office for {selectedBookingDept?.name} today.</span>
-                  </div>
+                  {eligibleSpecialistsForBooking.length === 0 && (
+                    <div className="flex items-center gap-2 font-bold text-amber-800">
+                      <AlertTriangle className="w-4 h-4 shrink-0" />
+                      <span>No specialists are marked In Office for {selectedBookingDept?.name} today.</span>
+                    </div>
+                  )}
                   <p className="text-3xs text-amber-700 leading-relaxed">
                     Under centre attendance rules, only specialists who have marked <strong>In Office</strong> under <em>My Attendance</em> appear in the department allotment list.
                   </p>
-                  {!isSpecialist && (
+                  {canCancel ? (
+                    <>
                     <label className="flex items-center gap-2 pt-1 text-3xs font-black text-amber-900 cursor-pointer select-none">
                       <input
                         type="checkbox"
@@ -2400,8 +2413,22 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
                         onChange={(e) => setAdminOverrideAttendance(e.target.checked)}
                         className="rounded border-amber-300 text-blue-600 focus:ring-blue-500"
                       />
-                      <span>Unlock &amp; show all mapped specialists (Admin Emergency Override)</span>
+                      <span>Book a specialist who is not In Office (IT Support override, recorded)</span>
                     </label>
+                    {adminOverrideAttendance && (
+                      <input
+                        type="text"
+                        aria-label="Reason for the override"
+                        placeholder="Reason for the override"
+                        maxLength={300}
+                        value={overrideReason}
+                        onChange={(e) => setOverrideReason(e.target.value)}
+                        className="w-full p-2 bg-white border border-amber-300 rounded-xl text-slate-800 outline-none"
+                      />
+                    )}
+                    </>
+                  ) : (
+                    <p className="text-3xs text-amber-700">Only IT Support can book a specialist who is not In Office.</p>
                   )}
                 </div>
               )}
@@ -2544,106 +2571,16 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
       {/* 10. MODAL 3: SCHEDULE SQUAD SESSION                           */}
       {/* ------------------------------------------------------------- */}
       {showGroupModal && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4 animate-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
-                <Users className="w-4 h-4 text-blue-600" />
-                Schedule Squad Group Training
-              </h3>
-              <button onClick={() => setShowGroupModal(false)} className="text-slate-400 hover:text-slate-600">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleCreateGroupSession} className="space-y-3 text-xs">
-              <div>
-                <label className="block text-2xs font-bold text-slate-600 mb-1">Session Title</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. State Track & Field Sprint Acceleration Drills"
-                  value={groupForm.title}
-                  onChange={(e) => setGroupForm({ ...groupForm, title: e.target.value })}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800 outline-none"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-2xs font-bold text-slate-600 mb-1">Lead Coach / Specialist</label>
-                  <input
-                    type="text"
-                    value={ownStaff ? ownStaff.full_name : groupForm.coach_name}
-                    readOnly={isSpecialist}
-                    onChange={(e) => setGroupForm({ ...groupForm, coach_name: e.target.value })}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800 outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-2xs font-bold text-slate-600 mb-1">Max Capacity</label>
-                  <input
-                    type="number"
-                    value={groupForm.max_capacity}
-                    onChange={(e) => setGroupForm({ ...groupForm, max_capacity: Number(e.target.value) })}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800 outline-none"
-                  />
-                </div>
-              </div>
-
-              <ClosedDayNotice message={groupError || closedMessage(groupForm.scheduled_date)} />
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-2xs font-bold text-slate-600 mb-1">Date</label>
-                  <input
-                    type="date"
-                    value={groupForm.scheduled_date}
-                    onChange={(e) => {
-                      setGroupError(null);
-                      setGroupForm({ ...groupForm, scheduled_date: e.target.value });
-                    }}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800 outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-2xs font-bold text-slate-600 mb-1">Time</label>
-                  <input
-                    type="text"
-                    value={groupForm.scheduled_time}
-                    onChange={(e) => setGroupForm({ ...groupForm, scheduled_time: e.target.value })}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800 outline-none"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-2xs font-bold text-slate-600 mb-1">Location / Turf Zone</label>
-                <input
-                  type="text"
-                  value={groupForm.location}
-                  onChange={(e) => setGroupForm({ ...groupForm, location: e.target.value })}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 outline-none"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => setShowGroupModal(false)}
-                  className="px-4 py-2 bg-slate-100 text-slate-700 text-xs font-bold rounded-xl hover:bg-slate-200 transition"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 bg-blue-600 text-white text-xs font-bold rounded-xl hover:bg-blue-700 shadow-sm transition"
-                >
-                  Schedule Squad
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <GroupSessionModal
+          patients={athletesList}
+          departments={shownDepartments}
+          staff={shownStaff}
+          ownStaffId={isSpecialist ? ownStaffId : undefined}
+          canOverride={canCancel}
+          initialDate={todayYmd}
+          onClose={() => setShowGroupModal(false)}
+          onBooked={setActionNotice}
+        />
       )}
       {/* Quick Register Patient Modal */}
       {showQuickRegModal && (

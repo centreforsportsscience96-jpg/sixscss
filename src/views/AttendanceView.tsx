@@ -59,6 +59,7 @@ import {
   userLeaveYearBounds,
 } from '../lib/leaveAccrual';
 import { DEMO_HOLIDAYS } from '../lib/supabase';
+import { HolidayChangeModal } from '../components/HolidayChangeModal';
 
 export interface AttendanceViewProps {
   initialTab?: 'staff' | 'interns' | 'holidays';
@@ -111,6 +112,8 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
 
   const [holidayVersion, setHolidayVersion] = useState(0);
   const [savingHolidays, setSavingHolidays] = useState(false);
+  /** Waiting for a yes: delete this holiday, or move it when `updated` is given */
+  const [holidayToConfirm, setHolidayToConfirm] = useState<{ holiday: DeclaredHoliday; updated?: DeclaredHoliday } | null>(null);
 
   /** The database list is the real one; returns null when it could not be read. */
   const reloadHolidays = useCallback(async (): Promise<DeclaredHoliday[] | null> => {
@@ -524,30 +527,24 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
     });
   };
 
-  /** IT Support only: finds the saved row and changes or removes it. */
+  /** IT Support only: finds the saved row and changes or removes it. Returns an error message, or null when saved. */
   const changeHoliday = async (
     dateStr: string,
     change: (id: number) => Promise<{ success: boolean; error?: string; message?: string }>,
     success: string
-  ) => {
+  ): Promise<string | null> => {
     const found = await apiGetTableResult<any>('staff_holidays', { eq: { holiday_date: dateStr } });
     const id = found.success ? found.data[0]?.id : null;
     const res = id ? await change(id) : { success: false, error: 'This holiday was not found. The list has been refreshed.' };
     await reloadHolidays();
-    setBannerMsg(
-      res.success
-        ? { type: 'success', text: success }
-        : { type: 'error', text: res.error || 'The holiday was not changed. Please try again.' }
-    );
+    const error = res.success ? null : res.error || 'The holiday was not changed. Please try again.';
+    setBannerMsg(error ? { type: 'error', text: error } : { type: 'success', text: success });
+    return error;
   };
 
-  const handleUpdateDeclaredHoliday = (idx: number, updated: DeclaredHoliday) => {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(updated.holiday_date)) {
-      setBannerMsg({ type: 'error', text: 'Please choose a valid date.' });
-      return;
-    }
-    void changeHoliday(
-      declaredHolidays[idx].holiday_date,
+  const saveDeclaredHoliday = (holiday: DeclaredHoliday, updated: DeclaredHoliday) =>
+    changeHoliday(
+      holiday.holiday_date,
       (id) =>
         apiUpdateRecord('staff_holidays', id, {
           holiday_date: updated.holiday_date,
@@ -555,11 +552,23 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
         }),
       'Declared holiday updated successfully.'
     );
+
+  const handleUpdateDeclaredHoliday = (holiday: DeclaredHoliday, updated: DeclaredHoliday) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(updated.holiday_date)) {
+      setBannerMsg({ type: 'error', text: 'Please choose a valid date.' });
+      return;
+    }
+    // A new name changes nothing for bookings; a new date does
+    if (updated.holiday_date === holiday.holiday_date) void saveDeclaredHoliday(holiday, updated);
+    else setHolidayToConfirm({ holiday, updated });
   };
 
-  const handleDeleteDeclaredHoliday = (dateStr: string) => {
-    void changeHoliday(dateStr, (id) => apiDeleteRecord('staff_holidays', id), 'Declared holiday removed successfully.');
-  };
+  const handleDeleteDeclaredHoliday = (holiday: DeclaredHoliday) =>
+    changeHoliday(
+      holiday.holiday_date,
+      (id) => apiDeleteRecord('staff_holidays', id),
+      `${holiday.holiday_name || 'Declared holiday'} was deleted. To bring it back, use "Declare holidays".`
+    );
 
   // ---- Access Deadlines Handlers ----
   const handleToggleAfternoonUser = (uid: string) => {
@@ -938,8 +947,8 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
                     key={`${h.holiday_date}-${idx}`}
                     holiday={h}
                     canEdit={isITSupport}
-                    onUpdate={(updated) => handleUpdateDeclaredHoliday(idx, updated)}
-                    onDelete={() => handleDeleteDeclaredHoliday(h.holiday_date)}
+                    onUpdate={(updated) => handleUpdateDeclaredHoliday(h, updated)}
+                    onDelete={() => setHolidayToConfirm({ holiday: h })}
                   />
                 ))}
               </div>
@@ -2166,6 +2175,19 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
       {/* =================================================================
           DECLARE HOLIDAYS MODAL (matching legacy-php/it_attendance.php)
          ================================================================= */}
+      {holidayToConfirm && (
+        <HolidayChangeModal
+          holiday={holidayToConfirm.holiday}
+          newDate={holidayToConfirm.updated?.holiday_date}
+          onConfirm={() =>
+            holidayToConfirm.updated
+              ? saveDeclaredHoliday(holidayToConfirm.holiday, holidayToConfirm.updated)
+              : handleDeleteDeclaredHoliday(holidayToConfirm.holiday)
+          }
+          onClose={() => setHolidayToConfirm(null)}
+        />
+      )}
+
       {showHolidayModal && (
         <div
           className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4"
@@ -2439,6 +2461,8 @@ const DeclaredHolidayRow: React.FC<DeclaredHolidayRowProps> = ({
     setNameVal(holiday.holiday_name);
   }, [holiday.holiday_date, holiday.holiday_name]);
 
+  const changed = dateVal !== holiday.holiday_date || nameVal.trim() !== holiday.holiday_name;
+
   if (!canEdit) {
     return (
       <div className="px-4 py-3 text-xs text-slate-700">
@@ -2466,8 +2490,9 @@ const DeclaredHolidayRow: React.FC<DeclaredHolidayRowProps> = ({
         />
         <button
           type="button"
+          disabled={!changed}
           onClick={() => onUpdate({ holiday_date: dateVal, holiday_name: nameVal.trim() })}
-          className="px-3 py-1.5 text-xs rounded-lg border border-blue-200 bg-blue-50 text-blue-600 hover:bg-blue-100 font-semibold transition"
+          className="px-3 py-1.5 text-xs rounded-lg border border-blue-200 bg-blue-50 text-blue-600 hover:bg-blue-100 font-semibold transition disabled:opacity-50 disabled:cursor-not-allowed"
         >
           Update
         </button>
