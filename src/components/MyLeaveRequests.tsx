@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { apiGetTableResult, apiUpdateRecord } from '../lib/db';
 import { canWithdrawLeave } from '../lib/leaveAccrual';
+import { LEAVE_STATUS_STYLES, LeaveRow, leaveStatus, leaveTypeLabel } from '../lib/leaveRequests';
 
 interface MyLeaveRequestsProps {
   userId: string;
@@ -9,37 +10,6 @@ interface MyLeaveRequestsProps {
   /** Called after a withdrawal, so the balances can be recalculated */
   onChanged: () => void;
 }
-
-interface LeaveRow {
-  id: number;
-  leave_type?: string | null;
-  leave_sub_type?: string | null;
-  start_date?: string | null;
-  end_date?: string | null;
-  no_of_days?: number | string | null;
-  status?: string | null;
-  reason?: string | null;
-  handover_name?: string | null;
-  reviewed_by_name?: string | null;
-}
-
-const TYPE_LABELS: Record<string, string> = {
-  EL: 'Paid (Earned) Leave',
-  SL: 'Sick Leave',
-  CL: 'Casual Leave',
-  RH: 'Restricted Holiday',
-  CMPL: 'Complimentary Leave',
-  UPL: 'Unpaid / Unscheduled Leave',
-};
-
-const STATUS_STYLES: Record<string, string> = {
-  pending: 'bg-amber-50 text-amber-700 border-amber-200',
-  approved: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  rejected: 'bg-rose-50 text-rose-700 border-rose-200',
-  withdrawn: 'bg-slate-100 text-slate-500 border-slate-200',
-};
-
-const statusOf = (row: LeaveRow) => String(row.status || 'pending').trim().toLowerCase();
 
 const showDate = (value?: string | null) =>
   value
@@ -79,8 +49,8 @@ export const MyLeaveRequests: React.FC<MyLeaveRequestsProps> = ({ userId, refres
     setBusyId(id);
     // It may have been approved or rejected since the page was opened
     const latest = (await load())?.find((r) => r.id === id);
-    if (latest && statusOf(latest) !== 'pending') {
-      setError(`This request is already ${statusOf(latest)}, so it cannot be withdrawn.`);
+    if (latest && leaveStatus(latest) !== 'pending') {
+      setError(`This request is already ${leaveStatus(latest)}, so it cannot be withdrawn.`);
     } else if (latest && !canWithdrawLeave(latest)) {
       setError('A request can be withdrawn only until 9:30 AM on its first leave day.');
     } else if (latest) {
@@ -122,11 +92,10 @@ export const MyLeaveRequests: React.FC<MyLeaveRequestsProps> = ({ userId, refres
             </thead>
             <tbody className="divide-y divide-slate-100 text-slate-600">
               {rows.map((r) => {
-                const status = statusOf(r);
-                const type = r.leave_sub_type === 'CL' ? 'CL' : String(r.leave_type || '');
+                const status = leaveStatus(r);
                 return (
                   <tr key={r.id}>
-                    <td className="py-2.5 pr-4 font-bold text-slate-800 whitespace-nowrap">{TYPE_LABELS[type] || type || '—'}</td>
+                    <td className="py-2.5 pr-4 font-bold text-slate-800 whitespace-nowrap">{leaveTypeLabel(r)}</td>
                     <td className="py-2.5 pr-4 whitespace-nowrap">
                       {showDate(r.start_date)}
                       {r.end_date && r.end_date !== r.start_date ? ` to ${showDate(r.end_date)}` : ''}
@@ -135,7 +104,7 @@ export const MyLeaveRequests: React.FC<MyLeaveRequestsProps> = ({ userId, refres
                     <td className="py-2.5 pr-4 whitespace-nowrap">{r.handover_name || '—'}</td>
                     <td className="py-2.5 pr-4 min-w-[10rem] max-w-xs break-words">{r.reason || '—'}</td>
                     <td className="py-2.5 pr-4">
-                      <span className={`inline-block px-2.5 py-0.5 rounded-full border font-bold capitalize ${STATUS_STYLES[status] || STATUS_STYLES.pending}`}>
+                      <span className={`inline-block px-2.5 py-0.5 rounded-full border font-bold capitalize ${LEAVE_STATUS_STYLES[status] || LEAVE_STATUS_STYLES.pending}`}>
                         {status}
                       </span>
                       {r.reviewed_by_name && <span className="block mt-1 text-slate-500">by {r.reviewed_by_name}</span>}

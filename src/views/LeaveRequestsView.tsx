@@ -2,30 +2,32 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { apiGetTableResult, apiInsertRecord, apiUpdateRecord } from '../lib/db';
 import { countLeaveWorkingDays } from '../lib/leaveAccrual';
+import { AllLeaveRequests } from '../components/AllLeaveRequests';
+import { ApproveLeaveModal } from '../components/ApproveLeaveModal';
 import { FrontdeskLeaveRequests } from '../components/FrontdeskLeaveRequests';
+import { LEAVE_STATUS_STYLES, LeaveAppointment, leaveDepartment, leaveTypeLabel, loadLeaveAppointments } from '../lib/leaveRequests';
 import {
   CalendarDays,
   Plus,
   CheckCircle2,
   XCircle,
   Clock,
-  User,
-  Building2,
-  Calendar,
-  AlertTriangle
+  User
 } from 'lucide-react';
 
 interface LeaveApplication {
   id: number;
   user_id?: string;
+  staff_id?: number | null;
   staff_name: string;
   department: string;
-  leave_type: 'Casual' | 'Sick' | 'Earned' | 'Emergency';
+  leave_type: string;
   start_date: string;
   end_date: string;
   total_days: number;
   reason: string;
-  status: 'Pending' | 'Approved' | 'Rejected';
+  status: 'Pending' | 'Approved' | 'Rejected' | 'Withdrawn';
+  reviewed_by_name?: string;
   substitute_staff?: string;
   branch_name: string;
   applied_at: string;
@@ -34,11 +36,15 @@ interface LeaveApplication {
 const DEMO_LEAVES: LeaveApplication[] = [];
 
 export const LeaveRequestsView: React.FC = () => {
+  const { role } = useAuth();
+  if (['Admin', 'Admin/Frontdesk', 'Frontdesk', 'Front Desk'].includes(role)) return <FrontdeskLeaveRequests />;
+  if (role === 'IT Support') return <AllLeaveRequests />;
+  return <LeaveApprovals />;
+};
+
+const LeaveApprovals: React.FC = () => {
   const { user, role, activeBranch } = useAuth();
-  if (['Admin', 'Admin/Frontdesk', 'Frontdesk', 'Front Desk'].includes(role)) {
-    return <FrontdeskLeaveRequests />;
-  }
-  const [activeTab, setActiveTab] = useState<'pending' | 'apply' | 'history' | 'calendar'>('pending');
+  const [activeTab, setActiveTab] = useState<'pending' | 'apply' | 'history'>('pending');
   const [leaves, setLeaves] = useState<LeaveApplication[]>([]);
 
   // Sync leaves mirror to localStorage
@@ -60,8 +66,10 @@ export const LeaveRequestsView: React.FC = () => {
           id: r.id,
           user_id: String(r.user_id || ''),
           staff_name: r.staff_name || 'Staff User',
-          department: r.department || r.applicant_role || 'Physiotherapy & Rehabilitation',
-          leave_type: r.leave_type || 'Casual',
+          staff_id: r.staff_id,
+          department: leaveDepartment(r),
+          leave_type: leaveTypeLabel(r),
+          reviewed_by_name: r.reviewed_by_name || '',
           start_date: r.start_date,
           end_date: r.end_date,
           total_days: Number(r.no_of_days || 1),
@@ -85,17 +93,17 @@ export const LeaveRequestsView: React.FC = () => {
   }, [activeBranch?.name]);
 
   // Application form state
-  const [leaveType, setLeaveType] = useState<LeaveApplication['leave_type']>('Casual');
+  const [leaveType, setLeaveType] = useState('Casual');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [reason, setReason] = useState('');
   const [substitute, setSubstitute] = useState('');
   const [isSuccess, setIsSuccess] = useState(false);
 
-  // IT Support applies in My Attendance, which checks the balance and counts the days
-  const canApplyHere = role !== 'IT Support';
   const [actionError, setActionError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
+  /** Leave that needs a second look, because patients are booked on those days */
+  const [approveTarget, setApproveTarget] = useState<{ leave: LeaveApplication; appointments: LeaveAppointment[] | null } | null>(null);
   const canApprove = ['Centre Head', 'Director', 'Super Admin'].includes(role);
 
   const handleApply = async (e: React.FormEvent) => {
@@ -139,7 +147,7 @@ export const LeaveRequestsView: React.FC = () => {
       id: dbRes.data?.id ?? Date.now(),
       staff_name: staffName,
       department: deptName,
-      leave_type: leaveType,
+      leave_type: leaveTypeLabel({ leave_type: leaveType }),
       start_date: startDate,
       end_date: endDate,
       total_days: days,
@@ -162,7 +170,17 @@ export const LeaveRequestsView: React.FC = () => {
     }, 1200);
   };
 
-  const handleDecision = async (id: number, decision: 'Approved' | 'Rejected') => {
+  const handleApprove = async (leave: LeaveApplication) => {
+    setActionError(null);
+    setBusyId(leave.id);
+    const appointments = await loadLeaveAppointments(leave);
+    setBusyId(null);
+    if (appointments && appointments.length === 0) await handleDecision(leave.id, 'Approved');
+    else setApproveTarget({ leave, appointments });
+  };
+
+  /** Returns an error message, or null when saved. */
+  const handleDecision = async (id: number, decision: 'Approved' | 'Rejected'): Promise<string | null> => {
     setActionError(null);
     setBusyId(id);
     const res = await apiUpdateRecord('leave_requests', id, {
@@ -172,10 +190,13 @@ export const LeaveRequestsView: React.FC = () => {
     });
     setBusyId(null);
     if (!res.success || res.updatedCount === 0) {
-      setActionError(`The request was not ${decision.toLowerCase()}: ${res.error || 'please refresh and try again'}`);
-      return;
+      const message = `The request was not ${decision.toLowerCase()}: ${res.error || 'please refresh and try again'}`;
+      setActionError(message);
+      return message;
     }
-    setLeaves((prev) => prev.map((l) => (l.id === id ? { ...l, status: decision } : l)));
+    const reviewer = user?.full_name || user?.name || role;
+    setLeaves((prev) => prev.map((l) => (l.id === id ? { ...l, status: decision, reviewed_by_name: reviewer } : l)));
+    return null;
   };
 
   const pendingLeaves = leaves.filter((l) => l.status === 'Pending');
@@ -199,17 +220,13 @@ export const LeaveRequestsView: React.FC = () => {
           </div>
         </div>
 
-        {canApplyHere ? (
-          <button
-            onClick={() => setActiveTab('apply')}
-            className="px-4 py-2.5 rounded-xl bg-blue-600 text-white text-xs font-bold hover:bg-blue-700 transition flex items-center gap-2 shadow-sm"
-          >
-            <Plus className="w-4 h-4" />
-            Apply for Leave
-          </button>
-        ) : (
-          <p className="text-xs text-slate-500">To apply for your own leave, open My Attendance.</p>
-        )}
+        <button
+          onClick={() => setActiveTab('apply')}
+          className="px-4 py-2.5 rounded-xl bg-blue-600 text-white text-xs font-bold hover:bg-blue-700 transition flex items-center gap-2 shadow-sm"
+        >
+          <Plus className="w-4 h-4" />
+          Apply for Leave
+        </button>
       </div>
 
       {actionError && (
@@ -232,7 +249,7 @@ export const LeaveRequestsView: React.FC = () => {
           <span>Pending Approvals ({pendingLeaves.length})</span>
         </button>
 
-        {canApplyHere && <button
+        <button
           onClick={() => setActiveTab('apply')}
           className={`px-4 py-2.5 text-xs font-bold border-b-2 transition flex items-center gap-2 ${
             activeTab === 'apply'
@@ -242,7 +259,7 @@ export const LeaveRequestsView: React.FC = () => {
         >
           <Plus className="w-4 h-4" />
           <span>Apply for Leave</span>
-        </button>}
+        </button>
 
         <button
           onClick={() => setActiveTab('history')}
@@ -256,17 +273,6 @@ export const LeaveRequestsView: React.FC = () => {
           <span>Past Decisions History</span>
         </button>
 
-        <button
-          onClick={() => setActiveTab('calendar')}
-          className={`px-4 py-2.5 text-xs font-bold border-b-2 transition flex items-center gap-2 ${
-            activeTab === 'calendar'
-              ? 'border-blue-600 text-blue-600'
-              : 'border-transparent text-slate-500 hover:text-slate-800'
-          }`}
-        >
-          <Calendar className="w-4 h-4" />
-          <span>Department Leave Calendar</span>
-        </button>
       </div>
 
       {/* Tab 1: Pending */}
@@ -289,7 +295,7 @@ export const LeaveRequestsView: React.FC = () => {
                         {l.department}
                       </span>
                       <span className="text-3xs font-black uppercase px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
-                        {l.leave_type} Leave ({l.total_days} day{l.total_days > 1 ? 's' : ''})
+                        {l.leave_type} ({l.total_days} day{l.total_days > 1 ? 's' : ''})
                       </span>
                     </div>
                     <p className="text-2xs text-slate-600">
@@ -305,7 +311,7 @@ export const LeaveRequestsView: React.FC = () => {
                     <div className="flex items-center gap-2 shrink-0">
                       <button
                         disabled={busyId !== null}
-                        onClick={() => void handleDecision(l.id, 'Approved')}
+                        onClick={() => void handleApprove(l)}
                         className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition"
                       >
                         <CheckCircle2 className="w-4 h-4" />
@@ -329,7 +335,7 @@ export const LeaveRequestsView: React.FC = () => {
       )}
 
       {/* Tab 2: Apply */}
-      {canApplyHere && activeTab === 'apply' && (
+      {activeTab === 'apply' && (
         <div className="bg-white rounded-b-2xl border border-t-0 border-slate-200/80 shadow-xs p-6 max-w-xl">
           <form onSubmit={handleApply} className="space-y-4">
             {isSuccess && (
@@ -343,7 +349,7 @@ export const LeaveRequestsView: React.FC = () => {
               <label className="text-3xs uppercase font-bold text-slate-500">Leave Type</label>
               <select
                 value={leaveType}
-                onChange={(e) => setLeaveType(e.target.value as any)}
+                onChange={(e) => setLeaveType(e.target.value)}
                 className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold mt-1 bg-white"
               >
                 <option value="Casual">Casual Leave (CL)</option>
@@ -414,6 +420,7 @@ export const LeaveRequestsView: React.FC = () => {
       {activeTab === 'history' && (
         <div className="bg-white rounded-b-2xl border border-t-0 border-slate-200/80 shadow-xs p-6 space-y-3">
           <h3 className="text-sm font-bold text-slate-800">Approved & Concluded Leaves Ledger</h3>
+          {pastLeaves.length === 0 && <p className="text-xs text-slate-500 py-6 text-center">No past decisions yet.</p>}
           {pastLeaves.map((l) => (
             <div key={l.id} className="p-4 rounded-xl border border-slate-200/70 flex items-center justify-between">
               <div>
@@ -422,13 +429,12 @@ export const LeaveRequestsView: React.FC = () => {
                   <span className="text-3xs text-slate-500">({l.department})</span>
                 </div>
                 <p className="text-2xs text-slate-600 mt-0.5">
-                  {l.start_date} to {l.end_date} · {l.leave_type} Leave
+                  {l.start_date} to {l.end_date} · {l.leave_type}
+                  {l.reviewed_by_name && l.status !== 'Withdrawn' ? ` · ${l.status} by ${l.reviewed_by_name}` : ''}
                 </p>
               </div>
               <span
-                className={`px-2.5 py-0.5 rounded-full text-3xs font-black uppercase ${
-                  l.status === 'Approved' ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'
-                }`}
+                className={`px-2.5 py-0.5 rounded-full border text-3xs font-black uppercase ${LEAVE_STATUS_STYLES[l.status.toLowerCase()] || ''}`}
               >
                 {l.status}
               </span>
@@ -437,28 +443,13 @@ export const LeaveRequestsView: React.FC = () => {
         </div>
       )}
 
-      {/* Tab 4: Calendar */}
-      {activeTab === 'calendar' && (
-        <div className="bg-white rounded-b-2xl border border-t-0 border-slate-200/80 shadow-xs p-6 space-y-4">
-          <h3 className="text-sm font-bold text-slate-800">Department Roster & Planned Staff Absences</h3>
-          <p className="text-xs text-slate-500">Ensure at least 2 specialists remain on duty in each OPD wing.</p>
-          <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
-            {['Mon 16 Nov', 'Tue 17 Nov', 'Wed 18 Nov', 'Thu 19 Nov', 'Fri 20 Nov'].map((day, idx) => (
-              <div key={idx} className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
-                <p className="text-xs font-bold text-slate-800">{day}</p>
-                {idx === 2 || idx === 3 ? (
-                  <div className="p-2 bg-amber-100 text-amber-800 rounded-lg text-3xs font-bold">
-                    Dr. Sarah Jenkins (On Leave)
-                  </div>
-                ) : (
-                  <div className="p-2 bg-emerald-100 text-emerald-800 rounded-lg text-3xs font-bold">
-                    Full Coverage Active
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
+      {approveTarget && (
+        <ApproveLeaveModal
+          name={approveTarget.leave.staff_name}
+          appointments={approveTarget.appointments}
+          onConfirm={() => handleDecision(approveTarget.leave.id, 'Approved')}
+          onClose={() => setApproveTarget(null)}
+        />
       )}
     </div>
   );

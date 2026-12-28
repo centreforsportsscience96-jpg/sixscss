@@ -397,7 +397,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, mobil
                 { id: 'billing', label: 'Billing', icon: ReceiptText },
                 { id: 'payroll', label: 'Payroll', icon: DollarSign },
                 { id: 'attendance', label: 'Attendance Registry', icon: Clock },
-                { id: 'leave_requests', label: 'Leave Management', icon: CalendarDays },
+                { id: 'leave_requests', label: 'Leave Requests', icon: CalendarDays },
                 { id: 'inventory', label: 'Inventory', icon: Package },
                 { id: 'database', label: 'Supabase Cloud Hub', icon: Database },
               ],

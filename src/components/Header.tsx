@@ -121,7 +121,7 @@ export const Header: React.FC<HeaderProps> = ({ currentTab = 'dashboard', onTogg
       case 'holidays':
         return 'Manage Holidays';
       case 'leave_requests':
-        return ['Admin', 'Admin/Frontdesk', 'Frontdesk', 'Front Desk'].includes(role)
+        return ['Admin', 'Admin/Frontdesk', 'Frontdesk', 'Front Desk', 'IT Support'].includes(role)
           ? 'Leave Requests'
           : 'Leave Management';
       case 'batch_link':
