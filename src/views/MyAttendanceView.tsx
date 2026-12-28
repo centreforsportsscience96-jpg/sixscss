@@ -19,7 +19,10 @@ import {
   ExternalLink,
   ChevronRight
 } from 'lucide-react';
-import { DEMO_HOLIDAYS, getActiveStaffUsers } from '../lib/supabase';
+import { DEMO_HOLIDAYS } from '../lib/supabase';
+import { departmentIdsOf } from '../lib/handover';
+import { useSpecialistStaff } from '../lib/useSpecialistStaff';
+import { HandoverSelect } from '../components/HandoverSelect';
 import { apiGetTableResult, apiInsertRecord, apiLoadAppSetting, apiUpdateRecord } from '../lib/db';
 import { recordSpecialistAttendancePunch } from '../lib/attendanceService';
 import {
@@ -51,8 +54,14 @@ interface AttendanceLogEntry {
 }
 
 export const MyAttendanceView: React.FC = () => {
-  const { user, role, activeBranch, usersList } = useAuth();
-  const activeHandoverStaff = useMemo(() => getActiveStaffUsers(usersList), [usersList]);
+  const { user, role, activeBranch, usersList, departmentsList } = useAuth();
+  const { staffList: specialistStaff } = useSpecialistStaff();
+  // Saved with a leave request, so approvers and IT Support see the real department
+  const ownDepartment = useMemo(() => {
+    if (/^(IT Support|Admin|Admin\/Frontdesk|Frontdesk|Front Desk)$/.test(role)) return role;
+    const ids = departmentIdsOf(String(user?.id || ''), specialistStaff);
+    return ids.map((id) => departmentsList.find((d) => Number(d.id) === id)?.name).filter(Boolean).join(', ') || role;
+  }, [role, user?.id, specialistStaff, departmentsList]);
 
   // Format today's date
   const todayDateObj = useMemo(() => new Date(), []);
@@ -818,7 +827,7 @@ export const MyAttendanceView: React.FC = () => {
       staff_id: currentStaffId > 0 ? currentStaffId : null,
       staff_name: user?.full_name || user?.name || 'Staff User',
       applicant_role: role || 'Specialist',
-      department: user?.department_name || 'Administration',
+      department: ownDepartment,
       leave_type: shortType,
       // Sick and casual leave share one balance
       leave_sub_type: leaveForm.type.includes('(CL)') ? 'CL' : shortType === 'SL' ? 'SL' : '',
@@ -858,7 +867,7 @@ export const MyAttendanceView: React.FC = () => {
       staff_id: currentStaffId > 0 ? currentStaffId : null,
       staff_name: user?.full_name || user?.name || 'Staff User',
       applicant_role: role || 'Specialist',
-      department: user?.department_name || 'Administration',
+      department: ownDepartment,
       leave_type: 'UPL',
       start_date: unscheduledForm.date,
       end_date: unscheduledForm.date,
@@ -1524,19 +1533,12 @@ export const MyAttendanceView: React.FC = () => {
                 <label className="block text-3xs font-extrabold uppercase text-slate-400 mb-1">
                   Duty Handover Member *
                 </label>
-                <select
+                <HandoverSelect
                   required
                   value={leaveForm.handover}
-                  onChange={e => setLeaveForm({ ...leaveForm, handover: e.target.value })}
+                  onChange={(handover) => setLeaveForm({ ...leaveForm, handover })}
                   className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500"
-                >
-                  <option value="">-- Select Staff Member --</option>
-                  {activeHandoverStaff.map(s => (
-                    <option key={s.id} value={s.full_name}>
-                      {s.full_name} ({s.role})
-                    </option>
-                  ))}
-                </select>
+                />
               </div>
 
               <div>
@@ -1623,19 +1625,12 @@ export const MyAttendanceView: React.FC = () => {
                 <label className="block text-3xs font-extrabold uppercase text-slate-400 mb-1">
                   Duty Handover Member *
                 </label>
-                <select
+                <HandoverSelect
                   required
                   value={unscheduledForm.handover}
-                  onChange={e => setUnscheduledForm({ ...unscheduledForm, handover: e.target.value })}
+                  onChange={(handover) => setUnscheduledForm({ ...unscheduledForm, handover })}
                   className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500"
-                >
-                  <option value="">-- Select Staff Member --</option>
-                  {activeHandoverStaff.map(s => (
-                    <option key={s.id} value={s.full_name}>
-                      {s.full_name} ({s.role})
-                    </option>
-                  ))}
-                </select>
+                />
               </div>
 
               <div>

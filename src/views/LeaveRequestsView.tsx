@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import { apiGetTableResult, apiInsertRecord, apiUpdateRecord } from '../lib/db';
 import { countLeaveWorkingDays } from '../lib/leaveAccrual';
 import { AllLeaveRequests } from '../components/AllLeaveRequests';
+import { HandoverSelect } from '../components/HandoverSelect';
 import { ApproveLeaveModal } from '../components/ApproveLeaveModal';
 import { FrontdeskLeaveRequests } from '../components/FrontdeskLeaveRequests';
 import { LEAVE_STATUS_STYLES, LeaveAppointment, leaveDepartment, leaveTypeLabel, loadLeaveAppointments } from '../lib/leaveRequests';
@@ -384,13 +385,11 @@ const LeaveApprovals: React.FC = () => {
             </div>
 
             <div>
-              <label className="text-3xs uppercase font-bold text-slate-500">Substitute Specialist for Session Coverage</label>
-              <input
-                type="text"
-                placeholder="e.g. Dr. Rahul Verma (Physio)"
+              <label className="text-3xs uppercase font-bold text-slate-500">Handover to</label>
+              <HandoverSelect
                 value={substitute}
-                onChange={(e) => setSubstitute(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold mt-1"
+                onChange={setSubstitute}
+                className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold mt-1 bg-white"
               />
             </div>
 

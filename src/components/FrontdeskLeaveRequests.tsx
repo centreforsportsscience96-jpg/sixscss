@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { HandoverSelect } from './HandoverSelect';
 import { apiGetTableResult, apiInsertRecord, apiUpdateRecord } from '../lib/db';
 import {
   CmplBalanceEntry,
@@ -233,32 +234,6 @@ export const FrontdeskLeaveRequests: React.FC = () => {
     }));
   }, [usersList]);
 
-  // Handover Staff Member options (active staff/admin/IT, excluding non-staff & current user)
-  const staffHandoverOptions = useMemo(() => {
-    const excludedRoles = new Set([
-      'athlete',
-      'intern',
-      'coach',
-      'college',
-      'company',
-      'visitor',
-      'special athlete',
-    ]);
-    return (usersList || [])
-      .filter((u) => {
-        if (String(u.id) === currentUserId) return false;
-        if (u.is_active === false) return false;
-        const r = (u.role || '').trim().toLowerCase();
-        if (excludedRoles.has(r)) return false;
-        return true;
-      })
-      .map((u) => ({
-        id: String(u.id),
-        name: u.full_name || u.username,
-      }))
-      .sort((a, b) => a.name.localeCompare(b.name));
-  }, [usersList, currentUserId]);
-
   // Helper to determine whether a record belongs to current logged-in user
   const isOwnLeave = (rec: LegacyLeaveRecord): boolean => {
     if (rec.user_id !== undefined && String(rec.user_id) !== '') {
@@ -340,7 +315,7 @@ export const FrontdeskLeaveRequests: React.FC = () => {
   const [leaveDuration, setLeaveDuration] = useState<'full' | 'half'>('full');
   const [halfDaySession, setHalfDaySession] = useState<'first' | 'last'>('first');
   const [requestLeaveFromId, setRequestLeaveFromId] = useState('');
-  const [handoverUserId, setHandoverUserId] = useState('');
+  const [handoverName, setHandoverName] = useState('');
   const [medicalCertFileName, setMedicalCertFileName] = useState('');
   const [reason, setReason] = useState('');
   const [submitMessage, setSubmitMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -351,7 +326,7 @@ export const FrontdeskLeaveRequests: React.FC = () => {
   const [uplDuration, setUplDuration] = useState<'full' | 'half'>('full');
   const [uplHalfDaySession, setUplHalfDaySession] = useState<'first' | 'last'>('first');
   const [uplRequestLeaveFromId, setUplRequestLeaveFromId] = useState('');
-  const [uplHandoverUserId, setUplHandoverUserId] = useState('');
+  const [uplHandoverName, setUplHandoverName] = useState('');
   const [uplReason, setUplReason] = useState('');
 
   const earnedNoticeDays = Math.max(0, Number(policy.earned_leave_notice_days ?? 7));
@@ -393,7 +368,7 @@ export const FrontdeskLeaveRequests: React.FC = () => {
     setLeaveDuration('full');
     setHalfDaySession('first');
     setRequestLeaveFromId(superAdminOptions[0]?.id || '');
-    setHandoverUserId('');
+    setHandoverName('');
     setMedicalCertFileName('');
     setReason('');
     setApplyModalOpen(true);
@@ -406,7 +381,7 @@ export const FrontdeskLeaveRequests: React.FC = () => {
     setUplDuration('full');
     setUplHalfDaySession('first');
     setUplRequestLeaveFromId(superAdminOptions[0]?.id || '');
-    setUplHandoverUserId('');
+    setUplHandoverName('');
     setUplReason('');
     setUnscheduledModalOpen(true);
   };
@@ -493,7 +468,6 @@ export const FrontdeskLeaveRequests: React.FC = () => {
       return;
     }
 
-    const handoverObj = staffHandoverOptions.find((s) => s.id === handoverUserId);
     const approverObj = superAdminOptions.find((s) => s.id === requestLeaveFromId);
     const nowIso = new Date().toISOString();
 
@@ -510,8 +484,8 @@ export const FrontdeskLeaveRequests: React.FC = () => {
       start_date: startDate,
       end_date: endDate,
       no_of_days: days,
-      handover_name: handoverObj?.name || '',
-      substitute_staff: handoverObj?.name || '',
+      handover_name: handoverName,
+      substitute_staff: handoverName,
       request_leave_from_name: approverObj?.name || '',
       reason: reason.trim(),
       status: 'pending',
@@ -541,8 +515,8 @@ export const FrontdeskLeaveRequests: React.FC = () => {
       no_of_days: days,
       total_days: days,
       status: 'pending',
-      handover_name: handoverObj?.name || '',
-      substitute_staff: handoverObj?.name || '',
+      handover_name: handoverName,
+      substitute_staff: handoverName,
       request_leave_from_id: approverObj?.id || requestLeaveFromId,
       request_leave_from_name: approverObj?.name || '',
       reviewed_by_name: '',
@@ -582,7 +556,6 @@ export const FrontdeskLeaveRequests: React.FC = () => {
       return;
     }
 
-    const handoverObj = staffHandoverOptions.find((s) => s.id === uplHandoverUserId);
     const approverObj = superAdminOptions.find((s) => s.id === uplRequestLeaveFromId);
     const nowIso = new Date().toISOString();
     // The database fills in the staff number of the signed-in person
@@ -600,8 +573,8 @@ export const FrontdeskLeaveRequests: React.FC = () => {
       start_date: uplStartDate,
       end_date: effectiveEnd,
       no_of_days: days,
-      handover_name: handoverObj?.name || '',
-      substitute_staff: handoverObj?.name || '',
+      handover_name: uplHandoverName,
+      substitute_staff: uplHandoverName,
       request_leave_from_name: approverObj?.name || '',
       reason: uplReason.trim(),
       status: 'pending',
@@ -630,8 +603,8 @@ export const FrontdeskLeaveRequests: React.FC = () => {
       no_of_days: days,
       total_days: days,
       status: 'pending',
-      handover_name: handoverObj?.name || '',
-      substitute_staff: handoverObj?.name || '',
+      handover_name: uplHandoverName,
+      substitute_staff: uplHandoverName,
       request_leave_from_id: approverObj?.id || uplRequestLeaveFromId,
       request_leave_from_name: approverObj?.name || '',
       reviewed_by_name: '',
@@ -1171,18 +1144,7 @@ export const FrontdeskLeaveRequests: React.FC = () => {
 
                   <div>
                     <label className={modalLabelClass}>Handover duties</label>
-                    <select
-                      value={handoverUserId}
-                      onChange={(e) => setHandoverUserId(e.target.value)}
-                      className={modalInputClass}
-                    >
-                      <option value="">- Select Staff Member -</option>
-                      {staffHandoverOptions.map((st) => (
-                        <option key={st.id} value={st.id}>
-                          {st.name}
-                        </option>
-                      ))}
-                    </select>
+                    <HandoverSelect value={handoverName} onChange={setHandoverName} className={modalInputClass} />
                   </div>
 
                   {needsMedicalCert && (
@@ -1350,18 +1312,7 @@ export const FrontdeskLeaveRequests: React.FC = () => {
 
                   <div>
                     <label className={modalLabelClass}>Handover duties</label>
-                    <select
-                      value={uplHandoverUserId}
-                      onChange={(e) => setUplHandoverUserId(e.target.value)}
-                      className={modalInputClass}
-                    >
-                      <option value="">- Select Staff Member -</option>
-                      {staffHandoverOptions.map((st) => (
-                        <option key={st.id} value={st.id}>
-                          {st.name}
-                        </option>
-                      ))}
-                    </select>
+                    <HandoverSelect value={uplHandoverName} onChange={setUplHandoverName} className={modalInputClass} />
                   </div>
 
                   <div>
