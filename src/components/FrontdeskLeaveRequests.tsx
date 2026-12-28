@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { HandoverSelect } from './HandoverSelect';
-import { apiGetTableResult, apiInsertRecord, apiUpdateRecord } from '../lib/db';
+import { apiGetTableResult, apiInsertRecord } from '../lib/db';
 import {
   CmplBalanceEntry,
   effectiveCmplBalance,
@@ -15,7 +15,6 @@ import {
 } from '../lib/attendanceRegistryService';
 import {
   AttendanceDay,
-  canWithdrawLeave,
   computeLeaveBalances,
   countLeaveWorkingDays as countWorkingDays,
   formatLeaveCycleRange,
@@ -627,25 +626,6 @@ export const FrontdeskLeaveRequests: React.FC = () => {
     setTimeout(() => setSubmitMessage(null), 4000);
   };
 
-  const handleWithdraw = async (id: number) => {
-    const target = leaves.find((l) => l.id === id);
-    if (!target || !canWithdrawLeave(target)) {
-      alert('This request cannot be withdrawn: only pending requests can be withdrawn, until 9:30 AM on the first leave day.');
-      return;
-    }
-    if (!window.confirm('Withdraw this pending leave application? Its quota will be restored.')) {
-      return;
-    }
-    const res = await apiUpdateRecord('leave_requests', id, { status: 'Withdrawn' });
-    if (!res.success || res.updatedCount === 0) {
-      alert(`The request was not withdrawn: ${res.error || 'please try again'}`);
-      return;
-    }
-    setLeaves((prev) =>
-      prev.map((l) => (l.id === id ? { ...l, status: 'withdrawn' } : l))
-    );
-  };
-
   const annualDisplay = trimDecimalZero(policy.annual_entitlement_days ?? 12);
   const sickDisplay = trimDecimalZero(Math.max(8, policy.sick_leave_days ?? 8));
   const rhDisplay = trimDecimalZero(policy.restricted_holidays_days ?? 2);
@@ -661,6 +641,7 @@ export const FrontdeskLeaveRequests: React.FC = () => {
       {/* Page Description Note matching legacy header subtitle */}
       <p className="text-xs text-slate-500 mb-5">
         Apply for your own leave above; every staff member&apos;s leave applications and their status are listed below.
+        To withdraw a request, contact IT Support.
       </p>
 
       {submitMessage && (
@@ -855,13 +836,12 @@ export const FrontdeskLeaveRequests: React.FC = () => {
                 <th className="px-4 py-3">Handover</th>
                 <th className="px-4 py-3">Reviewed By</th>
                 <th className="px-4 py-3">Reason</th>
-                <th className="px-4 py-3"></th>
               </tr>
             </thead>
             <tbody>
               {sortedAllLeaves.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="px-4 py-10 text-center text-slate-500">
+                  <td colSpan={9} className="px-4 py-10 text-center text-slate-500">
                     No leave applications have been submitted yet.
                   </td>
                 </tr>
@@ -915,17 +895,6 @@ export const FrontdeskLeaveRequests: React.FC = () => {
                         title={r.reason || ''}
                       >
                         {r.reason && r.reason.trim() !== '' ? r.reason : '—'}
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        {own && canWithdrawLeave(r) && (
-                          <button
-                            type="button"
-                            onClick={() => handleWithdraw(r.id)}
-                            className="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-xs font-bold"
-                          >
-                            Withdraw
-                          </button>
-                        )}
                       </td>
                     </tr>
                   );

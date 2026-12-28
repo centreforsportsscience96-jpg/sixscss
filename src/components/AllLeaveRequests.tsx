@@ -1,6 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useAuth } from '../context/AuthContext';
 import { apiGetTableResult } from '../lib/db';
+import { canWithdrawLeave } from '../lib/leaveAccrual';
 import { filterLeaves, LEAVE_STATUS_STYLES, leaveDepartment, LeaveRow, leaveStatus, leaveTypeLabel } from '../lib/leaveRequests';
+import { WithdrawLeaveModal } from './WithdrawLeaveModal';
 
 const showDate = (value?: string | null) =>
   value
@@ -11,10 +14,12 @@ const NO_FILTER = { search: '', department: '', status: '', month: '' };
 const inputClass = 'mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700 outline-none focus:ring-2 focus:ring-blue-500';
 const labelClass = 'block text-xs font-bold text-slate-600';
 
-/** Every leave request, to look at only. Approving stays with the Centre Head, Director and Super Admin. */
+/** Every leave request, for IT Support: they may withdraw one. Approving stays with the Centre Head, Director and Super Admin. */
 export const AllLeaveRequests: React.FC = () => {
   const [rows, setRows] = useState<LeaveRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const { user } = useAuth();
+  const [toWithdraw, setToWithdraw] = useState<LeaveRow | null>(null);
   const [filter, setFilter] = useState(NO_FILTER);
 
   const load = useCallback(async () => {
@@ -41,7 +46,7 @@ export const AllLeaveRequests: React.FC = () => {
       <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs">
         <h1 className="text-xl font-black text-slate-800">All leave requests</h1>
         <p className="mt-1 text-xs text-slate-600">
-          View only. The Centre Head, Director or Super Admin approves or rejects them. To apply for your own leave, open My Attendance.
+          The Centre Head, Director or Super Admin approves or rejects them. You can withdraw a pending request at any time, and approved leave until 9:30 AM on its first day. To apply for your own leave, open My Attendance.
         </p>
       </div>
 
@@ -97,8 +102,8 @@ export const AllLeaveRequests: React.FC = () => {
                 <table className="w-full text-left text-xs">
                   <thead>
                     <tr className="border-b border-slate-200 text-slate-600">
-                      {['Person', 'Dates', 'Days', 'Type', 'Reason', 'Status', 'Decided by'].map((h) => (
-                        <th key={h} className="py-2 pr-4 font-bold whitespace-nowrap">{h}</th>
+                      {['Person', 'Dates', 'Days', 'Type', 'Handover to', 'Reason', 'Status', 'Decided by', ''].map((h) => (
+                        <th key={h || 'action'} className="py-2 pr-4 font-bold whitespace-nowrap">{h}</th>
                       ))}
                     </tr>
                   </thead>
@@ -117,13 +122,35 @@ export const AllLeaveRequests: React.FC = () => {
                           </td>
                           <td className="py-3 pr-4">{r.no_of_days != null ? Number(r.no_of_days) : '—'}</td>
                           <td className="py-3 pr-4">{leaveTypeLabel(r)}</td>
-                          <td className="py-3 pr-4 min-w-[12rem] break-words">{r.reason || '—'}</td>
+                          <td className="py-3 pr-4">{r.handover_name || r.substitute_staff || '—'}</td>
+                          <td className="py-3 pr-4 min-w-[12rem] break-words">{r.reason || '—'}
+                            {r.withdrawal_reason && <span className="mt-1 block text-slate-500">Withdrawn: {r.withdrawal_reason}</span>}
+                          </td>
                           <td className="py-3 pr-4">
                             <span className={`inline-block rounded-full border px-2.5 py-0.5 font-bold capitalize ${LEAVE_STATUS_STYLES[status] || LEAVE_STATUS_STYLES.withdrawn}`}>
                               {status}
                             </span>
                           </td>
-                          <td className="py-3 whitespace-nowrap">{['approved', 'rejected'].includes(status) ? r.reviewed_by_name || 'Not recorded' : '—'}</td>
+                          <td className="py-3 whitespace-nowrap">{
+                            status === 'withdrawn'
+                              ? r.withdrawn_by_name || 'Not recorded'
+                              : ['approved', 'rejected'].includes(status) ? r.reviewed_by_name || 'Not recorded' : '—'
+                          }</td>
+                          <td className="py-3 pl-4 text-right">
+                            {canWithdrawLeave(r) && (
+                              r.user_id && r.user_id === String(user?.id || '')
+                                ? <span className="text-slate-500">Yours: ask another IT person</span>
+                                : (
+                                  <button
+                                    type="button"
+                                    onClick={() => setToWithdraw(r)}
+                                    className="px-3 py-1.5 rounded-lg border border-rose-200 text-rose-700 font-bold hover:bg-rose-50"
+                                  >
+                                    Withdraw
+                                  </button>
+                                )
+                            )}
+                          </td>
                         </tr>
                       );
                     })}
@@ -134,6 +161,7 @@ export const AllLeaveRequests: React.FC = () => {
           </>
         )}
       </div>
+      {toWithdraw && <WithdrawLeaveModal leave={toWithdraw} onClose={() => setToWithdraw(null)} onDone={() => void load()} />}
     </div>
   );
 };

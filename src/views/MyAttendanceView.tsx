@@ -1449,7 +1449,6 @@ export const MyAttendanceView: React.FC = () => {
       <MyLeaveRequests
         userId={String(user?.id || '')}
         refreshKey={leaveListVersion}
-        onChanged={() => void refreshLeaveBalances()}
       />
 
       {/* ------------------------------------------------------------- */}

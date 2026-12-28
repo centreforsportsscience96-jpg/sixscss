@@ -1,14 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { apiGetTableResult, apiUpdateRecord } from '../lib/db';
-import { canWithdrawLeave } from '../lib/leaveAccrual';
+import { apiGetTableResult } from '../lib/db';
 import { LEAVE_STATUS_STYLES, LeaveRow, leaveStatus, leaveTypeLabel } from '../lib/leaveRequests';
 
 interface MyLeaveRequestsProps {
   userId: string;
   /** Changes after a new application, so the list is read again */
   refreshKey: number;
-  /** Called after a withdrawal, so the balances can be recalculated */
-  onChanged: () => void;
 }
 
 const showDate = (value?: string | null) =>
@@ -19,10 +16,9 @@ const showDate = (value?: string | null) =>
     : '—';
 
 /** The signed-in person's own leave requests, with their status. */
-export const MyLeaveRequests: React.FC<MyLeaveRequestsProps> = ({ userId, refreshKey, onChanged }) => {
+export const MyLeaveRequests: React.FC<MyLeaveRequestsProps> = ({ userId, refreshKey }) => {
   const [rows, setRows] = useState<LeaveRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [busyId, setBusyId] = useState<number | null>(null);
 
   const load = useCallback(async (): Promise<LeaveRow[] | null> => {
     if (!userId) return null;
@@ -44,31 +40,10 @@ export const MyLeaveRequests: React.FC<MyLeaveRequestsProps> = ({ userId, refres
     void load();
   }, [load, refreshKey]);
 
-  const handleWithdraw = async (id: number) => {
-    if (!window.confirm('Withdraw this leave request? The days go back to your balance.')) return;
-    setBusyId(id);
-    // It may have been approved or rejected since the page was opened
-    const latest = (await load())?.find((r) => r.id === id);
-    if (latest && leaveStatus(latest) !== 'pending') {
-      setError(`This request is already ${leaveStatus(latest)}, so it cannot be withdrawn.`);
-    } else if (latest && !canWithdrawLeave(latest)) {
-      setError('A request can be withdrawn only until 9:30 AM on its first leave day.');
-    } else if (latest) {
-      const res = await apiUpdateRecord('leave_requests', id, { status: 'Withdrawn' });
-      if (!res.success || res.updatedCount === 0) {
-        setError(`The request was not withdrawn: ${res.error || 'please try again'}`);
-      } else {
-        await load();
-        onChanged();
-      }
-    }
-    setBusyId(null);
-  };
-
   return (
     <div className="bg-white/95 border border-slate-200/80 rounded-[1.25rem] p-5 md:p-6 shadow-xs">
       <h2 className="text-sm font-black text-slate-800">My Leave Requests</h2>
-      <p className="text-xs text-slate-500 mt-0.5">Your leave applications and their status. You can withdraw a pending request until 9:30 AM on its first leave day.</p>
+      <p className="text-xs text-slate-500 mt-0.5">Your leave applications and their status. To withdraw one, contact IT Support.</p>
 
       {error && (
         <p role="alert" className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
@@ -85,7 +60,7 @@ export const MyLeaveRequests: React.FC<MyLeaveRequestsProps> = ({ userId, refres
           <table className="w-full text-left text-xs">
             <thead>
               <tr className="text-slate-500 border-b border-slate-200">
-                {['Type', 'Dates', 'Days', 'Handover', 'Reason', 'Status', ''].map((h, i) => (
+                {['Type', 'Dates', 'Days', 'Handover', 'Reason', 'Status'].map((h, i) => (
                   <th key={i} className="py-2 pr-4 font-bold whitespace-nowrap">{h}</th>
                 ))}
               </tr>
@@ -107,19 +82,8 @@ export const MyLeaveRequests: React.FC<MyLeaveRequestsProps> = ({ userId, refres
                       <span className={`inline-block px-2.5 py-0.5 rounded-full border font-bold capitalize ${LEAVE_STATUS_STYLES[status] || LEAVE_STATUS_STYLES.pending}`}>
                         {status}
                       </span>
-                      {r.reviewed_by_name && <span className="block mt-1 text-slate-500">by {r.reviewed_by_name}</span>}
-                    </td>
-                    <td className="py-2.5 text-right">
-                      {canWithdrawLeave(r) && (
-                        <button
-                          type="button"
-                          disabled={busyId !== null}
-                          onClick={() => void handleWithdraw(r.id)}
-                          className="px-3 py-1.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 font-bold transition disabled:opacity-50"
-                        >
-                          {busyId === r.id ? 'Withdrawing…' : 'Withdraw'}
-                        </button>
-                      )}
+                      {status === 'withdrawn' && r.withdrawal_reason && <span className="block mt-1 text-slate-500">{r.withdrawal_reason}</span>}
+                      {status !== 'withdrawn' && r.reviewed_by_name && <span className="block mt-1 text-slate-500">by {r.reviewed_by_name}</span>}
                     </td>
                   </tr>
                 );

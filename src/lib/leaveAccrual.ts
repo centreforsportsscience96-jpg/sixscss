@@ -266,19 +266,20 @@ export function computeLeaveBalances(input: {
 }
 
 /**
- * A person may withdraw their own request only while it is pending, until 9:30 AM (the attendance deadline) on
- * its first leave day.
- * The same rule is in the database: supabase/migrations/20261226000100_leave_rules.sql
+ * IT Support may withdraw someone's pending request at any time, and approved leave until 9:30 AM (the attendance
+ * deadline) on its first day.
+ * The same rule is in the database: supabase/migrations/20261228000100_leave_withdraw_by_it.sql
  */
 export function canWithdrawLeave(
   leave: { status?: string | null; start_date?: string | null },
   now: Date = new Date()
 ): boolean {
   const status = String(leave.status || 'pending').trim().toLowerCase();
+  if (status === 'pending') return true;
   const start = String(leave.start_date || '').slice(0, 10);
   const today = todayYmd(now);
   const beforeDeadline = now.getHours() * 60 + now.getMinutes() < 9 * 60 + 30;
-  return status === 'pending' && isYmd(start) && (start > today || (start === today && beforeDeadline));
+  return status === 'approved' && isYmd(start) && (start > today || (start === today && beforeDeadline));
 }
 
 /** Leave days between two dates inclusive; Sundays are not counted (leave application rule). */

@@ -1,4 +1,5 @@
 import { leaveCode } from './attendanceReport';
+import { callDatabase } from './appointmentChanges';
 import { apiGetTableResult } from './db';
 import { parseTimeToMinutes } from './schedulingRules';
 
@@ -20,6 +21,14 @@ export interface LeaveRow {
   substitute_staff?: string | null;
   reviewed_by_name?: string | null;
   created_at?: string | null;
+  withdrawn_by_name?: string | null;
+  withdrawal_reason?: string | null;
+}
+
+/** IT Support only. Returns an error message, or null when it worked. */
+export async function withdrawLeave(id: number, reason: string): Promise<string | null> {
+  const { error } = await callDatabase('app_withdraw_leave', { p_leave_id: id, p_reason: reason }, '20261228000100_leave_withdraw_by_it.sql');
+  return error;
 }
 
 export type LeaveStatus = 'pending' | 'approved' | 'rejected' | 'withdrawn';
