@@ -12,6 +12,7 @@ import { mergeRegistrationsWithOverrides, saveWalkinWorkflowOverride } from '../
 import { AppointmentRef, canChangeAppointments, cancelAppointment, clearPatientBooking } from '../lib/appointmentChanges';
 import { CancelAppointmentModal, ChangeSpecialistModal } from '../components/AppointmentChangeModals';
 import { localToday } from '../lib/closedDays';
+import { isSupabaseConfigured } from '../lib/supabase';
 
 interface BookedAppointmentItem {
   id: number | string;
@@ -65,7 +66,8 @@ export const BookedAppointmentsView: React.FC = () => {
         ]);
 
         if (regRes.success) {
-          regs = mergeRegistrationsWithOverrides(regRes.data);
+          // Only what is saved: a booking remembered by this browser alone holds no slot
+          regs = isSupabaseConfigured ? regRes.data : mergeRegistrationsWithOverrides(regRes.data);
         }
         if (saRes.success) {
           allocations = saRes.data;
@@ -423,6 +425,8 @@ export const BookedAppointmentsView: React.FC = () => {
                             <span className="text-red-600 font-bold">Cancelled</span>
                             {r.cancellation_reason && <span className="block text-xs text-slate-600">{r.cancellation_reason}</span>}
                           </>
+                        ) : st === 'completed' ? (
+                          <span className="text-slate-600 font-bold">Completed</span>
                         ) : isAssigned ? (
                           <span className="text-emerald-600 font-bold">
                             Assigned to {r.specialist_name || 'specialist'}
