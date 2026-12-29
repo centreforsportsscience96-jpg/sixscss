@@ -67,7 +67,7 @@ export function resolveModuleDepartment(
 
 /** What the button on an appointment should offer: start its report, carry on with it, or read it. */
 export function sessionReportAction(
-  reports: Array<OwnedReport & { workflow_status?: string; is_completed?: boolean; status?: string }>,
+  reports: Array<OwnedReport & { workflow_status?: string; is_completed?: boolean; status?: string; is_final?: boolean }>,
   sessionAllocationId: number,
   staffId: number,
   kind: DepartmentKind
@@ -77,7 +77,8 @@ export function sessionReportAction(
   const unfinished =
     (kind === 'physio' && report.workflow_status === 'Draft') ||
     (kind === 'snc' && !report.is_completed) ||
-    (kind === 'biomech' && report.status !== 'Completed');
+    (kind === 'biomech' && report.status !== 'Completed') ||
+    report.is_final === false;
   // An unfinished report is reopened by the module itself, on its writing page
   return unfinished
     ? { label: 'Continue Report', reportId: null }

@@ -159,10 +159,10 @@ export async function portalSummaryHandler(caller) {
   const [extensions, counselling, snc, physioCases, psych, nutrition] = await Promise.all([
     supabaseAdmin.from('session_extensions').select('*').eq('registration_id', rid).order('created_at', { ascending: true }),
     supabaseAdmin.from('counselling_notes').select('id, note_date, note_text, refer_to_department_id, counsellor_staff_id, created_at').eq('registration_id', rid).order('created_at', { ascending: false }).limit(100),
-    supabaseAdmin.from('snc_session_reports').select('id, created_at, session_date, department_id, specialist_id, session_focus, exercises, next_session_goals').eq('athlete_id', rid).not('specialist_id', 'is', null).order('created_at', { ascending: false }).limit(100),
+    supabaseAdmin.from('snc_session_reports').select('id, created_at, session_date, department_id, specialist_id, session_focus, exercises, next_session_goals').eq('athlete_id', rid).not('is_completed', 'is', false).not('specialist_id', 'is', null).order('created_at', { ascending: false }).limit(100),
     supabaseAdmin.from('physio_cases').select('id, specialist_id').eq('athlete_id', rid),
-    supabaseAdmin.from('psychology_session_reports').select('id, created_at, department_id, specialist_id').eq('athlete_id', rid).not('specialist_id', 'is', null).order('created_at', { ascending: false }).limit(100),
-    supabaseAdmin.from('nutrition_session_reports').select('id, created_at, department_id, specialist_id').eq('athlete_id', rid).not('specialist_id', 'is', null).order('created_at', { ascending: false }).limit(100),
+    supabaseAdmin.from('psychology_session_reports').select('*').eq('athlete_id', rid).not('specialist_id', 'is', null).order('created_at', { ascending: false }).limit(100),
+    supabaseAdmin.from('nutrition_session_reports').select('*').eq('athlete_id', rid).not('specialist_id', 'is', null).order('created_at', { ascending: false }).limit(100),
   ]);
 
   const cases = (must(physioCases) || []).filter((c) => c.specialist_id);
@@ -173,12 +173,14 @@ export async function portalSummaryHandler(caller) {
       must(
         await supabaseAdmin
           .from('physio_session_reports')
-          .select('id, case_id, created_at, report_date, department_id, provisional_diagnosis, treatment_plan, exercise_plan')
+          .select('id, case_id, created_at, report_date, department_id, provisional_diagnosis, treatment_plan, exercise_plan, workflow_status:record_payload->>workflow_status')
           .in('case_id', [...caseSpecialist.keys()])
           .order('created_at', { ascending: false })
           .limit(100)
       ) || []
-    ).map((r) => ({ ...r, specialist_id: caseSpecialist.get(Number(r.case_id)) }));
+    )
+      .filter((r) => r.workflow_status !== 'Draft')
+      .map((r) => ({ ...r, specialist_id: caseSpecialist.get(Number(r.case_id)) }));
   }
 
   const credits = computeGlobalCredits(ctx.packages, ctx.allocations);
@@ -190,6 +192,8 @@ export async function portalSummaryHandler(caller) {
     return !Number.isFinite(ts) || ts < nowMs - 86400000;
   })();
 
+  // Drafts are not shown to the patient
+  const isFinished = (r) => r.is_final !== false;
   const report = (type, r, summary) => ({
     id: r.id,
     type,
@@ -260,8 +264,8 @@ export async function portalSummaryHandler(caller) {
     reports: [
       ...physioReports.map((r) => report('Physiotherapy', r, [r.provisional_diagnosis, r.treatment_plan, r.exercise_plan].filter(Boolean).join(' · '))),
       ...(must(snc) || []).map((r) => report('Strength & Conditioning', r, [r.session_focus, r.next_session_goals].filter(Boolean).join(' · '))),
-      ...(must(psych) || []).map((r) => report('Psychology', r, '')),
-      ...(must(nutrition) || []).map((r) => report('Nutrition', r, '')),
+      ...(must(psych) || []).filter(isFinished).map((r) => report('Psychology', r, '')),
+      ...(must(nutrition) || []).filter(isFinished).map((r) => report('Nutrition', r, '')),
     ].sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || ''))),
     counselling_notes: (must(counselling) || []).map((n) => ({
       id: n.id,

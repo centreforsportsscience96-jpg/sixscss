@@ -22,7 +22,7 @@ import {
   deptSessionDefaultDurationMinutes,
   deptSessionKindMatchesName
 } from '../src/lib/departmentHelpers';
-import { evaluateReportEditAccess } from '../src/lib/reportEditAccess';
+import { evaluateReportEditAccess, isReportFinal } from '../src/lib/reportEditAccess';
 import {
   ANTERIOR_PAIN_REGIONS,
   JOINT_DATA,
@@ -234,34 +234,46 @@ test('Biomechanics FPI-6, S&C ACWR, Nutrition HEI, and Report Edit Access govern
   const heiPoor = calculateNutritionHeiScore({ hei_score: 40 });
   assert.equal(heiPoor.title, 'Poor');
 
-  // IT Report Edit Governance: 1 free edit, then locked unless Granted
-  const freeEdit = evaluateReportEditAccess(10, true, false, [], 'physio');
-  assert.equal(freeEdit.canEdit, true);
-  assert.equal(freeEdit.showRequestButton, false);
+  // A draft is free; a final report needs an approval by IT Support that is unused and not expired
+  const now = new Date('2026-12-29T10:00:00Z');
+  const request = (over: object) => ({
+    id: 1,
+    context_type: 'physio_report' as const,
+    context_id: 7,
+    report_key: '10',
+    requester_name: 'Dr. Kavita',
+    subject: 'Edit',
+    description: 'Typo',
+    status: 'Granted' as const,
+    expires_at: '2026-12-30T09:00:00Z',
+    created_at: '2026-12-29T09:00:00Z',
+    ...over
+  });
+  const access = (own: boolean, final: boolean, requests: any[] = []) =>
+    evaluateReportEditAccess(10, own, final, requests, 'physio_report', now);
 
-  const locked = evaluateReportEditAccess(10, true, true, [], 'physio');
-  assert.equal(locked.canEdit, false);
-  assert.equal(locked.showRequestButton, true);
+  assert.equal(access(true, false).canEdit, true);
+  assert.equal(access(false, false).canEdit, false);
+  assert.equal(access(true, true).canEdit, false);
+  assert.equal(access(true, true).showRequestButton, true);
+  assert.equal(access(false, true).showRequestButton, false);
+  assert.equal(access(true, true, [request({})]).canEdit, true);
+  assert.equal(access(false, true, [request({})]).canEdit, false);
+  assert.equal(access(true, true, [request({ expires_at: '2026-12-29T09:59:00Z' })]).canEdit, false);
+  assert.equal(access(true, true, [request({ expires_at: null })]).canEdit, false);
+  assert.equal(access(true, true, [request({ status: 'Used' })]).canEdit, false);
+  assert.equal(access(true, true, [request({ report_key: '11' })]).canEdit, false);
+  assert.equal(access(true, true, [request({ context_type: 'snc_report' })]).canEdit, false);
+  assert.equal(access(true, true, [request({ status: 'Pending' })]).showRequestButton, false);
+  assert.equal(access(true, true, [request({ status: 'Rejected', decline_reason: 'No' })]).declinedReason, 'No');
 
-  const granted = evaluateReportEditAccess(
-    10,
-    true,
-    true,
-    [
-      {
-        id: 1,
-        context_type: 'physio',
-        context_id: 10,
-        requester_name: 'Dr. Kavita',
-        subject: 'Fix VAS score',
-        description: 'Typo',
-        status: 'Granted'
-      }
-    ],
-    'physio'
-  );
-  assert.equal(granted.canEdit, true);
-  assert.equal(granted.hasActiveGrant, true);
+  assert.equal(isReportFinal('physio_report', { id: 1, workflow_status: 'Draft' }), false);
+  assert.equal(isReportFinal('physio_report', { id: 1 }), true);
+  assert.equal(isReportFinal('snc_report', { id: 1, is_completed: false }), false);
+  assert.equal(isReportFinal('biomech_case', { id: 1, status: 'Testing' }), false);
+  assert.equal(isReportFinal('nutrition_report', { id: 1 }), true);
+  assert.equal(isReportFinal('psychology_report', { id: 1, is_final: false }), false);
+  assert.equal(isReportFinal('psychology_report', {}), false);
 });
 
 test('Legacy PHP Physio body pain map, joints, and libraries match exact counts', () => {

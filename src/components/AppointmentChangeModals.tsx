@@ -7,7 +7,7 @@ export const showDate = (date: string) =>
     ? new Date(`${date.slice(0, 10)}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' })
     : '—';
 
-export const Shell: React.FC<{ title: string; onClose: () => void; busy: boolean; children: React.ReactNode }> = ({ title, onClose, busy, children }) => {
+export const Shell: React.FC<{ title: string; onClose: () => void; busy?: boolean; children: React.ReactNode }> = ({ title, onClose, busy = false, children }) => {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !busy && onClose();
     window.addEventListener('keydown', onKey);

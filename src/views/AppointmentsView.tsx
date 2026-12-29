@@ -25,7 +25,8 @@ import { closedDayError, useClosedDays } from '../lib/useClosedDays';
 import { ClosedDayNotice } from '../components/ClosedDayNotice';
 import { CancelAppointmentModal } from '../components/AppointmentChangeModals';
 import { GroupSessionModal } from '../components/GroupSessionModal';
-import { cancelAppointment, canChangeAppointments } from '../lib/appointmentChanges';
+import { callDatabase, cancelAppointment, canChangeAppointments } from '../lib/appointmentChanges';
+import { REPORT_VERSIONS_MIGRATION } from '../lib/reportEditAccess';
 import { APPOINTMENTS_UPDATED, cancelGroupSession } from '../lib/groupSessions';
 import { loadSpecialistDepartmentMappings } from '../lib/departmentManagement';
 import { findOwnStaff, hodDepartmentIds, visibleSessions } from '../lib/specialistScope';
@@ -224,11 +225,7 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
           holRes,
           leaveRes,
           groupRes,
-          physioRepRes,
-          sncRepRes,
-          biomechRepRes,
-          psychRepRes,
-          nutriRepRes,
+          reportAuthors,
           mappingRows,
         ] = await Promise.all([
           apiGetTableResult<any>('session_allocations', { orderBy: 'scheduled_date', ascending: true }),
@@ -237,11 +234,8 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
           apiGetTableResult<any>('staff_holidays'),
           apiGetTableResult<any>('leave_requests'),
           apiGetTableResult<any>('group_sessions'),
-          apiGetTableResult<any>('physio_session_reports', { select: 'id,appointment_id,athlete_id,specialist_id,created_at' }),
-          apiGetTableResult<any>('snc_session_reports', { select: 'id,appointment_id,athlete_id,specialist_id,created_at' }),
-          apiGetTableResult<any>('biomech_cases', { select: 'id,appointment_id,athlete_id,specialist_id,created_at' }),
-          apiGetTableResult<any>('psychology_session_reports', { select: 'id,appointment_id,athlete_id,specialist_id,created_at' }),
-          apiGetTableResult<any>('nutrition_session_reports', { select: 'id,appointment_id,athlete_id,specialist_id,created_at' }),
+          // Who wrote a report for which appointment. The report itself is not loaded here.
+          callDatabase<any[]>('app_report_authors', {}, REPORT_VERSIONS_MIGRATION),
           loadSpecialistDepartmentMappings(),
         ]);
 
@@ -259,18 +253,10 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
 
         // Map attended specialist names by session allocation ID & athlete+date
         const nextAttendedMap: Record<string, string> = {};
-        const reportLists = [physioRepRes, sncRepRes, biomechRepRes, psychRepRes, nutriRepRes];
-        for (const rRes of reportLists) {
-          if (!rRes.success || !Array.isArray(rRes.data)) continue;
-          for (const rep of rRes.data) {
-            const specName = lookupStaffName(rep.specialist_id, rep.specialist_name);
-            if (!specName || specName === 'Assigned Specialist') continue;
-            if (rep.appointment_id) {
-              nextAttendedMap[`sa:${rep.appointment_id}`] = specName;
-            }
-            if (rep.athlete_id && rep.created_at) {
-              nextAttendedMap[`ath:${rep.athlete_id}:${String(rep.created_at).slice(0, 10)}`] = specName;
-            }
+        for (const rep of reportAuthors.data || []) {
+          if (rep.appointment_id) nextAttendedMap[`sa:${rep.appointment_id}`] = rep.specialist_name;
+          if (rep.registration_id && rep.report_date) {
+            nextAttendedMap[`ath:${rep.registration_id}:${rep.report_date}`] = rep.specialist_name;
           }
         }
         setAttendedByMap(nextAttendedMap);

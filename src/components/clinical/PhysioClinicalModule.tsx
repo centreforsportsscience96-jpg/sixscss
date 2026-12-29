@@ -6,14 +6,12 @@ import {
   ClipboardCopy,
   FileText,
   History,
-  Lock,
   Plus,
   Printer,
   RotateCcw,
   Send,
   ShieldAlert,
   Trash2,
-  Unlock,
   Upload
 } from 'lucide-react';
 import {
@@ -46,21 +44,18 @@ import {
   STORAGE_KEYS,
   upsertLocalRecord
 } from '../../lib/departmentHelpers';
-import {
-  evaluateReportEditAccess,
-  loadReportEditRequests,
-  submitReportEditRequest
-} from '../../lib/reportEditAccess';
-import { findOwnReportForSession, isReportAuthor, resolveReportLink } from '../../lib/reportOwnership';
+import { saveReportRecord } from '../../lib/recordSync';
+import { findOwnReportForSession, resolveReportLink } from '../../lib/reportOwnership';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 import {
   PhysioCaseRecord,
   PhysioJointTable,
-  PhysioReportPayload,
-  ReportEditRequestRecord
+  PhysioReportPayload
 } from '../../types';
 import { PhysioBodyPainMap } from './PhysioBodyPainMap';
 import { RECORD_SIDE_PANEL } from './RecordTopBar';
+import { ReportEditAccessBar, ReportSaveButtons } from './ReportEditAccessBar';
+import { useReportEdit } from './useReportEdit';
 import { PhysioLibraryModal } from './PhysioLibraryModal';
 import { PhysioPrintView } from './PhysioPrintView';
 import { ClinicalModuleProps } from './types';
@@ -171,7 +166,6 @@ function createBlankReport(
     specialist_signature: specialistName,
     exercise_plan: [],
     treatment_plan: '',
-    specialist_free_edit_used: false
   };
 }
 
@@ -234,6 +228,8 @@ function normalizeLoadedReport(raw: PhysioReportPayload): PhysioReportPayload {
   };
 }
 
+type PhysioSaveAction = 'initial_save' | 'draft' | 'session_final' | 'complete_treatment' | 'edit_save';
+
 export const PhysioClinicalModule: React.FC<ClinicalModuleProps> = ({
   athlete,
   specialistId,
@@ -273,31 +269,22 @@ export const PhysioClinicalModule: React.FC<ClinicalModuleProps> = ({
   const [romFilterJoint, setRomFilterJoint] = useState('');
   const [romFilterMovement, setRomFilterMovement] = useState('');
 
-  // Edit lock state in Report View (1-time free edit then IT unlock required)
-  const [editRequests, setEditRequests] = useState<ReportEditRequestRecord[]>([]);
-  useEffect(() => {
-    loadReportEditRequests().then(setEditRequests);
-  }, []);
-
-  // Another specialist's report can be read, never changed
-  const isOwnReport = isReportAuthor(form, specialistId);
-  const editAccess = evaluateReportEditAccess(
-    form.id,
-    isOwnReport,
-    Boolean(form.specialist_free_edit_used),
-    editRequests,
-    'physio_report'
-  );
-  const [unlockModalOpen, setUnlockModalOpen] = useState(false);
-  const [unlockSubject, setUnlockSubject] = useState('Physiotherapy Report Edit Access Request');
-  const [unlockReason, setUnlockReason] = useState('');
-
+  // Draft, locked, or open for one approved edit. The same on every tab.
+  const reportEdit = useReportEdit<PhysioReportPayload>({
+    contextType: 'physio_report',
+    report: form,
+    specialistId,
+    readOnly: propReadOnly,
+    form,
+    setForm,
+    fromVersion: (row) => normalizeLoadedReport((row.record_payload || row) as PhysioReportPayload)
+  });
+  const { isFinal, isOwner: isOwnReport } = reportEdit.access;
   const isPhaseCompleted = (activeCase?.physio_phase_step || form.phase_step) >= 5;
   const isReportViewMode = activeTab === 'report';
-  const canEditInReportView = editAccess.canEdit;
-  const requestPending = editAccess.hasPendingRequest;
-  const isReadOnly =
-    propReadOnly || !isOwnReport || isPhaseCompleted || (isReportViewMode && Boolean(form.id) && !canEditInReportView);
+  // A completed treatment takes no new report, but an approved edit of a finished one still works
+  const saveAccess = { ...reportEdit.access, canEdit: reportEdit.access.canEdit && (isFinal || !isPhaseCompleted) };
+  const isReadOnly = !saveAccess.canEdit;
 
   // Load case + all physio reports for this athlete
   useEffect(() => {
@@ -402,8 +389,16 @@ export const PhysioClinicalModule: React.FC<ClinicalModuleProps> = ({
     onNotify?.(`Switched working phase to Step ${targetStep} (${phaseNameMap[targetStep]}).`, 'info');
   };
 
+  const startNewReport = () => {
+    setForm(
+      createBlankReport(athlete.id, activeCase?.id || 1, specialistId, specialistName, departmentId, phaseStep, athlete.dob)
+    );
+    setActiveTab('entry');
+  };
+
   const handleCopyFromPrevious = () => {
-    if (reports.length === 0) {
+    const previous = reports.find((r) => r.id !== form.id);
+    if (!previous) {
       onNotify?.('No previous saved Physiotherapy notes found for this athlete.', 'warning');
       return;
     }
@@ -414,15 +409,20 @@ export const PhysioClinicalModule: React.FC<ClinicalModuleProps> = ({
     ) {
       return;
     }
-    const prevLatest = normalizeLoadedReport(reports[0]);
+    const prevLatest = normalizeLoadedReport(previous);
     const currentDate = form.report_date;
     setForm({
       ...prevLatest,
-      id: undefined,
+      // The copied notes go into the open report, which keeps its own author, appointment and department
+      id: form.id,
+      case_id: form.case_id,
+      specialist_id: specialistId,
+      department_id: form.department_id,
+      session_allocation_id: form.session_allocation_id,
+      created_at: form.created_at,
       report_date: currentDate,
       phase_step: phaseStep,
       workflow_status: 'Draft',
-      specialist_free_edit_used: false,
       specialist_signature: specialistName
     });
     onNotify?.(`Copied clinical notes from ${prevLatest.report_date}.`, 'success');
@@ -509,7 +509,7 @@ export const PhysioClinicalModule: React.FC<ClinicalModuleProps> = ({
   };
 
   const buildPayloadForSave = (
-    workflowAction: 'initial_save' | 'draft' | 'complete_treatment' | 'edit_save'
+    workflowAction: PhysioSaveAction
   ): PhysioReportPayload => {
     // Flatten ROM & MMT tables so Recovery Analytics works uniformly
     const flatRom: PhysioReportPayload['rom_data'] = [];
@@ -540,7 +540,6 @@ export const PhysioClinicalModule: React.FC<ClinicalModuleProps> = ({
       }
     }
 
-    const isEditingExisting = Boolean(form.id) && workflowAction === 'edit_save';
     const link = resolveReportLink(form, { sessionAllocationId, departmentId });
     return {
       ...form,
@@ -570,20 +569,15 @@ export const PhysioClinicalModule: React.FC<ClinicalModuleProps> = ({
       treatment_plan: form.exercises_notes || form.treatment_plan || '',
       workflow_action: workflowAction,
       workflow_status: workflowAction === 'draft' ? 'Draft' : 'Finalized',
-      specialist_free_edit_used: isEditingExisting ? true : form.specialist_free_edit_used,
       created_at: form.created_at || new Date().toISOString()
     };
   };
 
   const handleSaveWorkflow = async (
-    workflowAction: 'initial_save' | 'draft' | 'complete_treatment' | 'edit_save'
+    workflowAction: PhysioSaveAction
   ) => {
-    if (!isOwnReport) {
-      onNotify?.('This report was written by another specialist. Use "+ New Session" to write your own.', 'warning');
-      return;
-    }
-    if (isPhaseCompleted && workflowAction !== 'edit_save') {
-      onNotify?.('This treatment pathway is complete. Start Re-assessment to log new notes.', 'warning');
+    if (isReadOnly) {
+      onNotify?.('This report cannot be changed now.', 'warning');
       return;
     }
 
@@ -591,15 +585,17 @@ export const PhysioClinicalModule: React.FC<ClinicalModuleProps> = ({
     try {
       const payload = buildPayloadForSave(workflowAction);
 
-      // Persist in local store & optional Supabase
-      const updatedReports = upsertLocalRecord<PhysioReportPayload>(
-        STORAGE_KEYS.PHYSIO_REPORTS,
-        payload
-      )
+      const refused = await saveReportRecord(STORAGE_KEYS.PHYSIO_REPORTS, payload);
+      if (refused) {
+        onNotify?.(`Report not saved: ${refused}`, 'warning');
+        return;
+      }
+      const updatedReports = readLocalRecords<PhysioReportPayload>(STORAGE_KEYS.PHYSIO_REPORTS, [])
         .filter((r) => Number(r.athlete_id) === Number(athlete.id))
         .sort((a, b) => (b.report_date || '').localeCompare(a.report_date || ''));
       setReports(updatedReports);
       setForm(normalizeLoadedReport(payload));
+      reportEdit.reload();
 
       // Advance case phase according to ajax_save_physio_report.php rules
       if (activeCase && workflowAction !== 'edit_save') {
@@ -626,12 +622,12 @@ export const PhysioClinicalModule: React.FC<ClinicalModuleProps> = ({
 
       onNotify?.(
         workflowAction === 'draft'
-          ? 'Physiotherapy session draft saved.'
+          ? 'Draft saved. You can carry on with it later.'
           : workflowAction === 'complete_treatment'
-          ? 'Final treatment saved & case marked Discharged.'
+          ? 'Final report saved and locked. Treatment marked as completed.'
           : workflowAction === 'edit_save'
-          ? 'Report changes saved. One-time self-service edit is now locked.'
-          : 'Initial Assessment saved & pathway advanced to Follow-up / Progress Notes.',
+          ? 'New version saved. The report is locked again.'
+          : 'Final report saved and locked.',
         'success'
       );
     } finally {
@@ -1098,6 +1094,9 @@ export const PhysioClinicalModule: React.FC<ClinicalModuleProps> = ({
 
       {/* REPORT FORM / REPORT VIEW GRID */}
       {activeTab !== 'analytics' && (
+        <ReportEditAccessBar {...reportEdit.bar} onNew={propReadOnly || isPhaseCompleted ? undefined : startNewReport} />
+      )}
+      {activeTab !== 'analytics' && (
         <div className={isReportViewMode ? 'grid grid-cols-1 lg:grid-cols-12 gap-5 items-start' : ''}>
           {/* Left History Timeline (matching physio_report_view.php lg:col-span-4) */}
           {isReportViewMode && (
@@ -1108,20 +1107,7 @@ export const PhysioClinicalModule: React.FC<ClinicalModuleProps> = ({
                 </div>
                 <button
                   type="button"
-                  onClick={() => {
-                    setForm(
-                      createBlankReport(
-                        athlete.id,
-                        activeCase?.id || 1,
-                        specialistId,
-                        specialistName,
-                        departmentId,
-                        phaseStep,
-                        athlete.dob
-                      )
-                    );
-                    setActiveTab('entry');
-                  }}
+                  onClick={startNewReport}
                   className="px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 text-[11px] font-black"
                 >
                   + New Session
@@ -1177,40 +1163,6 @@ export const PhysioClinicalModule: React.FC<ClinicalModuleProps> = ({
           {/* Main Report Sheet (#physio-report-root) */}
           <div className={isReportViewMode ? 'lg:col-span-8' : ''}>
             <div className="mx-auto max-w-5xl bg-white rounded-3xl border border-slate-200 shadow-lg overflow-hidden">
-              {/* Report View Lock Status Bar */}
-              {isReportViewMode && form.id && (
-                <div className="px-6 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-2 text-xs">
-                    {canEditInReportView ? (
-                      <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 font-black flex items-center gap-1">
-                        <Unlock className="w-3.5 h-3.5" />
-                        {form.specialist_free_edit_used
-                          ? 'Unlocked via IT Grant — save when done'
-                          : 'Edit mode — 1 free self-service edit available'}
-                      </span>
-                    ) : requestPending ? (
-                      <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 font-black flex items-center gap-1">
-                        <Lock className="w-3.5 h-3.5" /> Edit request pending IT review
-                      </span>
-                    ) : (
-                      <span className="px-2.5 py-1 rounded-full bg-slate-200 text-slate-700 font-black flex items-center gap-1">
-                        <Lock className="w-3.5 h-3.5" /> {isOwnReport ? 'Finalized Report (Locked)' : 'Written by another specialist (read-only)'}
-                      </span>
-                    )}
-                  </div>
-
-                  {isOwnReport && !canEditInReportView && !requestPending && (
-                    <button
-                      type="button"
-                      onClick={() => setUnlockModalOpen(true)}
-                      className="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-black"
-                    >
-                      Request Edit Access
-                    </button>
-                  )}
-                </div>
-              )}
-
               <fieldset disabled={isReadOnly} className="p-6 sm:p-8 space-y-8 border-0 m-0 min-w-0">
                 {/* Report Header Metadata */}
                 <div className="border-b border-slate-200 pb-6 space-y-5">
@@ -2815,7 +2767,7 @@ export const PhysioClinicalModule: React.FC<ClinicalModuleProps> = ({
               </fieldset>
 
               {/* Bottom Phase Workflow Action Footer */}
-              {!isReadOnly && (
+              {!propReadOnly && isOwnReport && (!isReadOnly || !isPhaseCompleted) && (
                 <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-2">
                     <button
@@ -2825,7 +2777,7 @@ export const PhysioClinicalModule: React.FC<ClinicalModuleProps> = ({
                     >
                       <Printer className="w-3.5 h-3.5" /> Preview Report
                     </button>
-                    {(phaseStep === 2 || phaseStep === 3) && (
+                    {!isReadOnly && !isFinal && (phaseStep === 2 || phaseStep === 3) && (
                       <button
                         type="button"
                         onClick={handleCopyFromPrevious}
@@ -2851,53 +2803,27 @@ export const PhysioClinicalModule: React.FC<ClinicalModuleProps> = ({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
-                    {isReportViewMode && form.id ? (
+                    {(phaseStep === 2 || phaseStep === 3) && (
                       <button
                         type="button"
                         disabled={saving}
-                        onClick={() => handleSaveWorkflow('edit_save')}
-                        className="px-5 py-2.5 rounded-xl bg-[#005af5] hover:bg-blue-700 text-white text-xs font-black"
+                        onClick={() => updatePhaseStep(4)}
+                        className="px-4 py-2.5 rounded-xl bg-white border border-emerald-600 hover:bg-emerald-50 text-emerald-700 text-xs font-bold"
                       >
-                        Save Report
+                        Move to Final Phase
                       </button>
-                    ) : phaseStep === 1 ? (
-                      <button
-                        type="button"
-                        disabled={saving}
-                        onClick={() => handleSaveWorkflow('initial_save')}
-                        className="px-5 py-2.5 rounded-xl bg-[#005af5] hover:bg-blue-700 text-white text-xs font-black"
-                      >
-                        Save Report
-                      </button>
-                    ) : phaseStep === 2 || phaseStep === 3 ? (
-                      <>
-                        <button
-                          type="button"
-                          disabled={saving}
-                          onClick={() => handleSaveWorkflow('draft')}
-                          className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-black"
-                        >
-                          Save Session Report
-                        </button>
-                        <button
-                          type="button"
-                          disabled={saving}
-                          onClick={() => updatePhaseStep(4)}
-                          className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black"
-                        >
-                          Move to Final Phase
-                        </button>
-                      </>
-                    ) : phaseStep === 4 ? (
-                      <button
-                        type="button"
-                        disabled={saving}
-                        onClick={() => handleSaveWorkflow('complete_treatment')}
-                        className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black"
-                      >
-                        Save Report &amp; Complete Treatment
-                      </button>
-                    ) : null}
+                    )}
+                    <ReportSaveButtons
+                      access={saveAccess}
+                      saving={saving}
+                      onDraft={() => handleSaveWorkflow('draft')}
+                      onFinal={() =>
+                        handleSaveWorkflow(
+                          isFinal ? 'edit_save' : phaseStep === 4 ? 'complete_treatment' : phaseStep === 1 ? 'initial_save' : 'session_final'
+                        )
+                      }
+                      finalLabel={phaseStep === 4 ? 'Final save & complete treatment' : 'Final save'}
+                    />
                   </div>
                 </div>
               )}
@@ -2956,64 +2882,6 @@ export const PhysioClinicalModule: React.FC<ClinicalModuleProps> = ({
                 className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-black"
               >
                 Confirm Referral
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Request IT Edit Access Modal */}
-      {unlockModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl border border-slate-200 max-w-md w-full p-6 space-y-4 shadow-2xl">
-            <h3 className="text-base font-black text-slate-900">Request Report Edit Access</h3>
-            <div className="space-y-3 text-xs">
-              <div>
-                <label className="block font-bold text-slate-600 mb-1">Subject</label>
-                <input
-                  type="text"
-                  value={unlockSubject}
-                  onChange={(e) => setUnlockSubject(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200"
-                />
-              </div>
-              <div>
-                <label className="block font-bold text-slate-600 mb-1">Reason for edit</label>
-                <textarea
-                  rows={3}
-                  value={unlockReason}
-                  onChange={(e) => setUnlockReason(e.target.value)}
-                  placeholder="Describe clinical reason..."
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200"
-                />
-              </div>
-            </div>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setUnlockModalOpen(false)}
-                className="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  const res = await submitReportEditRequest({
-                    context_type: 'physio_report',
-                    context_id: form.id || 0,
-                    requester_staff_id: specialistId,
-                    requester_name: specialistName,
-                    subject: unlockSubject,
-                    description: unlockReason || 'Requested clinical update'
-                  });
-                  if (res.record) setEditRequests((prev) => [res.record!, ...prev]);
-                  setUnlockModalOpen(false);
-                  onNotify?.('Edit access ticket sent to IT Administrator.', 'info');
-                }}
-                className="px-4 py-2 rounded-xl bg-[#005af5] text-white text-xs font-black"
-              >
-                Submit Request
               </button>
             </div>
           </div>

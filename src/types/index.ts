@@ -817,6 +817,8 @@ export interface BiomechCaseRecord {
   status: 'Testing' | 'Analysis' | 'Interpretation' | 'Reporting' | 'Completed';
   summary_analysis?: string;
   recommendations?: string;
+  /** Trials, analysis and the three reports */
+  metrics?: { metrics?: BiomechSessionMetricRow[]; analysisFields?: Record<string, string>; report?: BiomechReportRecord };
   created_at: string;
 }
 
@@ -878,7 +880,8 @@ export interface PsychologyFullReportRecord {
   department_id?: number;
   appointment_id?: number | null;
   report_payload: Record<string, any>;
-  specialist_free_edit_used?: boolean;
+  /** false while it is a draft */
+  is_final?: boolean;
   created_at?: string;
 }
 
@@ -891,7 +894,8 @@ export interface NutritionFullReportRecord {
   appointment_id?: number | null;
   hei_score: number;
   report_payload: Record<string, any>;
-  specialist_free_edit_used?: boolean;
+  /** false while it is a draft */
+  is_final?: boolean;
   created_at?: string;
 }
 
@@ -917,6 +921,9 @@ export interface ReportEditRequestRecord {
   id: number;
   context_type: 'physio_report' | 'snc_report' | 'biomech_case' | 'psychology_report' | 'nutrition_report';
   context_id: number;
+  /** The report's id in the app */
+  report_key?: string | null;
+  report_date?: string | null;
   requester_staff_id?: number | null;
   requester_name: string;
   department?: string;
@@ -924,7 +931,10 @@ export interface ReportEditRequestRecord {
   athlete_uid?: string;
   subject: string;
   description: string;
-  status: 'Pending' | 'Granted' | 'Rejected';
+  status: 'Pending' | 'Granted' | 'Used' | 'Rejected';
+  /** An approval allows one save until then */
+  expires_at?: string | null;
+  used_at?: string | null;
   reviewed_by?: string;
   reviewed_at?: string;
   decline_reason?: string;

@@ -1,122 +1,123 @@
 import { ReportEditRequestRecord } from '../types';
-import { readLocalRecords, STORAGE_KEYS, writeLocalRecords } from './departmentHelpers';
+import { callDatabase } from './appointmentChanges';
 import { isSupabaseConfigured, supabase } from './supabase';
+
+/**
+ * A report is a draft until its final save (Version 1), then locked. Its author asks for access with a reason, and
+ * an approval by IT Support allows one save within 24 hours, which makes the next version.
+ * The database decides: supabase/migrations/20261229000100_report_versions.sql
+ */
+export const REPORT_VERSIONS_MIGRATION = '20261229000100_report_versions.sql';
 
 export type ReportContextType = ReportEditRequestRecord['context_type'];
 
+const REPORT_TABLES: Record<ReportContextType, string> = {
+  physio_report: 'physio_session_reports',
+  snc_report: 'snc_session_reports',
+  biomech_case: 'biomech_cases',
+  psychology_report: 'psychology_session_reports',
+  nutrition_report: 'nutrition_session_reports'
+};
+
+export interface ReportVersion {
+  id: number;
+  report_key: string;
+  version_number: number;
+  /** The whole database row as it was saved */
+  content: Record<string, any>;
+  saved_by_name: string | null;
+  saved_at: string;
+  reason: string | null;
+  approved_by_name: string | null;
+}
+
 export interface ReportEditAccessState {
   canEdit: boolean;
-  freeEditRemaining: boolean;
-  hasActiveGrant: boolean;
+  isOwner: boolean;
+  isFinal: boolean;
+  activeGrant: ReportEditRequestRecord | null;
   hasPendingRequest: boolean;
+  /** Why IT Support declined the latest request, when that was the last answer */
+  declinedReason: string | null;
   showRequestButton: boolean;
+}
+
+/** Same rule as app_report_is_final in the database. */
+export function isReportFinal(
+  contextType: ReportContextType,
+  report: { id?: unknown; workflow_status?: string; is_completed?: boolean; status?: string; is_final?: boolean | null } | null | undefined
+): boolean {
+  if (!report?.id) return false;
+  if (contextType === 'physio_report') return report.workflow_status !== 'Draft';
+  if (contextType === 'snc_report') return report.is_completed !== false;
+  if (contextType === 'biomech_case') return report.status === 'Completed';
+  return report.is_final !== false;
 }
 
 export function evaluateReportEditAccess(
   reportId: number | undefined,
   isOwner: boolean,
-  freeEditUsed: boolean,
+  isFinal: boolean,
   requests: ReportEditRequestRecord[],
-  contextType: ReportContextType
+  contextType: ReportContextType,
+  now: Date = new Date()
 ): ReportEditAccessState {
-  if (!reportId || reportId <= 0) {
-    return {
-      canEdit: true,
-      freeEditRemaining: true,
-      hasActiveGrant: false,
-      hasPendingRequest: false,
-      showRequestButton: false
-    };
-  }
-
-  const matching = requests.filter(
-    (r) => r.context_type === contextType && Number(r.context_id) === Number(reportId)
-  );
-  const hasActiveGrant = matching.some((r) => r.status === 'Granted');
-  const hasPendingRequest = matching.some((r) => r.status === 'Pending');
-  const freeEditRemaining = !freeEditUsed;
-  const canEdit = isOwner && (freeEditRemaining || hasActiveGrant);
-
+  const mine = reportId
+    ? requests
+        .filter((r) => r.context_type === contextType && r.report_key === String(reportId))
+        .sort((a, b) => Number(b.id) - Number(a.id))
+    : [];
+  const activeGrant =
+    mine.find((r) => r.status === 'Granted' && Boolean(r.expires_at) && new Date(r.expires_at as string) > now) || null;
+  const hasPendingRequest = mine.some((r) => r.status === 'Pending');
+  const canEdit = isOwner && (!isFinal || Boolean(activeGrant));
   return {
     canEdit,
-    freeEditRemaining,
-    hasActiveGrant,
+    isOwner,
+    isFinal,
+    activeGrant,
     hasPendingRequest,
-    showRequestButton: isOwner && !canEdit && !hasPendingRequest
+    declinedReason: mine[0]?.status === 'Rejected' ? mine[0].decline_reason || 'No reason given' : null,
+    showRequestButton: isOwner && isFinal && !activeGrant && !hasPendingRequest
   };
 }
 
 export async function loadReportEditRequests(): Promise<ReportEditRequestRecord[]> {
-  const local = readLocalRecords<ReportEditRequestRecord>(STORAGE_KEYS.REPORT_EDIT_REQUESTS, []);
-  if (!isSupabaseConfigured) return local;
-  try {
-    const { data, error } = await supabase
-      .from('report_edit_requests')
-      .select('*')
-      .order('created_at', { ascending: false });
-    if (!error && Array.isArray(data)) {
-      return data as ReportEditRequestRecord[];
-    }
-  } catch {
-    // Fallback to local
-  }
-  return local;
+  if (!isSupabaseConfigured) return [];
+  const { data, error } = await supabase.from('report_edit_requests').select('*').order('id', { ascending: false });
+  if (error) console.warn('Report edit requests could not be loaded:', error.message);
+  return (data || []) as ReportEditRequestRecord[];
 }
 
-export async function submitReportEditRequest(payload: {
-  context_type: ReportContextType;
-  context_id: number;
-  requester_staff_id?: number | null;
-  requester_name: string;
-  subject: string;
-  description: string;
-}): Promise<{ ok: boolean; record?: ReportEditRequestRecord; message?: string }> {
-  const subject = payload.subject.trim();
-  if (!subject) {
-    return { ok: false, message: 'Please enter a reason subject.' };
-  }
-
-  const record: ReportEditRequestRecord = {
-    id: Date.now(),
-    context_type: payload.context_type,
-    context_id: payload.context_id,
-    requester_staff_id: payload.requester_staff_id ?? null,
-    requester_name: payload.requester_name,
-    subject,
-    description: payload.description.trim(),
-    status: 'Pending',
-    created_at: new Date().toISOString()
-  };
-
-  if (isSupabaseConfigured) {
-    try {
-      const { data, error } = await supabase
-        .from('report_edit_requests')
-        .insert([
-          {
-            context_type: record.context_type,
-            context_id: record.context_id,
-            requester_staff_id: record.requester_staff_id,
-            requester_name: record.requester_name,
-            subject: record.subject,
-            description: record.description,
-            status: 'Pending'
-          }
-        ])
-        .select();
-      if (!error && data?.[0]) {
-        const saved = data[0] as ReportEditRequestRecord;
-        const local = readLocalRecords<ReportEditRequestRecord>(STORAGE_KEYS.REPORT_EDIT_REQUESTS, []);
-        writeLocalRecords(STORAGE_KEYS.REPORT_EDIT_REQUESTS, [saved, ...local]);
-        return { ok: true, record: saved };
-      }
-    } catch {
-      // Fallback below
-    }
-  }
-
-  const local = readLocalRecords<ReportEditRequestRecord>(STORAGE_KEYS.REPORT_EDIT_REQUESTS, []);
-  writeLocalRecords(STORAGE_KEYS.REPORT_EDIT_REQUESTS, [record, ...local]);
-  return { ok: true, record };
+/** Returns an error message, or null when IT Support has the request. */
+export async function requestReportEdit(contextType: ReportContextType, reportId: number, reason: string): Promise<string | null> {
+  const { error } = await callDatabase(
+    'app_request_report_edit',
+    { p_context: contextType, p_report_key: String(reportId), p_reason: reason },
+    REPORT_VERSIONS_MIGRATION
+  );
+  return error;
 }
 
+/** IT Support only. Returns an error message, or null when it worked. */
+export async function reviewReportEdit(requestId: number, approve: boolean, note = ''): Promise<string | null> {
+  const { error } = await callDatabase(
+    'app_review_report_edit',
+    { p_request_id: requestId, p_approve: approve, p_note: note },
+    REPORT_VERSIONS_MIGRATION
+  );
+  return error;
+}
+
+export async function loadReportVersions(
+  contextType: ReportContextType,
+  reportId: number
+): Promise<{ versions: ReportVersion[]; error: string | null }> {
+  const { data, error } = await supabase
+    .from('report_versions')
+    .select('id, report_key, version_number, content, saved_by_name, saved_at, reason, approved_by_name')
+    .eq('report_table', REPORT_TABLES[contextType])
+    .eq('report_key', String(reportId))
+    .order('version_number', { ascending: false });
+  return { versions: (data || []) as ReportVersion[], error: error?.message || null };
+}

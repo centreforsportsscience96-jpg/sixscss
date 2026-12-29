@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Brain, Plus, Printer, Save, Trash2 } from 'lucide-react';
+import { Brain, Plus, Printer, Trash2 } from 'lucide-react';
 import {
   PolarAngleAxis,
   PolarGrid,
@@ -9,15 +9,15 @@ import {
   ResponsiveContainer,
   Tooltip
 } from 'recharts';
-import { PsychologyFullReportRecord, ReportEditRequestRecord } from '../../types';
+import { PsychologyFullReportRecord } from '../../types';
 import { readLocalRecords, STORAGE_KEYS, upsertLocalRecord } from '../../lib/departmentHelpers';
-import { evaluateReportEditAccess, loadReportEditRequests } from '../../lib/reportEditAccess';
-import { findOwnReportForSession, isReportAuthor, resolveReportLink } from '../../lib/reportOwnership';
+import { findOwnReportForSession, resolveReportLink } from '../../lib/reportOwnership';
 import { mirrorRows } from '../../lib/recordSync';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 import { ReportHistorySidebar } from './ReportHistorySidebar';
 import { RECORD_SIDE_PANEL } from './RecordTopBar';
-import { ReportEditAccessBar } from './ReportEditAccessBar';
+import { ReportEditAccessBar, ReportSaveButtons } from './ReportEditAccessBar';
+import { useReportEdit } from './useReportEdit';
 import { ClinicalModuleProps } from './types';
 
 const PSYCH_TOGGLE_SECTIONS = [
@@ -103,7 +103,6 @@ export const PsychologyClinicalModule: React.FC<ClinicalModuleProps> = ({
   const [payload, setPayload] = useState<Record<string, any>>(() =>
     makeEmptyPsychPayload(athlete.full_name, athlete.sport_type, specialistName)
   );
-  const [editRequests, setEditRequests] = useState<ReportEditRequestRecord[]>([]);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -128,10 +127,8 @@ export const PsychologyClinicalModule: React.FC<ClinicalModuleProps> = ({
         }
       }
 
-      const reqs = await loadReportEditRequests();
       if (!mounted) return;
       setReports(local);
-      setEditRequests(reqs);
 
       // Opened from an appointment: only this appointment's own report, otherwise a new one.
       const initialMatch = initialReportId
@@ -161,17 +158,19 @@ export const PsychologyClinicalModule: React.FC<ClinicalModuleProps> = ({
     [reports, selectedId]
   );
 
-  const rawEditAccess = evaluateReportEditAccess(
-    selectedReport?.id,
-    isReportAuthor(selectedReport, specialistId),
-    Boolean(selectedReport?.specialist_free_edit_used),
-    editRequests,
-    'psychology_report'
-  );
-  const editAccess = {
-    ...rawEditAccess,
-    canEdit: !propReadOnly && rawEditAccess.canEdit
-  };
+  const reportEdit = useReportEdit<Record<string, any>>({
+    contextType: 'psychology_report',
+    report: selectedReport,
+    specialistId,
+    readOnly: propReadOnly,
+    form: payload,
+    setForm: setPayload,
+    fromVersion: (row) => ({
+      ...makeEmptyPsychPayload(athlete.full_name, athlete.sport_type, specialistName),
+      ...(row.report_payload || {})
+    })
+  });
+  const editAccess = reportEdit.access;
 
   // Live Mental Toughness total sum (Commitment + Concentration + Control + Confidence)
   const mentalToughnessTotal = useMemo(() => {
@@ -205,9 +204,9 @@ export const PsychologyClinicalModule: React.FC<ClinicalModuleProps> = ({
     });
   };
 
-  const saveReport = async () => {
+  const saveReport = async (final: boolean) => {
     if (!editAccess.canEdit) {
-      onNotify?.('Psychology report is locked. Request IT edit access.', 'warning');
+      onNotify?.('Psychology report cannot be changed now.', 'warning');
       return;
     }
     setSaving(true);
@@ -225,7 +224,7 @@ export const PsychologyClinicalModule: React.FC<ClinicalModuleProps> = ({
       department_id: link.departmentId,
       appointment_id: link.appointmentId,
       report_payload: finalPayload,
-      specialist_free_edit_used: isUpdating ? true : false,
+      is_final: final,
       created_at: selectedReport?.created_at || new Date().toISOString()
     };
 
@@ -237,11 +236,12 @@ export const PsychologyClinicalModule: React.FC<ClinicalModuleProps> = ({
           department_id: link.departmentId,
           appointment_id: link.appointmentId,
           report_payload: finalPayload,
-          specialist_free_edit_used: record.specialist_free_edit_used
+          is_final: final
         };
         if (isUpdating && selectedReport?.id) {
-          const { error } = await supabase.from('psychology_session_reports').update(dbRow).eq('id', selectedReport.id);
+          const { data, error } = await supabase.from('psychology_session_reports').update(dbRow).eq('id', selectedReport.id).select('id');
           if (error) throw error;
+          if (!data?.length) throw new Error('you may not change this report');
         } else {
           const { data, error } = await supabase.from('psychology_session_reports').insert([dbRow]).select();
           if (error) throw error;
@@ -258,7 +258,15 @@ export const PsychologyClinicalModule: React.FC<ClinicalModuleProps> = ({
     setReports((prev) => (isUpdating ? prev.map((r) => (r.id === record.id ? record : r)) : [record, ...prev]));
     setSelectedId(record.id || null);
 
-    onNotify?.('Psychology assessment report saved.', 'success');
+    onNotify?.(
+      editAccess.isFinal
+        ? 'New version saved. The report is locked again.'
+        : final
+        ? 'Final report saved and locked.'
+        : 'Draft saved. You can carry on with it later.',
+      'success'
+    );
+    reportEdit.reload();
     setSaving(false);
   };
 
@@ -293,14 +301,7 @@ export const PsychologyClinicalModule: React.FC<ClinicalModuleProps> = ({
         </div>
       </div>
 
-      <ReportEditAccessBar
-        access={editAccess}
-        contextType="psychology_report"
-        contextId={selectedReport?.id}
-        requesterStaffId={specialistId}
-        requesterName={specialistName}
-        onRequestSubmitted={() => loadReportEditRequests().then(setEditRequests)}
-      />
+      <ReportEditAccessBar {...reportEdit.bar} />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         <div className={`lg:col-span-3 ${RECORD_SIDE_PANEL}`}>
@@ -315,6 +316,7 @@ export const PsychologyClinicalModule: React.FC<ClinicalModuleProps> = ({
             }))}
             selectedSameDeptId={selectedId}
             onSelectSameDept={(id) => {
+              reportEdit.showVersion(null);
               const found = reports.find((r) => r.id === id);
               if (found) {
                 setSelectedId(found.id || null);
@@ -526,9 +528,7 @@ export const PsychologyClinicalModule: React.FC<ClinicalModuleProps> = ({
           )}
 
           <div className="flex justify-end gap-3 no-print">
-            <button type="button" disabled={saving || !editAccess.canEdit} onClick={() => saveReport()} className="px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-black flex items-center gap-1.5 disabled:opacity-50">
-              <Save className="w-4 h-4" /> Save Psychology Report
-            </button>
+            <ReportSaveButtons access={editAccess} saving={saving} onDraft={() => saveReport(false)} onFinal={() => saveReport(true)} />
           </div>
         </div>
       </div>

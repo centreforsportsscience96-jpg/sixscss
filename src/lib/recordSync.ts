@@ -187,6 +187,27 @@ export async function flushPending(): Promise<void> {
   }
 }
 
+/**
+ * Save one report now and wait for the answer: the database may refuse it (locked report, someone else's report).
+ * Returns why it was not saved, or null. The browser copy changes only after the database accepted it.
+ */
+export async function saveReportRecord(storageKey: string, record: { id?: number }): Promise<string | null> {
+  if (isSupabaseConfigured) {
+    await flushPending(); // the treatment case a report belongs to goes first
+    const { error } = await supabase
+      .from(SYNCED_COLLECTIONS[storageKey])
+      .upsert({ client_key: String(record.id), record_payload: record }, { onConflict: 'client_key' });
+    if (error) {
+      return /row-level security/i.test(error.message) ? 'You may not write a report for this patient.' : error.message;
+    }
+    pending.get(storageKey)?.delete(String(record.id));
+  }
+  const rows = readRaw(storageKey);
+  const known = rows.some((r) => Number(r.id) === Number(record.id));
+  writeRaw(storageKey, known ? rows.map((r) => (Number(r.id) === Number(record.id) ? record : r)) : [record, ...rows]);
+  return null;
+}
+
 export async function deleteSyncedRecord(storageKey: string, record: any): Promise<void> {
   const key = recordSyncKey(record);
   pending.get(storageKey)?.delete(key || '');

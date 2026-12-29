@@ -18,8 +18,7 @@ import {
   BiomechBenchmarkRecord,
   BiomechCaseRecord,
   BiomechReportRecord,
-  BiomechSessionMetricRow,
-  ReportEditRequestRecord
+  BiomechSessionMetricRow
 } from '../../types';
 import {
   categorizeFpi6Score,
@@ -27,12 +26,13 @@ import {
   STORAGE_KEYS,
   writeLocalRecords
 } from '../../lib/departmentHelpers';
-import { evaluateReportEditAccess, loadReportEditRequests } from '../../lib/reportEditAccess';
+import { saveReportRecord } from '../../lib/recordSync';
 import { findOwnReportForSession, isReportAuthor } from '../../lib/reportOwnership';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 import { ReportHistorySidebar } from './ReportHistorySidebar';
 import { RECORD_SIDE_PANEL } from './RecordTopBar';
-import { ReportEditAccessBar } from './ReportEditAccessBar';
+import { ReportEditAccessBar, ReportSaveButtons } from './ReportEditAccessBar';
+import { useReportEdit } from './useReportEdit';
 import { ClinicalModuleProps } from './types';
 
 const BIOMECH_CATEGORIES = [
@@ -168,12 +168,43 @@ const starterMetrics = (caseId: number): BiomechSessionMetricRow[] => [
   }
 ];
 
+interface CaseForm {
+  metrics: BiomechSessionMetricRow[];
+  analysisFields: typeof EMPTY_ANALYSIS;
+  report: BiomechReportRecord;
+}
+
+/** Everything written in a case. It is saved with the case; older cases kept the parts in separate records. */
+function caseForm(record: BiomechCaseRecord): CaseForm {
+  const saved = record.metrics || {};
+  const partOf = <T extends { case_id: number }>(key: string) =>
+    readLocalRecords<T>(key, []).filter((r) => Number(r.case_id) === Number(record.id));
+  const trials = saved.metrics || partOf<BiomechSessionMetricRow>(STORAGE_KEYS.BIOMECH_METRICS);
+  return {
+    metrics: trials.length > 0 || saved.metrics ? trials : starterMetrics(record.id),
+    analysisFields: {
+      ...EMPTY_ANALYSIS,
+      ...(saved.analysisFields || partOf<{ case_id: number; fields?: object }>(STORAGE_KEYS.BIOMECH_ANALYSIS)[0]?.fields)
+    },
+    report: saved.report || partOf<BiomechReportRecord>(STORAGE_KEYS.BIOMECH_REPORTS)[0] || EMPTY_REPORT
+  };
+}
+
+/** The app's case from its database row. */
+const caseFromRow = (row: any): BiomechCaseRecord => ({
+  ...row,
+  ...(row.record_payload || {}),
+  metrics: row.record_payload?.metrics || row.metrics || undefined,
+  status: row.record_payload?.status || row.status || 'Testing'
+});
+
 export const BiomechClinicalModule: React.FC<ClinicalModuleProps> = ({
   athlete,
   specialistId,
   specialistName,
   departmentId,
   sessionAllocationId,
+  initialReportId,
   isReadOnly: propReadOnly = false,
   onNotify
 }) => {
@@ -189,21 +220,18 @@ export const BiomechClinicalModule: React.FC<ClinicalModuleProps> = ({
   const [showBenchmarkModal, setShowBenchmarkModal] = useState(false);
   const [showPreVisitModal, setShowPreVisitModal] = useState(false);
   const [simInput, setSimInput] = useState<{ [id: number]: string }>({});
-  const [editRequests, setEditRequests] = useState<ReportEditRequestRecord[]>([]);
+  const [saving, setSaving] = useState(false);
+
+  const showCaseForm = (content: CaseForm) => {
+    setMetrics(content.metrics);
+    setAnalysisFields(content.analysisFields);
+    setReportDraft(content.report);
+  };
 
   /** Show one case with its own trials, analysis and report. */
-  const openCase = (caseId: number) => {
-    const caseMetrics = readLocalRecords<BiomechSessionMetricRow>(STORAGE_KEYS.BIOMECH_METRICS, []).filter(
-      (m) => m.case_id === caseId
-    );
-    const analysis = readLocalRecords<any>(STORAGE_KEYS.BIOMECH_ANALYSIS, []).find((a) => a.case_id === caseId);
-    const report = readLocalRecords<BiomechReportRecord>(STORAGE_KEYS.BIOMECH_REPORTS, []).find(
-      (r) => r.case_id === caseId
-    );
-    setActiveCaseId(caseId);
-    setMetrics(caseMetrics.length > 0 ? caseMetrics : starterMetrics(caseId));
-    setAnalysisFields(analysis?.fields || EMPTY_ANALYSIS);
-    setReportDraft(report || EMPTY_REPORT);
+  const openCase = (record: BiomechCaseRecord) => {
+    setActiveCaseId(record.id);
+    showCaseForm(caseForm(record));
   };
 
   useEffect(() => {
@@ -223,11 +251,7 @@ export const BiomechClinicalModule: React.FC<ClinicalModuleProps> = ({
             .order('created_at', { ascending: false });
           if (Array.isArray(data) && data.length > 0) {
             // Rows written by the record sync carry the app record (with its own id) in record_payload.
-            const remote: BiomechCaseRecord[] = data.map((c: any) =>
-              c.record_payload
-                ? { ...c.record_payload, status: c.record_payload.status || c.status || 'Testing' }
-                : { ...c, status: c.status || 'Testing' }
-            );
+            const remote = data.map(caseFromRow);
             // Keep a case created here moments ago that has not been uploaded yet.
             const remoteIds = new Set(remote.map((c) => Number(c.id)));
             localCases = [...localCases.filter((c) => !remoteIds.has(Number(c.id))), ...remote];
@@ -240,7 +264,9 @@ export const BiomechClinicalModule: React.FC<ClinicalModuleProps> = ({
       if (!mounted) return;
       // From an appointment: its own case, else this specialist's unfinished one, else a new case.
       // Another specialist's case is only ever opened to read.
-      let current = sessionAllocationId
+      let current = initialReportId
+        ? localCases.find((c) => Number(c.id) === Number(initialReportId))
+        : sessionAllocationId
         ? findOwnReportForSession(localCases, sessionAllocationId, specialistId) ||
           localCases.find((c) => isReportAuthor(c, specialistId) && c.status !== 'Completed')
         : localCases[0];
@@ -262,36 +288,31 @@ export const BiomechClinicalModule: React.FC<ClinicalModuleProps> = ({
         writeLocalRecords(STORAGE_KEYS.BIOMECH_CASES, [fresh, ...readLocalRecords<BiomechCaseRecord>(STORAGE_KEYS.BIOMECH_CASES, [])]);
       }
 
-      const reqs = await loadReportEditRequests();
-      if (!mounted) return;
       setCases(localCases);
-      openCase(current.id);
+      openCase(current);
       setBenchmarks(savedBenchmarks);
-      setEditRequests(reqs);
     };
     loadAll();
     return () => {
       mounted = false;
     };
-  }, [athlete.id, athlete.full_name, specialistId, departmentId, sessionAllocationId]);
+  }, [athlete.id, athlete.full_name, specialistId, departmentId, sessionAllocationId, initialReportId]);
 
   const activeCase = useMemo(
     () => cases.find((c) => c.id === activeCaseId) || cases[0],
     [cases, activeCaseId]
   );
 
-  const canWriteCase = !propReadOnly && isReportAuthor(activeCase, specialistId);
-  const rawEditAccess = evaluateReportEditAccess(
-    reportDraft.id,
-    canWriteCase,
-    Boolean(reportDraft.specialist_free_edit_used),
-    editRequests,
-    'biomech_case'
-  );
-  const editAccess = {
-    ...rawEditAccess,
-    canEdit: canWriteCase && rawEditAccess.canEdit
-  };
+  const reportEdit = useReportEdit<CaseForm>({
+    contextType: 'biomech_case',
+    report: activeCase,
+    specialistId,
+    readOnly: propReadOnly,
+    form: { metrics, analysisFields, report: reportDraft },
+    setForm: showCaseForm,
+    fromVersion: (row) => caseForm(caseFromRow(row))
+  });
+  const editAccess = reportEdit.access;
 
   // Live FPI-6 Bridge Classification (matches biomech_analysis.php lines 54-93)
   const fpi6Bridge = useMemo(() => {
@@ -334,90 +355,53 @@ export const BiomechClinicalModule: React.FC<ClinicalModuleProps> = ({
     );
   };
 
-  const refuseOthersCase = (): boolean => {
-    if (canWriteCase) return false;
-    onNotify?.('This case belongs to another specialist. You can read it, but not change it.', 'warning');
+  /** The case with its trials, analysis and report is one record, so a finished report always matches its data. */
+  const saveCase = async (final: boolean): Promise<boolean> => {
+    if (!editAccess.canEdit || !activeCase) {
+      onNotify?.('This report cannot be changed now.', 'warning');
+      return false;
+    }
+    const isEdit = editAccess.isFinal;
+    const report: BiomechReportRecord = {
+      ...reportDraft,
+      id: reportDraft.id || Date.now(),
+      case_id: activeCase.id,
+      created_at: reportDraft.created_at || new Date().toISOString()
+    };
+    const record: BiomechCaseRecord = {
+      ...activeCase,
+      status: final ? 'Completed' : 'Testing',
+      metrics: { metrics, analysisFields, report },
+      summary_analysis: report.athlete_summary,
+      recommendations: report.tech_actionable_training_plan
+    };
+    setSaving(true);
+    try {
+      const refused = await saveReportRecord(STORAGE_KEYS.BIOMECH_CASES, record);
+      if (refused) {
+        onNotify?.(`Report not saved: ${refused}`, 'warning');
+        return false;
+      }
+    } finally {
+      setSaving(false);
+    }
+    setCases((prev) => prev.map((c) => (c.id === record.id ? record : c)));
+    setReportDraft(report);
+    reportEdit.reload();
+    onNotify?.(
+      isEdit
+        ? 'New version saved. The report is locked again.'
+        : final
+        ? 'Final report saved and locked.'
+        : 'Draft saved. You can carry on with it later.',
+      'success'
+    );
     return true;
   };
 
-  const persistTestingAndAdvance = (nextStage: 'Testing' | 'Analysis') => {
-    if (refuseOthersCase()) return;
-    const allMetrics = readLocalRecords<BiomechSessionMetricRow>(STORAGE_KEYS.BIOMECH_METRICS, []).filter(
-      (m) => m.case_id !== activeCaseId
-    );
-    writeLocalRecords(STORAGE_KEYS.BIOMECH_METRICS, [...allMetrics, ...metrics]);
-    if (nextStage === 'Analysis') {
-      setStage('Analysis');
-      onNotify?.('Biomechanics testing trials saved. Moved to Analysis & Interpretation.', 'info');
-    } else {
-      onNotify?.('Biomechanics testing matrix saved.', 'success');
-    }
-  };
-
-  const persistAnalysisAndAdvance = (nextStage: 'Analysis' | 'Reporting') => {
-    if (refuseOthersCase()) return;
-    const all = readLocalRecords<any>(STORAGE_KEYS.BIOMECH_ANALYSIS, []);
-    // Keep the stored record's sync key, so saving again updates it instead of adding a second copy.
-    const existing = all.find((a) => a.case_id === activeCaseId);
-    writeLocalRecords(STORAGE_KEYS.BIOMECH_ANALYSIS, [
-      ...all.filter((a) => a.case_id !== activeCaseId),
-      { ...existing, case_id: activeCaseId, fields: analysisFields }
-    ]);
-    if (nextStage === 'Reporting') {
-      setStage('Reporting');
-      onNotify?.('Analysis & Interpretation saved. Moved to 3-Audience Reporting.', 'info');
-    } else {
-      onNotify?.('Analysis saved.', 'success');
-    }
-  };
-
-  const finalizeBiomechReport = async () => {
-    if (!editAccess.canEdit) {
-      onNotify?.('Biomechanics report is locked. Request IT edit access.', 'warning');
-      return;
-    }
-    const isUpdating = Boolean(reportDraft.id);
-    const saved: BiomechReportRecord = {
-      ...reportDraft,
-      id: reportDraft.id || Date.now(),
-      case_id: activeCaseId,
-      report_values: metrics,
-      specialist_free_edit_used: isUpdating ? true : false,
-      created_at: reportDraft.created_at || new Date().toISOString()
-    };
-
-    const allReps = readLocalRecords<BiomechReportRecord>(STORAGE_KEYS.BIOMECH_REPORTS, []).filter(
-      (r) => r.case_id !== activeCaseId
-    );
-    writeLocalRecords(STORAGE_KEYS.BIOMECH_REPORTS, [saved, ...allReps]);
-
-    const updatedCases = cases.map((c) => (c.id === activeCaseId ? { ...c, status: 'Completed' as const } : c));
-    setCases(updatedCases);
-    writeLocalRecords(
-      STORAGE_KEYS.BIOMECH_CASES,
-      readLocalRecords<BiomechCaseRecord>(STORAGE_KEYS.BIOMECH_CASES, []).map((c) =>
-        c.id === activeCaseId ? { ...c, status: 'Completed' } : c
-      )
-    );
-
-    if (isSupabaseConfigured) {
-      try {
-        await supabase
-          .from('biomech_cases')
-          .update({
-            status: 'Completed',
-            summary_analysis: saved.athlete_summary,
-            recommendations: saved.tech_actionable_training_plan,
-            metrics: { metrics, analysisFields, report: saved }
-          })
-          .eq('client_key', String(activeCaseId));
-      } catch {
-        // Local storage already persisted
-      }
-    }
-
-    setReportDraft(saved);
-    onNotify?.('Biomechanics 3-Audience Clinical Report finalized & follow-up flags refreshed.', 'success');
+  /** To the next stage, saving a draft on the way. A finished report is only shown. */
+  const goToStage = async (next: 'Analysis' | 'Reporting') => {
+    if (!editAccess.canEdit || editAccess.isFinal || (await saveCase(false))) setStage(next);
   };
 
   const handleExportCsv = () => {
@@ -483,14 +467,7 @@ export const BiomechClinicalModule: React.FC<ClinicalModuleProps> = ({
         </div>
       </div>
 
-      <ReportEditAccessBar
-        access={editAccess}
-        contextType="biomech_case"
-        contextId={reportDraft.id}
-        requesterStaffId={specialistId}
-        requesterName={specialistName}
-        onRequestSubmitted={() => loadReportEditRequests().then(setEditRequests)}
-      />
+      <ReportEditAccessBar {...reportEdit.bar} />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         <div className={`lg:col-span-3 ${RECORD_SIDE_PANEL}`}>
@@ -504,7 +481,12 @@ export const BiomechClinicalModule: React.FC<ClinicalModuleProps> = ({
               specialistName: isReportAuthor(c, specialistId) ? specialistName : 'Another specialist'
             }))}
             selectedSameDeptId={activeCaseId}
-            onSelectSameDept={openCase}
+            onSelectSameDept={(id) => {
+              const found = cases.find((c) => c.id === id);
+              if (!found) return;
+              reportEdit.showVersion(null);
+              openCase(found);
+            }}
           />
         </div>
 
@@ -529,6 +511,7 @@ export const BiomechClinicalModule: React.FC<ClinicalModuleProps> = ({
                 ))}
               </div>
 
+              <fieldset disabled={!editAccess.canEdit} className="space-y-4 border-0 m-0 p-0 min-w-0">
               {/* Quick Add from Test Catalog */}
               <div className="flex flex-wrap items-center gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-xs">
                 <span className="text-[10px] font-black uppercase text-slate-500">Add Test to Matrix:</span>
@@ -594,12 +577,16 @@ export const BiomechClinicalModule: React.FC<ClinicalModuleProps> = ({
                 </table>
               </div>
 
+              </fieldset>
+
               <div className="flex justify-end gap-3">
-                <button type="button" onClick={() => persistTestingAndAdvance('Testing')} className="px-4 py-2 rounded-xl border border-cyan-600 text-cyan-700 text-xs font-black">
-                  Save Trials
-                </button>
-                <button type="button" onClick={() => persistTestingAndAdvance('Analysis')} className="px-5 py-2 rounded-xl bg-cyan-700 hover:bg-cyan-800 text-white text-xs font-black">
-                  Finish Testing → Analysis
+                {editAccess.canEdit && !editAccess.isFinal && (
+                  <button type="button" disabled={saving} onClick={() => void saveCase(false)} className="px-4 py-2 rounded-xl border border-cyan-600 text-cyan-700 text-xs font-bold disabled:opacity-50">
+                    {saving ? 'Saving…' : 'Save draft'}
+                  </button>
+                )}
+                <button type="button" disabled={saving} onClick={() => void goToStage('Analysis')} className="px-5 py-2 rounded-xl bg-cyan-700 hover:bg-cyan-800 text-white text-xs font-bold disabled:opacity-50">
+                  Next: Analysis
                 </button>
               </div>
             </div>
@@ -620,6 +607,7 @@ export const BiomechClinicalModule: React.FC<ClinicalModuleProps> = ({
                 </div>
               )}
 
+              <fieldset disabled={!editAccess.canEdit} className="border-0 m-0 p-0 min-w-0">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
                 {[
                   ['normalized_data', 'Normalized Data'],
@@ -650,12 +638,16 @@ export const BiomechClinicalModule: React.FC<ClinicalModuleProps> = ({
                 </div>
               </div>
 
+              </fieldset>
+
               <div className="flex justify-end gap-3">
-                <button type="button" onClick={() => persistAnalysisAndAdvance('Analysis')} className="px-4 py-2 rounded-xl border border-cyan-600 text-cyan-700 text-xs font-black">
-                  Save Analysis
-                </button>
-                <button type="button" onClick={() => persistAnalysisAndAdvance('Reporting')} className="px-5 py-2 rounded-xl bg-cyan-700 hover:bg-cyan-800 text-white text-xs font-black">
-                  Proceed to 3-Audience Reporting →
+                {editAccess.canEdit && !editAccess.isFinal && (
+                  <button type="button" disabled={saving} onClick={() => void saveCase(false)} className="px-4 py-2 rounded-xl border border-cyan-600 text-cyan-700 text-xs font-bold disabled:opacity-50">
+                    {saving ? 'Saving…' : 'Save draft'}
+                  </button>
+                )}
+                <button type="button" disabled={saving} onClick={() => void goToStage('Reporting')} className="px-5 py-2 rounded-xl bg-cyan-700 hover:bg-cyan-800 text-white text-xs font-bold disabled:opacity-50">
+                  Next: Reporting
                 </button>
               </div>
             </div>
@@ -721,10 +713,8 @@ export const BiomechClinicalModule: React.FC<ClinicalModuleProps> = ({
                 </div>
               )}
 
-              <div className="flex justify-end pt-3 border-t border-slate-100">
-                <button type="button" disabled={!editAccess.canEdit} onClick={finalizeBiomechReport} className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black flex items-center gap-1.5 disabled:opacity-50">
-                  <CheckCircle2 className="w-4 h-4" /> Complete Case &amp; Publish 3-Audience Report
-                </button>
+              <div className="flex justify-end gap-3 pt-3 border-t border-slate-100">
+                <ReportSaveButtons access={editAccess} saving={saving} onDraft={() => void saveCase(false)} onFinal={() => void saveCase(true)} />
               </div>
             </div>
           )}
