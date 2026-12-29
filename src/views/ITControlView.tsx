@@ -176,6 +176,8 @@ export const ITControlView: React.FC = () => {
   const [newUserPerms, setNewUserPerms] = useState<string[]>([]);
   const [newUserDepts, setNewUserDepts] = useState(EMPTY_DEPARTMENT_SELECTION);
   const [isCreatingUser, setIsCreatingUser] = useState(false);
+  // Shown beside the Create user button: the page banner is far above this form.
+  const [createResult, setCreateResult] = useState<{ ok: boolean; text: string } | null>(null);
 
   // All users filter & search (legacy lines 558-616 & 856-884)
   const [roleFilter, setRoleFilter] = useState('');
@@ -356,20 +358,29 @@ export const ITControlView: React.FC = () => {
   const handleCreateUserSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     clearFeedback();
+    setCreateResult(null);
+    const showError = (text: string) => setCreateResult({ ok: false, text });
+    const showSuccess = (text: string) => setCreateResult({ ok: true, text });
 
     const fullName = newUserName.trim();
     const emailInput = newUserEmail.trim();
     if (!fullName || !emailInput || !newUserRole || !newUserPassword) {
-      setErrorMsg('Fill Name, Email, Role, and Password.');
+      showError('Fill Name, Email, Role, and Password.');
+      return;
+    }
+    // A plain username (no @) gets our own domain; either way the result must be a real address.
+    const email = (emailInput.includes('@') ? emailInput : `${emailInput}@sixscss.com`).toLowerCase();
+    if (!/^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(email)) {
+      showError(`"${emailInput}" is not a valid email. Type a full email with no spaces, like name@gmail.com.`);
       return;
     }
     if (newUserPassword.trim().length < 6) {
-      setErrorMsg('Password must be at least 6 characters long.');
+      showError('Password must be at least 6 characters long.');
       return;
     }
     const isClinical = isClinicalSpecialistRole(newUserRole);
     if (roleRequiresDepartment(newUserRole) && newUserDepts.ids.length === 0) {
-      setErrorMsg(`Choose at least one department for this ${newUserRole}.`);
+      showError(`Choose at least one department for this ${newUserRole}.`);
       return;
     }
 
@@ -380,7 +391,7 @@ export const ITControlView: React.FC = () => {
 
       const res = await createUser({
         username: emailInput,
-        email: emailInput.includes('@') ? emailInput : `${emailInput}@sixscss.com`,
+        email,
         full_name: fullName,
         role: newUserRole,
         password: newUserPassword.trim(),
@@ -394,20 +405,20 @@ export const ITControlView: React.FC = () => {
       });
 
       if (!res.success || !res.user) {
-        setErrorMsg(res.message || 'Could not create user.');
+        showError(res.message || 'Could not create user.');
         return;
       }
 
       if (newUserPerms.length > 0) {
         const permRes = await persistUserPerms(res.user.id, newUserPerms);
         if (!permRes.success) {
-          setErrorMsg(`User created, but permissions were not saved: ${permRes.message || 'unknown error'}`);
+          showError(`User created, but permissions were not saved: ${permRes.message || 'unknown error'}`);
           return;
         }
       }
 
-      if (res.warning) setErrorMsg(res.warning);
-      else setSuccessMsg(`User created: ${fullName} (${res.user.email || emailInput}) as ${newUserRole}.`);
+      if (res.warning) showError(res.warning);
+      else showSuccess(`User created: ${fullName} (${res.user.email || emailInput}) as ${newUserRole}.`);
       setNewUserDepts(EMPTY_DEPARTMENT_SELECTION);
       void reloadStaff();
       setNewUserName('');
@@ -985,6 +996,18 @@ export const ITControlView: React.FC = () => {
               >
                 {isCreatingUser ? 'Creating...' : 'Create user'}
               </button>
+              {createResult && (
+                <p
+                  role={createResult.ok ? 'status' : 'alert'}
+                  className={`px-4 py-3 rounded-lg border text-sm font-medium ${
+                    createResult.ok
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                      : 'bg-rose-50 border-rose-200 text-rose-800'
+                  }`}
+                >
+                  {createResult.text}
+                </p>
+              )}
             </form>
           </div>
 
