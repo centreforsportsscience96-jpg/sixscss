@@ -40,6 +40,7 @@ export interface LegacyLeaveRecord {
   request_leave_from_id?: string;
   request_leave_from_name?: string;
   reviewed_by_name?: string;
+  rejection_reason?: string;
   reason: string;
   application_mode?: 'scheduled' | 'unscheduled';
   half_day?: boolean;
@@ -196,6 +197,7 @@ export const FrontdeskLeaveRequests: React.FC = () => {
               substitute_staff: r.substitute_staff || r.handover_name || '',
               request_leave_from_name: r.request_leave_from_name || '',
               reviewed_by_name: r.reviewed_by_name || '',
+              rejection_reason: r.rejection_reason || '',
               reason: r.reason || '',
               half_day: Boolean(r.half_day),
               half_day_session: r.half_day_session,
@@ -889,7 +891,10 @@ export const FrontdeskLeaveRequests: React.FC = () => {
                         </span>
                       </td>
                       <td className="px-4 py-3 text-slate-600">{handover}</td>
-                      <td className="px-4 py-3 text-slate-600">{reviewedBy}</td>
+                      <td className="px-4 py-3 text-slate-600">
+                        {reviewedBy}
+                        {st === 'rejected' && r.rejection_reason && <span className="block">{r.rejection_reason}</span>}
+                      </td>
                       <td
                         className="px-4 py-3 text-slate-600 max-w-xs truncate"
                         title={r.reason || ''}

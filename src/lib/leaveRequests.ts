@@ -1,6 +1,7 @@
 import { leaveCode } from './attendanceReport';
 import { callDatabase } from './appointmentChanges';
-import { apiGetTableResult } from './db';
+import { apiGetTableResult, apiUpdateRecord } from './db';
+import { LeaveBalances } from './leaveAccrual';
 import { parseTimeToMinutes } from './schedulingRules';
 
 export interface LeaveRow {
@@ -23,12 +24,38 @@ export interface LeaveRow {
   created_at?: string | null;
   withdrawn_by_name?: string | null;
   withdrawal_reason?: string | null;
+  rejection_reason?: string | null;
 }
 
 /** IT Support only. Returns an error message, or null when it worked. */
 export async function withdrawLeave(id: number, reason: string): Promise<string | null> {
   const { error } = await callDatabase('app_withdraw_leave', { p_leave_id: id, p_reason: reason }, '20261228000100_leave_withdraw_by_it.sql');
   return error;
+}
+
+/** Centre Head, Director and Super Admin. Returns an error message, or null when saved. */
+export async function decideLeave(id: number, decision: 'Approved' | 'Rejected', reason?: string): Promise<string | null> {
+  const res = await apiUpdateRecord('leave_requests', id, { status: decision, ...(reason ? { rejection_reason: reason } : {}) });
+  if (res.success && res.updatedCount !== 0) return null;
+  if (/rejection_reason/.test(res.error || '')) return 'The database is not updated yet. Run 20261229000200_leave_decisions.sql first.';
+  return `The request was not ${decision.toLowerCase()}: ${res.error || 'please refresh and try again'}`;
+}
+
+/**
+ * Days left of this leave type once the request is counted; below zero when it is more than they have.
+ * Balances already include pending requests. null: this type has no balance, or the leave is in another leave year.
+ */
+export function daysLeftAfter(
+  leave: Pick<LeaveRow, 'leave_type' | 'leave_sub_type' | 'start_date'>,
+  balances: LeaveBalances
+): number | null {
+  const start = day(leave.start_date);
+  if (start < balances.bounds.cycle_start || start > balances.bounds.cycle_end) return null;
+  const code = leaveCode(leave);
+  if (code === 'PL') return balances.el.carry_forward + balances.el.earned - balances.el.used;
+  if (code === 'SL' || code === 'CL') return balances.sl.entitlement - balances.sl.used;
+  if (code === 'RH') return balances.rh.entitlement - balances.rh.used;
+  return null;
 }
 
 export type LeaveStatus = 'pending' | 'approved' | 'rejected' | 'withdrawn';

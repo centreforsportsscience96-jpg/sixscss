@@ -209,13 +209,13 @@ const MainLayout: React.FC = () => {
       case 'coach_colleges':
         return <CoachView initialTab="organizations" />;
       case 'management':
-        return <ManagementView initialTab="departments" />;
+        return <ManagementView initialTab="departments" onNavigate={setCurrentTab} />;
       case 'promotions':
-        return <ManagementView initialTab="promotions" />;
+        return <ManagementView initialTab="promotions" onNavigate={setCurrentTab} />;
       case 'transfers':
-        return <ManagementView initialTab="transfers" />;
+        return <ManagementView initialTab="transfers" onNavigate={setCurrentTab} />;
       case 'meetings':
-        return <ManagementView initialTab="meetings" />;
+        return <ManagementView initialTab="meetings" onNavigate={setCurrentTab} />;
       case 'it_control':
         return <ITControlView />;
       case 'it_faq_roles':

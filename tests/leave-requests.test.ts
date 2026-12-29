@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { appointmentsDuring, filterLeaves, leaveTypeLabel, LeaveRow } from '../src/lib/leaveRequests';
+import { appointmentsDuring, daysLeftAfter, filterLeaves, leaveTypeLabel, LeaveRow } from '../src/lib/leaveRequests';
 
 const rows: LeaveRow[] = [
   { id: 1, staff_name: 'Asha Rao', department: 'Physiotherapy', start_date: '2026-12-30', end_date: '2027-01-02', status: 'pending' },
@@ -40,4 +40,21 @@ test('only open appointments inside the leave dates count', () => {
     '2027-01-02'
   );
   assert.deepEqual(found.map((a) => a.id), [2, 1, 3]);
+});
+
+test('days left after a leave request', () => {
+  const balances: any = {
+    bounds: { cycle_start: '2026-04-01', cycle_end: '2027-03-31' },
+    el: { carry_forward: 1, earned: 2, used: 5 },
+    sl: { entitlement: 8, used: 3 },
+    rh: { entitlement: 2, used: 2 }
+  };
+  const left = (leave_type: string, start_date = '2026-12-30', leave_sub_type = '') =>
+    daysLeftAfter({ leave_type, leave_sub_type, start_date }, balances);
+  assert.equal(left('EL'), -2);
+  assert.equal(left('SL', '2026-12-30', 'CL'), 5);
+  assert.equal(left('Casual'), 5);
+  assert.equal(left('RH'), 0);
+  assert.equal(left('UPL'), null);
+  assert.equal(left('EL', '2027-04-01'), null);
 });

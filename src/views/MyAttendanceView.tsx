@@ -20,23 +20,16 @@ import {
   ChevronRight
 } from 'lucide-react';
 import { DEMO_HOLIDAYS } from '../lib/supabase';
-import { departmentIdsOf } from '../lib/handover';
-import { useSpecialistStaff } from '../lib/useSpecialistStaff';
+import { useOwnDepartment } from '../lib/useOwnDepartment';
 import { HandoverSelect } from '../components/HandoverSelect';
 import { apiGetTableResult, apiInsertRecord, apiLoadAppSetting, apiUpdateRecord } from '../lib/db';
 import { recordSpecialistAttendancePunch } from '../lib/attendanceService';
-import {
-  effectiveCmplBalance,
-  loadCmplBalances,
-  loadElCycles,
-  loadLeavePolicyFromDb,
-  loadUserLeaveInputs,
-} from '../lib/attendanceRegistryService';
-import { computeLeaveBalances, countLeaveWorkingDays } from '../lib/leaveAccrual';
+import { countLeaveWorkingDays } from '../lib/leaveAccrual';
 import { MyLeaveRequests } from '../components/MyLeaveRequests';
 import {
   DEFAULT_LEAVE_POLICY,
   fetchOfficeLocationsFromDb,
+  loadAvailableLeave,
   loadOfficeLocations,
   OfficeLocationItem,
   OFFICE_LOCATIONS_STORAGE_KEY,
@@ -54,14 +47,8 @@ interface AttendanceLogEntry {
 }
 
 export const MyAttendanceView: React.FC = () => {
-  const { user, role, activeBranch, usersList, departmentsList } = useAuth();
-  const { staffList: specialistStaff } = useSpecialistStaff();
-  // Saved with a leave request, so approvers and IT Support see the real department
-  const ownDepartment = useMemo(() => {
-    if (/^(IT Support|Admin|Admin\/Frontdesk|Frontdesk|Front Desk)$/.test(role)) return role;
-    const ids = departmentIdsOf(String(user?.id || ''), specialistStaff);
-    return ids.map((id) => departmentsList.find((d) => Number(d.id) === id)?.name).filter(Boolean).join(', ') || role;
-  }, [role, user?.id, specialistStaff, departmentsList]);
+  const { user, role, activeBranch, usersList } = useAuth();
+  const ownDepartment = useOwnDepartment();
 
   // Format today's date
   const todayDateObj = useMemo(() => new Date(), []);
@@ -257,25 +244,8 @@ export const MyAttendanceView: React.FC = () => {
   const refreshLeaveBalances = async () => {
     const uid = String(user?.id || '').trim();
     if (!uid) return null;
-    const [policy, cycles, cmplMap, inputs] = await Promise.all([
-      loadLeavePolicyFromDb(),
-      loadElCycles(),
-      loadCmplBalances(),
-      loadUserLeaveInputs(uid),
-    ]);
-    if (!inputs.success) return null;
-    const acc = computeLeaveBalances({
-      policy,
-      personalStart: cycles[uid]?.start_date || null,
-      attendance: inputs.attendance,
-      leaves: inputs.leaves,
-    });
-    const next = {
-      el: acc.el.balance,
-      sl: acc.sl.balance,
-      rh: acc.rh.balance,
-      cmpl: effectiveCmplBalance(cmplMap[uid], inputs.leaves),
-    };
+    const next = await loadAvailableLeave(uid);
+    if (!next) return null;
     setLeaveBalances(next);
     return next;
   };

@@ -396,6 +396,26 @@ export async function loadUserLeaveBalances(
   return { ...balances, success: true };
 }
 
+export type AvailableLeave = Record<'el' | 'sl' | 'rh' | 'cmpl', number>;
+
+/** Days this person can still apply for, by type. null: could not be loaded. */
+export async function loadAvailableLeave(userId: string): Promise<AvailableLeave | null> {
+  const [policy, cycles, cmpl, inputs] = await Promise.all([
+    loadLeavePolicyFromDb(),
+    loadElCycles(),
+    loadCmplBalances(),
+    loadUserLeaveInputs(userId),
+  ]);
+  if (!inputs.success) return null;
+  const b = computeLeaveBalances({
+    policy,
+    personalStart: cycles[userId]?.start_date || null,
+    attendance: inputs.attendance,
+    leaves: inputs.leaves,
+  });
+  return { el: b.el.balance, sl: b.sl.balance, rh: b.rh.balance, cmpl: effectiveCmplBalance(cmpl[userId], inputs.leaves) };
+}
+
 export function loadAccessDeadlines(): AccessDeadlineSettings {
   return readJson<AccessDeadlineSettings>(KEYS.deadlines, DEFAULT_ACCESS_DEADLINES);
 }

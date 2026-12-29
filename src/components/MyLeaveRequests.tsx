@@ -83,6 +83,7 @@ export const MyLeaveRequests: React.FC<MyLeaveRequestsProps> = ({ userId, refres
                         {status}
                       </span>
                       {status === 'withdrawn' && r.withdrawal_reason && <span className="block mt-1 text-slate-500">{r.withdrawal_reason}</span>}
+                      {status === 'rejected' && r.rejection_reason && <span className="block mt-1 text-slate-600">{r.rejection_reason}</span>}
                       {status !== 'withdrawn' && r.reviewed_by_name && <span className="block mt-1 text-slate-500">by {r.reviewed_by_name}</span>}
                     </td>
                   </tr>
