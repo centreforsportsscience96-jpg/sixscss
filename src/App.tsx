@@ -3,13 +3,22 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { hydrateSyncedCollections } from './lib/recordSync';
+import { flushPending, hydrateSyncedCollections } from './lib/recordSync';
+import { loadPage } from './lib/loadPage';
 
 function lazyView<T extends React.ComponentType<any>>(
   loader: () => Promise<Record<string, any>>,
   exportName: string
 ): React.LazyExoticComponent<T> {
-  return lazy(() => loader().then((mod) => ({ default: mod[exportName] as T })));
+  return lazy(() =>
+    loadPage(loader, () => ({
+      storage: window.sessionStorage,
+      online: navigator.onLine,
+      now: Date.now(),
+      beforeReload: flushPending,
+      reload: () => window.location.reload(),
+    })).then((mod) => ({ default: mod[exportName] as T }))
+  );
 }
 
 const DashboardView = lazyView(() => import('./views/DashboardView'), 'DashboardView');

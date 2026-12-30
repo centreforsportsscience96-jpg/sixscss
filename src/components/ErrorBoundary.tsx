@@ -1,5 +1,6 @@
 import React, { Component, ErrorInfo, ReactNode } from 'react';
 import { AlertTriangle, RefreshCw, Home } from 'lucide-react';
+import { isMissingPageFile } from '../lib/loadPage';
 
 interface Props {
   children: ReactNode;
@@ -49,6 +50,7 @@ export class ErrorBoundary extends Component<Props, State> {
 
   render() {
     if (this.state.hasError) {
+      const pageMissing = isMissingPageFile(this.state.error);
       return (
         <div className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-6">
           <div className="max-w-xl w-full bg-slate-900 border border-red-500/30 rounded-2xl p-6 shadow-2xl">
@@ -57,8 +59,12 @@ export class ErrorBoundary extends Component<Props, State> {
                 <AlertTriangle className="w-6 h-6" />
               </div>
               <div>
-                <h2 className="text-xl font-black text-white">Something went wrong</h2>
-                <p className="text-xs text-slate-400">The application encountered a runtime issue and caught it safely.</p>
+                <h2 className="text-xl font-black text-white">{pageMissing ? 'This page could not be loaded' : 'Something went wrong'}</h2>
+                <p className="text-xs text-slate-400">
+                  {pageMissing
+                    ? 'The website may have just been updated, or your internet dropped. Check your connection, then click Reload Page.'
+                    : 'The application encountered a runtime issue and caught it safely.'}
+                </p>
               </div>
             </div>
 
