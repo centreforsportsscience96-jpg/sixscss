@@ -20,3 +20,7 @@ yarn-error.log*
 scratch/
 *.log
 
+#for ingesting DB data
+db_import/
+backups/
+
