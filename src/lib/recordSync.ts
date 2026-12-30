@@ -79,6 +79,9 @@ function writeRaw(storageKey: string, records: any[]): void {
   }
 }
 
+/** Store records the caller has already saved to (or read from) the database, without uploading them again. */
+export const cacheRecords = writeRaw;
+
 // ---------------------------------------------------------------- upload queue
 const pending = new Map<string, Map<string, any>>(); // storageKey -> clientKey -> record
 /** Copies found only in this browser: dropped if the database refuses them. Fresh edits are kept and reported. */

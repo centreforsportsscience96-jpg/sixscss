@@ -640,6 +640,34 @@ export function modifySessionExtension(
   };
 }
 
+/**
+ * How many minutes this session can be extended by: up to MAX_EXTENSION_MINUTES, less when the specialist's next
+ * appointment (plus the department's buffer) comes sooner. Same collision rule as buildSessionExtension.
+ */
+export function extensionRoom(
+  session: SessionAllocation,
+  allSessions: SessionAllocation[]
+): { maxMinutes: number; nextStartLabel?: string } {
+  const date = String(session.scheduled_date || '').slice(0, 10);
+  const start = parseTimeToMinutes(session.scheduled_time);
+  if (!date || start < 0) return { maxMinutes: 0 };
+  let nextStart = Infinity;
+  for (const other of allSessions) {
+    if (other.id === session.id) continue;
+    if (String(other.scheduled_date || '').slice(0, 10) !== date) continue;
+    if (Number(other.staff_id) !== Number(session.staff_id)) continue;
+    if (String(other.status || '').toLowerCase() === 'cancelled') continue;
+    const otherStart = parseTimeToMinutes(other.scheduled_time);
+    if (otherStart >= start && otherStart < nextStart) nextStart = otherStart;
+  }
+  const end = start + deptSessionDefaultDurationMinutes(session.department_name);
+  const free = nextStart - getBookingBufferMinutesForDepartment(session.department_name) - end;
+  return {
+    maxMinutes: Math.max(0, Math.min(SCHEDULING_CONSTANTS.MAX_EXTENSION_MINUTES, free)),
+    nextStartLabel: Number.isFinite(nextStart) ? formatMinutesTo12h(nextStart) : undefined,
+  };
+}
+
 export interface SessionActionWindow {
   started: boolean;
   ended: boolean;
@@ -653,6 +681,10 @@ export interface SessionActionWindow {
   totalExtendedMinutes: number;
   effectiveEndTimeLabel: string;
   hasNextBookingOverlap: boolean;
+  /** Most minutes the session can be extended by before the next appointment (0 = no room) */
+  maxExtensionMinutes: number;
+  /** Set in the last 15 minutes when there is no room: why the Extend button is missing */
+  extendBlockedReason?: string;
   durationMins: number;
   elapsedMins: number;
   remainingMins: number;
@@ -688,6 +720,7 @@ export function getSessionActionWindow(
       totalExtendedMinutes: 0,
       effectiveEndTimeLabel: '',
       hasNextBookingOverlap: false,
+      maxExtensionMinutes: 0,
       durationMins,
       elapsedMins: 0,
       remainingMins: 0,
@@ -743,16 +776,8 @@ export function getSessionActionWindow(
   const effectiveRemainingMins = (effectiveEndMs - nowMs) / 60_000;
   const ended = effectiveRemainingMins < 0;
 
-  const buf = getBookingBufferMinutesForDepartment(session.department_name);
-  const extendedEndMins = latestExtEndMins + durationMins;
-  const hasNextBookingOverlap = allSessions.some((other) => {
-    if (other.id === session.id) return false;
-    if (String(other.scheduled_date || '').slice(0, 10) !== date) return false;
-    if (Number(other.staff_id) !== Number(session.staff_id)) return false;
-    if (String(other.status || '').toLowerCase() === 'cancelled') return false;
-    const otherStart = parseTimeToMinutes(other.scheduled_time);
-    return otherStart >= startMins && otherStart < extendedEndMins + buf;
-  });
+  const room = extensionRoom(session, allSessions);
+  const hasNextBookingOverlap = room.maxMinutes < 1;
 
   // First 15 min window (for 30m session: [0, 15) so it hands off cleanly to the last-15m Extend window at 15m)
   const inCancelWindow =
@@ -778,6 +803,9 @@ export function getSessionActionWindow(
     totalExtendedMinutes,
     effectiveEndTimeLabel,
     hasNextBookingOverlap,
+    maxExtensionMinutes: room.maxMinutes,
+    extendBlockedReason:
+      inExtendWindow && hasNextBookingOverlap ? `Can't extend: next patient at ${room.nextStartLabel}` : undefined,
     durationMins,
     elapsedMins,
     remainingMins,

@@ -60,10 +60,12 @@ import {
   sessionStatus,
   sessionStatusLabel,
   modifySessionExtension,
+  extensionRoom,
   resolveMeetingHostUrl,
   validateSlotBooking
 } from '../lib/schedulingRules';
 import { apiGetTableResult, apiInsertRecord } from '../lib/db';
+import { cacheRecords } from '../lib/recordSync';
 import { openPatientRecord } from '../lib/patientAccess';
 import { hydrateSessionAllocations } from '../lib/sessionHydration';
 import {
@@ -275,7 +277,8 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
               return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:00`;
             };
             return {
-              id: Number(payload.id || row.id || Date.now()),
+              // The record's client_key: saves and the synced cache identify it by this, not by the row id
+              id: Number(row.client_key || payload.id || row.id),
               registration_id: Number(payload.registration_id ?? row.registration_id ?? 0),
               staff_id: Number(payload.staff_id ?? row.staff_id ?? 0),
               original_start: toWallLocal(row.original_start, payload.original_start || ''),
@@ -293,7 +296,7 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
           const seen = new Set(formattedDbExts.map((e) => String(e.id)));
           const mergedExts = [...formattedDbExts, ...localExts.filter((e) => !seen.has(String(e.id)))];
           setExtensions(mergedExts);
-          writeLocalRecords(STORAGE_KEYS.SESSION_EXTENSIONS, mergedExts);
+          cacheRecords(STORAGE_KEYS.SESSION_EXTENSIONS, mergedExts);
         } else {
           setExtensions(localExts);
         }
@@ -598,9 +601,12 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
     notify(`${sess.athlete_name}'s session stopped & sent to Front Desk Reschedule Queue.`, 'info');
   };
 
+  const extendMax = extendTarget ? extensionRoom(extendTarget, sessions).maxMinutes : 0;
+  const modifyMax = extendedDetailTarget ? extensionRoom(extendedDetailTarget.session, sessions).maxMinutes : 0;
+
   // Open extend modal (one-time only, allowed in last 15 mins; validates next booking overlap & collects customizable 1-30m + reason)
   const handleOpenExtendModal = (sess: SessionAllocation) => {
-    const defaultMins = Math.min(SCHEDULING_CONSTANTS.MAX_EXTENSION_MINUTES, 15);
+    const defaultMins = Math.max(1, Math.min(15, extensionRoom(sess, sessions).maxMinutes));
     const preview = buildSessionExtension(sess, defaultMins, extensions, sessions, new Date(), '', {
       singleExtensionOnly: true,
       maxMinutes: SCHEDULING_CONSTANTS.MAX_EXTENSION_MINUTES,
@@ -664,13 +670,10 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
       return;
     }
 
-    if (dbRes.data?.id) {
-      newExt.id = Number(dbRes.data.id);
-    }
-
+    // It keeps its client_key as id: uploading it again under the row id used to create a second extension
     const nextExts = [newExt, ...extensions];
     setExtensions(nextExts);
-    writeLocalRecords(STORAGE_KEYS.SESSION_EXTENSIONS, nextExts);
+    cacheRecords(STORAGE_KEYS.SESSION_EXTENSIONS, nextExts);
     setExtendSubmitting(false);
     setExtendTarget(null);
     setExtendReason('');
@@ -714,8 +717,10 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
       .map((m) => m.id);
 
     if (isSupabaseConfigured) {
+      let failure: string | null = null;
       try {
-        await supabase
+        // .select() returns the changed rows: a refused update changes none and reports no error
+        const { data, error } = await supabase
           .from('session_extensions')
           .update({
             original_end: `${updatedExt.original_end}+05:30`,
@@ -725,16 +730,26 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
             active_block: true,
             record_payload: updatedExt,
           })
-          .eq('id', primaryExt.id);
+          .eq('client_key', String(primaryExt.id))
+          .eq('active_block', true) // not one the patient has declined meanwhile
+          .select('id');
+        if (error) failure = error.message;
+        else if (!data?.length) failure = 'the patient may have declined this extension. Refresh the page';
 
-        if (extraIds.length > 0) {
-          await supabase
+        if (!failure && extraIds.length > 0) {
+          const extra = await supabase
             .from('session_extensions')
             .update({ active_block: false })
-            .in('id', extraIds);
+            .in('client_key', extraIds.map(String));
+          if (extra.error) failure = extra.error.message;
         }
       } catch {
-        // Fallback preserves local updates cleanly
+        failure = 'the server could not be reached. Check your internet and try again';
+      }
+      if (failure) {
+        setModifySubmitting(false);
+        setModifyError(`The change was not saved: ${failure}.`);
+        return;
       }
     }
 
@@ -744,7 +759,7 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
       .map((item) => (String(item.id) === String(primaryExt.id) ? updatedExt : item));
 
     setExtensions(nextExts);
-    writeLocalRecords(STORAGE_KEYS.SESSION_EXTENSIONS, nextExts);
+    cacheRecords(STORAGE_KEYS.SESSION_EXTENSIONS, nextExts);
     setModifySubmitting(false);
     setExtendedDetailTarget(null);
     notify(
@@ -1429,13 +1444,19 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
                               <button
                                 type="button"
                                 onClick={() => handleOpenExtendModal(sess)}
-                                title="Extend session once up to 30 minutes (available in the last 15 minutes)"
+                                title={`Extend session once, up to ${actionWin.maxExtensionMinutes} minutes (available in the last 15 minutes)`}
                                 className="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold flex items-center gap-1 transition"
                               >
                                 <Plus className="w-3.5 h-3.5" />
                                 <Clock className="w-3.5 h-3.5" />
-                                Extend Session
+                                Extend Session (up to {actionWin.maxExtensionMinutes} min)
                               </button>
+                            )}
+
+                            {actionWin.extendBlockedReason && (
+                              <span className="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-600 border border-slate-200 text-xs font-bold">
+                                {actionWin.extendBlockedReason}
+                              </span>
                             )}
 
                             <button
@@ -1874,7 +1895,7 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
                     Extend Session — {extendTarget.athlete_name}
                   </h4>
                   <p className="text-[11px] text-slate-500">
-                    {extendTarget.department_name} · One-time extension (max {SCHEDULING_CONSTANTS.MAX_EXTENSION_MINUTES} mins)
+                    {extendTarget.department_name} · One-time extension (max {extendMax} mins)
                   </p>
                 </div>
               </div>
@@ -1891,10 +1912,10 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
 
             <div className="space-y-2">
               <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500">
-                Extension Minutes (1 – {SCHEDULING_CONSTANTS.MAX_EXTENSION_MINUTES} mins) <span className="text-rose-500">*</span>
+                Extension Minutes (1 – {extendMax} mins) <span className="text-rose-500">*</span>
               </label>
               <div className="flex items-center gap-2 flex-wrap">
-                {[10, 15, 20, 30].map((minsOpt) => (
+                {[10, 15, 20, 30].filter((m) => m <= extendMax).map((minsOpt) => (
                   <button
                     key={minsOpt}
                     type="button"
@@ -1915,7 +1936,7 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
                   <input
                     type="number"
                     min={1}
-                    max={SCHEDULING_CONSTANTS.MAX_EXTENSION_MINUTES}
+                    max={extendMax}
                     value={extendMinutes}
                     onChange={(e) => {
                       const val = Number(e.target.value);
@@ -2001,7 +2022,7 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
                     Modify Extension — {extendedDetailTarget.session.athlete_name}
                   </h4>
                   <p className="text-[11px] text-slate-500">
-                    {extendedDetailTarget.session.department_name} · One-time extension (max {SCHEDULING_CONSTANTS.MAX_EXTENSION_MINUTES} mins)
+                    {extendedDetailTarget.session.department_name} · One-time extension (max {modifyMax} mins)
                   </p>
                 </div>
               </div>
@@ -2033,10 +2054,10 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
 
             <div className="space-y-2">
               <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500">
-                Modify Extension Duration (1 – {SCHEDULING_CONSTANTS.MAX_EXTENSION_MINUTES} mins) <span className="text-rose-500">*</span>
+                Modify Extension Duration (1 – {modifyMax} mins) <span className="text-rose-500">*</span>
               </label>
               <div className="flex items-center gap-2 flex-wrap">
-                {[10, 15, 20, 30].map((minsOpt) => (
+                {[10, 15, 20, 30].filter((m) => m <= modifyMax).map((minsOpt) => (
                   <button
                     key={minsOpt}
                     type="button"
@@ -2057,7 +2078,7 @@ export const SpecialistWorkspaceView: React.FC<SpecialistWorkspaceViewProps> = (
                   <input
                     type="number"
                     min={1}
-                    max={SCHEDULING_CONSTANTS.MAX_EXTENSION_MINUTES}
+                    max={modifyMax}
                     value={modifyMinutes}
                     onChange={(e) => {
                       const val = Number(e.target.value);

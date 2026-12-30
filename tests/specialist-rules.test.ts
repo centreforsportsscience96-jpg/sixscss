@@ -426,6 +426,37 @@ test('Specialist session action windows show only Cancel at start and Extend in 
   assert.ok('reason' in modOverlap);
 });
 
+test('Extend button follows the real room before the next appointment and explains when there is none', () => {
+  const at = (id: number, dept: string, time: string, status?: string) =>
+    makeSession({ id, registration_id: id, staff_id: 2, department_name: dept, scheduled_date: '2026-12-22', scheduled_time: time, ...(status ? { status: status as any } : {}) });
+  const look = (cur: any, others: any[], clock: string) =>
+    getSessionActionWindow(cur, [], [cur, ...others], new Date(`2026-12-22T${clock}:00`));
+  const snc = at(301, 'Strength & Conditioning', '10:00:00');
+  const nut = at(302, 'Sports Nutrition', '10:00:00');
+
+  // 30 minutes fit before 11:45: the button used to be hidden here
+  const free = look(snc, [at(303, 'Physiotherapy', '11:45:00')], '10:50');
+  assert.equal(free.showExtend, true);
+  assert.equal(free.maxExtensionMinutes, 30);
+  assert.equal(free.extendBlockedReason, undefined);
+
+  // The advertised maximum is accepted, one minute more is not
+  const next = at(304, 'Physiotherapy', '11:30:00');
+  const partial = look(snc, [next], '10:50');
+  assert.equal(partial.maxExtensionMinutes, 20);
+  assert.ok('record' in buildSessionExtension(snc, 20, [], [snc, next]));
+  assert.ok('reason' in buildSessionExtension(snc, 21, [], [snc, next]));
+
+  // Back to back: no button, a reason instead, and only in the last 15 minutes
+  const blocked = look(nut, [at(305, 'Sports Nutrition', '10:55:00')], '10:35');
+  assert.equal(blocked.showExtend, false);
+  assert.match(blocked.extendBlockedReason || '', /next patient at 10:55 AM/);
+  assert.equal(look(nut, [at(305, 'Sports Nutrition', '10:55:00')], '10:20').extendBlockedReason, undefined);
+
+  // A cancelled next appointment does not count
+  assert.equal(look(nut, [at(306, 'Sports Nutrition', '10:55:00', 'cancelled')], '10:35').maxExtensionMinutes, 30);
+});
+
 test('IT Tickets queue is visible globally only to IT Support; other dashboards see only their own raised tickets', () => {
   const tickets = [
     { id: 1, submitted_by: 'Test_Admin', requester_email: 'admin@sixs.local' },
